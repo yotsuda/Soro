@@ -56,8 +56,6 @@ export interface GridHandlers {
     setPivot?(table: string, rows: string[], cols: string | null, fn: string | null, column: string | null): Promise<Said | undefined>;
     /** The rows of the source that stand behind a row of a pivot, to show under it. */
     detail?(row: number, table?: string): Promise<unknown>;
-    /** Makes a book beside the CSV file, with a pivot chosen from its columns, and opens it. */
-    pivot?(): Promise<Said | undefined>;
     /** Opens the CSV files the book reads, in another pane than the preview. */
     openData?(): Promise<Said | undefined>;
     /** The page now shows this table of the book. */
@@ -105,7 +103,6 @@ type FromPage =
     | { type: 'reveal'; line: number }
     | { type: 'tab'; table: string }
     | { type: 'openData' }
-    | { type: 'pivot' }
     | { type: 'fields'; table: string }
     | { type: 'pivotSet'; table: string; rows: string[]; cols: string | null; fn: string | null; column: string | null }
     | { type: 'detail'; row: number; table?: string };
@@ -279,7 +276,6 @@ export class GridPanel {
             case 'reveal': await this.handlers.reveal(m.line); break;
             case 'tab': this.handlers.tab(m.table); break;
             case 'openData': say(await this.handlers.openData?.()); break;
-            case 'pivot': say(await this.handlers.pivot?.()); break;
             case 'fields': this.post({ type: 'fields', table: m.table, fields: await this.handlers.fields?.(m.table) ?? null }); break;
             case 'pivotSet': say(await this.handlers.setPivot?.(m.table, m.rows, m.cols, m.fn, m.column)); break;
             case 'detail': this.post({ type: 'detail', table: m.table, row: m.row, detail: await this.handlers.detail?.(m.row, m.table) ?? null }); break;
@@ -294,8 +290,6 @@ export function words(): Record<string, string> {
         shown: t('{0} of {1} rows × {2} columns'),
         find: t('Find'),
         openData: t('Open the Data'),
-        makeBook: t('Make a Book'),
-        openBook: t('Open the Book'),
         fieldRows: t('Rows'),
         fieldCols: t('Columns'),
         fieldValue: t('Values'),
@@ -320,8 +314,6 @@ export function words(): Record<string, string> {
         collapseRows: t('Hide the rows under this row'),
         moreRows: t('… and {0} more rows'),
         rowsBehind: t('{0} rows of {1}'),
-        makeBookTitle: t('Makes a book (.soro) beside this file, with a pivot chosen from what its columns hold, and opens it with its preview'),
-        openBookTitle: t('Opens the book (.soro) beside this file that reads it, with its preview'),
         replaceWith: t('Replace with'),
         replaceOne: t('Replace'),
         replaceAll: t('Replace All'),

@@ -93,7 +93,7 @@ async function run(clipboardWorks) {
         const uri = vscode.Uri.file(path.join(first, 'actual.csv'));
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
         const grid = await until('the grid that is the editor of the file', () => api.editor(uri.toString()));
-        const said = await grid.pivot();
+        const said = await vscode.commands.executeCommand('soro.openBook', uri);
         assert.ok(said && !said.bad, JSON.stringify(said));
         const previewTab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview');
         await new Promise(r => setTimeout(r, 1500));
@@ -575,7 +575,7 @@ async function run(clipboardWorks) {
         await vscode.window.showTextDocument(csv, { viewColumn: previewTab().group.viewColumn, preview: false, preserveFocus: true });
         assert.strictEqual(previewTab().isActive, false, 'the preview is to be under another tab before the press');
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
-        const said = await grid.pivot();
+        const said = await vscode.commands.executeCommand('soro.openBook', uri);
         assert.ok(said && !said.bad, JSON.stringify(said));
         // The book is beside the file, and is the active editor; it calculates without a mistake.
         const bookPath = path.join(shop, 'sales.soro');
@@ -601,7 +601,8 @@ async function run(clipboardWorks) {
         fs.writeFileSync(bookPath, made + '// mine\n');
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
-        const again = await (await until('the grid again', () => api.editor(uri.toString()))).pivot();
+        await until('the grid again', () => api.editor(uri.toString()));
+        const again = await vscode.commands.executeCommand('soro.openBook', uri);
         assert.ok(!again || !again.bad, JSON.stringify(again));
         await until('the book that is there to be the active editor', () => vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === bookPath.toLowerCase());
         assert.deepStrictEqual(fs.readdirSync(shop).filter(f => f.endsWith('.soro')), ['sales.soro']);

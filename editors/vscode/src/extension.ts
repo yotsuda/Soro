@@ -200,10 +200,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     context.subscriptions.push(vscode.commands.registerCommand('soro.openBook', async (given?: unknown) => {
         const active = sheetEditor?.activeDocument();
         const uri = given instanceof vscode.Uri ? given : active ? vscode.Uri.parse(active.uri) : undefined;
-        if (!uri || !client) return;
-        const said = await openBookOf(client, uri, vscode.window.tabGroups.activeTabGroup.viewColumn);
+        if (!uri || !client) return undefined;
+        // The book beside the file that reads it is opened where the file is, with its preview; with none, one is made
+        // (a pivot chosen from the file's columns). Pressed again, it opens the same book: the books do not pile up.
+        const column = sheetEditor?.panelsOf(uri.toString()).find(one => one.visible)?.column ?? vscode.window.tabGroups.activeTabGroup.viewColumn;
+        const said = await openBookOf(client, uri, column);
         if (said?.bad) void vscode.window.showWarningMessage('Soro: ' + said.message);
         else if (said) vscode.window.setStatusBarMessage('Soro: ' + said.message, 6000);
+        return said;
     }));
     offerMcpToChat(context);
 
