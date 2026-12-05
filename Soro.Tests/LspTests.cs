@@ -475,7 +475,7 @@ public class LspTests
             int line = Enumerable.Range(0, lines.Length).Where(i => lines[i] == text).ElementAt(nth);
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line, character = text.Length } });
             if (answer.ValueKind != JsonValueKind.Array) return ([], answer);
-            return ([.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString()).Select(i => i.GetProperty("label").GetString()!)], answer);
+            return ([.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()!)], answer);
         }
 
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
@@ -487,8 +487,8 @@ public class LspTests
         Assert.Equal("editor.action.triggerSuggest", col.GetProperty("command").GetProperty("command").GetString());
         Assert.False(items.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "note").TryGetProperty("command", out var none) && none.ValueKind != JsonValueKind.Null);
 
-        // After `col `: the columns of the file that have no line of their own yet (price has; twice is calculated).
-        Assert.Equal(["id", "note"], (await At("  col ")).Labels);
+        // After `col `: the columns of the file that have no line of their own yet (price has; twice is calculated), then a new one to fill in.
+        Assert.Equal(["id", "note", "name = …"], (await At("  col ")).Labels);
         // In a list: every column, without those the line names already.
         Assert.Equal(["price", "note", "twice"], (await At("  show id, pr")).Labels);
         Assert.Equal(["price", "note", "twice"], (await At("  show id, ")).Labels);
@@ -498,7 +498,7 @@ public class LspTests
         // Under a pivot: its own words; `rows` takes columns of the table it is made from; its `col` names a new column.
         Assert.Equal(["rows", "cols", "cell", "col", "total", "where", "check", "show", "hide", "note"], (await At("  ro")).Labels);
         Assert.Equal(["id", "price", "note", "twice"], (await At("  rows ")).Labels);
-        Assert.Empty((await At("  col ", 1)).Labels);
+        Assert.Equal(["name = sum(price)", "name = sum(twice)", "name = count()"], (await At("  col ", 1)).Labels);
         // (Its `total` takes its own columns: it has none while its `rows` line names nothing, and nothing is offered.)
         Assert.Empty((await At("  total ")).Labels);
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
@@ -642,6 +642,86 @@ public class LspTests
         Assert.Equal("yearMonth year month day", await At("  col a = day."));
         Assert.Equal("year month", await At("  col b = cut."));
         Assert.Equal("", await At("  col c = price."));
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public async Task What_a_place_takes_is_offered_with_what_it_is_like()
+    {
+        const string book = """
+            table items from items.csv
+              key id
+              col price : 円
+              col twice = price * 2
+              col 
+
+            table some from items
+              where note = 
+              where note = "
+              where note = "pl
+              where price = 
+              sort price 
+              sort price desc, 
+              col r = round(price, 
+
+            pivot byNote from items
+              rows note
+              cols id
+              cell sum(price)
+              col 
+              col t
+              total 
+
+            table more 
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        async Task<List<JsonElement>> At(string text, int nth = 0)
+        {
+            int line = Enumerable.Range(0, lines.Length).Where(i => lines[i] == text).ElementAt(nth);
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line, character = text.Length } });
+            return answer.ValueKind != JsonValueKind.Array ? [] : [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal)];
+        }
+        static string Labels(IEnumerable<JsonElement> items) => string.Join(" | ", items.Select(i => i.GetProperty("label").GetString()));
+        static string Inserts(IEnumerable<JsonElement> items) => string.Join(" | ", items.Select(i => i.GetProperty("insertText").GetString()));
+
+        // After `col ` in a table: the file's columns that have no line yet, each with what it holds, then a new column to fill in.
+        var cols = await At("  col ");
+        Assert.Equal("id | note | name = …", Labels(cols));
+        Assert.Equal("text, e.g. x, y", cols[1].GetProperty("detail").GetString());
+        Assert.Equal(("${1:name} = $0", 2), (cols[2].GetProperty("insertText").GetString(), cols[2].GetProperty("insertTextFormat").GetInt32()));
+        // In a pivot a column is a new name and a formula over the rows: the sums of the table's amounts, and the count.
+        Assert.Equal("${1:name} = sum(price) | ${1:name} = sum(twice) | ${1:name} = count()", Inserts(await At("  col ", 1)));
+        // Once a name is being typed, it is the name that is typed.
+        Assert.Empty(await At("  col t"));
+
+        // After a column of texts and `=`: the texts it holds, in their quotes, before what a formula is made of.
+        var values = await At("  where note = ");
+        Assert.StartsWith("\"x, y\" | \"plain\" | id | price", Labels(values));
+        // Inside the quotes: the text, and the quote that closes it. Nothing else.
+        Assert.Equal("x, y\" | plain\"", Inserts(await At("  where note = \"")));
+        Assert.Equal("x, y | plain", Labels(await At("  where note = \"pl")));
+        // A column of numbers has too many values to list.
+        Assert.StartsWith("id | price", Labels(await At("  where price = ")));
+        // A column of the formula says what it holds.
+        Assert.Equal("円, e.g. 100 円", values.Single(i => i.GetProperty("label").GetString() == "price").GetProperty("detail").GetString());
+
+        // After the column to sort by: the other way. After the comma, the next column.
+        Assert.Equal("desc", Labels(await At("  sort price ")));
+        Assert.StartsWith("id | note", Labels(await At("  sort price desc, ")));
+        // `total` of a pivot with cells: the cells too, and not the columns the values made.
+        Assert.Equal("cell | note", Labels(await At("  total ")));
+        // After the name of a block: `from`, and then what it can be made from.
+        Assert.Equal("from ", Inserts(await At("table more ")));
+
+        // Inside the brackets of what is called: what it is given, the one being written marked.
+        int at = Array.IndexOf(lines, "  col r = round(price, ");
+        var help = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/signatureHelp", new { textDocument = new { uri }, position = new { line = at, character = lines[at].Length } });
+        Assert.Equal(("round(number, digits)", 1), (help.GetProperty("signatures")[0].GetProperty("label").GetString(), help.GetProperty("activeParameter").GetInt32()));
+        Assert.Equal("digits", help.GetProperty("signatures")[0].GetProperty("parameters")[1].GetProperty("label").GetString());
+        // Outside them: nothing.
+        var none = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/signatureHelp", new { textDocument = new { uri }, position = new { line = at, character = 10 } });
+        Assert.Equal(JsonValueKind.Null, none.ValueKind);
         rpc.Dispose();
     }
 

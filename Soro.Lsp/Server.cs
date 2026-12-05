@@ -143,7 +143,9 @@ public sealed partial class Server(JsonRpc rpc)
             hoverProvider = true,
             definitionProvider = true,
             // After a blank (`col `, `show a, `) and a comma: the columns that can stand there.
-            completionProvider = new { triggerCharacters = new[] { " ", ",", "=", "(", ":", "." } },
+            completionProvider = new { triggerCharacters = new[] { " ", ",", "=", "(", ":", ".", "\"" } },
+            // Inside the brackets of what a formula calls: what it is given.
+            signatureHelpProvider = new { triggerCharacters = new[] { "(", "," } },
         },
         serverInfo = new { name = "soro-lsp", version = "0.1" },
     };
@@ -1122,16 +1124,36 @@ public sealed partial class Server(JsonRpc rpc)
             _ => table,
         };
 
-        static object Item(string label, int itemKind, string? detail = null, string? insert = null, bool again = false, int order = 0) => new
+        // (`place`: ' ' puts an item before the others of the list, '~' after them; a pattern is a line to fill in, its name chosen first.)
+        static object Item(string label, int itemKind, string? detail = null, string? insert = null, bool again = false, int order = 0, char? place = null, bool pattern = false, string? filter = null) => new
         {
-            label, kind = itemKind, detail, insertText = insert ?? label, sortText = $"{order:D4}",
+            label, kind = itemKind, detail, insertText = insert ?? label, insertTextFormat = pattern ? 2 : 1, filterText = filter, sortText = $"{place}{order:D4}",
             // A word that takes columns: once it is in, the list of the columns is asked for.
             command = again ? new { title = "", command = "editor.action.triggerSuggest" } : null,
         };
         IEnumerable<object> Words((string Word, string For)[] words) =>
             words.Select((w, i) => Item(w.Word, 14 /* keyword */, w.For, w.Word + " ", TakeColumns.Contains(w.Word) || w.Word is "stripes", i));
-        IEnumerable<object> Columns(IEnumerable<Column>? columns, IEnumerable<string> taken) =>
-            (columns ?? []).Where(c => !taken.Contains(c.Name) && Lexer.IsName(c.Name)).Select((c, i) => Item(c.Name, 5 /* field */, c.Type.Kind == TypeKind.Infer ? null : c.Type.ToString(), order: i));
+        // The first value a column holds (of its first rows): what it is like, shown beside its name.
+        Value? Sample(TableData? of, Column c)
+        {
+            if (of == null || book == null) return null;
+            try { return Enumerable.Range(0, Math.Min(of.RowCount, 50)).Select(r => book.GetCell(of, r, c)).FirstOrDefault(v => v is NumberValue or TextValue or DateValue or MonthValue or BoolValue); }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException or KeyNotFoundException) { return null; }
+        }
+        string? About(TableData? of, Column c)
+        {
+            string? type = c.Type.Kind == TypeKind.Infer ? null : c.Type.ToString();
+            if (Sample(of, c) is not { } v) return type;
+            var shown = book!.Format(v);
+            if (shown.Length > 24) shown = shown[..24] + "…";
+            return type == null ? $"e.g. {shown}" : $"{type}, e.g. {shown}";
+        }
+        IEnumerable<object> Columns(TableData? of, IEnumerable<string> taken, Func<Column, bool>? which = null) =>
+            (of?.Columns ?? []).Where(c => !taken.Contains(c.Name) && Lexer.IsName(c.Name) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
+
+        // After the name of a block: `from`.
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
+            return new List<object> { Item("from", 14, "what it is made from", "from ", again: true) };
 
         // After `from `: the tables of the book, and for a table the CSV files beside it.
         var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|view|chart)\s+\S+\s+from\s+(\S*)$");
@@ -1193,7 +1215,30 @@ public sealed partial class Server(JsonRpc rpc)
             {
                 // (Of the table the line is in: not the column the line itself says.)
                 var self = starts == "col" && dotted.Groups[1].Value == name ? System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
-                return Columns(book?.FindTable(dotted.Groups[1].Value)?.Columns, [self]).ToList();
+                return Columns(book?.FindTable(dotted.Groups[1].Value), [self]).ToList();
+            }
+            // After a column and `=` or `!=`: the values the column holds, to compare it with (texts in their quotes, months as they are).
+            var compared = System.Text.RegularExpressions.Regex.Match(text, @"([\p{L}_][\p{L}\p{N}_]*)\s*!?=\s*(?:(?<quote>"")(?<typed>[^""]*)|[\p{L}\p{N}_]*)$");
+            var held = new List<object>();
+            if (compared.Success && indented)
+            {
+                var holder = table?.Find(compared.Groups[1].Value) != null ? table : Source();
+                var column = holder?.Find(compared.Groups[1].Value);
+                bool quoted = compared.Groups["quote"].Success;
+                if (column != null && Sample(holder, column) is TextValue or MonthValue)
+                {
+                    var distinct = new HashSet<string>();
+                    foreach (var v in Enumerable.Range(0, Math.Min(holder!.RowCount, 5000)).Select(r => book!.GetCell(holder, r, column)))
+                    {
+                        string? said = v switch { TextValue t when !t.S.Contains('"') && t.S.Length <= 60 => t.S, MonthValue when !quoted => book!.Format(v), _ => null };
+                        if (said == null || !distinct.Add(said) || distinct.Count > 40) continue;
+                        // (Inside the quotes already: the rest of the text, and the quote that closes it.)
+                        held.Add(v is MonthValue ? Item(said, 12 /* value */, order: distinct.Count, place: ' ')
+                            : quoted ? Item(said, 12, insert: said + "\"", order: distinct.Count, place: ' ')
+                            : Item($"\"{said}\"", 12, order: distinct.Count, place: ' ', filter: said));
+                    }
+                }
+                if (quoted) return held;
             }
             // A name is to come: at the start, after a blank, an operator, a bracket or a comma. (Not in the middle of a number: 0円.)
             var partial = System.Text.RegularExpressions.Regex.Match(text, @"(^|[\s(,+\-*/=<>])[\p{L}_][\p{L}\p{N}_]*$|(^|[\s(,+\-*/=<>])$");
@@ -1203,25 +1248,25 @@ public sealed partial class Server(JsonRpc rpc)
                 some.Select((f, i) => Item(f.Name, 3 /* function */, f.For, f.Name + "(", again: true, order: from + i));
             // (Not the column the line itself says: a column is not calculated from itself.)
             var own = starts == "col" ? System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
-            IEnumerable<object> Named(IEnumerable<Column>? columns, int from) =>
-                (columns ?? []).Where(c => Lexer.IsName(c.Name) && c.Name != own).Select((c, i) => Item(c.Name, 5 /* field */, c.Type.Kind == TypeKind.Infer ? null : c.Type.ToString(), order: from + i));
+            IEnumerable<object> Named(TableData? of, int from) =>
+                (of?.Columns ?? []).Where(c => Lexer.IsName(c.Name) && c.Name != own).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: from + i));
             var values = (book?.Decl.Values ?? []).Select((v, i) => Item(v.Name, 21 /* constant */, v.Formula.Text, order: 600 + i));
             // (Every table but the one the line is in; a line at the margin is in none.)
             var tables = (book?.Tables ?? []).Where(t => !indented || t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", t.Name + ".", again: true, order: 700 + i));
-            var all = new List<object>();
+            var all = new List<object>(held);
             if (indented && kind == "pivot")
             {
                 // A pivot's formula is of many rows: what adds them up comes first, then the pivot's own columns (calculated
                 // with by name), then those of the table it is made of (to go inside sum(…)).
                 all.AddRange(Calls(Aggregates, 0));
-                if (starts == "col") all.AddRange(Named(table?.Columns, 100));
-                all.AddRange(Named(Source()?.Columns, 300));
+                if (starts == "col") all.AddRange(Named(table, 100));
+                all.AddRange(Named(Source(), 300));
                 all.AddRange(Calls(Scalars, 500));
             }
             else
             {
                 // A table's formula is of one row: its columns first, then what is called.
-                all.AddRange(Named(indented ? table?.Columns : null, 0));
+                all.AddRange(Named(indented ? table : null, 0));
                 all.AddRange(Calls(Scalars, 300));
                 all.AddRange(Calls(Aggregates, 400));
             }
@@ -1260,22 +1305,89 @@ public sealed partial class Server(JsonRpc rpc)
         var takes = System.Text.RegularExpressions.Regex.Match(typed, @"^(\p{L}+)\s+(.*)$");
         if (!takes.Success || !TakeColumns.Contains(takes.Groups[1].Value)) return null;
         string word = takes.Groups[1].Value, rest = takes.Groups[2].Value;
+        // After a column to sort by: `desc`, for the other way.
+        if (word == "sort" && System.Text.RegularExpressions.Regex.IsMatch(rest.Split(',')[^1], @"^\s*[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
+            return new List<object> { Item("desc", 14, "from the largest down") };
         // `col` names one column, then says its type or its formula: the list is for the name only. The others take a list.
         if (word is "col" or "across" or "by" or "x" or "cols" ? rest.Any(c => !Lexer.IsNameChar(c)) : rest.Split(',')[^1].Trim().Any(c => !Lexer.IsNameChar(c) && c != '*')) return null;
         var listed = rest.Split(',').SkipLast(1).Select(n => n.Trim().Split(' ')[0]).ToHashSet();
         var source = Source();
+        IEnumerable<object> Sums(TableData? of)
+        {
+            int i = 0;
+            foreach (var c in of?.Columns ?? [])
+            {
+                if (!Lexer.IsName(c.Name) || Sample(of, c) is not NumberValue { Percent: false, Plain: false } n) continue;
+                // An empty cell is nothing to add: said in the formula, as zero of the column's unit.
+                bool empty = Enumerable.Range(0, Math.Min(of!.RowCount, 5000)).Any(r => book!.GetCell(of, r, c) is EmptyValue);
+                string inside = empty ? $"{c.Name} ?? 0{(n.Unit.IsNone || n.Unit.IsAny ? "" : n.Unit.ToString())}" : c.Name;
+                yield return Item($"name = sum({inside})", 15, $"the sum of {c.Name}", $"${{1:name}} = sum({inside})", order: i++, place: '~', pattern: true);
+            }
+            yield return Item("name = count()", 15, "the number of rows", "${1:name} = count()", order: i, place: '~', pattern: true);
+        }
         return ((kind, word) switch
         {
             // A column of a table that has no line of its own yet: `col` gives it a type. (A new one, with a formula, is typed.)
-            ("table", "col") => Columns(table?.Columns.Where(c => c.Kind != ColumnKind.Computed), table?.Decl.Cols.Select(c => c.Name) ?? []),
-            ("table", "sort") => Columns(table?.Source?.Columns ?? table?.Columns, listed),
-            ("table", _) => Columns(table?.Columns, listed),
-            ("pivot", "rows" or "cols") => Columns(source?.Columns, listed),
-            ("pivot", "col") => (IEnumerable<object>)[],
-            ("pivot", _) => Columns(table?.Columns, listed),
-            ("view" or "chart", _) => Columns(source?.Columns, listed),
+            // And a new one, calculated: its name is typed, then its formula.
+            ("table", "col") => Columns(table, table?.Decl.Cols.Select(c => c.Name) ?? [], c => c.Kind != ColumnKind.Computed)
+                .Concat(rest.Length == 0 ? [Item("name = …", 15 /* a line to fill in */, "a new column, calculated for each row", "${1:name} = $0", place: '~', pattern: true)] : []),
+            ("table", "sort") => Columns(table?.Source ?? table, listed),
+            ("table", _) => Columns(table, listed),
+            ("pivot", "rows" or "cols") => Columns(source, listed),
+            // A pivot's column is a new name and a formula over the rows: the sums of the table's numbers, and the count, to start from.
+            ("pivot", "col") => rest.Length == 0 ? Sums(source) : [],
+            // (`total cell`: the cells where a row and a column meet are added up too.)
+            ("pivot", "total") => (table?.Decl.Cell != null && !listed.Contains("cell") ? new[] { Item("cell", 14, "the cells where a row and a column meet", place: ' ') } : [])
+                .Concat(Columns(table, listed, c => c.Kind != ColumnKind.Cell)),
+            ("pivot", _) => Columns(table, listed),
+            ("view" or "chart", _) => Columns(source, listed),
             _ => [],
         }).ToList();
+    }
+
+    /// <summary>Inside the brackets of what a formula calls: what it is given, the one being written marked.</summary>
+    [JsonRpcMethod("textDocument/signatureHelp")]
+    public object? SignatureHelp(JsonElement p)
+    {
+        if (!_documents.TryGetValue(p.GetProperty("textDocument").GetProperty("uri").GetString()!, out var doc)) return null;
+        var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
+        int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
+        if (at >= lines.Length) return null;
+        var before = lines[at][..Math.Min(character, lines[at].Length)];
+        // (Not in a line of words: a note, the title of the book, a comment.)
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^\s*(note|book)\s|^\s*//")) return null;
+
+        // The brackets open at the cursor, each with the name before it and the commas passed inside it.
+        var open = new List<(string Name, int Commas)>();
+        bool quoted = false;
+        for (int i = 0; i < before.Length; i++)
+        {
+            char c = before[i];
+            if (c == '"') quoted = !quoted;
+            else if (quoted) continue;
+            else if (c == '(')
+            {
+                int start = i;
+                while (start > 0 && Lexer.IsNameChar(before[start - 1])) start--;
+                open.Add((before[start..i], 0));
+            }
+            else if (c == ')' && open.Count > 0) open.RemoveAt(open.Count - 1);
+            else if (c == ',' && open.Count > 0) open[^1] = (open[^1].Name, open[^1].Commas + 1);
+        }
+        if (open.Count == 0) return null;
+        var (name, commas) = open[^1];
+        var called = Scalars.Concat(Aggregates).FirstOrDefault(f => f.Name == name);
+        if (called.Name == null) return null;
+        // `sum(column): added up`: how it is written, then what it gives.
+        int colon = called.For.IndexOf(':');
+        string label = colon < 0 ? called.For : called.For[..colon];
+        var given = label[(label.IndexOf('(') + 1)..label.IndexOf(')')].Split(", ", StringSplitOptions.RemoveEmptyEntries);
+        return new
+        {
+            signatures = new[] { new { label, documentation = colon < 0 ? null : called.For[(colon + 1)..].Trim(), parameters = given.Select(g => new { label = g }).ToArray() } },
+            activeSignature = 0,
+            activeParameter = Math.Min(commas, Math.Max(given.Length - 1, 0)),
+        };
     }
 
     /// <summary>On the line of a calculated column or a `value`: how its first row, or the value, came out.</summary>
