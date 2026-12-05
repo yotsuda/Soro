@@ -155,6 +155,10 @@
   "As the setting says ({0})": "設定に従う（{0}）",
   "The shade of every other row of '{0}': written into the book": "「{0}」で 1 行おきに敷く色（本に書きます）",
   "A table of the book is to be in front: its stripes are written into the book.": "本の表を前面にしてください。しまの色は、その表の行として本に書きます。",
+  "Reveal in File Explorer": "エクスプローラーで表示",
+  "Reveal in Finder": "Finder で表示",
+  "Open Containing Folder": "フォルダを開く",
+  "Soro: wrote {0}.": "Soro: {0} を書き出しました。",
   "total": "合計",
   "line {0}": "{0} 行目"
 }

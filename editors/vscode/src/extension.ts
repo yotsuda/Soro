@@ -217,7 +217,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             catch (e) { void vscode.window.showErrorMessage(t('Soro: the preview could not be opened: {0}', e instanceof Error ? e.stack ?? e.message : String(e))); }
         }),
         vscode.commands.registerCommand('soro.openGrid', (given?: unknown) => openSheet(context, given)),
-        vscode.commands.registerCommand('soro.exportXlsx', exportXlsx),
+        vscode.commands.registerCommand('soro.exportXlsx', (given?: unknown) => exportXlsx(given)),
         vscode.commands.registerCommand('soro.goToLine', goToLine),
         // Each grid follows the file of its kind being looked at.
         vscode.window.onDidChangeActiveTextEditor(editor => {
@@ -510,20 +510,29 @@ async function showBook(uri: string): Promise<void> {
  * Writes the book of the active editor as an Excel workbook beside it: formulas, not results.
  * Answers with the path (for the tests), and tells the reader, with what had to be written as values.
  */
-async function exportXlsx(): Promise<string | undefined> {
+/**
+ * Writes an Excel workbook beside what is in front: a book with its formulas, or a CSV file (the one in the grid,
+ * or the one handed over) as one sheet. Says where it is, with a button to open it and one to show it in its folder.
+ */
+async function exportXlsx(given?: unknown): Promise<string | undefined> {
     const editor = vscode.window.activeTextEditor;
-    if (editor?.document.languageId !== 'soro') return undefined;
+    const csv = given instanceof vscode.Uri && /\.(csv|tsv|tab)$/i.test(given.path) ? given.toString()
+        : editor?.document.languageId === 'soro' ? undefined : sheetEditor?.activeDocument()?.uri;
+    if (!csv && editor?.document.languageId !== 'soro') return undefined;
     const answer = await client!.sendRequest<{ path?: string; formulas?: number; notes?: string[]; error?: string }>(
-        'soro/export', { uri: editor.document.uri.toString() });
+        csv ? 'soro/exportCsv' : 'soro/export', { uri: csv ?? editor!.document.uri.toString() });
     if (!answer.path) {
         void vscode.window.showErrorMessage(t('Soro: the workbook was not written. {0}', answer.error ?? ''));
         return undefined;
     }
     const open = t('Open');
-    const said = t('Soro: wrote {0} ({1} formulas).', path.basename(answer.path), answer.formulas ?? 0)
+    // As VS Code itself calls it on each system.
+    const reveal = t(process.platform === 'win32' ? 'Reveal in File Explorer' : process.platform === 'darwin' ? 'Reveal in Finder' : 'Open Containing Folder');
+    const said = (csv ? t('Soro: wrote {0}.', path.basename(answer.path)) : t('Soro: wrote {0} ({1} formulas).', path.basename(answer.path), answer.formulas ?? 0))
         + (answer.notes?.length ? ' ' + answer.notes.join(' ') : '');
-    void vscode.window.showInformationMessage(said, open).then(picked => {
+    void vscode.window.showInformationMessage(said, open, reveal).then(picked => {
         if (picked === open) void vscode.env.openExternal(vscode.Uri.file(answer.path!));
+        else if (picked === reveal) void vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(answer.path!));
     });
     return answer.path;
 }

@@ -143,7 +143,7 @@
         },
         {
           "command": "soro.exportXlsx",
-          "when": "editorLangId == soro",
+          "when": "editorLangId == soro || activeCustomEditorId == 'soro.sheet'",
           "group": "navigation"
         },
         {

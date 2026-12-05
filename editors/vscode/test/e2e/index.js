@@ -793,6 +793,23 @@ async function run(clipboardWorks) {
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
     });
 
+    await step('a CSV file is written as an Excel workbook beside it, as it stands in its grid', async () => {
+        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-xlsx-'));
+        fs.writeFileSync(path.join(place, 'orders.csv'), 'shop,amount\na,100\nb,200\n');
+        const uri = vscode.Uri.file(path.join(place, 'orders.csv'));
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
+        const grid = await until('the grid of the file', () => api.editor(uri.toString()));
+        // A cell typed and not saved is in the workbook: it is the file as the grid has it.
+        await grid.set(0, 1, '777');
+        const written = await vscode.commands.executeCommand('soro.exportXlsx', uri);
+        assert.strictEqual(written.toLowerCase(), path.join(place, 'orders.xlsx').toLowerCase());
+        const bytes = fs.readFileSync(written);
+        assert.ok(bytes.length > 1000 && bytes[0] === 0x50 && bytes[1] === 0x4b, 'the workbook is a zip file');
+        assert.strictEqual(fs.readFileSync(uri.fsPath, 'utf8'), 'shop,amount\na,100\nb,200\n', 'the file itself is not saved by the export');
+        await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+    });
+
     await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {
         // A book and its data in a folder of their own; the CSV file is open in no editor.
         const far = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-far-'));

@@ -511,6 +511,40 @@ public class LspTests
     }
 
     [Fact]
+    public async Task A_csv_file_is_written_as_a_workbook_of_one_sheet()
+    {
+        var (rpc, _, _, csv) = await Open();
+        static string Part(string xlsx, string name)
+        {
+            using var zip = System.IO.Compression.ZipFile.OpenRead(xlsx);
+            using var reader = new StreamReader(zip.GetEntry(name)!.Open());
+            return reader.ReadToEnd();
+        }
+        async Task<JsonElement> Export(string file) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/exportCsv", new { uri = UriOf(file) });
+
+        // Beside the file, under its name; the sheet is named after the file, and a number is a number.
+        var done = await Export(csv);
+        var path = done.GetProperty("path").GetString()!;
+        Assert.Equal(Path.ChangeExtension(csv, ".xlsx"), path, ignoreCase: true);
+        Assert.Contains("name=\"items\"", Part(path, "xl/workbook.xml"));
+        var sheet = Part(path, "xl/worksheets/sheet1.xml");
+        Assert.Contains("<v>100</v>", sheet);
+        Assert.Contains("<v>200</v>", sheet);
+
+        // A file whose name is no name of a table: the sheet is `data`.
+        var other = Path.Combine(Path.GetDirectoryName(csv)!, "2027 sales.csv");
+        File.WriteAllText(other, "a,b\n1,x\n");
+        Assert.Contains("name=\"data\"", Part((await Export(other)).GetProperty("path").GetString()!, "xl/workbook.xml"));
+
+        // What cannot be written is said: a file that is not there; one whose columns share a name.
+        Assert.Contains("not on the disk", (await Export(Path.Combine(Path.GetDirectoryName(csv)!, "none.csv"))).GetProperty("error").GetString());
+        var twice = Path.Combine(Path.GetDirectoryName(csv)!, "twice.csv");
+        File.WriteAllText(twice, "a,a\n1,2\n");
+        Assert.True((await Export(twice)).TryGetProperty("error", out var why) && why.GetString()!.Length > 0);
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_cell_is_found_where_it_is_written()
     {
         var (rpc, client, uri, csv) = await Open();

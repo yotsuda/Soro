@@ -609,6 +609,37 @@ public sealed partial class Server(JsonRpc rpc)
         }
     }
 
+    /// <summary>
+    /// Writes a CSV file as an Excel workbook beside it: one sheet, its rows as a table, numbers and dates as such.
+    /// The file as it stands in its grid, saved or not. A file with more rows than a sheet holds is not written.
+    /// </summary>
+    [JsonRpcMethod("soro/exportCsv")]
+    public object ExportCsv(JsonElement p)
+    {
+        try
+        {
+            var file = Path.GetFullPath(PathOf(p.GetProperty("uri").GetString() ?? ""));
+            if (!File.Exists(file)) return new { error = "The file is not on the disk." };
+            const int most = 1_048_575;         // the rows of a sheet, less the one for the names
+            if (new FileInfo(file).Length > 400L << 20)
+                return new { error = $"The file is too large for a workbook: a sheet holds {most:N0} rows." };
+            // A book of one table over the file, as a reader would write it; the table is named after the file when that is a name.
+            var name = Path.GetFileNameWithoutExtension(file);
+            if (!Lexer.IsName(name)) name = "data";
+            var book = new Workbook($"table {name} from {Path.GetFileName(file)}\n", Path.GetDirectoryName(file) ?? ".", new BookSources(OpenTree));
+            if (book.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error) is { } wrong) return new { error = wrong.Message };
+            if (book.Tables.Count == 0 || book.Tables[0].RowCount > most)
+                return new { error = $"The file has more rows than a sheet holds ({most:N0})." };
+            var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : Path.ChangeExtension(file, ".xlsx");
+            var result = XlsxExport.Write(book, path);
+            return new { path = result.Path, sheets = result.Sheets, formulas = result.Formulas, notes = result.Notes };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or UriFormatException or ArgumentException)
+        {
+            return new { error = e.Message };
+        }
+    }
+
     // ---- a table of a book, in the grid ----
 
     // The table and the book a request from the grid names.

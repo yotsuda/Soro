@@ -3,7 +3,7 @@
   "editor.sheet": "Soro Grid",
   "command.openPreview": "Open Preview to the Side",
   "command.openGrid": "Open Preview to the Side",
-  "command.exportXlsx": "Export to Excel (Formulas)",
+  "command.exportXlsx": "Export to Excel",
   "command.goToLine": "Go to Line in the Grid and the Editor...",
   "command.addMcpServer": "Add the MCP Server to Claude Code",
   "command.openBook": "Open the Book of This File and Its Preview",

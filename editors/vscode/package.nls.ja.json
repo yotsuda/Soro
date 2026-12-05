@@ -3,7 +3,7 @@
   "editor.sheet": "Soro のグリッド",
   "command.openPreview": "プレビューを横に開く",
   "command.openGrid": "プレビューを横に開く",
-  "command.exportXlsx": "Excel に書き出す（数式つき）",
+  "command.exportXlsx": "Excel に書き出す",
   "command.goToLine": "グリッドとエディタで行へ移動...",
   "command.addMcpServer": "Claude Code に MCP サーバーを追加する",
   "command.openBook": "このファイルの本とプレビューを開く",
