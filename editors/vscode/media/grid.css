@@ -37,6 +37,9 @@ body {
 /* A row of a pivot opens: the mark before its name, and under the row the rows of the source it is made of. */
 .cell .twist { display: inline-block; width: 16px; font-size: 1.15em; margin-left: -3px; text-align: center; color: var(--soft); cursor: pointer; border-radius: 3px; font-weight: normal; }
 .cell .twist:hover { color: var(--vscode-editor-foreground); background: color-mix(in srgb, var(--vscode-editor-foreground, #888) 14%, transparent); }
+/* A row that stands over others in a pivot's outline: what the pivot comes to for all the rows under it. */
+.row.node .cell { font-weight: 600; background: color-mix(in srgb, var(--vscode-editor-foreground, #888) 9%, var(--vscode-editor-background)); }
+.row.node .cell.sel { background: color-mix(in srgb, var(--accent) 22%, var(--vscode-editor-background)); }
 .row.detail { background: color-mix(in srgb, var(--vscode-editor-foreground, #888) 4%, var(--vscode-editor-background)); }
 .row.detail .inset { display: flex; flex: none; margin-left: 28px; border-left: 2px solid var(--accent); }
 .row.detail .part, .row.detail .more {

@@ -362,7 +362,7 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
     const handlers: GridHandlers = {
         key: of,
         ready: () => showBook(of()),
-        rows: (from, count, table) => client!.sendRequest('soro/table/rows', { uri: of(), table, from, count }),
+        rows: (from, count, table, level) => client!.sendRequest('soro/table/rows', { uri: of(), table, from, count, level }),
         copy: async (block, cut, table) => {
             const answer = await client!.sendRequest<{ text: string } | null>('soro/table/copy', { uri: of(), table, ...block });
             if (!answer) return undefined;

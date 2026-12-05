@@ -121,6 +121,8 @@
   "Hide the rows": "行を隠す",
   "… and {0} more rows": "… ほか {0} 行",
   "{0} rows of {1}": "{1} の {0} 行",
+  "Show the rows under this row": "この行の下の行を表示",
+  "Hide the rows under this row": "この行の下の行を隠す",
   "total": "合計",
   "line {0}": "{0} 行目"
 }

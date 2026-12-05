@@ -77,6 +77,13 @@
         const book = window.__book;
         if (m.type === 'ready') {
             post({ type: 'book', words, book: { ...book, tables: book.tables.map(t => ({ ...t, rows: [] })) } });
+        } else if (m.type === 'rows' && m.level) {
+            // The rows standing over others in a pivot's outline: here, the first row under each with a mark, only to see the layout.
+            const t = book.tables.find(x => x.name === m.table);
+            const each = t.levels.slice(m.level).reduce((a, b) => a * b, 1), count = t.rowCount / each;
+            const rows = [];
+            for (let i = m.from; i < Math.min(m.from + m.count, count); i++) rows.push({ line: 0, cells: t.rows[i * each].cells.map((c, k) => k < m.level ? c.text : k < t.levels.length ? '' : 'Σ ' + c.text) });
+            setTimeout(() => post({ type: 'rows', table: m.table, answer: { from: m.from, total: count, table: m.table, level: m.level, rows } }), 15);
         } else if (m.type === 'rows') {
             document.title = `rows asked ${++requests} times`;
             const t = book.tables.find(x => x.name === m.table);
@@ -112,7 +119,14 @@
                 post(m.filters.some(f => f.text === 'bad') ? { type: 'filterRefused' } : { type: 'filtered', columns: m.filters.map(f => f.column) });
             } else if (m.type === 'values') {
                 post({ type: 'values', id: m.id, complete: m.column !== 0, values: m.column === 3 ? [{ value: '', count: 3 }, { value: '1000', count: 1 }, { value: '1037', count: 2 }] : ['サーバー', 'ツール', '外注', '通信費', '消耗品'].map((value, i) => ({ value, count: 200 + i })) });
-            } else if (m.type === 'rows') {
+            } else if (m.type === 'rows' && m.level) {
+            // The rows standing over others in a pivot's outline: here, the first row under each with a mark, only to see the layout.
+            const t = book.tables.find(x => x.name === m.table);
+            const each = t.levels.slice(m.level).reduce((a, b) => a * b, 1), count = t.rowCount / each;
+            const rows = [];
+            for (let i = m.from; i < Math.min(m.from + m.count, count); i++) rows.push({ line: 0, cells: t.rows[i * each].cells.map((c, k) => k < m.level ? c.text : k < t.levels.length ? '' : 'Σ ' + c.text) });
+            setTimeout(() => post({ type: 'rows', table: m.table, answer: { from: m.from, total: count, table: m.table, level: m.level, rows } }), 15);
+        } else if (m.type === 'rows') {
                 document.title = `rows asked ${++requests} times`;
                 const rows = [];
                 for (let r = m.from; r < Math.min(m.from + m.count, total); r++) rows.push(row(r));

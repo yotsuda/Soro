@@ -115,8 +115,11 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Add a Pivot**, the button over a CSV file's grid, makes a book beside the file with one pivot
   chosen from what its columns hold (a column of few names down, the months of a date across, the
   amounts summed) and opens it with its preview: a start to change, not a file to write from nothing.
-- **A row of a pivot opens**: the mark before its name shows, under the row, the rows of the
-  data it is made of; a double click on one of them shows it where it is written.
+- **A pivot is an outline**: with two or more columns under `rows`, the rows of one value of
+  the outer column stand under a row for that value, which is what the pivot comes to for all of
+  them (a ratio is calculated again, not added up), and they fold away. **A row opens**: the mark
+  before its name shows, under the row, the rows of the data it is made of; a double click on
+  one of them shows it where it is written.
 - **Views and charts** are read off the tables: a table laid out across its months, bars and
   lines of its columns. A chart is drawn in the preview with its numbers under it, and is
   numbers in the report an AI reads.

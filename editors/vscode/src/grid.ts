@@ -18,7 +18,7 @@ export interface GridHandlers {
     key?(): string;
     /** The page has loaded: send it what it shows. */
     ready(): Promise<void>;
-    rows(from: number, count: number, table?: string): Promise<unknown>;
+    rows(from: number, count: number, table?: string, level?: number): Promise<unknown>;
     /** Puts a block on the clipboard; with `cut`, empties it too. Answers with what to tell the reader, if anything. */
     copy(block: Block, cut: boolean, table?: string): Promise<Said | undefined>;
     /** Pastes the clipboard at a cell; `rows` and `columns` are the size of the selection. */
@@ -73,7 +73,7 @@ export interface Said {
 type FromPage =
     | { type: 'ready' }
     | { type: 'widths'; table: string; widths: Record<string, number> }
-    | { type: 'rows'; from: number; count: number; table?: string }
+    | { type: 'rows'; from: number; count: number; table?: string; level?: number }
     | { type: 'copy'; block: Block; cut: boolean; table?: string }
     | { type: 'paste'; row: number; column: number; rows: number; columns: number; table?: string }
     | { type: 'clear'; block: Block; table?: string }
@@ -194,7 +194,7 @@ export class GridPanel {
                 await this.context.globalState.update('soro.widths', all);
                 break;
             }
-            case 'rows': this.post({ type: 'rows', table: m.table, answer: await this.handlers.rows(m.from, m.count, m.table) }); break;
+            case 'rows': this.post({ type: 'rows', table: m.table, answer: await this.handlers.rows(m.from, m.count, m.table, m.level) }); break;
             case 'copy': say(await this.handlers.copy(m.block, m.cut, m.table)); break;
             case 'paste': say(await this.handlers.paste(m.row, m.column, m.rows, m.columns, m.table)); break;
             case 'clear': say(await this.handlers.clear(m.block, m.table)); break;
@@ -227,6 +227,8 @@ export function words(): Record<string, string> {
         addPivot: t('Add a Pivot'),
         expand: t('Show the rows behind this row'),
         collapse: t('Hide the rows'),
+        expandRows: t('Show the rows under this row'),
+        collapseRows: t('Hide the rows under this row'),
         moreRows: t('… and {0} more rows'),
         rowsBehind: t('{0} rows of {1}'),
         addPivotTitle: t('Makes a book (.soro) beside this file, with a pivot chosen from what its columns hold, and opens it'),

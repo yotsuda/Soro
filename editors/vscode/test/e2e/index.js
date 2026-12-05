@@ -603,6 +603,27 @@ async function run(clipboardWorks) {
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
     });
 
+    await step('a pivot of two columns of rows is an outline: the rows over the others are what it comes to for all under them', async () => {
+        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-outline-'));
+        const sample = path.join(__dirname, '..', '..', '..', '..', 'samples', 'outline');
+        for (const file of fs.readdirSync(sample)) fs.copyFileSync(path.join(sample, file), path.join(place, file));
+        const outlineDoc = await vscode.workspace.openTextDocument(path.join(place, 'outline.soro'));
+        await vscode.window.showTextDocument(outlineDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+        const shown = await until('the preview of the book', () => api.handlers().book);
+        const rows = await until('the rows of the pivot', async () => { const a = await shown.rows(0, 50, '地域別'); return a && a.rows.length === 8 && a; });
+        assert.deepStrictEqual(rows.rows[0].cells.slice(0, 2), ['東京', '田中']);
+        // Over them, by 地域 alone: 東京 is all of 田中 and 鈴木 (2,000,000 + 1,250,000), in the pivot's own columns.
+        const over = await shown.rows(0, 50, '地域別', 1);
+        assert.strictEqual(over.rows.length, 2);
+        assert.deepStrictEqual([over.rows[0].cells[0], over.rows[0].cells[1], over.rows[0].cells[4]], ['東京', '', '3,250,000 円']);
+        assert.strictEqual(over.rows[1].cells[4], '1,700,000 円');
+        assert.deepStrictEqual(vscode.languages.getDiagnostics(outlineDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error), []);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+    });
+
     await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {
         // A book and its data in a folder of their own; the CSV file is open in no editor.
         const far = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-far-'));

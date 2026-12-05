@@ -68,27 +68,80 @@
     let canOpen = false;              // the table shown is a pivot
     const INSET = 28;                 // how far the rows under a row stand in from the row numbers
     const linesOf = d => 1 + d.rows.length + (d.total > d.rows.length ? 1 : 0);
-    const under = () => [...opened.values()].reduce((n, d) => n + linesOf(d), 0);
     const lettersOf = text => [...String(text)].reduce((n, letter) => n + (letter.charCodeAt(0) > 0xFF ? 2 : 1), 0);
 
-    // A row of the page: the table's row g itself (d: -1), or line d under it (0: the names of the source's columns).
+    // ---- a pivot's outline ----
+    //
+    // A pivot of two or more `rows` columns has a row for every combination of their values, the first column's
+    // outermost. It is laid out as an outline: over the rows of one value of an outer column stands a row for
+    // that value, with what the pivot comes to for all of them, and the rows under it can be hidden.
+    let levels = null;                // how many values each `rows` column has, for such a pivot
+    let hollow = null;                // its rows that no row of the source stands behind
+    const closed = new Set();         // the rows standing over others whose rows are hidden: 'level:place'
+    const over = new Map();           // by level: the rows standing over others that are known, and the pages asked for
+    const overOf = level => over.get(level) || over.set(level, { cache: new Map(), asked: new Set() }).get(level);
+
+    // What each row of the page is, when the page's rows are not just the table's (null then): the table's row
+    // (or the first under it), what it is (-1 the row itself, -2 a row standing over others, else a line under an
+    // opened row), and for a row standing over others its level and its place among those of the level.
+    let vis = null;
+    let whereOf = null;               // where each row of the table is on the page (when hidden: the row that hides it)
+
+    function rebuild() {
+        if (!levels && opened.size === 0) { vis = whereOf = null; rows = tableRows; return; }
+        if (!levels) hollow = null;
+        const g = [], d = [], l = [], p = [];
+        whereOf = new Int32Array(tableRows);
+        const keys = levels ? levels.length : 1;
+        // How many rows up to each have rows of the source behind them: a combination the source has no row for is
+        // a row of the pivot all the same (of zeros), and in an outline it is left out, with the rows over nothing.
+        const have = new Int32Array(tableRows + 1);
+        for (let r = 0; r < tableRows; r++) have[r + 1] = have[r] + (hollow && hollow.has(r) ? 0 : 1);
+        const walk = (level, index, start, count) => {
+            if (level === keys - 1) {
+                for (let r = start; r < start + count; r++) {
+                    if (have[r + 1] === have[r]) { whereOf[r] = Math.max(g.length - 1, 0); continue; }
+                    whereOf[r] = g.length;
+                    g.push(r); d.push(-1); l.push(0); p.push(0);
+                    const detail = opened.get(r);
+                    if (detail) for (let k = 0, n = linesOf(detail); k < n; k++) { g.push(r); d.push(k); l.push(0); p.push(0); }
+                }
+                return;
+            }
+            const size = levels[level], each = count / size;
+            for (let i = 0; i < size; i++) {
+                const place = index * size + i, first = start + i * each, at = g.length;
+                if (have[first + each] === have[first]) { whereOf.fill(Math.max(at - 1, 0), first, first + each); continue; }
+                g.push(first); d.push(-2); l.push(level + 1); p.push(place);
+                if (closed.has((level + 1) + ':' + place)) whereOf.fill(at, first, first + each);
+                else walk(level + 1, place, first, each);
+            }
+        };
+        walk(0, 0, 0, tableRows);
+        vis = { g, d, l, p };
+        rows = g.length;
+    }
+
+    // A row of the page: the table's row g itself (d: -1), a row standing over others (d: -2; g is the first under
+    // it), or line d under an opened row (0: the names of the source's columns).
     function place(shown) {
-        if (opened.size === 0) return { g: shown, d: -1 };
-        let before = 0;
-        for (const g of [...opened.keys()].sort((a, b) => a - b)) {
-            const start = g + before, lines = linesOf(opened.get(g));
-            if (shown <= start) break;
-            if (shown <= start + lines) return { g, d: shown - start - 1 };
-            before += lines;
-        }
-        return { g: shown - before, d: -1 };
+        if (!vis || shown < 0 || shown >= vis.g.length) return { g: shown, d: -1 };
+        return { g: vis.g[shown], d: vis.d[shown], level: vis.l[shown], p: vis.p[shown] };
     }
 
     // Where a row of the table is on the page.
     function shownOf(row) {
-        let before = 0;
-        for (const [g, d] of opened) if (g < row) before += linesOf(d);
-        return row + before;
+        return whereOf && row < whereOf.length ? whereOf[row] : row;
+    }
+
+    // A row that stands over others, when it is known; asked for when it is not.
+    function nodeOf(level, at) {
+        const known = overOf(level), page = Math.floor(at / PAGE);
+        if (!known.cache.has(at) && !known.asked.has(page)) {
+            known.asked.add(page);
+            vscode.postMessage({ type: 'rows', table, level, from: page * PAGE, count: PAGE });
+        }
+        return known.cache.get(at);
     }
 
     function toggle(g) {
@@ -97,9 +150,14 @@
         reshow();
     }
 
+    function toggleNode(node) {
+        if (!closed.delete(node)) closed.add(node);
+        reshow();
+    }
+
     // The rows of the page have changed: the selection was of rows that have moved.
     function reshow() {
-        rows = tableRows + under();
+        rebuild();
         selection = null;
         resize();
         draw();
@@ -163,12 +221,17 @@
     // What the page asks of the extension; for a book, about the table it shows.
     function send(type, payload) {
         // With rows opened under a pivot's rows, the rows of the page are not those of the table: what is sent is the table's.
-        if (opened.size > 0 && payload && type !== 'rows') {
+        if (vis && payload && type !== 'rows') {
             payload = Object.assign({}, payload);
-            if (typeof payload.row === 'number') payload.row = place(payload.row).g;
+            if (typeof payload.row === 'number') {
+                const at = place(payload.row);
+                // A row that stands over others is no row of the table: there is no cell of it to show or to explain.
+                if (at.d === -2 && (type === 'jump' || type === 'explain')) return;
+                payload.row = at.g;
+            }
             if (payload.block) {
                 const first = place(payload.block.firstRow), last = place(payload.block.lastRow);
-                payload.block = Object.assign({}, payload.block, { firstRow: first.d >= 0 ? first.g + 1 : first.g, lastRow: last.g });
+                payload.block = Object.assign({}, payload.block, { firstRow: first.d >= 0 ? first.g + 1 : first.g, lastRow: last.d === -2 ? last.g - 1 : last.g });
                 if (payload.block.firstRow > payload.block.lastRow) return;
             }
         }
@@ -189,6 +252,9 @@
             words = m.words || words;
             book = null;
             table = null;
+            levels = vis = whereOf = null;
+            canOpen = false;
+            opened.clear();
             summary.hidden = tabs.hidden = true;
             ({ rows, columns, header, widths, numbers } = m.layout);
             editable = !!m.layout.editable;
@@ -240,6 +306,12 @@
             showBook(m.book);
         } else if (m.type === 'rows') {
             if (!m.answer || (table !== null && m.answer.table !== table)) return;
+            if (m.answer.level) {
+                const known = overOf(m.answer.level);
+                m.answer.rows.forEach((row, i) => known.cache.set(m.answer.from + i, row));
+                schedule();
+                return;
+            }
             m.answer.rows.forEach((row, i) => cache.set(m.answer.from + i, row));
             schedule();
         } else if (m.type === 'detail') {
@@ -293,7 +365,6 @@
 
     // Something else is shown now: nothing kept from before applies.
     function fresh() {
-        opened.clear();
         cache.clear();
         asked.clear();
         selection = null;
@@ -347,11 +418,14 @@
             table = t.name;
             tableRows = t.rowCount;
             canOpen = !!t.pivot;
+            levels = t.levels || null;
+            hollow = levels && t.hollow ? new Set(t.hollow) : null;
+            over.clear();
             if (same) {
                 // The book was calculated again: the rows under the opened rows are asked for again (a row that is gone is closed).
                 for (const g of [...opened.keys()]) { if (g >= tableRows) opened.delete(g); else vscode.postMessage({ type: 'detail', table: t.name, row: g }); }
-            } else opened.clear();
-            rows = tableRows + under();
+            } else { opened.clear(); closed.clear(); }
+            rebuild();
             columns = t.columns.length;
             header = t.columns.map(c => c.name);
             numbers = t.columns.map(c => c.right);
@@ -448,6 +522,9 @@
 
     function useChart(c) {
         chart = c;
+        levels = vis = whereOf = null;
+        canOpen = false;
+        opened.clear();
         if (c.name !== table) vscode.postMessage({ type: 'tab', table: c.name });
         table = c.name;
         const show = n => n === null || n === undefined ? '' : n.toLocaleString(undefined, { maximumFractionDigits: 4 });
@@ -639,7 +716,7 @@
         body.style.width = Math.max(width, ...[...opened.values()].map(d => gutter + INSET + d.widths.reduce((a, b) => a + b, 0))) + 'px';
         sizeText.textContent = columns === 0 ? '' : editable && rows !== fileRows
             ? say('shown', rows.toLocaleString(), fileRows.toLocaleString(), columns.toLocaleString())
-            : say('size', (opened.size > 0 ? tableRows : rows).toLocaleString(), columns.toLocaleString());
+            : say('size', (vis ? tableRows : rows).toLocaleString(), columns.toLocaleString());
     }
 
     function layout() {
@@ -806,15 +883,19 @@
         }
 
         const fragment = document.createDocumentFragment();
+        let low = Infinity, high = -1;          // the rows of the table among those drawn, when the page has other rows too
         for (let r = first; r <= last; r++) {
             const at = place(r);
             if (at.d >= 0) { fragment.append(detailRow(r, at)); continue; }
-            const data = cache.get(at.g);
-            const row = el('div', 'row' + (data && data.state ? ' ' + data.state : ''));
+            // A row that stands over others in a pivot's outline is what the pivot comes to for all of them.
+            const node = at.d === -2;
+            const data = node ? nodeOf(at.level, at.p) : cache.get(at.g);
+            if (!node && vis) { low = Math.min(low, at.g); high = Math.max(high, at.g); }
+            const row = el('div', 'row' + (node ? ' node' : '') + (data && data.state ? ' ' + data.state : ''));
             row.style.top = topOf(r) + 'px';
             row.dataset.r = r;
 
-            const number = el('div', 'num-cell', data ? String(data.line) : '');
+            const number = el('div', 'num-cell', data && !node ? String(data.line) : '');
             number.style.width = gutter + 'px';
             number.dataset.r = r;
             row.append(number);
@@ -824,6 +905,8 @@
 
             for (let c = drawnFrom; c <= drawnTo; c++) {
                 let text = data ? (data.cells[c] ?? '') : '';
+                // In an outline the outer names are said once, on the row that stands over: not again on every row under it.
+                if (levels && !node && c < levels.length - 1) text = '';
                 if (text.includes('\n')) text = text.replace(/\r?\n/g, '⏎');
                 const cell = el('div', 'cell k-' + (kinds[c] || 'data') + (numbers[c] ? ' num' : ''), text);
                 cell.style.width = widths[c] + 'px';
@@ -833,7 +916,13 @@
                 const error = data && data.errors && data.errors[c];
                 if (error) { cell.classList.add('err'); cell.title = error; }
                 // A row of a pivot opens: the mark before its name shows the rows behind it, and hides them again.
-                if (canOpen && c === 0 && data) {
+                if (node && c === at.level - 1) {
+                    const shut = closed.has(at.level + ':' + at.p);
+                    const twist = el('span', 'twist', shut ? '▸' : '▾');
+                    twist.dataset.node = at.level + ':' + at.p;
+                    twist.title = say(shut ? 'expandRows' : 'collapseRows');
+                    cell.prepend(twist);
+                } else if (canOpen && !node && c === (levels ? levels.length - 1 : 0) && data) {
                     const twist = el('span', 'twist', opened.has(at.g) ? '▾' : '▸');
                     twist.dataset.g = at.g;
                     twist.title = say(opened.has(at.g) ? 'collapse' : 'expand');
@@ -846,7 +935,7 @@
         body.replaceChildren(fragment);
         if (typing) placeBox();         // the box typed into stays, over the rows drawn anew
         // (Only a pivot with rows opened has rows on the page that are not rows of the table.)
-        if (opened.size === 0) fetch(first, last); else fetch(place(first).g, Math.min(place(Math.max(last, first)).g, tableRows - 1));
+        if (!vis) fetch(first, last); else if (high >= low) fetch(low, high);
         paint();
     }
 
@@ -929,7 +1018,7 @@
     body.addEventListener('mousedown', e => {
         // The mark before a pivot row's name: opens the row, or closes it.
         if (e.target.classList && e.target.classList.contains('twist')) {
-            if (e.button === 0) toggle(+e.target.dataset.g);
+            if (e.button === 0) { if (e.target.dataset.node) toggleNode(e.target.dataset.node); else toggle(+e.target.dataset.g); }
             e.preventDefault();
             e.stopPropagation();
             return;

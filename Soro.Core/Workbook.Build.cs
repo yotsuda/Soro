@@ -129,6 +129,51 @@ public sealed partial class Workbook
     public (TableData Source, IReadOnlyList<int> Rows)? Behind(TableData pivot, int row) =>
         pivot.Groups != null && pivot.Source != null && row >= 0 && row < pivot.RowCount ? (pivot.Source, pivot.Groups.Rows(row)) : null;
 
+    /// <summary>
+    /// How many values each `rows` column of a pivot has, when it has two or more of them: its rows
+    /// are every combination, the first column's values outermost, so the rows of one value of the
+    /// first column lie together and can be shown under it. Null for another table, and for a
+    /// pivot too large to lay out so.
+    /// </summary>
+    public int[]? Levels(TableData pivot) =>
+        pivot.Groups is { Sets.Length: >= 2 } groups && pivot.RowCount is > 0 and <= 200_000 ? [.. groups.Sets.Select(s => s.Values.Count)] : null;
+
+    /// <summary>
+    /// The rows of a pivot laid out as an outline (see <see cref="Levels"/>) that no row of the
+    /// source stands behind: a pivot has a row for every combination, and in an outline those of
+    /// no row are left out. Null when the pivot is not laid out so.
+    /// </summary>
+    public int[]? Hollow(TableData pivot) =>
+        Levels(pivot) == null ? null : [.. Enumerable.Range(0, pivot.RowCount).Where(g => pivot.Groups!.Rows(g).Count == 0)];
+
+    readonly Dictionary<(TableData, int), TableData> _coarser = [];
+
+    /// <summary>
+    /// A pivot with only its first <paramref name="level"/> `rows` columns: the rows that stand over
+    /// its own when it is laid out as an outline, each with what the pivot's formulas come to for
+    /// all the rows under it (a ratio is calculated again, not added up). Made when asked for, and
+    /// no table of the book: it has no name a formula can use, and reports nothing.
+    /// </summary>
+    public TableData? Coarser(TableData pivot, int level)
+    {
+        if (pivot.Groups == null || pivot.Source == null || level < 1 || level >= pivot.Decl.PivotRows.Count) return null;
+        lock (_coarser)
+        {
+            if (_coarser.TryGetValue((pivot, level), out var known)) return known;
+            var d = new TableDecl($"{pivot.Name} ({level})", pivot.Decl.Line) { SourceTable = pivot.Decl.SourceTable, IsPivot = true, PivotCols = pivot.Decl.PivotCols, Cell = pivot.Decl.Cell };
+            d.PivotRows.AddRange(pivot.Decl.PivotRows.Take(level));
+            d.Cols.AddRange(pivot.Decl.Cols);
+            var t = new TableData(d);
+            // What is wrong with the pivot is said of the pivot itself: not once more for this.
+            int before = Diagnostics.Count;
+            Derive(t, pivot.Source);
+            ApplyDeclarations(t);
+            t.Built = true;
+            if (Diagnostics.Count > before) Diagnostics.RemoveRange(before, Diagnostics.Count - before);
+            return _coarser[(pivot, level)] = t;
+        }
+    }
+
     /// <summary>The CSV files the book reads (full paths), each once, in the order its tables name them.</summary>
     public IReadOnlyList<string> DataFiles => [.. Tables.SelectMany(t => t.Files).Distinct(StringComparer.OrdinalIgnoreCase)];
 

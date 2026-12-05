@@ -609,6 +609,29 @@ public sealed partial class Server(JsonRpc rpc)
             };
         }
         if (TableOf(p) is not var (book, t, _)) return null;
+        // The rows that stand over a pivot's rows in its outline (`level` of its `rows` columns): laid out in the pivot's columns.
+        if (p.TryGetProperty("level", out var asked) && asked.ValueKind == JsonValueKind.Number && asked.GetInt32() is > 0 and var level)
+        {
+            if (book.Coarser(t, level) is not { } over) return null;
+            int first = Math.Clamp(p.GetProperty("from").GetInt32(), 0, over.RowCount);
+            int some = Math.Clamp(p.GetProperty("count").GetInt32(), 0, Math.Min(2000, over.RowCount - first));
+            var same = t.Columns.Select((c, i) => i < level ? over.Columns[i] : i < t.Decl.PivotRows.Count ? null : over.Find(c.Name)).ToArray();
+            var nodes = new List<object>(some);
+            for (int r = first; r < first + some; r++)
+            {
+                var cells = new string[same.Length];
+                Dictionary<int, string>? errors = null;
+                for (int c = 0; c < cells.Length; c++)
+                {
+                    if (same[c] == null) { cells[c] = ""; continue; }
+                    var v = book.GetCell(over, r, same[c]!);
+                    cells[c] = book.Format(v);
+                    if (v is ErrorValue e) (errors ??= [])[c] = $"{e.Code}: {e.Message}";
+                }
+                nodes.Add(new { line = 0, cells, errors, state = (string?)null });
+            }
+            return new { from = first, total = over.RowCount, table = t.Name, level, rows = nodes };
+        }
         int from = Math.Clamp(p.GetProperty("from").GetInt32(), 0, t.RowCount);
         int count = Math.Min(p.GetProperty("count").GetInt32(), Math.Min(2000, t.RowCount - from));
         var states = book.RowStates(t);

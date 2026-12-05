@@ -281,6 +281,47 @@ public class LspTests
     }
 
     [Fact]
+    public async Task The_rows_over_the_rows_of_a_pivot_of_two_columns_are_what_its_formulas_come_to_for_all_under_them()
+    {
+        const string book = """
+            table m
+              key id
+              col kind
+              col owner
+              col month : month
+              col amount : 円
+              col cost : 円
+              - a, tool, x, 2027-01, 1000, 400
+              - b, tool, y, 2027-01, 3000, 600
+              - c, tool, x, 2027-02, 2000, 1000
+              - d, server, x, 2027-01, 500, 500
+
+            pivot p from m
+              rows kind, owner
+              cols month
+              cell sum(amount)
+              col total = sum(amount)
+              col rate = sum(cost) / sum(amount) : %
+            """;
+        var (rpc, client, uri, _) = await Open(book);
+        // The book says how many values each of the pivot's `rows` columns has: its rows are every combination.
+        var model = Take(client.Previews).GetProperty("book").GetProperty("tables").EnumerateArray().Single(t => t.GetProperty("name").GetString() == "p");
+        Assert.Equal([2, 2], model.GetProperty("levels").EnumerateArray().Select(l => l.GetInt32()));
+        Assert.Equal(4, model.GetProperty("rowCount").GetInt32());
+
+        async Task<List<string>> Rows(int? level) =>
+            [.. (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "p", from = 0, count = 10, level }))
+                .GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString())))];
+        // (A combination no row has is a row all the same: its sums are 0, and its rate cannot be calculated.)
+        Assert.Equal(["tool|x|1,000 円|2,000 円|3,000 円|46.7%", "tool|y|3,000 円|0 円|3,000 円|20%", "server|x|500 円|0 円|500 円|100%", "server|y|0 円|0 円|0 円|#DC304"], await Rows(null));
+        // Over them, by kind alone: in the pivot's columns, the place of `owner` empty; the rate calculated again (not added up).
+        Assert.Equal(["tool||4,000 円|2,000 円|6,000 円|33.3%", "server||500 円|0 円|500 円|100%"], await Rows(1));
+        // There is nothing over the outermost column, and nothing at a level the pivot does not have.
+        Assert.Equal(JsonValueKind.Null, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "p", from = 0, count = 10, level = 2 })).ValueKind);
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_cell_is_found_where_it_is_written()
     {
         var (rpc, client, uri, csv) = await Open();
