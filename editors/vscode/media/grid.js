@@ -124,7 +124,8 @@
         } else if (m.type === 'changed') {
             // The size and the header may have changed; the rows in view are asked for again.
             // What is shown stays until they arrive, so the grid does not flash while a cell is typed.
-            const grew = m.columns !== columns;
+            // Other columns, or other names for them: the names are written anew.
+            const grew = m.columns !== columns || m.header.some((name, i) => name !== header[i]);
             ({ rows, columns, header } = m);
             fileRows = m.total ?? rows;
             while (widths.length < columns) widths.push(96);
@@ -1052,8 +1053,98 @@
         formatMenu.style.top = Math.max(box.top - formatMenu.offsetHeight - 4, 4) + 'px';
     });
 
+    // ---- the menu of the right mouse button: the clipboard, and the shape of the table ----
+
+    const context = el0('div', 'context');
+    context.hidden = true;
+    document.body.append(context);
+
+    // Asks for one line of text in the small window (a column's name).
+    function askText(title, about, value, accept) {
+        closeMenu();
+        dialog.replaceChildren();
+        const box = document.createElement('input');
+        box.spellcheck = false;
+        box.value = value;
+        const ok = el('button', 'ok', say('ok')), cancel = el('button', null, say('cancel'));
+        const close = () => { dialog.hidden = true; view.focus(); };
+        const done = () => { close(); accept(box.value); };
+        ok.addEventListener('click', done);
+        cancel.addEventListener('click', close);
+        dialog.onkeydown = e => {
+            e.stopPropagation();
+            if (e.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Enter') { done(); e.preventDefault(); }
+            else if (e.key === 'Escape') { close(); e.preventDefault(); }
+        };
+        const line = el('div', 'line'), buttons = el('div', 'buttons'), content = el('div', 'content');
+        line.append(box);
+        content.append(line);
+        buttons.append(ok, cancel);
+        dialog.append(el('div', 'title', title), el('div', 'about', about), content, buttons);
+        dialog.hidden = false;
+        box.focus();
+        box.select();
+    }
+
+    const shape = (what, more) => vscode.postMessage(Object.assign({ type: 'shape', what }, more));
+
+    view.addEventListener('contextmenu', e => {
+        if (!editable) return;
+        e.preventDefault();
+        const name = e.target.closest ? e.target.closest('#head .cell') : null;
+        const at = name ? null : cellOf(e.target);
+        if (!name && !at) return;
+
+        // A press outside what is selected selects what is pressed: the menu is about that.
+        if (name) {
+            const c = +name.dataset.c, b = selection && bounds(selection);
+            if (!(b && b.r0 === 0 && b.r1 === rows - 1 && c >= b.c0 && c <= b.c1)) select(0, c, rows - 1, c);
+        } else {
+            const b = selection && bounds(selection), c = at.c < 0 ? 0 : at.c;
+            const inside = b && at.r >= b.r0 && at.r <= b.r1 && (at.c < 0 ? b.c0 === 0 && b.c1 === columns - 1 : c >= b.c0 && c <= b.c1);
+            if (!inside) { if (at.c < 0) select(at.r, 0, at.r, columns - 1); else select(at.r, at.c, at.r, at.c); }
+        }
+        const b = selection ? bounds(selection) : { r0: 0, c0: 0, r1: -1, c1: 0 };
+        const rowCount = b.r1 - b.r0 + 1, columnCount = b.c1 - b.c0 + 1;
+        const column = name ? +name.dataset.c : b.c0;
+
+        const items = [];
+        if (!name && rows > 0) {
+            items.push([say('cut'), () => send('copy', { block: block(), cut: true })],
+                [say('copy'), () => send('copy', { block: block(), cut: false })],
+                [say('paste'), () => send('paste', { row: b.r0, column: b.c0, rows: rowCount, columns: columnCount })], null,
+                [say('insertRowAbove'), () => shape('insertRows', { row: b.r0, count: rowCount })],
+                [say('insertRowBelow'), () => shape('insertRows', { row: b.r1 + 1, count: rowCount })],
+                [say('deleteRows', rowCount.toLocaleString()), () => shape('deleteRows', { firstRow: b.r0, lastRow: b.r1 })], null);
+        } else if (!name) {
+            items.push([say('insertRowBelow'), () => shape('insertRows', { row: 0, count: 1 })], null);
+        }
+        const named = (what, at) => askText(say(what), say('columnName'), '', text => shape('insertColumn', { column: at, name: text }));
+        items.push([say('insertColumnLeft'), () => named('insertColumnLeft', b.c0)],
+            [say('insertColumnRight'), () => named('insertColumnRight', b.c1 + 1)],
+            [say('deleteColumns', columnCount.toLocaleString()), () => shape('deleteColumns', { firstColumn: b.c0, lastColumn: b.c1 })],
+            [say('renameColumn'), () => askText(say('renameColumn'), say('columnName'), header[column] || '', text => shape('renameColumn', { column, name: text }))]);
+
+        context.replaceChildren();
+        for (const item of items) {
+            if (!item) { context.append(el('hr')); continue; }
+            const row = el('div', 'item', item[0]);
+            row.addEventListener('click', () => { context.hidden = true; item[1](); view.focus(); });
+            context.append(row);
+        }
+        context.hidden = false;
+        const page = document.documentElement;
+        context.style.left = Math.max(4, Math.min(e.clientX, page.clientWidth - context.offsetWidth - 6)) + 'px';
+        context.style.top = Math.max(4, Math.min(e.clientY, page.clientHeight - context.offsetHeight - 6)) + 'px';
+    });
+
+    window.addEventListener('keydown', e => { if (!context.hidden && e.key === 'Escape') { context.hidden = true; e.preventDefault(); e.stopPropagation(); } }, true);
+
     // A press outside the menu closes it.
-    window.addEventListener('mousedown', e => { if (!formatMenu.hidden && !formatMenu.contains(e.target) && e.target !== formatText) formatMenu.hidden = true;
+    window.addEventListener('mousedown', e => {
+        if (!context.hidden && !context.contains(e.target)) context.hidden = true;
+        if (!formatMenu.hidden && !formatMenu.contains(e.target) && e.target !== formatText) formatMenu.hidden = true;
         if (!menu.hidden && !menu.contains(e.target) && !submenu.contains(e.target) && !(e.target.classList && e.target.classList.contains('drop'))) closeMenu(); }, true);
 
     // ---- looking for a text ----

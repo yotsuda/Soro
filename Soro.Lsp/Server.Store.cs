@@ -180,6 +180,30 @@ public sealed partial class Server
         return Changed(store, store.Clear(r0, c0, r1, c1));
     });
 
+    /// <summary>
+    /// The shape of the table: `what` is insertRows (`row`, `count`), deleteRows (`firstRow`,
+    /// `lastRow`), insertColumn (`column`, `name`), deleteColumns (`firstColumn`, `lastColumn`) or
+    /// renameColumn (`column`, `name`). When the columns changed place, `layout` is what the grid
+    /// starts over from.
+    /// </summary>
+    [JsonRpcMethod("soro/store/shape")]
+    public object? StoreShape(JsonElement p) => WithStore(p, store =>
+    {
+        int Int(string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;
+        string Text(string name) => p.TryGetProperty(name, out var v) ? v.GetString() ?? "" : "";
+        int columns = store.ColumnCount;
+        var change = Text("what") switch
+        {
+            "insertRows" => store.InsertRows(Int("row"), Math.Max(Int("count"), 1)),
+            "deleteRows" => store.DeleteRows(Int("firstRow"), Int("lastRow")),
+            "insertColumn" => store.InsertColumn(Int("column"), Text("name")),
+            "deleteColumns" => store.DeleteColumns(Int("firstColumn"), Int("lastColumn")),
+            "renameColumn" => store.RenameColumn(Int("column"), Text("name")),
+            var other => SheetChange.Refuse($"'{other}' is not a change of shape."),
+        };
+        return Changed(store, change);
+    });
+
     [JsonRpcMethod("soro/store/undo")]
     public object? StoreUndo(JsonElement p) => WithStore(p, store => Changed(store, store.Undo(), ""));
 

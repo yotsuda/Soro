@@ -171,6 +171,20 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
     box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
     user-select: none;
 }
+#context {
+    position: fixed;
+    z-index: 11;
+    min-width: 200px;
+    padding: 4px 0;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--vscode-editorWidget-background, var(--head));
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+    user-select: none;
+}
+#context .item { padding: 3px 22px; white-space: nowrap; cursor: pointer; }
+#context .item:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+#context hr { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 #submenu .item { padding: 3px 22px; white-space: nowrap; cursor: pointer; }
 #submenu .item:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 #submenu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }

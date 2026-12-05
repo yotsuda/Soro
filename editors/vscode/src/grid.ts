@@ -24,6 +24,8 @@ export interface GridHandlers {
     clear(block: Block, table?: string): Promise<Said | undefined>;
     /** Gives a cell the value typed into it: only where the grid is the editor of the file. */
     set?(row: number, column: number, value: string): Promise<Said | undefined>;
+    /** Changes the table's shape: insertRows, deleteRows, insertColumn, deleteColumns or renameColumn, with what each needs. */
+    shape?(what: string, more: Record<string, unknown>): Promise<Said | undefined>;
     /** Reads the file again in an encoding and with a sign between fields that the reader says (null: found from the file). */
     readAs?(encoding: string | null, delimiter: string | null): Promise<Said | undefined>;
     /** Shows only the rows whose columns hold what is asked (none: every row). */
@@ -69,6 +71,7 @@ type FromPage =
     | { type: 'values'; id: number; column: number }
     | { type: 'sort'; column: number | null; descending: boolean }
     | { type: 'readAs'; encoding: string | null; delimiter: string | null }
+    | ({ type: 'shape'; what: string } & Record<string, unknown>)
     | { type: 'find'; text: string; row: number; column: number; backward: boolean; regex: boolean }
     | { type: 'jump'; row: number; column: number; table?: string }
     | { type: 'explain'; id: number; row: number; column: number; table: string }
@@ -150,6 +153,7 @@ export class GridPanel {
             case 'clear': say(await this.handlers.clear(m.block, m.table)); break;
             case 'set': say(await this.handlers.set?.(m.row, m.column, m.value)); break;
             case 'readAs': say(await this.handlers.readAs?.(m.encoding, m.delimiter)); break;
+            case 'shape': { const { type: _, what, ...more } = m; say(await this.handlers.shape?.(what, more)); break; }
             case 'filter': say(await this.handlers.filter?.(m.filters)); break;
             case 'sort': say(await this.handlers.sort?.(m.column, m.descending)); break;
             case 'values': this.post({ type: 'values', id: m.id, ...(await this.handlers.values?.(m.column) ?? { values: [], complete: true }) }); break;
@@ -168,6 +172,17 @@ export function words(): Record<string, string> {
         size: t('{0} rows × {1} columns'),
         shown: t('{0} of {1} rows × {2} columns'),
         find: t('Find'),
+        cut: t('Cut'),
+        copy: t('Copy'),
+        paste: t('Paste'),
+        insertRowAbove: t('Insert Rows Above'),
+        insertRowBelow: t('Insert Rows Below'),
+        deleteRows: t('Delete Rows ({0})'),
+        insertColumnLeft: t('Insert Column Left'),
+        insertColumnRight: t('Insert Column Right'),
+        deleteColumns: t('Delete Columns ({0})'),
+        renameColumn: t('Rename Column...'),
+        columnName: t('The name of the column:'),
         sortAscending: t('Sort Smallest to Largest (A to Z)'),
         sortDescending: t('Sort Largest to Smallest (Z to A)'),
         clearSort: t('Clear Sort (the order of the file)'),

@@ -14,6 +14,8 @@ export interface Clipboard { readText(): Thenable<string>; writeText(value: stri
 class SheetDocument implements vscode.CustomDocument {
     readonly panels = new Set<GridPanel>();
     handlers: GridHandlers | undefined;
+    /** How many columns the grids were last told of. */
+    columns: number | undefined;
 
     constructor(readonly uri: vscode.Uri, private readonly closed: () => void) { }
 
@@ -84,6 +86,16 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
 
     // The page is told that the file changed: its size and header now, and to ask again for the rows in view.
     private tell(document: SheetDocument, answer: Answer, reset = false): void {
+        // Columns came or went (or come back with an undo): their widths, and the filters by their places, are
+        // of the columns before. The page starts over from a layout of the file as it now is.
+        if (document.columns !== undefined && document.columns !== answer.columns) {
+            document.columns = answer.columns;
+            void this.ask<object | null>('layout', document).then(layout => {
+                if (layout) for (const panel of document.panels) panel.post({ type: 'layout', layout, words: words() });
+            });
+            return;
+        }
+        document.columns = answer.columns;
         for (const panel of document.panels)
             panel.post({ type: 'changed', rows: answer.rows, total: answer.total, columns: answer.columns, header: answer.header, reset });
     }
@@ -106,8 +118,11 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         let panel: GridPanel | undefined;
         const handlers: GridHandlers = {
             ready: async () => {
-                const layout = await this.ask<object | null>('layout', document);
-                if (layout) panel?.post({ type: 'layout', layout, words: words() });
+                const layout = await this.ask<{ columns: number } | null>('layout', document);
+                if (layout) {
+                    document.columns = layout.columns;
+                    panel?.post({ type: 'layout', layout, words: words() });
+                }
             },
             rows: (from, count) => this.ask('rows', document, { from, count }),
             copy: async (block, cut) => {
@@ -141,11 +156,14 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 return undefined;
             },
             values: column => this.ask('values', document, { column }),
+            shape: async (what, more) => done(await this.ask<Answer | null>('shape', document, { what, ...more }),
+                what.startsWith('insert') ? t('Insert') : what.startsWith('delete') ? t('Delete') : t('Rename')),
             readAs: async (encoding, delimiter) => {
                 const answer = await this.ask<{ ok: boolean; message: string; layout: object | null } | null>('readAs', document, { encoding, delimiter });
                 if (!answer) return undefined;
                 if (!answer.ok || !answer.layout) return { message: answer.message, bad: true };
                 // Read anew, it may have other columns: every grid of the file starts over.
+                document.columns = (answer.layout as { columns: number }).columns;
                 for (const one of document.panels) one.post({ type: 'layout', layout: answer.layout, words: words() });
                 return undefined;
             },

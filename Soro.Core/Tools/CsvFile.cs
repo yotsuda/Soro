@@ -19,6 +19,9 @@ public sealed class CsvFile
     readonly List<long> _starts = [];    // where each record starts, and after the last, where the records end
     readonly List<int> _lines = [];      // the line (from 0) each record starts on
     readonly long _length;
+
+    /// <summary>The size of the file, in bytes.</summary>
+    internal long Length => _length;
     readonly DateTime _written;
     int _lineEnd;                        // the line after the last line with a record on it
     string? _head;

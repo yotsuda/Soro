@@ -1,0 +1,138 @@
+using System.Text;
+
+namespace Soro.Tests;
+
+/// <summary>Rows and columns put in and taken out, and a column's name: what the file comes to, and the way back.</summary>
+public class CsvStoreShapeTests
+{
+    static (CsvStore Store, string Path) Open(string text, string name = "data.csv")
+    {
+        var path = Path.Combine(TestDirs.New(), name);
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+        return (CsvStore.Open(path), path);
+    }
+
+    // The file as it would be saved, without saving it: a copy written beside it.
+    static string Now(CsvStore store)
+    {
+        var copy = store.Path + ".now";
+        store.SaveCopy(copy);
+        return File.ReadAllText(copy);
+    }
+
+    const string Data = "id,name,amount\n1,apple,100\n2,\"pear, big\",200\n3,fig,300\n4,plum,400\n";
+
+    [Fact]
+    public void Rows_are_put_in_and_taken_out_and_come_back()
+    {
+        var (store, path) = Open(Data);
+        Assert.True(store.InsertRows(1, 2).Ok);                     // before the second row
+        Assert.Equal("id,name,amount\n1,apple,100\n,,\n,,\n2,\"pear, big\",200\n3,fig,300\n4,plum,400\n", Now(store));
+        Assert.True(store.SetCell(1, 1, "new").Ok);
+        Assert.True(store.InsertRows(store.RowCount).Ok);           // after the last
+        Assert.True(store.DeleteRows(2, 3).Ok);                     // the other empty row and the pear
+        Assert.Equal("id,name,amount\n1,apple,100\n,new,\n3,fig,300\n4,plum,400\n,,\n", Now(store));
+        Assert.Equal(5, store.RowCount);
+
+        Assert.True(store.Undo() && store.Undo() && store.Undo() && store.Undo());
+        Assert.Equal(Data, Now(store));
+        Assert.False(store.IsChanged);
+        Assert.True(store.Redo() && store.Redo() && store.Redo() && store.Redo());
+        store.Save();
+        Assert.Equal("id,name,amount\n1,apple,100\n,new,\n3,fig,300\n4,plum,400\n,,\n", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Under_a_filter_the_rows_shown_are_taken_out_and_no_rows_are_put_in()
+    {
+        var sb = new StringBuilder("id,kind\n");
+        for (int i = 0; i < 1000; i++) sb.Append(i).Append(',').Append(i % 3 == 0 ? "drop" : "keep").Append('\n');
+        var (store, _) = Open(sb.ToString());
+        store.Filter([new ColumnFilter(1, "=drop")]);
+        Assert.Equal(334, store.ShownCount);
+        Assert.False(store.InsertRows(0).Ok);                       // where "before this row" is, a filter cannot say
+        var taken = store.DeleteRows(0, store.ShownCount - 1);      // every row the filter shows
+        Assert.True(taken.Ok);
+        Assert.Contains("334", taken.Message);
+        Assert.Equal(0, store.ShownCount);
+        store.Filter([]);
+        Assert.Equal(666, store.RowCount);
+        Assert.DoesNotContain("drop", Now(store));
+        Assert.True(store.Undo());                                  // all of them, as one
+        Assert.Equal(sb.ToString(), Now(store));
+
+        // In the order of a column: the rows shown first are the ones taken out, wherever they are in the file.
+        store.Sort(0, descending: true);
+        Assert.True(store.DeleteRows(0, 1).Ok);                     // 999 and 998
+        store.Sort(null);
+        Assert.Equal(998, store.RowCount);
+        Assert.Equal("997", store.Shown(997, 1)[0].Cells[0]);
+    }
+
+    [Fact]
+    public void A_column_gets_its_name()
+    {
+        var (store, _) = Open(Data);
+        Assert.True(store.RenameColumn(1, "the, name").Ok);
+        Assert.True(store.RenameColumn(4, "extra").Ok);             // past the last: the header grows to it
+        Assert.Equal("id,\"the, name\",amount,,extra\n" + Data[(Data.IndexOf('\n') + 1)..], Now(store));
+        Assert.Equal(5, store.ColumnCount);
+        Assert.True(store.Undo() && store.Undo());
+        Assert.Equal(Data, Now(store));
+    }
+
+    [Fact]
+    public void Columns_are_put_in_and_taken_out_and_come_back()
+    {
+        // Rows of different lengths: a short one, a long one, an empty line.
+        var text = "id,name,amount\n1,apple,100\n2,\"pear, big\"\n3,fig,300,more\n\n5,plum,500";
+        var (store, path) = Open(text);
+        Assert.True(store.InsertColumn(1, "kind").Ok);
+        Assert.Equal("id,kind,name,amount\n1,,apple,100\n2,,\"pear, big\"\n3,,fig,300,more\n\n5,,plum,500", Now(store));
+        Assert.Equal(5, store.ColumnCount);
+        Assert.True(store.InsertColumn(store.ColumnCount, "last").Ok);                  // after the last: only the header grows
+        Assert.Equal("id,kind,name,amount,,last\n", Now(store)[..Now(store).IndexOf('\n')] + "\n");
+        Assert.True(store.Undo());
+
+        Assert.True(store.DeleteColumns(0, 0).Ok);                  // the first
+        Assert.Equal("kind,name,amount\n,apple,100\n,\"pear, big\"\n,fig,300,more\n\n,plum,500", Now(store));
+        Assert.True(store.DeleteColumns(1, 2).Ok);                  // two in the middle; a row that has only one of them loses that one
+        Assert.Equal("kind\n\n\n,more\n\n", Now(store));
+        Assert.Equal(2, store.ColumnCount);
+
+        Assert.True(store.Undo() && store.Undo() && store.Undo());
+        Assert.Equal(text, Now(store));
+        Assert.Equal(4, store.ColumnCount);
+        Assert.False(store.IsChanged);
+        Assert.True(store.Redo());
+        store.Save();
+        Assert.Equal("id,kind,name,amount\n1,,apple,100\n2,,\"pear, big\"\n3,,fig,300,more\n\n5,,plum,500", File.ReadAllText(path));
+        Assert.Equal(5, CsvStore.Open(path).ColumnCount);
+    }
+
+    [Fact]
+    public void A_filter_and_an_order_are_let_go_when_the_columns_change_place()
+    {
+        var (store, _) = Open(Data);
+        store.Filter([new ColumnFilter(2, ">150")]);
+        store.Sort(2, descending: true);
+        Assert.True(store.DeleteColumns(0, 0).Ok);                  // "amount" is the second column now
+        Assert.False(store.IsFiltered);
+        Assert.Null(store.Sorted);
+        Assert.Equal(4, store.ShownCount);
+        store.Filter([new ColumnFilter(1, ">150")]);
+        Assert.Equal(3, store.ShownCount);
+        Assert.True(store.Undo());                                  // the columns are back: the filter was about another place
+        Assert.False(store.IsFiltered);
+        Assert.Equal(Data, Now(store));
+    }
+
+    [Fact]
+    public void The_sign_between_fields_is_the_files_own()
+    {
+        var (store, _) = Open("id\tname\n1\tapple\n", "data.tsv");
+        Assert.True(store.InsertRows(1).Ok);
+        Assert.True(store.InsertColumn(1, "k\tind").Ok);
+        Assert.Equal("id\t\"k\tind\"\tname\n1\t\tapple\n\t\t\n", Now(store));      // the empty row had two cells, and has three
+    }
+}

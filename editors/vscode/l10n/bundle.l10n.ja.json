@@ -83,6 +83,18 @@
   "Sort Smallest to Largest (A to Z)": "昇順で並べ替え",
   "Sort Largest to Smallest (Z to A)": "降順で並べ替え",
   "Clear Sort (the order of the file)": "並べ替えを解除（ファイルの順）",
+  "Copy": "コピー",
+  "Insert Rows Above": "上に行を挿入",
+  "Insert Rows Below": "下に行を挿入",
+  "Delete Rows ({0})": "行を削除（{0} 行）",
+  "Insert Column Left": "左に列を挿入",
+  "Insert Column Right": "右に列を挿入",
+  "Delete Columns ({0})": "列を削除（{0} 列）",
+  "Rename Column...": "列の名前を変更...",
+  "The name of the column:": "列の名前:",
+  "Insert": "挿入",
+  "Delete": "削除",
+  "Rename": "名前の変更",
   "total": "合計",
   "line {0}": "{0} 行目"
 }

@@ -18,8 +18,11 @@ public sealed partial class CsvStore
     /// <summary>A run of the file's records (Added null: Count records from From), or records written here.</summary>
     readonly record struct Piece(int From, int Count, string[]? Added, int Lines);
 
-    /// <summary>What a change did, to do the opposite: at Start, Inserted records stand where Removed stood.</summary>
-    sealed record Step(int Start, int Inserted, List<Piece> Removed);
+    /// <summary>
+    /// What a change did, to do the opposite: at Start, Inserted records stand where Removed stood.
+    /// Columns: for a change that put columns in or took them out, how many there were before it.
+    /// </summary>
+    sealed record Step(int Start, int Inserted, List<Piece> Removed, int? Columns = null);
 
     CsvFile _file;
     List<Piece> _pieces = [];
@@ -39,7 +42,8 @@ public sealed partial class CsvStore
 
     public int RecordCount => _recordsBefore[^1];
     public int RowCount => Math.Max(RecordCount - 1, 0);
-    public int ColumnCount => Math.Max(_file.ColumnCount, _addedColumns);
+    public int ColumnCount => _columns ?? Math.Max(_file.ColumnCount, _addedColumns);
+    int? _columns;      // how many columns there are since columns were put in or taken out (the file tells of before)
 
     public bool CanUndo => _undo.Count > 0;
     public bool CanRedo => _redo.Count > 0;
@@ -152,6 +156,7 @@ public sealed partial class CsvStore
         _redo.Clear();
         _savedAt = 0;
         _addedColumns = 0;
+        _columns = null;
         Count();
         if (_view != null) _view = View(_filters);
     }
@@ -405,7 +410,14 @@ public sealed partial class CsvStore
             var step = steps[i];
             int back = Records(step.Removed);
             resized |= back != step.Inserted;
-            opposite.Add(new Step(step.Start, back, Splice(step.Start, step.Inserted, step.Removed)));
+            int? columns = step.Columns == null ? null : ColumnCount;
+            opposite.Add(new Step(step.Start, back, Splice(step.Start, step.Inserted, step.Removed), columns));
+            if (step.Columns is { } before)
+            {
+                // The columns are others now: a filter or an order by a column's place would be about another column.
+                _columns = before;
+                (_filters, _sort, _view) = ([], null, null);
+            }
         }
         to.Push(opposite);
         if (resized && _view != null) _view = View(_filters);
@@ -438,6 +450,8 @@ public sealed partial class CsvStore
         foreach (var step in undo) _undo.Push(step);
         foreach (var step in redo) _redo.Push(step);
         _savedAt = _undo.Count;
+        // The file tells how many columns there are again.
+        (_columns, _addedColumns) = (null, 0);
         Forget();
     }
 
@@ -480,7 +494,21 @@ public sealed partial class CsvStore
                 }
                 output.Flush(true);
             }
-            File.Move(temp, target, overwrite: true);
+            // The new file takes the old one's place. Windows may refuse for a moment when something
+            // else has the old file open (a virus scanner looking at what was just written, an
+            // indexer): that passes, so it is tried again for a second before it is given up.
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    File.Move(temp, target, overwrite: true);
+                    break;
+                }
+                catch (Exception e) when (attempt < 20 && e is IOException or UnauthorizedAccessException)
+                {
+                    Thread.Sleep(50);
+                }
+            }
         }
         finally
         {

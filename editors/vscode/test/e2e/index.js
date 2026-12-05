@@ -262,6 +262,25 @@ async function run(clipboardWorks) {
         assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', 1), 0);
         assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', 99), -1);
 
+        // The shape of the table: rows and columns put in and taken out, a column named; each is one step back for VS Code.
+        await grid.shape('insertRows', { row: 1, count: 1 });
+        assert.deepStrictEqual(await cells(), ['1|apple|100', '||', '2|orange|200']);
+        await grid.shape('deleteRows', { firstRow: 1, lastRow: 1 });
+        await grid.shape('insertColumn', { column: 1, name: 'kind' });
+        assert.deepStrictEqual(await cells(), ['1||apple|100', '2||orange|200']);
+        await grid.shape('renameColumn', { column: 1, name: 'sort' });
+        await grid.set(0, 1, 'fruit');
+        await vscode.commands.executeCommand('workbench.action.files.save');
+        await until('the file with its new column', () => fs.readFileSync(typedPath, 'utf8') === 'id,sort,name,amount\n1,fruit,apple,100\n2,,orange,200\n');
+        await grid.shape('deleteColumns', { firstColumn: 1, lastColumn: 1 });
+        assert.deepStrictEqual(await cells(), ['1|apple|100', '2|orange|200']);
+        await vscode.commands.executeCommand('undo');
+        await until('the column to come back', async () => (await cells())[0] === '1|fruit|apple|100');
+        await vscode.commands.executeCommand('redo');
+        await until('the column to be taken out again', async () => (await cells())[0] === '1|apple|100');
+        await vscode.commands.executeCommand('workbench.action.files.save');
+        await until('the file as it was', () => fs.readFileSync(typedPath, 'utf8') === 'id,name,amount\n1,apple,100\n2,orange,200\n');
+
         await grid.set(0, 1, 'りんご, 赤');
         assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100', '2|orange|200']);
         assert.strictEqual(fs.readFileSync(typedPath, 'utf8'), 'id,name,amount\n1,apple,100\n2,orange,200\n', 'typing must not write the file');
