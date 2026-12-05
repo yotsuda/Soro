@@ -268,6 +268,12 @@
         return row;
     }
     let chart = null;                 // the chart shown, when the tab is one
+    // Whether a book beside the CSV file reads it: the button over the grid says what a press does (opens it, or makes one).
+    let bookBeside = false;
+    function labelBook(button) {
+        button.textContent = '⊞ ' + say(bookBeside ? 'openBook' : 'makeBook');
+        button.title = say(bookBeside ? 'openBookTitle' : 'makeBookTitle');
+    }
     // The shade of every other row: the one the table says for itself in a book (`stripes blue`), else the grid's.
     let defaultStripes = document.body.dataset.stripes || 'gray', tableStripes = null;
     const shade = () => { document.body.dataset.stripes = tableStripes || defaultStripes; };
@@ -328,6 +334,7 @@
     window.addEventListener('message', event => {
         const m = event.data;
         if (m.type === 'kept') { keptWidths = m.widths || {}; return; }
+        if (m.type === 'bookBeside') { bookBeside = !!m.has; const button = document.getElementById('book-button'); if (button) labelBook(button); return; }
         if (m.type === 'stripes') { defaultStripes = m.value; shade(); return; }
         if (m.type === 'layout') {
             // A CSV file on its own.
@@ -354,8 +361,8 @@
             if (format) {
                 const pivot = document.createElement('button');
                 pivot.className = 'primary';
-                pivot.textContent = '⊞ ' + say('addPivot');
-                pivot.title = say('addPivotTitle');
+                pivot.id = 'book-button';
+                labelBook(pivot);
                 pivot.addEventListener('click', () => vscode.postMessage({ type: 'pivot' }));
                 topBar.replaceChildren(pivot);
             }

@@ -112,9 +112,10 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **A large file costs what the book uses of it.** A book that adds up one column of a 590 MB
   file of forty calculates in about a second and 270 MB: the file is read in outline, and a
   column whole only when a formula, a key or a pivot names it.
-- **Add a Pivot**, the button over a CSV file's grid, makes a book beside the file with one pivot
+- **Make a Book**, the button over a CSV file's grid, makes a book beside the file with one pivot
   chosen from what its columns hold (a column of few names down, the months of a date across, the
   amounts summed) and opens it with its preview: a start to change, not a file to write from nothing.
+  Once the file has a book, the button is **Open the Book** and opens that one.
 - **`show 日付, 金*, *`** under a table says which of its columns are shown, and in what order
   (`*` stands for any letters), and **`hide 原価, *コード`** which are not;
   the others are still there to calculate with (and are hidden columns in the Excel workbook).

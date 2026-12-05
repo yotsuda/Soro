@@ -2,7 +2,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { t } from './l10n';
 import { LanguageClient } from 'vscode-languageclient/node';
-import { addPivot } from './pivot';
+import { booksOf, openBookOf } from './pivot';
 import { GridHandlers, GridPanel, Said, words } from './grid';
 
 /** What the server says after something was done to a file: whether it was, and the file's size and header now. */
@@ -124,6 +124,8 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 if (layout) {
                     document.columns = layout.columns;
                     panel?.post({ type: 'layout', layout, words: words() });
+                    // Whether a book beside the file reads it: the button over the grid opens it, or makes one.
+                    panel?.post({ type: 'bookBeside', has: document.uri.scheme === 'file' && booksOf(document.uri).length > 0 });
                 }
             },
             rows: (from, count) => this.ask('rows', document, { from, count }),
@@ -158,7 +160,13 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 return undefined;
             },
             values: column => this.ask('values', document, { column }),
-            pivot: () => addPivot(this.client(), document.uri, panel?.column),
+            // The button over the grid: the book beside the file that reads it is opened; with none, one is made (a pivot
+            // chosen from the file's columns). Pressed again, it opens the same book: the books do not pile up.
+            pivot: async () => {
+                const said = await openBookOf(this.client(), document.uri, panel?.column);
+                for (const one of document.panels) one.post({ type: 'bookBeside', has: booksOf(document.uri).length > 0 });
+                return said;
+            },
             shape: async (what, more) => done(await this.ask<Answer | null>('shape', document, { what, ...more }),
                 what.startsWith('insert') ? t('Insert') : what.startsWith('delete') ? t('Delete') : t('Rename')),
             readAs: async (encoding, delimiter) => {

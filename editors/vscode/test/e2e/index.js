@@ -595,12 +595,14 @@ async function run(clipboardWorks) {
         assert.ok(behind && behind.rows.length > 0 && behind.rows.length === behind.total, JSON.stringify(behind).slice(0, 300));
         assert.deepStrictEqual(behind.header.slice(0, 3), ['date', 'kind', 'amount']);
         assert.ok(behind.rows.every(r => r.cells[1] === answer.rows[0].cells[0]), 'the rows behind a row are of its kind');
-        // Pressed again: another book, and the first is as it was.
+        // Pressed again: the book that is there is opened, as it is. No other is made: the books do not pile up.
         fs.writeFileSync(bookPath, made + '// mine\n');
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
         const again = await (await until('the grid again', () => api.editor(uri.toString()))).pivot();
-        assert.ok(again && !again.bad);
-        assert.ok(fs.existsSync(path.join(shop, 'sales-pivot.soro')));
+        assert.ok(!again || !again.bad, JSON.stringify(again));
+        await until('the book that is there to be the active editor', () => vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === bookPath.toLowerCase());
+        assert.deepStrictEqual(fs.readdirSync(shop).filter(f => f.endsWith('.soro')), ['sales.soro']);
         assert.ok(fs.readFileSync(bookPath, 'utf8').endsWith('// mine\n'));
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
