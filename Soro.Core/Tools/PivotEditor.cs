@@ -150,6 +150,24 @@ public static partial class PivotEditor
             block.Insert(Find("rows") + 1, $"{indent}col {name} = {now}");
         }
 
+        // The `total` line adds a column up. Sums and counts add up to the sum and the count of all; the largest of
+        // each row, an average, a deviation do not (and a cell that has no rows behind it is empty, which is not zero:
+        // the total would be a mistake). So what is calculated is in the totals when it adds up, and out when it does not.
+        static bool AddsUp(string formula) => Simple().Match(formula) is { Success: true } m && m.Groups[1].Value is "sum" or "count" or "countn";
+        if (now != before)
+        {
+            var saying = block.Skip(1).Select(l => ColLine().Match(l)).Where(c => c.Success && c.Groups[2].Value.Trim() == now)
+                .Select(c => Regex.Match(c.Groups[1].Value, @"col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value).ToList();
+            if (cols != null) saying.Insert(0, "cell");
+            int totalAt = Find("total");
+            var totals = totalAt < 0 ? [] : block[totalAt].Trim()[5..].Split(',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
+            if (!AddsUp(now)) totals.RemoveAll(saying.Contains);
+            else if (before.Length > 0 && !AddsUp(before)) totals.InsertRange(0, saying.Where(n => !totals.Contains(n)));
+            if (totalAt >= 0 && totals.Count == 0) block.RemoveAt(totalAt);
+            else if (totalAt >= 0) block[totalAt] = $"{indent}total {string.Join(", ", totals)}";
+            else if (totals.Count > 0) block.Add($"{indent}total {string.Join(", ", totals)}");
+        }
+
         var edit = new BookEdit(true, "", start, end, string.Join("\n", block) + "\n");
 
         // The check Soro writes with a pivot it makes (the pivot's total is the table's) is of what was calculated: it

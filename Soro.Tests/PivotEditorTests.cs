@@ -159,4 +159,32 @@ public class PivotEditorTests
         var fields = PivotEditor.Fields(new Workbook("table data from sales.csv\n\npivot summary from data\n  rows region\n  col v = stdevp(cost where cost != empty)\n", Dir()), "summary")!;
         Assert.Equal(("stdevp", "cost"), (fields.Function, fields.Column));
     }
+
+    [Fact]
+    public void What_does_not_add_up_is_taken_out_of_the_totals_and_put_back_when_it_does()
+    {
+        // region × month has a combination no row is of when a row is taken away: its largest is empty, and a total of it would be a mistake.
+        var dir = Dir();
+        File.WriteAllText(Path.Combine(dir, "sales.csv"), Csv.Replace("2027-02-10,west,x,700,300\n", ""));
+        string Apply(string book, string function)
+        {
+            var edit = PivotEditor.Set(new Workbook(book, dir), book, "summary", ["region"], "month", function, "amount");
+            var lines = book.Split('\n').ToList();
+            foreach (var e in edit.Also.Append(edit).OrderByDescending(e => e.StartLine))
+            {
+                lines.RemoveRange(e.StartLine, e.EndLine - e.StartLine);
+                lines.InsertRange(e.StartLine, e.Text.Length == 0 ? [] : e.Text.TrimEnd('\n').Split('\n'));
+            }
+            var text = string.Join("\n", lines);
+            var wb = new Workbook(text, dir);
+            Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), text + "\n" + string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
+            return text;
+        }
+        // The largest: out of the totals (the other column that is totalled stays; with none left, the line goes).
+        var largest = Apply(Book.Replace("\r\n", "\n").Replace("  total cell, total\n", "  total cell, total, share\n"), "max");
+        Assert.Contains("  cell max(amount)\n  col total = max(amount)\n  col share = total / sum(data.amount) : %\n  total share\n", largest);
+        Assert.DoesNotContain("\n  total", Apply(Book.Replace("\r\n", "\n"), "avg").Split("pivot")[1].Split("note")[0]);
+        // A sum again: back in the totals.
+        Assert.Contains("  cell sum(amount)\n  col total = sum(amount)\n  col share = total / sum(data.amount) : %\n  total cell, total, share\n", Apply(largest, "sum"));
+    }
 }
