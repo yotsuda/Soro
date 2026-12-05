@@ -14,6 +14,8 @@ export interface Block {
  * on its own has none.
  */
 export interface GridHandlers {
+    /** The grid has come to the front of its pane. */
+    front?(): void;
     /** The shade of its stripes is written in what it shows (a book says it of each table): the grid keeps none of its own. */
     written?: boolean;
     /** What the grid shows (a file's or a book's URI): the widths given to its columns are kept under it. */
@@ -155,6 +157,7 @@ export class GridPanel {
 
         view.onDidReceiveMessage((message: FromPage) => void this.receive(message));
         GridPanel.open.add(this);
+        this.panel.onDidChangeViewState(change => { if (change.webviewPanel.active) handlers.front?.(); });
         this.panel.onDidDispose(() => { GridPanel.open.delete(this); handlers.closed(); });
     }
 
@@ -202,7 +205,8 @@ export class GridPanel {
 
     /** Brings the grid to the front of its pane; the keys stay where they are. */
     reveal(): void {
-        this.panel.reveal(undefined, true);
+        // In the pane it is in, said by name: without one, an editor of a file is opened once more in the first pane.
+        this.panel.reveal(this.panel.viewColumn, true);
     }
 
     /** The pane the grid is in. */

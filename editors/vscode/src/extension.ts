@@ -23,8 +23,15 @@ let client: LanguageClient | undefined;
 /** The grid of a CSV file on its own, and the file it shows. */
 let sheet: { panel: GridPanel; uri: string } | undefined;
 
-/** The grid of a book's tables: the book it shows and the table its page is on. */
-let book: { panel: GridPanel; uri: string; table?: string } | undefined;
+/**
+ * A preview of a book: the grid of its tables, the book it shows and the table its page is on. A preview is an
+ * editor of the book's file (a custom editor that only reads), so VS Code splits it, moves it and opens it again
+ * with the window as it does any editor; a book can have several.
+ */
+interface Preview { panel: GridPanel; uri: string; table?: string; handlers: GridHandlers }
+const previews = new Set<Preview>();
+/** The preview last opened or brought to the front. */
+let book: Preview | undefined;
 
 /** The last calculated book per document, so a panel opened later starts from it. */
 const latest = new Map<string, BookMessage>();
@@ -47,6 +54,8 @@ export interface Api {
     useClipboard(other: Clipboard): void;
     /** What the page of a CSV file's own editor (the grid it opens in) asks of the extension. */
     editor(uri: string): GridHandlers | undefined;
+    /** The preview of a book that is open, by the book's URI. */
+    preview(uri: string): GridHandlers | undefined;
 }
 
 /** The part of a clipboard the grids use. */
@@ -60,7 +69,6 @@ let sheetEditor: SheetEditor | undefined;
 
 let sheetHandlers: GridHandlers | undefined;
 let cursorAsked = 0;
-let bookHandlers: GridHandlers | undefined;
 
 export async function activate(context: vscode.ExtensionContext): Promise<Api | undefined> {
     const server = serverPath(context);
@@ -79,7 +87,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
 
     client.onNotification('soro/preview', (message: BookMessage) => {
         latest.set(message.uri, message);
-        if (book?.uri === message.uri) book.panel.post({ type: 'book', book: message.book, words: words() });
+        for (const one of previews) if (one.uri === message.uri) one.panel.post({ type: 'book', book: message.book, words: words() });
         void filesOf(message.uri);
     });
 
@@ -135,13 +143,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             // 'default' takes it away again. With no grid in front, it is the setting that is chosen: the shade of the rest.
             const grid = GridPanel.active();
             // In a book's preview the shade is the table's, and the book says it: the choice is written into the table's `stripes` line.
-            const inBook = !!grid && !!book && book.panel === grid;
-            if (inBook && !book!.table) {
+            const mine = [...previews].find(one => one.panel === grid);
+            const inBook = !!grid && !!mine;
+            if (inBook && !mine!.table) {
                 void vscode.window.showWarningMessage('Soro: ' + t('A table of the book is to be in front: its stripes are written into the book.'));
                 return undefined;
             }
-            const shown = inBook ? latest.get(book!.uri)?.book as { tables?: { name: string; stripes?: string }[] } | undefined : undefined;
-            const written = shown?.tables?.find(one => one.name === book!.table)?.stripes;
+            const shown = inBook ? latest.get(mine!.uri)?.book as { tables?: { name: string; stripes?: string }[] } | undefined : undefined;
+            const written = shown?.tables?.find(one => one.name === mine!.table)?.stripes;
             const now = inBook ? { value: written ?? stripes(), own: !!written } : grid?.shade ?? { value: stripes(), own: false };
             const choices: { label: string; description: string; value: string }[] = STRIPES.map(value => ({ label: names[value], description: value === now.value && (now.own || !grid) ? '✓' : '', value }));
             if (grid) choices.push({ label: t('As the setting says ({0})', names[stripes()]), description: now.own ? '' : '✓', value: 'default' });
@@ -149,17 +158,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             // (A name that is none of them is left at that: no list is opened that nobody asked for.)
             if (typeof given === 'string' && !choices.some(c => c.value === given)) return undefined;
             const chosen = typeof given === 'string' ? given
-                : (await vscode.window.showQuickPick(choices, { placeHolder: inBook ? t("The shade of every other row of '{0}': written into the book", book!.table ?? '') : grid ? t('The shade of every other row, in this grid') : t('The shade of every other row') }))?.value;
+                : (await vscode.window.showQuickPick(choices, { placeHolder: inBook ? t("The shade of every other row of '{0}': written into the book", mine!.table ?? '') : grid ? t('The shade of every other row, in this grid') : t('The shade of every other row') }))?.value;
             if (!chosen) return undefined;
             if (inBook) {
                 const answer = await client!.sendRequest<{ ok: boolean; message: string; edits: { startLine: number; endLine: number; text: string }[] } | null>(
-                    'soro/table/stripes', { uri: book!.uri, table: book!.table, shade: chosen === 'default' ? null : chosen });
+                    'soro/table/stripes', { uri: mine!.uri, table: mine!.table, shade: chosen === 'default' ? null : chosen });
                 if (!answer?.ok) {
                     if (answer) void vscode.window.showWarningMessage('Soro: ' + answer.message);
                     return undefined;
                 }
                 const edit = new vscode.WorkspaceEdit();
-                for (const one of answer.edits) edit.replace(vscode.Uri.parse(book!.uri), new vscode.Range(one.startLine, 0, one.endLine, 0), one.text);
+                for (const one of answer.edits) edit.replace(vscode.Uri.parse(mine!.uri), new vscode.Range(one.startLine, 0, one.endLine, 0), one.text);
                 if (answer.edits.length > 0) await vscode.workspace.applyEdit(edit);
                 return { grid: true, book: true, value: chosen };
             }
@@ -208,7 +217,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     // A CSV file opens in the grid, which is its editor.
     sheetEditor = new SheetEditor(context, () => client!, () => clipboard);
     context.subscriptions.push(vscode.window.registerCustomEditorProvider(SheetEditor.viewType, sheetEditor,
-        { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false }));
+        { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: true }));
+
+    // The preview of a book is an editor of its file that only reads it: a panel for each time VS Code opens one
+    // (beside the text, split off another preview, with the window when it comes back).
+    context.subscriptions.push(vscode.window.registerCustomEditorProvider(PREVIEW, {
+        openCustomDocument: uri => ({ uri, dispose() { } }),
+        resolveCustomEditor: (document, webviewPanel) => resolvePreview(context, document.uri.toString(), webviewPanel),
+    }, { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: true }));
 
     context.subscriptions.push(
         vscode.commands.registerCommand('soro.openPreview', (given?: unknown) => {
@@ -228,8 +244,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                 return;
             }
             const uri = editor.document.uri.toString();
-            if (editor.document.languageId === 'soro' && book && book.uri !== uri) void showBook(uri);
-            else if (isCsv(editor.document) && sheet && sheet.uri !== uri) void showSheet(uri);
+            if (isCsv(editor.document) && sheet && sheet.uri !== uri) void showSheet(uri);
         }),
         // The cell the cursor is in, in a CSV file, is marked in the grids: the editor is where a cell is typed, the grid where it is read.
         // The grid's own selection goes to that cell only when the reader moved the cursor (keys or mouse): not when an edit
@@ -246,13 +261,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                 const at = await client?.sendRequest<{ row: number; column: number } | null>('soro/sheet/cellAt', { uri, line, character });
                 if (at && asked === cursorAsked) sheet?.panel.post({ type: 'cursor', row: at.row, column: follow ? at.column : -1 });
             }
-            if (book?.table) {
+            for (const one of [...previews]) {
+                if (!one.table) continue;
                 const at = await client?.sendRequest<{ table: string; row: number; column: number } | null>(
-                    'soro/table/cellAt', { uri: book.uri, table: book.table, file: uri, line, character });
-                if (at && asked === cursorAsked) book?.panel.post({ type: 'cursor', table: at.table, row: at.row, column: follow ? at.column : -1 });
+                    'soro/table/cellAt', { uri: one.uri, table: one.table, file: uri, line, character });
+                if (at && asked === cursorAsked) one.panel.post({ type: 'cursor', table: at.table, row: at.row, column: follow ? at.column : -1 });
             }
         }),
-        vscode.workspace.onDidCloseTextDocument(document => { latest.delete(document.uri.toString()); if (foldersOf.delete(document.uri.toString())) watchOutside(); }),
+        vscode.workspace.onDidCloseTextDocument(document => {
+            const closed = document.uri.toString();
+            // A book whose preview is still open stays open to the server (which calculates the books that are open): its text is opened again.
+            if ([...previews].some(one => one.uri === closed)) { void vscode.workspace.openTextDocument(document.uri); return; }
+            latest.delete(closed);
+            if (foldersOf.delete(closed)) watchOutside();
+        }),
         { dispose: () => { foldersOf.clear(); watchOutside(); } },
         vscode.window.onDidChangeWindowState(state => { if (state.focused) recalculate(); }),
         watcher, watcher.onDidChange(recalculate), watcher.onDidCreate(recalculate), watcher.onDidDelete(recalculate),
@@ -260,10 +282,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
 
     await client.start();
     return {
-        handlers: () => ({ sheet: sheetHandlers, book: bookHandlers }),
+        handlers: () => ({ sheet: sheetHandlers, book: book?.handlers }),
         received: () => ({ sheet: sheet?.panel.received ?? [], book: book?.panel.received ?? [] }),
         useClipboard: other => { clipboard = other; },
         editor: uri => sheetEditor?.handlersOf(uri),
+        preview: uri => [...previews].find(one => one.uri === uri)?.handlers,
     };
 }
 
@@ -412,14 +435,24 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
         void vscode.window.showWarningMessage(t('Soro: open a book (.soro) first: its preview is opened from its editor.'));
         return;
     }
-    // A preview that is open shows this book now: brought to the front, where another tab may lie over it.
-    if (book) { book.panel.reveal(); void showBook(uri); return; }
+    // A preview of the book that is open is brought to the front, where another tab may lie over it; else one is opened
+    // beside the text: an editor of the book's file, which VS Code hands to resolvePreview below.
+    const open = [...previews].find(one => one.uri === uri);
+    if (open) { book = open; open.panel.reveal(); void showBook(open); return; }
+    void vscode.commands.executeCommand('vscode.openWith', vscode.Uri.parse(uri), PREVIEW, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
+}
 
-    const of = (): string => book!.uri;
+const PREVIEW = 'soro.preview';
+
+/** A preview of a book in a panel VS Code made for it (opened, split off another, or brought back with the window). */
+function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPanel: vscode.WebviewPanel): void {
+    const self = { uri } as Preview;
+    const of = (): string => self.uri;
     const handlers: GridHandlers = {
         key: of,
         written: true,
-        ready: () => showBook(of()),
+        ready: () => showBook(self),
+        front: () => { book = self; },
         rows: (from, count, table, level) => client!.sendRequest('soro/table/rows', { uri: of(), table, from, count, level }),
         copy: async (block, cut, table) => {
             const answer = await client!.sendRequest<{ text: string } | null>('soro/table/copy', { uri: of(), table, ...block });
@@ -449,10 +482,10 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
             const answer = await client!.sendRequest<{ ok: boolean; message: string } | null>('soro/table/filter', { uri: of(), table, filters });
             if (!answer) return undefined;
             if (!answer.ok) {
-                book?.panel.post({ type: 'filterRefused' });
+                self.panel.post({ type: 'filterRefused' });
                 return { message: answer.message, bad: true };
             }
-            book?.panel.post({ type: 'filtered', columns: filters.map(f => f.column) });
+            self.panel.post({ type: 'filtered', columns: filters.map(f => f.column) });
             return undefined;
         },
         sort: async (column, descending, table) => {
@@ -471,7 +504,7 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
             const at = document.lineAt(Math.min(Math.max(line - 1, 0), document.lineCount - 1)).range.start;
             await show(of(), new vscode.Range(at, at));
         },
-        tab: table => { if (book) book.table = table; },
+        tab: table => { self.table = table; },
         openData: async () => {
             const answer = await client!.sendRequest<{ files: string[] } | null>('soro/book/files', { uri: of() });
             if (!answer || answer.files.length === 0) return { message: t('This book reads no CSV file.'), bad: false };
@@ -481,27 +514,28 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
                 return { message: t('The book reads {0} files: too many to open at once (the most is {1}). Ctrl+click a file name in the book to open one.', answer.files.length, most), bad: true };
             // Not in the preview's pane: where the book's text is, or the first pane that is another.
             const text = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === of());
-            const preview = book?.panel.column;
+            const preview = self.panel.column;
             const column = text?.viewColumn && text.viewColumn !== preview ? text.viewColumn
                 : vscode.window.tabGroups.all.map(g => g.viewColumn).find(c => c !== preview) ?? vscode.ViewColumn.One;
             for (const file of answer.files)
                 await vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(file), { viewColumn: column, preserveFocus: true, preview: false });
             return undefined;
         },
-        closed: () => { book = undefined; bookHandlers = undefined; },
+        closed: () => { previews.delete(self); if (book === self) book = [...previews].pop(); },
     };
-    bookHandlers = handlers;
-    book = { panel: new GridPanel(context, 'soro.preview', handlers), uri };
+    self.handlers = handlers;
+    self.panel = new GridPanel(context, webviewPanel, handlers);
+    previews.add(self);
+    book = self;
+    // The server calculates the books that are open as text: the book's is opened (not shown) if it is not.
+    void vscode.workspace.openTextDocument(vscode.Uri.parse(uri));
 }
 
-async function showBook(uri: string): Promise<void> {
-    if (!book) return;
-    book.uri = uri;
-    book.panel.title = name(uri);
-    book.panel.stripe();            // each book's preview has the shade chosen for it
-    const known = latest.get(uri);
-    book.panel.post({ type: 'book', book: known?.book ?? null, words: words() });
-    void client?.sendRequest('soro/refreshPreview', { uri });
+async function showBook(preview: Preview): Promise<void> {
+    preview.panel.stripe();
+    const known = latest.get(preview.uri);
+    preview.panel.post({ type: 'book', book: known?.book ?? null, words: words() });
+    void client?.sendRequest('soro/refreshPreview', { uri: preview.uri });
 }
 
 // ---- to Excel ----

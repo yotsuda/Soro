@@ -149,6 +149,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   are theme colors, `soro.pivotRows` and `soro.pivotColumns`.
 - **Export to Excel** from a CSV file's grid too: the file as one sheet beside it, numbers and dates
   as such. After an export, the notice offers to open the workbook or to show it in its folder.
+- **A grid and a preview are editors like any other**: Split Editor makes a second pane on the same
+  file, and a preview comes back with the window. Each book has a preview of its own.
 - **Go to Definition** (F12) leads from a name in a book to the line it is written on: a table, a
   value, a column.
 - A cell can be asked how it got its value (`soro explain`), and a book exports to **an Excel

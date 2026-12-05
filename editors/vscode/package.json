@@ -108,6 +108,16 @@
     ],
     "customEditors": [
       {
+        "viewType": "soro.preview",
+        "displayName": "%editor.preview%",
+        "selector": [
+          {
+            "filenamePattern": "*.soro"
+          }
+        ],
+        "priority": "option"
+      },
+      {
         "viewType": "soro.sheet",
         "displayName": "%editor.sheet%",
         "selector": [
@@ -153,12 +163,12 @@
         },
         {
           "command": "soro.chooseStripes",
-          "when": "activeCustomEditorId == 'soro.sheet' || activeWebviewPanelId == 'soro.preview' || activeWebviewPanelId == 'soro.grid'",
+          "when": "activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.preview' || activeWebviewPanelId == 'soro.grid'",
           "group": "navigation@9"
         },
         {
           "command": "soro.addMcpServer",
-          "when": "editorLangId == soro || activeCustomEditorId == 'soro.sheet' || activeWebviewPanelId == 'soro.preview'",
+          "when": "editorLangId == soro || activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.preview'",
           "group": "soro@9"
         }
       ],

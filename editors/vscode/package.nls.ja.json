@@ -1,6 +1,7 @@
 {
   "description": "Soro: CSV を、テキストの横の速いグリッドで。範囲の選択・コピー・カット・貼り付け（Excel からも）。本（.soro）を置けば、型・計算の列・ピボット・検算が足されます。",
   "editor.sheet": "Soro のグリッド",
+  "editor.preview": "Soro のプレビュー",
   "command.openPreview": "プレビューを横に開く",
   "command.openGrid": "プレビューを横に開く",
   "command.exportXlsx": "Excel に書き出す",

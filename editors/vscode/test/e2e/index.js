@@ -95,7 +95,7 @@ async function run(clipboardWorks) {
         const grid = await until('the grid that is the editor of the file', () => api.editor(uri.toString()));
         const said = await grid.pivot();
         assert.ok(said && !said.bad, JSON.stringify(said));
-        const previewTab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.preview'));
+        const previewTab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview');
         await new Promise(r => setTimeout(r, 1500));
         assert.ok(previewTab(), 'no preview was opened');
         // And from the book's own editor, with the preview closed: the button of the title bar.
@@ -185,7 +185,7 @@ async function run(clipboardWorks) {
         bookDoc = await vscode.workspace.openTextDocument(path.join(dir, 'pl.soro'));
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');
-        book = await until('the grid of the book', () => api.handlers().book);
+        book = await until('the grid of the book', () => api.preview(bookDoc.uri.toString()));
         await book.ready();
         const answer = await until('rows of the pivot', async () => { const a = await book.rows(0, 50, '損益'); return a && a.rows.length === 2 && a; });
         assert.deepStrictEqual(answer.rows[0].cells, ['2027-01', '1,200,000 円', '700,000 円', '300,000 円', '500,000 円', '200,000 円', '41.7%']);
@@ -213,7 +213,7 @@ async function run(clipboardWorks) {
         assert.strictEqual(await book.openData(), undefined);
         const tabOf = uri => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.uri.toString() === uri.toString());
         const opened = await until('the CSV file of the book to be open in the grid', () => tabOf(csv.uri));
-        const preview = vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview);
+        const preview = vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview');
         assert.ok(preview, 'the preview of the book is open');
         assert.notStrictEqual(opened.group.viewColumn, preview.group.viewColumn, 'the data must not open in the pane of the preview');
         // The book stays where the keys are; the data is closed again for the steps that follow.
@@ -571,7 +571,7 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
         const grid = await until('the grid that is the editor of the file', () => api.editor(uri.toString()));
         // The preview that is open (of the book before) lies under another tab of its pane: it must come to the front.
-        const previewTab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.preview'));
+        const previewTab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview');
         await vscode.window.showTextDocument(csv, { viewColumn: previewTab().group.viewColumn, preview: false, preserveFocus: true });
         assert.strictEqual(previewTab().isActive, false, 'the preview is to be under another tab before the press');
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
@@ -585,10 +585,12 @@ async function run(clipboardWorks) {
         await new Promise(r => setTimeout(r, 1500));
         assert.deepStrictEqual(vscode.languages.getDiagnostics(madeDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error).map(d => d.message), []);
         // Its preview shows the pivot: a row for each kind.
-        const shown = await until('the preview of the new book', () => api.handlers().book);
+        const shown = await until('the preview of the new book', () => api.preview(madeDoc.uri.toString()));
         const answer = await until('the rows of the pivot', async () => { const a = await shown.rows(0, 50, 'summary') ?? await shown.rows(0, 50, '集計'); return a && a.rows.length === 3 && a; });
         assert.deepStrictEqual(answer.rows.map(r => r.cells[0]).sort(), ['server', 'tool', 'travel']);
-        assert.strictEqual(previewTab().isActive, true, 'the preview of the new book is to be in front');
+        // The new book has a preview of its own (each book has), and it is in front of its pane.
+        const mine = vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview' && t.input.uri.fsPath.toLowerCase() === bookPath.toLowerCase());
+        assert.ok(mine && mine.isActive, 'the preview of the new book is to be in front');
         // A row of the pivot opens: the rows of the file behind it, with the file's columns.
         const pivotName = (await shown.rows(0, 1, 'summary')) ? 'summary' : '集計';
         const behind = await shown.detail(0, pivotName);
@@ -615,7 +617,7 @@ async function run(clipboardWorks) {
         const outlineDoc = await vscode.workspace.openTextDocument(path.join(place, 'outline.soro'));
         await vscode.window.showTextDocument(outlineDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');
-        const shown = await until('the preview of the book', () => api.handlers().book);
+        const shown = await until('the preview of the book', () => api.preview(outlineDoc.uri.toString()));
         const rows = await until('the rows of the pivot', async () => { const a = await shown.rows(0, 50, '地域別'); return a && a.rows.length === 8 && a; });
         assert.deepStrictEqual(rows.rows[0].cells.slice(0, 2), ['東京', '田中']);
         // Over them, by 地域 alone: 東京 is all of 田中 and 鈴木 (2,000,000 + 1,250,000), in the pivot's own columns.
@@ -647,7 +649,8 @@ async function run(clipboardWorks) {
         await until('the book that is there to be the active editor', () => active() === path.join(place, 'orders.soro').toLowerCase());
         assert.deepStrictEqual(fs.readdirSync(place).filter(f => f.endsWith('.soro')).sort(), ['a-other.soro', 'orders.soro']);
         await until('the preview of the book to be open and in front', () => {
-            const preview = vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.preview'));
+            const preview = vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview'
+                && t.input.uri.fsPath.toLowerCase() === path.join(place, 'orders.soro').toLowerCase());
             return preview && preview.isActive;
         });
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
@@ -663,7 +666,7 @@ async function run(clipboardWorks) {
         const text = lookDoc.getText();
         await vscode.window.showTextDocument(lookDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');
-        const shown = await until('the preview of the book', () => api.handlers().book);
+        const shown = await until('the preview of the book', () => api.preview(lookDoc.uri.toString()));
         const cells = async table => (await shown.rows(0, 50, table)).rows.map(r => r.cells.join('|'));
         await until('the rows of the table', async () => (await cells('売上')).length === 8);
         // 売上 shows 日付, 地域, 担当, 商品, 金額: the filter is of the third of them, the sort of the fifth.
@@ -696,7 +699,7 @@ async function run(clipboardWorks) {
         const before = fieldsDoc.getText();
         await vscode.window.showTextDocument(fieldsDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');
-        const shown = await until('the preview of the book', () => api.handlers().book);
+        const shown = await until('the preview of the book', () => api.preview(fieldsDoc.uri.toString()));
         // What the pivot is made of, and the columns to choose from: all of the table's, also those it does not show.
         const fields = await until('what the pivot is made of', async () => { const f = await shown.fields('地域別'); return f && f.rows.length === 2 && f; });
         assert.deepStrictEqual([fields.rows, fields.cols, fields.function, fields.column], [['地域', '担当'], '月', 'sum', '金額']);
@@ -783,10 +786,11 @@ async function run(clipboardWorks) {
         await vscode.workspace.getConfiguration('soro').update('stripes', undefined, vscode.ConfigurationTarget.Global);
         // In a book's preview the shade is the table's, and is written into the book: a `stripes` line of the table in front.
         await vscode.commands.executeCommand('soro.openPreview');
-        const preview = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.preview'));
-        const group = (await until('the preview of the book', preview)).group.viewColumn;
+        const preview = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview'
+            && t.input.uri.toString() === bookDoc.uri.toString());
+        const group = (await until('the preview of the book, in front of its pane', () => { const tab = preview(); return tab && tab.isActive && tab; })).group.viewColumn;
         await vscode.commands.executeCommand(['workbench.action.focusFirstEditorGroup', 'workbench.action.focusSecondEditorGroup', 'workbench.action.focusThirdEditorGroup'][group - 1]);
-        await until('the preview to be the tab in front', () => { const tab = vscode.window.tabGroups.activeTabGroup.activeTab; return tab && tab.input instanceof vscode.TabInputWebview; });
+        await until('the preview to be the tab in front', () => { const tab = vscode.window.tabGroups.activeTabGroup.activeTab; return tab && tab.input instanceof vscode.TabInputCustom && tab.input.viewType === 'soro.preview' && tab.input.uri.toString() === bookDoc.uri.toString(); });
         await new Promise(r => setTimeout(r, 300));
         const before = bookDoc.getText();
         assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'green'), { grid: true, book: true, value: 'green' });
@@ -812,6 +816,49 @@ async function run(clipboardWorks) {
         assert.strictEqual(fs.readFileSync(uri.fsPath, 'utf8'), 'shop,amount\na,100\nb,200\n', 'the file itself is not saved by the export');
         await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+    });
+
+    await step('a grid and a preview are split as any editor: two panes on the same file, each asking for its own rows', async () => {
+        const tabsOf = (uri, viewType) => vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === viewType && t.input.uri.toString() === uri.toString());
+        const inFront = async (uri, viewType) => {
+            const tab = await until('the tab to be there', () => tabsOf(uri, viewType)[0]);
+            await vscode.commands.executeCommand(['workbench.action.focusFirstEditorGroup', 'workbench.action.focusSecondEditorGroup', 'workbench.action.focusThirdEditorGroup', 'workbench.action.focusFourthEditorGroup'][tab.group.viewColumn - 1]);
+            await until('the tab to be in front', () => { const now = vscode.window.tabGroups.activeTabGroup.activeTab; return now && now.input instanceof vscode.TabInputCustom && now.input.uri.toString() === uri.toString(); });
+        };
+        // A CSV file's grid.
+        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-split-'));
+        fs.writeFileSync(path.join(place, 'two.csv'), 'a,b\n1,2\n3,4\n');
+        const uri = vscode.Uri.file(path.join(place, 'two.csv'));
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
+        const grid = await until('the grid of the file', () => api.editor(uri.toString()));
+        await inFront(uri, 'soro.sheet');
+        await vscode.commands.executeCommand('workbench.action.splitEditor');
+        await until('two grids of the file', () => tabsOf(uri, 'soro.sheet').length === 2);
+        // A cell typed in one is in the file both show.
+        await grid.set(0, 0, '9');
+        assert.deepStrictEqual((await grid.rows(0, 5)).rows.map(r => r.cells.join('|')), ['9|2', '3|4']);
+        await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+        await until('one grid closed, with its changes let go', () => tabsOf(uri, 'soro.sheet').length <= 1);
+        for (const tab of tabsOf(uri, 'soro.sheet')) await vscode.window.tabGroups.close(tab);
+
+        // A book's preview.
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+        // To open the preview of a book that has one shows that one: it is not opened once more.
+        await new Promise(r => setTimeout(r, 500));
+        assert.strictEqual(tabsOf(bookDoc.uri, 'soro.preview').length, 1, 'the book has one preview');
+        await inFront(bookDoc.uri, 'soro.preview');
+        await vscode.commands.executeCommand('workbench.action.splitEditor');
+        await until('two previews of the book', () => tabsOf(bookDoc.uri, 'soro.preview').length === 2);
+        // Both show the book: the one made last answers for its rows.
+        const second = await until('the second preview', () => api.handlers().book);
+        const rows = await until('the rows of the pivot in the second preview', async () => { const a = await second.rows(0, 50, '損益'); return a && a.rows.length === 2 && a; });
+        assert.strictEqual(rows.rows[0].cells[0], '2027-01');
+        const twice = tabsOf(bookDoc.uri, 'soro.preview');
+        await vscode.window.tabGroups.close(twice[1]);
+        await until('one preview again', () => tabsOf(bookDoc.uri, 'soro.preview').length === 1);
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
     });
 
     await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {

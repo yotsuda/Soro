@@ -1,6 +1,7 @@
 {
   "description": "Soro: CSV files as a fast grid beside their text, and a spreadsheet language on top. Select, copy, cut and paste blocks, from Excel too; add a book (.soro) for types, calculated columns, pivots and checks.",
   "editor.sheet": "Soro Grid",
+  "editor.preview": "Soro Preview",
   "command.openPreview": "Open Preview to the Side",
   "command.openGrid": "Open Preview to the Side",
   "command.exportXlsx": "Export to Excel",
