@@ -229,21 +229,21 @@
       "soro-export": {
         "description": "%icon.export%",
         "default": {
-          "fontPath": "media/icons/soro-b74324d7.woff",
+          "fontPath": "media/icons/soro-2d27e8b3.woff",
           "fontCharacter": "\\E001"
         }
       },
       "soro-stripes": {
         "description": "%icon.stripes%",
         "default": {
-          "fontPath": "media/icons/soro-b74324d7.woff",
+          "fontPath": "media/icons/soro-2d27e8b3.woff",
           "fontCharacter": "\\E002"
         }
       },
       "soro-sum": {
         "description": "%icon.sum%",
         "default": {
-          "fontPath": "media/icons/soro-b74324d7.woff",
+          "fontPath": "media/icons/soro-2d27e8b3.woff",
           "fontCharacter": "\\E003"
         }
       }
