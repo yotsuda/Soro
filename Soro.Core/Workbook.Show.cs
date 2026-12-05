@@ -9,6 +9,9 @@ namespace Soro;
 /// </summary>
 public sealed record ViewTable(string Name, int Line, string Source, string? Note, List<string> Columns, List<bool> Right, int KeyColumns, List<string[]> Rows)
 {
+    /// <summary>The shade of every other row, when the view says one.</summary>
+    public string? Stripes { get; init; }
+
     /// <summary>The cells as they are copied to a spreadsheet: numbers without their units and without commas.</summary>
     public List<string[]> Plain { get; } = [];
 }
@@ -133,7 +136,7 @@ public sealed partial class Workbook
                 // Numbers line up on the right: told by what the column holds (a calculated column has no declared type).
                 right.Add(Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, column!)).FirstOrDefault(v => v is not EmptyValue) is NumberValue);
             }
-        var view = new ViewTable(d.Name, d.Line, t.Name, d.Note, names, right, rowKeys.Count, rows);
+        var view = new ViewTable(d.Name, d.Line, t.Name, d.Note, names, right, rowKeys.Count, rows) { Stripes = d.Stripes };
         view.Plain.AddRange(plain);
         return view;
     }

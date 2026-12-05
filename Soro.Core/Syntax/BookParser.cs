@@ -75,7 +75,11 @@ public static class BookParser
                             break;
                         case "show": view.Show.AddRange(Names(rest)); break;
                         case "note": view.Note = rest; break;
-                        default: throw new SyntaxException($"unknown keyword '{keyword}' under view (across, show, note)");
+                        case "stripes":
+                            if (!TableDecl.Shades.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a shade of stripes: write one of {string.Join(", ", TableDecl.Shades)}");
+                            view.Stripes = rest.Trim();
+                            break;
+                        default: throw new SyntaxException($"unknown keyword '{keyword}' under view (across, show, stripes, note)");
                     }
                 }
                 else if (current is ChartDecl chart)

@@ -83,7 +83,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             var columns = v.Columns.Select((name, i) => new ColumnModel(name, i < v.KeyColumns ? "key" : "cell", null, v.Line, v.Right[i], null, null)).ToList();
             var widths = v.Columns.Select((name, i) => Math.Max(TextReport.Width(name), v.Rows.Take(50).Select(r => TextReport.Width(r[i])).DefaultIfEmpty(0).Max())).ToList();
             var rows = v.Rows.Take(maxRows).Select(r => new RowModel(string.Join(", ", r.Take(v.KeyColumns)), [.. r.Select(text => new CellModel(text, null))], null, null, null)).ToList();
-            tables.Add(new TableModel(v.Name, false, v.Source, v.Line, v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true));
+            tables.Add(new TableModel(v.Name, false, v.Source, v.Line, v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true, Stripes: v.Stripes));
         }
         var charts = wb.Charts.Select(c => new ChartModel(c.Name, c.Line, c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit)).ToList();
         return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts);

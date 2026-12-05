@@ -1068,7 +1068,8 @@ public sealed partial class Server(JsonRpc rpc)
         ("total", "columns to add up in a row at the bottom"), ("where", "only the rows of the table this holds for"),
         ("check", "what must hold for every row"), ("show", "the columns shown, in this order"), ("hide", "columns not shown"), ("note", "what the pivot is"),
     ];
-    static readonly (string Word, string For)[] ViewWords = [("across", "the key column whose values go across"), ("show", "the columns under each of them"), ("note", "what the view is")];
+    static readonly (string Word, string For)[] ViewWords = [("across", "the key column whose values go across"), ("show", "the columns under each of them"),
+        ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"), ("note", "what the view is")];
     static readonly (string Word, string For)[] ChartWords = [("bar", "columns drawn as bars"), ("line", "columns drawn as lines"), ("by", "a series for each value of this column"), ("x", "the column along the bottom"), ("note", "what the chart is")];
     static readonly (string Word, string For)[] TopWords =
     [
@@ -1136,7 +1137,7 @@ public sealed partial class Server(JsonRpc rpc)
             return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), _ => (IEnumerable<object>)[] }).ToList();
 
         // After `stripes `: the shades.
-        if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^stripes\s+\p{L}*$"))
+        if (kind is "table" or "view" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^stripes\s+\p{L}*$"))
             return TableDecl.Shades.Select((shade, i) => Item(shade, 16 /* color */, order: i)).ToList();
 
         // After a word that takes columns: the columns, without those the line has already.

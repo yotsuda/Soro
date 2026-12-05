@@ -200,12 +200,15 @@ public static class StripesEditor
     /// </summary>
     public static BookEdit Set(Workbook wb, string bookText, string table, string? shade)
     {
-        if (wb.FindTable(table) is not { } t) return BookEdit.Refuse($"'{table}' is not a table of this book: stripes are a table's.");
-        if (t.Decl.IsPivot) return BookEdit.Refuse("A pivot has no stripes: its bands are its groups.");
+        // A table's or a view's: both are blocks of the book with lines under them. (A chart has no rows of its own to shade.)
+        var t = wb.FindTable(table);
+        var view = t == null ? wb.Decl.Views.FirstOrDefault(v => v.Name == table) : null;
+        if (t == null && view == null) return BookEdit.Refuse($"'{table}' is not a table or a view of this book: stripes are theirs.");
+        if (t?.Decl.IsPivot == true) return BookEdit.Refuse("A pivot has no stripes: its bands are its groups.");
         if (shade != null && !TableDecl.Shades.Contains(shade)) return BookEdit.Refuse($"'{shade}' is not one of {string.Join(", ", TableDecl.Shades)}.");
 
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        int start = t.Decl.Line - 1, end = start + 1;
+        int start = (t?.Decl.Line ?? view!.Line) - 1, end = start + 1;
         while (end < lines.Length && (lines[end].Length == 0 || char.IsWhiteSpace(lines[end][0]))) end++;
         while (end > start + 1 && lines[end - 1].Trim().Length == 0) end--;
         var block = lines[start..end].ToList();

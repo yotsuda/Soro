@@ -111,6 +111,9 @@ public sealed class ViewDecl(string name, string source, int line)
     public string? Across { get; set; }
     public List<string> Show { get; } = [];
     public string? Note { get; set; }
+
+    /// <summary>`stripes blue`: the shade of every other row, as a table says it (one of <see cref="TableDecl.Shades"/>).</summary>
+    public string? Stripes { get; set; }
 }
 
 /// <summary>
