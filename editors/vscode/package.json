@@ -96,7 +96,8 @@
       {
         "command": "soro.chooseStripes",
         "title": "%command.chooseStripes%",
-        "category": "Soro"
+        "category": "Soro",
+        "icon": "$(symbol-color)"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -153,7 +154,7 @@
         {
           "command": "soro.chooseStripes",
           "when": "activeCustomEditorId == 'soro.sheet' || activeWebviewPanelId == 'soro.preview' || activeWebviewPanelId == 'soro.grid'",
-          "group": "soro@1"
+          "group": "navigation@9"
         },
         {
           "command": "soro.addMcpServer",

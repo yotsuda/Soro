@@ -141,7 +141,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   can start with are offered (`col`, `key`, `show`…), and once `col` is in, the columns of the
   file that have no line yet; after `from`, the CSV files beside the book and its tables.
 - **Every other row is shaded** in a table and a CSV file's grid (not in a pivot, whose bands
-  are its groups). The shade is chosen from the `…` menu of a grid (**Row Stripes…**: gray, blue,
+  are its groups). The shade is chosen with the button at the top right of a grid (**Row Stripes…**: gray, blue,
   green, orange, violet, or none) and kept as the setting `soro.stripes`. The two hues of a pivot
   are theme colors, `soro.pivotRows` and `soro.pivotColumns`.
 - **Go to Definition** (F12) leads from a name in a book to the line it is written on: a table, a
