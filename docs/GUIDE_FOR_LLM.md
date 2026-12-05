@@ -71,7 +71,7 @@ At the left edge:
 |---|---|
 | `book TITLE` | the book; `note TEXT` under it says what it is for |
 | `value NAME = EXPRESSION` | one value: a rate, a budget, a version to compare |
-| `table NAME from FILE.csv` | reads a CSV file; `runs/*.csv` reads several with the same header |
+| `table NAME from FILE.csv` | reads a CSV file (`.tsv` and `.tab` too; the encoding and the sign between fields are found from the file); `runs/*.csv` reads several with the same header |
 | `table NAME` | a small table written in the book, with rows `- a, b` under it |
 | `table NAME from TABLE` | the same rows as another table, with more columns |
 | `pivot NAME from TABLE` | a summary: section 5 |

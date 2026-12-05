@@ -43,12 +43,31 @@ public sealed partial class Server(JsonRpc rpc)
         public required CsvTree Tree { get; set; }
     }
 
-    // A book reads a CSV file that is open in the editor from the editor's tree: the same records the grid shows.
+    // A book reads a CSV file that is open from where it is open: the same records its editor shows,
+    // saved or not. A file edited in the grid that has changes there comes first; then a file open
+    // as text (its text is the editor's); then a file open in the grid without changes.
     CsvTree? OpenTree(string path)
     {
+        var store = _stores.Values.FirstOrDefault(s => string.Equals(s.Path, path, StringComparison.OrdinalIgnoreCase));
+        if (store is { IsChanged: true }) return TreeOf(store);
         foreach (var sheet in _sheets.Values)
             if (string.Equals(sheet.Path, path, StringComparison.OrdinalIgnoreCase)) return sheet.Tree;
-        return null;
+        return store == null ? null : TreeOf(store);
+    }
+
+    // The tree of a file edited in the grid, made once for each state of it: a book that calculates
+    // again gets the same tree while the file did not change, and with it the cells it already calculated.
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<CsvStore, Tuple<int, CsvTree>> _storeTrees = [];
+
+    CsvTree TreeOf(CsvStore store)
+    {
+        lock (store)
+        {
+            if (_storeTrees.TryGetValue(store, out var kept) && kept.Item1 == store.Version) return kept.Item2;
+            var tree = store.WholeTree();
+            _storeTrees.AddOrUpdate(store, Tuple.Create(store.Version, tree));
+            return tree;
+        }
     }
 
     /// <summary>

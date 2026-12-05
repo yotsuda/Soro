@@ -45,6 +45,12 @@ public sealed partial class CsvStore
     public int ColumnCount => _columns ?? Math.Max(_file.ColumnCount, _addedColumns);
     int? _columns;      // how many columns there are since columns were put in or taken out (the file tells of before)
 
+    /// <summary>Another number after every change of what the file holds here: typed, taken back, read again.</summary>
+    public int Version { get; private set; }
+
+    /// <summary>The whole of it as a tree, in memory, as it now stands (for a book, which calculates over every row).</summary>
+    public CsvTree WholeTree() => CsvTree.Parse(Text(0, RecordCount), Delimiter);
+
     public bool CanUndo => _undo.Count > 0;
 
     /// <summary>How many changes can be taken back: one more after anything that changed the file.</summary>
@@ -154,6 +160,7 @@ public sealed partial class CsvStore
 
     void Reset()
     {
+        Version++;
         _pieces = _file.RecordCount > 0 ? [Run(0, _file.RecordCount)] : [];
         _undo.Clear();
         _redo.Clear();
@@ -303,6 +310,7 @@ public sealed partial class CsvStore
 
     void Done(List<Step> steps)
     {
+        Version++;
         // A change made after one was taken back starts from here: what was taken back cannot come again.
         if (_savedAt > _undo.Count) _savedAt = -1;
         _redo.Clear();
@@ -405,6 +413,7 @@ public sealed partial class CsvStore
     bool Back(Stack<List<Step>> from, Stack<List<Step>> to)
     {
         if (!from.TryPop(out var steps)) return false;
+        Version++;
         var opposite = new List<Step>();
         bool resized = false;
         // The last step first; the opposite steps are kept in the order they were made, to be taken back the same way.

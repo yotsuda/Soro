@@ -144,7 +144,6 @@ Samples are in [`samples/`](samples).
   file over 256 MB (rows, cells, filters and sorts have no such limit).
 - A book reads a whole CSV file into memory: fine for a hundred thousand rows, slow and heavy
   for a file of hundreds of megabytes. The grid's way of reading is to come to the book.
-- A book does not see what is typed in the grid until it is saved.
 - Charts and views in a book are parsed and not drawn.
 - The grid has been tried on Windows only.
 

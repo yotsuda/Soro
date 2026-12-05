@@ -98,7 +98,7 @@ public sealed partial class Workbook
             {
                 if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source))
                 {
-                    Error("DC201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv)", t.Decl.Line, t.Name);
+                    Error("DC201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab)", t.Decl.Line, t.Name);
                 }
                 else if (!source.Built) continue;
                 else Derive(t, source);

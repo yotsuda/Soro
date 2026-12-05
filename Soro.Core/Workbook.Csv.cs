@@ -19,7 +19,8 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         if (open?.Invoke(path) is { } tree) return tree;
         var info = new FileInfo(path);
         if (_disk.TryGetValue(path, out var kept) && kept.Written == info.LastWriteTimeUtc && kept.Length == info.Length) return kept.Tree;
-        var read = CsvTree.Parse(File.ReadAllText(path));
+        // As the grid reads it: its encoding and the sign between its fields are found from the file.
+        var read = CsvFile.ReadTree(path);
         _disk[path] = (info.LastWriteTimeUtc, info.Length, read);
         return read;
     }

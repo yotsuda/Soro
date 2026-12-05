@@ -104,7 +104,8 @@ public static class BookParser
                 {
                     if (!tail.StartsWith("from ")) throw new SyntaxException("write: table NAME, table NAME from FILE.csv, or table NAME from TABLE");
                     var source = tail[5..].Trim();
-                    if (source.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) table.SourceFile = source;
+                    // A file by its ending: .csv, or .tsv and .tab (tabs between the fields). Anything else names a table.
+                    if (new[] { ".csv", ".tsv", ".tab" }.Any(end => source.EndsWith(end, StringComparison.OrdinalIgnoreCase))) table.SourceFile = source;
                     else table.SourceTable = RequireName(source);
                 }
                 book.Tables.Add(table);

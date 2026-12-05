@@ -237,6 +237,13 @@ public sealed class CsvFile
         return file;
     }
 
+    /// <summary>The whole file as a tree, in memory: for a book, which calculates over every row of it.</summary>
+    public static CsvTree ReadTree(string path)
+    {
+        var file = Open(path);
+        return CsvTree.Parse(file.RecordCount == 0 ? "" : file.Text(0, file.RecordCount), file.Delimiter);
+    }
+
     /// <summary>Whether the file on the disk is still the one that was gone over.</summary>
     public bool IsCurrent()
     {

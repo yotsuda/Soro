@@ -173,6 +173,21 @@ async function run(clipboardWorks) {
         await until('the pivot to follow back', async () => (await book.rows(0, 50, '損益')).rows[0].cells[1] === '1,200,000 円');
     });
 
+    await step('a cell typed in the grid that is the editor of the CSV file changes the book before anything is saved', async () => {
+        // The same file, in the grid that is its editor (it is open as text too: what has changes comes first).
+        await vscode.commands.executeCommand('vscode.openWith', csv.uri, 'soro.sheet', vscode.ViewColumn.One);
+        const grid = await until('the grid that is the editor of the data', () => api.editor(csv.uri.toString()));
+        const shown = (await grid.rows(0, 50)).rows;
+        const row = shown.findIndex(r => r.cells.includes('1200000')), column = shown[row].cells.indexOf('1200000');
+        await grid.set(row, column, '3200000');
+        await until('the pivot to follow the grid', async () => (await book.rows(0, 50, '損益')).rows[0].cells[1] === '3,200,000 円');
+        assert.strictEqual(fs.readFileSync(csvPath, 'utf8'), original, 'the file on the disk was written');
+        await vscode.commands.executeCommand('undo');
+        await until('the pivot to follow back', async () => (await book.rows(0, 50, '損益')).rows[0].cells[1] === '1,200,000 円');
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.window.showTextDocument(csv, vscode.ViewColumn.One);
+    });
+
     await step('a paste over a calculated column of the book writes the data and compares the rest', async () => {
         // 取引: 日付, 科目, 金額, 月 (calculated). The second pasted month is wrong.
         await clip.writeText('2027/2/3\t売上\t1,600,000\t2027-02\r\n2027/1/6\t売上\t1,200,000\t2027-12\r\n');

@@ -19,7 +19,17 @@ public sealed partial class Server
         if (!p.TryGetProperty("uri", out var uri) || !_stores.TryGetValue(uri.GetString() ?? "", out var store)) return null;
         try
         {
-            lock (store) return act(store);
+            int before;
+            object? answer;
+            lock (store)
+            {
+                before = store.Version;
+                answer = act(store);
+                if (store.Version == before) return answer;
+            }
+            // What the file holds was changed: the books that read it calculate again, once the typing pauses.
+            _ = DataChanged();
+            return answer;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -87,7 +97,10 @@ public sealed partial class Server
     [JsonRpcMethod("soro/store/close")]
     public void StoreClose(JsonElement p)
     {
-        if (_stores.TryRemove(p.GetProperty("uri").GetString() ?? "", out var store)) lock (store) store.Close();
+        if (!_stores.TryRemove(p.GetProperty("uri").GetString() ?? "", out var store)) return;
+        lock (store) store.Close();
+        // Closed, perhaps with changes let go: the books read the file on the disk again.
+        _ = DataChanged();
     }
 
     [JsonRpcMethod("soro/store/rows")]
