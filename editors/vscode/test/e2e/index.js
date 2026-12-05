@@ -755,6 +755,17 @@ async function run(clipboardWorks) {
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
     });
 
+    await step('the shade of every other row is chosen, kept as a setting, and told to the grids that are open', async () => {
+        const told = () => api.received().book.filter(m => m === 'ready').length;        // the page is there to be told
+        assert.ok(told() > 0);
+        await vscode.commands.executeCommand('soro.chooseStripes', 'violet');
+        assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'violet');
+        await vscode.commands.executeCommand('soro.chooseStripes', 'nothing there is');      // not one of them: as it was
+        assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'violet');
+        await vscode.commands.executeCommand('soro.chooseStripes', 'gray');
+        assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'gray');
+    });
+
     await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {
         // A book and its data in a folder of their own; the CSV file is open in no editor.
         const far = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-far-'));

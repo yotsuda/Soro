@@ -7,6 +7,10 @@
   "command.goToLine": "グリッドとエディタで行へ移動...",
   "command.addMcpServer": "Claude Code に MCP サーバーを追加する",
   "command.openBook": "このファイルの本とプレビューを開く",
+  "config.stripes": "表と CSV のグリッドで 1 行おきに敷く色（ピボットには敷きません。ピボットの帯はグループを表します）: グレー、色、なし。グリッドの「…」メニューからも選べます。",
+  "command.chooseStripes": "行のしま模様…",
+  "color.pivotRows": "ピボットで、行をまとめている列の色相。そのセルの下に薄く敷きます。",
+  "color.pivotColumns": "ピボットで、横に並べた列の色相。その見出しの下に薄く敷きます。",
   "config.language": "Soro のグリッドとメッセージの言語。auto: VS Code かシステムが日本語なら日本語、そうでなければ英語。変えたあとに開いたグリッドから効きます。",
   "config.serverPath": "言語サーバー（soro-lsp）の場所。空なら、拡張に入っているものを使います。"
 }

@@ -144,6 +144,13 @@
   "Var": "標本分散",
   "Varp": "分散",
   "The book could not be changed.": "本を書き換えられませんでした。",
+  "Gray (as it comes)": "グレー（既定）",
+  "Blue": "青",
+  "Green": "緑",
+  "Orange": "橙",
+  "Violet": "紫",
+  "No stripes": "しまなし",
+  "The shade of every other row": "1 行おきに敷く色",
   "total": "合計",
   "line {0}": "{0} 行目"
 }

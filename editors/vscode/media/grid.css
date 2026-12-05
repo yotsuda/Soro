@@ -91,6 +91,18 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 }
 
 .row .cell { background: var(--vscode-editor-background); cursor: cell; }
+/* Every other row, a shade: faint enough that what says more (a calculated column, the selection, a check that fails) still says it. */
+/* The shade is gray, or one of a few hues the reader chooses (not red and not yellow: those are a check that fails and one that warns). */
+body { --stripe: color-mix(in srgb, var(--vscode-editor-foreground, #888) 4%, var(--vscode-editor-background)); }
+body[data-stripes="blue"] { --stripe: color-mix(in srgb, #257de0 9%, var(--vscode-editor-background)); }
+body[data-stripes="green"] { --stripe: color-mix(in srgb, #008a17 9%, var(--vscode-editor-background)); }
+body[data-stripes="orange"] { --stripe: color-mix(in srgb, #f47230 10%, var(--vscode-editor-background)); }
+body[data-stripes="violet"] { --stripe: color-mix(in srgb, #6a4ce2 9%, var(--vscode-editor-background)); }
+body.vscode-dark[data-stripes="blue"] { --stripe: color-mix(in srgb, #338ced 13%, var(--vscode-editor-background)); }
+body.vscode-dark[data-stripes="green"] { --stripe: color-mix(in srgb, #0aac23 12%, var(--vscode-editor-background)); }
+body.vscode-dark[data-stripes="orange"] { --stripe: color-mix(in srgb, #e76624 13%, var(--vscode-editor-background)); }
+body.vscode-dark[data-stripes="violet"] { --stripe: color-mix(in srgb, #9887ef 13%, var(--vscode-editor-background)); }
+body:not([data-stripes="off"]) .row.alt .cell { background: var(--stripe); }
 .cell.num { text-align: right; }
 /* A cell the row does not have: the row is shorter than the header. */
 .row .cell.none { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--soft) 14%, transparent) 5px 6px); }
@@ -390,6 +402,7 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 
 /* A calculated cell is tinted: it is the book's, and follows the data. */
 .row .cell.k-computed, .row .cell.k-cell { background: color-mix(in srgb, var(--vscode-editor-foreground, #888) 6%, var(--vscode-editor-background)); }
+body:not([data-stripes="off"]) .row.alt .cell.k-computed, body:not([data-stripes="off"]) .row.alt .cell.k-cell { background: color-mix(in srgb, var(--vscode-editor-foreground, #888) 6%, var(--stripe)); }
 .row .cell.k-key { font-weight: 600; }
 .row .cell.err { color: var(--bad); }
 #head .cell.k-computed .name::before, #head .cell.k-cell .name::before { content: 'ƒ '; font-weight: normal; font-style: italic; color: var(--soft); }
@@ -495,8 +508,10 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
    and "Columns" in the bar over the pivot. They are hues nothing else here has: the selection is the theme's
    accent (blue), a check that fails is red, one that warns is yellow, one that holds is green.
    A tint, never a full color: the text stays the text's color, and reads the same on it in both themes. */
-body { --rows-hue: #00a08a; --cols-hue: #7a5cf0; }
-body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { --rows-hue: #00a888; --cols-hue: #9887ef; }
+/* (The two hues are colors of the theme, soro.pivotRows and soro.pivotColumns: a theme, or the reader in
+   workbench.colorCustomizations, can give others. Those here are what they are without.) */
+body { --rows-hue: var(--vscode-soro-pivotRows, #00a08a); --cols-hue: var(--vscode-soro-pivotColumns, #7a5cf0); }
+body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { --rows-hue: var(--vscode-soro-pivotRows, #00a888); --cols-hue: var(--vscode-soro-pivotColumns, #9887ef); }
 
 /* The numbers: plain. (Everything in a pivot is calculated: the gray that says "calculated" in a table says nothing here.) */
 #view.pivot .row .cell.k-cell, #view.pivot .row .cell.k-computed { background: var(--vscode-editor-background); }

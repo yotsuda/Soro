@@ -4,7 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { load as loadWords, t } from './l10n';
 import { LanguageClient, LanguageClientOptions, ServerOptions } from 'vscode-languageclient/node';
-import { GridHandlers, GridPanel, Said, words } from './grid';
+import { GridHandlers, GridPanel, Said, STRIPES, stripes, words } from './grid';
 import { SheetEditor } from './sheetEditor';
 import { addMcpToClaudeCode, offerMcpToChat } from './mcp';
 import { openBookOf } from './pivot';
@@ -125,6 +125,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
 
     // The MCP server the extension carries: for Claude Code by a command, for VS Code's own chat by itself.
     context.subscriptions.push(vscode.commands.registerCommand('soro.addMcpServer', () => addMcpToClaudeCode(context)));
+    // The shade of every other row: chosen from a list (the … menu of a grid), kept as a setting, and shown at once in every open grid.
+    context.subscriptions.push(
+        vscode.commands.registerCommand('soro.chooseStripes', async (given?: unknown) => {
+            const names: Record<string, string> = {
+                gray: t('Gray (as it comes)'), blue: t('Blue'), green: t('Green'), orange: t('Orange'), violet: t('Violet'), off: t('No stripes'),
+            };
+            const now = stripes();
+            // A test (or a key binding) says which; a reader chooses from the list.
+            // (A name that is none of them is left at that: no list is opened that nobody asked for.)
+            if (typeof given === 'string' && !(STRIPES as readonly string[]).includes(given)) return;
+            const chosen = typeof given === 'string' ? given
+                : (await vscode.window.showQuickPick(STRIPES.map(value => ({ label: names[value], description: value === now ? '✓' : '', value })), { placeHolder: t('The shade of every other row') }))?.value;
+            if (!chosen) return;
+            await vscode.workspace.getConfiguration('soro').update('stripes', chosen, vscode.ConfigurationTarget.Global);
+            GridPanel.restripe();
+        }),
+        vscode.workspace.onDidChangeConfiguration(change => { if (change.affectsConfiguration('soro.stripes')) GridPanel.restripe(); }),
+    );
     // On a CSV file's grid, the button where a preview's button is: the file's book, with its preview.
     context.subscriptions.push(vscode.commands.registerCommand('soro.openBook', async (given?: unknown) => {
         const active = sheetEditor?.activeDocument();

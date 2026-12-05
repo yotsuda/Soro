@@ -92,6 +92,11 @@
         "title": "%command.openBook%",
         "category": "Soro",
         "icon": "$(open-preview)"
+      },
+      {
+        "command": "soro.chooseStripes",
+        "title": "%command.chooseStripes%",
+        "category": "Soro"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -144,6 +149,11 @@
           "command": "soro.goToLine",
           "when": "activeWebviewPanelId == 'soro.grid'",
           "group": "navigation"
+        },
+        {
+          "command": "soro.chooseStripes",
+          "when": "activeCustomEditorId == 'soro.sheet' || activeWebviewPanelId == 'soro.preview' || activeWebviewPanelId == 'soro.grid'",
+          "group": "soro@1"
         },
         {
           "command": "soro.addMcpServer",
@@ -204,6 +214,18 @@
         "when": "activeCustomEditorId == 'soro.sheet'"
       }
     ],
+    "colors": [
+      {
+        "id": "soro.pivotRows",
+        "description": "%color.pivotRows%",
+        "defaults": { "light": "#00a08a", "dark": "#00a888", "highContrast": "#00a888", "highContrastLight": "#00a08a" }
+      },
+      {
+        "id": "soro.pivotColumns",
+        "description": "%color.pivotColumns%",
+        "defaults": { "light": "#7a5cf0", "dark": "#9887ef", "highContrast": "#9887ef", "highContrastLight": "#7a5cf0" }
+      }
+    ],
     "configurationDefaults": {
       "[soro]": {
         "editor.tabSize": 2,
@@ -213,6 +235,12 @@
     "configuration": {
       "title": "Soro",
       "properties": {
+        "soro.stripes": {
+          "type": "string",
+          "enum": ["gray", "blue", "green", "orange", "violet", "off"],
+          "default": "gray",
+          "description": "%config.stripes%"
+        },
         "soro.language": {
           "type": "string",
           "enum": [

@@ -325,6 +325,7 @@
     window.addEventListener('message', event => {
         const m = event.data;
         if (m.type === 'kept') { keptWidths = m.widths || {}; return; }
+        if (m.type === 'stripes') { document.body.dataset.stripes = m.value; return; }
         if (m.type === 'layout') {
             // A CSV file on its own.
             words = m.words || words;
@@ -996,7 +997,9 @@
             const node = at.d === -2;
             const data = node ? nodeOf(at.level, at.p) : cache.get(at.g);
             if (!node && vis) { low = Math.min(low, at.g); high = Math.max(high, at.g); }
-            const row = el('div', 'row' + (node ? ' node n' + Math.min(at.level, 3) : '') + (data && data.state ? ' ' + data.state : ''));
+            // Every other row of a table is a shade darker, to keep the eye on its row across many columns. Not in a
+            // pivot: there the bands are those of the groups, and stripes would be read as more of them.
+            const row = el('div', 'row' + (node ? ' node n' + Math.min(at.level, 3) : '') + (!canOpen && r % 2 === 1 ? ' alt' : '') + (data && data.state ? ' ' + data.state : ''));
             row.style.top = topOf(r) + 'px';
             row.dataset.r = r;
 

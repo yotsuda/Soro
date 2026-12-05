@@ -68,6 +68,13 @@ export interface ColumnFilter {
     values?: string[];
 }
 
+/** The shades every other row can have, and the one chosen (the setting soro.stripes). */
+export const STRIPES = ['gray', 'blue', 'green', 'orange', 'violet', 'off'] as const;
+export function stripes(): string {
+    const chosen = vscode.workspace.getConfiguration('soro').get<string>('stripes', 'gray');
+    return (STRIPES as readonly string[]).includes(chosen) ? chosen : 'gray';
+}
+
 /** A line for the page's status bar; `bad` when what was asked was not done. */
 export interface Said {
     message: string;
@@ -134,7 +141,7 @@ export class GridPanel {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.cspSource} 'unsafe-inline'; script-src ${view.cspSource};">
 <link rel="stylesheet" href="${css}">
 </head>
-<body>
+<body data-stripes="${stripes()}">
 <div id="summary" hidden></div>
 <div id="tabs" hidden></div>
 <div id="view" tabindex="0"><div id="head"></div><div id="body"></div><div id="foot" hidden></div></div>
@@ -145,7 +152,16 @@ export class GridPanel {
 </html>`;
 
         view.onDidReceiveMessage((message: FromPage) => void this.receive(message));
-        this.panel.onDidDispose(() => handlers.closed());
+        GridPanel.open.add(this);
+        this.panel.onDidDispose(() => { GridPanel.open.delete(this); handlers.closed(); });
+    }
+
+    // Every grid that is open: what is chosen for all of them (the shade of every other row) is told to each.
+    private static readonly open = new Set<GridPanel>();
+
+    /** Shades every other row of every open grid as is chosen now. */
+    static restripe(): void {
+        for (const one of GridPanel.open) one.post({ type: 'stripes', value: stripes() });
     }
 
     /** Brings the grid to the front of its pane; the keys stay where they are. */
