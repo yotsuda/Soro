@@ -25,8 +25,8 @@ table 受注 from orders.csv
   col 商品 : 商品表
   col 数量 : int
   col 値引 : %
-  col 月 = month(受注日)
-  col 年 = year(受注日)
+  col 月 = 受注日.month
+  col 年 = 受注日.year
   col 単価 = 商品.定価
   col 小計 = 数量 * 単価
   col 金額 = round(小計 * (1 - (値引 ?? 0%)), 0)

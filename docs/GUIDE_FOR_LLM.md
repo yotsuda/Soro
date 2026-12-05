@@ -110,7 +110,8 @@ without a type takes the narrowest one all its cells fit.
 - Names: a column of the row, a `value`, `TABLE["key"].COLUMN` (one cell; the brackets take
   expressions, so `予算表[月, 科目].予算` works too), `COLUMN.COLUMN` (from a column typed as a table
   to a column of the row it names).
-- Functions: `if(c, a, b)`, `month(date)`, `year(date)`, `round(n, digits)`, `abs(n)`.
+- Functions: `if(c, a, b)`, `round(n, digits)`, `abs(n)`.
+- Parts of a date, after a point: `日付.month` (the month with its year, `2027-01`: what rows are grouped by), `日付.year`, `日付.day`; of a month, `月.year`. There is no `month(…)` or `year(…)`.
 - Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), written `sum(EXPRESSION where CONDITION by COLUMN, …)`:
   - `sum(取引.金額)`: a column with its table's name runs over every row of that table;
   - `sum(金額)`: in a pivot, the rows behind this row; elsewhere, every row of this table;

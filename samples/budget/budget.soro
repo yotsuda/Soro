@@ -3,7 +3,7 @@ book 2027 予算と実績
 
 table 取引 from actual.csv
   col 金額 : 円
-  col 月 = month(日付)
+  col 月 = 日付.month
 
 // 土台は予算の表。取引が 0 件の月と科目も行として残る。
 table 月次 from budget.csv

@@ -1079,8 +1079,7 @@ public sealed partial class Server(JsonRpc rpc)
     // What a formula calls: each with what it is given, and what it gives.
     static readonly (string Name, string For)[] Scalars =
     [
-        ("if", "if(condition, then, else)"), ("month", "month(date): its month, 2027-01"), ("year", "year(date): its year"),
-        ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"),
+        ("if", "if(condition, then, else)"), ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"),
     ];
     static readonly (string Name, string For)[] Aggregates =
     [
@@ -1176,6 +1175,19 @@ public sealed partial class Server(JsonRpc rpc)
                 return Types();
             // `table.`: the columns of that table.
             var dotted = System.Text.RegularExpressions.Regex.Match(text, @"([\p{L}_][\p{L}\p{N}_]*)\.[\p{L}\p{N}_]*$");
+            if (dotted.Success && book?.FindTable(dotted.Groups[1].Value) == null)
+            {
+                // `date.`: the parts a date has (its month with the year, its year, its day); of a month, its year.
+                var owner = (indented ? table?.Find(dotted.Groups[1].Value) : null) ?? Source()?.Find(dotted.Groups[1].Value);
+                var holder = indented && table?.Find(dotted.Groups[1].Value) != null ? table : Source();
+                var first = owner == null || holder == null ? null : Enumerable.Range(0, Math.Min(holder.RowCount, 50)).Select(r => book!.GetCell(holder, r, owner)).FirstOrDefault(v => v is not EmptyValue);
+                return first switch
+                {
+                    DateValue => [Item("month", 10 /* property */, "the month, with its year: 2027-01", order: 0), Item("year", 10, "the year: 2027", order: 1), Item("day", 10, "the day of the month: 15", order: 2)],
+                    MonthValue => [Item("year", 10, "the year: 2027", order: 0)],
+                    _ => (List<object>?)null,
+                };
+            }
             if (dotted.Success)
             {
                 // (Of the table the line is in: not the column the line itself says.)

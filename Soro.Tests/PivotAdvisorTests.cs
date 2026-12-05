@@ -26,7 +26,7 @@ public class PivotAdvisorTests
         var csv = "id,date,kind,payee,amount,memo\n" + Rows(120, i => $"{i + 1},2027-{i % 6 + 1:00}-{i % 28 + 1:00},{kinds[i % 3]},p{i % 40},{(i * 37) % 900 + 100},m{i}");
         var (book, wb) = Advise(csv);
         Assert.Contains("table data from sales.csv", book);
-        Assert.Contains("  col month = month(date)", book);
+        Assert.Contains("  col month = date.month", book);
         // payee has more names than kind, and both come again: the one with more names goes down, the months across.
         Assert.Contains("pivot summary from data\n  rows payee\n  cols month\n  cell sum(amount)\n  col total = sum(amount)\n  total cell, total", book.Replace("\r\n", "\n"));
         Assert.Contains("check sum(summary.total) = sum(data.amount)", book);
@@ -45,7 +45,7 @@ public class PivotAdvisorTests
         Assert.Contains("table データ from 経費.csv", book);
         // 月 is a column of months as it is: used across without a formula. 担当 (three names) goes down; 科目 (two) is left.
         Assert.Contains("pivot 集計 from データ\n  rows 担当\n  cols 月\n  cell sum(金額 ?? 0)\n  col 計2 = sum(金額 ?? 0)\n  total cell, 計2", book.Replace("\r\n", "\n"));
-        Assert.DoesNotContain("month(", book);
+        Assert.DoesNotContain(".month", book);
         Assert.Equal(3, wb.Tables.Single(t => t.Name == "集計").RowCount);
     }
 

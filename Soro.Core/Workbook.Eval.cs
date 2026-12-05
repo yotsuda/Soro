@@ -244,14 +244,38 @@ public sealed partial class Workbook
             if (v is ErrorValue) return v;
             if (p.Segs[next] is not NameSeg seg) return Err("DC209", "[ ] follows the name of a table");
             if (v is EmptyValue) return v;
+            // A part of a date: 日付.month (the month with its year: 2027-01), 日付.year, 日付.day. Of a month: its year.
+            if (v is DateValue or MonthValue)
+            {
+                if (DatePart(v, seg.Name) is not { } part)
+                    return Err("DC209", v is DateValue
+                        ? $"a date has .year, .month (with its year: 2027-01) and .day, not '.{seg.Name}'"
+                        : $"a month has .year, not '.{seg.Name}'");
+                v = part;
+                continue;
+            }
             if (v is not RowValue rv)
-                return Err("DC209", $"'.{seg.Name}' needs a row of a table before it, but what stands there is {Kind(v)}; give the column a table as its type (col NAME : TABLE)");
+                return Err("DC209", $"'.{seg.Name}' needs a row of a table or a date before it, but what stands there is {Kind(v)}; give the column a table as its type (col NAME : TABLE)");
             var col = rv.Table.Find(seg.Name);
             if (col == null) return Err("DC201", $"'{rv.Table.Name}' has no column '{seg.Name}' (columns: {ColumnNames(rv.Table)})");
             v = Read(rv.Table, rv.Row, col);
         }
         return v;
     }
+
+    /// <summary>The parts a date and a month have, by the name written after the point.</summary>
+    public static readonly IReadOnlyList<string> DateParts = ["month", "year", "day"];
+
+    // The month of a date keeps its year (2027-01): what rows are grouped by. A month of the year alone (1 to 12)
+    // would put January of two years in one group.
+    static Value? DatePart(Value v, string name) => (v, name) switch
+    {
+        (DateValue d, "month") => new MonthValue(d.D.Year, d.D.Month),
+        (DateValue d, "year") => new NumberValue(d.D.Year, Unit.None),
+        (DateValue d, "day") => new NumberValue(d.D.Day, Unit.None),
+        (MonthValue m, "year") => new NumberValue(m.Year, Unit.None),
+        _ => null,
+    };
 
     Value EvalBinary(BinaryExpr b, Ctx ctx)
     {
@@ -336,7 +360,7 @@ public sealed partial class Workbook
 
     // ---- functions ----
 
-    const string Functions = "if, month, year, round, abs, and the aggregates sum, count, avg, min, max, median, cumsum, prev";
+    const string Functions = "if, round, abs, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, cumsum, prev";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {
@@ -352,15 +376,6 @@ public sealed partial class Workbook
                 if (cond is ErrorValue) return cond;
                 if (cond is not BoolValue b) return Err("DC303", $"if needs true/false first, but '{Text(0)}' is {Kind(cond)}");
                 return Eval(c.Args[b.B ? 1 : 2], ctx);
-            }
-            case "month" or "year":
-            {
-                if (c.Args.Count != 1) return Count($"{c.Name}(DATE)");
-                var v = Eval(c.Args[0], ctx);
-                if (v is ErrorValue or EmptyValue) return v;
-                var (y, m) = v switch { DateValue d => (d.D.Year, d.D.Month), MonthValue mv => (mv.Year, mv.Month), _ => (0, 0) };
-                if (y == 0) return Err("DC303", $"{c.Name} needs a date, but '{Text(0)}' is {Kind(v)}");
-                return c.Name == "month" ? new MonthValue(y, m) : new NumberValue(y, Unit.None);
             }
             case "abs":
             {
@@ -388,6 +403,9 @@ public sealed partial class Workbook
                 // Halves go away from zero, as on paper and in Excel.
                 return n with { N = Math.Round(n.N, digits, MidpointRounding.AwayFromZero) };
             }
+            // What a date has is written after a point: an AI that knows other languages writes month(…) first.
+            case "month" or "year" or "day":
+                return Err("DC216", $"a date's {c.Name} is written after a point: {(c.Args.Count == 1 ? Text(0) : "DATE")}.{c.Name}");
             default:
                 return Err("DC216", $"unknown function '{c.Name}' (functions: {Functions})");
         }

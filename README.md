@@ -120,7 +120,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   (`*` stands for any letters), and **`hide 原価, *コード`** which are not;
   the others are still there to calculate with (and are hidden columns in the Excel workbook).
 - **`where`** and **`sort`** under a table made from another take some of its rows, in an order
-  (`table 今年 from 売上` / `where year(日付) = 2027` / `sort 金額 desc`); a cell typed in such a
+  (`table 今年 from 売上` / `where 日付.year = 2027` / `sort 金額 desc`); a cell typed in such a
   table still goes to its row of the file.
 - **A table of a book is filtered and sorted in its preview** as a CSV file's grid is (the mark
   at the right of a column's name, or Ctrl+Shift+L): a way of looking at it, which changes nothing

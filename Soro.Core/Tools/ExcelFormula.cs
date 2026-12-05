@@ -112,8 +112,6 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 return (c.Name, args.Count) switch
                 {
                     ("if", 3) => $"IF({args[0]},{args[1]},{args[2]})",
-                    ("month", 1) => $"TEXT({args[0]},\"yyyy-mm\")",
-                    ("year", 1) => $"YEAR({args[0]})",
                     ("abs", 1) => $"ABS({args[0]})",
                     ("round", 1) => $"ROUND({args[0]},0)",
                     ("round", 2) => $"ROUND({args[0]},{args[1]})",
@@ -180,6 +178,16 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // 役割.単価: from a cell that names a row of another table to a column of that row.
         for (; next < p.Segs.Count; next++)
         {
+            // 日付.month: a part of a date. (A month is written as the text 2027-01, as everywhere in the workbook.)
+            if (p.Segs[next] is NameSeg part && column?.Type.Kind != TypeKind.Ref && Workbook.DateParts.Contains(part.Name))
+            {
+                // (The year of a month is read from its text; of a date, from the date.)
+                text = column?.Type.Kind == TypeKind.Month
+                    ? part.Name == "year" ? $"VALUE(LEFT({text},4))" : throw No($"a month has .year, not .{part.Name}")
+                    : part.Name switch { "month" => $"TEXT({text},\"yyyy-mm\")", "year" => $"YEAR({text})", _ => $"DAY({text})" };
+                column = null;
+                continue;
+            }
             if (p.Segs[next] is not NameSeg seg || column?.Type is not { Kind: TypeKind.Ref, Table: { Keys.Count: 1 } target })
                 throw No("a column can be followed by `.name` only when its type is a table with one key column");
             var to = target.Find(seg.Name) ?? throw No($"'{target.Name}' has no column '{seg.Name}'");

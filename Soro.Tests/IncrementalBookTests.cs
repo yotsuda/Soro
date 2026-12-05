@@ -14,7 +14,7 @@ public class IncrementalBookTests
         table items from items.csv
           col price : 円
           col taxed = price * (1 + rate)
-          col month = month(day)
+          col month = day.month
           col share = price / sum(price) : %
           check taxed > 0円
 
@@ -127,7 +127,7 @@ public class IncrementalBookTests
         Assert.IsType<TextValue>(Cell(after, 5, "qty"));
         Same(after, desk.Fresh());
 
-        // A date that is not one: the column of dates becomes text, and month() fails on every row, as a fresh calculation says.
+        // A date that is not one: the column of dates becomes text, and .month fails on every row, as a fresh calculation says.
         desk.Tree = desk.Tree.WithChange(1, 3, 1, 13, "someday");
         Same(desk.Calculate(), desk.Fresh());
     }
@@ -163,7 +163,7 @@ public class IncrementalBookTests
         table items from items.csv
           col kind : kinds
           col price : 円
-          col month = month(day)
+          col month = day.month
 
         pivot byMonth from items
           rows month

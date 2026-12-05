@@ -559,6 +559,7 @@ public class LspTests
               col more = price * 
               col more = round(
               col more = items.
+              col more = price.
               col more = price : 
               col note : 
 
@@ -592,7 +593,7 @@ public class LspTests
 
         // After `=` in a table: its columns first (a formula is of the row), then what is called, the values, the other tables.
         var table = await At("  col more = ");
-        Assert.StartsWith("id price note twice if month year round abs sum count avg", Labels(table));
+        Assert.StartsWith("id price note twice if round abs sum count avg", Labels(table));
         Assert.EndsWith("limit byNote", Labels(table));
         // What is called is put in with its bracket, and the list opens again inside it; a table with its point.
         Assert.Contains(("round", "round(", true), table);
@@ -601,10 +602,12 @@ public class LspTests
         Assert.StartsWith("id price note twice if", Labels(await At("  col more = price * ")));
         Assert.StartsWith("id price note twice if", Labels(await At("  col more = round(")));
         Assert.Equal("id price note twice", Labels(await At("  col more = items.")));
+        // After a column and a point: nothing for a column that is no date.
+        Assert.Empty(await At("  col more = price."));
 
         // After `=` in a pivot: what adds rows up first, then the pivot's own columns (calculated with by name), then the table's.
         var pivot = await At("  col total = ");
-        Assert.StartsWith("sum count avg max min median product countn stdev stdevp var varp cumsum prev note id price twice more if", Labels(pivot));
+        Assert.StartsWith("sum count avg max min median product countn stdev stdevp var varp cumsum prev note id price twice more if round", Labels(pivot));
         Assert.StartsWith("sum count avg", Labels(await At("  col share = total / ")));
 
         // After `:`: the units the book uses, the types, and the tables a column can name a row of.
@@ -612,9 +615,9 @@ public class LspTests
         Assert.Equal("円 int number % date month text bool", Labels(await At("  col more = price : ")));
 
         // At the margin: a check and a value are formulas too (of no table: what is called, the values, the tables).
-        Assert.StartsWith("if month year round abs sum", Labels(await At("check ")));
+        Assert.StartsWith("if round abs sum", Labels(await At("check ")));
         Assert.EndsWith("limit items byNote", Labels(await At("check ")));
-        Assert.StartsWith("if month", Labels(await At("value x = ")));
+        Assert.StartsWith("if round", Labels(await At("value x = ")));
         rpc.Dispose();
     }
 

@@ -111,7 +111,7 @@ public static class PivotAdvisor
         sb.AppendLine($"book {System.IO.Path.GetFileNameWithoutExtension(path).Replace('\n', ' ')}");
         sb.AppendLine();
         sb.AppendLine($"table {table} from {csv}");
-        if (date != null && date.Kind == "date") sb.AppendLine($"  col {month} = month({date.Name})");
+        if (date != null && date.Kind == "date") sb.AppendLine($"  col {month} = {date.Name}.month");
         sb.AppendLine();
         sb.AppendLine($"pivot {pivot} from {table}");
         sb.AppendLine($"  rows {rowsBy}");

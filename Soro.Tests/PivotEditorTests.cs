@@ -10,7 +10,7 @@ public class PivotEditorTests
     const string Book = """
         // sales
         table data from sales.csv
-          col month = month(day)
+          col month = day.month
 
         pivot summary from data
           rows region
@@ -71,7 +71,7 @@ public class PivotEditorTests
         Assert.Equal("pivot summary from data\n  rows owner, region\n  cols month\n  cell sum(amount)\n  col total = sum(amount)\n  col share = total / sum(data.amount) : %\n  total cell, total\n  note by region", Pivot(text));
         Assert.Equal(4, wb.FindTable("summary")!.RowCount);
         // The lines around the pivot are as they were.
-        Assert.StartsWith("// sales\ntable data from sales.csv\n  col month = month(day)\n\npivot summary", text);
+        Assert.StartsWith("// sales\ntable data from sales.csv\n  col month = day.month\n\npivot summary", text);
         Assert.EndsWith("\n\ncheck sum(summary.total) = sum(data.amount)\nvalue n = count(data.day)\n", text);
 
         // Another column across.

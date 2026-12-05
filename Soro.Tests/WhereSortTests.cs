@@ -11,7 +11,7 @@ public class WhereSortTests
         table all from data.csv
           key id
           col amount : 円
-          col month = month(day)
+          col month = day.month
 
         """;
 
@@ -117,5 +117,36 @@ public class WhereSortTests
         NoErrors(wb);
         var ranked = wb.FindTable("ranked")!;
         Assert.Equal(["server|1,900 円", "tool|300 円", "travel|50 円"], Enumerable.Range(0, 3).Select(r => string.Join("|", ranked.Columns.Select(c => wb.Format(wb.GetCell(ranked, r, c))))));
+    }
+
+    [Fact]
+    public void A_date_has_its_month_its_year_and_its_day_and_a_month_its_year()
+    {
+        var (wb, _) = Calc("""
+            table parts from all
+              col y = day.year
+              col m = day.month
+              col d = day.day
+              col ym = month.year
+              col next = day.year + 1
+
+            pivot byMonth from all
+              rows month
+              col n = count()
+            """);
+        NoErrors(wb);
+        var parts = wb.FindTable("parts")!;
+        string Row(int r) => string.Join("|", new[] { "y", "m", "d", "ym", "next" }.Select(c => wb.Format(wb.GetCell(parts, r, parts.Find(c)!))));
+        // The month of a date keeps its year: what rows are grouped by, so January of two years is two groups.
+        Assert.Equal("2,027|2027-01|5|2,027|2,028", Row(0));
+        Assert.Equal("2,027|2027-02|10|2,027|2,028", Row(4));
+        Assert.Equal(2, wb.FindTable("byMonth")!.RowCount);
+
+        // What a date does not have, and what is no date, is said with what there is.
+        Assert.Contains(Calc("table parts from all\n  col q = day.quarter\n").Book.Diagnostics, d => d.Code == "DC209" && d.Message.Contains("a date has .year, .month (with its year: 2027-01) and .day, not '.quarter'"));
+        Assert.Contains(Calc("table parts from all\n  col q = month.day\n").Book.Diagnostics, d => d.Code == "DC209" && d.Message.Contains("a month has .year, not '.day'"));
+        Assert.Contains(Calc("table parts from all\n  col q = kind.year\n").Book.Diagnostics, d => d.Code == "DC209" && d.Message.Contains("needs a row of a table or a date before it"));
+        // The functions that said the same are gone: there is one way to say it.
+        Assert.Contains(Calc("table parts from all\n  col q = month(day)\n").Book.Diagnostics, d => d.Code == "DC216" && d.Message.Contains("is written after a point: day.month"));
     }
 }
