@@ -372,6 +372,7 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
         paste: async (row, column, rows, columns, table) =>
             change('soro/table/paste', { uri: of(), table, row, column, text: await clipboard.readText(), rows, columns }),
         clear: (block, table) => change('soro/table/clear', { uri: of(), table, ...block }),
+        detail: (row, table) => client!.sendRequest('soro/table/detail', { uri: of(), table, row }),
         jump: async (row, column, table) => {
             const place = await client!.sendRequest<{ uri: string; line: number; start: number; end: number } | null>('soro/locate', { uri: of(), table, row, column });
             if (place) await show(place.uri, new vscode.Range(place.line, place.start, place.line, place.end));

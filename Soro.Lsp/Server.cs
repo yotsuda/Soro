@@ -628,6 +628,33 @@ public sealed partial class Server(JsonRpc rpc)
         return new { from, total = t.RowCount, table = t.Name, rows };
     }
 
+    /// <summary>
+    /// The rows of the source behind a row of a pivot, as the grid shows them under it when the row is
+    /// opened: the source's columns, and at most 200 rows (`total` says how many there are).
+    /// </summary>
+    [JsonRpcMethod("soro/table/detail")]
+    public object? TableDetail(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, _) || book.Behind(t, p.GetProperty("row").GetInt32()) is not var (source, behind)) return null;
+        const int most = 200;
+        var rows = new List<object>();
+        var right = new bool[source.Columns.Count];
+        var seen = new bool[source.Columns.Count];
+        foreach (int r in behind.Take(most))
+        {
+            var cells = new string[source.Columns.Count];
+            for (int c = 0; c < cells.Length; c++)
+            {
+                var v = book.GetCell(source, r, source.Columns[c]);
+                cells[c] = book.Format(v);
+                // Numbers line up on the right: told by the first cell of the column that holds something.
+                if (!seen[c] && v is not EmptyValue) { seen[c] = true; right[c] = v is NumberValue; }
+            }
+            rows.Add(new { row = r, line = book.RowPlace(source, r) is { } place ? place.Line + 1 : r + 1, cells });
+        }
+        return new { source = source.Name, header = source.Columns.Select(c => c.Name).ToArray(), right, total = behind.Count, rows };
+    }
+
     /// <summary>A block of a table as text for the clipboard: numbers without their units and commas, so another program takes them as numbers.</summary>
     [JsonRpcMethod("soro/table/copy")]
     public object? TableCopy(JsonElement p)

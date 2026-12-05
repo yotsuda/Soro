@@ -46,6 +46,8 @@ export interface GridHandlers {
     explain(row: number, column: number, table: string): Promise<string>;
     /** Shows a line of the book (from 1). */
     reveal(line: number): Promise<void>;
+    /** The rows of the source that stand behind a row of a pivot, to show under it. */
+    detail?(row: number, table?: string): Promise<unknown>;
     /** Makes a book beside the CSV file, with a pivot chosen from its columns, and opens it. */
     pivot?(): Promise<Said | undefined>;
     /** Opens the CSV files the book reads, in another pane than the preview. */
@@ -88,7 +90,8 @@ type FromPage =
     | { type: 'reveal'; line: number }
     | { type: 'tab'; table: string }
     | { type: 'openData' }
-    | { type: 'pivot' };
+    | { type: 'pivot' }
+    | { type: 'detail'; row: number; table?: string };
 
 /**
  * The grid beside the editor: a CSV file on its own, or the tables of a book, one page for both.
@@ -209,6 +212,7 @@ export class GridPanel {
             case 'tab': this.handlers.tab(m.table); break;
             case 'openData': say(await this.handlers.openData?.()); break;
             case 'pivot': say(await this.handlers.pivot?.()); break;
+            case 'detail': this.post({ type: 'detail', table: m.table, row: m.row, detail: await this.handlers.detail?.(m.row, m.table) ?? null }); break;
         }
     }
 }
@@ -221,6 +225,10 @@ export function words(): Record<string, string> {
         find: t('Find'),
         openData: t('Open the Data'),
         addPivot: t('Add a Pivot'),
+        expand: t('Show the rows behind this row'),
+        collapse: t('Hide the rows'),
+        moreRows: t('… and {0} more rows'),
+        rowsBehind: t('{0} rows of {1}'),
         addPivotTitle: t('Makes a book (.soro) beside this file, with a pivot chosen from what its columns hold, and opens it'),
         replaceWith: t('Replace with'),
         replaceOne: t('Replace'),

@@ -125,6 +125,10 @@ public sealed partial class Workbook
     /// <summary>The text of a file: as an editor has it when it is open there, else as it is on the disk.</summary>
     public string ReadFile(string path) => _sources.Text(path);
 
+    /// <summary>The rows of its source that stand behind a row of a pivot (null for a table that is not a pivot, and a row it does not have).</summary>
+    public (TableData Source, IReadOnlyList<int> Rows)? Behind(TableData pivot, int row) =>
+        pivot.Groups != null && pivot.Source != null && row >= 0 && row < pivot.RowCount ? (pivot.Source, pivot.Groups.Rows(row)) : null;
+
     /// <summary>The CSV files the book reads (full paths), each once, in the order its tables name them.</summary>
     public IReadOnlyList<string> DataFiles => [.. Tables.SelectMany(t => t.Files).Distinct(StringComparer.OrdinalIgnoreCase)];
 

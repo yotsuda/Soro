@@ -586,6 +586,12 @@ async function run(clipboardWorks) {
         const answer = await until('the rows of the pivot', async () => { const a = await shown.rows(0, 50, 'summary') ?? await shown.rows(0, 50, '集計'); return a && a.rows.length === 3 && a; });
         assert.deepStrictEqual(answer.rows.map(r => r.cells[0]).sort(), ['server', 'tool', 'travel']);
         assert.strictEqual(previewTab().isActive, true, 'the preview of the new book is to be in front');
+        // A row of the pivot opens: the rows of the file behind it, with the file's columns.
+        const pivotName = (await shown.rows(0, 1, 'summary')) ? 'summary' : '集計';
+        const behind = await shown.detail(0, pivotName);
+        assert.ok(behind && behind.rows.length > 0 && behind.rows.length === behind.total, JSON.stringify(behind).slice(0, 300));
+        assert.deepStrictEqual(behind.header.slice(0, 3), ['date', 'kind', 'amount']);
+        assert.ok(behind.rows.every(r => r.cells[1] === answer.rows[0].cells[0]), 'the rows behind a row are of its kind');
         // Pressed again: another book, and the first is as it was.
         fs.writeFileSync(bookPath, made + '// mine\n');
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });

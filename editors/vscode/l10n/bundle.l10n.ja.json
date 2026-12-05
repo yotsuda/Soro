@@ -117,6 +117,10 @@
   "The file could not be read.": "ファイルを読めませんでした。",
   "Soro: open a book (.soro) first: its preview is opened from its editor.": "Soro: 先に本（.soro）を開いてください。プレビューは、本のエディタから開きます。",
   "Soro: the preview could not be opened: {0}": "Soro: プレビューを開けませんでした: {0}",
+  "Show the rows behind this row": "この行に集約された行を表示",
+  "Hide the rows": "行を隠す",
+  "… and {0} more rows": "… ほか {0} 行",
+  "{0} rows of {1}": "{1} の {0} 行",
   "total": "合計",
   "line {0}": "{0} 行目"
 }

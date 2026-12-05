@@ -57,6 +57,81 @@
     const asked = new Set();          // pages asked for since what is shown last changed
     let selection = null;             // { r0, c0, r1, c1 }: from the anchor to the active cell
     let cursorRow = -1;               // the row the editor's cursor is on
+
+    // ---- the rows behind a row of a pivot ----
+    //
+    // A row of a pivot can be opened: under it come the rows of the source it is made of, with the source's own
+    // columns (a line of their names, the rows, and a line that says how many are left out). The page then has
+    // more rows than the table: `rows` counts them all, and a row of the page is found in the table by placeBox().
+    const opened = new Map();         // by the pivot's row: { source, header, right, widths, total, rows: [{ row, line, cells }] }
+    let tableRows = 0;                // the rows of the table itself
+    let canOpen = false;              // the table shown is a pivot
+    const INSET = 28;                 // how far the rows under a row stand in from the row numbers
+    const linesOf = d => 1 + d.rows.length + (d.total > d.rows.length ? 1 : 0);
+    const under = () => [...opened.values()].reduce((n, d) => n + linesOf(d), 0);
+    const lettersOf = text => [...String(text)].reduce((n, letter) => n + (letter.charCodeAt(0) > 0xFF ? 2 : 1), 0);
+
+    // A row of the page: the table's row g itself (d: -1), or line d under it (0: the names of the source's columns).
+    function place(shown) {
+        if (opened.size === 0) return { g: shown, d: -1 };
+        let before = 0;
+        for (const g of [...opened.keys()].sort((a, b) => a - b)) {
+            const start = g + before, lines = linesOf(opened.get(g));
+            if (shown <= start) break;
+            if (shown <= start + lines) return { g, d: shown - start - 1 };
+            before += lines;
+        }
+        return { g: shown - before, d: -1 };
+    }
+
+    // Where a row of the table is on the page.
+    function shownOf(row) {
+        let before = 0;
+        for (const [g, d] of opened) if (g < row) before += linesOf(d);
+        return row + before;
+    }
+
+    function toggle(g) {
+        if (!opened.has(g)) { vscode.postMessage({ type: 'detail', table, row: g }); return; }
+        opened.delete(g);
+        reshow();
+    }
+
+    // The rows of the page have changed: the selection was of rows that have moved.
+    function reshow() {
+        rows = tableRows + under();
+        selection = null;
+        resize();
+        draw();
+    }
+
+    function detailRow(r, at) {
+        const d = opened.get(at.g);
+        const row = el('div', 'row detail' + (at.d === 0 ? ' names' : ''));
+        row.style.top = topOf(r) + 'px';
+        row.dataset.r = r;
+        const source = at.d >= 1 && at.d <= d.rows.length ? d.rows[at.d - 1] : null;
+        const number = el('div', 'num-cell', source ? String(source.line) : '');
+        number.style.width = gutter + 'px';
+        row.append(number);
+        const inset = el('div', 'inset');
+        const part = (text, c) => {
+            const node = el('div', 'part' + (d.right[c] ? ' num' : ''), String(text).replace(/\r?\n/g, '⏎'));
+            node.style.width = d.widths[c] + 'px';
+            return node;
+        };
+        if (at.d === 0) d.header.forEach((name, c) => inset.append(part(name, c)));
+        else if (source) source.cells.forEach((text, c) => {
+            const node = part(text, c);
+            node.dataset.source = source.row;
+            node.dataset.sc = c;
+            node.dataset.table = d.source;
+            inset.append(node);
+        });
+        else inset.append(el('div', 'more', say('moreRows', (d.total - d.rows.length).toLocaleString())));
+        row.append(inset);
+        return row;
+    }
     let chart = null;                 // the chart shown, when the tab is one
     let editable = false;             // the grid is the editor of the file: cells are typed here
     let typing = null;                // the cell being typed into: { r, c, box }
@@ -87,6 +162,16 @@
 
     // What the page asks of the extension; for a book, about the table it shows.
     function send(type, payload) {
+        // With rows opened under a pivot's rows, the rows of the page are not those of the table: what is sent is the table's.
+        if (opened.size > 0 && payload && type !== 'rows') {
+            payload = Object.assign({}, payload);
+            if (typeof payload.row === 'number') payload.row = place(payload.row).g;
+            if (payload.block) {
+                const first = place(payload.block.firstRow), last = place(payload.block.lastRow);
+                payload.block = Object.assign({}, payload.block, { firstRow: first.d >= 0 ? first.g + 1 : first.g, lastRow: last.g });
+                if (payload.block.firstRow > payload.block.lastRow) return;
+            }
+        }
         vscode.postMessage(Object.assign({ type }, payload || {}, table === null ? {} : { table }));
     }
 
@@ -157,9 +242,15 @@
             if (!m.answer || (table !== null && m.answer.table !== table)) return;
             m.answer.rows.forEach((row, i) => cache.set(m.answer.from + i, row));
             schedule();
+        } else if (m.type === 'detail') {
+            if (m.table !== table || !m.detail) return;
+            const d = m.detail;
+            d.widths = d.header.map((name, c) => pixels(Math.max(lettersOf(name), ...d.rows.slice(0, 50).map(r => lettersOf(r.cells[c])))));
+            opened.set(m.row, d);
+            reshow();
         } else if (m.type === 'cursor') {
             if (table !== null && m.table !== table) return;
-            cursorRow = m.row;
+            cursorRow = m.row >= 0 ? shownOf(m.row) : m.row;
             // The cell the editor's cursor is in becomes the selected cell, when the editor says which.
             const column = m.column ?? -1;
             if (cursorRow >= 0 && column >= 0 && column < columns) selection = clamp({ r0: cursorRow, c0: column, r1: cursorRow, c1: column });
@@ -202,6 +293,7 @@
 
     // Something else is shown now: nothing kept from before applies.
     function fresh() {
+        opened.clear();
         cache.clear();
         asked.clear();
         selection = null;
@@ -253,7 +345,13 @@
             const before = columns;
             if (t.name !== table) vscode.postMessage({ type: 'tab', table: t.name });
             table = t.name;
-            rows = t.rowCount;
+            tableRows = t.rowCount;
+            canOpen = !!t.pivot;
+            if (same) {
+                // The book was calculated again: the rows under the opened rows are asked for again (a row that is gone is closed).
+                for (const g of [...opened.keys()]) { if (g >= tableRows) opened.delete(g); else vscode.postMessage({ type: 'detail', table: t.name, row: g }); }
+            } else opened.clear();
+            rows = tableRows + under();
             columns = t.columns.length;
             header = t.columns.map(c => c.name);
             numbers = t.columns.map(c => c.right);
@@ -536,10 +634,12 @@
         for (const first of [head.firstChild, filterBar.firstChild, foot.firstChild]) if (first) first.style.width = gutter + 'px';
         const width = gutter + widths.slice(0, columns).reduce((a, b) => a + b, 0);
         body.style.height = Math.min(total(), MAX_HEIGHT) + 'px';
-        body.style.width = head.style.width = foot.style.width = filterBar.style.width = width + 'px';
+        head.style.width = foot.style.width = filterBar.style.width = width + 'px';
+        // The rows shown under a pivot's row have the source's columns: they may reach further than the pivot's own.
+        body.style.width = Math.max(width, ...[...opened.values()].map(d => gutter + INSET + d.widths.reduce((a, b) => a + b, 0))) + 'px';
         sizeText.textContent = columns === 0 ? '' : editable && rows !== fileRows
             ? say('shown', rows.toLocaleString(), fileRows.toLocaleString(), columns.toLocaleString())
-            : say('size', rows.toLocaleString(), columns.toLocaleString());
+            : say('size', (opened.size > 0 ? tableRows : rows).toLocaleString(), columns.toLocaleString());
     }
 
     function layout() {
@@ -707,7 +807,9 @@
 
         const fragment = document.createDocumentFragment();
         for (let r = first; r <= last; r++) {
-            const data = cache.get(r);
+            const at = place(r);
+            if (at.d >= 0) { fragment.append(detailRow(r, at)); continue; }
+            const data = cache.get(at.g);
             const row = el('div', 'row' + (data && data.state ? ' ' + data.state : ''));
             row.style.top = topOf(r) + 'px';
             row.dataset.r = r;
@@ -730,13 +832,20 @@
                 if (data && c >= data.cells.length) cell.classList.add('none');     // the row is shorter than the header
                 const error = data && data.errors && data.errors[c];
                 if (error) { cell.classList.add('err'); cell.title = error; }
+                // A row of a pivot opens: the mark before its name shows the rows behind it, and hides them again.
+                if (canOpen && c === 0 && data) {
+                    const twist = el('span', 'twist', opened.has(at.g) ? '▾' : '▸');
+                    twist.dataset.g = at.g;
+                    twist.title = say(opened.has(at.g) ? 'collapse' : 'expand');
+                    cell.prepend(twist);
+                }
                 row.append(cell);
             }
             fragment.append(row);
         }
         body.replaceChildren(fragment);
-        if (typing) place();            // the box typed into stays, over the rows drawn anew
-        fetch(first, last);
+        if (typing) placeBox();         // the box typed into stays, over the rows drawn anew
+        if (rows > 0) fetch(place(first).g, Math.min(place(Math.max(last, first)).g, tableRows - 1));
         paint();
     }
 
@@ -749,6 +858,7 @@
             const r = +row.dataset.r;
             const inRows = !!rect && r >= rect.r0 && r <= rect.r1;
             row.classList.toggle('at', r === cursorRow);
+            if (row.classList.contains('detail')) continue;         // rows shown under a pivot's row: not cells of the table
             row.firstChild.classList.toggle('on', inRows);
             for (let c = drawnFrom; c <= drawnTo; c++) {
                 const cell = drawnCell(row, c);
@@ -816,6 +926,21 @@
     }
 
     body.addEventListener('mousedown', e => {
+        // The mark before a pivot row's name: opens the row, or closes it.
+        if (e.target.classList && e.target.classList.contains('twist')) {
+            if (e.button === 0) toggle(+e.target.dataset.g);
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
+        // A row shown under a pivot's row is a row of the source: pressed twice, it is shown where it is written.
+        const under = e.target.closest ? e.target.closest('.row.detail') : null;
+        if (under) {
+            const part = e.target.closest('.part[data-source]');
+            if (part && e.detail === 2) vscode.postMessage({ type: 'jump', table: part.dataset.table, row: +part.dataset.source, column: +part.dataset.sc });
+            e.preventDefault();
+            return;
+        }
         const at = cellOf(e.target);
         if (!at || e.button !== 0) return;
         view.focus();
@@ -1514,7 +1639,7 @@
         box.spellcheck = false;
         box.value = start ?? data.cells[c] ?? '';
         typing = { r, c, box, before: data.cells[c] ?? '' };
-        place();
+        placeBox();
         box.focus();
         if (start === undefined) box.select();
 
@@ -1532,7 +1657,7 @@
     }
 
     // Puts the box where its cell is (the rows are placed anew with every scroll).
-    function place() {
+    function placeBox() {
         const { r, c, box } = typing;
         box.style.top = topOf(r) + 'px';
         box.style.left = gutter + widths.slice(0, c).reduce((a, b) => a + b, 0) + 'px';

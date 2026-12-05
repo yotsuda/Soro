@@ -34,6 +34,22 @@ body {
 .row { position: absolute; left: 0; display: flex; height: var(--row); }
 .row .gap { flex: none; }
 
+/* A row of a pivot opens: the mark before its name, and under the row the rows of the source it is made of. */
+.cell .twist { display: inline-block; width: 16px; font-size: 1.15em; margin-left: -3px; text-align: center; color: var(--soft); cursor: pointer; border-radius: 3px; font-weight: normal; }
+.cell .twist:hover { color: var(--vscode-editor-foreground); background: color-mix(in srgb, var(--vscode-editor-foreground, #888) 14%, transparent); }
+.row.detail { background: color-mix(in srgb, var(--vscode-editor-foreground, #888) 4%, var(--vscode-editor-background)); }
+.row.detail .inset { display: flex; flex: none; margin-left: 28px; border-left: 2px solid var(--accent); }
+.row.detail .part, .row.detail .more {
+    box-sizing: border-box; flex: none; height: var(--row); line-height: calc(var(--row) - 1px); padding: 0 7px;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+    border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 0.94em;
+}
+.row.detail .part { cursor: default; }
+.row.detail .part.num { text-align: right; }
+.row.detail.names .part { font-weight: 600; color: var(--soft); background: var(--head); }
+.row.detail .more { color: var(--soft); font-style: italic; border-right: none; }
+.row.detail .num-cell { color: var(--soft); font-size: 0.9em; }
+
 .cell, .num-cell, .corner {
     box-sizing: border-box;
     flex: none;

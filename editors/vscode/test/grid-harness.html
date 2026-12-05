@@ -87,6 +87,12 @@
                 state: r.state,
             }));
             setTimeout(() => post({ type: 'rows', table: m.table, answer: { from: m.from, total: t.rowCount, table: m.table, rows } }), 15);
+        } else if (m.type === 'detail') {
+            // The rows behind a row of a pivot: here, the rows of the first table that hold the pivot row's name.
+            const t = book.tables.find(x => x.name === m.table), source = book.tables.find(x => !x.pivot && x.rows.length > 4) || book.tables[0];
+            const key = t.rows[m.row].cells[0].text;
+            const all = source.rows.map((r, i) => ({ row: i, line: (r.line ?? i) + 1, cells: r.cells.map(c => c.text) })).filter(r => r.cells.includes(key));
+            setTimeout(() => post({ type: 'detail', table: m.table, row: m.row, detail: { source: source.name, header: source.columns.map(c => c.name), right: source.columns.map(c => c.right), total: all.length + (query.has('many') ? 300 : 0), rows: all } }), 15);
         } else if (m.type === 'explain') {
             post({ type: 'explained', id: m.id, text: `${m.table} row ${m.row + 1}, column ${m.column + 1}\n  (the server's explanation goes here)\n  => …` });
         } else if (m.type !== 'tab') {
