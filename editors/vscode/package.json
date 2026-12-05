@@ -32,6 +32,7 @@
   "activationEvents": [
     "onLanguage:soro",
     "onLanguage:csv",
+    "onMcpCollection:soro.mcp",
     "workspaceContains:**/*.soro"
   ],
   "main": "./out/extension.js",
@@ -80,6 +81,17 @@
         "title": "%command.goToLine%",
         "category": "Soro",
         "icon": "$(arrow-right)"
+      },
+      {
+        "command": "soro.addMcpServer",
+        "title": "%command.addMcpServer%",
+        "category": "Soro"
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "soro.mcp",
+        "label": "Soro"
       }
     ],
     "customEditors": [
@@ -121,6 +133,11 @@
           "command": "soro.goToLine",
           "when": "activeWebviewPanelId == 'soro.grid'",
           "group": "navigation"
+        },
+        {
+          "command": "soro.addMcpServer",
+          "when": "editorLangId == soro || activeCustomEditorId == 'soro.sheet' || activeWebviewPanelId == 'soro.preview'",
+          "group": "soro@9"
         }
       ],
       "commandPalette": [

@@ -5,6 +5,7 @@
   "command.openGrid": "Open Preview to the Side",
   "command.exportXlsx": "Export to Excel (Formulas)",
   "command.goToLine": "Go to Line in the Grid and the Editor...",
+  "command.addMcpServer": "Add the MCP Server to Claude Code",
   "config.language": "The language of Soro's grids and messages. auto: Japanese when VS Code or the system is Japanese, English otherwise. Takes effect in grids opened after the change.",
   "config.serverPath": "The path of the language server (soro-lsp). Empty: the one that comes with the extension."
 }

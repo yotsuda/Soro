@@ -161,6 +161,13 @@ async function run(clipboardWorks) {
         assert.deepStrictEqual(vscode.languages.getDiagnostics(bookDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error), []);
     });
 
+    await step('the command that adds the MCP server to Claude Code is there, and the server is in the extension', async () => {
+        // Not run here: it would change the settings of the Claude Code of whoever runs the tests.
+        assert.ok((await vscode.commands.getCommands(true)).includes('soro.addMcpServer'));
+        const server = path.join(__dirname, '..', '..', 'server');
+        if (fs.existsSync(server)) assert.ok(fs.readdirSync(server).some(f => /^soro-mcp(\.exe)?$/.test(f)), 'server/ has no soro-mcp');
+    });
+
     await step('the name of a CSV file in the book is a link to the file', async () => {
         const links = await vscode.commands.executeCommand('vscode.executeLinkProvider', bookDoc.uri);
         const names = links.map(l => bookDoc.getText(l.range));

@@ -20,6 +20,10 @@ try {
     $rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
     dotnet publish ..\..\Soro.Lsp\Soro.Lsp.csproj -c Release -r $rid --no-self-contained -o server --nologo -v q
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
+    # The MCP server ships in the same folder (it shares every file both have). The command
+    # "Add the MCP Server to Claude Code" copies server/ out to a place of its own.
+    dotnet publish ..\..\Soro.Mcp\Soro.Mcp.csproj -c Release -r $rid --no-self-contained -o server --nologo -v q
+    if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed (mcp)' }
 
     if (-not (Test-Path node_modules)) {
         npm install --no-fund --no-audit

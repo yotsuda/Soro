@@ -6,6 +6,7 @@ import { load as loadWords, t } from './l10n';
 import { LanguageClient, LanguageClientOptions, ServerOptions } from 'vscode-languageclient/node';
 import { GridHandlers, GridPanel, Said, words } from './grid';
 import { SheetEditor } from './sheetEditor';
+import { addMcpToClaudeCode, offerMcpToChat } from './mcp';
 
 /** A change to a document: the text from one position to another becomes `text`. */
 interface Edit { startLine: number; startCharacter: number; endLine: number; endCharacter: number; text: string }
@@ -120,6 +121,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     // The words: Japanese on a Japanese system, even while VS Code itself is in English (see l10n.ts).
     loadWords(context);
     context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(change => { if (change.affectsConfiguration('soro.language')) loadWords(context); }));
+
+    // The MCP server the extension carries: for Claude Code by a command, for VS Code's own chat by itself.
+    context.subscriptions.push(vscode.commands.registerCommand('soro.addMcpServer', () => addMcpToClaudeCode(context)));
+    offerMcpToChat(context);
 
     // The name of a CSV file in a book (`table 取引 from actual.csv`) is a link to the file: Ctrl+click opens it,
     // in the grid, as any CSV file opens. A name with * in it is several files, and a file that is not there is

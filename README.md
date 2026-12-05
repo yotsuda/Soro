@@ -137,6 +137,9 @@ checks stay in the file to catch the next mistake.
 - **The MCP server** (`soro-mcp`): lets an AI inspect a CSV file without reading it, write and
   check a book, ask how a cell got its value, query, edit rows, and export — from Claude Code or
   any MCP client. Its guide for the AI is [docs/GUIDE_FOR_LLM.md](docs/GUIDE_FOR_LLM.md).
+  It comes inside the extension: run **Soro: Add the MCP Server to Claude Code** from the Command
+  Palette (or the `…` menu of a book or a grid) to register it with Claude Code. VS Code's own
+  chat (1.101 and later) is offered it without a step.
 - **The command line** (`soro`):
   - `soro check BOOK.soro [--json]` — calculate the book: tables, checks, findings
   - `soro explain BOOK.soro CELL` — how one cell got its value
