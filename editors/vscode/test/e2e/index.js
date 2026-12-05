@@ -624,6 +624,32 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openPreview');
     });
 
+    await step('the button of a CSV file\'s grid leads to its book: the one beside it that reads it, or a new one', async () => {
+        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-book-'));
+        fs.writeFileSync(path.join(place, 'orders.csv'), 'shop,amount\n' + Array.from({ length: 30 }, (_, i) => `s${i % 5},${i * 10}`).join('\n') + '\n');
+        fs.writeFileSync(path.join(place, 'other.csv'), 'a,b\n1,2\n');
+        // A book of another file, and one that reads this file by a pattern: only the second is this file's.
+        fs.writeFileSync(path.join(place, 'a-other.soro'), 'table o from other.csv\n');
+        const uri = vscode.Uri.file(path.join(place, 'orders.csv'));
+        const active = () => vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase();
+        // No book reads it yet: one is made, with a pivot.
+        await vscode.commands.executeCommand('soro.openBook', uri);
+        await until('the new book to be the active editor', () => active() === path.join(place, 'orders.soro').toLowerCase());
+        assert.ok(fs.readFileSync(path.join(place, 'orders.soro'), 'utf8').includes('rows shop'));
+        // Now one does: it is opened, and no other is made.
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.commands.executeCommand('soro.openBook', uri);
+        await until('the book that is there to be the active editor', () => active() === path.join(place, 'orders.soro').toLowerCase());
+        assert.deepStrictEqual(fs.readdirSync(place).filter(f => f.endsWith('.soro')).sort(), ['a-other.soro', 'orders.soro']);
+        await until('the preview of the book to be open and in front', () => {
+            const preview = vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.preview'));
+            return preview && preview.isActive;
+        });
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+    });
+
     await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {
         // A book and its data in a folder of their own; the CSV file is open in no editor.
         const far = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-far-'));

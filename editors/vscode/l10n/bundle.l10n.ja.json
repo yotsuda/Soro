@@ -123,6 +123,8 @@
   "{0} rows of {1}": "{1} の {0} 行",
   "Show the rows under this row": "この行の下の行を表示",
   "Hide the rows under this row": "この行の下の行を隠す",
+  "Make another book, with a pivot chosen from the columns": "別の本を作る（列の中身から選んだピボット）",
+  "Which book of {0}?": "{0} のどの本を開きますか？",
   "total": "合計",
   "line {0}": "{0} 行目"
 }

@@ -86,6 +86,12 @@
         "command": "soro.addMcpServer",
         "title": "%command.addMcpServer%",
         "category": "Soro"
+      },
+      {
+        "command": "soro.openBook",
+        "title": "%command.openBook%",
+        "category": "Soro",
+        "icon": "$(open-preview)"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -121,7 +127,12 @@
         },
         {
           "command": "soro.openGrid",
-          "when": "resourceExtname == .csv",
+          "when": "resourceExtname == .csv && activeCustomEditorId != 'soro.sheet'",
+          "group": "navigation"
+        },
+        {
+          "command": "soro.openBook",
+          "when": "activeCustomEditorId == 'soro.sheet'",
           "group": "navigation"
         },
         {
@@ -147,11 +158,21 @@
         },
         {
           "command": "soro.openGrid",
-          "when": "resourceExtname == .csv"
+          "when": "resourceExtname == .csv && activeCustomEditorId != 'soro.sheet'"
+        },
+        {
+          "command": "soro.openBook",
+          "when": "activeCustomEditorId == 'soro.sheet'"
         }
       ]
     },
     "keybindings": [
+      {
+        "command": "soro.openBook",
+        "key": "ctrl+k v",
+        "mac": "cmd+k v",
+        "when": "activeCustomEditorId == 'soro.sheet'"
+      },
       {
         "command": "soro.openPreview",
         "key": "ctrl+k v",

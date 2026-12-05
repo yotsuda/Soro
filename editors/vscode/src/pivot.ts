@@ -26,3 +26,44 @@ export async function addPivot(client: LanguageClient, csv: vscode.Uri, column?:
     await vscode.commands.executeCommand('soro.openPreview');
     return { message: advice.message, bad: false };
 }
+
+/** The books (.soro) beside a CSV file that read it: a `table NAME from FILE` line that names the file (`*` stands for any letters). */
+export function booksOf(csv: vscode.Uri): string[] {
+    const dir = path.dirname(csv.fsPath), name = path.basename(csv.fsPath).toLowerCase();
+    const found: string[] = [];
+    for (const file of fs.readdirSync(dir).filter(f => f.toLowerCase().endsWith('.soro')).sort()) {
+        let text: string;
+        try { text = fs.readFileSync(path.join(dir, file), 'utf8'); } catch { continue; }
+        for (const line of text.split(/\r?\n/)) {
+            const from = /^table\s+\S+\s+from\s+(\S.*?\.(?:csv|tsv|tab))\s*(?:\/\/.*)?$/i.exec(line);
+            if (!from) continue;
+            // Only a file of this folder is looked for: a path that leads elsewhere names another file.
+            const said = from[1].replace(/^\.[\\/]/, '').toLowerCase();
+            const pattern = new RegExp('^' + said.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$');
+            if (pattern.test(name)) { found.push(path.join(dir, file)); break; }
+        }
+    }
+    return found;
+}
+
+/**
+ * From a CSV file's grid to its book: the book beside it that reads it is opened where the file is, with its
+ * preview beside. With several, one is chosen; with none, one is made (a pivot chosen from the file's columns).
+ */
+export async function openBookOf(client: LanguageClient, csv: vscode.Uri, column?: vscode.ViewColumn): Promise<Said | undefined> {
+    if (csv.scheme !== 'file') return { message: t('A pivot is made for a file on the disk.'), bad: true };
+    const books = booksOf(csv);
+    if (books.length === 0) return addPivot(client, csv, column);
+    let book = books[0];
+    if (books.length > 1) {
+        const another = t('Make another book, with a pivot chosen from the columns');
+        const picked = await vscode.window.showQuickPick([...books.map(b => path.basename(b)), another], { placeHolder: t('Which book of {0}?', path.basename(csv.fsPath)) });
+        if (!picked) return undefined;
+        if (picked === another) return addPivot(client, csv, column);
+        book = books[books.map(b => path.basename(b)).indexOf(picked)];
+    }
+    const document = await vscode.workspace.openTextDocument(book);
+    await vscode.window.showTextDocument(document, { viewColumn: column ?? vscode.ViewColumn.Active, preview: false });
+    await vscode.commands.executeCommand('soro.openPreview', document.uri);
+    return undefined;
+}

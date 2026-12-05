@@ -7,6 +7,7 @@ import { LanguageClient, LanguageClientOptions, ServerOptions } from 'vscode-lan
 import { GridHandlers, GridPanel, Said, words } from './grid';
 import { SheetEditor } from './sheetEditor';
 import { addMcpToClaudeCode, offerMcpToChat } from './mcp';
+import { openBookOf } from './pivot';
 
 /** A change to a document: the text from one position to another becomes `text`. */
 interface Edit { startLine: number; startCharacter: number; endLine: number; endCharacter: number; text: string }
@@ -124,6 +125,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
 
     // The MCP server the extension carries: for Claude Code by a command, for VS Code's own chat by itself.
     context.subscriptions.push(vscode.commands.registerCommand('soro.addMcpServer', () => addMcpToClaudeCode(context)));
+    // On a CSV file's grid, the button where a preview's button is: the file's book, with its preview.
+    context.subscriptions.push(vscode.commands.registerCommand('soro.openBook', async (given?: unknown) => {
+        const active = sheetEditor?.activeDocument();
+        const uri = given instanceof vscode.Uri ? given : active ? vscode.Uri.parse(active.uri) : undefined;
+        if (!uri || !client) return;
+        const said = await openBookOf(client, uri, vscode.window.tabGroups.activeTabGroup.viewColumn);
+        if (said?.bad) void vscode.window.showWarningMessage('Soro: ' + said.message);
+        else if (said) vscode.window.setStatusBarMessage('Soro: ' + said.message, 6000);
+    }));
     offerMcpToChat(context);
 
     // The name of a CSV file in a book (`table 取引 from actual.csv`) is a link to the file: Ctrl+click opens it,
