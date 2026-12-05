@@ -122,6 +122,7 @@ public sealed partial class Server(JsonRpc rpc)
             textDocumentSync = new { openClose = true, change = 2 /* what changed, not the whole text */, save = true },
             documentSymbolProvider = true,
             hoverProvider = true,
+            definitionProvider = true,
         },
         serverInfo = new { name = "soro-lsp", version = "0.1" },
     };
@@ -722,6 +723,76 @@ public sealed partial class Server(JsonRpc rpc)
             symbols.Add((t.Line, Symbol(t.Name, detail, 5 /* class */, t.Line, columns)));
         }
         return symbols.OrderBy(s => s.Line).Select(s => s.Symbol).ToArray();
+    }
+
+    /// <summary>
+    /// From a name to where it is written: a table, a view, a chart or a value to its line; a column
+    /// (`月次.実績`, or a name alone under a table, or under what is made from one) to its `col` or `key` line.
+    /// </summary>
+    [JsonRpcMethod("textDocument/definition")]
+    public object? Definition(JsonElement p)
+    {
+        var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
+        if (!_documents.TryGetValue(uri, out var doc) || doc.Book is not { } book) return null;
+        var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
+        int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
+        if (at >= lines.Length) return null;
+        var text = lines[at];
+        static bool Part(char c) => char.IsLetterOrDigit(c) || c == '_';
+        int start = Math.Min(character, text.Length), end = start;
+        while (start > 0 && Part(text[start - 1])) start--;
+        while (end < text.Length && Part(text[end])) end++;
+        if (end == start) return null;
+        var word = text[start..end];
+        // A name with ( after it is a function: it is written nowhere in the book.
+        if (end < text.Length && text[end] == '(') return null;
+        // `table.column`: the name before the point says whose column it is.
+        string? owner = null;
+        if (start > 1 && text[start - 1] == '.')
+        {
+            int from = start - 1;
+            while (from > 0 && Part(text[from - 1])) from--;
+            if (from < start - 1) owner = text[from..(start - 1)];
+        }
+
+        var decl = book.Decl;
+        TableDecl? Table(string? name) => name == null ? null : decl.Tables.FirstOrDefault(t => t.Name == name);
+        // Where a column of a table is written: its `col` line, or the table's `key` line; of a table made from
+        // another (a pivot, `table B from A`), a name it does not write itself is the other's.
+        int? Column(TableDecl? t, string name)
+        {
+            for (int depth = 0; t != null && depth < 8; t = Table(t.SourceTable), depth++)
+            {
+                if (t.Cols.FirstOrDefault(c => c.Name == name) is { } col) return col.Line;
+                if (t.Keys.Contains(name))
+                {
+                    for (int l = t.Line; l < lines.Length && (l == t.Line || lines[l].Length == 0 || char.IsWhiteSpace(lines[l][0])); l++)
+                        if (lines[l].TrimStart().StartsWith("key ", StringComparison.Ordinal)) return l + 1;
+                    return t.Line;
+                }
+            }
+            return null;
+        }
+
+        int? found;
+        if (owner != null) found = Column(Table(owner), word);
+        else
+        {
+            // The block the line is in: a table, or a view or a chart of one.
+            var tops = decl.Tables.Select(t => (t.Line, Table: (TableDecl?)t))
+                .Concat(decl.Views.Select(v => (v.Line, Table(v.Source)))).Concat(decl.Charts.Select(c => (c.Line, Table(c.Source))))
+                .Concat(decl.Values.Select(v => (v.Line, (TableDecl?)null))).Concat(decl.Checks.Select(c => (c.Line, (TableDecl?)null)))
+                .Where(t => t.Line <= at + 1).OrderBy(t => t.Line).ToList();
+            var around = tops.Count > 0 && (text.Length == 0 || char.IsWhiteSpace(text[0]) || tops[^1].Line == at + 1) ? tops[^1].Item2 : null;
+            bool indented = text.Length > 0 && char.IsWhiteSpace(text[0]);
+            found = (indented ? Column(around, word) : null)
+                ?? Table(word)?.Line ?? decl.Views.FirstOrDefault(v => v.Name == word)?.Line ?? decl.Charts.FirstOrDefault(c => c.Name == word)?.Line
+                ?? decl.Values.FirstOrDefault(v => v.Name == word)?.Line
+                ?? Column(around, word);
+            // A column's name alone, outside a table: when one table only has it, that one's.
+            if (found == null && decl.Tables.Select(t => Column(t, word)).OfType<int>().Distinct().ToList() is { Count: 1 } only) found = only[0];
+        }
+        return found is { } line ? new { uri, range = LineRange(lines, line) } : null;
     }
 
     /// <summary>On the line of a calculated column or a `value`: how its first row, or the value, came out.</summary>

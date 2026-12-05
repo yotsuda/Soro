@@ -170,6 +170,53 @@ public class LspTests
     }
 
     [Fact]
+    public async Task A_name_leads_to_where_it_is_written()
+    {
+        const string book = """
+            value limit = 250円
+            table items from items.csv
+              key id
+              col price : 円
+              col twice = price * 2
+              check twice <= limit
+
+            pivot byId from items
+              rows id
+              col sum = sum(twice)
+
+            view wide from items
+              across id
+              show price
+
+            check sum(items.twice) <= limit * 4
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        // From the n-th place a word is written on a line (lines from 1), to the line it leads to (0: nowhere).
+        async Task<int> From(int line, string word, int nth = 0)
+        {
+            int at = -1;
+            for (int i = 0; i <= nth; i++) at = lines[line - 1].IndexOf(word, at + 1, StringComparison.Ordinal);
+            Assert.True(at >= 0, $"'{word}' is not on line {line}");
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/definition", new { textDocument = new { uri }, position = new { line = line - 1, character = at + 1 } });
+            return answer.ValueKind == JsonValueKind.Object ? answer.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() + 1 : 0;
+        }
+        Assert.Equal(4, await From(5, "price"));            // a column, in a formula of its table
+        Assert.Equal(1, await From(6, "limit"));            // a value
+        Assert.Equal(5, await From(6, "twice"));
+        Assert.Equal(2, await From(8, "items"));            // the table a pivot is made from
+        Assert.Equal(3, await From(9, "id"));               // a key column: the `key` line
+        Assert.Equal(5, await From(10, "twice"));           // a column of the table the pivot is made from
+        Assert.Equal(3, await From(13, "id"));              // and of the table a view shows
+        Assert.Equal(4, await From(14, "price"));
+        Assert.Equal(2, await From(16, "items"));           // `table.column`: each part to its own
+        Assert.Equal(5, await From(16, "twice"));
+        Assert.Equal(1, await From(16, "limit"));
+        Assert.Equal(0, await From(16, "sum"));             // a function is written nowhere in the book
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_cell_is_found_where_it_is_written()
     {
         var (rpc, client, uri, csv) = await Open();
