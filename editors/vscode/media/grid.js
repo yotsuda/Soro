@@ -320,7 +320,19 @@
     }
 
     function reveal(line) {
+        clearTimeout(pointing);
         vscode.postMessage({ type: 'reveal', line });
+    }
+
+    // A click on a cell or a name of a book's table: the text of the book, where it is in sight, goes to the line that
+    // says the column. The keys stay in the grid. After a moment, so that the second press of a double click (which
+    // goes to where the cell itself is written) comes first and calls it off.
+    let pointing = 0;
+    function point(c) {
+        clearTimeout(pointing);
+        if (table === null || !lines[c]) return;
+        const line = lines[c];
+        pointing = setTimeout(() => vscode.postMessage({ type: 'reveal', line, quiet: true }), 300);
     }
 
     // ---- from the extension ----
@@ -847,6 +859,7 @@
                 select(0, from, rows - 1, c);
                 view.focus();
                 e.preventDefault();
+                if (e.button === 0 && e.detail === 1) point(c);
             });
             // In a book the column's name leads to the line that types it or calculates it.
             if (lines[c]) cell.addEventListener('dblclick', () => reveal(lines[c]));
@@ -1147,7 +1160,9 @@
         view.focus();
         // The second press of a double click: show the cell in the editor. Taken from the press
         // itself, which says it is the second, so it does not depend on the cell being the same element.
+        if (e.detail === 1 && at.c >= 0 && !e.shiftKey) point(at.c);
         if (e.detail === 2 && at.c >= 0) {
+            clearTimeout(pointing);
             if (editable) type(at.r, at.c); else send('jump', { row: at.r, column: at.c });
             e.preventDefault();
             return;

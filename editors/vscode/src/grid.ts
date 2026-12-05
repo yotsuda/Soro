@@ -49,7 +49,7 @@ export interface GridHandlers {
     /** How a calculated cell of a book came out. */
     explain(row: number, column: number, table: string): Promise<string>;
     /** Shows a line of the book (from 1). */
-    reveal(line: number): Promise<void>;
+    reveal(line: number, quiet?: boolean): Promise<void>;
     /** What a pivot of the book is made of (the columns down, the one across, what is calculated), and the columns to choose from. */
     fields?(table: string): Promise<unknown>;
     /** Writes into the book's lines what a pivot is made of now. */
@@ -100,7 +100,7 @@ type FromPage =
     | { type: 'replace'; text: string; with: string; row: number; column: number; regex: boolean; all: boolean }
     | { type: 'jump'; row: number; column: number; table?: string }
     | { type: 'explain'; id: number; row: number; column: number; table: string }
-    | { type: 'reveal'; line: number }
+    | { type: 'reveal'; line: number; quiet?: boolean }
     | { type: 'tab'; table: string }
     | { type: 'openData' }
     | { type: 'fields'; table: string }
@@ -273,7 +273,7 @@ export class GridPanel {
             case 'replace': say(await this.handlers.replace?.(m.text, m.with, m.row, m.column, m.regex, m.all)); break;
             case 'jump': await this.handlers.jump(m.row, m.column, m.table); break;
             case 'explain': this.post({ type: 'explained', id: m.id, text: await this.handlers.explain(m.row, m.column, m.table) }); break;
-            case 'reveal': await this.handlers.reveal(m.line); break;
+            case 'reveal': await this.handlers.reveal(m.line, m.quiet); break;
             case 'tab': this.handlers.tab(m.table); break;
             case 'openData': say(await this.handlers.openData?.()); break;
             case 'fields': this.post({ type: 'fields', table: m.table, fields: await this.handlers.fields?.(m.table) ?? null }); break;

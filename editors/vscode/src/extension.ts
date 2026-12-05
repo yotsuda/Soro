@@ -518,7 +518,17 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
         },
         explain: async (row, column, table) =>
             (await client!.sendRequest<{ text: string }>('soro/explain', { uri: of(), table, row, column })).text,
-        reveal: async line => {
+        reveal: async (line, quiet) => {
+            if (quiet) {
+                // A click in the preview: the text follows where it is in sight, and nothing is opened or brought to the front.
+                for (const editor of vscode.window.visibleTextEditors.filter(e => e.document.uri.toString() === of())) {
+                    const start = editor.document.lineAt(Math.min(Math.max(line - 1, 0), editor.document.lineCount - 1)).range;
+                    const from = new vscode.Position(start.start.line, editor.document.lineAt(start.start.line).firstNonWhitespaceCharacterIndex);
+                    editor.selection = new vscode.Selection(from, from);
+                    editor.revealRange(start, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+                }
+                return;
+            }
             const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(of()));
             const at = document.lineAt(Math.min(Math.max(line - 1, 0), document.lineCount - 1)).range.start;
             await show(of(), new vscode.Range(at, at));
