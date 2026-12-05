@@ -1,0 +1,154 @@
+# Writing a Soro book
+
+A book (`.soro`) sits beside CSV files. The CSV files stay plain data that any tool reads; the book
+gives them types, adds calculated columns, pivots and checks. Soro calculates and tells you what
+does not add up, naming the row and the reason.
+
+## 1. How to work
+
+1. **Look at the data first**: `soro_inspectCsv` on each CSV. It says what each column holds, what
+   is empty and which cells do not fit. Do not read a CSV file yourself: it may be large.
+2. **Write the book** with `soro_proposeBook`. It is refused, with what to fix, when it cannot be
+   read (a line that does not parse, a name that is not there). Otherwise it is written and you get
+   every table's first rows, the totals, the checks and the findings.
+3. **Read the numbers.** A book that is written is not yet a book that is right: look at the values,
+   and at each finding. `soro_explain` shows how one cell got its value.
+4. **Write checks as you go.** Work one row out by hand and state it:
+   `check 明細["設計"].金額 = 96万円`. State what must hold: a total against a budget, parts
+   against their sum. A check that fails shows both sides and every name in it.
+5. **Change data** with `soro_editRows`, by key. Change the book with `soro_proposeBook` and
+   `edits`. Ask a question without changing anything with `soro_query`.
+6. **Hand it on** with `soro_export`: an Excel workbook in which every calculated column, pivot
+   and check is a formula over the columns by name, so whoever gets it can change a number and see
+   it calculate. It names any column it had to write as values (`cumsum`, `prev`, an aggregate of a
+   formula: give that formula a column of its own first).
+
+## 2. A book
+
+```
+// items.csv: 品目, 役割, 工数, 特価
+book 保守見積
+  note 2027 年度の保守契約
+
+value 税率 = 10%
+value 予算 = 450万円
+
+table 単価表
+  key 役割
+  col 単価 : 円/人日
+  - 設計, 80000
+  - 実装, 70000
+  - 試験, 60000
+
+table 明細 from items.csv
+  key 品目
+  col 役割 : 単価表
+  col 工数 : 人日
+  col 特価 : 円/人日
+  col 単価 = 特価 ?? 役割.単価
+  col 金額 = 工数 * 単価
+  total 工数, 金額
+
+pivot 役割別 from 明細
+  rows 役割
+  col 工数 = sum(工数)
+  col 金額 = sum(金額)
+  col 割合 = 金額 / sum(明細.金額) : %
+
+check 明細["設計"].金額 = 96万円
+check sum(明細.金額) * (1 + 税率) <= 予算
+```
+
+A keyword starts every line. Lines under `book`, `table` and `pivot` are indented by two spaces.
+The order of lines does not matter: a formula may use a table written further down. `//` starts a
+comment.
+
+## 3. Lines
+
+At the left edge:
+
+| line | meaning |
+|---|---|
+| `book TITLE` | the book; `note TEXT` under it says what it is for |
+| `value NAME = EXPRESSION` | one value: a rate, a budget, a version to compare |
+| `table NAME from FILE.csv` | reads a CSV file; `runs/*.csv` reads several with the same header |
+| `table NAME` | a small table written in the book, with rows `- a, b` under it |
+| `table NAME from TABLE` | the same rows as another table, with more columns |
+| `pivot NAME from TABLE` | a summary: section 5 |
+| `check EXPRESSION` | must be true; end with ` warn` for a warning instead of an error |
+
+Under `table`:
+
+| line | meaning |
+|---|---|
+| `key COLUMN, …` | the column(s) that name a row; a repeated key is an error |
+| `col NAME : TYPE` | the type of a column of the data |
+| `col NAME = EXPRESSION` | a calculated column, for every row; `: TYPE` after it checks the result |
+| `total COLUMN, …` | columns shown in the total row |
+| `check EXPRESSION` | checked for every row |
+| `- a, b` | a row of an inline table: the key columns first, then the `col` lines without a formula, in order |
+| `note TEXT` | what the table is; indented under a `col`, what the column is |
+
+## 4. Types and expressions
+
+Types: `int`, `number`, `text`, `date`, `month`, `bool`, `%`, a unit (`円`, `人日`, `円/人日`, `ms`:
+any name), or the name of a table with one key column (the cell then names a row of it). A column
+without a type takes the narrowest one all its cells fit.
+
+- Numbers: `80000`, `4_000_000`, `1.5`, `400万`, `2億`, with the unit right after: `400万円`,
+  `80000円/人日`, `10%`. **No commas in numbers.**
+- `2027-01-31` is a date and `2027-01` a month, so **put spaces around `-`** when you subtract.
+- Text is `"…"`. Also `true`, `false`, `empty`.
+- Operators, loosest first: `??`, `or`, `and`, `not`, `= != < <= > >=`, `+ -`, `* /`.
+- Names: a column of the row, a `value`, `TABLE["key"].COLUMN` (one cell; the brackets take
+  expressions, so `予算表[月, 科目].予算` works too), `COLUMN.COLUMN` (from a column typed as a table
+  to a column of the row it names).
+- Functions: `if(c, a, b)`, `month(date)`, `year(date)`, `round(n, digits)`, `abs(n)`.
+- Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, written `sum(EXPRESSION where CONDITION by COLUMN, …)`:
+  - `sum(取引.金額)`: a column with its table's name runs over every row of that table;
+  - `sum(金額)`: in a pivot, the rows behind this row; elsewhere, every row of this table;
+  - `by 月, 科目` keeps the rows whose 月 and 科目 equal this row's;
+  - `count(where 版 = 対象)` counts rows.
+- Order: `cumsum(x by 科目 sort 月)` is the running total up to this row, `prev(x)` the value on the
+  row before (empty on the first). A balance: `col 残高 = (prev(残高) ?? 0円) + 金額`.
+
+Units are calculated: `人日 × 円/人日` is `円`, and `円 + 人日` is an error. Numbers are decimal:
+0.1 + 0.2 is 0.3.
+
+## 5. Pivot
+
+```
+pivot 損益 from 取引
+  rows 月
+  cols 科目
+  cell sum(金額)
+  col 粗利 = 売上 - 原価
+  total cell, 粗利
+```
+
+- `rows COLUMN, …`: every combination of their values is a row, also one the data has no row for
+  (its sums are 0). It is the key.
+- `cols COLUMN` with `cell EXPRESSION`: each value of the column becomes a column holding the cell
+  expression over the rows behind it. Leave both out for a plain summary.
+- `col NAME = EXPRESSION`: one value for the row. An aggregate runs over all the rows behind the
+  row, so `col 計 = sum(金額)` is the row's total. The spread columns are names: `売上 - 原価`.
+  A spread column whose name is not a name (`2027-01`) is shown and totalled but cannot be used in a
+  formula.
+- `total cell, …`: `cell` stands for all the spread columns.
+- Type a column as a table (`col 科目 : 科目表`) and the pivot has a row or a column for every row of
+  that table, in its order, even when no data uses it yet. Do this for `cols`, so a formula like
+  `売上 - 原価` does not lose a name when a month has no 原価.
+
+## 6. What Soro refuses to guess
+
+- **An empty cell is not zero.** Arithmetic on it is an error (DC301), and so is an aggregate over
+  cells some of which are empty (DC306). Say what you mean: `特価 ?? 0円`, `sum(金額 ?? 0円)`, or
+  `sum(金額 where 金額 != empty)`. A sum over no rows at all is 0.
+- **A lookup that finds nothing is an error** (DC310), naming the row. There is no blank and no #N/A.
+- **There is no formula for one cell.** An exception is data: a column that is usually empty, and a
+  formula that prefers it: `col 単価 = 特価 ?? 役割.単価`.
+- **One name, one meaning.** A column may not share its name with a `value` or a table (DC203).
+- **A whole column is not a value.** `明細.金額` needs an aggregate around it, or a row: `明細["設計"].金額`.
+
+The same mistake on every row is reported once for the column, with the first row and a count.
+A cell that only read a failed cell shows `#DC…` and is not reported again: fix the first.

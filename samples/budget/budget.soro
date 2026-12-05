@@ -1,0 +1,19 @@
+// 月次の予算と実績。数字は架空。
+book 2027 予算と実績
+
+table 取引 from actual.csv
+  col 金額 : 円
+  col 月 = month(日付)
+
+// 土台は予算の表。取引が 0 件の月と科目も行として残る。
+table 月次 from budget.csv
+  key 月, 科目
+  col 予算 : 円
+  col 実績 = sum(取引.金額 by 月, 科目)
+  col 差 = 実績 - 予算
+  col 累計 = cumsum(実績 by 科目 sort 月)
+  total 予算, 実績, 差
+  check 実績 <= 予算 * 110% warn
+
+view 月次 across 月 show 実績, 予算
+chart line 月次.累計 by 科目

@@ -1,0 +1,261 @@
+using System.Text;
+using Soro.Syntax;
+
+namespace Soro.Tests;
+
+/// <summary>A filter and a search over a file read where it lies find what a look at every cell finds.</summary>
+public class CsvStoreViewTests
+{
+    static (CsvStore Store, string Path) Open(string text)
+    {
+        var path = Path.Combine(TestDirs.New(), "data.csv");
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+        return (CsvStore.Open(path), path);
+    }
+
+
+    // ---- what stands between the fields ----
+
+    [Theory]
+    [InlineData("a,b,c\n1,2,3\n", "", ',')]
+    [InlineData("a\tb\tc\n1\t2\t3\n", "", '\t')]
+    [InlineData("a;b;c\n1,5;2,5;3\n", "", ';')]                    // commas for decimals, as in much of Europe
+    [InlineData("a|b|c\n1|2|3\n", "", '|')]
+    [InlineData("name\nalone\n", "", ',')]                           // one column: nothing tells, a comma
+    [InlineData("name\nalone\n", ".tsv", '\t')]
+    [InlineData("a\tb\n\"x, y; z\"\t2\n\"p, q\"\t3\n", "", '\t')]   // what is in quotes does not count
+    [InlineData("title, with comma\tb\n1\t2\n3\t4\n", "", '\t')]    // on every line the same number of tabs; the comma on one
+    public void What_stands_between_fields_is_told_by_the_first_lines(string text, string extension, char expected) =>
+        Assert.Equal(expected, CsvFile.DelimiterOf(text, extension));
+
+    [Fact]
+    public void A_reader_says_what_the_file_is_when_what_was_found_is_wrong()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var path = Path.Combine(TestDirs.New(), "euc.csv");
+        File.WriteAllText(path, "番号;名前\n1;日本語の値\n2;もう一つ\n", Encoding.GetEncoding("euc-jp"));
+        var store = CsvStore.Open(path);
+
+        Assert.True(store.ReadAs("euc-jp", null).Ok);
+        Assert.Equal(("euc-jp", ';', 2), (store.EncodingName, store.Delimiter, store.ColumnCount));
+        Assert.Equal("日本語の値", store.Shown(0, 1)[0].Cells[1]);
+        Assert.Equal((true, false), store.Said);
+
+        // The sign too: said to be a comma, the lines are one column each.
+        Assert.True(store.ReadAs("euc-jp", ',').Ok);
+        Assert.Equal((1, "1;日本語の値"), (store.ColumnCount, store.Shown(0, 1)[0].Cells[0]));
+        Assert.True(store.ReadAs("euc-jp", null).Ok);
+
+        // What was said holds when the file is saved and read again: EUC-JP stays EUC-JP.
+        Assert.True(store.SetCell(1, 1, "書き換えた").Ok);
+        Assert.False(store.ReadAs("utf-8", null).Ok);                            // not with changes that are not saved
+        store.Save();
+        Assert.Equal("番号;名前\n1;日本語の値\n2;書き換えた\n", File.ReadAllText(path, Encoding.GetEncoding("euc-jp")));
+        Assert.Equal("書き換えた", store.Shown(1, 1)[0].Cells[1]);
+        Assert.ThrowsAny<ArgumentException>(() => store.ReadAs("iso-2022-jp", null));
+        // Back to what the file itself tells.
+        Assert.True(store.ReadAs(null, null).Ok);
+        Assert.Equal((false, false), store.Said);
+    }
+
+    [Theory]
+    [InlineData('\t', "data.tsv")]
+    [InlineData(';', "data.csv")]
+    [InlineData('|', "data.csv")]
+    public void A_file_with_another_sign_between_fields_is_read_filtered_changed_and_saved_with_it(char d, string name)
+    {
+        var path = Path.Combine(TestDirs.New(), name);
+        string Line(params string[] cells) => string.Join(d, cells) + "\n";
+        File.WriteAllText(path, Line("id", "name", "amount") + Line("1", "apple, red", "100") + Line("2", "orange", "200") + Line("3", "grape", "300"), new UTF8Encoding(false));
+        var store = CsvStore.Open(path);
+        Assert.Equal((3, 3), (store.RowCount, store.ColumnCount));
+        Assert.Equal(["1|apple, red|100", "2|orange|200", "3|grape|300"], store.Shown(0, 9).Select(r => string.Join("|", r.Cells)));
+
+        store.Filter([new ColumnFilter(2, ">=200")]);
+        Assert.Equal(2, store.ShownCount);
+        Assert.Equal((0, 1), store.Find("ORANGE", 0, -1));
+        store.Filter([]);
+
+        // A value that holds the sign is written in quotes; a comma is then plain (unless it is the sign).
+        Assert.True(store.SetCell(1, 1, $"x{d}y").Ok);
+        Assert.True(store.Paste(3, 0, "4\tfig, dried\t400\r\n").Ok);
+        store.Save();
+        var comma = d == ',' ? "\"fig, dried\"" : "fig, dried";
+        Assert.Equal(Line("id", "name", "amount") + Line("1", "apple, red", "100") + Line("2", $"\"x{d}y\"", "200") + Line("3", "grape", "300") + Line("4", comma, "400"), File.ReadAllText(path));
+        Assert.Equal($"x{d}y", CsvStore.Open(path).Shown(1, 1)[0].Cells[1]);
+    }
+
+    // id, kind, amount, memo: 6000 rows, some quoted, some over two lines, some short.
+    static string Data()
+    {
+        var sb = new StringBuilder("id,kind,amount,memo\n");
+        string[] kinds = ["Server", "tool", "外注", "\"a, b\"", ""];
+        for (int i = 0; i < 6000; i++)
+            sb.Append(i % 211 == 0 ? $"{i},{kinds[i % 5]},{i % 1000},\"two\nlines {i}\"\n" : i % 97 == 0 ? $"{i},{kinds[i % 5]}\n" : $"{i},{kinds[i % 5]},{i % 1000},memo {i}\n");
+        return sb.ToString();
+    }
+
+    static List<string[]> All(CsvStore store) => [.. store.Rows(0, store.RowCount).Sheet.Window(0, store.RowCount).Select(r => r.Cells)];
+    static string Cell(string[] row, int c) => c < row.Length ? row[c].Trim() : "";
+
+    static void Shows(CsvStore store, Func<string[], bool> expected, params ColumnFilter[] filters)
+    {
+        store.Filter([]);
+        var all = All(store);
+        var want = Enumerable.Range(0, all.Count).Where(i => expected(all[i])).ToList();
+        store.Filter(filters);
+        Assert.Equal(want.Count, store.ShownCount);
+        Assert.Equal(want, Enumerable.Range(0, store.ShownCount).Select(store.Actual));
+        // What is shown is those rows, cell for cell, in pieces that start in the middle.
+        for (int from = 0; from < want.Count; from += 700)
+            Assert.Equal(want.Skip(from).Take(50).Select(i => string.Join("|", all[i])), store.Shown(from, 50).Select(r => string.Join("|", r.Cells)));
+    }
+
+    [Fact]
+    public void A_filter_shows_the_rows_its_columns_hold_what_is_asked()
+    {
+        var (store, _) = Open(Data());
+        Shows(store, r => Cell(r, 1).Contains("serv", StringComparison.OrdinalIgnoreCase), new ColumnFilter(1, "serv"));
+        Shows(store, r => Cell(r, 1) == "a, b", new ColumnFilter(1, "=a, b"));
+        Shows(store, r => Cell(r, 1) == "", new ColumnFilter(1, "="));
+        Shows(store, r => Cell(r, 3) != "", new ColumnFilter(3, "!="));
+        Shows(store, r => decimal.TryParse(Cell(r, 2), out var n) && n >= 990, new ColumnFilter(2, ">= 990"));
+        Shows(store, r => decimal.TryParse(Cell(r, 2), out var n) && n < 3, new ColumnFilter(2, "<3"));
+        Shows(store, r => Cell(r, 2) != "7", new ColumnFilter(2, "!=7"));
+        Shows(store, r => Cell(r, 3).Contains("lines 4"), new ColumnFilter(3, "lines 4"));
+        Shows(store, r => System.Text.RegularExpressions.Regex.IsMatch(Cell(r, 3), @"^memo \d*7$"), new ColumnFilter(3, @"/^memo \d*7$/"));
+        Shows(store, r => System.Text.RegularExpressions.Regex.IsMatch(Cell(r, 1), "^(tool|server)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase), new ColumnFilter(1, "/^(tool|server)$/"));
+        Assert.ThrowsAny<ArgumentException>(() => store.Filter([new ColumnFilter(1, "/(unclosed/")]));
+        // Chosen from the list of what the column holds: the cell is one of the values. With a text too, both hold.
+        Shows(store, r => Cell(r, 1) is "tool" or "", new ColumnFilter(1, "", ["tool", ""]));
+        Shows(store, r => Cell(r, 1) is "Server" or "a, b" && Cell(r, 3).Contains("9"), new ColumnFilter(1, "", ["server", "a, b"]), new ColumnFilter(3, "9"));
+        Shows(store, _ => false, new ColumnFilter(1, "", []));
+        store.Filter([new ColumnFilter(2, ">5")]);
+        // The list: what the column holds in every row of the file, whatever is shown, each with its count; empty first, numbers as numbers.
+        var (kinds, complete) = store.Values(1);
+        Assert.True(complete);
+        Assert.Equal([("", 1200), ("a, b", 1200), ("Server", 1200), ("tool", 1200), ("外注", 1200)], kinds);
+        var (amounts, _) = store.Values(2);
+        Assert.Equal(["", "0", "1", "2"], amounts.Take(4).Select(v => v.Value));
+        Assert.Equal(All(store).Count(r => Cell(r, 2) == ""), amounts[0].Count);
+        var (ids, all) = store.Values(0, most: 100);
+        Assert.False(all);
+        Assert.Equal(100, ids.Count);
+        // Several conditions on one column: & is both, | is either, & binds closer.
+        decimal? Amount(string[] r) => decimal.TryParse(Cell(r, 2), out var n) ? n : null;
+        Shows(store, r => Amount(r) >= 100 && Amount(r) <= 110, new ColumnFilter(2, ">=100 & <=110"));
+        Shows(store, r => Amount(r) < 2 || Amount(r) > 998, new ColumnFilter(2, "<2 | >998"));
+        Shows(store, r => Amount(r) == 5 || Amount(r) >= 10 && Amount(r) < 12, new ColumnFilter(2, "=5 | >=10 & <12"));
+        Shows(store, r => Cell(r, 1) == "tool" || Cell(r, 1) == "", new ColumnFilter(1, "=tool | ="));
+        // The largest and the smallest numbers of the column (rows that tie with the last are in), and its average.
+        var amounts2 = All(store).Select(Amount).Where(n => n != null).Select(n => n!.Value).OrderBy(n => n).ToList();
+        Shows(store, r => Amount(r) >= amounts2[^10], new ColumnFilter(2, "top 10"));
+        Shows(store, r => Amount(r) <= amounts2[2], new ColumnFilter(2, "bottom 3"));
+        Shows(store, r => Amount(r) >= amounts2[amounts2.Count - (int)Math.Ceiling(amounts2.Count * 0.01)], new ColumnFilter(2, "top 1%"));
+        Shows(store, r => Amount(r) > amounts2.Average(), new ColumnFilter(2, ">avg"));
+        Shows(store, r => Amount(r) < amounts2.Average(), new ColumnFilter(2, "<avg"));
+        Shows(store, r => Amount(r) > amounts2.Average() && Cell(r, 1) == "tool", new ColumnFilter(2, ">avg"), new ColumnFilter(1, "=tool"));
+        Shows(store, _ => false, new ColumnFilter(1, "top 10"));        // a column without numbers has no largest
+        // A condition that cannot be read leaves the rows as they were shown.
+        store.Filter([new ColumnFilter(1, "=tool")]);
+        Assert.ThrowsAny<ArgumentException>(() => store.Filter([new ColumnFilter(3, "/(unclosed/")]));
+        Assert.Equal(1200, store.ShownCount);
+        // Two columns: both must hold.
+        Shows(store, r => Cell(r, 1) == "外注" && decimal.TryParse(Cell(r, 2), out var n) && n > 500, new ColumnFilter(1, "=外注"), new ColumnFilter(2, ">500"));
+        Shows(store, _ => false, new ColumnFilter(0, "no such thing"));
+        store.Filter([]);
+        Assert.False(store.IsFiltered);
+        Assert.Equal(6000, store.ShownCount);
+    }
+
+    [Fact]
+    public void Cells_changed_under_a_filter_are_the_rows_shown_and_are_taken_back_as_one()
+    {
+        var (store, path) = Open(Data());
+        store.Filter([new ColumnFilter(1, "=tool")]);          // rows 1, 6, 11, …: none next to another
+        int shown = store.ShownCount;
+        Assert.Equal(1200, shown);
+
+        Assert.True(store.SetCell(2, 3, "typed").Ok);            // the third row shown is row 11 of the file
+        Assert.True(store.Clear(0, 2, 1, 2).Ok);                 // the amounts of the first two rows shown
+        Assert.True(store.Paste(3, 3, "filled", 4, 1).Ok);       // one value over four rows shown
+        Assert.False(store.Paste(0, 0, "a\tb\r\nc\td\r\n").Ok);  // a block over rows that are apart: refused
+        store.Filter([]);
+        var all = All(store);
+        Assert.Equal("typed", all[11][3]);
+        Assert.Equal(("", ""), (all[1][2], all[6][2]));
+        Assert.Equal("2", all[2][2]);                            // a row between them, not shown, is as it was
+        Assert.Equal(["filled", "filled", "filled", "filled"], new[] { 16, 21, 26, 31 }.Select(i => all[i][3]));
+        Assert.Equal("memo 17", all[17][3]);
+
+        // Three changes: three steps back, however many places each touched.
+        Assert.True(store.Undo() && store.Undo() && store.Undo());
+        Assert.False(store.CanUndo);
+        Assert.Equal(Data(), string.Concat(store.Rows(0, 0).Sheet.Tree.From(0).Select(r => r.Text)) + string.Concat(store.Rows(0, 6000).Sheet.Tree.From(1).Select(r => r.Text)));
+        Assert.True(store.Redo() && store.Redo() && store.Redo());
+        store.Save();
+        Assert.Equal("typed", All(CsvStore.Open(path))[11][3]);
+    }
+
+    [Fact]
+    public void Rows_that_come_and_go_are_filtered_anew()
+    {
+        var (store, _) = Open("id,kind\n1,a\n2,b\n3,a\n");
+        store.Filter([new ColumnFilter(1, "=a")]);
+        Assert.Equal([0, 2], Enumerable.Range(0, store.ShownCount).Select(store.Actual));
+        store.Filter([]);
+        Assert.True(store.Paste(3, 0, "4\ta\r\n5\tb\r\n").Ok);
+        store.Filter([new ColumnFilter(1, "=a")]);
+        Assert.Equal([0, 2, 3], Enumerable.Range(0, store.ShownCount).Select(store.Actual));
+        store.Undo();
+        Assert.Equal([0, 2], Enumerable.Range(0, store.ShownCount).Select(store.Actual));
+    }
+
+    [Fact]
+    public void Find_goes_from_cell_to_cell_forward_and_backward_and_round_the_end()
+    {
+        var (store, _) = Open(Data());
+        // Every cell that holds the text, in order, as a look at every cell finds them.
+        var all = All(store);
+        var want = (from r in Enumerable.Range(0, all.Count) from c in Enumerable.Range(0, all[r].Length)
+                    where all[r][c].Contains("LINES", StringComparison.OrdinalIgnoreCase) select (r, c)).ToList();
+        Assert.Equal(29, want.Count);
+
+        var found = new List<(int, int)>();
+        var at = (Row: 0, Column: -1);
+        for (int i = 0; i < want.Count + 1; i++) { at = store.Find("lines", at.Row, at.Column)!.Value; found.Add(at); }
+        Assert.Equal(want, found.Take(want.Count));
+        Assert.Equal(want[0], found[^1]);                       // after the last, the first again
+
+        found.Clear();
+        at = (6000, 0);
+        for (int i = 0; i < want.Count + 1; i++) { at = store.Find("lines", at.Row, at.Column, backward: true)!.Value; found.Add(at); }
+        Assert.Equal(want.AsEnumerable().Reverse(), found.Take(want.Count));
+        Assert.Equal(want[^1], found[^1]);
+
+        Assert.Null(store.Find("nowhere", 0, 0));
+        Assert.Equal((3, 1), store.Find("a, b", 0, 0));          // a value with a comma, quoted in the file
+        Assert.Equal((5999, 3), store.Find("memo 5999", 0, 0));
+        Assert.Equal((5999, 3), store.Find("memo 5999", 5999, 3));     // the only one: found again from itself
+
+        // A regular expression: a cell must match it somewhere; ^ and $ are the cell's start and end.
+        Assert.Equal((211, 3), store.Find(@"lines\s+2\d\d$", 0, -1, regex: true));
+        Assert.Equal((0, 1), store.Find("^serv", 0, -1, regex: true));
+        Assert.Equal((5999, 0), store.Find(@"^59{3}$", 0, -1, regex: true));
+        Assert.Equal((5999, 3), store.Find(@"memo 59\d9$", 5998, 3, regex: true));
+        Assert.Null(store.Find(@"^\d+x$", 0, -1, regex: true));
+        Assert.ThrowsAny<ArgumentException>(() => store.Find("(unclosed", 0, -1, regex: true));
+
+        // With a filter: only among the rows shown, and by their places.
+        store.Filter([new ColumnFilter(1, "=外注")]);
+        var shown = store.Find("lines", 0, -1)!.Value;
+        Assert.Equal("外注", store.Shown(shown.Row, 1)[0].Cells[1]);
+        Assert.Contains("lines", store.Shown(shown.Row, 1)[0].Cells[shown.Column]);
+
+        // What was typed is found; what it replaced is not.
+        store.Filter([]);
+        store.SetCell(4000, 3, "needle here");
+        Assert.Equal((4000, 3), store.Find("NEEDLE", 0, 0));
+        Assert.Null(store.Find("memo 4000", 0, 0));
+    }
+}

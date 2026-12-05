@@ -1,0 +1,38 @@
+namespace Soro;
+
+/// <summary>What a cell or an expression holds.</summary>
+public abstract record Value;
+
+public sealed record NumberValue(decimal N, Unit Unit, bool Percent = false) : Value;
+public sealed record TextValue(string S) : Value;
+public sealed record DateValue(DateOnly D) : Value;
+public sealed record MonthValue(int Year, int Month) : Value;
+public sealed record BoolValue(bool B) : Value;
+
+/// <summary>An empty cell. It is not zero: arithmetic on it is an error until `??` gives it a value.</summary>
+public sealed record EmptyValue : Value
+{
+    public static readonly EmptyValue Instance = new();
+}
+
+/// <summary>A row of another table, held by a column whose type is that table.</summary>
+public sealed record RowValue(TableData Table, int Row) : Value;
+
+/// <summary>
+/// A failed calculation. <see cref="Propagated"/> marks an error that was read from another cell,
+/// so only the cell where it started reports it.
+/// </summary>
+public sealed record ErrorValue(string Code, string Message, bool Propagated = false) : Value;
+
+public enum Severity { Error, Warning, Info }
+
+/// <summary>One finding. <see cref="Line"/> is the 1-based line of the book, 0 when there is none.</summary>
+public sealed record Diagnostic(string Code, Severity Severity, string Message, int Line, string? Table = null, string? Column = null)
+{
+    public override string ToString()
+    {
+        var where = Table == null ? "" : Column == null ? $" ({Table})" : $" ({Table}.{Column})";
+        var kind = Severity switch { Severity.Error => "error", Severity.Warning => "warning", _ => "info" };
+        return $"{kind} {Code} line {Line}{where}: {Message}";
+    }
+}

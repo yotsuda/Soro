@@ -1,0 +1,202 @@
+using System.Globalization;
+
+namespace Soro.Syntax;
+
+/// <summary>
+/// Expressions, loosest first: `??`, or, and, not, comparison, + -, * /, unary -, then names,
+/// calls and literals.
+/// </summary>
+public sealed class ExprParser
+{
+    public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "cumsum", "prev"];
+    static readonly string[] Reserved = ["where", "by", "sort", "and", "or", "not"];
+    static readonly string[] Comparisons = ["=", "!=", "<", "<=", ">", ">="];
+
+    readonly List<Token> _tokens;
+    int _pos;
+
+    ExprParser(List<Token> tokens) => _tokens = tokens;
+
+    public static Formula Parse(string text)
+    {
+        if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing");
+        var parser = new ExprParser(Lexer.Tokenize(text));
+        var root = parser.Coalesce();
+        if (parser.Cur.Kind != Tok.End) throw new SyntaxException($"unexpected '{parser.Cur.Text}'");
+        return new Formula(root, text);
+    }
+
+    Token Cur => _tokens[_pos];
+    bool IsSym(string s) => Cur.Kind == Tok.Sym && Cur.Text == s;
+    bool IsWord(string s) => Cur.Kind == Tok.Name && Cur.Text == s;
+    Token Take() => _tokens[_pos++];
+
+    void Expect(string sym)
+    {
+        if (!IsSym(sym)) throw new SyntaxException($"expected '{sym}' but found '{(Cur.Kind == Tok.End ? "the end of the line" : Cur.Text)}'");
+        _pos++;
+    }
+
+    string ExpectName()
+    {
+        if (Cur.Kind != Tok.Name || Reserved.Contains(Cur.Text)) throw new SyntaxException($"expected a name but found '{Cur.Text}'");
+        return Take().Text;
+    }
+
+    Expr Coalesce()
+    {
+        var left = Or();
+        while (IsSym("??")) { _pos++; var right = Or(); left = new BinaryExpr("??", left, right, left.Start, right.End); }
+        return left;
+    }
+
+    Expr Or()
+    {
+        var left = And();
+        while (IsWord("or")) { _pos++; var right = And(); left = new BinaryExpr("or", left, right, left.Start, right.End); }
+        return left;
+    }
+
+    Expr And()
+    {
+        var left = Not();
+        while (IsWord("and")) { _pos++; var right = Not(); left = new BinaryExpr("and", left, right, left.Start, right.End); }
+        return left;
+    }
+
+    Expr Not()
+    {
+        if (!IsWord("not")) return Compare();
+        int start = Take().Start;
+        var operand = Not();
+        return new UnaryExpr("not", operand, start, operand.End);
+    }
+
+    Expr Compare()
+    {
+        var left = Add();
+        if (Cur.Kind == Tok.Sym && Comparisons.Contains(Cur.Text))
+        {
+            var op = Take().Text;
+            var right = Add();
+            left = new BinaryExpr(op, left, right, left.Start, right.End);
+        }
+        return left;
+    }
+
+    Expr Add()
+    {
+        var left = Mul();
+        while (IsSym("+") || IsSym("-")) { var op = Take().Text; var right = Mul(); left = new BinaryExpr(op, left, right, left.Start, right.End); }
+        return left;
+    }
+
+    Expr Mul()
+    {
+        var left = Unary();
+        while (IsSym("*") || IsSym("/")) { var op = Take().Text; var right = Unary(); left = new BinaryExpr(op, left, right, left.Start, right.End); }
+        return left;
+    }
+
+    Expr Unary()
+    {
+        if (!IsSym("-")) return Primary();
+        int start = Take().Start;
+        var operand = Unary();
+        return new UnaryExpr("-", operand, start, operand.End);
+    }
+
+    Expr Primary()
+    {
+        var t = Cur;
+        switch (t.Kind)
+        {
+            case Tok.Number:
+                _pos++;
+                return new NumberLit(t.Number, t.Unit!, t.Percent, t.Start, t.End);
+            case Tok.String:
+                _pos++;
+                return new TextLit(t.Text, t.Start, t.End);
+            case Tok.Date:
+                _pos++;
+                return new DateLit(DateOnly.ParseExact(t.Text, "yyyy-MM-dd", CultureInfo.InvariantCulture), t.Start, t.End);
+            case Tok.Month:
+                _pos++;
+                return new MonthLit(int.Parse(t.Text[..4]), int.Parse(t.Text[5..]), t.Start, t.End);
+            case Tok.Sym when t.Text == "(":
+            {
+                _pos++;
+                var inner = Coalesce();
+                Expect(")");
+                return inner;
+            }
+            case Tok.Name when !Reserved.Contains(t.Text):
+                _pos++;
+                if (t.Text is "true" or "false") return new BoolLit(t.Text == "true", t.Start, t.End);
+                if (t.Text == "empty") return new EmptyLit(t.Start, t.End);
+                return IsSym("(") ? Call(t) : Path(t);
+            default:
+                throw new SyntaxException(t.Kind == Tok.End ? "the expression ends too early" : $"unexpected '{t.Text}'");
+        }
+    }
+
+    Expr Path(Token head)
+    {
+        var segs = new List<PathSeg> { new NameSeg(head.Text) };
+        int end = head.End;
+        while (true)
+        {
+            if (IsSym("."))
+            {
+                _pos++;
+                end = Cur.End;
+                segs.Add(new NameSeg(ExpectName()));
+            }
+            else if (IsSym("["))
+            {
+                _pos++;
+                var keys = new List<Expr> { Coalesce() };
+                while (IsSym(",")) { _pos++; keys.Add(Coalesce()); }
+                end = Cur.End;
+                Expect("]");
+                segs.Add(new IndexSeg(keys));
+            }
+            else break;
+        }
+        return new PathExpr(segs, head.Start, end);
+    }
+
+    Expr Call(Token name)
+    {
+        Expect("(");
+        var args = new List<Expr>();
+        Expr? arg = null, where = null;
+        var by = new List<string>();
+        string? sort = null;
+        bool aggregate = Aggregates.Contains(name.Text);
+
+        if (aggregate)
+        {
+            if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
+            if (IsWord("where")) { _pos++; where = Coalesce(); }
+            if (IsWord("by"))
+            {
+                _pos++;
+                by.Add(ExpectName());
+                while (IsSym(",")) { _pos++; by.Add(ExpectName()); }
+            }
+            if (IsWord("sort")) { _pos++; sort = ExpectName(); }
+            // One order, so the same thing is always written the same way; say so instead of "expected ')'".
+            if (IsWord("where") || IsWord("by")) throw new SyntaxException($"in {name.Text}(…) the clauses go in this order: where, by, sort");
+        }
+        else if (!IsSym(")"))
+        {
+            args.Add(Coalesce());
+            while (IsSym(",")) { _pos++; args.Add(Coalesce()); }
+        }
+
+        int end = Cur.End;
+        Expect(")");
+        return new CallExpr(name.Text, aggregate, args, arg, where, by, sort, name.Start, end);
+    }
+}

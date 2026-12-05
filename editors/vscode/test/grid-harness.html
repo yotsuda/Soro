@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<!--
+  The CSV grid outside VS Code: the same media/grid.js and grid.css, a stand-in for the editor's
+  theme and for the extension, and a file made up on the spot so that any size can be tried.
+
+    node test/serve.js      then open http://localhost:8765/test/grid-harness.html?rows=1000000
+    ...&dark                the dark theme
+    ...&cursor=7            as if the editor's cursor were on row 7
+
+  Rows are answered after a short wait, as the server would. What the page sends is counted in the
+  title of the window; paste and cut are answered with a line of text instead of being carried out.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Soro CSV grid harness</title>
+<style>
+    :root {
+        --vscode-font-family: "Segoe UI", "Yu Gothic UI", sans-serif;
+        --vscode-font-size: 13px;
+        --vscode-editor-background: #ffffff;
+        --vscode-editor-foreground: #1f1f1f;
+        --vscode-editorWidget-border: #d0d0d0;
+        --vscode-descriptionForeground: #6b6b6b;
+        --vscode-editorError-foreground: #c72e2e;
+        --vscode-editorWarning-foreground: #a66f00;
+        --vscode-testing-iconPassed: #2e7d32;
+        --vscode-editor-font-family: Consolas, "Cascadia Mono", monospace;
+        --vscode-focusBorder: #005fb8;
+    }
+    :root.dark {
+        --vscode-editor-background: #1f1f1f;
+        --vscode-editor-foreground: #cccccc;
+        --vscode-editorWidget-border: #454545;
+        --vscode-descriptionForeground: #9d9d9d;
+        --vscode-editorError-foreground: #f85149;
+        --vscode-editorWarning-foreground: #cca700;
+        --vscode-testing-iconPassed: #73c991;
+        --vscode-focusBorder: #0078d4;
+    }
+</style>
+<link rel="stylesheet" href="../media/grid.css">
+</head>
+<body>
+<div id="summary" hidden></div>
+<div id="tabs" hidden></div>
+<div id="view" tabindex="0"><div id="head"></div><div id="body"></div><div id="foot" hidden></div></div>
+<div id="tip" hidden></div>
+<div id="status"><span id="size"></span><span id="selection"></span><span id="message"></span></div>
+<script>
+    const query = new URLSearchParams(location.search);
+    if (query.has('dark')) document.documentElement.classList.add('dark');
+    const total = +(query.get('rows') || 100000);
+    const header = ['日付', '科目', '支払先', '金額', '担当', 'メモ'];
+    const accounts = ['サーバー', 'ツール', '外注', '通信費', '消耗品'];
+    const payees = ['Azure', 'GitHub', 'デザイン事務所', 'JetBrains', 'Cloudflare'];
+    // Row r of the made-up file; every tenth row is short, as real files have them.
+    function row(r) {
+        const day = new Date(Date.UTC(2027, 0, 1 + (r % 365))).toISOString().slice(0, 10);
+        const cells = [day, accounts[r % 5], payees[(r * 7) % 5], String(1000 + (r * 37) % 90000), r % 3 ? '田中' : '鈴木', r % 4 ? '' : `r${r} のメモ`];
+        return { line: r + 2, cells: r % 10 === 9 ? cells.slice(0, 4) : cells };
+    }
+    let requests = 0;
+    // ?book=pl: a book instead, as test/Make-HarnessData.ps1 wrote it from the samples (data/pl.js).
+    const bookName = query.get('book');
+    if (bookName) document.write(`<script src="data/${bookName}.js"><\/script>`);
+    const words = {
+        size: '{0} rows × {1} columns', selected: '{0} × {1} selected', sum: 'Sum {0}', average: 'Average {0}', count: 'Count {0}', column: 'Column {0}',
+        open: 'Open a book (.soro) to see its tables.', allHold: 'All {0} checks hold', someHold: '{0} of {1} checks hold', noChecks: 'No checks yet', total: 'total', line: 'line {0}',
+    };
+    // A book: the page is sent the book without its rows, and asks for them table by table, as from the server.
+    function answerBook(m, post) {
+        const book = window.__book;
+        if (m.type === 'ready') {
+            post({ type: 'book', words, book: { ...book, tables: book.tables.map(t => ({ ...t, rows: [] })) } });
+        } else if (m.type === 'rows') {
+            document.title = `rows asked ${++requests} times`;
+            const t = book.tables.find(x => x.name === m.table);
+            const rows = t.rows.slice(m.from, m.from + m.count).map((r, i) => ({
+                line: r.line != null ? r.line + 1 : m.from + i + 1,
+                cells: r.cells.map(c => c.text),
+                errors: Object.fromEntries(r.cells.map((c, k) => [k, c.error]).filter(e => e[1])),
+                state: r.state,
+            }));
+            setTimeout(() => post({ type: 'rows', table: m.table, answer: { from: m.from, total: t.rowCount, table: m.table, rows } }), 15);
+        } else if (m.type === 'explain') {
+            post({ type: 'explained', id: m.id, text: `${m.table} row ${m.row + 1}, column ${m.column + 1}\n  (the server's explanation goes here)\n  => …` });
+        } else if (m.type !== 'tab') {
+            post({ type: 'say', message: 'sent: ' + JSON.stringify(m), bad: false });
+        }
+    }
+    window.acquireVsCodeApi = () => ({
+        postMessage(m) {
+            const post = message => window.postMessage(message, '*');
+            if (bookName) { answerBook(m, post); return; }
+            if (m.type === 'ready') {
+                post({ type: 'layout', words, layout: { rows: total, columns: header.length, header, widths: [10, 8, 14, 6, 4, 12], numbers: [false, false, false, true, false, false], editable: query.has('edit'), encoding: 'utf-8', delimiter: ',', encodingKey: 'utf-8', encodings: ['utf-8', 'utf-16le', 'utf-16be', 'shift_jis', 'euc-jp', 'gb18030', 'big5', 'euc-kr', 'windows-1252'], saidEncoding: false, saidDelimiter: query.has('said') } });
+                if (query.has('cursor')) post({ type: 'cursor', row: +query.get('cursor'), column: query.has('cursorColumn') ? +query.get('cursorColumn') : -1 });
+            } else if (m.type === 'values') {
+                post({ type: 'values', id: m.id, complete: m.column !== 0, values: m.column === 3 ? [{ value: '', count: 3 }, { value: '1000', count: 1 }, { value: '1037', count: 2 }] : ['サーバー', 'ツール', '外注', '通信費', '消耗品'].map((value, i) => ({ value, count: 200 + i })) });
+            } else if (m.type === 'rows') {
+                document.title = `rows asked ${++requests} times`;
+                const rows = [];
+                for (let r = m.from; r < Math.min(m.from + m.count, total); r++) rows.push(row(r));
+                setTimeout(() => post({ type: 'rows', answer: { from: m.from, total, rows } }), 15);
+            } else {
+                post({ type: 'say', message: 'sent: ' + JSON.stringify(m), bad: false });
+            }
+        },
+    });
+</script>
+<script src="../media/grid.js"></script>
+</body>
+</html>

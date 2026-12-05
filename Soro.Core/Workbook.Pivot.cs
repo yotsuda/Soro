@@ -1,0 +1,260 @@
+namespace Soro;
+
+public sealed partial class Workbook
+{
+    /// <summary>
+    /// Which rows of the source stand behind each row and each cell of a pivot.
+    ///
+    /// When the source reads CSV files, this is worked out chunk by chunk and kept with the chunks:
+    /// the values each grouping column takes in a chunk, how many rows each combination has there,
+    /// and a column of numbers added up for each combination. After an edit only the chunk it
+    /// touched is gone through again, and a plain `sum(金額)` in a cell comes from those subtotals.
+    /// The lists of rows themselves are made only when something needs them: a formula that is
+    /// more than a plain column, or a group with an empty or failed cell in it.
+    /// </summary>
+    internal sealed class PivotGroups
+    {
+        const int MaxLocalGroups = 1 << 16;
+
+        readonly Workbook _wb;
+        readonly TableData _source;
+        readonly Column[] _keys;          // the `rows` columns, then the `cols` column if there is one
+        readonly int _rowKeys;
+
+        public (List<Value> Values, Dictionary<Value, int> Index)[] Sets { get; }
+        public (List<Value> Values, Dictionary<Value, int> Index)? Across { get; }
+        public int RowCount { get; set; }
+        int Slots => (Across?.Values.Count ?? 0) + 1;        // one for each spread value, and the last for the whole row
+
+        // By chunk: the keys of each grouping column there, and where each of them is in the column's set.
+        readonly bool _chunked;
+        readonly string _signature = "";
+        readonly ChunkKeys[][] _chunkKeys = [];
+        readonly int[][][] _final = [];
+
+        List<int>[]? _rows;
+        List<int>[][]? _cells;
+        readonly Dictionary<string, GroupTotal[]?> _totals = new();
+
+        public PivotGroups(Workbook wb, TableData source, Column[] rowColumns, Column? spread)
+        {
+            _wb = wb;
+            _source = source;
+            _rowKeys = rowColumns.Length;
+            _keys = spread == null ? rowColumns : [.. rowColumns, spread];
+
+            var signatures = _keys.Select(KeySignature).ToArray();
+            _chunked = source.Segments.Count > 0 && signatures.All(s => s != null);
+            var sets = new (List<Value>, Dictionary<Value, int>)[_keys.Length];
+
+            if (!_chunked)
+            {
+                for (int k = 0; k < _keys.Length; k++) sets[k] = wb.ValueSet(source, _keys[k]);
+            }
+            else
+            {
+                _signature = string.Join("|", _keys.Select((key, k) => $"{key.Name}:{signatures[k]}"));
+                int segments = source.Segments.Count;
+                _chunkKeys = new ChunkKeys[segments][];
+                _final = new int[segments][][];
+                for (int s = 0; s < segments; s++)
+                {
+                    _chunkKeys[s] = [.. _keys.Select((key, k) => KeysOf(source.Segments[s], key, signatures[k]!))];
+                    _final[s] = new int[_keys.Length][];
+                }
+
+                for (int k = 0; k < _keys.Length; k++)
+                {
+                    // The different keys over the whole file, as they first appear, each with a value read from a row that holds it.
+                    var valueOf = new Dictionary<object, Value>();
+                    var values = new List<Value>();
+                    var seen = new HashSet<Value>();
+                    for (int s = 0; s < segments; s++)
+                    {
+                        var keys = _chunkKeys[s][k];
+                        for (int d = 0; d < keys.Distinct.Length; d++)
+                        {
+                            if (valueOf.ContainsKey(keys.Distinct[d])) continue;
+                            var value = wb.Read(source, source.Segments[s].FirstRow + keys.FirstRow[d], _keys[k]);
+                            valueOf[keys.Distinct[d]] = value;
+                            if (seen.Add(GroupKey(value))) values.Add(value);
+                        }
+                    }
+                    sets[k] = wb.Arrange(values, _keys[k]);
+                    for (int s = 0; s < segments; s++)
+                        _final[s][k] = [.. _chunkKeys[s][k].Distinct.Select(key => sets[k].Item2[GroupKey(valueOf[key])])];
+                }
+            }
+
+            Sets = sets[.._rowKeys];
+            Across = spread == null ? null : sets[_rowKeys];
+        }
+
+        // A column can be grouped chunk by chunk when a row's key depends on that row alone: a column
+        // of the data by the text of its cell (whatever type the text is read as), a calculated one
+        // when its cells are kept.
+        static string? KeySignature(Column c) => c.Raw is FieldColumn field ? $"text@{field.Field}" : c.Signature;
+
+        ChunkKeys KeysOf(Segment s, Column key, string signature)
+        {
+            if (s.Cells.Keys.TryGetValue((key.Name, signature), out var kept)) return kept;
+            var rows = s.Cells.Rows;
+            var index = new Dictionary<object, int>();
+            var distinct = new List<object>();
+            var firstRow = new List<int>();
+            var local = new int[rows.Length];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                object k = key.Raw is FieldColumn field ? rows[i].Field(field.Field).Trim() : GroupKey(_wb.Read(_source, s.FirstRow + i, key));
+                if (!index.TryGetValue(k, out int at))
+                {
+                    at = index[k] = distinct.Count;
+                    distinct.Add(k);
+                    firstRow.Add(i);
+                }
+                local[i] = at;
+            }
+            return s.Cells.Keys[(key.Name, signature)] = new ChunkKeys([.. distinct], [.. firstRow], local);
+        }
+
+        // ---- the lists of rows ----
+
+        /// <summary>The rows of the source behind a row of the pivot; with a cell (from 0), only those of that spread value.</summary>
+        public IReadOnlyList<int> Rows(int group, int cell = -1)
+        {
+            if (_rows == null) Materialize();
+            return cell >= 0 && _cells != null ? _cells[group][cell] : _rows![group];
+        }
+
+        void Materialize()
+        {
+            int columns = Across?.Values.Count ?? 0;
+            var rows = new List<int>[RowCount];
+            var cells = Across == null ? null : new List<int>[RowCount][];
+            for (int g = 0; g < RowCount; g++)
+            {
+                rows[g] = [];
+                if (cells != null) cells[g] = [.. Enumerable.Range(0, columns).Select(_ => new List<int>())];
+            }
+
+            void Put(int row, int group, int cell)
+            {
+                rows[group].Add(row);
+                cells?[group][cell].Add(row);
+            }
+
+            if (_chunked)
+            {
+                for (int s = 0; s < _source.Segments.Count; s++)
+                {
+                    var segment = _source.Segments[s];
+                    for (int i = 0; i < segment.Cells.Rows.Length; i++)
+                    {
+                        int g = 0;
+                        for (int k = 0; k < _rowKeys; k++) g = g * Sets[k].Values.Count + _final[s][k][_chunkKeys[s][k].Local[i]];
+                        Put(segment.FirstRow + i, g, Across == null ? 0 : _final[s][_rowKeys][_chunkKeys[s][_rowKeys].Local[i]]);
+                    }
+                }
+            }
+            else
+            {
+                for (int r = 0; r < _source.RowCount; r++)
+                {
+                    int g = 0;
+                    for (int k = 0; k < _rowKeys; k++) g = g * Sets[k].Values.Count + Sets[k].Index[GroupKey(_wb.Read(_source, r, _keys[k]))];
+                    Put(r, g, Across == null ? 0 : Across.Value.Index[GroupKey(_wb.Read(_source, r, _keys[_rowKeys]))]);
+                }
+            }
+            (_rows, _cells) = (rows, cells);
+        }
+
+        // ---- subtotals ----
+
+        /// <summary>
+        /// A plain aggregate of a column over a row or a cell of the pivot, from the chunks'
+        /// subtotals. Null when it cannot be had that way: then the rows are gone through, and
+        /// whatever is wrong with them is reported as it always was. A null column is `count()`.
+        /// </summary>
+        public Value? Quick(string name, Column? column, int group, int cell)
+        {
+            if (!_chunked || name is not ("sum" or "count" or "avg" or "min" or "max")) return null;
+            if (column == null ? name != "count" : column.Signature == null) return null;
+            if (Totals(column) is not { } totals) return null;
+            var t = totals[group * Slots + (cell >= 0 ? cell : Slots - 1)];
+
+            if (column == null) return new NumberValue(t.Rows, Unit.None);
+            if (t.Dirty) return null;
+            if (name == "count") return new NumberValue(t.Count, Unit.None);
+            if (t.Count == 0)
+            {
+                if (name != "sum") return EmptyValue.Instance;
+                // A sum of no rows is zero in the unit of the column it would have added: the unit the
+                // column is declared in, or the one its other rows and cells came to.
+                var unit = column.Type is { Kind: TypeKind.Unit, Unit: { } declared } ? declared
+                    : totals.FirstOrDefault(other => other.Count > 0 && other.Unit is { IsAny: false }).Unit ?? Unit.Any;
+                return new NumberValue(0, unit);
+            }
+            return new NumberValue(name switch { "sum" => t.Sum, "avg" => t.Sum / t.Count, "min" => t.Min, _ => t.Max }, t.Unit!, t.Percent);
+        }
+
+        // A column added up for every row and cell of the pivot: the chunks' subtotals, put where their keys belong.
+        GroupTotal[]? Totals(Column? column)
+        {
+            var name = column == null ? "" : $"{column.Name}:{column.Signature}";
+            if (_totals.TryGetValue(name, out var known)) return known;
+
+            var totals = new GroupTotal[RowCount * Slots];
+            var sizes = new int[_keys.Length];
+            for (int s = 0; s < _source.Segments.Count; s++)
+            {
+                long combinations = 1;
+                for (int k = 0; k < _keys.Length; k++) combinations *= sizes[k] = _chunkKeys[s][k].Distinct.Length;
+                if (combinations > MaxLocalGroups) return _totals[name] = null;
+                if (combinations == 0) continue;
+
+                var local = LocalTotals(s, column, name, (int)combinations);
+                for (int i = 0; i < local.Length; i++)
+                {
+                    if (local[i].Rows == 0) continue;
+                    // The keys of this combination, the last column's first.
+                    int rest = i, cell = 0, group = 0, stride = 1;
+                    if (Across != null)
+                    {
+                        cell = _final[s][_rowKeys][rest % sizes[_rowKeys]];
+                        rest /= sizes[_rowKeys];
+                    }
+                    for (int k = _rowKeys - 1; k >= 0; k--)
+                    {
+                        group += _final[s][k][rest % sizes[k]] * stride;
+                        stride *= Sets[k].Values.Count;
+                        rest /= sizes[k];
+                    }
+                    totals[group * Slots + Slots - 1].Add(local[i]);
+                    if (Across != null) totals[group * Slots + cell].Add(local[i]);
+                }
+            }
+            return _totals[name] = totals;
+        }
+
+        // One chunk's rows counted, and one of its columns added up, for each combination of keys the chunk holds.
+        GroupTotal[] LocalTotals(int s, Column? column, string name, int combinations)
+        {
+            var segment = _source.Segments[s];
+            var key = $"{_signature}§{name}";
+            if (segment.Cells.Grouped.TryGetValue(key, out var kept)) return kept;
+
+            var totals = new GroupTotal[combinations];
+            var keys = _chunkKeys[s];
+            for (int i = 0; i < segment.Cells.Rows.Length; i++)
+            {
+                int at = 0;
+                for (int k = 0; k < keys.Length; k++) at = at * keys[k].Distinct.Length + keys[k].Local[i];
+                totals[at].Rows++;
+                if (column == null) continue;
+                if (_wb.Read(_source, segment.FirstRow + i, column) is NumberValue n) totals[at].Add(n);
+                else totals[at].Dirty = true;
+            }
+            return segment.Cells.Grouped[key] = totals;
+        }
+    }
+}

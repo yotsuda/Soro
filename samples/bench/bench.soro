@@ -1,0 +1,21 @@
+// 速度の比較。数字は架空。
+// 検算の外れを 2 つ入れてある: 「一覧」は対象の版の計測が 4 回しかなく、比も 105% を超える。
+book 速度の比較
+  note 版ごとの計測を runs/ に 1 ファイルずつ置く
+
+value 基準 = "1.16.0"
+value 対象 = "1.17.0"
+
+table 計測 from runs/*.csv
+  col 時間 : ms
+
+pivot 比較 from 計測
+  rows 題材
+  col 回数 = count(where 版 = 対象)
+  col 前 = median(時間 where 版 = 基準)
+  col 後 = median(時間 where 版 = 対象)
+  col 比 = 後 / 前 : %
+  check 回数 >= 5
+  check 比 <= 105% warn
+
+chart bar 比較.比

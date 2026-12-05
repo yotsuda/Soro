@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>soro-lsp</AssemblyName>
+    <RootNamespace>Soro.Lsp</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Only the transport is a package; the LSP messages are plain JSON written here (MIT). -->
+    <PackageReference Include="StreamJsonRpc" Version="2.26.150" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Soro.Core\Soro.Core.csproj" />
+  </ItemGroup>
+
+</Project>

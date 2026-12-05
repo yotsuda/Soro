@@ -1,0 +1,1194 @@
+// The grid: a CSV file on its own, or the tables of a book with what the book calculates, in one
+// page. Only the rows in view are in the page: they are asked for as the grid scrolls, so a table
+// of a million rows scrolls like one of a hundred. Nothing is typed into a cell: a double click
+// (or Enter) shows the cell in the editor. A block is selected with the mouse or Shift and the
+// arrows, then copied, cut, emptied, or pasted over from the clipboard.
+//
+// For a book, the top of the page says how its checks came out, and each table is a tab, as the
+// sheets of a spreadsheet are. Calculated columns are tinted; resting on one of their cells shows
+// how it came out.
+(function () {
+    const vscode = acquireVsCodeApi();
+    const view = document.getElementById('view');
+    const head = document.getElementById('head');
+    const body = document.getElementById('body');
+    const foot = document.getElementById('foot');
+    const summary = document.getElementById('summary');
+    const tabs = document.getElementById('tabs');
+    const tip = document.getElementById('tip');
+    const sizeText = document.getElementById('size');
+    const selectionText = document.getElementById('selection');
+    const messageText = document.getElementById('message');
+    // Beside the size: how the file is written (its encoding, and what stands between its fields).
+    const formatText = document.createElement('span');
+    sizeText.after(formatText);
+    // Under the columns' names: a box for each column, to show only the rows that hold what is typed there.
+    const filterBar = el0('div', 'filters');
+    filterBar.hidden = true;
+    head.after(filterBar);
+    // At the top right: a box to look for a text in every cell.
+    const findBar = el0('div', 'find');
+    findBar.hidden = true;
+    document.body.append(findBar);
+
+    function el0(tag, id) {
+        const node = document.createElement(tag);
+        node.id = id;
+        return node;
+    }
+
+    const ROW = 24;          // the height of a row, in pixels
+    const PAGE = 200;        // rows are fetched in pages of this many
+    // A browser stops laying out at about 33 million device pixels, fewer CSS pixels on a scaled
+    // display (at 150 % the grid stopped at row 932,000). Past this height the rows are spread over it.
+    const MAX_HEIGHT = 8_000_000;
+
+    let words = {};
+    let book = null;                  // the calculated book, when the page shows one
+    let table = null;                 // the name of the table shown, for a book
+    // What is shown: its size, and for each column its name, width, and what it is.
+    let rows = 0, columns = 0, header = [], widths = [], numbers = [], kinds = [], types = [], lines = [], formulas = [], totals = null;
+    let gutter = 48;
+    const cache = new Map();          // row -> { line, cells, errors, state }
+    const asked = new Set();          // pages asked for since what is shown last changed
+    let selection = null;             // { r0, c0, r1, c1 }: from the anchor to the active cell
+    let cursorRow = -1;               // the row the editor's cursor is on
+    let editable = false;             // the grid is the editor of the file: cells are typed here
+    let typing = null;                // the cell being typed into: { r, c, box }
+    let fileRows = 0;                 // the rows of the file, of which a filter shows `rows`
+    let filterTexts = [];             // what each column must hold, as typed under its name
+    let filterValues = [];            // the values chosen for each column from the list of what it holds (none: all)
+    let filterTimer = 0;
+    let format = null;                // how the file is written, as the layout told it (a file edited in the grid)
+    const SIGNS = { ',': 'comma', '\t': 'tab', ';': 'semicolon', '|': 'bar' };     // the signs between fields, and the words for them
+    let menuId = 0, menuColumn = -1;
+    let dragging = false;
+    let frame = 0;
+    let messageTimer = 0, tipTimer = 0, tipId = 0;
+
+    function say(key, ...args) {
+        return (words[key] || key).replace(/\{(\d)\}/g, (_, i) => args[+i]);
+    }
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+    }
+
+    // What the page asks of the extension; for a book, about the table it shows.
+    function send(type, payload) {
+        vscode.postMessage(Object.assign({ type }, payload || {}, table === null ? {} : { table }));
+    }
+
+    function reveal(line) {
+        vscode.postMessage({ type: 'reveal', line });
+    }
+
+    // ---- from the extension ----
+
+    window.addEventListener('message', event => {
+        const m = event.data;
+        if (m.type === 'layout') {
+            // A CSV file on its own.
+            words = m.words || words;
+            book = null;
+            table = null;
+            summary.hidden = tabs.hidden = true;
+            ({ rows, columns, header, widths, numbers } = m.layout);
+            editable = !!m.layout.editable;
+            fileRows = m.layout.total ?? rows;
+            format = editable && m.layout.encoding ? m.layout : null;
+            formatText.textContent = format ? `${format.encoding.toUpperCase()} · ${say(SIGNS[format.delimiter] || 'comma')}` : '';
+            formatText.title = format ? say('chooseFormat') : '';
+            formatText.className = format ? 'format' : '';
+            filterTexts = [];
+            filterValues = [];
+            closeMenu();
+            filterBar.hidden = true;
+            widths = widths.map(pixels);
+            kinds = types = lines = formulas = [];
+            totals = null;
+            fresh();
+            layout();
+        } else if (m.type === 'changed') {
+            // The size and the header may have changed; the rows in view are asked for again.
+            // What is shown stays until they arrive, so the grid does not flash while a cell is typed.
+            const grew = m.columns !== columns;
+            ({ rows, columns, header } = m);
+            fileRows = m.total ?? rows;
+            while (widths.length < columns) widths.push(96);
+            // Other rows are shown now (a filter): nothing of what was shown is at its place any more.
+            if (m.reset) { cache.clear(); selection = null; view.scrollTop = 0; }
+            stale();
+            if (grew) layout(); else { resize(); draw(); }
+        } else if (m.type === 'book') {
+            words = m.words || words;
+            showBook(m.book);
+        } else if (m.type === 'rows') {
+            if (!m.answer || (table !== null && m.answer.table !== table)) return;
+            m.answer.rows.forEach((row, i) => cache.set(m.answer.from + i, row));
+            schedule();
+        } else if (m.type === 'cursor') {
+            if (table !== null && m.table !== table) return;
+            cursorRow = m.row;
+            // The cell the editor's cursor is in becomes the selected cell, when the editor says which.
+            const column = m.column ?? -1;
+            if (cursorRow >= 0 && column >= 0 && column < columns) selection = clamp({ r0: cursorRow, c0: column, r1: cursorRow, c1: column });
+            if (cursorRow >= 0) bringIntoView(cursorRow, column < columns ? column : -1);
+            // Drawn here and now, at the place just scrolled to: the row must be there to be marked,
+            // and this must not hang on the browser telling of the scroll.
+            draw();
+        } else if (m.type === 'values') {
+            if (m.id === menuId) listValues(m.values, m.complete);
+        } else if (m.type === 'goto') {
+            // A cell to go to: found by a search, or on a line that was asked for.
+            selection = clamp({ r0: m.row, c0: m.column, r1: m.row, c1: m.column });
+            bringIntoView(m.row, m.column);
+            draw();
+        } else if (m.type === 'explained') {
+            if (m.id === tipId && m.text) showTip(m.text);
+        } else if (m.type === 'say') {
+            showMessage(m.message, m.bad);
+        }
+    });
+
+    function pixels(characters) {
+        return Math.min(Math.max(characters * 8 + 22, 64), 360);
+    }
+
+    // Something else is shown now: nothing kept from before applies.
+    function fresh() {
+        cache.clear();
+        asked.clear();
+        selection = null;
+        cursorRow = -1;
+        view.scrollTop = view.scrollLeft = 0;
+    }
+
+    // The same thing is shown, changed: its rows are asked for again, and those past its end are dropped.
+    function stale() {
+        for (const row of [...cache.keys()]) if (row >= rows) cache.delete(row);
+        asked.clear();
+        if (selection) selection = clamp(selection);
+    }
+
+    // ---- a book ----
+
+    function showBook(next) {
+        book = next;
+        if (!book) {
+            table = '';
+            summary.hidden = false;
+            summary.replaceChildren(el('p', 'empty', say('open')));
+            tabs.hidden = true;
+            rows = columns = 0;
+            header = widths = numbers = kinds = types = lines = formulas = [];
+            totals = null;
+            fresh();
+            layout();
+            return;
+        }
+        drawSummary();
+        // The table that was shown stays shown, where it was scrolled to, when the book still has it.
+        const kept = book.tables.find(t => t.name === table);
+        useTable(kept || book.tables[0], !!kept);
+    }
+
+    function useTable(t, same) {
+        if (!t) {
+            table = '';
+            rows = columns = 0;
+            header = widths = numbers = kinds = types = lines = formulas = [];
+            totals = null;
+            fresh();
+        } else {
+            const before = columns;
+            if (t.name !== table) vscode.postMessage({ type: 'tab', table: t.name });
+            table = t.name;
+            rows = t.rowCount;
+            columns = t.columns.length;
+            header = t.columns.map(c => c.name);
+            numbers = t.columns.map(c => c.right);
+            kinds = t.columns.map(c => c.kind);
+            types = t.columns.map(c => c.type);
+            lines = t.columns.map(c => c.line);
+            formulas = t.columns.map(c => [c.formula ? `${c.name} = ${c.formula}` : null, c.note].filter(Boolean).join('\n'));
+            totals = t.totals || null;
+            // While a cell is typed the columns keep their widths: they change only with the columns themselves.
+            if (!same || before !== columns) widths = t.widths.map(pixels);
+            if (same) stale(); else fresh();
+        }
+        drawTabs();
+        layout();
+    }
+
+    function drawSummary() {
+        summary.hidden = false;
+        const all = book.checks.length;
+        const held = book.checks.filter(c => c.failed === 0 && c.notEvaluated === 0).length;
+        const title = el('div', 'title');
+        title.append(el('span', 'name', book.title || ''));
+        title.append(el('span', 'checks ' + (all === 0 ? 'none' : held === all ? 'ok' : 'bad'),
+            all === 0 ? say('noChecks') : held === all ? say('allHold', all) : say('someHold', held, all)));
+        for (const v of book.values) {
+            const chip = el('span', 'value' + (v.error ? ' err' : ''));
+            chip.title = v.error || `${v.name} = ${v.formula}`;
+            chip.append(el('span', 'name', v.name), el('span', 'eq', '='), el('span', 'text', v.text));
+            chip.addEventListener('click', () => reveal(v.line));
+            title.append(chip);
+        }
+
+        const list = el('div', 'list');
+        // What does not hold comes first; a book whose checks all hold shows them folded into the line above.
+        for (const c of book.checks) {
+            const ok = c.failed === 0 && c.notEvaluated === 0;
+            if (ok) continue;
+            const item = el('div', 'item ' + (c.failed > 0 && !c.warn ? 'error' : 'warning'));
+            item.append(el('span', 'mark', c.failed > 0 ? '✗' : '?'), el('code', '', c.text));
+            if (c.table) item.append(el('span', 'where', c.failed > 0 ? `${c.table} · ${c.failed}/${c.rows}` : c.table));
+            item.addEventListener('click', () => reveal(c.line));
+            list.append(item);
+        }
+        for (const f of book.findings) {
+            if (f.severity === 'info' || f.code === 'DC401' || f.code === 'DC402') continue;      // the checks are listed above
+            const item = el('div', 'item ' + f.severity);
+            item.append(el('span', 'code', f.code), el('span', 'message', f.message), el('span', 'where', say('line', f.line)));
+            item.addEventListener('click', () => reveal(f.line));
+            list.append(item);
+        }
+        summary.replaceChildren(title, list);
+    }
+
+    function drawTabs() {
+        tabs.hidden = !book || book.tables.length === 0;
+        tabs.replaceChildren();
+        if (!book) return;
+        for (const t of book.tables) {
+            const tab = el('button', 'tab' + (t.name === table ? ' on' : '') + (t.pivot ? ' pivot' : ''));
+            tab.append(el('span', 'name', t.name), el('span', 'rows', t.rowCount.toLocaleString()));
+            tab.title = [t.pivot ? 'pivot' : 'table', t.origin, t.note].filter(Boolean).join(' · ');
+            tab.addEventListener('click', () => { if (t.name !== table) useTable(t, false); });
+            tab.addEventListener('dblclick', () => reveal(t.line));
+            tabs.append(tab);
+        }
+    }
+
+    // ---- layout ----
+
+    // A row's place on the page. Past the height a browser can lay out, the rows are spread over
+    // what it can: the scroll bar then moves through the table in proportion.
+    function total() { return rows * ROW; }
+    function scale() { return total() > MAX_HEIGHT ? (total() - view.clientHeight) / (MAX_HEIGHT - view.clientHeight) : 1; }
+    function firstVisible() { return Math.floor(view.scrollTop * scale() / ROW); }
+    function topOf(row) { return scale() === 1 ? row * ROW : view.scrollTop + (row - firstVisible()) * ROW; }
+
+    function resize() {
+        // Wide enough for the last line's number: with a filter, the rows shown still carry the numbers of the whole file.
+        gutter = Math.max(String(Math.max(rows, editable ? fileRows : 0) + 1).length * 8 + 20, 44);
+        // The corner, the filter's first box and the totals' label stand over the row numbers: as wide as they are.
+        for (const first of [head.firstChild, filterBar.firstChild, foot.firstChild]) if (first) first.style.width = gutter + 'px';
+        const width = gutter + widths.slice(0, columns).reduce((a, b) => a + b, 0);
+        body.style.height = Math.min(total(), MAX_HEIGHT) + 'px';
+        body.style.width = head.style.width = foot.style.width = filterBar.style.width = width + 'px';
+        sizeText.textContent = columns === 0 ? '' : editable && rows !== fileRows
+            ? say('shown', rows.toLocaleString(), fileRows.toLocaleString(), columns.toLocaleString())
+            : say('size', rows.toLocaleString(), columns.toLocaleString());
+    }
+
+    function layout() {
+        resize();
+        head.replaceChildren();
+        const corner = el('div', 'corner');
+        corner.style.width = gutter + 'px';
+        corner.addEventListener('mousedown', () => select(0, 0, rows - 1, columns - 1));
+        head.append(corner);
+        for (let c = 0; c < columns; c++) {
+            const cell = el('div', 'cell k-' + (kinds[c] || 'data') + (numbers[c] ? ' num' : ''));
+            cell.append(el('span', 'name', header[c] || say('column', c + 1)));
+            if (!header[c]) cell.classList.add('unnamed');
+            // The type is shown when it says something the cells do not: a unit, a table, a date. Not "text".
+            if (types[c] && types[c] !== 'text' && types[c] !== 'number') cell.append(el('span', 'type', types[c]));
+            cell.style.width = widths[c] + 'px';
+            cell.dataset.c = c;
+            cell.title = formulas[c] || header[c] || '';
+            cell.addEventListener('mousedown', e => {
+                // A click on a column's name selects the column; with Shift, from the active column to it.
+                const from = e.shiftKey && selection ? selection.c0 : c;
+                select(0, from, rows - 1, c);
+                view.focus();
+                e.preventDefault();
+            });
+            // In a book the column's name leads to the line that types it or calculates it.
+            if (lines[c]) cell.addEventListener('dblclick', () => reveal(lines[c]));
+            // The line between two names is caught from either side: a cell cuts off what reaches out of it,
+            // so each cell holds the half of the line that lies in it.
+            if (editable) {
+                // As in a spreadsheet: the mark at the right of a name opens the column's filter.
+                const drop = el('div', 'drop', '▾');
+                drop.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); if (menuColumn === c) closeMenu(); else openMenu(c, cell); });
+                drop.addEventListener('dblclick', e => e.stopPropagation());
+                cell.classList.add('has-drop');
+                cell.append(drop);
+            }
+            cell.append(grip(c));
+            if (c > 0) { const left = grip(c - 1); left.classList.add('left'); cell.append(left); }
+            head.append(cell);
+        }
+
+        buildFilters();
+        tools.hidden = !editable;
+        findLink.textContent = say('find');
+        filterLink.textContent = say('filter');
+
+        foot.hidden = !totals;
+        foot.replaceChildren();
+        if (totals) {
+            const label = el('div', 'num-cell', 'Σ');
+            label.style.width = gutter + 'px';
+            foot.append(label);
+            totals.forEach((text, c) => {
+                const cell = el('div', 'cell' + (numbers[c] ? ' num' : ''), text ?? (c === 0 ? say('total') : ''));
+                cell.style.width = widths[c] + 'px';
+                foot.append(cell);
+            });
+        }
+        draw();
+    }
+
+    // ---- the width of a column ----
+
+    // The line at the right of a column's name: dragged, it makes the column wider or narrower;
+    // double-clicked, as wide as the cells in view need.
+    function grip(c) {
+        const handle = el('div', 'grip');
+        handle.addEventListener('mousedown', e => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();                // not a click on the column's name: the selection stays
+            if (e.detail === 2) { widen(c, fitting(c)); return; }
+            const from = e.clientX, before = widths[c];
+            const move = m => widen(c, before + m.clientX - from);
+            const up = () => {
+                window.removeEventListener('mousemove', move);
+                window.removeEventListener('mouseup', up);
+                document.body.classList.remove('resizing');
+            };
+            document.body.classList.add('resizing');
+            window.addEventListener('mousemove', move);
+            window.addEventListener('mouseup', up);
+        });
+        handle.addEventListener('dblclick', e => e.stopPropagation());
+        return handle;
+    }
+
+    // Gives a column a width, on the cells that are there: nothing is made again, so a drag is smooth.
+    function widen(c, width) {
+        widths[c] = Math.round(Math.min(Math.max(width, 28), 4000));
+        const px = widths[c] + 'px';
+        resize();
+        head.children[c + 1].style.width = px;
+        if (totals && foot.children[c + 1]) foot.children[c + 1].style.width = px;
+        if (filterBar.children[c + 1]) filterBar.children[c + 1].style.width = px;
+        for (const row of body.children) if (row.children[c + 1]) row.children[c + 1].style.width = px;
+    }
+
+    // The width the column's name and its cells in view need.
+    function fitting(c) {
+        const name = head.children[c + 1];
+        const measure = document.createElement('canvas').getContext('2d');
+        measure.font = getComputedStyle(body).font;
+        let most = 0;
+        for (const row of body.children) if (row.children[c + 1]) most = Math.max(most, measure.measureText(row.children[c + 1].textContent).width);
+        measure.font = getComputedStyle(name).font;
+        for (const part of name.querySelectorAll('.name, .type')) most = Math.max(most, measure.measureText(part.textContent).width + (part.className === 'type' ? 40 : 14));
+        return Math.ceil(most) + 22;
+    }
+
+    // Draws once for however many scrolls come before the next frame. A browser that holds its
+    // frames back (a page it takes for hidden) must not leave the grid waiting for one for ever:
+    // a timer draws if no frame came.
+    function schedule() {
+        if (frame) return;
+        frame = 1;
+        let done = false;
+        const run = () => { if (done) return; done = true; frame = 0; draw(); };
+        requestAnimationFrame(run);
+        setTimeout(run, 80);
+    }
+
+    function draw() {
+        hideTip();
+        const first = Math.max(firstVisible() - 4, 0);
+        const last = Math.min(first + Math.ceil(view.clientHeight / ROW) + 8, rows - 1);
+
+        const fragment = document.createDocumentFragment();
+        for (let r = first; r <= last; r++) {
+            const data = cache.get(r);
+            const row = el('div', 'row' + (data && data.state ? ' ' + data.state : ''));
+            row.style.top = topOf(r) + 'px';
+            row.dataset.r = r;
+
+            const number = el('div', 'num-cell', data ? String(data.line) : '');
+            number.style.width = gutter + 'px';
+            number.dataset.r = r;
+            row.append(number);
+
+            for (let c = 0; c < columns; c++) {
+                let text = data ? (data.cells[c] ?? '') : '';
+                if (text.includes('\n')) text = text.replace(/\r?\n/g, '⏎');
+                const cell = el('div', 'cell k-' + (kinds[c] || 'data') + (numbers[c] ? ' num' : ''), text);
+                cell.style.width = widths[c] + 'px';
+                cell.dataset.r = r;
+                cell.dataset.c = c;
+                if (data && c >= data.cells.length) cell.classList.add('none');     // the row is shorter than the header
+                const error = data && data.errors && data.errors[c];
+                if (error) { cell.classList.add('err'); cell.title = error; }
+                row.append(cell);
+            }
+            fragment.append(row);
+        }
+        body.replaceChildren(fragment);
+        if (typing) place();            // the box typed into stays, over the rows drawn anew
+        fetch(first, last);
+        paint();
+    }
+
+    // Marks the selection and the editor's row on the cells that are there, without making them
+    // again. A cell that is made again between the two clicks of a double click is, to the browser,
+    // not the cell that was clicked first: there is then no double click (so none reached the editor).
+    function paint() {
+        const rect = selection && bounds(selection);
+        for (const row of body.children) {
+            const r = +row.dataset.r;
+            const inRows = !!rect && r >= rect.r0 && r <= rect.r1;
+            row.classList.toggle('at', r === cursorRow);
+            row.firstChild.classList.toggle('on', inRows);
+            for (let c = 0; c < columns; c++) {
+                const cell = row.children[c + 1];
+                if (!cell) break;
+                cell.classList.toggle('sel', inRows && c >= rect.c0 && c <= rect.c1);
+                cell.classList.toggle('act', !!selection && r === selection.r1 && c === selection.c1);
+            }
+        }
+        head.querySelectorAll('.cell').forEach(cell => cell.classList.toggle('on', !!rect && +cell.dataset.c >= rect.c0 && +cell.dataset.c <= rect.c1));
+        describe();
+    }
+
+    function fetch(first, last) {
+        if (last < first) return;
+        for (let page = Math.floor(first / PAGE); page <= Math.floor(last / PAGE); page++) {
+            if (asked.has(page)) continue;
+            asked.add(page);
+            send('rows', { from: page * PAGE, count: PAGE });
+        }
+    }
+
+    view.addEventListener('scroll', schedule);
+    window.addEventListener('resize', schedule);
+
+    // ---- the selection ----
+
+    function bounds(s) {
+        return { r0: Math.min(s.r0, s.r1), r1: Math.max(s.r0, s.r1), c0: Math.min(s.c0, s.c1), c1: Math.max(s.c0, s.c1) };
+    }
+
+    function clamp(s) {
+        if (rows === 0 || columns === 0) return null;
+        const row = r => Math.min(Math.max(r, 0), rows - 1), column = c => Math.min(Math.max(c, 0), columns - 1);
+        return { r0: row(s.r0), c0: column(s.c0), r1: row(s.r1), c1: column(s.c1) };
+    }
+
+    function select(r0, c0, r1, c1) {
+        selection = clamp({ r0, c0, r1, c1 });
+        paint();
+    }
+
+    function block() {
+        const b = bounds(selection);
+        return { firstRow: b.r0, firstColumn: b.c0, lastRow: b.r1, lastColumn: b.c1 };
+    }
+
+    // Brings a cell into view; column -1 leaves the sideways scroll alone.
+    function bringIntoView(row, column) {
+        // In rows, not pixels: when the rows are spread over a shorter page, a pixel is not a fixed part of a row.
+        // The names, the filter boxes and the totals stay in place over the rows: what is left is where rows are seen.
+        const visible = Math.max(Math.floor((view.clientHeight - head.offsetHeight - filterBar.offsetHeight - (foot.hidden ? 0 : ROW)) / ROW), 1);
+        const first = firstVisible();
+        const to = row < first ? row : row > first + visible - 1 ? row - visible + 1 : -1;
+        if (to >= 0) view.scrollTop = Math.ceil(to * ROW / scale());
+        if (column < 0) return;
+        const left = widths.slice(0, column).reduce((a, b) => a + b, 0);
+        if (left < view.scrollLeft) view.scrollLeft = left;
+        else if (left + widths[column] > view.scrollLeft + view.clientWidth - gutter) view.scrollLeft = left + widths[column] - view.clientWidth + gutter;
+    }
+
+    function cellOf(target) {
+        const node = target.closest ? target.closest('#body .cell, #body .num-cell') : null;
+        if (!node) return null;
+        return { r: +node.dataset.r, c: node.dataset.c === undefined ? -1 : +node.dataset.c, node };
+    }
+
+    body.addEventListener('mousedown', e => {
+        const at = cellOf(e.target);
+        if (!at || e.button !== 0) return;
+        view.focus();
+        // The second press of a double click: show the cell in the editor. Taken from the press
+        // itself, which says it is the second, so it does not depend on the cell being the same element.
+        if (e.detail === 2 && at.c >= 0) {
+            if (editable) type(at.r, at.c); else send('jump', { row: at.r, column: at.c });
+            e.preventDefault();
+            return;
+        }
+        if (at.c < 0) {
+            // A row's number selects the row; with Shift, from the active row to it.
+            select(e.shiftKey && selection ? selection.r0 : at.r, 0, at.r, columns - 1);
+        } else if (e.shiftKey && selection) {
+            select(selection.r0, selection.c0, at.r, at.c);
+        } else {
+            select(at.r, at.c, at.r, at.c);
+        }
+        dragging = true;
+        e.preventDefault();
+    });
+
+    body.addEventListener('mousemove', e => {
+        const at = cellOf(e.target);
+        if (dragging && selection && at) {
+            const c = at.c < 0 ? columns - 1 : at.c;
+            if (at.r !== selection.r1 || c !== selection.c1) select(selection.r0, selection.c0, at.r, c);
+            return;
+        }
+        // Resting on a calculated cell of a book asks how it came out.
+        if (!at || at.c < 0 || (kinds[at.c] !== 'computed' && kinds[at.c] !== 'cell')) { hideTip(); return; }
+        const anchor = `${at.r},${at.c}`;
+        if (tip.dataset.anchor === anchor) return;
+        hideTip();
+        tip.dataset.anchor = anchor;
+        tipTimer = setTimeout(() => {
+            tipId++;
+            send('explain', { id: tipId, row: at.r, column: at.c });
+        }, 450);
+    });
+
+    body.addEventListener('mouseleave', hideTip);
+    window.addEventListener('mouseup', () => { dragging = false; });
+
+
+    view.addEventListener('keydown', e => {
+        const command = e.ctrlKey || e.metaKey;
+        const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (!selection) {
+            if (rows > 0 && columns > 0 && (key.startsWith('Arrow') || key === 'Tab')) { select(firstVisible(), 0, firstVisible(), 0); e.preventDefault(); }
+            if (command && key === 'a') { select(0, 0, rows - 1, columns - 1); e.preventDefault(); }
+            return;
+        }
+
+        const page = Math.max(Math.floor(view.clientHeight / ROW) - 2, 1);
+        const moves = {
+            ArrowUp: [command ? -rows : -1, 0], ArrowDown: [command ? rows : 1, 0],
+            ArrowLeft: [0, command ? -columns : -1], ArrowRight: [0, command ? columns : 1],
+            PageUp: [-page, 0], PageDown: [page, 0],
+            Home: [command ? -rows : 0, -columns], End: [command ? rows : 0, columns],
+            Tab: [0, e.shiftKey ? -1 : 1],
+        };
+        const move = moves[key];
+        if (move) {
+            const next = clamp({ r0: 0, c0: 0, r1: selection.r1 + move[0], c1: selection.c1 + move[1] });
+            // With Shift the block grows from where it started; without, the active cell moves alone.
+            if (e.shiftKey && key !== 'Tab') select(selection.r0, selection.c0, next.r1, next.c1);
+            else select(next.r1, next.c1, next.r1, next.c1);
+            bringIntoView(next.r1, next.c1);
+        } else if (command && key === 'a') {
+            select(0, 0, rows - 1, columns - 1);
+        } else if (command && (key === 'c' || key === 'x')) {
+            send('copy', { block: block(), cut: key === 'x' });
+        } else if (command && key === 'v') {
+            const b = bounds(selection);
+            send('paste', { row: b.r0, column: b.c0, rows: b.r1 - b.r0 + 1, columns: b.c1 - b.c0 + 1 });
+        } else if (key === 'Delete' || key === 'Backspace') {
+            send('clear', { block: block() });
+        } else if (editable && key === 'Enter') {
+            // As in a spreadsheet: Enter goes to the cell below (Shift: above) and types nothing. F2 is the key that opens a cell.
+            const next = clamp({ r0: 0, c0: 0, r1: selection.r1 + (e.shiftKey ? -1 : 1), c1: selection.c1 });
+            select(next.r1, next.c1, next.r1, next.c1);
+            bringIntoView(next.r1, next.c1);
+        } else if (key === 'Enter' || key === 'F2') {
+            if (editable) type(selection.r1, selection.c1); else send('jump', { row: selection.r1, column: selection.c1 });
+        } else if (key === 'Escape') {
+            select(selection.r1, selection.c1, selection.r1, selection.c1);
+        } else {
+            // A letter, a digit, or the first key of an input method: typing starts, in place of what the cell held.
+            // The key is not held back: it goes into the box, which has the keys by then.
+            if (editable && !command && !e.altKey && (e.key.length === 1 || e.key === 'Process')) type(selection.r1, selection.c1, '');
+            return;
+        }
+        e.preventDefault();
+    });
+
+    // ---- showing only some rows ----
+
+    // A box under each column's name. What is typed there is asked of the column: plain text is
+    // "contains"; =x, !=x, >x, >=x, <x, <=x compare; = alone is an empty cell.
+    function buildFilters() {
+        markFilters();
+        filterBar.replaceChildren();
+        if (!editable) { filterBar.hidden = true; return; }
+        const clear = el('div', 'num-cell', '✕');
+        clear.style.width = gutter + 'px';
+        clear.title = say('clearFilters');
+        clear.addEventListener('mousedown', e => {
+            e.preventDefault();
+            filterTexts = [];
+            filterValues = [];
+            buildFilters();
+            filterBar.hidden = true;
+            applyFilters(0);
+            view.focus();
+        });
+        filterBar.append(clear);
+        for (let c = 0; c < columns; c++) {
+            const box = document.createElement('input');
+            box.className = 'cell';
+            box.style.width = widths[c] + 'px';
+            box.value = filterTexts[c] || '';
+            box.spellcheck = false;
+            box.title = say('filterHint');
+            box.addEventListener('input', () => { filterTexts[c] = box.value; applyFilters(300); });
+            box.addEventListener('keydown', e => {
+                e.stopPropagation();
+                if (e.isComposing || e.keyCode === 229) return;
+                if (e.key === 'Enter') { applyFilters(0); e.preventDefault(); }
+                else if (e.key === 'Escape') { view.focus(); e.preventDefault(); }
+            });
+            filterBar.append(box);
+        }
+    }
+
+    // Asks for the rows that hold what the boxes say, a moment after the typing stops.
+    function applyFilters(wait) {
+        clearTimeout(filterTimer);
+        filterTimer = setTimeout(() => {
+            const filters = [];
+            for (let column = 0; column < columns; column++) {
+                const text = filterTexts[column] || '', values = filterValues[column];
+                if (text.trim() || values) filters.push({ column, text, values });
+            }
+            send('filter', { filters });
+            markFilters();
+        }, wait);
+    }
+
+    function showFilters() {
+        if (!editable) return;
+        filterBar.hidden = false;
+        const box = filterBar.children[(selection ? selection.c1 : 0) + 1];
+        if (box) { box.focus(); box.select(); }
+    }
+
+    // The mark of a column that has a filter is lit.
+    function markFilters() {
+        head.querySelectorAll('.drop').forEach((drop, c) => drop.classList.toggle('on', !!((filterTexts[c] || '').trim() || filterValues[c])));
+    }
+
+    // ---- the menu of a column: its filter, as a spreadsheet has it ----
+
+    const menu = el0('div', 'menu');
+    menu.hidden = true;
+    document.body.append(menu);
+    let menuItems = [];     // { value, count, box, label }
+
+    function closeMenu() {
+        menu.hidden = true;
+        submenu.hidden = true;
+        formatMenu.hidden = true;
+        menuColumn = -1;
+        menuId++;
+    }
+
+    // Opens under a column's name: a condition to type, and the values the column holds to choose from.
+    function openMenu(c, under) {
+        menuColumn = c;
+        menuId++;
+        menuItems = [];
+        menu.replaceChildren();
+
+        const condition = document.createElement('input');
+        condition.className = 'condition';
+        condition.spellcheck = false;
+        condition.placeholder = say('condition');
+        condition.title = say('filterHint');
+        condition.value = filterTexts[c] || '';
+
+        const pick = document.createElement('input');
+        pick.className = 'pick';
+        pick.spellcheck = false;
+        pick.placeholder = say('searchValues');
+        // Typing here narrows the list to the values that hold it; the boxes of the others are left as they are.
+        pick.addEventListener('input', () => {
+            const text = pick.value.toLowerCase();
+            for (const item of menuItems) item.label.hidden = !!text && !item.value.toLowerCase().includes(text);
+        });
+
+        const list = el('div', 'list');
+        list.append(el('div', 'note', say('loading')));
+        const note = el('div', 'note');
+        note.hidden = true;
+
+        const ok = el('button', 'ok', say('ok')), clear = el('button', null, say('clearColumn'));
+        const apply = () => {
+            filterTexts[c] = condition.value;
+            // Every box ticked is no choice at all: the column is not asked about its values.
+            // With part of the list in view (narrowed by typing), the ticked ones in view are the choice.
+            const seen = menuItems.filter(item => !item.label.hidden);
+            const all = menuItems.length > 0 && seen.length === menuItems.length && seen.every(item => item.box.checked);
+            if (menuItems.length > 0) filterValues[c] = all ? undefined : seen.filter(item => item.box.checked).map(item => item.value);
+            closeMenu();
+            if (!filterBar.hidden) buildFilters();
+            applyFilters(0);
+            view.focus();
+        };
+        ok.addEventListener('click', apply);
+        clear.addEventListener('click', () => {
+            filterTexts[c] = '';
+            filterValues[c] = undefined;
+            closeMenu();
+            if (!filterBar.hidden) buildFilters();
+            applyFilters(0);
+            view.focus();
+        });
+        menu.onkeydown = e => {
+            e.stopPropagation();
+            if (e.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { apply(); e.preventDefault(); }
+            else if (e.key === 'Escape') { closeMenu(); view.focus(); e.preventDefault(); }
+        };
+
+        const buttons = el('div', 'buttons');
+        buttons.append(ok, clear);
+        // As a spreadsheet has it: the ways to ask about the column's numbers, in a menu of their own.
+        const more = el('div', 'more');
+        more.append(el('span', null, say('numberFilters')), el('span', 'arrow', '▸'));
+        more.tabIndex = 0;
+        const openNumbers = () => openSubmenu(c, more);
+        more.addEventListener('click', openNumbers);
+        more.addEventListener('mouseenter', openNumbers);
+        more.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowRight' || e.key === ' ') { openNumbers(); e.preventDefault(); e.stopPropagation(); } });
+        for (const other of [condition, pick, list]) other.addEventListener('mouseenter', () => { submenu.hidden = true; });
+
+        menu.append(condition, more, pick, list, note, buttons);
+        menu.hidden = false;
+        const box = under.getBoundingClientRect();
+        menu.style.left = Math.max(4, Math.min(box.left, document.documentElement.clientWidth - menu.offsetWidth - 8)) + 'px';
+        menu.style.top = box.bottom + 'px';
+        condition.focus();
+        condition.select();
+        vscode.postMessage({ type: 'values', id: menuId, column: c });
+    }
+
+    // The values the column holds, each with a box: ticked when rows with it are shown.
+    function listValues(values, complete) {
+        const list = menu.querySelector('.list'), note = menu.querySelector('.list + .note');
+        const chosen = filterValues[menuColumn];
+        const has = chosen && new Set(chosen.map(v => v.toLowerCase()));
+        list.replaceChildren();
+        const item = (text, count, checked) => {
+            const label = el('label');
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.checked = checked;
+            label.append(box, el('span', 'text', text));
+            if (count !== null) label.append(el('span', 'count', count.toLocaleString()));
+            list.append(label);
+            return { box, label };
+        };
+        // The first box ticks or unticks all that are in view.
+        const everything = item(say('selectAll'), null, !has);
+        everything.label.classList.add('all');
+        menuItems = values.map(v => Object.assign({ value: v.value, count: v.count }, item(v.value === '' ? say('emptyValue') : v.value, v.count, !has || has.has(v.value.toLowerCase()))));
+        everything.box.addEventListener('change', () => { for (const one of menuItems) if (!one.label.hidden) one.box.checked = everything.box.checked; });
+        list.addEventListener('change', () => { everything.box.checked = menuItems.every(one => one.label.hidden || one.box.checked); });
+        note.hidden = complete;
+        note.textContent = complete ? '' : say('tooMany', values.length.toLocaleString());
+    }
+
+    // ---- the number filters of a column's menu ----
+
+    // Each: the word for its caption, the key that chooses it, and what it does. Null: a line between groups.
+    const NUMBER_FILTERS = [
+        ['equals', 'E', '='], ['notEquals', 'N', '!='], null,
+        ['greater', 'G', '>'], ['greaterOrEqual', 'O', '>='], ['less', 'L', '<'], ['lessOrEqual', 'Q', '<='], ['between', 'W', 'between'], null,
+        ['top10', 'T', 'top'], ['aboveAverage', 'A', '>avg'], ['belowAverage', 'O', '<avg'], null,
+        ['custom', 'F', 'custom'],
+    ];
+
+    const submenu = el0('div', 'submenu');
+    submenu.hidden = true;
+    document.body.append(submenu);
+    const dialog = el0('div', 'dialog');
+    dialog.hidden = true;
+    document.body.append(dialog);
+
+    // A caption with its key underlined; a caption that does not have the letter gets it after, in brackets.
+    function caption(text, key) {
+        const node = el('span');
+        const at = text.toUpperCase().indexOf(key);
+        if (at < 0) {
+            const dots = text.endsWith('...') ? '...' : '';
+            node.append(text.slice(0, text.length - dots.length) + '(', el('u', null, key), ')' + dots);
+        } else {
+            node.append(text.slice(0, at), el('u', null, text[at]), text.slice(at + 1));
+        }
+        return node;
+    }
+
+    function openSubmenu(c, beside) {
+        submenu.replaceChildren();
+        for (const item of NUMBER_FILTERS) {
+            if (!item) { submenu.append(el('hr')); continue; }
+            const [word, key, what] = item;
+            const row = el('div', 'item');
+            row.dataset.key = key;
+            row.append(caption(say(word), key));
+            row.addEventListener('click', () => numberFilter(c, what));
+            submenu.append(row);
+        }
+        submenu.hidden = false;
+        const box = beside.getBoundingClientRect(), page = document.documentElement;
+        const right = box.right + submenu.offsetWidth + 4 <= page.clientWidth;
+        submenu.style.left = (right ? box.right + 2 : Math.max(box.left - submenu.offsetWidth - 2, 4)) + 'px';
+        submenu.style.top = Math.max(Math.min(box.top - 4, page.clientHeight - submenu.offsetHeight - 6), 4) + 'px';
+    }
+
+    // The letter of an item chooses it while the items are open (the first that has the letter).
+    window.addEventListener('keydown', e => {
+        if (submenu.hidden || e.ctrlKey || e.metaKey || e.altKey && e.key.length !== 1) return;
+        if (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') return;
+        if (e.key === 'Escape' || e.key === 'ArrowLeft') { submenu.hidden = true; e.preventDefault(); e.stopPropagation(); return; }
+        const row = [...submenu.querySelectorAll('.item')].find(item => item.dataset.key === e.key.toUpperCase());
+        if (row) { row.click(); e.preventDefault(); e.stopPropagation(); }
+    }, true);
+
+    // Gives a column a condition in place of what it had, and shows the rows.
+    function setCondition(c, text) {
+        filterTexts[c] = text;
+        filterValues[c] = undefined;
+        closeMenu();
+        if (!filterBar.hidden) buildFilters();
+        applyFilters(0);
+        view.focus();
+    }
+
+    function numberFilter(c, what) {
+        if (what === '>avg' || what === '<avg') setCondition(c, what);
+        else if (what === 'top') askTop(c);
+        else if (what === 'between') askCustom(c, '>=', '<=');
+        else if (what === 'custom') askCustom(c, '=', null);
+        else askCustom(c, what, null);
+    }
+
+    // A small window over the grid that asks for what a filter needs. `done` composes the condition, or null to stay.
+    function ask(c, title, content, done, first) {
+        closeMenu();
+        dialog.replaceChildren();
+        const ok = el('button', 'ok', say('ok')), cancel = el('button', null, say('cancel'));
+        const close = () => { dialog.hidden = true; view.focus(); };
+        const accept = () => { const text = done(); if (text !== null) { dialog.hidden = true; setCondition(c, text); } };
+        ok.addEventListener('click', accept);
+        cancel.addEventListener('click', close);
+        dialog.onkeydown = e => {
+            e.stopPropagation();
+            if (e.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Enter') { accept(); e.preventDefault(); }
+            else if (e.key === 'Escape') { close(); e.preventDefault(); }
+        };
+        const buttons = el('div', 'buttons');
+        buttons.append(ok, cancel);
+        dialog.append(el('div', 'title', title), el('div', 'about', say('showRows', header[c] || say('column', c + 1))), content, buttons);
+        dialog.hidden = false;
+        first.focus();
+        if (first.select) first.select();
+    }
+
+    function choice(options, chosen) {
+        const select = document.createElement('select');
+        for (const [value, text] of options) {
+            const option = el('option', null, text);
+            option.value = value;
+            select.append(option);
+        }
+        select.value = chosen;
+        return select;
+    }
+
+    // One or two conditions on the column, both to hold or either: "equals…", "between…", and the custom filter.
+    function askCustom(c, first, second) {
+        const kinds = [['=', say('opEquals')], ['!=', say('opNotEquals')], ['>', say('opGreater')], ['>=', say('opGreaterOrEqual')],
+            ['<', say('opLess')], ['<=', say('opLessOrEqual')], ['contains', say('opContains')]];
+        const op1 = choice(kinds, first), op2 = choice([['none', '']].concat(kinds), second || 'none');
+        const value1 = document.createElement('input'), value2 = document.createElement('input');
+        value1.spellcheck = value2.spellcheck = false;
+        const and = document.createElement('input'), or = document.createElement('input');
+        and.type = or.type = 'radio';
+        and.name = or.name = 'both';
+        and.checked = true;
+        const line = (...nodes) => { const row = el('div', 'line'); row.append(...nodes); return row; };
+        const label = (box, text) => { const node = el('label'); node.append(box, text); return node; };
+        const content = el('div', 'content');
+        content.append(line(op1, value1), line(label(and, say('and')), label(or, say('or'))), line(op2, value2));
+        // "contains" is the plain text; the others are their sign before the value.
+        const part = (op, value) => (op === 'contains' ? '' : op) + value.trim();
+        ask(c, say('customTitle'), content, () => {
+            const parts = [part(op1.value, value1.value)];
+            if (op2.value !== 'none') parts.push(part(op2.value, value2.value));
+            if (parts.some(p => p === '')) return null;             // "contains" nothing: something is still to be typed
+            return parts.join(and.checked ? ' & ' : ' | ');
+        }, value1);
+    }
+
+    // The largest or the smallest numbers of the column: how many, or what part of them.
+    function askTop(c) {
+        const which = choice([['top', say('top')], ['bottom', say('bottom')]], 'top');
+        const count = document.createElement('input');
+        count.type = 'number';
+        count.min = '1';
+        count.value = '10';
+        const unit = choice([['', say('items')], ['%', say('percent')]], '');
+        const row = el('div', 'line');
+        row.append(which, count, unit);
+        const content = el('div', 'content');
+        content.append(row);
+        ask(c, say('topTitle'), content, () => {
+            const n = Math.floor(Number(count.value));
+            return n >= 1 ? `${which.value} ${n}${unit.value}` : null;
+        }, count);
+    }
+
+    // ---- how the file is written: its encoding, and the sign between its fields ----
+
+    // What was found from the file is shown in the status line. A press there lets the reader say
+    // otherwise, when the text is garbled or the lines are one wide column each.
+    const formatMenu = el0('div', 'formatmenu');
+    formatMenu.hidden = true;
+    document.body.append(formatMenu);
+
+    formatText.addEventListener('click', () => {
+        if (!format) return;
+        if (!formatMenu.hidden) { formatMenu.hidden = true; return; }
+        formatMenu.replaceChildren();
+        const item = (text, chosen, act) => {
+            const row = el('div', 'item' + (chosen ? ' chosen' : ''), text);
+            row.addEventListener('click', () => { formatMenu.hidden = true; act(); });
+            formatMenu.append(row);
+        };
+        // The one not being chosen stays as it is: as said, or as found.
+        const read = (encoding, delimiter) => vscode.postMessage({ type: 'readAs', encoding, delimiter });
+        const saidEncoding = format.saidEncoding ? format.encodingKey : null, saidDelimiter = format.saidDelimiter ? format.delimiter : null;
+
+        formatMenu.append(el('div', 'group', say('encoding')));
+        item(say('auto'), !format.saidEncoding, () => read(null, saidDelimiter));
+        for (const name of format.encodings) item(name.toUpperCase(), format.saidEncoding && name === format.encodingKey, () => read(name, saidDelimiter));
+        formatMenu.append(el('hr'), el('div', 'group', say('separator')));
+        item(say('auto'), !format.saidDelimiter, () => read(saidEncoding, null));
+        for (const [sign, word] of Object.entries(SIGNS)) item(say(word), format.saidDelimiter && sign === format.delimiter, () => read(saidEncoding, sign));
+
+        formatMenu.hidden = false;
+        const box = formatText.getBoundingClientRect();
+        formatMenu.style.left = Math.max(4, Math.min(box.left, document.documentElement.clientWidth - formatMenu.offsetWidth - 8)) + 'px';
+        formatMenu.style.top = Math.max(box.top - formatMenu.offsetHeight - 4, 4) + 'px';
+    });
+
+    // A press outside the menu closes it.
+    window.addEventListener('mousedown', e => { if (!formatMenu.hidden && !formatMenu.contains(e.target) && e.target !== formatText) formatMenu.hidden = true;
+        if (!menu.hidden && !menu.contains(e.target) && !submenu.contains(e.target) && !(e.target.classList && e.target.classList.contains('drop'))) closeMenu(); }, true);
+
+    // ---- looking for a text ----
+
+    const findBox = document.createElement('input');
+    findBox.spellcheck = false;
+    const findPattern = el('button', null, '.*');     // on: what is typed is a regular expression
+    const findBack = el('button', null, '↑'), findOn = el('button', null, '↓'), findClose = el('button', null, '✕');
+    findBar.append(findBox, findPattern, findBack, findOn, findClose);
+    const togglePattern = () => { findPattern.classList.toggle('on'); findBox.focus(); };
+    findPattern.addEventListener('click', togglePattern);
+    findBox.addEventListener('keydown', e => { if (e.altKey && e.key.toLowerCase() === 'r') { togglePattern(); e.preventDefault(); } });
+
+    function showFind() {
+        if (!editable) return;
+        findBox.placeholder = say('find');
+        findPattern.title = say('regex');
+        findBar.hidden = false;
+        findBox.focus();
+        findBox.select();
+    }
+
+    // From the active cell to the next cell that holds the text (or the one before).
+    function find(backward) {
+        if (!findBox.value) return;
+        send('find', { text: findBox.value, row: selection ? selection.r1 : 0, column: selection ? selection.c1 : -1, backward, regex: findPattern.classList.contains('on') });
+    }
+
+    function hideFind() {
+        findBar.hidden = true;
+        view.focus();
+    }
+
+    findBox.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter') { find(e.shiftKey); e.preventDefault(); }
+        else if (e.key === 'Escape') { hideFind(); e.preventDefault(); }
+    });
+    findBack.addEventListener('click', () => find(true));
+    findOn.addEventListener('click', () => find(false));
+    findClose.addEventListener('click', hideFind);
+
+    // In the status line: the two, for the mouse and to say which keys they are on.
+    const tools = el('span', 'tools');
+    const findLink = el('a'), filterLink = el('a');
+    findLink.title = 'Ctrl+F';
+    filterLink.title = 'Ctrl+Shift+L';
+    findLink.addEventListener('click', showFind);
+    filterLink.addEventListener('click', showFilters);
+    tools.append(findLink, filterLink);
+    tools.hidden = true;
+    document.getElementById('status').append(tools);
+
+    // Wherever the keys are (the grid, a box): Ctrl+F looks for a text, Ctrl+Shift+L shows the filter boxes.
+    window.addEventListener('keydown', e => {
+        if (!editable || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+        const key = e.key.toLowerCase();
+        if (key === 'f' && !e.shiftKey) { showFind(); e.preventDefault(); e.stopPropagation(); }
+        else if (key === 'l' && e.shiftKey) { showFilters(); e.preventDefault(); e.stopPropagation(); }
+    }, true);
+
+    // ---- typing into a cell ----
+
+    // Opens a box over a cell to type its value in: with what the cell holds, or with `start` in its place.
+    function type(r, c, start) {
+        const data = cache.get(r);
+        if (!data || typing) return;
+        select(r, c, r, c);
+        bringIntoView(r, c);
+        const box = document.createElement('textarea');
+        box.className = 'typing' + (numbers[c] ? ' num' : '');
+        box.rows = 1;
+        box.spellcheck = false;
+        box.value = start ?? data.cells[c] ?? '';
+        typing = { r, c, box, before: data.cells[c] ?? '' };
+        place();
+        box.focus();
+        if (start === undefined) box.select();
+
+        box.addEventListener('keydown', e => {
+            e.stopPropagation();        // the keys are the box's: arrows move in the text, not in the grid
+            if (e.isComposing || e.keyCode === 229) return;         // an input method is at work: Enter chooses a word
+            if (e.key === 'Escape') { finish(false); e.preventDefault(); }
+            else if (e.key === 'Enter' && e.altKey) { box.setRangeText('\n', box.selectionStart, box.selectionEnd, 'end'); e.preventDefault(); }
+            else if (e.key === 'Enter') { finish(true, e.shiftKey ? -1 : 1, 0); e.preventDefault(); }
+            else if (e.key === 'Tab') { finish(true, 0, e.shiftKey ? -1 : 1); e.preventDefault(); }
+        });
+        // A click elsewhere: what was typed stays.
+        box.addEventListener('blur', () => { if (typing && typing.box === box) finish(true); });
+        box.addEventListener('mousedown', e => e.stopPropagation());
+    }
+
+    // Puts the box where its cell is (the rows are placed anew with every scroll).
+    function place() {
+        const { r, c, box } = typing;
+        box.style.top = topOf(r) + 'px';
+        box.style.left = gutter + widths.slice(0, c).reduce((a, b) => a + b, 0) + 'px';
+        box.style.minWidth = widths[c] + 'px';
+        if (box.parentNode !== body) {
+            const had = document.activeElement === box;
+            body.append(box);
+            if (had) box.focus();
+        }
+    }
+
+    // Ends the typing: the value goes to the file (or not), and the active cell moves on as in a spreadsheet.
+    function finish(keep, down = 0, right = 0) {
+        const { r, c, box, before } = typing;
+        typing = null;
+        const value = box.value;
+        box.remove();
+        if (keep && value !== before) {
+            const data = cache.get(r);
+            if (data) { while (data.cells.length <= c) data.cells.push(''); data.cells[c] = value; }     // shown at once; the file's answer follows
+            send('set', { row: r, column: c, value });
+        }
+        const next = clamp({ r0: 0, c0: 0, r1: r + down, c1: c + right });
+        selection = { r0: next.r1, c0: next.c1, r1: next.r1, c1: next.c1 };
+        bringIntoView(next.r1, next.c1);
+        draw();
+        view.focus();
+    }
+
+    // ---- the status line ----
+
+    // A cell's number: 1200, 1,200, and in a book 1,200 円. Not a percentage, which does not add up.
+    function numberOf(text) {
+        const m = /^(-?[\d,]+(?:\.\d+)?)(?:\s.*)?$/.exec(text.trim());
+        if (!m) return null;
+        const n = Number(m[1].replace(/,/g, ''));
+        return isFinite(n) ? n : null;
+    }
+
+    // The size of the selection and, as a spreadsheet shows them, the sum, the average and the count
+    // of the numbers in it: for the part of it that is in the page, when the block is not huge.
+    function describe() {
+        if (!selection) { selectionText.textContent = ''; return; }
+        const b = bounds(selection);
+        const height = b.r1 - b.r0 + 1, width = b.c1 - b.c0 + 1;
+        const parts = [];
+        if (height * width > 1) parts.push(say('selected', height.toLocaleString(), width.toLocaleString()));
+        if (height * width > 1 && height * width <= 50_000) {
+            let sum = 0, count = 0, complete = true;
+            for (let r = b.r0; r <= b.r1 && complete; r++) {
+                const data = cache.get(r);
+                if (!data) { complete = false; break; }
+                for (let c = b.c0; c <= b.c1; c++) {
+                    const n = numberOf(data.cells[c] ?? '');
+                    if (n !== null) { sum += n; count++; }
+                }
+            }
+            if (complete && count > 1) {
+                const show = n => n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+                parts.push(say('sum', show(sum)), say('average', show(sum / count)), say('count', count.toLocaleString()));
+            }
+        }
+        selectionText.textContent = parts.join('   ');
+    }
+
+    function showMessage(text, bad) {
+        messageText.textContent = text || '';
+        messageText.title = text || '';
+        messageText.className = bad ? 'bad' : '';
+        clearTimeout(messageTimer);
+        if (text) messageTimer = setTimeout(() => { messageText.textContent = ''; }, bad ? 15000 : 8000);
+    }
+
+    // ---- the tip ----
+
+    function showTip(text) {
+        const [r, c] = (tip.dataset.anchor || '').split(',');
+        const anchor = body.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+        if (!anchor || !anchor.matches(':hover')) return;
+        tip.textContent = text;
+        tip.hidden = false;
+        const box = anchor.getBoundingClientRect();
+        tip.style.left = Math.max(8, Math.min(box.left, document.documentElement.clientWidth - tip.offsetWidth - 8)) + 'px';
+        const below = box.bottom + 4;
+        tip.style.top = (below + tip.offsetHeight > document.documentElement.clientHeight ? Math.max(box.top - tip.offsetHeight - 4, 4) : below) + 'px';
+    }
+
+    function hideTip() {
+        clearTimeout(tipTimer);
+        tipId++;
+        tip.dataset.anchor = '';
+        tip.hidden = true;
+    }
+
+    vscode.postMessage({ type: 'ready' });
+})();

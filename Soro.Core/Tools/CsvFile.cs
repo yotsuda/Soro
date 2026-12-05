@@ -1,0 +1,319 @@
+using System.Text;
+using Soro.Syntax;
+
+namespace Soro;
+
+/// <summary>
+/// A CSV file read where it lies, for a file too large to hold: the editor does not hand a file
+/// over 50 MB to an extension, and a tree of every record of a file of gigabytes would not fit.
+/// Opening it goes over the file once and keeps, for each record, where it starts (8 bytes) and
+/// the line it is on (4 bytes); the rows that are asked for are then read from the disk. It is for
+/// reading: nothing here changes the file.
+///
+/// The records are found by the rules of <see cref="CsvTree"/> (a quote opens a quoted field only
+/// at the start of a field), on the bytes: in UTF-8 and in Shift_JIS a comma, a quote and a line
+/// break are never part of another character, and UTF-16 is gone over two bytes at a time.
+/// </summary>
+public sealed class CsvFile
+{
+    readonly List<long> _starts = [];    // where each record starts, and after the last, where the records end
+    readonly List<int> _lines = [];      // the line (from 0) each record starts on
+    readonly long _length;
+    readonly DateTime _written;
+    int _lineEnd;                        // the line after the last line with a record on it
+    string? _head;
+    Encoding _encoding = Encoding.UTF8;
+
+    /// <summary>What stands between two fields: a comma, a tab, a semicolon or a bar.</summary>
+    public char Delimiter { get; private set; } = ',';
+
+    /// <summary>
+    /// What stands between the fields of a text, by its first lines: of comma, tab, semicolon and
+    /// bar, the one that is on the most lines the same number of times (and at least once), not
+    /// counting what is in quotes. A tab is preferred for a file named .tsv or .tab; a comma when
+    /// nothing tells.
+    /// </summary>
+    public static char DelimiterOf(string sample, string extension = "")
+    {
+        char[] candidates = [',', '\t', ';', '|'];
+        var perLine = new List<int[]>();
+        var counts = new int[candidates.Length];
+        bool quoted = false, any = false;
+        for (int i = 0; i < sample.Length && perLine.Count < 200; i++)
+        {
+            char c = sample[i];
+            if (c == '"') { quoted = !quoted; any = true; }        // "" inside quotes flips twice: still inside
+            else if (quoted) continue;
+            else if (c == '\n') { if (any) perLine.Add(counts); counts = new int[candidates.Length]; any = false; }
+            else if (c != '\r') { any = true; int at = Array.IndexOf(candidates, c); if (at >= 0) counts[at]++; }
+        }
+        // The last line of the sample is whole only when it is the file's last.
+        if (any && perLine.Count == 0) perLine.Add(counts);
+
+        bool tabs = extension.Equals(".tsv", StringComparison.OrdinalIgnoreCase) || extension.Equals(".tab", StringComparison.OrdinalIgnoreCase);
+        int best = -1;
+        double bestScore = 0;
+        for (int k = 0; k < candidates.Length; k++)
+        {
+            // The count most lines share, and how many lines share it.
+            var mode = perLine.Select(line => line[k]).Where(n => n > 0).GroupBy(n => n).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).FirstOrDefault();
+            if (mode == null) continue;
+            double score = (double)mode.Count() / perLine.Count + (tabs && candidates[k] == '\t' ? 1 : 0) + (candidates[k] == ',' ? 0.001 : 0);
+            if (score > bestScore) (best, bestScore) = (k, score);
+        }
+        return best < 0 ? (tabs ? '\t' : ',') : candidates[best];
+    }
+
+    /// <summary>How the file's text is written: UTF-8, UTF-16, or the system's own (Shift_JIS on a Japanese Windows).</summary>
+    public string EncodingName => _encoding.WebName;
+
+    /// <summary>
+    /// How a file is written, from its start: by its mark when it has one (UTF-8, UTF-16 either
+    /// way); without one, UTF-16 when every other byte is zero (text that is mostly ASCII), UTF-8
+    /// when it reads as UTF-8, and else the system's own encoding. The second: the bytes the mark takes.
+    /// In all of them a comma, a quote and a line break are what they look like, so records are found the same way.
+    /// </summary>
+    static (Encoding, int Skip) Detect(ReadOnlySpan<byte> head)
+    {
+        if (head.Length >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF) return (Encoding.UTF8, 3);
+        if (head.Length >= 2 && head[0] == 0xFF && head[1] == 0xFE) return (Encoding.Unicode, 2);
+        if (head.Length >= 2 && head[0] == 0xFE && head[1] == 0xFF) return (Encoding.BigEndianUnicode, 2);
+
+        var sample = head[..Math.Min(head.Length & ~1, 1 << 16)];
+        int even = 0, odd = 0;
+        for (int i = 0; i < sample.Length; i++) if (sample[i] == 0) { if ((i & 1) == 0) even++; else odd++; }
+        if (odd > sample.Length / 8 && even < odd / 8) return (Encoding.Unicode, 0);
+        if (even > sample.Length / 8 && odd < even / 8) return (Encoding.BigEndianUnicode, 0);
+
+        // The sample may end in the middle of a character: it is read up to the last character that is surely whole.
+        // (The bytes after a character's first all look like 10xxxxxx; the first of several like 11xxxxxx.)
+        int end = head.Length;
+        while (end > 0 && (head[end - 1] & 0xC0) == 0x80) end--;
+        if (end > 0 && head[end - 1] >= 0xC0) end--; else end = head.Length;
+
+        // UTF-8 when nearly all of what is not ASCII reads as UTF-8. Not "all": a log may hold a few
+        // broken bytes, and they must not turn the whole file into another encoding. Text in
+        // Shift_JIS read as UTF-8 breaks at almost every character, so the two are far apart.
+        int other = 0, broken = 0;
+        foreach (var rune in Encoding.UTF8.GetString(head[..end]).EnumerateRunes())
+        {
+            if (rune.Value == 0xFFFD) broken++;
+            else if (rune.Value >= 0x80) other++;
+        }
+        if (broken * 10 <= other || broken == 0) return (Encoding.UTF8, 0);
+
+        // Neither UTF-16 nor UTF-8: an older encoding, which only the look of the text can tell. A
+        // detector that knows how each language's text looks is asked (UTF.Unknown, from Mozilla's).
+        // Its answer is taken when it is fairly sure and names an encoding whose text can be gone
+        // over as bytes (see Encodings); else the system's own encoding, as before.
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        try
+        {
+            var guess = UtfUnknown.CharsetDetector.DetectFromBytes(head[..Math.Min(head.Length, 1 << 20)].ToArray()).Detected;
+            if (guess is { Confidence: >= 0.6f, Encoding: { } found })
+            {
+                // By code page: the detector's names are not always the names used here.
+                var safe = Encodings.Skip(3).Select(EncodingOf).FirstOrDefault(e => e.CodePage == found.CodePage);
+                if (safe != null) return (safe, 0);
+            }
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or InvalidOperationException) { /* no answer: the system's own */ }
+        return (Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.ANSICodePage is > 0 and var page ? page : 932), 0);
+    }
+
+    public string Path { get; }
+
+    /// <summary>The most fields a record has.</summary>
+    public int ColumnCount { get; private set; }
+
+    public int RecordCount => _starts.Count - 1;
+
+    public int RowCount => Math.Max(RecordCount - 1, 0);
+
+    CsvFile(string path, FileInfo info)
+    {
+        Path = path;
+        _length = info.Length;
+        _written = info.LastWriteTimeUtc;
+    }
+
+    static FileStream Read(string path, int buffer) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, buffer, FileOptions.SequentialScan);
+
+    /// <summary>The encodings a reader can say a file is in, by name: those whose text can be gone over as bytes.</summary>
+    public static readonly IReadOnlyList<string> Encodings = ["utf-8", "utf-16le", "utf-16be", "shift_jis", "euc-jp", "gb18030", "big5", "euc-kr", "windows-1252"];
+
+    /// <summary>The encoding of a name from <see cref="Encodings"/>; ArgumentException for another.</summary>
+    public static Encoding EncodingOf(string name)
+    {
+        var known = Encodings.FirstOrDefault(e => e.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException($"'{name}' is not an encoding Soro reads. It reads: {string.Join(", ", Encodings)}.");
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        return known switch { "utf-8" => Encoding.UTF8, "utf-16le" => Encoding.Unicode, "utf-16be" => Encoding.BigEndianUnicode, _ => Encoding.GetEncoding(known) };
+    }
+
+    /// <summary>
+    /// Opens a file. Its encoding and what stands between its fields are found from its start,
+    /// unless they are given: a reader who sees garbled text or one wide column says what they are.
+    /// </summary>
+    public static CsvFile Open(string path, Encoding? encoding = null, char? separator = null)
+    {
+        var file = new CsvFile(path, new FileInfo(path));
+        using var stream = Read(path, 1);
+        var buffer = new byte[1 << 22];
+        long at = 0, start = 0;
+        int line = 0, startLine = 0, commas = 0;
+        bool quoted = false, closing = false, fieldStart = true, any = false, first = true;
+
+        void End(long next)
+        {
+            file._starts.Add(start);
+            file._lines.Add(startLine);
+            if (any) file.ColumnCount = Math.Max(file.ColumnCount, commas + 1);
+            start = next; startLine = line; commas = 0; fieldStart = true; any = false;
+        }
+
+        int delimiter = ',', page = 0;
+        bool second = false;        // the next byte is the second of a two-byte character
+        int step = 1, low = 0;      // UTF-16: two bytes a character, the low one first or second
+        for (int read; (read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false)) > 0;)
+        {
+            int i = 0;
+            if (first)
+            {
+                first = false;
+                // The encoding is found from the file's start, unless the reader has said what it is; its mark, if it has one, is passed over.
+                (file._encoding, i) = encoding == null ? Detect(buffer.AsSpan(0, read))
+                    : (encoding, encoding.GetPreamble() is { Length: > 0 } mark && buffer.AsSpan(0, read).StartsWith(mark) ? mark.Length : 0);
+                start = i;
+                // What stands between the fields is told by the file's first lines (and by a name that ends in .tsv or .tab).
+                int end = Math.Min(read, i + (1 << 18));
+                var sample = file._encoding.GetString(buffer, i, (end - i) & ~1);
+                delimiter = file.Delimiter = separator ?? DelimiterOf(sample, System.IO.Path.GetExtension(path));
+                if (file._encoding is UnicodeEncoding) { step = 2; low = file._encoding.CodePage == 1200 ? 0 : 1; }
+                page = file._encoding.CodePage;
+            }
+            for (; i + step <= read; i += step)
+            {
+                // A character past ASCII is like any letter here: only , " CR and LF matter.
+                int b = step == 1 ? buffer[i] : buffer[i + 1 - low] != 0 ? 'x' : buffer[i + low];
+                // In Shift_JIS and its like (two bytes a character), the second byte can be the byte of | or \ or a
+                // letter: it is part of the character, not a sign. (In UTF-8 no byte of a character is ASCII.)
+                if (second) { second = false; continue; }
+                if (b >= 0x81 && (page == 932 ? b <= 0x9F || b >= 0xE0 && b <= 0xFC : page is 936 or 949 or 950 or 54936 && b <= 0xFE)) second = true;
+                if (quoted)
+                {
+                    if (closing)
+                    {
+                        closing = false;
+                        if (b == '"') continue;             // "" inside quotes: a quote
+                        quoted = false;                     // the quote before closed the field: this byte is read below
+                    }
+                    else
+                    {
+                        if (b == (byte)'"') closing = true;
+                        else if (b == (byte)'\n') line++;
+                        continue;
+                    }
+                }
+                if (b == delimiter) { commas++; fieldStart = true; any = true; continue; }
+                switch (b)
+                {
+                    case (byte)'\n': line++; End(at + i + step); break;
+                    case (byte)'"': if (fieldStart) quoted = true; fieldStart = false; any = true; break;
+                    case (byte)'\r': break;
+                    default: fieldStart = false; any = true; break;
+                }
+            }
+            at += read;
+        }
+        file._lineEnd = at > start ? line + 1 : line;
+        file.EndsOpen = at > start;
+        if (at > start) End(at);
+        file._starts.Add(at);
+        return file;
+    }
+
+    /// <summary>Whether the file on the disk is still the one that was gone over.</summary>
+    public bool IsCurrent()
+    {
+        var info = new FileInfo(Path);
+        return info.Exists && info.Length == _length && info.LastWriteTimeUtc == _written;
+    }
+
+    /// <summary>The row written on a line of the file (from 0), or -1 for the header and for a line past the end.</summary>
+    public int RowAtLine(int line)
+    {
+        if (line < 0 || line >= _lineEnd) return -1;
+        int at = _lines.BinarySearch(line);
+        return (at < 0 ? ~at - 1 : at) - 1;     // not found: the record that starts before the line, whose quoted field runs over it
+    }
+
+    internal Encoding Encoding => _encoding;
+
+    /// <summary>Whether the last record has no line break after it.</summary>
+    internal bool EndsOpen { get; private set; }
+
+    /// <summary>The line (from 0) a record starts on; for the count of records, the line after the last.</summary>
+    internal int LineOf(int record) => record < RecordCount ? _lines[record] : _lineEnd;
+
+    /// <summary>The bytes of some records (and, from 0 with <paramref name="mark"/>, the mark before them), as they are in the file.</summary>
+    internal void CopyTo(Stream target, int fromRecord, int toRecord, bool mark = false)
+    {
+        long start = mark ? 0 : _starts[fromRecord], left = _starts[toRecord] - start;
+        if (left <= 0) return;
+        using var stream = Read(Path, 1 << 20);
+        stream.Seek(start, SeekOrigin.Begin);
+        var buffer = new byte[(int)Math.Min(left, 1 << 22)];
+        while (left > 0)
+        {
+            int read = stream.Read(buffer, 0, (int)Math.Min(left, buffer.Length));
+            if (read <= 0) throw new EndOfStreamException($"{Path} is shorter than it was.");
+            target.Write(buffer, 0, read);
+            left -= read;
+        }
+    }
+
+    /// <summary>How many bytes some rows take in the file.</summary>
+    public long Bytes(int from, int count)
+    {
+        from = Math.Clamp(from, 0, RowCount);
+        return _starts[Math.Min(from + 1 + Math.Max(count, 0), RecordCount)] - _starts[Math.Min(from + 1, RecordCount)];
+    }
+
+    internal string Text(int fromRecord, int toRecord)
+    {
+        long start = _starts[fromRecord];
+        var bytes = new byte[checked((int)(_starts[toRecord] - start))];
+        if (bytes.Length == 0) return "";
+        using var stream = Read(Path, 4096);
+        stream.Seek(start, SeekOrigin.Begin);
+        stream.ReadExactly(bytes);
+        return _encoding.GetString(bytes);
+    }
+
+    // The header, ending in a line break, so rows can follow it.
+    string Head
+    {
+        get
+        {
+            if (_head != null) return _head;
+            var head = RecordCount == 0 ? "" : Text(0, 1);
+            return _head = head.EndsWith('\n') || head.Length == 0 ? head : head + "\n";
+        }
+    }
+
+    /// <summary>
+    /// Some rows (from 0), read from the disk, as a small sheet of their own under the file's
+    /// header: its row 0 is row <paramref name="from"/> of the file. A line of that sheet plus
+    /// LineShift is the line of the file.
+    /// </summary>
+    public (CsvSheet Sheet, int LineShift) Rows(int from, int count)
+    {
+        from = Math.Clamp(from, 0, RowCount);
+        count = Math.Clamp(count, 0, RowCount - from);
+        var sheet = new CsvSheet(CsvTree.Parse(count > 0 ? Head + Text(from + 1, from + 1 + count) : Head, Delimiter));
+        int headLines = RecordCount > 1 ? _lines[1] : 1;
+        return (sheet, (count > 0 ? _lines[from + 1] : headLines) - headLines);
+    }
+}

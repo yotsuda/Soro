@@ -1,0 +1,165 @@
+using System.Text;
+using Soro.Syntax;
+
+namespace Soro.Tests;
+
+/// <summary>
+/// A file edited where it lies comes to the same text as the same edits made to the whole text in
+/// memory: after each change, after taking changes back, and on the disk after a save.
+/// </summary>
+public class CsvStoreTests
+{
+    static string TextOf(CsvTree tree) => string.Concat(tree.From(0).Select(r => r.Text));
+
+    static string Shown(CsvSheet sheet, int from, int count, int shift = 0) =>
+        string.Join("\n", sheet.Window(from, count).Select(r => $"{r.Line + shift}: {string.Join("|", r.Cells)}"));
+
+    // The store and, beside it, the whole text as a tree that gets the same changes.
+    sealed class Pair(string text, Encoding encoding)
+    {
+        public readonly string Path = Write(text, encoding);
+        public CsvStore Store = null!;
+        public CsvTree Model = CsvTree.Parse(text);
+        readonly Stack<CsvTree> _before = new(), _after = new();
+
+        static string Write(string text, Encoding encoding)
+        {
+            var path = System.IO.Path.Combine(TestDirs.New(), "data.csv");
+            File.WriteAllText(path, text, encoding);
+            return path;
+        }
+
+        public Pair Open() { Store = CsvStore.Open(Path); return this; }
+
+        public void Do(Func<CsvStore, SheetChange> onStore, Func<CsvSheet, SheetChange> onModel)
+        {
+            var sheet = new CsvSheet(Model);
+            var expected = onModel(sheet);
+            var actual = onStore(Store);
+            Assert.Equal(expected.Ok, actual.Ok);
+            Assert.Equal(expected.Message, actual.Message);
+            if (expected.Ok && expected.Edits.Count > 0) { _before.Push(Model); _after.Clear(); Model = sheet.Apply(expected.Edits); }
+            Same();
+        }
+
+        public void Undo() { Assert.True(Store.Undo()); _after.Push(Model); Model = _before.Pop(); Same(); }
+        public void Redo() { Assert.True(Store.Redo()); _before.Push(Model); Model = _after.Pop(); Same(); }
+
+        public void Same()
+        {
+            var whole = new CsvSheet(Model);
+            Assert.Equal(whole.RowCount, Store.RowCount);
+            // All of it at once, and in pieces of four rows that start in the middle.
+            var (all, _) = Store.Rows(0, whole.RowCount);
+            Assert.Equal(Shown(whole, 0, whole.RowCount), Shown(all, 0, whole.RowCount));
+            for (int from = 1; from < whole.RowCount; from += 4)
+            {
+                var (part, shift) = Store.Rows(from, 4);
+                Assert.Equal(Shown(whole, from, 4), Shown(part, 0, 4, shift));
+            }
+        }
+
+        public void Save(Encoding encoding)
+        {
+            Store.Save();
+            Assert.False(Store.IsChanged);
+            Assert.Equal(TextOf(Model), File.ReadAllText(Path, encoding));
+            Same();
+        }
+    }
+
+    const string Data = "id,name,price,note\r\n1,apple,100,red\r\n2,orange,200,\r\n3,grape,300,\"a, b\"\r\n4,melon,400,\"two\nlines\"\r\n5,peach,500,\r\n6,plum,600,x\r\n7,kiwi,700,y\r\n";
+
+    [Fact]
+    public void Cells_are_set_blocks_pasted_and_cleared_as_in_a_small_file()
+    {
+        var pair = new Pair(Data, new UTF8Encoding(false)).Open();
+        pair.Do(s => s.SetCell(2, 1, "ぶどう, 巨峰"), s => s.SetCell(2, 1, "ぶどう, 巨峰"));
+        pair.Do(s => s.Paste(1, 1, "mikan\t¥1,250\r\nbudou\t¥900\r\n"), s => s.Paste(1, 1, "mikan\t¥1,250\r\nbudou\t¥900\r\n"));
+        pair.Do(s => s.Clear(4, 2, 5, 3), s => s.Clear(4, 2, 5, 3));
+        pair.Do(s => s.Paste(0, 2, "0", 7, 1), s => s.Paste(0, 2, "0", 7, 1));          // one cell fills the selection
+        pair.Do(s => s.SetCell(6, 3, "last"), s => s.SetCell(6, 3, "last"));
+        Assert.True(pair.Store.IsChanged);
+    }
+
+    [Fact]
+    public void A_paste_past_the_end_adds_rows_also_to_a_file_without_a_last_line_break()
+    {
+        var pair = new Pair(Data.TrimEnd('\r', '\n'), new UTF8Encoding(false)).Open();
+        pair.Do(s => s.Paste(6, 0, "7\tkiwi\r\n8\tfig\r\n9\tpear\r\n"), s => s.Paste(6, 0, "7\tkiwi\r\n8\tfig\r\n9\tpear\r\n"));
+        pair.Do(s => s.Paste(9, 0, "10\tlime\r\n"), s => s.Paste(9, 0, "10\tlime\r\n"));
+        pair.Save(new UTF8Encoding(false));
+        Assert.Equal(10, pair.Store.RowCount);
+    }
+
+    [Fact]
+    public void A_refused_paste_changes_nothing()
+    {
+        var pair = new Pair(Data, new UTF8Encoding(false)).Open();
+        pair.Do(s => s.Paste(0, 3, "a\tb\tc\r\n"), s => s.Paste(0, 3, "a\tb\tc\r\n"));     // wider than the columns left
+        Assert.False(pair.Store.IsChanged);
+        Assert.False(pair.Store.CanUndo);
+    }
+
+    [Fact]
+    public void Changes_are_taken_back_and_made_again_one_by_one()
+    {
+        var pair = new Pair(Data, new UTF8Encoding(false)).Open();
+        pair.Do(s => s.SetCell(0, 1, "A"), s => s.SetCell(0, 1, "A"));
+        pair.Do(s => s.Paste(5, 0, "x\ty\r\nz\tw\r\nq\tr\r\n"), s => s.Paste(5, 0, "x\ty\r\nz\tw\r\nq\tr\r\n"));     // adds a row
+        pair.Do(s => s.Clear(0, 0, 7, 0), s => s.Clear(0, 0, 7, 0));
+        pair.Undo(); pair.Undo(); pair.Redo(); pair.Undo(); pair.Undo();
+        Assert.False(pair.Store.IsChanged);
+        Assert.False(pair.Store.CanUndo);
+        pair.Redo(); pair.Redo(); pair.Redo();
+        Assert.False(pair.Store.CanRedo);
+        pair.Undo();
+        pair.Do(s => s.SetCell(3, 2, "9"), s => s.SetCell(3, 2, "9"));       // a new change: what was taken back cannot come again
+        Assert.False(pair.Store.CanRedo);
+    }
+
+    [Theory]
+    [InlineData("utf-8")]
+    [InlineData("utf-8-mark")]
+    [InlineData("utf-16")]
+    public void A_save_writes_the_text_in_the_files_encoding_and_changes_can_still_be_taken_back(string name)
+    {
+        Encoding encoding = name switch { "utf-8" => new UTF8Encoding(false), "utf-8-mark" => new UTF8Encoding(true), _ => new UnicodeEncoding(false, true) };
+        var pair = new Pair(Data.Replace("apple", "りんご"), encoding).Open();
+        pair.Do(s => s.SetCell(1, 3, "みかん"), s => s.SetCell(1, 3, "みかん"));
+        pair.Do(s => s.Paste(7, 0, "8\tいちじく\r\n"), s => s.Paste(7, 0, "8\tいちじく\r\n"));
+        pair.Save(encoding);
+        Assert.Equal(encoding.GetPreamble(), File.ReadAllBytes(pair.Path).Take(encoding.GetPreamble().Length));
+
+        // Back over the save: the file on the disk is now the one that differs.
+        pair.Undo();
+        Assert.True(pair.Store.IsChanged);
+        pair.Undo();
+        pair.Redo();
+        pair.Do(s => s.Clear(0, 1, 0, 1), s => s.Clear(0, 1, 0, 1));
+        pair.Save(encoding);
+
+        // Opened anew, it is what was saved.
+        pair.Open().Same();
+    }
+
+    [Fact]
+    public void Many_changes_all_over_a_larger_file_come_to_the_same_text()
+    {
+        var sb = new StringBuilder("id,name,amount,memo\n");
+        for (int i = 0; i < 3000; i++) sb.Append(i % 97 == 0 ? $"{i},\"n\n{i}\",{i * 3},m\n" : $"{i},name{i},{i * 3},\n");
+        var pair = new Pair(sb.ToString(), new UTF8Encoding(false)).Open();
+        var random = new Random(20261205);
+        for (int step = 0; step < 120; step++)
+        {
+            int row = random.Next(0, pair.Store.RowCount), column = random.Next(0, 4), kind = random.Next(0, 10);
+            if (kind < 4) { var v = $"v{step}"; pair.Do(s => s.SetCell(row, column, v), s => s.SetCell(row, column, v)); }
+            else if (kind < 7) { var block = $"a{step}\tb{step}\r\nc{step}\td{step}\r\n"; int c = Math.Min(column, 2); pair.Do(s => s.Paste(row, c, block), s => s.Paste(row, c, block)); }
+            else if (kind < 8) pair.Do(s => s.Clear(row, column, row + 3, 3), s => s.Clear(row, column, row + 3, 3));
+            else if (kind < 9 && pair.Store.CanUndo) pair.Undo();
+            else if (pair.Store.CanRedo) pair.Redo();
+            if (step % 40 == 39) pair.Save(new UTF8Encoding(false));
+        }
+        pair.Save(new UTF8Encoding(false));
+    }
+}

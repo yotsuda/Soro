@@ -1,0 +1,224 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using StreamJsonRpc;
+
+namespace Soro.Lsp;
+
+// ---- a CSV file edited in the grid ----
+//
+// The grid is the editor of a CSV file (the extension's custom editor): the file is read where it
+// lies and what is changed is kept here, beside it, until the editor asks for it to be saved. The
+// editor keeps the list of what can be undone; each step is taken back here when it says so.
+public sealed partial class Server
+{
+    readonly ConcurrentDictionary<string, CsvStore> _stores = new();
+
+    // Something done with the store of a request, one thing at a time (a store is not for two threads at once).
+    object? WithStore(JsonElement p, Func<CsvStore, object?> act)
+    {
+        if (!p.TryGetProperty("uri", out var uri) || !_stores.TryGetValue(uri.GetString() ?? "", out var store)) return null;
+        try
+        {
+            lock (store) return act(store);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new { ok = false, message = e.Message };
+        }
+    }
+
+    static object StoreLayout(CsvStore store)
+    {
+        var first = store.Rows(0, 500).Sheet;
+        T[] Wide<T>(IEnumerable<T> some, T rest) => [.. some.Concat(Enumerable.Repeat(rest, store.ColumnCount)).Take(store.ColumnCount)];
+        return new
+        {
+            rows = store.ShownCount,
+            total = store.RowCount,
+            columns = store.ColumnCount,
+            header = Wide(first.Header, ""),
+            widths = Wide(first.ColumnWidths(), 8),
+            numbers = Wide(first.ColumnTypes().Select(t => t.Kind == TypeKind.Number), false),
+            editable = true,
+            encoding = store.EncodingName,
+            delimiter = store.Delimiter.ToString(),
+            // For the reader to say otherwise: what can be chosen, and whether what is shown was found or said.
+            encodingKey = store.EncodingName.ToLowerInvariant() is "utf-16" ? "utf-16le" : store.EncodingName.ToLowerInvariant(),
+            encodings = CsvFile.Encodings,
+            saidEncoding = store.Said.Encoding,
+            saidDelimiter = store.Said.Delimiter,
+        };
+    }
+
+    // What a change came to, and the size and the header the file has after it.
+    static object Changed(CsvStore store, bool ok, string message)
+    {
+        var head = store.Rows(0, 0).Sheet.Header;
+        return new
+        {
+            ok, message, rows = store.ShownCount, total = store.RowCount, columns = store.ColumnCount,
+            header = head.Concat(Enumerable.Repeat("", store.ColumnCount)).Take(store.ColumnCount).ToArray(),
+            changed = store.IsChanged,
+        };
+    }
+
+    static object Changed(CsvStore store, SheetChange change) => Changed(store, change.Ok, change.Message);
+
+    /// <summary>Opens a file to be edited in the grid; with `backup`, as it was left unsaved. Answers with what the grid lays itself out by.</summary>
+    [JsonRpcMethod("soro/store/open")]
+    public object? StoreOpen(JsonElement p)
+    {
+        var uri = p.GetProperty("uri").GetString()!;
+        var backup = p.TryGetProperty("backup", out var b) && b.GetString() is { Length: > 0 } path ? path : null;
+        try
+        {
+            if (!_stores.TryGetValue(uri, out var store)) _stores[uri] = store = CsvStore.Open(PathOf(uri), backup);
+            lock (store) return StoreLayout(store);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new { error = e.Message };
+        }
+    }
+
+    [JsonRpcMethod("soro/store/layout")]
+    public object? StoreLayoutOf(JsonElement p) => WithStore(p, StoreLayout);
+
+    [JsonRpcMethod("soro/store/close")]
+    public void StoreClose(JsonElement p)
+    {
+        if (_stores.TryRemove(p.GetProperty("uri").GetString() ?? "", out var store)) lock (store) store.Close();
+    }
+
+    [JsonRpcMethod("soro/store/rows")]
+    public object? StoreRows(JsonElement p) => WithStore(p, store =>
+    {
+        int from = p.GetProperty("from").GetInt32(), count = Math.Min(p.GetProperty("count").GetInt32(), 2000);
+        return new { from, total = store.ShownCount, rows = store.Shown(from, count).Select(r => new { line = r.Line, cells = r.Cells }).ToArray() };
+    });
+
+    const int MaxCopyRows = 200_000;
+
+    [JsonRpcMethod("soro/store/copy")]
+    public object? StoreCopy(JsonElement p) => WithStore(p, store =>
+    {
+        var (r0, c0, r1, c1) = Block(p);
+        r0 = Math.Max(r0, 0);
+        r1 = Math.Min(r1, store.ShownCount - 1);
+        if (r1 - r0 + 1 > MaxCopyRows)
+            return new { text = (string?)null, error = (string?)$"{r1 - r0 + 1:N0} rows are too many to copy at once (the most is {MaxCopyRows:N0}). Nothing was copied." };
+        return new { text = (string?)store.Copy(r0, c0, r1, c1), error = (string?)null };
+    });
+
+    /// <summary>
+    /// Shows only the rows whose columns hold what is asked: `filters` is a list of a column and a
+    /// text (CsvStore.Filter says how the text is read). An empty list shows every row again.
+    /// </summary>
+    [JsonRpcMethod("soro/store/filter")]
+    public object? StoreFilter(JsonElement p) => WithStore(p, store =>
+    {
+        try
+        {
+            store.Filter([.. p.GetProperty("filters").EnumerateArray().Select(f => new ColumnFilter(f.GetProperty("column").GetInt32(), f.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "",
+                f.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array ? [.. values.EnumerateArray().Select(v => v.GetString() ?? "")] : null))]);
+            return Changed(store, true, "");
+        }
+        catch (Exception e) when (e is ArgumentException or System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            // A pattern that cannot be read, or one that does not end: said, and the rows stay as they were shown.
+            return Changed(store, false, e.Message);
+        }
+    });
+
+    /// <summary>What a column holds, each value with how many rows have it, for a list to choose from; `complete` false when there are more than are told.</summary>
+    [JsonRpcMethod("soro/store/values")]
+    public object? StoreValues(JsonElement p) => WithStore(p, store =>
+    {
+        var (values, complete) = store.Values(p.GetProperty("column").GetInt32(), 1000);
+        return new { values = values.Select(v => new { value = v.Value, count = v.Count }).ToArray(), complete };
+    });
+
+    /// <summary>The next cell that holds a text, after a cell or (`backward`) before it; `found` false when no cell holds it.</summary>
+    [JsonRpcMethod("soro/store/find")]
+    public object? StoreFind(JsonElement p) => WithStore(p, store =>
+    {
+        try
+        {
+            var at = store.Find(p.GetProperty("text").GetString() ?? "", p.GetProperty("row").GetInt32(), p.GetProperty("column").GetInt32(),
+                p.TryGetProperty("backward", out var back) && back.GetBoolean(), p.TryGetProperty("regex", out var regex) && regex.GetBoolean());
+            return new { found = at != null, row = at?.Row ?? -1, column = at?.Column ?? -1, error = (string?)null };
+        }
+        catch (Exception e) when (e is ArgumentException or System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            return new { found = false, row = -1, column = -1, error = (string?)e.Message };
+        }
+    });
+
+    /// <summary>Gives a cell the value that was typed into it.</summary>
+    [JsonRpcMethod("soro/store/set")]
+    public object? StoreSet(JsonElement p) => WithStore(p, store =>
+        Changed(store, store.SetCell(p.GetProperty("row").GetInt32(), p.GetProperty("column").GetInt32(), p.GetProperty("value").GetString() ?? "")));
+
+    [JsonRpcMethod("soro/store/paste")]
+    public object? StorePaste(JsonElement p) => WithStore(p, store =>
+        Changed(store, store.Paste(p.GetProperty("row").GetInt32(), p.GetProperty("column").GetInt32(), p.GetProperty("text").GetString() ?? "",
+            p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32())));
+
+    [JsonRpcMethod("soro/store/clear")]
+    public object? StoreClear(JsonElement p) => WithStore(p, store =>
+    {
+        var (r0, c0, r1, c1) = Block(p);
+        return Changed(store, store.Clear(r0, c0, r1, c1));
+    });
+
+    [JsonRpcMethod("soro/store/undo")]
+    public object? StoreUndo(JsonElement p) => WithStore(p, store => Changed(store, store.Undo(), ""));
+
+    [JsonRpcMethod("soro/store/redo")]
+    public object? StoreRedo(JsonElement p) => WithStore(p, store => Changed(store, store.Redo(), ""));
+
+    /// <summary>Saves the file; with `path`, there, which becomes the file. With `copy`, writes a copy there and stays what it is.</summary>
+    [JsonRpcMethod("soro/store/save")]
+    public object? StoreSave(JsonElement p) => WithStore(p, store =>
+    {
+        var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : null;
+        if (path != null && p.TryGetProperty("copy", out var copy) && copy.GetBoolean()) store.SaveCopy(path);
+        else store.Save(path);
+        return Changed(store, true, "");
+    });
+
+    [JsonRpcMethod("soro/store/revert")]
+    public object? StoreRevert(JsonElement p) => WithStore(p, store =>
+    {
+        store.Revert();
+        return Changed(store, true, "");
+    });
+
+    /// <summary>
+    /// Reads the file again in the encoding and with the sign between fields the reader says
+    /// (`encoding`, `delimiter`; left out or null: found from the file). Answers with `ok`, a
+    /// message when it was not done, and the layout the grid starts over from.
+    /// </summary>
+    [JsonRpcMethod("soro/store/readAs")]
+    public object? StoreReadAs(JsonElement p) => WithStore(p, store =>
+    {
+        string? Text(string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        try
+        {
+            var change = store.ReadAs(Text("encoding"), Text("delimiter") is { Length: 1 } sign ? sign[0] : null);
+            return new { ok = change.Ok, message = change.Message, layout = change.Ok ? StoreLayout(store) : null };
+        }
+        catch (ArgumentException e)
+        {
+            return new { ok = false, message = e.Message, layout = (object?)null };
+        }
+    });
+
+    /// <summary>Reads the file again when it changed on the disk and nothing is changed here; `ok` says whether it was read again.</summary>
+    [JsonRpcMethod("soro/store/reload")]
+    public object? StoreReload(JsonElement p) => WithStore(p, store => Changed(store, store.Reload(), ""));
+
+    /// <summary>The row written on a line of the file (from 0), -1 when the line has none.</summary>
+    [JsonRpcMethod("soro/store/rowAt")]
+    public object? StoreRowAt(JsonElement p) => WithStore(p, store => new { row = store.RowAtLine(p.GetProperty("line").GetInt32()) is >= 0 and var row ? store.ShownOf(row) : -1 });
+}

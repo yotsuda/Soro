@@ -1,0 +1,198 @@
+{
+  "name": "soro",
+  "displayName": "Soro",
+  "description": "%description%",
+  "version": "0.1.0",
+  "publisher": "yotsuda",
+  "license": "Apache-2.0",
+  "author": "Yoshifumi Tsuda",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Data Science",
+    "Visualization"
+  ],
+  "keywords": [
+    "spreadsheet",
+    "csv",
+    "pivot",
+    "excel",
+    "calculation",
+    "ai",
+    "japanese"
+  ],
+  "activationEvents": [
+    "onLanguage:soro",
+    "onLanguage:csv",
+    "workspaceContains:**/*.soro"
+  ],
+  "main": "./out/extension.js",
+  "l10n": "./l10n",
+  "contributes": {
+    "languages": [
+      {
+        "id": "soro",
+        "aliases": [
+          "Soro"
+        ],
+        "extensions": [
+          ".soro"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "soro",
+        "scopeName": "source.soro",
+        "path": "./syntaxes/soro.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "soro.openPreview",
+        "title": "%command.openPreview%",
+        "category": "Soro",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "soro.openGrid",
+        "title": "%command.openGrid%",
+        "category": "Soro",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "soro.exportXlsx",
+        "title": "%command.exportXlsx%",
+        "category": "Soro",
+        "icon": "$(export)"
+      },
+      {
+        "command": "soro.goToLine",
+        "title": "%command.goToLine%",
+        "category": "Soro",
+        "icon": "$(arrow-right)"
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "soro.sheet",
+        "displayName": "%editor.sheet%",
+        "selector": [
+          {
+            "filenamePattern": "*.csv"
+          },
+          {
+            "filenamePattern": "*.tsv"
+          },
+          {
+            "filenamePattern": "*.tab"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "soro.openPreview",
+          "when": "editorLangId == soro",
+          "group": "navigation"
+        },
+        {
+          "command": "soro.openGrid",
+          "when": "resourceExtname == .csv",
+          "group": "navigation"
+        },
+        {
+          "command": "soro.exportXlsx",
+          "when": "editorLangId == soro",
+          "group": "navigation"
+        },
+        {
+          "command": "soro.goToLine",
+          "when": "activeWebviewPanelId == 'soro.grid'",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "soro.goToLine",
+          "when": "activeWebviewPanelId == 'soro.grid' || activeCustomEditorId == 'soro.sheet' || soro.sheetFromDisk"
+        },
+        {
+          "command": "soro.openGrid",
+          "when": "resourceExtname == .csv"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "soro.openPreview",
+        "key": "ctrl+k v",
+        "mac": "cmd+k v",
+        "when": "editorLangId == soro"
+      },
+      {
+        "command": "soro.openGrid",
+        "key": "ctrl+k v",
+        "mac": "cmd+k v",
+        "when": "editorTextFocus && resourceExtname == .csv"
+      },
+      {
+        "command": "soro.goToLine",
+        "key": "ctrl+g",
+        "mac": "ctrl+g",
+        "when": "activeWebviewPanelId == 'soro.grid'"
+      },
+      {
+        "command": "soro.goToLine",
+        "key": "ctrl+g",
+        "mac": "ctrl+g",
+        "when": "editorTextFocus && resourceExtname == .csv && soro.sheetFromDisk"
+      },
+      {
+        "command": "soro.goToLine",
+        "key": "ctrl+g",
+        "mac": "ctrl+g",
+        "when": "activeCustomEditorId == 'soro.sheet'"
+      }
+    ],
+    "configuration": {
+      "title": "Soro",
+      "properties": {
+        "soro.language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "en",
+            "ja"
+          ],
+          "default": "auto",
+          "description": "%config.language%"
+        },
+        "soro.server.path": {
+          "type": "string",
+          "default": "",
+          "description": "%config.serverPath%"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --target=node18 --sourcemap",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.90.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}

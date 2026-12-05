@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Soro.Bench/Soro.Bench.csproj" />
+  <Project Path="Soro.Cli/Soro.Cli.csproj" />
+  <Project Path="Soro.Core/Soro.Core.csproj" />
+  <Project Path="Soro.Lsp/Soro.Lsp.csproj" />
+  <Project Path="Soro.Mcp/Soro.Mcp.csproj" />
+  <Project Path="Soro.Tests/Soro.Tests.csproj" />
+</Solution>

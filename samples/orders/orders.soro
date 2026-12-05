@@ -1,0 +1,79 @@
+// 受注の集計。数字は架空。
+// 書き方をひととおり使う見本: 引き当て、複合キー、空のセルの受け方、条件つきの集計、検算。
+book 受注の集計
+  note 2027 年 1〜2 月の受注。定価は商品表、目標は月と担当ごと
+
+value 税率 = 10%
+value 大口 = 50万円
+value 受注件数 = count(受注.数量)
+
+table 商品表
+  key 商品
+  col 定価 : 円
+  col 分類
+  - ノート, 1200, 文具
+  - ペン, 300, 文具
+  - 机, 48000, 家具
+  - 椅子, 22000, 家具
+
+table 目標 from targets.csv
+  key 月, 担当
+  col 目標額 : 円
+
+table 受注 from orders.csv
+  key 番号
+  col 商品 : 商品表
+  col 数量 : int
+  col 値引 : %
+  col 月 = month(受注日)
+  col 年 = year(受注日)
+  col 単価 = 商品.定価
+  col 小計 = 数量 * 単価
+  col 金額 = round(小計 * (1 - (値引 ?? 0%)), 0)
+  col 税込 = 金額 * (1 + 税率)
+  col 区分 = if(金額 >= 大口, "大口", "通常")
+  col 差 = abs(金額 - 小計)
+  col 家具 = 商品.分類 = "家具"
+  col 目標額 = 目標[月, 担当].目標額
+  col 机との比 = 単価 / 商品表["机"].定価 : %
+  total 数量, 小計, 金額
+  check 数量 > 0
+  check 金額 <= 小計
+  check 値引 = empty or 値引 <= 30% warn
+
+// 担当ごと: 条件のない集計と、条件つきの集計。
+pivot 担当別 from 受注
+  rows 担当
+  col 件数 = count()
+  col 金額 = sum(金額)
+  col 平均 = avg(金額)
+  col 最大 = max(金額)
+  col 最小 = min(金額)
+  col 中央 = median(金額)
+  col 家具の額 = sum(金額 where 家具)
+  col 大口の件数 = count(where 金額 >= 大口)
+  col 値引の件数 = count(値引)
+  col 一月の最大 = max(金額 where 月 = 2027-01)
+  col 割合 = 金額 / sum(受注.金額) : %
+  total 件数, 金額
+
+// 月を縦、担当を横に。行の合計と、目標との比。
+pivot 月別 from 受注
+  rows 月
+  cols 担当
+  cell sum(金額)
+  col 計 = sum(金額)
+  col 目標計 = sum(目標.目標額 by 月)
+  col 達成 = 計 / 目標計 : %
+  total cell, 計, 目標計
+
+// 元の表と同じ行に、列を足す。
+table 商品別 from 商品表
+  col 数量 = sum(受注.数量 by 商品)
+  col 売上 = sum(受注.金額 by 商品)
+  col 平均値引 = avg(受注.値引 where 値引 != empty by 商品)
+
+check sum(担当別.金額) = sum(受注.金額)
+check sum(月別.計) = sum(受注.金額)
+check 受注件数 = 8
+check sum(受注.金額 where 家具) > sum(受注.金額 where not 家具)

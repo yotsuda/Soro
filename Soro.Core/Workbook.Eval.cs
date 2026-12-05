@@ -1,0 +1,735 @@
+using Soro.Syntax;
+
+namespace Soro;
+
+public sealed partial class Workbook
+{
+    /// <summary>Where an expression is being calculated: a row of a table, or no table for a `value` or a top-level `check`.</summary>
+    sealed class Ctx(TableData? table, int row, Ctx? outer, Formula formula, List<(string Text, Value Value)>? trace, int cell = -1, bool grouped = false)
+    {
+        public TableData? Table => table;
+        public int Row => row;
+        public Ctx? Outer => outer;
+        public Formula Formula => formula;
+        public List<(string Text, Value Value)>? Trace => trace;
+
+        /// <summary>
+        /// On a row of a pivot: an aggregate without a table name runs over the rows of the source
+        /// behind this row, and in a cell (<see cref="Cell"/> from 0) only those of that spread value.
+        /// </summary>
+        public PivotGroups? Pivot => grouped ? table?.Groups : null;
+        public int Cell => cell;
+
+        public Ctx Quiet() => trace == null ? this : new Ctx(table, row, outer, formula, null, cell, grouped);
+        public Ctx Inner(TableData t, int r) => new(t, r, this, formula, null);
+    }
+
+    // A formula on a row of a table. In a pivot, a column's formula sees the rows behind its row,
+    // and a cell's formula only those that also belong to its column.
+    static Ctx RowCtx(TableData? t, int row, Formula formula, List<(string Text, Value Value)>? trace, Column? cell = null) =>
+        new(t, row, null, formula, trace, cell?.CellIndex ?? -1, grouped: true);
+
+    static ErrorValue Err(string code, string message) => new(code, message);
+
+    static string Kind(Value v) => v switch
+    {
+        NumberValue { Unit: var u } when !u.IsNone && !u.IsAny => $"a number in {u}",
+        NumberValue => "a plain number",
+        TextValue => "text",
+        DateValue => "a date",
+        MonthValue => "a month",
+        BoolValue => "true/false",
+        RowValue r => $"a row of '{r.Table.Name}'",
+        EmptyValue => "empty",
+        _ => "an error",
+    };
+
+    // ---- cells ----
+
+    /// <summary>The value of a cell, calculated the first time it is asked for.</summary>
+    public Value GetCell(TableData t, int row, Column c)
+    {
+        var v = c.Cells[row];
+        if (v != null) return v;
+
+        c.Busy[row] = true;
+        try
+        {
+            v = c.Kind switch
+            {
+                ColumnKind.Linked => Read(t.Source!, row, c.LinkedTo!),
+                ColumnKind.Data => ParseData(c.Raw![row], c),
+                _ => ApplyType(Eval(c.Decl!.Formula!.Root, RowCtx(t, row, c.Decl.Formula, null, c)), c),
+            };
+        }
+        finally { c.Busy[row] = false; }
+
+        c.Cells[row] = v;
+        if (v is ErrorValue { Propagated: false } e) ReportCell(t, row, c, e);
+        return v;
+    }
+
+    // Reading a cell from a formula: an error that started elsewhere is marked, so it is reported once.
+    Value Read(TableData t, int row, Column c)
+    {
+        if (c.Cells[row] == null && c.Busy[row])
+            return Err("DC305", $"'{t.Name}.{c.Name}' depends on itself");
+        var v = GetCell(t, row, c);
+        return v is ErrorValue e ? e with { Propagated = true } : v;
+    }
+
+    Value ReadValue(ValueSlot slot)
+    {
+        if (slot.Value == null)
+        {
+            if (slot.Busy) return Err("DC305", $"value '{slot.Decl.Name}' depends on itself");
+            slot.Busy = true;
+            slot.Value = Eval(slot.Decl.Formula.Root, new Ctx(null, 0, null, slot.Decl.Formula, null));
+            slot.Busy = false;
+            if (slot.Value is ErrorValue { Propagated: false } e) Error(e.Code, $"value '{slot.Decl.Name}': {e.Message}", slot.Decl.Line);
+        }
+        return slot.Value is ErrorValue err ? err with { Propagated = true } : slot.Value;
+    }
+
+    // A formula's type says what its result must be: `: %` shows a ratio as a percentage, a unit is checked.
+    static Value ApplyType(Value v, Column c)
+    {
+        if (v is not NumberValue n)
+        {
+            return v;
+        }
+        switch (c.Type.Kind)
+        {
+            case TypeKind.Percent:
+                return n.Unit.IsNone || n.Unit.IsAny ? n with { Percent = true }
+                    : Err("DC302", $"'{c.Name}' is declared %, but its formula gives {Kind(n)}");
+            case TypeKind.Unit:
+                return Unit.Compatible(n.Unit, c.Type.Unit!) ? n with { Unit = c.Type.Unit! }
+                    : Err("DC302", $"'{c.Name}' is declared {c.Type.Unit}, but its formula gives {Kind(n)}");
+            case TypeKind.Int or TypeKind.Number:
+                return n.Unit.IsNone || n.Unit.IsAny ? n with { Unit = Unit.None }
+                    : Err("DC302", $"'{c.Name}' is declared {c.Type}, but its formula gives {Kind(n)}");
+            default:
+                return n;
+        }
+    }
+
+    // ---- expressions ----
+
+    Value Eval(Expr expr, Ctx ctx)
+    {
+        switch (expr)
+        {
+            case NumberLit n: return new NumberValue(n.Value, n.Unit, n.Percent);
+            case TextLit t: return new TextValue(t.Value);
+            case DateLit d: return new DateValue(d.Value);
+            case MonthLit m: return new MonthValue(m.Year, m.Month);
+            case BoolLit b: return new BoolValue(b.Value);
+            case EmptyLit: return EmptyValue.Instance;
+
+            case PathExpr p:
+            {
+                var v = EvalPath(p, ctx);
+                Trace(ctx, p, v);
+                return v;
+            }
+
+            case UnaryExpr u:
+            {
+                var v = Eval(u.Operand, ctx);
+                if (v is ErrorValue) return v;
+                if (u.Op == "not") return v is BoolValue b ? new BoolValue(!b.B) : Err("DC303", $"'not' needs true/false, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
+                if (v is EmptyValue) return EmptyOperand(u.Operand, ctx);
+                return v is NumberValue n ? n with { N = -n.N } : Err("DC303", $"'-' needs a number, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
+            }
+
+            case BinaryExpr b: return EvalBinary(b, ctx);
+
+            case CallExpr c:
+            {
+                var v = c.IsAggregate ? Aggregate(c, ctx) : Scalar(c, ctx);
+                if (c.IsAggregate) Trace(ctx, c, v);
+                return v;
+            }
+
+            default: return Err("DC100", "this expression cannot be calculated");
+        }
+    }
+
+    static void Trace(Ctx ctx, Expr e, Value v)
+    {
+        if (ctx.Trace == null || v is ErrorValue) return;
+        var text = ctx.Formula.Slice(e);
+        if (text.Length > 0 && !ctx.Trace.Any(t => t.Text == text)) ctx.Trace.Add((text, v));
+    }
+
+    static ErrorValue EmptyOperand(Expr e, Ctx ctx)
+    {
+        var text = ctx.Formula.Slice(e);
+        return Err("DC301", $"'{text}' is empty, and an empty cell is not zero: write '{text} ?? <value>' to say what it counts as");
+    }
+
+    Value EvalPath(PathExpr p, Ctx ctx)
+    {
+        var head = ((NameSeg)p.Segs[0]).Name;
+        int next = 1;
+        Value v;
+
+        // 1. A column of the row being calculated, or of a row around it.
+        Ctx? found = null;
+        Column? column = null;
+        for (var c = ctx; c != null && found == null; c = c.Outer)
+            if (c.Table != null && (column = c.Table.Find(head)) != null) found = c;
+
+        if (found != null)
+        {
+            v = Read(found.Table!, found.Row, column!);
+        }
+        else if (_values.TryGetValue(head, out var slot))
+        {
+            v = ReadValue(slot);
+        }
+        else if (_tables.TryGetValue(head, out var table))
+        {
+            if (p.Segs.Count < 2)
+                return Err("DC206", $"'{head}' is a table: write {head}[key].column for one cell, or an aggregate like sum({head}.column)");
+
+            if (p.Segs[1] is IndexSeg index)
+            {
+                if (table.Keys.Count == 0) return Err("DC211", $"'{head}' has no key, so its rows cannot be named: add `key` under table {head}");
+                if (index.Keys.Count != table.Keys.Count)
+                    return Err("DC211", $"'{head}' has {table.Keys.Count} key column(s) ({string.Join(", ", table.Keys.Select(k => k.Name))}), but {index.Keys.Count} were given");
+                var parts = new List<string>();
+                foreach (var k in index.Keys)
+                {
+                    var kv = Eval(k, ctx.Quiet());
+                    if (kv is ErrorValue) return kv;
+                    parts.Add(KeyText(kv));
+                }
+                int row = FindRow(table, string.Join('\u001f', parts));
+                if (row < 0) return Err("DC310", $"'{string.Join(", ", parts)}' is not in '{head}' (key: {string.Join(", ", table.Keys.Select(k => k.Name))})");
+                v = new RowValue(table, row);
+            }
+            else
+            {
+                var name = ((NameSeg)p.Segs[1]).Name;
+                var col = table.Find(name);
+                if (col == null) return Err("DC201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table)})");
+                Ctx? at = null;
+                for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
+                if (at == null)
+                    return Err("DC207", $"'{head}.{name}' is a whole column: put it in an aggregate like sum({head}.{name}), or name one row with {head}[key].{name}");
+                v = Read(table, at.Row, col);
+            }
+            next = 2;
+        }
+        else
+        {
+            var source = ctx.Table?.Source;
+            if (ctx.Table?.Groups != null && source?.Find(head) != null)
+                return Err("DC208", $"'{head}' is a column of '{source.Name}', and each row of '{ctx.Table.Name}' stands for several of its rows: use an aggregate like sum({head})");
+            var known = new List<string>();
+            if (ctx.Table != null) known.Add($"columns of '{ctx.Table.Name}': {ColumnNames(ctx.Table)}");
+            if (_values.Count > 0) known.Add($"values: {string.Join(", ", _values.Keys)}");
+            known.Add($"tables: {string.Join(", ", _tables.Keys)}");
+            return Err("DC201", $"unknown name '{head}' ({string.Join("; ", known)})");
+        }
+
+        for (; next < p.Segs.Count; next++)
+        {
+            if (v is ErrorValue) return v;
+            if (p.Segs[next] is not NameSeg seg) return Err("DC209", "[ ] follows the name of a table");
+            if (v is EmptyValue) return v;
+            if (v is not RowValue rv)
+                return Err("DC209", $"'.{seg.Name}' needs a row of a table before it, but what stands there is {Kind(v)}; give the column a table as its type (col NAME : TABLE)");
+            var col = rv.Table.Find(seg.Name);
+            if (col == null) return Err("DC201", $"'{rv.Table.Name}' has no column '{seg.Name}' (columns: {ColumnNames(rv.Table)})");
+            v = Read(rv.Table, rv.Row, col);
+        }
+        return v;
+    }
+
+    Value EvalBinary(BinaryExpr b, Ctx ctx)
+    {
+        var l = Eval(b.Left, ctx);
+        if (l is ErrorValue) return l;
+
+        if (b.Op == "??") return l is EmptyValue ? Eval(b.Right, ctx) : l;
+
+        if (b.Op is "and" or "or")
+        {
+            if (l is not BoolValue lb) return Err("DC303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Left)}' is {Kind(l)}");
+            if (lb.B == (b.Op == "or")) return lb;
+            var rv = Eval(b.Right, ctx);
+            return rv is ErrorValue or BoolValue ? rv : Err("DC303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Right)}' is {Kind(rv)}");
+        }
+
+        var r = Eval(b.Right, ctx);
+        if (r is ErrorValue) return r;
+
+        if (b.Op is "=" or "!=")
+        {
+            var eq = Equal(l, r);
+            if (eq == null) return Err("DC303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'");
+            return new BoolValue(eq.Value == (b.Op == "="));
+        }
+
+        if (l is EmptyValue) return EmptyOperand(b.Left, ctx);
+        if (r is EmptyValue) return EmptyOperand(b.Right, ctx);
+
+        if (b.Op is "<" or "<=" or ">" or ">=")
+        {
+            var order = Order(l, r);
+            if (order == null) return Err("DC303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'");
+            return new BoolValue(b.Op switch { "<" => order < 0, "<=" => order <= 0, ">" => order > 0, _ => order >= 0 });
+        }
+
+        if (l is not NumberValue x || r is not NumberValue y)
+            return Err("DC303", $"'{b.Op}' needs numbers, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)} and the right is {Kind(r)}");
+
+        switch (b.Op)
+        {
+            case "+" or "-":
+                if (!Unit.Compatible(x.Unit, y.Unit))
+                    return Err("DC302", $"cannot {(b.Op == "+" ? "add" : "subtract")} {Kind(x)} and {Kind(y)} in '{ctx.Formula.Slice(b)}'");
+                return new NumberValue(b.Op == "+" ? x.N + y.N : x.N - y.N, Unit.Pick(x.Unit, y.Unit), x.Percent && y.Percent);
+            case "*":
+                return new NumberValue(x.N * y.N, x.Unit.Multiply(y.Unit));
+            default:
+                if (y.N == 0) return Err("DC304", $"'{ctx.Formula.Slice(b.Right)}' is zero, and nothing divides by zero");
+                return new NumberValue(x.N / y.N, x.Unit.Divide(y.Unit));
+        }
+    }
+
+    /// <summary>Whether two values are the same; null when they are of kinds that cannot be compared.</summary>
+    bool? Equal(Value a, Value b)
+    {
+        switch (a, b)
+        {
+            case (EmptyValue, EmptyValue): return true;
+            case (EmptyValue, _) or (_, EmptyValue): return false;
+            case (NumberValue x, NumberValue y): return Unit.Compatible(x.Unit, y.Unit) ? x.N == y.N : null;
+            case (TextValue x, TextValue y): return x.S == y.S;
+            case (DateValue x, DateValue y): return x.D == y.D;
+            case (MonthValue x, MonthValue y): return x.Year == y.Year && x.Month == y.Month;
+            case (BoolValue x, BoolValue y): return x.B == y.B;
+            case (RowValue x, RowValue y): return x.Table == y.Table ? x.Row == y.Row : null;
+            // A row stands for its key: 明細.役割 (a row of 単価表) matches 単価表.役割 (the key itself).
+            case (RowValue x, _): return x.Table.Keys.Count == 1 ? Equal(Read(x.Table, x.Row, x.Table.Keys[0]), b) : null;
+            case (_, RowValue): return Equal(b, a);
+            default: return null;
+        }
+    }
+
+    static int? Order(Value a, Value b) => (a, b) switch
+    {
+        (NumberValue x, NumberValue y) => Unit.Compatible(x.Unit, y.Unit) ? x.N.CompareTo(y.N) : null,
+        (TextValue x, TextValue y) => string.CompareOrdinal(x.S, y.S),
+        (DateValue x, DateValue y) => x.D.CompareTo(y.D),
+        (MonthValue x, MonthValue y) => (x.Year * 12 + x.Month).CompareTo(y.Year * 12 + y.Month),
+        _ => null,
+    };
+
+    // ---- functions ----
+
+    const string Functions = "if, month, year, round, abs, and the aggregates sum, count, avg, min, max, median, cumsum, prev";
+
+    Value Scalar(CallExpr c, Ctx ctx)
+    {
+        string Text(int i) => ctx.Formula.Slice(c.Args[i]);
+        ErrorValue Count(string usage) => Err("DC216", $"write {usage}");
+
+        switch (c.Name)
+        {
+            case "if":
+            {
+                if (c.Args.Count != 3) return Count("if(CONDITION, THEN, ELSE)");
+                var cond = Eval(c.Args[0], ctx);
+                if (cond is ErrorValue) return cond;
+                if (cond is not BoolValue b) return Err("DC303", $"if needs true/false first, but '{Text(0)}' is {Kind(cond)}");
+                return Eval(c.Args[b.B ? 1 : 2], ctx);
+            }
+            case "month" or "year":
+            {
+                if (c.Args.Count != 1) return Count($"{c.Name}(DATE)");
+                var v = Eval(c.Args[0], ctx);
+                if (v is ErrorValue or EmptyValue) return v;
+                var (y, m) = v switch { DateValue d => (d.D.Year, d.D.Month), MonthValue mv => (mv.Year, mv.Month), _ => (0, 0) };
+                if (y == 0) return Err("DC303", $"{c.Name} needs a date, but '{Text(0)}' is {Kind(v)}");
+                return c.Name == "month" ? new MonthValue(y, m) : new NumberValue(y, Unit.None);
+            }
+            case "abs":
+            {
+                if (c.Args.Count != 1) return Count("abs(NUMBER)");
+                var v = Eval(c.Args[0], ctx);
+                if (v is ErrorValue) return v;
+                if (v is EmptyValue) return EmptyOperand(c.Args[0], ctx);
+                return v is NumberValue n ? n with { N = Math.Abs(n.N) } : Err("DC303", $"abs needs a number, but '{Text(0)}' is {Kind(v)}");
+            }
+            case "round":
+            {
+                if (c.Args.Count is not (1 or 2)) return Count("round(NUMBER) or round(NUMBER, DIGITS)");
+                var v = Eval(c.Args[0], ctx);
+                if (v is ErrorValue) return v;
+                if (v is EmptyValue) return EmptyOperand(c.Args[0], ctx);
+                if (v is not NumberValue n) return Err("DC303", $"round needs a number, but '{Text(0)}' is {Kind(v)}");
+                int digits = 0;
+                if (c.Args.Count == 2)
+                {
+                    var d = Eval(c.Args[1], ctx);
+                    if (d is ErrorValue) return d;
+                    if (d is not NumberValue { N: >= 0 and <= 20 } dn || dn.N != decimal.Truncate(dn.N)) return Err("DC303", "round takes a whole number of digits from 0 to 20");
+                    digits = (int)dn.N;
+                }
+                // Halves go away from zero, as on paper and in Excel.
+                return n with { N = Math.Round(n.N, digits, MidpointRounding.AwayFromZero) };
+            }
+            default:
+                return Err("DC216", $"unknown function '{c.Name}' (functions: {Functions})");
+        }
+    }
+
+    // ---- aggregates ----
+
+    // Which rows an aggregate runs over:
+    //   sum(取引.金額 …)  a column written with its table: every row of that table
+    //   sum(金額)          in a pivot: the rows of the source behind this row (and, in `cell`, this column)
+    //   sum(金額)          elsewhere: every row of this table
+    // `by a, b` keeps the rows whose a and b equal this row's; `where` keeps the rows it is true for.
+    // cumsum and prev run over this table in order (`sort`), up to this row.
+    Value Aggregate(CallExpr call, Ctx ctx)
+    {
+        bool window = call.Name is "cumsum" or "prev";
+        var source = window ? null : QualifiedTable(call, ctx);
+        // The rows are only read here, never changed: a pivot's rows are used as they are, and "all of them" is not written out.
+        IReadOnlyList<int> rows;
+        PivotGroups? pivot = null;
+        if (source != null) rows = new AllRows(source.RowCount);
+        else if (!window && ctx.Pivot != null) { source = ctx.Table!.Source!; pivot = ctx.Pivot; rows = []; }
+        else if (ctx.Table != null) { source = ctx.Table; rows = new AllRows(source.RowCount); }
+        else return Err("DC212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)");
+
+        if (call.Arg == null && call.Name != "count") return Err("DC216", $"'{call.Name}' needs something to work on: {call.Name}(COLUMN)");
+        if (call.Sort != null && !window) return Err("DC214", "'sort' belongs to cumsum and prev, where the order of the rows matters");
+
+        // A plain column (金額, or 取引.金額 of the table being read) is read straight from its cells;
+        // anything more is calculated on each row.
+        var direct = call.Arg switch
+        {
+            PathExpr { Segs: [NameSeg only] } => source.Find(only.Name),
+            PathExpr { Segs: [NameSeg table, NameSeg column] } when table.Name == source.Name && source.Find(table.Name) == null => source.Find(column.Name),
+            _ => null,
+        };
+
+        if (pivot != null)
+        {
+            // In a pivot, a plain column over a row or a cell comes from the chunks' subtotals. The
+            // list of the rows behind it is made only when that cannot be: a condition, a formula,
+            // or a cell among them that is empty or failed and has to be named.
+            if (call.By.Count == 0 && call.Where == null && (call.Arg == null || direct != null) && pivot.Quick(call.Name, direct, ctx.Row, ctx.Cell) is { } quick) return quick;
+            rows = pivot.Rows(ctx.Row, ctx.Cell);
+        }
+
+        foreach (var name in call.By)
+        {
+            var col = source.Find(name);
+            if (col == null) return Err("DC213", $"'{source.Name}' has no column '{name}' to match by (columns: {ColumnNames(source)})");
+            var here = Eval(new PathExpr([new NameSeg(name)], 0, 0), ctx.Quiet());
+            if (here is ErrorValue) return here;
+            // Over a whole table, the rows that match are looked up, not searched for: each row of
+            // this table asks the same question of the other one.
+            if (rows is AllRows && Matching(source, col, here) is { } found) { rows = found; continue; }
+            var kept = new List<int>();
+            foreach (int r in rows)
+            {
+                var there = Read(source, r, col);
+                if (there is ErrorValue) return there;
+                var eq = Equal(there, here);
+                if (eq == null) return Err("DC303", $"cannot match by '{name}': it is {Kind(there)} in '{source.Name}' and {Kind(here)} here");
+                if (eq.Value) kept.Add(r);
+            }
+            rows = kept;
+        }
+
+        if (call.Where != null)
+        {
+            var kept = new List<int>();
+            foreach (int r in rows)
+            {
+                var w = Eval(call.Where, ctx.Inner(source, r));
+                if (w is ErrorValue) return w;
+                if (w is not BoolValue wb) return Err("DC303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
+                if (wb.B) kept.Add(r);
+            }
+            rows = kept;
+        }
+
+        if (window)
+        {
+            if (call.Sort != null)
+            {
+                var col = source.Find(call.Sort);
+                if (col == null) return Err("DC213", $"'{source.Name}' has no column '{call.Sort}' to sort by (columns: {ColumnNames(source)})");
+                bool bad = false;
+                rows = [.. rows.OrderBy(r => r, Comparer<int>.Create((p, q) =>
+                {
+                    var order = Order(Read(source, p, col), Read(source, q, col));
+                    if (order == null) bad = true;
+                    return order ?? 0;
+                }))];
+                if (bad) return Err("DC303", $"cannot sort by '{call.Sort}': its cells must all be numbers, dates, months or text, and none empty");
+            }
+            int at = -1;
+            for (int i = 0; i < rows.Count && at < 0; i++) if (rows[i] == ctx.Row) at = i;
+            if (at < 0) return EmptyValue.Instance;
+            if (call.Name == "prev") return at == 0 ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, rows[at - 1]));
+            rows = [.. rows.Take(at + 1)];
+        }
+
+        if (call.Name == "count" && call.Arg == null) return new NumberValue(rows.Count, Unit.None);
+
+        // A whole column of a table comes to the same on whatever row asks: `price / sum(price)` adds the column up once, not once a row.
+        bool whole = direct != null && rows is AllRows && call.By.Count == 0 && call.Where == null && !window;
+        if (whole && _wholeColumns.TryGetValue((call, source), out var known)) return known;
+        var answer = AggregateOver(call, ctx, source, rows, direct);
+        if (whole) _wholeColumns[(call, source)] = answer is ErrorValue failed ? failed with { Propagated = true } : answer;
+        return answer;
+    }
+
+    readonly Dictionary<(CallExpr Call, TableData Table), Value> _wholeColumns = new();
+
+    // ---- matching `by` ----
+
+    // The rows of a column by what they hold, made once for a table and a column.
+    sealed class MatchIndex
+    {
+        public readonly Dictionary<Value, List<int>> Rows = new();
+        public readonly HashSet<string> Kinds = [];              // what kinds of value the column holds, empty cells aside
+        public readonly HashSet<TableData> Tables = [];          // the tables its cells point into, when they are rows
+        public bool Failed;                                      // a cell of it failed, or cannot be put in an index
+    }
+
+    readonly Dictionary<(TableData, Column), MatchIndex> _matchIndexes = new();
+    static readonly List<int> NoRows = [];
+
+    // What two values are matched by: a row stands for its key (as Equal has it), a number for its
+    // amount (its unit is checked apart, as a kind). Null: a row of a table with a key of several columns.
+    Value? MatchKey(Value v) => v switch
+    {
+        RowValue r => r.Table.Keys.Count == 1 ? MatchKey(Read(r.Table, r.Row, r.Table.Keys[0])) : null,
+        NumberValue n => new NumberValue(n.N, Unit.None),
+        _ => v,
+    };
+
+    static string MatchKind(Value key, Value original) => original switch
+    {
+        NumberValue n => n.Unit.IsAny ? "number" : $"number in {n.Unit}",
+        RowValue => "row",
+        _ => key.GetType().Name,
+    };
+
+    /// <summary>
+    /// The rows of a table whose column equals a value, in order, from an index: the same rows the
+    /// search row by row finds. Null when the index cannot say so for sure (a failed cell in the
+    /// column, or kinds of value that cannot be compared): then the search is made, and reports
+    /// what is wrong as it always did.
+    /// </summary>
+    List<int>? Matching(TableData table, Column column, Value here)
+    {
+        if (!_matchIndexes.TryGetValue((table, column), out var index))
+        {
+            index = _matchIndexes[(table, column)] = new MatchIndex();
+            for (int r = 0; r < table.RowCount; r++)
+            {
+                var v = Read(table, r, column);
+                if (v is ErrorValue || MatchKey(v) is not { } key || key is ErrorValue) { index.Failed = true; break; }
+                if (v is RowValue row) index.Tables.Add(row.Table);
+                if (v is not EmptyValue) index.Kinds.Add(v is RowValue ? MatchKind(key, key) : MatchKind(key, v));
+                if (!index.Rows.TryGetValue(key, out var list)) index.Rows[key] = list = [];
+                list.Add(r);
+            }
+        }
+        if (index.Failed || MatchKey(here) is not { } wanted || wanted is ErrorValue) return null;
+
+        if (here is not EmptyValue)
+        {
+            // Two rows are the same only in the same table; anything else is compared by kind.
+            if (here is RowValue hr && index.Tables.Any(t => t != hr.Table)) return null;
+            var kind = here is RowValue ? MatchKind(wanted, wanted) : MatchKind(wanted, here);
+            foreach (var other in index.Kinds)
+            {
+                bool numbers = kind.StartsWith("number", StringComparison.Ordinal) && other.StartsWith("number", StringComparison.Ordinal);
+                if (other != kind && !(numbers && (kind == "number" || other == "number"))) return null;
+            }
+        }
+        return index.Rows.GetValueOrDefault(wanted, NoRows);
+    }
+
+    Value AggregateOver(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
+    {
+        if (direct != null && rows is AllRows && ByChunks(call.Name, source, direct) is { } quick) return quick;
+
+        var values = new List<Value>(rows.Count);
+        int empties = 0, firstEmpty = -1;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            int r = rows[i];
+            var v = direct != null ? Read(source, r, direct) : Eval(call.Arg!, ctx.Inner(source, r));
+            if (v is ErrorValue) return v;
+            if (v is not EmptyValue) { values.Add(v); continue; }
+            if (empties++ == 0) firstEmpty = r;
+        }
+        if (call.Name == "count") return new NumberValue(values.Count, Unit.None);
+
+        var text = ctx.Formula.Slice(call.Arg!);
+        if (empties > 0)
+            return Err("DC306", $"{empties} of the {rows.Count} values of '{text}' are empty (the first is row {Quote(RowLabel(source, firstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} != empty' to leave them out");
+
+        var result = Combine(call.Name, values, text);
+
+        // A sum of no rows is zero in the unit of the column it would have added: the unit the column
+        // is declared in, or the one its first number has.
+        if (result is NumberValue { Unit.IsAny: true } zero && call.Arg is PathExpr { Segs: [.., NameSeg last] } && source.Find(last.Name) is { } added)
+        {
+            if (added.Type is { Kind: TypeKind.Unit, Unit: { } unit }) return zero with { Unit = unit };
+            for (int r = 0; r < source.RowCount; r++)
+                if (Read(source, r, added) is NumberValue { Unit.IsAny: false } first) return zero with { Unit = first.Unit };
+        }
+        return result;
+    }
+
+    // A whole column of a CSV table, added up chunk by chunk: the subtotal of a chunk is kept with
+    // the chunk, so after an edit only the chunk it touched is added up again. Only for a column
+    // whose cells are kept (they depend on their own row alone) and whose chunks are all plain
+    // numbers of one unit; anything else (an empty cell, a failed one, text) gives null, and the
+    // row by row way reports it as it always did.
+    Value? ByChunks(string name, TableData source, Column column)
+    {
+        if (source.Segments.Count == 0 || column.Signature == null || name is not ("sum" or "count" or "avg" or "min" or "max")) return null;
+
+        decimal sum = 0, min = 0, max = 0;
+        int count = 0;
+        Unit unit = Unit.Any;
+        bool percent = true;
+        foreach (var s in source.Segments)
+        {
+            var key = (column.Name, column.Signature);
+            if (!s.Cells.Subtotals.TryGetValue(key, out var sub))
+            {
+                sub = Subtotal(source, s, column);
+                s.Cells.Subtotals[key] = sub;
+            }
+            if (!sub.Clean || !Unit.Compatible(unit, sub.Unit)) return null;
+            if (sub.Count == 0) continue;
+            (min, max) = count == 0 ? (sub.Min, sub.Max) : (Math.Min(min, sub.Min), Math.Max(max, sub.Max));
+            sum += sub.Sum;
+            count += sub.Count;
+            unit = Unit.Pick(unit, sub.Unit);
+            percent &= sub.Percent;
+        }
+
+        if (name == "count") return new NumberValue(count, Unit.None);
+        if (count == 0)
+        {
+            if (name != "sum") return EmptyValue.Instance;
+            // A sum of no rows is zero in the unit of the column it would have added.
+            return new NumberValue(0, column.Type is { Kind: TypeKind.Unit, Unit: { } declared } ? declared : Unit.Any);
+        }
+        return new NumberValue(name switch { "sum" => sum, "avg" => sum / count, "min" => min, _ => max }, unit, percent);
+    }
+
+    Subtotal Subtotal(TableData source, Segment s, Column column)
+    {
+        decimal sum = 0, min = 0, max = 0;
+        int count = 0;
+        Unit unit = Unit.Any;
+        bool percent = true;
+        for (int i = 0; i < s.Cells.Rows.Length; i++)
+        {
+            if (Read(source, s.FirstRow + i, column) is not NumberValue n || !Unit.Compatible(unit, n.Unit)) return new Subtotal(false, 0, 0, 0, 0, Unit.Any, false);
+            (min, max) = count == 0 ? (n.N, n.N) : (Math.Min(min, n.N), Math.Max(max, n.N));
+            sum += n.N;
+            count++;
+            unit = Unit.Pick(unit, n.Unit);
+            percent &= n.Percent;
+        }
+        return new Subtotal(true, sum, count, min, max, unit, percent);
+    }
+
+    /// <summary>Every row of a table, in order, without a list of them.</summary>
+    sealed class AllRows(int count) : IReadOnlyList<int>
+    {
+        public int Count => count;
+        public int this[int index] => index;
+        public IEnumerator<int> GetEnumerator() => Enumerable.Range(0, count).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    static Value Combine(string name, List<Value> values, string text)
+    {
+        if (name is "min" or "max")
+        {
+            if (values.Count == 0) return EmptyValue.Instance;
+            var best = values[0];
+            foreach (var v in values.Skip(1))
+            {
+                var order = Order(v, best);
+                if (order == null) return Err("DC303", $"{name} cannot compare {Kind(v)} with {Kind(best)} in '{text}'");
+                if (name == "min" ? order < 0 : order > 0) best = v;
+            }
+            return best;
+        }
+
+        var numbers = new List<NumberValue>();
+        foreach (var v in values)
+        {
+            if (v is not NumberValue n) return Err("DC303", $"{name} needs numbers, but '{text}' is {Kind(v)}");
+            if (numbers.Count > 0 && !Unit.Compatible(numbers[0].Unit, n.Unit))
+                return Err("DC302", $"{name} cannot mix {Kind(numbers[0])} and {Kind(n)} in '{text}'");
+            numbers.Add(n);
+        }
+
+        if (numbers.Count == 0)
+            return name is "sum" or "cumsum" ? new NumberValue(0, Unit.Any) : EmptyValue.Instance;
+
+        var unit = numbers.Select(n => n.Unit).FirstOrDefault(u => !u.IsAny) ?? Unit.Any;
+        bool percent = numbers.All(n => n.Percent);
+        decimal total = numbers.Sum(n => n.N);
+        switch (name)
+        {
+            case "sum" or "cumsum":
+                return new NumberValue(total, unit, percent);
+            case "avg":
+                return new NumberValue(total / numbers.Count, unit, percent);
+            default: // median
+                var sorted = numbers.Select(n => n.N).Order().ToList();
+                int mid = sorted.Count / 2;
+                return new NumberValue(sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2, unit, percent);
+        }
+    }
+
+    // The table an aggregate names with one of its columns: 取引 in sum(取引.金額 by 月).
+    TableData? QualifiedTable(CallExpr call, Ctx ctx)
+    {
+        TableData? Visit(Expr? e)
+        {
+            switch (e)
+            {
+                case PathExpr { Segs: [NameSeg head, NameSeg, ..] } when _tables.TryGetValue(head.Name, out var t) && !IsColumnHere(head.Name, ctx):
+                    return t;
+                case UnaryExpr u: return Visit(u.Operand);
+                case BinaryExpr b: return Visit(b.Left) ?? Visit(b.Right);
+                case CallExpr c: return c.Args.Select(Visit).FirstOrDefault(t => t != null) ?? Visit(c.Arg) ?? Visit(c.Where);
+                default: return null;
+            }
+        }
+        return Visit(call.Arg) ?? Visit(call.Where);
+    }
+
+    static bool IsColumnHere(string name, Ctx ctx)
+    {
+        for (var c = ctx; c != null; c = c.Outer)
+            if (c.Table?.Find(name) != null) return true;
+        return false;
+    }
+}

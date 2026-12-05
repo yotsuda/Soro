@@ -1,0 +1,332 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Soro.Lsp;
+using Soro.Syntax;
+using Nerdbank.Streams;
+using StreamJsonRpc;
+
+namespace Soro.Tests;
+
+public class LspTests
+{
+    sealed class Client
+    {
+        public BlockingCollection<JsonElement> Previews { get; } = [];
+        public BlockingCollection<JsonElement> Diagnostics { get; } = [];
+
+        [JsonRpcMethod("soro/preview")]
+        public void Preview(JsonElement p) => Previews.Add(p.Clone());
+
+        [JsonRpcMethod("textDocument/publishDiagnostics")]
+        public void Publish(JsonElement p) => Diagnostics.Add(p.Clone());
+    }
+
+    static (JsonRpc Rpc, Client Client) Start()
+    {
+        Server.DataPause = TimeSpan.Zero;
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        var client = new Client();
+        var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(client, new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        return (rpc, client);
+    }
+
+    static JsonElement Take(BlockingCollection<JsonElement> from) =>
+        from.TryTake(out var item, TimeSpan.FromSeconds(10)) ? item : throw new TimeoutException("the server sent nothing");
+
+    // As VS Code writes it: the colon of the drive escaped.
+    static string UriOf(string path) => new Uri(path).AbsoluteUri.Replace(":", "%3A").Replace("file%3A", "file:");
+
+    const string Book = """
+        value limit = 250円
+        table items from items.csv
+          key id
+          col price : 円
+          col twice = price * 2
+          check twice <= limit
+        """;
+
+    const string ItemsCsv = "id,price,note\na,100,\"x, y\"\nb,200,plain\n";
+
+    // A book in a folder of its own with its CSV file, opened in the server.
+    static async Task<(JsonRpc Rpc, Client Client, string Uri, string Csv)> Open(string book = Book)
+    {
+        var dir = TestDirs.New();
+        var csv = Path.Combine(dir, "items.csv");
+        File.WriteAllText(csv, ItemsCsv);
+        var uri = UriOf(Path.Combine(dir, "book.soro"));
+
+        var (rpc, client) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+        return (rpc, client, uri, csv);
+    }
+
+    // A row of the book's table as the grid asks for it.
+    static async Task<JsonElement> Row(JsonRpc rpc, string uri, int row) =>
+        (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "items", from = row, count = 1 })).GetProperty("rows")[0];
+
+    // Waits for the book to be calculated again, then reads a cell of it.
+    static async Task<string?> Cell(JsonRpc rpc, Client client, string uri, int row, int column)
+    {
+        Take(client.Previews);
+        return (await Row(rpc, uri, row)).GetProperty("cells")[column].GetString();
+    }
+
+    [Fact]
+    public async Task Opening_a_book_sends_its_findings_on_their_lines_and_the_book_without_its_rows()
+    {
+        var (rpc, client, uri, _) = await Open();
+
+        var d = Take(client.Diagnostics).GetProperty("diagnostics").EnumerateArray().Single();
+        Assert.Equal("DC401", d.GetProperty("code").GetString());
+        Assert.Equal(5, d.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+        Assert.Equal(2, d.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32());
+
+        // The book goes out as what it is about: the grid asks for the rows it shows.
+        var preview = Take(client.Previews);
+        Assert.Equal(uri, preview.GetProperty("uri").GetString());
+        var table = preview.GetProperty("book").GetProperty("tables")[0];
+        Assert.Equal(["data", "data", "data", "computed"], table.GetProperty("columns").EnumerateArray().Select(c => c.GetProperty("kind").GetString()));
+        Assert.Equal([false, true, false, true], table.GetProperty("columns").EnumerateArray().Select(c => c.GetProperty("right").GetBoolean()));
+        Assert.Equal(2, table.GetProperty("rowCount").GetInt32());
+        Assert.Equal(0, table.GetProperty("rows").GetArrayLength());
+        Assert.Equal(4, table.GetProperty("widths").GetArrayLength());
+
+        // Each row says which line of its file it is on, and whether a check does not hold for it.
+        var second = await Row(rpc, uri, 1);
+        Assert.Equal(3, second.GetProperty("line").GetInt32());
+        Assert.Equal("fail", second.GetProperty("state").GetString());
+        Assert.Equal(["b", "200 円", "plain", "400 円"], second.GetProperty("cells").EnumerateArray().Select(c => c.GetString()));
+        Assert.False((await Row(rpc, uri, 0)).TryGetProperty("state", out _));
+    }
+
+    [Fact]
+    public async Task What_is_done_to_a_block_of_a_books_table_comes_back_as_edits_by_file()
+    {
+        var (rpc, client, uri, csv) = await Open();
+        Take(client.Previews);
+
+        // Copied as another program takes it: numbers without their unit.
+        var copied = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/copy", new { uri, table = "items", firstRow = 0, firstColumn = 0, lastRow = 1, lastColumn = 3 });
+        Assert.Equal("a\t100\tx, y\t200\r\nb\t200\tplain\t400\r\n", copied.GetProperty("text").GetString());
+
+        // A block that covers the calculated column: the data is written, the calculated cells compared.
+        var pasted = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/paste",
+            new { uri, table = "items", row = 0, column = 1, text = "¥150\tnote\t300\r\n¥250\tnote\t999\r\n", rows = 1, columns = 1 });
+        Assert.True(pasted.GetProperty("ok").GetBoolean(), pasted.GetProperty("message").GetString());
+        Assert.Contains("'twice' is calculated, so it was not written: 1 of 2 pasted values agree", pasted.GetProperty("message").GetString());
+        var file = pasted.GetProperty("files").EnumerateArray().Single();
+        Assert.Equal(csv, Server.PathOf(file.GetProperty("uri").GetString()!), ignoreCase: true);
+        Assert.Equal(4, file.GetProperty("edits").GetArrayLength());
+
+        var cut = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/clear", new { uri, table = "items", firstRow = 1, firstColumn = 1, lastRow = 1, lastColumn = 3 });
+        Assert.Equal(2, cut.GetProperty("files")[0].GetProperty("edits").GetArrayLength());     // price and note; the calculated cell follows
+
+        // The editor's cursor in the price of the second row: that cell of the table.
+        var at = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/cellAt", new { uri, table = "items", file = UriOf(csv), line = 2, character = 3 });
+        Assert.Equal((1, 1), (at.GetProperty("row").GetInt32(), at.GetProperty("column").GetInt32()));
+    }
+
+    [Fact]
+    public async Task Typing_in_the_book_calculates_the_newest_text()
+    {
+        var (rpc, client, uri, _) = await Open();
+        Take(client.Previews);
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new
+        {
+            textDocument = new { uri, version = 2 },
+            contentChanges = new[] { new { text = Book.Replace("price * 2", "price * 3") } },
+        });
+        Assert.Equal("600 円", await Cell(rpc, client, uri, 1, 3));
+    }
+
+    [Fact]
+    public async Task Typing_in_a_csv_file_shows_in_the_book_before_it_is_saved()
+    {
+        var (rpc, client, uri, csv) = await Open();
+        Take(client.Previews);
+        var csvUri = UriOf(csv);
+
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = csvUri, languageId = "csv", version = 1, text = ItemsCsv } });
+        Assert.Equal("400 円", await Cell(rpc, client, uri, 1, 3));
+
+        // A cell typed in the editor: the book is calculated from the editor's text, and the file is as it was.
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new
+        {
+            textDocument = new { uri = csvUri, version = 2 },
+            contentChanges = new[] { new { text = ItemsCsv.Replace("b,200", "b,120") } },
+        });
+        var typed = client.Previews.TryTake(out var again, TimeSpan.FromSeconds(10)) ? again : throw new TimeoutException();
+        Assert.Equal("240 円", (await Row(rpc, uri, 1)).GetProperty("cells")[3].GetString());
+        Assert.All(typed.GetProperty("book").GetProperty("checks").EnumerateArray(), c => Assert.Equal(0, c.GetProperty("failed").GetInt32()));
+        Assert.Equal(ItemsCsv, File.ReadAllText(csv));
+
+        // Closed without saving: the file on the disk counts again.
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didClose", new { textDocument = new { uri = csvUri } });
+        Assert.Equal("400 円", await Cell(rpc, client, uri, 1, 3));
+    }
+
+    [Fact]
+    public async Task A_cell_is_found_where_it_is_written()
+    {
+        var (rpc, client, uri, csv) = await Open();
+        Take(client.Previews);
+
+        async Task<JsonElement> Locate(int row, string column) =>
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/locate", new { uri, table = "items", row, column });
+        static (int, int, int) Span(JsonElement p) => (p.GetProperty("line").GetInt32(), p.GetProperty("start").GetInt32(), p.GetProperty("end").GetInt32());
+
+        // A cell of the data: its field in the CSV file, quotes and all.
+        var price = await Locate(1, "price");
+        Assert.Equal(csv, Server.PathOf(price.GetProperty("uri").GetString()!), ignoreCase: true);
+        Assert.Equal((2, 2, 5), Span(price));
+        Assert.Equal((1, 6, 12), Span(await Locate(0, "note")));
+
+        // A calculated cell: the line of the book with its formula.
+        var twice = await Locate(1, "twice");
+        Assert.Equal(uri, twice.GetProperty("uri").GetString());
+        Assert.Equal((4, 2, 23), Span(twice));
+    }
+
+    [Fact]
+    public void A_field_is_found_on_its_line_past_the_commas_inside_quotes()
+    {
+        const string line = "a,\"x, y\",,last";
+        Assert.Equal((0, 1), Csv.FieldSpan(line, 0));
+        Assert.Equal((2, 8), Csv.FieldSpan(line, 1));
+        Assert.Equal((9, 9), Csv.FieldSpan(line, 2));
+        Assert.Equal((10, 14), Csv.FieldSpan(line, 3));
+        Assert.Equal((14, 14), Csv.FieldSpan(line, 7));
+    }
+
+    [Fact]
+    public async Task What_is_wrong_in_a_csv_file_is_shown_on_its_cells()
+    {
+        var (rpc, client, _, csv) = await Open();
+        Take(client.Previews);
+        var csvUri = UriOf(csv);
+        // A price that is not a number, and a row with a field too many.
+        const string text = "id,price,note\na,100,x\nb,abc,y\nc,5,z,extra\n";
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = csvUri, languageId = "csv", version = 1, text } });
+
+        JsonElement found = default;
+        for (int i = 0; i < 10 && found.ValueKind == JsonValueKind.Undefined; i++)
+        {
+            var d = Take(client.Diagnostics);
+            if (d.GetProperty("uri").GetString() == csvUri) found = d;
+        }
+        var all = found.GetProperty("diagnostics").EnumerateArray().ToList();
+        static (int, int, int) Span(JsonElement d) => (d.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32(),
+            d.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32(), d.GetProperty("range").GetProperty("end").GetProperty("character").GetInt32());
+
+        var wide = all.Single(d => d.GetProperty("code").GetString() == "DC150");
+        Assert.Equal((3, 5, 11), Span(wide));                                // ",extra": the comma and the field too many
+        Assert.Contains("4 fields, but the header names 3 columns", wide.GetProperty("message").GetString());
+
+        var cell = all.Single(d => d.GetProperty("code").GetString() == "DC320");
+        Assert.Equal((2, 2, 5), Span(cell));                                 // "abc", on its own line
+        Assert.Contains("'abc' is not a number", cell.GetProperty("message").GetString());
+        Assert.Contains("book.soro: items.price", cell.GetProperty("message").GetString());
+    }
+
+    // ---- a CSV file on its own ----
+
+    sealed class SheetClient
+    {
+        public BlockingCollection<JsonElement> Changes { get; } = [];
+
+        [JsonRpcMethod("soro/sheet/changed")]
+        public void Changed(JsonElement p) => Changes.Add(p.Clone());
+    }
+
+    static async Task<(JsonRpc Rpc, SheetClient Client, string Uri)> OpenSheet(string text)
+    {
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        var client = new SheetClient();
+        var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(client, new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        var uri = UriOf(Path.Combine(Path.GetTempPath(), "soro-sheet", "data.csv"));
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "csv", version = 1, text } });
+        return (rpc, client, uri);
+    }
+
+    [Fact]
+    public async Task A_csv_file_needs_no_book_and_follows_each_change_by_its_range()
+    {
+        var (rpc, client, uri) = await OpenSheet(ItemsCsv);
+        var opened = Take(client.Changes);
+        Assert.Equal(2, opened.GetProperty("rows").GetInt32());
+        Assert.Equal(["id", "price", "note"], opened.GetProperty("header").EnumerateArray().Select(h => h.GetString()));
+
+        var layout = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/sheet/open", new { uri });
+        Assert.Equal([false, true, false], layout.GetProperty("numbers").EnumerateArray().Select(n => n.GetBoolean()));
+
+        // The editor sends what changed: "200" on line 2 becomes "250", and a line is added after it.
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new
+        {
+            textDocument = new { uri, version = 2 },
+            contentChanges = new object[]
+            {
+                new { range = new { start = new { line = 2, character = 2 }, end = new { line = 2, character = 5 } }, text = "250" },
+                new { range = new { start = new { line = 3, character = 0 }, end = new { line = 3, character = 0 } }, text = "c,300,new\n" },
+            },
+        });
+        Assert.Equal(3, Take(client.Changes).GetProperty("rows").GetInt32());
+
+        var rows = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/sheet/rows", new { uri, from = 1, count = 10 });
+        var cells = rows.GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))).ToList();
+        Assert.Equal(["b|250|plain", "c|300|new"], cells);
+        Assert.Equal(3, rows.GetProperty("rows")[0].GetProperty("line").GetInt32());
+    }
+
+    [Fact]
+    public async Task What_is_done_to_a_block_in_the_grid_comes_back_as_edits_for_the_editor()
+    {
+        var (rpc, _, uri) = await OpenSheet(ItemsCsv);
+
+        var copied = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/sheet/copy", new { uri, firstRow = 0, firstColumn = 0, lastRow = 1, lastColumn = 1 });
+        Assert.Equal("a\t100\r\nb\t200\r\n", copied.GetProperty("text").GetString());
+
+        // A block from a spreadsheet, pasted at the price of the second row: one cell changed, one row added.
+        var pasted = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/sheet/paste", new { uri, row = 1, column = 1, text = "¥1,250\r\n¥900\r\n", rows = 1, columns = 1 });
+        Assert.True(pasted.GetProperty("ok").GetBoolean());
+        Assert.Contains("1 rows added", pasted.GetProperty("message").GetString());
+        var edits = pasted.GetProperty("edits").EnumerateArray().ToList();
+        Assert.Equal((2, 2, 5, "1250"), (edits[0].GetProperty("startLine").GetInt32(), edits[0].GetProperty("startCharacter").GetInt32(), edits[0].GetProperty("endCharacter").GetInt32(), edits[0].GetProperty("text").GetString()));
+        Assert.Equal((3, ",900,\n"), (edits[1].GetProperty("startLine").GetInt32(), edits[1].GetProperty("text").GetString()));
+
+        var place = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/sheet/locate", new { uri, row = 0, column = 2 });
+        Assert.Equal((1, 6, 12), (place.GetProperty("startLine").GetInt32(), place.GetProperty("startCharacter").GetInt32(), place.GetProperty("endCharacter").GetInt32()));
+        var at = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/sheet/cellAt", new { uri, line = 2, character = 3 });
+        Assert.Equal((1, 1), (at.GetProperty("row").GetInt32(), at.GetProperty("column").GetInt32()));
+    }
+
+    [Fact]
+    public async Task A_cell_is_explained()
+    {
+        var (rpc, client, uri, _) = await Open();
+        Take(client.Previews);
+        var explained = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/explain", new { uri, table = "items", row = 1, column = "twice" });
+        Assert.Contains("items[\"b\"].twice = price * 2", explained.GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task The_outline_lists_values_and_tables_with_their_columns_and_hover_explains_a_formula()
+    {
+        var (rpc, client, uri, _) = await Open();
+        Take(client.Previews);
+
+        var symbols = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/documentSymbol", new { textDocument = new { uri } })).EnumerateArray().ToList();
+        Assert.Equal(["limit", "items"], symbols.Select(s => s.GetProperty("name").GetString()));
+        Assert.Equal(["price", "twice"], symbols[1].GetProperty("children").EnumerateArray().Select(c => c.GetProperty("name").GetString()));
+
+        var hover = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/hover", new { textDocument = new { uri }, position = new { line = 4, character = 8 } });
+        Assert.Contains("=> 200 円", hover.GetProperty("contents").GetProperty("value").GetString());
+    }
+}

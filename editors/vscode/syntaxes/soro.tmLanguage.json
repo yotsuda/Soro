@@ -1,0 +1,79 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Soro",
+  "scopeName": "source.soro",
+  "patterns": [
+    { "include": "#comment" },
+    {
+      "comment": "book TITLE, note TEXT: the rest of the line is plain words",
+      "match": "^\\s*(book|note)\\s+(.*?)\\s*(?=//|$)",
+      "captures": {
+        "1": { "name": "keyword.control.soro" },
+        "2": { "name": "string.unquoted.soro" }
+      }
+    },
+    {
+      "comment": "table NAME from FILE.csv | table NAME from TABLE | pivot NAME from TABLE",
+      "match": "^(table|pivot)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?:\\s+(from)\\s+(\\S.*?))?\\s*(?=//|$)",
+      "captures": {
+        "1": { "name": "keyword.control.soro" },
+        "2": { "name": "entity.name.type.soro" },
+        "3": { "name": "keyword.control.soro" },
+        "4": { "name": "string.unquoted.soro" }
+      }
+    },
+    {
+      "comment": "value NAME =",
+      "match": "^(value)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": { "name": "keyword.control.soro" },
+        "2": { "name": "variable.other.constant.soro" }
+      }
+    },
+    {
+      "comment": "col NAME",
+      "match": "^\\s+(col)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)",
+      "captures": {
+        "1": { "name": "keyword.control.soro" },
+        "2": { "name": "variable.other.member.soro" }
+      }
+    },
+    {
+      "match": "^\\s*(check|view|chart|key|total|rows|cols|cell)\\b",
+      "captures": { "1": { "name": "keyword.control.soro" } }
+    },
+    {
+      "comment": "a row of an inline table",
+      "match": "^\\s+(-)\\s",
+      "captures": { "1": { "name": "punctuation.definition.list.soro" } }
+    },
+    {
+      "comment": ": TYPE at the end of a line",
+      "match": "(:)\\s*([\\p{L}_%][\\p{L}\\p{N}_/%]*)\\s*(?=//|$)",
+      "captures": {
+        "1": { "name": "punctuation.separator.soro" },
+        "2": { "name": "entity.name.type.soro" }
+      }
+    },
+    { "name": "string.quoted.double.soro", "match": "\"[^\"]*\"" },
+    { "name": "constant.numeric.date.soro", "match": "\\b\\d{4}-\\d{2}(-\\d{2})?\\b" },
+    {
+      "comment": "a number with its unit: 400万円, 80000円/人日, 10%",
+      "match": "\\b(\\d[\\d_]*(?:\\.\\d+)?[万億兆]?)(%|[\\p{L}_][\\p{L}\\p{N}_]*(?:/[\\p{L}_][\\p{L}\\p{N}_]*)*)?",
+      "captures": {
+        "1": { "name": "constant.numeric.soro" },
+        "2": { "name": "keyword.other.unit.soro" }
+      }
+    },
+    { "name": "keyword.operator.word.soro", "match": "\\b(where|by|sort|and|or|not|warn)\\b" },
+    { "name": "constant.language.soro", "match": "\\b(true|false|empty)\\b" },
+    { "name": "support.function.soro", "match": "\\b(sum|count|avg|min|max|median|cumsum|prev|if|month|year|round|abs)(?=\\()" },
+    { "name": "keyword.operator.soro", "match": "\\?\\?|!=|<=|>=|[-+*/=<>]" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.double-slash.soro",
+      "match": "//.*$"
+    }
+  }
+}

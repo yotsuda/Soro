@@ -1,0 +1,202 @@
+using Soro.Mcp;
+
+namespace Soro.Tests;
+
+public class ToolTests
+{
+    const string ItemsBook = """
+        table items from items.csv
+          key id
+          col price : 円
+          col twice = price * 2
+        """;
+
+    const string ItemsCsv = "id,price,note\r\na,100,\"x, y\"\r\nb,200,plain\r\n";
+
+    static string Folder(params (string Name, string Text)[] files)
+    {
+        var dir = TestDirs.New();
+        foreach (var (name, text) in files) File.WriteAllText(Path.Combine(dir, name), text);
+        return dir;
+    }
+
+    static (string Book, string Csv) Items()
+    {
+        var dir = Folder(("book.soro", ItemsBook), ("items.csv", ItemsCsv));
+        return (Path.Combine(dir, "book.soro"), Path.Combine(dir, "items.csv"));
+    }
+
+    static string SamplePath(string path)
+    {
+        var dir = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(dir, "samples"))) dir = Path.GetDirectoryName(dir) ?? throw new DirectoryNotFoundException("samples");
+        return Path.Combine(dir, "samples", path);
+    }
+
+    // ---- inspect ----
+
+    [Fact]
+    public void Inspect_says_what_each_column_holds_and_names_the_cells_that_do_not_fit()
+    {
+        var rows = string.Concat(Enumerable.Range(1, 12).Select(i => $"r{i},{(i == 2 ? "N/A" : (i * 10).ToString())},2027-01-{i:00},\n"));
+        var dir = Folder(("data.csv", "id,amount,when,memo\n" + rows));
+        var text = Inspector.Describe(Path.Combine(dir, "data.csv"));
+
+        Assert.Contains("data.csv: 12 rows, 4 columns", text);
+        Assert.Contains("id: text, all different", text);
+        Assert.Contains("amount: number", text);
+        Assert.Contains("1 cells are not number: 'N/A' (line 3)", text);
+        Assert.Contains("whole numbers from 10 to 120", text);
+        Assert.Contains("memo: text, 12 empty", text);
+        Assert.Contains("  key id", text);
+        Assert.Contains("  col when : date", text);
+    }
+
+    // ---- query ----
+
+    [Fact]
+    public void Query_lists_the_rows_a_condition_keeps()
+    {
+        var text = Workbook.Load(SamplePath("estimate/estimate.soro")).Query("明細 where 金額 > 100万円");
+        Assert.StartsWith("明細: 1 of 4 rows", text);
+        Assert.Contains("2,100,000 円", text);
+        Assert.DoesNotContain("960,000 円", text);
+    }
+
+    [Fact]
+    public void Query_answers_an_expression_with_the_values_it_used()
+    {
+        var wb = Workbook.Load(SamplePath("estimate/estimate.soro"));
+        Assert.EndsWith("=> 2,550,000 円", wb.Query("sum(明細.金額 where 役割 = \"実装\")"));
+        var text = wb.Query("予算 - sum(明細.金額)");
+        Assert.Contains("予算 = 4,500,000 円", text);
+        Assert.EndsWith("=> 510,000 円", text);
+    }
+
+    [Fact]
+    public void A_row_can_be_looked_up_with_the_values_of_this_row()
+    {
+        var dir = Folder();
+        var wb = new Workbook("""
+            table plan
+              key month, account
+              col budget : 円
+              - 2027-01, rent, 100
+              - 2027-02, rent, 120
+            table spent
+              col month : month
+              col account
+              col paid : 円
+              col left = plan[month, account].budget - paid
+              - 2027-02, rent, 90
+            """, dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var t = wb.FindTable("spent")!;
+        Assert.Equal(new NumberValue(30, Unit.Of("円")), wb.GetCell(t, 0, t.Find("left")!));
+    }
+
+    // ---- changing rows ----
+
+    [Fact]
+    public void Setting_a_cell_changes_that_line_and_no_other()
+    {
+        var (book, csv) = Items();
+        var (written, message) = RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "250")]);
+        Assert.True(written, message);
+        Assert.Equal("id,price,note\r\na,100,\"x, y\"\r\nb,250,plain\r\n", File.ReadAllText(csv));
+    }
+
+    [Fact]
+    public void Rows_are_added_and_deleted_together()
+    {
+        var (book, csv) = Items();
+        var (written, message) = RowEditor.Apply(book, "items",
+        [
+            new RowOp("delete", "a"),
+            new RowOp("add", Values: new() { ["id"] = "c", ["price"] = "5" }),
+            new RowOp("set", "b", "note", "said \"hi\""),
+        ]);
+        Assert.True(written, message);
+        Assert.Equal("id,price,note\r\nb,200,\"said \"\"hi\"\"\"\r\nc,5,\r\n", File.ReadAllText(csv));
+    }
+
+    [Fact]
+    public void A_change_that_repeats_a_key_writes_nothing()
+    {
+        var (book, csv) = Items();
+        var (written, message) = RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "1"), new RowOp("add", Values: new() { ["id"] = "a" })]);
+        Assert.False(written);
+        Assert.Contains("DC210", message);
+        Assert.Equal(ItemsCsv, File.ReadAllText(csv));
+    }
+
+    [Fact]
+    public void A_calculated_column_and_an_unknown_row_are_refused_with_the_reason()
+    {
+        var (book, csv) = Items();
+        Assert.Contains("is calculated (line 4", RowEditor.Apply(book, "items", [new RowOp("set", "a", "twice", "1")]).Message);
+        Assert.Contains("no row 'z'", RowEditor.Apply(book, "items", [new RowOp("set", "z", "price", "1")]).Message);
+        Assert.Equal(ItemsCsv, File.ReadAllText(csv));
+    }
+
+    // ---- writing the book ----
+
+    [Fact]
+    public void A_book_that_cannot_be_read_is_not_written()
+    {
+        var (book, _) = Items();
+        var (written, message) = BookWriter.Propose(book, ItemsBook + "\n  col more = prise * 2\n  col x = (\n", null);
+        Assert.False(written);
+        Assert.Contains("DC110", message);
+        Assert.Equal(ItemsBook, File.ReadAllText(book));
+    }
+
+    [Fact]
+    public void A_book_whose_check_fails_is_written_and_the_failure_reported()
+    {
+        var (book, _) = Items();
+        var (written, message) = BookWriter.Propose(book, ItemsBook + "\ncheck sum(items.price) <= 250円\n", null);
+        Assert.True(written, message);
+        Assert.Contains("DC401", message);
+        Assert.Contains("sum(items.price) = 300 円", message);
+    }
+
+    [Fact]
+    public void Edits_change_the_book_as_it_stands_and_must_match_once()
+    {
+        var (book, _) = Items();
+        var (written, message) = BookWriter.Propose(book, null, [new TextEdit("price * 2", "price * 3")]);
+        Assert.True(written, message);
+        Assert.Contains("col twice = price * 3", File.ReadAllText(book));
+        Assert.Contains("600 円", message);
+
+        Assert.Contains("is not in the book", BookWriter.Propose(book, null, [new TextEdit("price * 9", "x")]).Message);
+        Assert.Contains("occurs 2 times",BookWriter.Propose(book, null, [new TextEdit("price", "cost")]).Message);
+    }
+
+    // ---- the server ----
+
+    [Fact]
+    public void The_guide_is_built_into_the_server_and_its_example_is_a_book_that_calculates()
+    {
+        var guide = BookTools.ReadGuide().Replace("\r\n", "\n");
+        Assert.Contains("## 5. Pivot", guide);
+
+        // The guide's first example must stay true: write it beside the sample's data and calculate it.
+        int start = guide.IndexOf("```\n", StringComparison.Ordinal) + 4;
+        var example = guide[start..guide.IndexOf("```", start, StringComparison.Ordinal)];
+        var dir = Folder(("items.csv", File.ReadAllText(SamplePath("estimate/items.csv"))));
+        var wb = new Workbook(example, dir);
+        Assert.Empty(wb.Diagnostics);
+        Assert.All(wb.Checks, c => Assert.True(c.Passed));
+    }
+
+    [Fact]
+    public void ReadBook_returns_the_tables_the_findings_and_the_source()
+    {
+        var text = BookTools.ReadBook(SamplePath("bench/bench.soro"));
+        Assert.Contains("pivot 比較: 2 rows", text);
+        Assert.Contains("DC401", text);
+        Assert.Contains("```soro\n", text);
+    }
+}

@@ -1,0 +1,494 @@
+using Soro.Syntax;
+
+namespace Soro;
+
+/// <summary>
+/// A CSV file that is edited where it lies: the file on the disk is not held in memory and not
+/// changed, and what has been changed is kept beside it. The records are a list of pieces, each
+/// either a run of records of the file or records that were written here; an edit takes some
+/// records out of the list and puts others in. So a change costs what it changes, whatever the
+/// size of the file; taking it back puts the old pieces in again; and saving writes the pieces out
+/// in order (the file's own bytes for its runs) to a new file that then takes the old one's place.
+///
+/// What is done to cells is worked out by <see cref="CsvSheet"/> on a small sheet of the rows it
+/// touches, so a paste here does to a file of gigabytes exactly what it does to a small one.
+/// </summary>
+public sealed partial class CsvStore
+{
+    /// <summary>A run of the file's records (Added null: Count records from From), or records written here.</summary>
+    readonly record struct Piece(int From, int Count, string[]? Added, int Lines);
+
+    /// <summary>What a change did, to do the opposite: at Start, Inserted records stand where Removed stood.</summary>
+    sealed record Step(int Start, int Inserted, List<Piece> Removed);
+
+    CsvFile _file;
+    List<Piece> _pieces = [];
+    int[] _recordsBefore = [0], _linesBefore = [0];
+    // What can be taken back and made again: each a change as the reader made it, of one step or several.
+    readonly Stack<List<Step>> _undo = new(), _redo = new();
+    List<Step>? _group;
+    int _addedColumns;
+    int _savedAt;       // how many steps were done when the file was last the same as this (-1: at no step)
+
+    /// <summary>The file this is about, and is saved to.</summary>
+    public string Path { get; private set; }
+    public string EncodingName => _file.EncodingName;
+
+    /// <summary>What stands between two fields of the file.</summary>
+    public char Delimiter => _file.Delimiter;
+
+    public int RecordCount => _recordsBefore[^1];
+    public int RowCount => Math.Max(RecordCount - 1, 0);
+    public int ColumnCount => Math.Max(_file.ColumnCount, _addedColumns);
+
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+
+    /// <summary>Whether this differs from the file on the disk.</summary>
+    public bool IsChanged => _undo.Count != _savedAt;
+
+    CsvStore(CsvFile file, string path)
+    {
+        _file = file;
+        Path = path;
+        Reset();
+    }
+
+    /// <summary>
+    /// Opens a file. With <paramref name="backup"/>: as it was when the editor last closed with
+    /// changes not saved; the text is the backup's, the file is still <paramref name="path"/>,
+    /// and it counts as changed.
+    /// </summary>
+    public static CsvStore Open(string path, string? backup = null)
+    {
+        if (backup == null) return new CsvStore(CsvFile.Open(path), System.IO.Path.GetFullPath(path));
+        // The backup is the editor's to delete when it likes; what is read from must stay, so it is a copy of our own.
+        var kept = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"soro-restored-{Guid.NewGuid():N}.csv");
+        File.Copy(backup, kept);
+        return new CsvStore(CsvFile.Open(kept), System.IO.Path.GetFullPath(path)) { _kept = kept, _savedAt = -1 };
+    }
+
+    string? _kept;
+
+    // The copy of a backup is not read from any more.
+    void Forget()
+    {
+        if (_kept == null) return;
+        try { File.Delete(_kept); } catch (IOException) { /* it is in the temp folder */ }
+        _kept = null;
+    }
+
+    // What the reader has said the file is, when what was found from the file was wrong: kept for every reading of it.
+    System.Text.Encoding? _saidEncoding;
+    char? _saidDelimiter;
+
+    CsvFile Read(string path) => CsvFile.Open(path, _saidEncoding, _saidDelimiter);
+
+    /// <summary>Whether the reader has said the encoding, and the sign between fields (else they are found from the file).</summary>
+    public (bool Encoding, bool Delimiter) Said => (_saidEncoding != null, _saidDelimiter != null);
+
+    /// <summary>
+    /// Reads the file again as being in an encoding and with a sign between its fields; null for
+    /// either: found from the file. Only for a file without changes: what was typed was typed
+    /// into the text as it was read. ArgumentException for an encoding that is not read.
+    /// </summary>
+    public SheetChange ReadAs(string? encoding, char? delimiter)
+    {
+        if (IsChanged || _kept != null)
+            return SheetChange.Refuse("The file has changes that are not saved. Save it or let them go first: the file is then read again in the other way.");
+        var asked = encoding == null ? null : CsvFile.EncodingOf(encoding);
+        (_saidEncoding, _saidDelimiter) = (asked, delimiter);
+        Revert();
+        return new SheetChange(true, "", []);
+    }
+
+    /// <summary>Lets go of every change: the file as it is on the disk.</summary>
+    public void Revert()
+    {
+        _file = Read(Path);
+        Reset();
+        Forget();
+    }
+
+    /// <summary>
+    /// When the file was changed on the disk by something else and nothing is changed here: the
+    /// file as it now is. True when it was read again. (With changes here, they stay: a save will
+    /// write over what the other wrote, as it does in any editor that was not told.)
+    /// </summary>
+    public bool Reload()
+    {
+        if (IsChanged || _kept != null || _file.IsCurrent() || !File.Exists(Path)) return false;
+        Revert();
+        return true;
+    }
+
+    /// <summary>Done with: nothing of it is kept on the disk.</summary>
+    public void Close() => Forget();
+
+    /// <summary>The row written on a line (from 0), or -1 for the header and for a line past the end.</summary>
+    public int RowAtLine(int line)
+    {
+        if (line < 0 || line >= _linesBefore[^1]) return -1;
+        int p = Array.BinarySearch(_linesBefore, 0, _pieces.Count, line);
+        if (p < 0) p = ~p - 1;
+        var piece = _pieces[p];
+        int within = line - _linesBefore[p], record = _recordsBefore[p];
+        if (piece.Added == null) return record + _file.RowAtLine(_file.LineOf(piece.From) + within) + 1 - piece.From - 1;
+        for (int i = 0, at = 0; i < piece.Added.Length; i++)
+        {
+            at += Math.Max(piece.Added[i].AsSpan().Count('\n'), 1);
+            if (within < at) return record + i - 1;
+        }
+        return -1;
+    }
+
+    void Reset()
+    {
+        _pieces = _file.RecordCount > 0 ? [Run(0, _file.RecordCount)] : [];
+        _undo.Clear();
+        _redo.Clear();
+        _savedAt = 0;
+        _addedColumns = 0;
+        Count();
+        if (_view != null) _view = Matching();
+    }
+
+    Piece Run(int from, int count) => new(from, count, null, _file.LineOf(from + count) - _file.LineOf(from));
+
+    static Piece Written(string[] records)
+    {
+        int lines = 0;
+        foreach (var r in records) lines += Math.Max(r.AsSpan().Count('\n'), 1);
+        return new Piece(0, records.Length, records, lines);
+    }
+
+    // Runs of the file that follow one another become one again (after a change is taken back), and the sums are made anew.
+    void Count(bool join = true)
+    {
+        for (int i = _pieces.Count - 1; join && i > 0; i--)
+        {
+            var (a, b) = (_pieces[i - 1], _pieces[i]);
+            if (a.Added != null || b.Added != null || a.From + a.Count != b.From) continue;
+            _pieces[i - 1] = Run(a.From, a.Count + b.Count);
+            _pieces.RemoveAt(i);
+        }
+        _recordsBefore = new int[_pieces.Count + 1];
+        _linesBefore = new int[_pieces.Count + 1];
+        for (int i = 0; i < _pieces.Count; i++)
+        {
+            _recordsBefore[i + 1] = _recordsBefore[i] + _pieces[i].Count;
+            _linesBefore[i + 1] = _linesBefore[i] + _pieces[i].Lines;
+        }
+    }
+
+    // The piece a record is in (for the count of records: one past the last piece).
+    int PieceOf(int record)
+    {
+        int at = Array.BinarySearch(_recordsBefore, 0, _pieces.Count, record);
+        return at >= 0 ? at : ~at - 1;
+    }
+
+    // Cuts the piece a record is in so that the record starts a piece; answers with that piece's place.
+    int CutAt(int record)
+    {
+        if (record >= RecordCount) return _pieces.Count;
+        int p = PieceOf(record), offset = record - _recordsBefore[p];
+        if (offset == 0) return p;
+        var piece = _pieces[p];
+        _pieces[p] = piece.Added == null ? Run(piece.From, offset) : Written(piece.Added[..offset]);
+        _pieces.Insert(p + 1, piece.Added == null ? Run(piece.From + offset, piece.Count - offset) : Written(piece.Added[offset..]));
+        Count(join: false);     // the cut must stay until the change is made
+        return p + 1;
+    }
+
+    // The one way the list changes: `remove` records from `start` go out, the pieces come in. Answers with what went out.
+    List<Piece> Splice(int start, int remove, List<Piece> insert)
+    {
+        int first = CutAt(start), last = CutAt(start + remove);
+        var removed = _pieces.GetRange(first, last - first);
+        _pieces.RemoveRange(first, last - first);
+        _pieces.InsertRange(first, insert);
+        Count();
+        return removed;         // (pieces of their own: joining makes new ones and leaves these as they are)
+    }
+
+    // ---- reading ----
+
+    string LineBreak => _file.RecordCount > 0 && _file.Text(0, 1).EndsWith("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+
+    // The text of some records. A record that has no line break after it gets one unless it is the last of all.
+    string Text(int from, int count)
+    {
+        var sb = new System.Text.StringBuilder();
+        int to = Math.Min(from + count, RecordCount);
+        for (int p = PieceOf(from); p < _pieces.Count && _recordsBefore[p] < to; p++)
+        {
+            var piece = _pieces[p];
+            int a = Math.Max(from - _recordsBefore[p], 0), b = Math.Min(to - _recordsBefore[p], piece.Count);
+            if (piece.Added != null) for (int i = a; i < b; i++) Whole(sb.Append(piece.Added[i]), _recordsBefore[p] + i);
+            else Whole(sb.Append(_file.Text(piece.From + a, piece.From + b)), _recordsBefore[p] + b - 1);
+        }
+        return sb.ToString();
+
+        void Whole(System.Text.StringBuilder text, int record)
+        {
+            if (record < RecordCount - 1 && (text.Length == 0 || text[^1] != '\n')) text.Append(LineBreak);
+        }
+    }
+
+    /// <summary>The line (from 0) a record starts on.</summary>
+    int LineOf(int record)
+    {
+        if (record >= RecordCount) return _linesBefore[^1];
+        int p = PieceOf(record), offset = record - _recordsBefore[p];
+        var piece = _pieces[p];
+        if (piece.Added == null) return _linesBefore[p] + _file.LineOf(piece.From + offset) - _file.LineOf(piece.From);
+        int line = _linesBefore[p];
+        for (int i = 0; i < offset; i++) line += Math.Max(piece.Added[i].AsSpan().Count('\n'), 1);
+        return line;
+    }
+
+    // The header ending in a line break, and how many lines it takes.
+    (string Text, int Lines) Head()
+    {
+        if (RecordCount == 0) return ("", 1);
+        var head = Text(0, 1);
+        return (head.EndsWith('\n') ? head : head + "\n", LineOf(1));
+    }
+
+    /// <summary>
+    /// Some rows (from 0) as a small sheet of their own under the header: its row 0 is row
+    /// <paramref name="from"/>. A line of that sheet plus LineShift is the line of the whole.
+    /// </summary>
+    public (CsvSheet Sheet, int LineShift) Rows(int from, int count)
+    {
+        from = Math.Clamp(from, 0, RowCount);
+        count = Math.Clamp(count, 0, RowCount - from);
+        var (head, headLines) = Head();
+        var sheet = new CsvSheet(CsvTree.Parse(count > 0 ? head + Text(from + 1, count) : head, _file.Delimiter));
+        return (sheet, (count > 0 ? LineOf(from + 1) : headLines) - headLines);
+    }
+
+    // ---- changing ----
+
+    // Does something to some rows of the file: on a small sheet of them, whose records then take their place.
+    SheetChange Change(int from, int count, Func<CsvSheet, SheetChange> edit)
+    {
+        from = Math.Clamp(from, 0, RowCount);
+        count = Math.Clamp(count, 0, RowCount - from);
+        var sheet = Rows(from, count).Sheet;
+        var change = edit(sheet);
+        if (!change.Ok || change.Edits.Count == 0) return change;
+
+        var after = sheet.Apply(change.Edits);
+        var records = after.From(1).Select(r => r.Text).ToArray();
+        _addedColumns = Math.Max(_addedColumns, after.MaxFieldCount);
+        var step = new Step(from + 1, records.Length, Splice(from + 1, count, records.Length > 0 ? [Written(records)] : []));
+        if (_group != null) _group.Add(step); else Done([step]);
+        // Rows came or went: which rows the filter shows is found again.
+        if (records.Length != count && _view != null) _view = Matching();
+        return new SheetChange(true, change.Message, []);
+    }
+
+    void Done(List<Step> steps)
+    {
+        // A change made after one was taken back starts from here: what was taken back cannot come again.
+        if (_savedAt > _undo.Count) _savedAt = -1;
+        _redo.Clear();
+        _undo.Push(steps);
+    }
+
+    // Several changes that the reader made as one: taken back as one.
+    SheetChange Together(Func<SheetChange> changes)
+    {
+        _group = [];
+        try
+        {
+            var result = changes();
+            if (_group.Count > 0) Done(_group);
+            return result;
+        }
+        finally { _group = null; }
+    }
+
+    // The rows shown from `from`, as runs of rows that follow one another in the file.
+    IEnumerable<(int Row, int Count)> Runs(int from, int count)
+    {
+        from = Math.Max(from, 0);
+        int to = Math.Min(from + count, ShownCount);
+        if (_view == null) { if (to > from) yield return (from, to - from); yield break; }
+        for (int i = from; i < to;)
+        {
+            int start = i;
+            while (i + 1 < to && _view[i + 1] == _view[i] + 1) i++;
+            i++;
+            yield return (_view[start], i - start);
+        }
+    }
+
+    /// <summary>Gives one cell a value, as typed. Rows here and below are the rows shown (all of them, without a filter).</summary>
+    public SheetChange SetCell(int row, int column, string value) =>
+        row < 0 || row >= ShownCount ? SheetChange.Refuse("The cell is not in the file any more.") : Change(Actual(row), 1, s => s.SetCell(0, column, value));
+
+    /// <summary>Pastes a block with its top left cell at a row and a column: see <see cref="CsvSheet.Paste"/>.</summary>
+    public SheetChange Paste(int row, int column, string clipboard, int selectedRows = 1, int selectedColumns = 1)
+    {
+        if (row < 0 || row > ShownCount) return SheetChange.Refuse("The place to paste at is not in the file any more.");
+        var block = GridEditor.ParseClipboard(clipboard);
+        bool one = block.Count == 1 && block[0].Length == 1;
+        int rows = one ? Math.Max(selectedRows, 1) : block.Count;
+        // What a column holds is told by the file's first rows, not by the rows pasted over.
+        var types = Rows(0, 500).Sheet.ColumnTypes();
+
+        if (_view == null)
+        {
+            // Rows added at the end are written after the last row, which may lack its line break: it is part of the change.
+            int before = row == RowCount && row > 0 ? 1 : 0;
+            return Change(row - before, rows + before, s => s.Paste(before, column, clipboard, selectedRows, selectedColumns, types));
+        }
+        // With a filter: one value fills the cells shown; a block needs rows that follow one another in the file.
+        if (one)
+            return Together(() =>
+            {
+                var result = new SheetChange(true, "", []);
+                foreach (var (at, count) in Runs(row, rows).ToList())
+                {
+                    result = Change(at, count, s => s.Paste(0, column, clipboard, count, selectedColumns, types));
+                    if (!result.Ok) break;
+                }
+                return result;
+            });
+        var runs = Runs(row, rows).ToList();
+        if (row + rows > ShownCount || runs.Count != 1)
+            return SheetChange.Refuse("With the filter on, the rows to paste over are not next to each other in the file. Clear the filter to paste a block here. Nothing was changed.");
+        return Change(runs[0].Row, rows, s => s.Paste(0, column, clipboard, selectedRows, selectedColumns, types));
+    }
+
+    /// <summary>Empties a block of cells.</summary>
+    public SheetChange Clear(int firstRow, int firstColumn, int lastRow, int lastColumn) => Together(() =>
+    {
+        firstRow = Math.Max(firstRow, 0);
+        foreach (var (at, count) in Runs(firstRow, lastRow - firstRow + 1).ToList())
+            Change(at, count, s => s.Clear(0, firstColumn, count - 1, lastColumn));
+        return new SheetChange(true, "", []);
+    });
+
+    /// <summary>A block of cells as a spreadsheet takes it.</summary>
+    public string Copy(int firstRow, int firstColumn, int lastRow, int lastColumn)
+    {
+        var sb = new System.Text.StringBuilder();
+        firstRow = Math.Max(firstRow, 0);
+        foreach (var (at, count) in Runs(firstRow, lastRow - firstRow + 1))
+            sb.Append(Rows(at, count).Sheet.Copy(0, firstColumn, count - 1, lastColumn));
+        return sb.ToString();
+    }
+
+    static int Records(List<Piece> pieces) => pieces.Sum(p => p.Count);
+
+    /// <summary>Takes the last change back. False when there is none.</summary>
+    public bool Undo() => Back(_undo, _redo);
+
+    /// <summary>Makes the change that was last taken back again.</summary>
+    public bool Redo() => Back(_redo, _undo);
+
+    bool Back(Stack<List<Step>> from, Stack<List<Step>> to)
+    {
+        if (!from.TryPop(out var steps)) return false;
+        var opposite = new List<Step>();
+        bool resized = false;
+        // The last step first; the opposite steps are kept in the order they were made, to be taken back the same way.
+        for (int i = steps.Count - 1; i >= 0; i--)
+        {
+            var step = steps[i];
+            int back = Records(step.Removed);
+            resized |= back != step.Inserted;
+            opposite.Add(new Step(step.Start, back, Splice(step.Start, step.Inserted, step.Removed)));
+        }
+        to.Push(opposite);
+        if (resized && _view != null) _view = Matching();
+        return true;
+    }
+
+
+    // ---- saving ----
+
+    /// <summary>
+    /// Writes the file as it now stands: to a new file beside it, which then takes its place (or
+    /// to <paramref name="path"/>, which becomes the file this is about). The file's own records
+    /// are copied as bytes; what was written here is written in the file's encoding. What was done
+    /// can still be taken back after a save.
+    /// </summary>
+    public void Save(string? path = null)
+    {
+        var undo = _undo.Reverse().Select(g => g.Select(Kept).ToList()).ToList();
+        var redo = _redo.Reverse().Select(g => g.Select(Kept).ToList()).ToList();
+        var target = System.IO.Path.GetFullPath(path ?? Path);
+        Write(target);
+        Path = target;
+
+        // The new file is the file now, and all of it one run.
+        _file = Read(target);
+        _pieces = _file.RecordCount > 0 ? [Run(0, _file.RecordCount)] : [];
+        Count();
+        _undo.Clear();
+        _redo.Clear();
+        foreach (var step in undo) _undo.Push(step);
+        foreach (var step in redo) _redo.Push(step);
+        _savedAt = _undo.Count;
+        Forget();
+    }
+
+    /// <summary>Writes the file as it now stands somewhere else (a backup, a copy) and stays what it is.</summary>
+    public void SaveCopy(string path)
+    {
+        var target = System.IO.Path.GetFullPath(path);
+        if (string.Equals(target, _file.Path, StringComparison.OrdinalIgnoreCase)) throw new IOException("A copy cannot be written over the file that is being read.");
+        Write(target);
+    }
+
+    void Write(string target)
+    {
+        var temp = target + ".soro-saving";
+        var encoding = _file.Encoding;
+        var lineBreak = encoding.GetBytes(LineBreak);
+        try
+        {
+            using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+            {
+                _file.CopyTo(output, 0, 0, mark: true);
+                for (int p = 0; p < _pieces.Count; p++)
+                {
+                    var piece = _pieces[p];
+                    bool last = p == _pieces.Count - 1;
+                    if (piece.Added == null)
+                    {
+                        _file.CopyTo(output, piece.From, piece.From + piece.Count);
+                        // The file's last record, when it has no line break and is not the last any more, gets one.
+                        if (!last && _file.EndsOpen && piece.From + piece.Count == _file.RecordCount) output.Write(lineBreak);
+                    }
+                    else
+                    {
+                        for (int i = 0; i < piece.Added.Length; i++)
+                        {
+                            output.Write(encoding.GetBytes(piece.Added[i]));
+                            if (!(last && i == piece.Added.Length - 1) && !piece.Added[i].EndsWith('\n')) output.Write(lineBreak);
+                        }
+                    }
+                }
+                output.Flush(true);
+            }
+            File.Move(temp, target, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    // A step as it must be to outlast the file it was made on: the records it would put back are
+    // read from that file now, while it is there to read. (They are the rows a change went over: few.)
+    Step Kept(Step step) => step with
+    {
+        Removed = [.. step.Removed.Select(p => p.Added != null ? p : Written([.. Enumerable.Range(p.From, p.Count).Select(r => _file.Text(r, r + 1))]))],
+    };
+}

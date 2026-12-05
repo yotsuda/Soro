@@ -1,0 +1,36 @@
+// 月次の損益。数字は架空。
+// 同じ取引から、pivot を 2 つ作る。2 月は販管費の取引がないが、列は消えずに 0 円になる。
+book 月次の損益
+
+table 科目表
+  key 科目
+  col 区分
+  - 売上, 収益
+  - 原価, 費用
+  - 販管費, 費用
+
+table 取引 from entries.csv
+  col 科目 : 科目表
+  col 金額 : 円
+  col 月 = month(日付)
+
+// 科目を横に広げる。広げた列は、名前で計算に使える。
+pivot 損益 from 取引
+  rows 月
+  cols 科目
+  cell sum(金額)
+  col 粗利 = 売上 - 原価
+  col 営業利益 = 粗利 - 販管費
+  col 粗利率 = 粗利 / 売上 : %
+  total cell, 粗利, 営業利益
+  check 粗利率 >= 30% warn
+
+// 月を横に広げる。行の合計は、その行の全部の取引の合計。
+pivot 科目別 from 取引
+  rows 科目
+  cols 月
+  cell sum(金額)
+  col 計 = sum(金額)
+  total cell, 計
+
+check sum(科目別.計) = sum(取引.金額)

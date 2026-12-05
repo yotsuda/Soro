@@ -1,0 +1,110 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
+namespace Soro;
+
+/// <summary>
+/// A calculated book as plain data, for a screen to draw: the preview in the editor gets this, and
+/// `soro check --json` prints it. Everything is already text, formatted as the report shows it.
+/// </summary>
+public sealed record BookModel(string? Title, List<ValueModel> Values, List<TableModel> Tables, List<CheckModel> Checks, List<FindingModel> Findings)
+{
+    public static BookModel Build(Workbook wb, int maxRows = 500)
+    {
+        string? Failure(Value v) => v is ErrorValue e ? $"{e.Code}: {e.Message}" : null;
+
+        var values = wb.Decl.Values.Select(d =>
+        {
+            var v = wb.Values.First(x => x.Name == d.Name).Value;
+            return new ValueModel(d.Name, wb.Format(v), d.Formula.Text, d.Line, Failure(v));
+        }).ToList();
+
+        var tables = new List<TableModel>();
+        foreach (var t in wb.Tables)
+        {
+            // A row is marked by the worst check that does not hold for it.
+            var failed = wb.RowStates(t);
+
+            int shown = Math.Min(t.RowCount, maxRows);
+            // What a grid needs before it has any row: which columns hold numbers and how wide the cells are, from the first rows.
+            int sample = Math.Min(t.RowCount, 50);
+            var widths = t.Columns.Select(c => Math.Max(
+                TextReport.Width(c.Name) + (c.Type.Kind is TypeKind.Infer or TypeKind.Text or TypeKind.Number ? 0 : TextReport.Width(c.Type.ToString()) + 1),
+                Enumerable.Range(0, sample).Select(r => TextReport.Width(wb.Format(wb.GetCell(t, r, c)))).Append(t.Totals.TryGetValue(c.Name, out var total) ? TextReport.Width(wb.Format(total)) : 0).Max())).ToList();
+            // A column a table takes from another is what it is there: data stays data.
+            static Column Origin(Column c) => c.Kind == ColumnKind.Linked && c.LinkedTo != null ? Origin(c.LinkedTo) : c;
+
+            var columns = t.Columns.Select(c => new ColumnModel(
+                c.Name,
+                Origin(c).Kind switch
+                {
+                    ColumnKind.Computed => "computed",
+                    ColumnKind.Cell => "cell",
+                    _ => Origin(c).Raw != null ? "data" : "key",
+                },
+                c.Type.Kind == TypeKind.Infer ? null : c.Type.ToString(),
+                c.Decl?.Line ?? Origin(c).Decl?.Line ?? t.Decl.Line,
+                Enumerable.Range(0, sample).Select(r => wb.GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue,
+                Origin(c).Kind is ColumnKind.Computed or ColumnKind.Cell ? Origin(c).Decl?.Formula?.Text : null,
+                c.Decl?.Note ?? Origin(c).Decl?.Note)).ToList();
+
+            var files = new List<string>();
+            var rows = Enumerable.Range(0, shown).Select(r =>
+            {
+                int? file = null, line = null;
+                if (wb.RowPlace(t, r) is { } place)
+                {
+                    if (!files.Contains(place.File)) files.Add(place.File);
+                    (file, line) = (files.IndexOf(place.File), place.Line);
+                }
+                return new RowModel(
+                    t.Keys.Count > 0 ? wb.RowLabel(t, r) : $"#{r + 1}",
+                    [.. t.Columns.Select(c =>
+                    {
+                        var v = wb.GetCell(t, r, c);
+                        return new CellModel(wb.Format(v), Failure(v));
+                    })],
+                    failed.GetValueOrDefault(r), file, line);
+            }).ToList();
+
+            var totals = t.Totals.Count == 0 ? null : t.Columns.Select(c => t.Totals.TryGetValue(c.Name, out var v) ? wb.Format(v) : null).ToList();
+            tables.Add(new TableModel(t.Name, t.Decl.IsPivot, t.Origin, t.Decl.Line, t.Decl.Note, files, columns, rows, t.RowCount, totals, widths));
+        }
+
+        var checks = wb.Checks.Select(c => new CheckModel(c.Decl.Line, c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated)).ToList();
+        var findings = wb.Diagnostics.Select(d => new FindingModel(
+            d.Severity switch { Severity.Error => "error", Severity.Warning => "warning", _ => "info" }, d.Code, d.Message, d.Line, d.Table, d.Column)).ToList();
+        return new BookModel(wb.Decl.Title, values, tables, checks, findings);
+    }
+
+    static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+}
+
+/// <summary>A `value` line: its name, what it came to, and its expression as written.</summary>
+public sealed record ValueModel(string Name, string Text, string Formula, int Line, string? Error);
+
+/// <summary><paramref name="Files"/>: the CSV files its rows come from (full paths); a row names one by its position here.</summary>
+public sealed record TableModel(
+    string Name, bool Pivot, string Origin, int Line, string? Note, List<string> Files,
+    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths);
+
+/// <summary><paramref name="Kind"/>: data, key (a pivot's rows), computed, or cell (a pivot's spread column). <paramref name="Right"/>: numbers, to line up on the right.</summary>
+public sealed record ColumnModel(string Name, string Kind, string? Type, int Line, bool Right, string? Formula, string? Note);
+
+/// <summary>
+/// <paramref name="Id"/>: the row's key, or `#3`. <paramref name="State"/>: `fail` or `warn` when a check does not hold for it.
+/// <paramref name="File"/> and <paramref name="Line"/>: where the row is written, a file of the table and a line from 0; none for a row no file holds.
+/// </summary>
+public sealed record RowModel(string Id, List<CellModel> Cells, string? State, int? File, int? Line);
+
+public sealed record CellModel(string Text, string? Error);
+
+public sealed record CheckModel(int Line, string Text, string? Table, bool Warn, int Rows, int Failed, int NotEvaluated);
+public sealed record FindingModel(string Severity, string Code, string Message, int Line, string? Table, string? Column);

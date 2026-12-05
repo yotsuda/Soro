@@ -1,0 +1,182 @@
+using Soro.Syntax;
+
+namespace Soro;
+
+public enum TypeKind { Infer, Int, Number, Text, Date, Month, Bool, Percent, Unit, Ref }
+
+/// <summary>The declared type of a column: a basic type, a unit, or a table whose rows it names.</summary>
+public sealed record ColType(TypeKind Kind, Unit? Unit = null, TableData? Table = null)
+{
+    public static readonly ColType Infer = new(TypeKind.Infer);
+
+    public override string ToString() => Kind switch
+    {
+        TypeKind.Unit => Unit!.ToString(),
+        TypeKind.Ref => Table!.Name,
+        TypeKind.Percent => "%",
+        _ => Kind.ToString().ToLowerInvariant(),
+    };
+}
+
+/// <summary>
+/// Data comes from a CSV or an inline row, Computed from a formula, Linked from the source table.
+/// Cell is one of the columns a pivot spreads out: the `cell` formula over the rows behind it.
+/// </summary>
+public enum ColumnKind { Data, Computed, Linked, Cell }
+
+public sealed class Column(string name, ColumnKind kind)
+{
+    public string Name => name;
+    public ColumnKind Kind => kind;
+    public ColType Type { get; set; } = ColType.Infer;
+    public ColDecl? Decl { get; set; }
+
+    /// <summary>The text of each cell as written, for a data column. For a CSV file it is read from the record when asked, not copied.</summary>
+    public IReadOnlyList<string>? Raw { get; set; }
+
+    /// <summary>The column of the source table this one shows.</summary>
+    public Column? LinkedTo { get; set; }
+
+    /// <summary>For a pivot's cell column: which of the spread values it is (from 0); -1 for any other column.</summary>
+    public int CellIndex { get; set; } = -1;
+
+    internal Value?[] Cells = [];
+    internal bool[] Busy = [];
+
+    /// <summary>What the cells depend on besides their own row, when that is little enough to keep them from one calculation to the next.</summary>
+    internal string? Signature;
+}
+
+/// <summary>
+/// The rows a table takes from one chunk of a CSV file's tree: <see cref="FirstRow"/> is the table's
+/// row of the first of them, <see cref="FirstRecord"/> the position in the file of the chunk's first record.
+/// </summary>
+internal sealed record Segment(string File, CsvTree Tree, GreenRecord[] Chunk, int FirstRecord, ChunkCells Cells, int FirstRow);
+
+/// <summary>
+/// What has been worked out for one chunk of a CSV file's tree, kept with the chunk: which of its
+/// records are rows, and the cells calculated from them. A chunk never changes, and an edit of the
+/// file leaves all but one or two chunks as they were: so their cells are not calculated again.
+/// </summary>
+internal sealed class ChunkCells(GreenRecord[] rows, int[] wide, int width, bool skipsHeader)
+{
+    /// <summary>The records that are rows: not the header, not blank, not wider than the header.</summary>
+    public GreenRecord[] Rows => rows;
+
+    /// <summary>The positions in the chunk of records with more fields than the header has columns.</summary>
+    public int[] Wide => wide;
+
+    /// <summary>What the rows were picked for: the number of columns, and whether the chunk's first record is the header.</summary>
+    public bool Fits(int columns, bool header) => width == columns && skipsHeader == header;
+
+    /// <summary>The cells of a column by its name, with what they were calculated as (its type, or its formula and what the formula reads).</summary>
+    public Dictionary<string, (string Signature, Value?[] Values, bool Failed)> Columns { get; } = new();
+
+    /// <summary>The kinds of text a column of the file holds here (bits of <see cref="Workbook.RawKind"/>), by its position.</summary>
+    public Dictionary<int, int> Kinds { get; } = new();
+
+    /// <summary>A column's numbers here added up, by its name and what its cells were calculated as.</summary>
+    public Dictionary<(string Column, string Signature), Subtotal> Subtotals { get; } = new();
+
+    /// <summary>The values a column takes here, for grouping: by the column and what its cells were calculated as.</summary>
+    public Dictionary<(string Column, string Signature), ChunkKeys> Keys { get; } = new();
+
+    /// <summary>
+    /// For a way of grouping (the columns grouped by) and a column of numbers: the numbers added up
+    /// for each combination of values the chunk holds. With no column of numbers: how many rows each has.
+    /// </summary>
+    public Dictionary<string, GroupTotal[]> Grouped { get; } = new();
+}
+
+/// <summary>
+/// The values of one column in one chunk: each different one once, in the order they first appear
+/// (<see cref="Distinct"/>: the text of the cell for a column of the data, the value for a calculated
+/// one), a row that holds each (<see cref="FirstRow"/>, from 0 in the chunk), and for every row
+/// which of them it holds (<see cref="Local"/>).
+/// </summary>
+internal sealed record ChunkKeys(object[] Distinct, int[] FirstRow, int[] Local);
+
+/// <summary>Numbers added up for one group. <see cref="Dirty"/>: something in it is not a plain number of the one unit, so the rows must be gone through one by one.</summary>
+internal struct GroupTotal
+{
+    public bool Dirty, Percent;
+    public decimal Sum, Min, Max;
+    public int Count, Rows;
+    public Unit? Unit;
+
+    public void Add(NumberValue n)
+    {
+        if (Count > 0 && !Soro.Unit.Compatible(Unit!, n.Unit)) { Dirty = true; return; }
+        (Min, Max) = Count == 0 ? (n.N, n.N) : (Math.Min(Min, n.N), Math.Max(Max, n.N));
+        Percent = Count == 0 ? n.Percent : Percent && n.Percent;
+        Unit = Count == 0 ? n.Unit : Soro.Unit.Pick(Unit!, n.Unit);
+        Sum += n.N;
+        Count++;
+    }
+
+    public void Add(in GroupTotal other)
+    {
+        Rows += other.Rows;
+        Dirty |= other.Dirty;
+        if (other.Count == 0) return;
+        if (Count > 0 && !Soro.Unit.Compatible(Unit!, other.Unit!)) { Dirty = true; return; }
+        (Min, Max) = Count == 0 ? (other.Min, other.Max) : (Math.Min(Min, other.Min), Math.Max(Max, other.Max));
+        Percent = Count == 0 ? other.Percent : Percent && other.Percent;
+        Unit = Count == 0 ? other.Unit : Soro.Unit.Pick(Unit!, other.Unit!);
+        Sum += other.Sum;
+        Count += other.Count;
+    }
+}
+
+/// <summary>
+/// The numbers of one column in one chunk. <paramref name="Clean"/>: every cell is a number, all of
+/// one unit; when it is not, nothing here is used and the cells are gone through one by one.
+/// </summary>
+internal sealed record Subtotal(bool Clean, decimal Sum, int Count, decimal Min, decimal Max, Unit Unit, bool Percent);
+
+public sealed class TableData(TableDecl decl)
+{
+    public string Name => decl.Name;
+    public TableDecl Decl => decl;
+    public List<Column> Columns { get; } = [];
+    public List<Column> Keys { get; } = [];
+    public int RowCount { get; internal set; }
+
+    /// <summary>Where the rows come from, for the report: file names or the source table.</summary>
+    public string Origin { get; internal set; } = "";
+
+    public TableData? Source { get; internal set; }
+
+    /// <summary>For a pivot: which rows of the source table stand behind each of its rows and cells.</summary>
+    internal Workbook.PivotGroups? Groups { get; set; }
+
+    public Dictionary<string, Value> Totals { get; } = new();
+
+    /// <summary>The CSV files a table reads.</summary>
+    internal List<string> Files = [];
+
+    /// <summary>For a table that reads CSV files: the record of each row, and the pieces of the files' trees the rows come from, in order.</summary>
+    internal GreenRecord[] Records = [];
+    internal List<Segment> Segments = [];
+
+    /// <summary>For a table written in the book: the line (from 0) of each row.</summary>
+    internal List<int> InlineLines = [];
+
+    internal Dictionary<string, int>? KeyIndex;
+    internal bool Built;
+
+    // A formula looks a column up by name for every cell it calculates: by a table, made again when a column is added.
+    Dictionary<string, Column>? _byName;
+    int _indexed = -1;
+
+    public Column? Find(string name)
+    {
+        if (_byName == null || _indexed != Columns.Count)
+        {
+            _byName = new Dictionary<string, Column>(Columns.Count);
+            foreach (var c in Columns) _byName.TryAdd(c.Name, c);
+            _indexed = Columns.Count;
+        }
+        return _byName.GetValueOrDefault(name);
+    }
+}

@@ -1,0 +1,370 @@
+/* A CSV file as a grid, in the colors of the editor's theme. */
+:root {
+    --line: var(--vscode-editorWidget-border, rgba(128, 128, 128, 0.35));
+    --soft: var(--vscode-descriptionForeground, rgba(128, 128, 128, 0.9));
+    --bad: var(--vscode-editorError-foreground, #d33);
+    --warn: var(--vscode-editorWarning-foreground, #b80);
+    --ok: var(--vscode-testing-iconPassed, #3a3);
+    --accent: var(--vscode-focusBorder, #06c);
+    --head: color-mix(in srgb, var(--vscode-editor-foreground, #888) 9%, var(--vscode-editor-background, #fff));
+    --head-on: color-mix(in srgb, var(--accent) 28%, var(--vscode-editor-background, #fff));
+    --selected: color-mix(in srgb, var(--accent) 16%, transparent);
+    --row: 24px;
+}
+
+html, body { height: 100%; }
+
+body {
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    color: var(--vscode-editor-foreground);
+    background: var(--vscode-editor-background);
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size, 13px);
+    user-select: none;
+}
+
+#view { flex: 1; overflow: auto; outline: none; position: relative; }
+
+/* The header stays at the top and the row numbers at the left while the cells scroll under them. */
+#head { position: sticky; top: 0; z-index: 3; display: flex; height: var(--row); }
+#body { position: relative; }
+.row { position: absolute; left: 0; display: flex; height: var(--row); }
+
+.cell, .num-cell, .corner {
+    box-sizing: border-box;
+    flex: none;
+    height: var(--row);
+    line-height: calc(var(--row) - 1px);
+    padding: 0 8px;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    white-space: pre;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+}
+
+#head .cell, .corner { background: var(--head); font-weight: 600; cursor: pointer; }
+/* The line between two columns' names is dragged to change the width of the column at its left; double-clicked, the column fits its cells. */
+#head .cell { position: relative; }
+#head .grip { position: absolute; top: 0; right: 0; width: 5px; height: 100%; cursor: col-resize; }
+#head .grip.left { right: auto; left: 0; width: 4px; }
+#head .grip:hover { background: linear-gradient(to left, var(--accent) 2px, transparent 2px); }
+#head .grip.left:hover { background: linear-gradient(to right, var(--accent) 1px, transparent 1px); }
+body.resizing, body.resizing * { cursor: col-resize !important; }
+#head .cell.unnamed { font-weight: normal; font-style: italic; color: var(--soft); }
+#head .cell.on, .num-cell.on { background: var(--head-on); }
+.corner { position: sticky; left: 0; z-index: 4; }
+
+.num-cell {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    padding: 0 8px 0 4px;
+    text-align: right;
+    color: var(--soft);
+    background: var(--head);
+    cursor: pointer;
+}
+
+.row .cell { background: var(--vscode-editor-background); cursor: cell; }
+.cell.num { text-align: right; }
+/* A cell the row does not have: the row is shorter than the header. */
+.row .cell.none { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--soft) 14%, transparent) 5px 6px); }
+.row .cell.sel { background: color-mix(in srgb, var(--accent) 16%, var(--vscode-editor-background)); }
+.row .cell.act { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--vscode-editor-background); }
+
+/* Under the names: a box for each column, to show only the rows that hold what is typed there. */
+#filters { position: sticky; top: var(--row); z-index: 3; display: flex; height: var(--row); }
+#filters .num-cell { text-align: center; padding: 0; }
+#filters input.cell {
+    padding: 0 7px;
+    margin: 0;
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-bottom: 2px solid var(--accent);
+    outline: none;
+    font: inherit;
+    color: var(--vscode-input-foreground, inherit);
+    background: var(--vscode-input-background, var(--head));
+}
+#filters input.cell:focus { background: var(--vscode-editor-background); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* The mark at the right of a column's name: its filter. Lit when the column has one. */
+#head .cell.has-drop { padding-right: 24px; }
+#head .drop {
+    position: absolute;
+    top: 3px;
+    right: 6px;
+    width: 16px;
+    height: calc(var(--row) - 7px);
+    line-height: calc(var(--row) - 8px);
+    text-align: center;
+    border-radius: 3px;
+    font-weight: normal;
+    color: var(--soft);
+    cursor: pointer;
+}
+#head .drop:hover { color: var(--vscode-editor-foreground); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+#head .drop.on { color: var(--vscode-editor-background); background: var(--accent); }
+
+/* The menu of a column: a condition, and the values the column holds, to choose from. */
+#menu {
+    position: fixed;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 250px;
+    padding: 7px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--vscode-editorWidget-background, var(--head));
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+    user-select: none;
+}
+#menu input:not([type=checkbox]) {
+    padding: 3px 6px;
+    border: 1px solid var(--line);
+    outline: none;
+    font: inherit;
+    color: var(--vscode-input-foreground, inherit);
+    background: var(--vscode-input-background, var(--vscode-editor-background));
+}
+#menu input:not([type=checkbox]):focus { border-color: var(--accent); }
+#menu .list { max-height: 46vh; min-height: 40px; overflow: auto; border: 1px solid var(--line); background: var(--vscode-editor-background); }
+#menu label { display: flex; gap: 6px; align-items: center; padding: 1px 6px; white-space: nowrap; cursor: pointer; }
+#menu label:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#menu label.all { border-bottom: 1px solid var(--line); }
+#menu label .text { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+#menu label .count { color: var(--soft); font-variant-numeric: tabular-nums; }
+#menu .note { padding: 2px 6px; color: var(--soft); font-size: 0.9em; white-space: normal; }
+#menu .buttons { display: flex; gap: 6px; justify-content: flex-end; }
+#menu button { padding: 2px 12px; border: 1px solid var(--line); border-radius: 3px; font: inherit; color: inherit; background: transparent; cursor: pointer; }
+#menu button.ok { color: var(--vscode-button-foreground, #fff); background: var(--vscode-button-background, var(--accent)); border-color: transparent; }
+
+/* In a column's menu: the way to the number filters, and the menu of them beside it. */
+#menu .more { display: flex; justify-content: space-between; padding: 3px 6px; border-radius: 3px; cursor: pointer; outline: none; }
+#menu .more:hover, #menu .more:focus { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+#submenu {
+    position: fixed;
+    z-index: 11;
+    min-width: 230px;
+    padding: 4px 0;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--vscode-editorWidget-background, var(--head));
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+    user-select: none;
+}
+#submenu .item { padding: 3px 22px; white-space: nowrap; cursor: pointer; }
+#submenu .item:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+#submenu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+
+/* The small window a filter asks its values in. */
+#dialog {
+    position: fixed;
+    top: 18vh;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 12;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 380px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    background: var(--vscode-editorWidget-background, var(--head));
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.4);
+}
+#dialog .title { font-weight: 600; }
+#dialog .about { color: var(--soft); }
+#dialog .content { display: flex; flex-direction: column; gap: 6px; }
+#dialog .line { display: flex; gap: 8px; align-items: center; }
+#dialog .line label { display: flex; gap: 4px; align-items: center; margin-left: 4px; }
+#dialog select, #dialog input:not([type=radio]) {
+    padding: 3px 6px;
+    border: 1px solid var(--line);
+    outline: none;
+    font: inherit;
+    color: var(--vscode-input-foreground, inherit);
+    background: var(--vscode-input-background, var(--vscode-editor-background));
+}
+#dialog select { min-width: 190px; }
+#dialog input:not([type=radio]) { flex: 1; min-width: 60px; }
+#dialog select:focus, #dialog input:focus { border-color: var(--accent); }
+#dialog .buttons { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
+#dialog button { padding: 2px 14px; border: 1px solid var(--line); border-radius: 3px; font: inherit; color: inherit; background: transparent; cursor: pointer; }
+#dialog button.ok { color: var(--vscode-button-foreground, #fff); background: var(--vscode-button-background, var(--accent)); border-color: transparent; }
+
+/* In the status line: how the file is written. A press opens the choice of encoding and separator, above it. */
+#status .format { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+#status .format:hover { color: var(--accent); }
+#formatmenu {
+    position: fixed;
+    z-index: 11;
+    min-width: 190px;
+    max-height: 80vh;
+    overflow: auto;
+    padding: 4px 0;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--vscode-editorWidget-background, var(--head));
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+    user-select: none;
+}
+#formatmenu .group { padding: 3px 12px; color: var(--soft); font-size: 0.9em; }
+#formatmenu .item { padding: 2px 12px 2px 30px; white-space: nowrap; cursor: pointer; position: relative; }
+#formatmenu .item.chosen::before { content: '✓'; position: absolute; left: 12px; }
+#formatmenu .item:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+#formatmenu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+
+/* At the top right: the text looked for. */
+#find {
+    position: fixed;
+    top: 30px;
+    right: 22px;
+    z-index: 10;
+    display: flex;
+    gap: 2px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--vscode-editorWidget-background, var(--head));
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+#find input {
+    width: 220px;
+    padding: 2px 6px;
+    border: 1px solid var(--line);
+    outline: none;
+    font: inherit;
+    color: var(--vscode-input-foreground, inherit);
+    background: var(--vscode-input-background, var(--vscode-editor-background));
+}
+#find input:focus { border-color: var(--accent); }
+#find button { min-width: 24px; border: 0; border-radius: 3px; font: inherit; color: inherit; background: transparent; cursor: pointer; }
+#find button.on { color: var(--vscode-editor-background); background: var(--accent); }
+#find button:hover:not(.on) { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+#status .tools { margin-left: auto; display: flex; gap: 14px; }
+#status .tools a { cursor: pointer; color: var(--soft); }
+#status .tools a:hover { color: var(--accent); }
+
+/* The box a cell's value is typed in: over the cell, as wide as it needs. */
+#body .typing {
+    position: absolute;
+    z-index: 5;
+    box-sizing: border-box;
+    height: var(--row);
+    min-height: var(--row);
+    padding: 0 7px;
+    margin: 0;
+    border: 2px solid var(--accent);
+    outline: none;
+    resize: none;
+    overflow: hidden;
+    white-space: pre;
+    font: inherit;
+    line-height: calc(var(--row) - 5px);
+    color: var(--vscode-editor-foreground);
+    background: var(--vscode-editor-background);
+    field-sizing: content;
+    max-width: 60vw;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+#body .typing.num { text-align: right; }
+
+/* The row the editor's cursor is on in the file. */
+.row.at .num-cell { color: var(--vscode-editor-background); background: var(--accent); font-weight: 600; }
+.row.at .cell { border-bottom-color: var(--accent); }
+
+/* ---- a book: what it calculates ---- */
+
+/* A calculated cell is tinted: it is the book's, and follows the data. */
+.row .cell.k-computed, .row .cell.k-cell { background: color-mix(in srgb, var(--vscode-editor-foreground, #888) 6%, var(--vscode-editor-background)); }
+.row .cell.k-key { font-weight: 600; }
+.row .cell.err { color: var(--bad); }
+#head .cell.k-computed .name::before, #head .cell.k-cell .name::before { content: 'ƒ '; font-weight: normal; font-style: italic; color: var(--soft); }
+#head .cell .type { margin-left: 6px; font-weight: normal; font-size: 0.85em; color: var(--soft); }
+
+/* A row a check does not hold for. */
+.row.fail .cell { background: color-mix(in srgb, var(--bad) 14%, var(--vscode-editor-background)); }
+.row.warn .cell { background: color-mix(in srgb, var(--warn) 14%, var(--vscode-editor-background)); }
+.row.fail .num-cell { box-shadow: inset 3px 0 0 var(--bad); }
+.row.warn .num-cell { box-shadow: inset 3px 0 0 var(--warn); }
+.row .cell.sel { background: color-mix(in srgb, var(--accent) 16%, var(--vscode-editor-background)); }
+
+/* The totals stay at the bottom, as the header stays at the top. */
+#foot { position: sticky; bottom: 0; z-index: 3; display: flex; height: var(--row); }
+#foot .cell, #foot .num-cell { background: var(--head); font-weight: 600; border-top: 2px solid var(--vscode-editor-foreground); line-height: calc(var(--row) - 3px); }
+
+#summary { flex: none; max-height: 34vh; overflow: auto; padding: 8px 12px 6px; border-bottom: 1px solid var(--line); user-select: text; }
+#summary .empty { margin: 4px 0; color: var(--soft); }
+#summary .title { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+#summary .title > .name { font-size: 1.25em; font-weight: 600; }
+#summary .checks { font-weight: 600; }
+#summary .checks.ok { color: var(--ok); }
+#summary .checks.bad { color: var(--bad); }
+#summary .checks.none { color: var(--soft); font-weight: normal; }
+.value { display: inline-flex; gap: 5px; align-items: baseline; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.value .name { font-weight: 600; }
+.value .eq { color: var(--soft); }
+.value.err .text { color: var(--bad); }
+#summary .list { margin-top: 4px; }
+#summary .list:empty { display: none; }
+.item { display: flex; gap: 8px; align-items: baseline; padding: 2px 8px; border-left: 3px solid var(--line); margin-top: 2px; cursor: pointer; }
+.item:hover { background: var(--head); }
+.item.error { border-left-color: var(--bad); }
+.item.warning { border-left-color: var(--warn); }
+.item .mark { font-weight: 700; }
+.item.error .mark, .item.error .code { color: var(--bad); }
+.item.warning .mark, .item.warning .code { color: var(--warn); }
+.item .code, .item code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.92em; }
+.item .message { flex: 1; }
+.item .where { color: var(--soft); font-size: 0.9em; white-space: nowrap; }
+
+/* The tables of a book, as the sheets of a spreadsheet. */
+#tabs { flex: none; display: flex; gap: 2px; padding: 4px 8px 0; overflow-x: auto; border-bottom: 1px solid var(--line); background: var(--head); }
+.tab { flex: none; display: flex; gap: 8px; align-items: baseline; padding: 3px 12px 4px; border: 1px solid transparent; border-bottom: none; border-radius: 5px 5px 0 0; color: var(--soft); background: none; font: inherit; cursor: pointer; }
+.tab:hover { color: var(--vscode-editor-foreground); }
+.tab.on { color: var(--vscode-editor-foreground); background: var(--vscode-editor-background); border-color: var(--line); font-weight: 600; margin-bottom: -1px; padding-bottom: 5px; }
+.tab .rows { font-size: 0.82em; font-weight: normal; color: var(--soft); }
+.tab.pivot .name::before { content: '⊞ '; font-weight: normal; color: var(--soft); }
+
+#tip {
+    position: fixed;
+    z-index: 10;
+    max-width: min(640px, 90vw);
+    padding: 6px 10px;
+    white-space: pre-wrap;
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 0.92em;
+    color: var(--vscode-editorHoverWidget-foreground, inherit);
+    background: var(--vscode-editorHoverWidget-background, var(--vscode-editor-background));
+    border: 1px solid var(--vscode-editorHoverWidget-border, var(--line));
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    pointer-events: none;
+    user-select: none;
+}
+
+[hidden] { display: none !important; }
+
+#status {
+    flex: none;
+    display: flex;
+    gap: 24px;
+    padding: 3px 12px;
+    border-top: 1px solid var(--line);
+    color: var(--soft);
+    background: var(--head);
+    white-space: nowrap;
+    overflow: hidden;
+}
+#selection { color: var(--vscode-editor-foreground); }
+#message { margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-editor-foreground); }
+#message.bad { color: var(--bad); }

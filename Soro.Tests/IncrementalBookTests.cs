@@ -1,0 +1,272 @@
+using System.Text;
+using Soro.Syntax;
+
+namespace Soro.Tests;
+
+/// <summary>
+/// A book calculated again after an edit keeps the cells of the rows the edit did not touch. What
+/// is kept must never differ from what a calculation from nothing gives: each test compares the two.
+/// </summary>
+public class IncrementalBookTests
+{
+    const string Book = """
+        value rate = 10%
+        table items from items.csv
+          col price : 円
+          col taxed = price * (1 + rate)
+          col month = month(day)
+          col share = price / sum(price) : %
+          check taxed > 0円
+
+        pivot byMonth from items
+          rows month
+          col total = sum(price)
+        """;
+
+    static string Csv(int rows)
+    {
+        var sb = new StringBuilder("id,day,price,qty\n");
+        for (int i = 0; i < rows; i++) sb.Append('r').Append(i).Append(",2027-0").Append(1 + i % 9).Append("-15,").Append(100 + i).Append(',').Append(i % 7).Append('\n');
+        return sb.ToString();
+    }
+
+    // The file as an editor holds it: a tree that edits replace, and the sources a book keeps between calculations.
+    sealed class Desk
+    {
+        public CsvTree Tree;
+        public readonly BookSources Sources;
+        public readonly string Dir = TestDirs.New();
+
+        public Desk(string csv)
+        {
+            Tree = CsvTree.Parse(csv);
+            File.WriteAllText(Path.Combine(Dir, "items.csv"), "");     // the book looks for the file; its text comes from the tree
+            Sources = new BookSources(_ => Tree);
+        }
+
+        public Workbook Calculate(string book = Book) => new(book, Dir, Sources);
+
+        /// <summary>The same book and the same text, with nothing kept.</summary>
+        public Workbook Fresh(string book = Book)
+        {
+            var text = Tree.Text;
+            return new Workbook(book, Dir, new BookSources(_ => CsvTree.Parse(text)));
+        }
+    }
+
+    // Everything a reader sees is the same: every cell, every total, every finding.
+    static void Same(Workbook kept, Workbook fresh)
+    {
+        Assert.Equal(fresh.Diagnostics.Select(d => d.ToString()), kept.Diagnostics.Select(d => d.ToString()));
+        Assert.Equal(fresh.Tables.Count, kept.Tables.Count);
+        foreach (var (a, b) in fresh.Tables.Zip(kept.Tables))
+        {
+            Assert.Equal(a.RowCount, b.RowCount);
+            Assert.Equal(a.Columns.Select(c => $"{c.Name}:{c.Type.Kind}"), b.Columns.Select(c => $"{c.Name}:{c.Type.Kind}"));
+            foreach (var (ca, cb) in a.Columns.Zip(b.Columns))
+                for (int r = 0; r < a.RowCount; r++)
+                    Assert.Equal(fresh.Format(fresh.GetCell(a, r, ca)), kept.Format(kept.GetCell(b, r, cb)));
+        }
+        Assert.Equal(fresh.Checks.Select(c => (c.Failed, c.NotEvaluated)), kept.Checks.Select(c => (c.Failed, c.NotEvaluated)));
+    }
+
+    static Value Cell(Workbook wb, int row, string column)
+    {
+        var t = wb.FindTable("items")!;
+        return wb.GetCell(t, row, t.Find(column)!);
+    }
+
+    [Fact]
+    public void After_a_cell_is_typed_the_rows_far_from_it_are_the_cells_calculated_before()
+    {
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate();
+        Assert.Empty(before.Diagnostics);
+
+        // Row 2500 is on line 2501: its price 2600 becomes 9600.
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate();
+        Same(after, desk.Fresh());
+        Assert.Equal("9,600 円", after.Format(Cell(after, 2500, "price")));
+        Assert.Equal("10,560 円", after.Format(Cell(after, 2500, "taxed")));
+
+        // Far from the edit, the data and what is calculated from the row alone are the very same objects.
+        foreach (var column in new[] { "price", "day", "taxed", "month" })
+        {
+            Assert.Same(Cell(before, 10, column), Cell(after, 10, column));
+            Assert.Same(Cell(before, 4990, column), Cell(after, 4990, column));
+        }
+        // What reads other rows is calculated again: every share moved with the total.
+        Assert.NotEqual(((NumberValue)Cell(before, 10, "share")).N, ((NumberValue)Cell(after, 10, "share")).N);
+    }
+
+    [Fact]
+    public void Rows_added_and_deleted_keep_everything_in_step()
+    {
+        var desk = new Desk(Csv(3000));
+        desk.Calculate();
+        desk.Tree = desk.Tree.WithChange(1000, 0, 1500, 0, "");                              // five hundred rows gone
+        Same(desk.Calculate(), desk.Fresh());
+        desk.Tree = desk.Tree.WithChange(200, 0, 200, 0, "new,2027-03-01,5,1\nnew2,2027-04-01,6,2\n");
+        var after = desk.Calculate();
+        Same(after, desk.Fresh());
+        Assert.Equal(2502, after.FindTable("items")!.RowCount);
+    }
+
+    [Fact]
+    public void A_cell_that_changes_what_its_column_holds_changes_every_cell_of_it()
+    {
+        var desk = new Desk(Csv(3000));
+        var before = desk.Calculate();
+        Assert.Equal(TypeKind.Number, before.FindTable("items")!.Find("qty")!.Type.Kind);
+
+        // One cell of the untyped column becomes a word: the column is text now, in every row.
+        desk.Tree = desk.Tree.WithChange(2000, desk.Tree[2000].ContentLength - 1, 2000, desk.Tree[2000].ContentLength, "many");
+        var after = desk.Calculate();
+        Assert.Equal(TypeKind.Text, after.FindTable("items")!.Find("qty")!.Type.Kind);
+        Assert.IsType<TextValue>(Cell(after, 5, "qty"));
+        Same(after, desk.Fresh());
+
+        // A date that is not one: the column of dates becomes text, and month() fails on every row, as a fresh calculation says.
+        desk.Tree = desk.Tree.WithChange(1, 3, 1, 13, "someday");
+        Same(desk.Calculate(), desk.Fresh());
+    }
+
+    [Fact]
+    public void A_failed_cell_that_is_kept_is_reported_again()
+    {
+        var desk = new Desk(Csv(3000));
+        var price = new CsvSheet(desk.Tree).Locate(49, 2)!;              // an empty price near the top
+        desk.Tree = desk.Tree.WithChange(price.StartLine, price.StartCharacter, price.EndLine, price.EndCharacter, "");
+        var first = desk.Calculate();
+        Assert.Contains(first.Diagnostics, d => d.Code == "DC301");
+
+        desk.Tree = desk.Tree.WithChange(2900, 0, 2900, 1, "x");         // an edit far away: the failed row is kept, not calculated
+        var second = desk.Calculate();
+        Assert.Contains(second.Diagnostics, d => d.Code == "DC301");
+        Same(second, desk.Fresh());
+    }
+
+    // ---- pivots by chunk ----
+
+    // Each plain aggregate beside the same one written so that the rows must be gone through
+    // (a condition that is always true): the subtotals kept with the chunks must give what the rows give.
+    const string Pivots = """
+        table kinds
+          key kind
+          col label
+          - a, A
+          - b, B
+          - c, C
+          - unused, U
+
+        table items from items.csv
+          col kind : kinds
+          col price : 円
+          col month = month(day)
+
+        pivot byMonth from items
+          rows month
+          cols kind
+          cell sum(price)
+          col total = sum(price)
+          col total2 = sum(price where true)
+          col n = count()
+          col n2 = count(where true)
+          col most = max(price)
+          col most2 = max(price where true)
+          col mean = avg(price)
+          col mean2 = avg(price where true)
+          check total = total2
+          check n = n2
+          check most = most2
+          check mean = mean2
+
+        pivot cells2 from items
+          rows month
+          cols kind
+          cell sum(price where true)
+
+        pivot byKind from items
+          rows kind, month
+          col total = sum(price)
+          col total2 = sum(price where true)
+          check total = total2
+        """;
+
+    static string KindsCsv(int rows)
+    {
+        var sb = new StringBuilder("id,day,kind,price\n");
+        for (int i = 0; i < rows; i++) sb.Append('r').Append(i).Append(",2027-0").Append(1 + i % 9).Append("-15,").Append("abc"[i % 3]).Append(',').Append(100 + i).Append('\n');
+        return sb.ToString();
+    }
+
+    static void CellsAgree(Workbook wb)
+    {
+        var (quick, slow) = (wb.FindTable("byMonth")!, wb.FindTable("cells2")!);
+        foreach (var name in new[] { "a", "b", "c", "unused" })
+            for (int r = 0; r < quick.RowCount; r++)
+                Assert.Equal(wb.Format(wb.GetCell(slow, r, slow.Find(name)!)), wb.Format(wb.GetCell(quick, r, quick.Find(name)!)));
+    }
+
+    [Fact]
+    public void A_pivot_from_the_chunks_subtotals_gives_what_going_through_the_rows_gives()
+    {
+        var desk = new Desk(KindsCsv(4000));
+        var first = desk.Calculate(Pivots);
+        Assert.Empty(first.Diagnostics);
+        Assert.All(first.Checks, c => Assert.True(c.Passed));
+        CellsAgree(first);
+        // A kind nothing uses is a column all the same, and a zero in the unit of what it would have added.
+        Assert.Equal("0 円", first.Format(first.GetCell(first.FindTable("byMonth")!, 0, first.FindTable("byMonth")!.Find("unused")!)));
+
+        // Edits of every sort, each compared with a calculation that kept nothing.
+        desk.Tree = desk.Tree.WithChange(2001, desk.Tree[2001].ContentLength - 1, 2001, desk.Tree[2001].ContentLength, "9");   // a price
+        desk.Tree = desk.Tree.WithChange(3000, 0, 3200, 0, "");                                                                 // rows gone
+        desk.Tree = desk.Tree.WithChange(10, 0, 10, 0, "x,2027-11-15,b,5\n");                                                   // a month not seen before
+        var second = desk.Calculate(Pivots);
+        Same(second, desk.Fresh(Pivots));
+        Assert.All(second.Checks, c => Assert.True(c.Passed));
+        CellsAgree(second);
+        Assert.Equal(10, second.FindTable("byMonth")!.RowCount);
+    }
+
+    [Fact]
+    public void A_group_with_an_empty_or_unknown_cell_is_reported_as_going_through_the_rows_reports_it()
+    {
+        var desk = new Desk(KindsCsv(3000));
+        desk.Calculate(Pivots);
+        var sheet = new CsvSheet(desk.Tree);
+        var price = sheet.Locate(1500, 3)!;
+        desk.Tree = desk.Tree.WithChange(price.StartLine, price.StartCharacter, price.EndLine, price.EndCharacter, "");   // an empty price
+        var kind = new CsvSheet(desk.Tree).Locate(40, 2)!;
+        desk.Tree = desk.Tree.WithChange(kind.StartLine, kind.StartCharacter, kind.EndLine, kind.EndCharacter, "zz");     // a kind that is not one
+
+        var after = desk.Calculate(Pivots);
+        Assert.Contains(after.Diagnostics, d => d.Code == "DC306");
+        Assert.Contains(after.Diagnostics, d => d.Code == "DC310");
+        Assert.NotNull(after.FindTable("byMonth")!.Find("(error)"));
+        Same(after, desk.Fresh(Pivots));
+    }
+
+    [Fact]
+    public void A_change_of_the_book_does_not_bring_back_cells_calculated_under_the_old_one()
+    {
+        var desk = new Desk(Csv(3000));
+        var before = desk.Calculate();
+        Assert.Equal("110 円", before.Format(Cell(before, 0, "taxed")));
+
+        // The constant a formula reads: its text is not in the formula, but the cells depend on it.
+        var eight = Book.Replace("rate = 10%", "rate = 8%");
+        var after = desk.Calculate(eight);
+        Assert.Equal("108 円", after.Format(Cell(after, 0, "taxed")));
+        Same(after, desk.Fresh(eight));
+        Assert.Same(Cell(before, 0, "price"), Cell(after, 0, "price"));   // the data is still kept
+
+        var formula = Book.Replace("price * (1 + rate)", "price * 2");
+        Same(desk.Calculate(formula), desk.Fresh(formula));
+
+        var typed = Book.Replace("col price : 円", "col price : int");
+        Same(desk.Calculate(typed), desk.Fresh(typed));
+    }
+}

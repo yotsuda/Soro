@@ -1,0 +1,508 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Soro.Syntax;
+
+namespace Soro;
+
+/// <summary>
+/// A book with its tables loaded and everything calculated. Nothing throws on a mistake in the
+/// book or the data: each one becomes a <see cref="Diagnostic"/>, and the rest still calculates.
+/// </summary>
+public sealed partial class Workbook
+{
+    public BookDecl Decl { get; }
+    public string BaseDir { get; }
+    public List<TableData> Tables { get; } = [];
+    public List<Diagnostic> Diagnostics { get; } = [];
+    public List<CheckResult> Checks { get; } = [];
+
+    readonly Dictionary<string, TableData> _tables = new();
+    readonly Dictionary<string, ValueSlot> _values = new();
+
+    sealed class ValueSlot(ValueDecl decl)
+    {
+        public ValueDecl Decl => decl;
+        public Value? Value;
+        public bool Busy;
+    }
+
+    public static Workbook Load(string path)
+    {
+        var full = Path.GetFullPath(path);
+        return new Workbook(File.ReadAllText(full), Path.GetDirectoryName(full)!);
+    }
+
+    readonly BookSources _sources;
+
+    /// <summary>
+    /// <paramref name="sources"/>: where the CSV files are read from. One kept from calculation to
+    /// calculation gives the files open in an editor as they stand there, saved or not, and lets a
+    /// file that did not change be read once.
+    /// </summary>
+    public Workbook(string text, string baseDir, BookSources? sources = null)
+    {
+        _sources = sources ?? new BookSources();
+        BaseDir = baseDir;
+        Decl = BookParser.Parse(text, Diagnostics);
+        Build();
+        Evaluate();
+        Diagnostics.Sort((a, b) => a.Line.CompareTo(b.Line));
+    }
+
+    public bool HasErrors => Diagnostics.Any(d => d.Severity == Severity.Error);
+
+    /// <summary>The book calculated again with some files changed: what it would be if they held this text.</summary>
+    public Workbook With(string bookText, IReadOnlyDictionary<string, string> files)
+    {
+        var changed = files.ToDictionary(f => f.Key, f => CsvTree.Parse(f.Value), StringComparer.OrdinalIgnoreCase);
+        return new Workbook(bookText, BaseDir, new BookSources(path => changed.GetValueOrDefault(path) ?? _sources.Tree(path)));
+    }
+
+    public TableData? FindTable(string name) => _tables.GetValueOrDefault(name);
+
+    /// <summary>The `value` lines with what they came to.</summary>
+    public IEnumerable<(string Name, Value Value)> Values => _values.Values.Select(s => (s.Decl.Name, ReadValue(s)));
+
+    void Error(string code, string message, int line, string? table = null, string? column = null) =>
+        Diagnostics.Add(new Diagnostic(code, Severity.Error, message, line, table, column));
+
+    // ---- building the tables ----
+
+    void Build()
+    {
+        foreach (var v in Decl.Values)
+            if (!_values.TryAdd(v.Name, new ValueSlot(v))) Error("DC202", $"value '{v.Name}' is defined twice", v.Line);
+
+        foreach (var d in Decl.Tables)
+        {
+            if (_tables.ContainsKey(d.Name)) { Error("DC202", $"table '{d.Name}' is defined twice", d.Line); continue; }
+            if (_values.ContainsKey(d.Name)) Error("DC203", $"'{d.Name}' names both a value and a table; rename one", d.Line);
+            var t = new TableData(d);
+            _tables[d.Name] = t;
+            Tables.Add(t);
+        }
+
+        // Tables that read a file or hold their own rows first, then the ones made from another table.
+        foreach (var t in Tables.Where(t => t.Decl.SourceTable == null))
+        {
+            if (t.Decl.SourceFile != null) LoadCsv(t); else LoadInline(t);
+            ApplyDeclarations(t);
+            PrepareCsv(t);
+            t.Built = true;
+        }
+
+        for (bool progress = true; progress;)
+        {
+            progress = false;
+            foreach (var t in Tables.Where(t => !t.Built))
+            {
+                if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source))
+                {
+                    Error("DC201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv)", t.Decl.Line, t.Name);
+                }
+                else if (!source.Built) continue;
+                else Derive(t, source);
+
+                ApplyDeclarations(t);
+                t.Built = true;
+                progress = true;
+            }
+        }
+        foreach (var t in Tables.Where(t => !t.Built))
+        {
+            Error("DC215", $"table '{t.Name}' is made from '{t.Decl.SourceTable}', which is made from '{t.Name}'", t.Decl.Line, t.Name);
+            t.Built = true;
+        }
+
+        foreach (var t in Tables)
+            foreach (var c in t.Columns.Where(c => _values.ContainsKey(c.Name) || _tables.ContainsKey(c.Name)))
+                Error("DC203", $"'{c.Name}' names both a column of '{t.Name}' and a {(_values.ContainsKey(c.Name) ? "value" : "table")}; rename one so a formula cannot mean either",
+                    c.Decl?.Line ?? t.Decl.Line, t.Name, c.Name);
+    }
+
+    /// <summary>The text of a file: as an editor has it when it is open there, else as it is on the disk.</summary>
+    public string ReadFile(string path) => _sources.Tree(path).Text;
+
+    /// <summary>
+    /// Where a cell is written, to show it there. A cell of the data is in a CSV file (or, for a
+    /// row written in the book, on that row's line); anything calculated is on the line of the book
+    /// that calculates it. <c>Field</c> is the position of its field on the line, -1 when the place is a whole line.
+    /// </summary>
+    public (string? File, int Line, int Field) Locate(TableData t, int row, Column c)
+    {
+        // A table made from another shows that one's columns: the cell is where that table keeps it.
+        while (c.Kind == ColumnKind.Linked && t.Source != null)
+        {
+            c = c.LinkedTo!;
+            t = t.Source;
+        }
+        if (c.Raw != null && row < t.RowCount)
+        {
+            var (file, _, line) = Place(t, row);
+            int field = t.Columns.Where(x => x.Raw != null).ToList().IndexOf(c);
+            // In the book a row starts with "- ", so its fields are not where a CSV line has them: the whole line.
+            return file.Length > 0 ? (file, line, field) : (null, line, -1);
+        }
+        return (null, (c.Decl?.Line ?? t.Decl.Line) - 1, -1);
+    }
+
+    /// <summary>The CSV file and the line (from 0) a row of a table comes from, or null when it comes from no file.</summary>
+    public (string File, int Line)? RowPlace(TableData t, int row)
+    {
+        while (!t.Decl.IsPivot && t.Source != null) t = t.Source;
+        if (t.Decl.SourceFile == null || row >= t.RowCount) return null;
+        var (file, _, line) = Place(t, row);
+        return (file, line);
+    }
+
+    static void Allocate(TableData t)
+    {
+        foreach (var c in t.Columns.Where(c => c.Cells.Length != t.RowCount))
+        {
+            c.Cells = new Value?[t.RowCount];
+            c.Busy = new bool[t.RowCount];
+        }
+    }
+
+    // The fields of an inline row are the key columns, then the columns without a formula, as declared.
+    void LoadInline(TableData t)
+    {
+        var names = t.Decl.Keys.Concat(t.Decl.Cols.Where(c => c.Formula == null).Select(c => c.Name)).Distinct().ToList();
+        var rows = new List<string[]>();
+        foreach (var (fields, line) in t.Decl.Rows)
+        {
+            if (fields.Length != names.Count)
+            {
+                Error("DC220", $"this row has {fields.Length} fields, but '{t.Name}' takes {names.Count} ({string.Join(", ", names)})", line, t.Name);
+                continue;
+            }
+            t.InlineLines.Add(line - 1);
+            rows.Add(fields);
+        }
+        t.Origin = "inline";
+        t.RowCount = rows.Count;
+        for (int k = 0; k < names.Count; k++)
+        {
+            int index = k;
+            t.Columns.Add(new Column(names[k], ColumnKind.Data) { Raw = [.. rows.Select(row => row[index])] });
+        }
+    }
+
+    void Derive(TableData t, TableData source)
+    {
+        t.Source = source;
+        t.Origin = source.Name;
+        if (t.Decl.Rows.Count > 0) Error("DC220", $"'{t.Name}' takes its rows from '{source.Name}', so it cannot have rows of its own", t.Decl.Rows[0].Line, t.Name);
+
+        if (t.Decl.IsPivot)
+        {
+            Pivot(t, source);
+            return;
+        }
+
+        // The same rows as the source, with more columns.
+        t.RowCount = source.RowCount;
+        foreach (var c in source.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type });
+        if (t.Decl.Keys.Count == 0) t.Keys.AddRange(source.Keys.Select(k => t.Find(k.Name)!));
+    }
+
+    const int MaxPivotRows = 1_000_000;
+
+    // A pivot has a row for every combination of the values of its `rows` columns, whether or not
+    // the source has a row for it: a month with no sales is a row of zeros, not a missing row.
+    // `cols` spreads one more column sideways, one column for each of its values.
+    void Pivot(TableData t, TableData source)
+    {
+        var d = t.Decl;
+        if (d.PivotRows.Count == 0)
+        {
+            Error("DC225", $"pivot '{t.Name}' needs `rows`: the columns of '{source.Name}' whose values make its rows", d.Line, t.Name);
+            return;
+        }
+        if (d.PivotCols != null && d.Cell == null)
+        {
+            Error("DC225", "`cols` needs `cell`: what to calculate where a row and a column meet, like `cell sum(金額)`", d.Line, t.Name);
+            return;
+        }
+        if (d.PivotCols == null && d.Cell != null)
+        {
+            Error("DC225", $"`cell` needs `cols`: the column of '{source.Name}' whose values become columns. For one value per row, write `col NAME = …`", d.Cell.Line, t.Name);
+            return;
+        }
+
+        Column? Need(string name, string purpose)
+        {
+            var c = source.Find(name);
+            if (c == null) Error("DC205", $"'{source.Name}' has no column '{name}' to {purpose} (columns: {ColumnNames(source)})", d.Line, t.Name);
+            return c;
+        }
+        var rowColumns = d.PivotRows.Select(n => Need(n, "make rows from")).ToList();
+        var spread = d.PivotCols == null ? null : Need(d.PivotCols, "spread into columns");
+        if (rowColumns.Contains(null) || (d.PivotCols != null && spread == null)) return;
+
+        var groups = new PivotGroups(this, source, [.. rowColumns.Select(c => c!)], spread);
+        var sets = groups.Sets;
+        long count = 1;
+        foreach (var set in sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);
+        if (count > MaxPivotRows)
+        {
+            Error("DC224", $"pivot '{t.Name}' would have more than {MaxPivotRows:#,0} rows ({string.Join(" × ", sets.Select(s => s.Values.Count))}): every combination of {string.Join(", ", d.PivotRows)} gets a row", d.Line, t.Name);
+            return;
+        }
+
+        int n = (int)count;
+        t.RowCount = n;
+        t.Groups = groups;
+        groups.RowCount = n;
+
+        int stride = n;
+        for (int k = 0; k < sets.Length; k++)
+        {
+            var values = sets[k].Values;
+            stride /= Math.Max(values.Count, 1);
+            int step = stride;
+            var c = new Column(rowColumns[k]!.Name, ColumnKind.Data)
+            {
+                Type = rowColumns[k]!.Type,
+                Cells = [.. Enumerable.Range(0, n).Select(g => values[g / step % values.Count])],
+                Busy = new bool[n],
+            };
+            t.Columns.Add(c);
+            t.Keys.Add(c);
+        }
+
+        if (spread == null) return;
+
+        var across = groups.Across!.Value;
+        var type = ResolveType(d.Cell!, t);
+        for (int j = 0; j < across.Values.Count; j++)
+        {
+            // Rows whose value is empty or failed still count somewhere: in a column that says so.
+            var name = across.Values[j] switch { EmptyValue => "(empty)", ErrorValue => "(error)", var v => KeyText(v) };
+            if (t.Find(name) != null)
+            {
+                Error("DC204", $"the value '{name}' of '{spread.Name}' would make a second column named '{name}' in '{t.Name}'", d.Cell!.Line, t.Name, name);
+                continue;
+            }
+            t.Columns.Add(new Column(name, ColumnKind.Cell) { Type = type, Decl = d.Cell, CellIndex = j });
+        }
+    }
+
+    // The values a column takes, in the order a reader expects: every row of the table it points to
+    // when its type is a table (so a value nothing uses yet still gets its row), numbers, dates and
+    // months from small to large, and text as it first appears.
+    static readonly Value FailedKey = new ErrorValue("", "");
+
+    // What rows are grouped by: the value itself (values compare by what they hold), every failed cell as one.
+    static Value GroupKey(Value v) => v is ErrorValue ? FailedKey : v;
+
+    (List<Value> Values, Dictionary<Value, int> Index) ValueSet(TableData source, Column c)
+    {
+        var values = new List<Value>();
+        var seen = new HashSet<Value>();
+        for (int r = 0; r < source.RowCount; r++)
+        {
+            var v = Read(source, r, c);
+            if (seen.Add(GroupKey(v))) values.Add(v);
+        }
+        return Arrange(values, c);
+    }
+
+    // The different values of a column, as they first appear, put in the order a reader expects.
+    (List<Value> Values, Dictionary<Value, int> Index) Arrange(List<Value> values, Column c)
+    {
+        var master = c.Type.Kind == TypeKind.Ref ? c.Type.Table
+            : values.Count > 0 && values.All(v => v is RowValue) && values.Select(v => ((RowValue)v).Table).Distinct().Count() == 1 ? ((RowValue)values[0]).Table
+            : null;
+        if (master != null)
+        {
+            var all = Enumerable.Range(0, master.RowCount).Select(i => (Value)new RowValue(master, i)).ToList();
+            all.AddRange(values.Where(v => v is not RowValue));
+            values = all;
+        }
+        else if (values.Count > 1 && values[0] is NumberValue or DateValue or MonthValue && values.All(v => Order(v, values[0]) != null))
+        {
+            values = [.. values.OrderBy(v => v, Comparer<Value>.Create((a, b) => Order(a, b) ?? 0))];
+        }
+
+        var index = new Dictionary<Value, int>();
+        for (int i = 0; i < values.Count; i++) index.TryAdd(GroupKey(values[i]), i);
+        return (values, index);
+    }
+
+    void ApplyDeclarations(TableData t)
+    {
+        foreach (var d in t.Decl.Cols)
+        {
+            var type = ResolveType(d, t);
+            var existing = t.Find(d.Name);
+            if (d.Formula != null)
+            {
+                if (existing != null) Error("DC204", $"'{t.Name}' already has a column '{d.Name}'; a formula needs a new name", d.Line, t.Name, d.Name);
+                else t.Columns.Add(new Column(d.Name, ColumnKind.Computed) { Type = type, Decl = d });
+            }
+            else if (existing == null)
+            {
+                Error("DC205", $"'{t.Name}' has no column '{d.Name}' (columns: {ColumnNames(t)}); a new column needs a formula: col {d.Name} = …", d.Line, t.Name, d.Name);
+            }
+            else if (existing.Kind != ColumnKind.Data || existing.Raw == null)
+            {
+                if (d.TypeText != null) Error("DC204", $"'{d.Name}' comes from '{t.Source?.Name}'; give it its type there", d.Line, t.Name, d.Name);
+                existing.Decl ??= d;
+            }
+            else
+            {
+                existing.Type = type;
+                existing.Decl = d;
+            }
+        }
+
+        foreach (var name in t.Decl.Keys)
+        {
+            var c = t.Find(name);
+            if (c == null) Error("DC205", $"'{t.Name}' has no column '{name}' to be its key (columns: {ColumnNames(t)})", t.Decl.Line, t.Name);
+            else t.Keys.Add(c);
+        }
+        Allocate(t);
+    }
+
+    static string ColumnNames(TableData t) => string.Join(", ", t.Columns.Select(c => c.Name));
+
+    ColType ResolveType(ColDecl d, TableData t)
+    {
+        switch (d.TypeText)
+        {
+            case null: return ColType.Infer;
+            case "int": return new ColType(TypeKind.Int);
+            case "number": return new ColType(TypeKind.Number);
+            case "text": return new ColType(TypeKind.Text);
+            case "date": return new ColType(TypeKind.Date);
+            case "month": return new ColType(TypeKind.Month);
+            case "bool": return new ColType(TypeKind.Bool);
+            case "%": return new ColType(TypeKind.Percent);
+        }
+        if (_tables.TryGetValue(d.TypeText, out var table)) return new ColType(TypeKind.Ref, Table: table);
+        if (Unit.TryParse(d.TypeText, out var unit)) return new ColType(TypeKind.Unit, Unit: unit);
+        Error("DC218", $"'{d.TypeText}' is not a type: write int, number, text, date, month, bool, %, a unit like 円 or 円/人日, or the name of a table", d.Line, t.Name, d.Name);
+        return ColType.Infer;
+    }
+
+    // ---- reading a data cell ----
+
+    [GeneratedRegex(@"^(\d{4})[-/](\d{1,2})$")]
+    private static partial Regex MonthText();
+
+    static readonly string[] DateFormats = ["yyyy-MM-dd", "yyyy/M/d", "yyyy/MM/dd"];
+    const NumberStyles Numeric = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands;
+
+    internal static bool TryNumber(string s, out decimal n) => decimal.TryParse(s, Numeric, CultureInfo.InvariantCulture, out n);
+    internal static bool TryDate(string s, out DateOnly d) => DateOnly.TryParseExact(s, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
+
+    internal static bool TryMonth(string s, out MonthValue month)
+    {
+        var m = MonthText().Match(s);
+        month = m.Success ? new MonthValue(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)) : new MonthValue(0, 0);
+        return m.Success && month.Month is >= 1 and <= 12;
+    }
+
+    // A column nobody typed takes the narrowest type all its cells fit. A code like 007 stays text.
+    static ColType InferType(IReadOnlyList<string> raw)
+    {
+        var filled = raw.Where(s => s.Length > 0).ToList();
+        if (filled.Count == 0) return new ColType(TypeKind.Text);
+        static bool IsCode(string s) => s.Length > 1 && s[0] == '0' && char.IsAsciiDigit(s[1]);
+        if (filled.All(s => TryNumber(s, out _) && !IsCode(s))) return new ColType(TypeKind.Number);
+        if (filled.All(s => TryDate(s, out _))) return new ColType(TypeKind.Date);
+        if (filled.All(s => TryMonth(s, out _))) return new ColType(TypeKind.Month);
+        if (filled.All(s => s is "true" or "false")) return new ColType(TypeKind.Bool);
+        return new ColType(TypeKind.Text);
+    }
+
+    Value ParseData(string raw, Column c)
+    {
+        if (raw.Length == 0) return EmptyValue.Instance;
+        if (c.Type.Kind == TypeKind.Infer) c.Type = InferType(c.Raw!);
+        var type = c.Type;
+
+        Value Bad(string what) => new ErrorValue("DC320", $"'{raw}' is not {what} (column '{c.Name}' is {type})");
+
+        switch (type.Kind)
+        {
+            case TypeKind.Text:
+                return new TextValue(raw);
+            case TypeKind.Int:
+                return TryNumber(raw, out var i) && i == decimal.Truncate(i) ? new NumberValue(i, Unit.None) : Bad("a whole number");
+            case TypeKind.Number:
+                return TryNumber(raw, out var n) ? new NumberValue(n, Unit.None) : Bad("a number");
+            case TypeKind.Unit:
+                return TryNumber(raw, out var u) ? new NumberValue(u, type.Unit!) : Bad("a number");
+            case TypeKind.Percent:
+                if (raw.EndsWith('%') && TryNumber(raw[..^1], out var p)) return new NumberValue(p / 100, Unit.None, true);
+                return TryNumber(raw, out var q) ? new NumberValue(q, Unit.None, true) : Bad("a percentage");
+            case TypeKind.Date:
+                return TryDate(raw, out var d) ? new DateValue(d) : Bad("a date like 2027-01-31");
+            case TypeKind.Month:
+                return TryMonth(raw, out var m) ? m : Bad("a month like 2027-01");
+            case TypeKind.Bool:
+                return raw is "true" or "false" ? new BoolValue(raw == "true") : Bad("true or false");
+            case TypeKind.Ref:
+            {
+                var target = type.Table!;
+                if (target.Keys.Count != 1) return new ErrorValue("DC211", $"'{target.Name}' needs exactly one key column to be the type of '{c.Name}'");
+                int row = FindRow(target, raw);
+                return row >= 0 ? new RowValue(target, row) : new ErrorValue("DC310", $"'{raw}' is not in '{target.Name}' (key '{target.Keys[0].Name}')");
+            }
+            default:
+                return new TextValue(raw);
+        }
+    }
+
+    // ---- keys ----
+
+    /// <summary>The row with a key (the parts of a key of several columns joined with U+001F), or -1.</summary>
+    internal int FindRow(TableData t, string key)
+    {
+        if (t.KeyIndex == null)
+        {
+            t.KeyIndex = new Dictionary<string, int>();
+            for (int r = 0; r < t.RowCount; r++)
+            {
+                var k = string.Join('\u001f', t.Keys.Select(c => KeyText(Read(t, r, c))));
+                if (!t.KeyIndex.TryAdd(k, r))
+                    Error("DC210", $"the key '{k.Replace("\u001f", ", ")}' appears more than once in '{t.Name}'", t.Decl.Line, t.Name);
+            }
+        }
+        return t.KeyIndex.GetValueOrDefault(key, -1);
+    }
+
+    /// <summary>How a value is written when it is a key.</summary>
+    public string KeyText(Value v) => v switch
+    {
+        TextValue t => t.S,
+        NumberValue n => n.N.ToString("0.############################", CultureInfo.InvariantCulture),
+        DateValue d => d.D.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        MonthValue m => $"{m.Year:0000}-{m.Month:00}",
+        BoolValue b => b.B ? "true" : "false",
+        RowValue r => RowLabel(r.Table, r.Row),
+        ErrorValue => "#error",
+        _ => "",
+    };
+
+    /// <summary>The name of a row for a message: its key, or its position when the table has none.</summary>
+    public string RowLabel(TableData t, int row)
+    {
+        if (t.Keys.Count == 0 || t.Keys.Any(k => k.Busy[row])) return $"row {row + 1}";
+        return string.Join(", ", t.Keys.Select(k => KeyText(Read(t, row, k))));
+    }
+
+    /// <summary>How a value is shown to a reader.</summary>
+    public string Format(Value v) => v switch
+    {
+        NumberValue { Percent: true } n => (n.N * 100).ToString("#,##0.#", CultureInfo.InvariantCulture) + "%",
+        NumberValue n when n.Unit.IsNone || n.Unit.IsAny => n.N.ToString("#,##0.####", CultureInfo.InvariantCulture),
+        NumberValue n => n.N.ToString("#,##0.####", CultureInfo.InvariantCulture) + " " + n.Unit,
+        ErrorValue e => "#" + e.Code,
+        EmptyValue => "",
+        _ => KeyText(v),
+    };
+}

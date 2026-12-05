@@ -1,0 +1,228 @@
+import * as vscode from 'vscode';
+import { t } from './l10n';
+
+/** A block of cells: rows and columns from 0, both ends included. */
+export interface Block {
+    firstRow: number;
+    firstColumn: number;
+    lastRow: number;
+    lastColumn: number;
+}
+
+/**
+ * What the page asks of the extension. `table` is the table of a book the page shows; a CSV file
+ * on its own has none.
+ */
+export interface GridHandlers {
+    /** The page has loaded: send it what it shows. */
+    ready(): Promise<void>;
+    rows(from: number, count: number, table?: string): Promise<unknown>;
+    /** Puts a block on the clipboard; with `cut`, empties it too. Answers with what to tell the reader, if anything. */
+    copy(block: Block, cut: boolean, table?: string): Promise<Said | undefined>;
+    /** Pastes the clipboard at a cell; `rows` and `columns` are the size of the selection. */
+    paste(row: number, column: number, rows: number, columns: number, table?: string): Promise<Said | undefined>;
+    clear(block: Block, table?: string): Promise<Said | undefined>;
+    /** Gives a cell the value typed into it: only where the grid is the editor of the file. */
+    set?(row: number, column: number, value: string): Promise<Said | undefined>;
+    /** Reads the file again in an encoding and with a sign between fields that the reader says (null: found from the file). */
+    readAs?(encoding: string | null, delimiter: string | null): Promise<Said | undefined>;
+    /** Shows only the rows whose columns hold what is asked (none: every row). */
+    filter?(filters: ColumnFilter[]): Promise<Said | undefined>;
+    /** What a column holds, each value with how many rows have it, for the list of the column's menu. */
+    values?(column: number): Promise<{ values: { value: string; count: number }[]; complete: boolean } | null>;
+    /** Goes to the next cell that holds a text, after a cell or before it. */
+    find?(text: string, row: number, column: number, backward: boolean, regex: boolean): Promise<Said | undefined>;
+    /** Shows where a cell is written, in the editor, selected. */
+    jump(row: number, column: number, table?: string): Promise<void>;
+    /** How a calculated cell of a book came out. */
+    explain(row: number, column: number, table: string): Promise<string>;
+    /** Shows a line of the book (from 1). */
+    reveal(line: number): Promise<void>;
+    /** The page now shows this table of the book. */
+    tab(table: string): void;
+    closed(): void;
+}
+
+/** What a column must hold for a row to be shown: a condition as typed, and values chosen from the list (none: any). */
+export interface ColumnFilter {
+    column: number;
+    text: string;
+    values?: string[];
+}
+
+/** A line for the page's status bar; `bad` when what was asked was not done. */
+export interface Said {
+    message: string;
+    bad: boolean;
+}
+
+type FromPage =
+    | { type: 'ready' }
+    | { type: 'rows'; from: number; count: number; table?: string }
+    | { type: 'copy'; block: Block; cut: boolean; table?: string }
+    | { type: 'paste'; row: number; column: number; rows: number; columns: number; table?: string }
+    | { type: 'clear'; block: Block; table?: string }
+    | { type: 'set'; row: number; column: number; value: string }
+    | { type: 'filter'; filters: ColumnFilter[] }
+    | { type: 'values'; id: number; column: number }
+    | { type: 'readAs'; encoding: string | null; delimiter: string | null }
+    | { type: 'find'; text: string; row: number; column: number; backward: boolean; regex: boolean }
+    | { type: 'jump'; row: number; column: number; table?: string }
+    | { type: 'explain'; id: number; row: number; column: number; table: string }
+    | { type: 'reveal'; line: number }
+    | { type: 'tab'; table: string };
+
+/**
+ * The grid beside the editor: a CSV file on its own, or the tables of a book, one page for both.
+ * The text is the file; the grid is a way to see it and to work on blocks of it. Only the rows in
+ * view are fetched, so the size of a table does not matter. Nothing is typed into a cell here: a
+ * double click shows the cell in the editor, selected. What the editor cannot do is done here:
+ * select a block across rows and columns, copy it, cut it, and paste one copied from a spreadsheet.
+ */
+export class GridPanel {
+    private readonly panel: vscode.WebviewPanel;
+
+    /**
+     * `target`: the kind of panel to open beside the editor, or a panel that is there already
+     * (VS Code makes the panel of a custom editor itself).
+     */
+    constructor(context: vscode.ExtensionContext, target: string | vscode.WebviewPanel, private readonly handlers: GridHandlers) {
+        const media = vscode.Uri.joinPath(context.extensionUri, 'media');
+        if (typeof target === 'string') {
+            this.panel = vscode.window.createWebviewPanel(target, 'Soro',
+                { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+                { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media] });
+        } else {
+            this.panel = target;
+            this.panel.webview.options = { enableScripts: true, localResourceRoots: [media] };
+        }
+
+        const view = this.panel.webview;
+        const css = view.asWebviewUri(vscode.Uri.joinPath(media, 'grid.css'));
+        const js = view.asWebviewUri(vscode.Uri.joinPath(media, 'grid.js'));
+        view.html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.cspSource} 'unsafe-inline'; script-src ${view.cspSource};">
+<link rel="stylesheet" href="${css}">
+</head>
+<body>
+<div id="summary" hidden></div>
+<div id="tabs" hidden></div>
+<div id="view" tabindex="0"><div id="head"></div><div id="body"></div><div id="foot" hidden></div></div>
+<div id="tip" hidden></div>
+<div id="status"><span id="size"></span><span id="selection"></span><span id="message"></span></div>
+<script src="${js}"></script>
+</body>
+</html>`;
+
+        view.onDidReceiveMessage((message: FromPage) => void this.receive(message));
+        this.panel.onDidDispose(() => handlers.closed());
+    }
+
+    get active(): boolean {
+        return this.panel.active;
+    }
+
+    set title(text: string) {
+        this.panel.title = text;
+    }
+
+    post(message: unknown): void {
+        void this.panel.webview.postMessage(message);
+    }
+
+    /** The kinds of message the page has sent, in order: that there are any says its script runs. */
+    readonly received: string[] = [];
+
+    private async receive(m: FromPage): Promise<void> {
+        this.received.push(m.type);
+        const say = (said: Said | undefined): void => { if (said) this.post({ type: 'say', ...said }); };
+        switch (m.type) {
+            case 'ready': await this.handlers.ready(); break;
+            case 'rows': this.post({ type: 'rows', table: m.table, answer: await this.handlers.rows(m.from, m.count, m.table) }); break;
+            case 'copy': say(await this.handlers.copy(m.block, m.cut, m.table)); break;
+            case 'paste': say(await this.handlers.paste(m.row, m.column, m.rows, m.columns, m.table)); break;
+            case 'clear': say(await this.handlers.clear(m.block, m.table)); break;
+            case 'set': say(await this.handlers.set?.(m.row, m.column, m.value)); break;
+            case 'readAs': say(await this.handlers.readAs?.(m.encoding, m.delimiter)); break;
+            case 'filter': say(await this.handlers.filter?.(m.filters)); break;
+            case 'values': this.post({ type: 'values', id: m.id, ...(await this.handlers.values?.(m.column) ?? { values: [], complete: true }) }); break;
+            case 'find': say(await this.handlers.find?.(m.text, m.row, m.column, m.backward, m.regex)); break;
+            case 'jump': await this.handlers.jump(m.row, m.column, m.table); break;
+            case 'explain': this.post({ type: 'explained', id: m.id, text: await this.handlers.explain(m.row, m.column, m.table) }); break;
+            case 'reveal': await this.handlers.reveal(m.line); break;
+            case 'tab': this.handlers.tab(m.table); break;
+        }
+    }
+}
+
+/** The page's words, in the editor's display language. */
+export function words(): Record<string, string> {
+    return {
+        size: t('{0} rows × {1} columns'),
+        shown: t('{0} of {1} rows × {2} columns'),
+        find: t('Find'),
+        encoding: t('Encoding'),
+        separator: t('Separator'),
+        auto: t('Auto-detect'),
+        chooseFormat: t('Click to say how the file is written, when the text is garbled or the columns are not split.'),
+        comma: t('comma-separated'),
+        tab: t('tab-separated'),
+        semicolon: t('semicolon-separated'),
+        bar: t('bar-separated'),
+        numberFilters: t('Number Filters'),
+        equals: t('Equals...'),
+        notEquals: t('Does Not Equal...'),
+        greater: t('Greater Than...'),
+        greaterOrEqual: t('Greater Than Or Equal To...'),
+        less: t('Less Than...'),
+        lessOrEqual: t('Less Than Or Equal To...'),
+        between: t('Between...'),
+        top10: t('Top 10...'),
+        aboveAverage: t('Above Average'),
+        belowAverage: t('Below Average'),
+        custom: t('Custom Filter...'),
+        customTitle: t('Custom Filter'),
+        topTitle: t('Top 10 Filter'),
+        showRows: t('Show rows where {0}:'),
+        and: t('And'),
+        or: t('Or'),
+        cancel: t('Cancel'),
+        opEquals: t('equals'),
+        opNotEquals: t('does not equal'),
+        opGreater: t('is greater than'),
+        opGreaterOrEqual: t('is greater than or equal to'),
+        opLess: t('is less than'),
+        opLessOrEqual: t('is less than or equal to'),
+        opContains: t('contains'),
+        top: t('Top'),
+        bottom: t('Bottom'),
+        items: t('Items'),
+        percent: t('Percent'),
+        condition: t('Condition: text, =x, >x, /regex/ …'),
+        searchValues: t('Search the values'),
+        selectAll: t('(Select all)'),
+        emptyValue: t('(Empty)'),
+        ok: t('OK'),
+        clearColumn: t('Clear'),
+        loading: t('Reading the column…'),
+        tooMany: t('The column holds more values than the {0} listed. Use the condition for the others.'),
+        regex: t('Regular expression (Alt+R)'),
+        filter: t('Filter'),
+        clearFilters: t('Show every row again'),
+        filterHint: t('Text: rows that contain it. =x, !=x, >x, >=x, <x, <=x compare; = alone: empty cells; /…/: a regular expression.'),
+        selected: t('{0} × {1} selected'),
+        sum: t('Sum {0}'),
+        average: t('Average {0}'),
+        count: t('Count {0}'),
+        column: t('Column {0}'),
+        open: t('Open a book (.soro) to see its tables.'),
+        allHold: t('All {0} checks hold'),
+        someHold: t('{0} of {1} checks hold'),
+        noChecks: t('No checks yet'),
+        total: t('total'),
+        line: t('line {0}'),
+    };
+}

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>soro</AssemblyName>
+    <RootNamespace>Soro.Cli</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Soro.Core\Soro.Core.csproj" />
+  </ItemGroup>
+
+</Project>

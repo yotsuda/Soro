@@ -1,0 +1,201 @@
+import * as path from 'path';
+import * as vscode from 'vscode';
+import { t } from './l10n';
+import { LanguageClient } from 'vscode-languageclient/node';
+import { GridHandlers, GridPanel, Said, words } from './grid';
+
+/** What the server says after something was done to a file: whether it was, and the file's size and header now. */
+interface Answer { ok: boolean; message: string; rows: number; total: number; columns: number; header: string[]; changed: boolean }
+
+/** Reads and writes the clipboard (the tests put a stand-in here when the system's does not work). */
+export interface Clipboard { readText(): Thenable<string>; writeText(value: string): Thenable<void> }
+
+/** A CSV file open in the grid. Its text and its changes are the server's; this is the editor's handle on it. */
+class SheetDocument implements vscode.CustomDocument {
+    readonly panels = new Set<GridPanel>();
+    handlers: GridHandlers | undefined;
+
+    constructor(readonly uri: vscode.Uri, private readonly closed: () => void) { }
+
+    get key(): string { return this.uri.toString(); }
+
+    watch: vscode.Disposable | undefined;
+
+    dispose(): void { this.watch?.dispose(); this.closed(); }
+}
+
+/**
+ * The grid as the editor of a CSV file: what opens when a CSV file is opened. Cells are typed
+ * here, blocks pasted and cut; the file is read where it lies and only what was changed is held
+ * (by the server), so a file of gigabytes opens and edits as a small one does. Undo, redo, save,
+ * save as, revert and the mark of unsaved changes are VS Code's own: it asks for each here.
+ */
+export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
+    static readonly viewType = 'soro.sheet';
+
+    private readonly changed = new vscode.EventEmitter<vscode.CustomDocumentEditEvent<SheetDocument>>();
+    readonly onDidChangeCustomDocument = this.changed.event;
+    private readonly documents = new Map<string, SheetDocument>();
+
+    constructor(
+        private readonly context: vscode.ExtensionContext,
+        private readonly client: () => LanguageClient,
+        private readonly clipboard: () => Clipboard) { }
+
+    /** What the page of a file's grid asks of the extension (for the tests, which drive it as the page would). */
+    handlersOf(uri: string): GridHandlers | undefined {
+        return this.documents.get(uri)?.handlers;
+    }
+
+    /** The grid that has the keys, if it is one of these. */
+    activeDocument(): { uri: string; panel: GridPanel } | undefined {
+        for (const document of this.documents.values())
+            for (const panel of document.panels) if (panel.active) return { uri: document.key, panel };
+        return undefined;
+    }
+
+    private ask<T>(method: string, document: SheetDocument, more: Record<string, unknown> = {}): Promise<T> {
+        return this.client().sendRequest<T>(`soro/store/${method}`, { uri: document.key, ...more });
+    }
+
+    async openCustomDocument(uri: vscode.Uri, context: vscode.CustomDocumentOpenContext): Promise<SheetDocument> {
+        const document = new SheetDocument(uri, () => {
+            this.documents.delete(uri.toString());
+            void this.client().sendRequest('soro/store/close', { uri: uri.toString() });
+        });
+        const backup = context.backupId ? vscode.Uri.parse(context.backupId).fsPath : undefined;
+        const opened = await this.ask<{ error?: string }>('open', document, { backup });
+        if (opened.error) throw new Error(opened.error);
+        this.documents.set(document.key, document);
+
+        // Written by something else while it is open here and not changed here: the grid shows the file as it now is.
+        const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(path.dirname(uri.fsPath)), path.basename(uri.fsPath)));
+        let timer: NodeJS.Timeout | undefined;
+        const written = (): void => {
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(async () => {
+                const answer = await this.ask<Answer | null>('reload', document);
+                if (answer?.ok) this.tell(document, answer);
+            }, 400);
+        };
+        document.watch = vscode.Disposable.from(watcher, watcher.onDidChange(written), watcher.onDidCreate(written), { dispose: () => { if (timer) clearTimeout(timer); } });
+        return document;
+    }
+
+    // The page is told that the file changed: its size and header now, and to ask again for the rows in view.
+    private tell(document: SheetDocument, answer: Answer, reset = false): void {
+        for (const panel of document.panels)
+            panel.post({ type: 'changed', rows: answer.rows, total: answer.total, columns: answer.columns, header: answer.header, reset });
+    }
+
+    resolveCustomEditor(document: SheetDocument, webviewPanel: vscode.WebviewPanel): void {
+        const tell = (answer: Answer): void => this.tell(document, answer);
+        // A change that was made: VS Code is given the way back and the way forward again, and marks the file as changed.
+        const done = (answer: Answer | null, label: string): Said | undefined => {
+            if (!answer) return undefined;
+            if (!answer.ok) return { message: answer.message, bad: true };
+            tell(answer);
+            this.changed.fire({
+                document, label,
+                undo: async () => tell(await this.ask<Answer>('undo', document)),
+                redo: async () => tell(await this.ask<Answer>('redo', document)),
+            });
+            return answer.message ? { message: answer.message, bad: false } : undefined;
+        };
+
+        let panel: GridPanel | undefined;
+        const handlers: GridHandlers = {
+            ready: async () => {
+                const layout = await this.ask<object | null>('layout', document);
+                if (layout) panel?.post({ type: 'layout', layout, words: words() });
+            },
+            rows: (from, count) => this.ask('rows', document, { from, count }),
+            copy: async (block, cut) => {
+                const answer = await this.ask<{ text: string | null; error: string | null } | null>('copy', document, { ...block });
+                if (!answer) return undefined;
+                if (answer.text === null) return { message: answer.error ?? '', bad: true };
+                await this.clipboard().writeText(answer.text);
+                return cut ? done(await this.ask<Answer | null>('clear', document, { ...block }), t('Cut')) : undefined;
+            },
+            paste: async (row, column, rows, columns) =>
+                done(await this.ask<Answer | null>('paste', document, { row, column, rows, columns, text: await this.clipboard().readText() }), t('Paste')),
+            clear: async block => done(await this.ask<Answer | null>('clear', document, { ...block }), t('Clear')),
+            set: async (row, column, value) => done(await this.ask<Answer | null>('set', document, { row, column, value }), t('Type')),
+            filter: async filters => {
+                const answer = await this.ask<Answer | null>('filter', document, { filters });
+                if (!answer) return undefined;
+                if (!answer.ok) return { message: answer.message, bad: true };      // a pattern that cannot be read
+                // Other rows are shown: the page starts from the top of them.
+                this.tell(document, answer, true);
+                return filters.length === 0 ? undefined
+                    : { message: t('{0} of {1} rows are shown.', answer.rows.toLocaleString(), answer.total.toLocaleString()), bad: false };
+            },
+            values: column => this.ask('values', document, { column }),
+            readAs: async (encoding, delimiter) => {
+                const answer = await this.ask<{ ok: boolean; message: string; layout: object | null } | null>('readAs', document, { encoding, delimiter });
+                if (!answer) return undefined;
+                if (!answer.ok || !answer.layout) return { message: answer.message, bad: true };
+                // Read anew, it may have other columns: every grid of the file starts over.
+                for (const one of document.panels) one.post({ type: 'layout', layout: answer.layout, words: words() });
+                return undefined;
+            },
+            find: async (text, row, column, backward, regex) => {
+                const at = await this.ask<{ found: boolean; row: number; column: number; error: string | null } | null>('find', document, { text, row, column, backward, regex });
+                if (!at) return undefined;
+                if (at.error) return { message: at.error, bad: true };
+                if (!at.found) return { message: t('"{0}" is in no cell.', text), bad: true };
+                panel?.post({ type: 'goto', row: at.row, column: at.column });
+                return undefined;
+            },
+            jump: async () => undefined,
+            explain: async () => '',
+            reveal: async () => undefined,
+            tab: () => undefined,
+            closed: () => { if (panel) document.panels.delete(panel); },
+        };
+        panel = new GridPanel(this.context, webviewPanel, handlers);
+        document.panels.add(panel);
+        document.handlers = handlers;
+    }
+
+    async saveCustomDocument(document: SheetDocument): Promise<void> {
+        const answer = await this.ask<Answer>('save', document);
+        if (!answer.ok) throw new Error(answer.message);
+    }
+
+    /** VS Code then opens the new file in place of this one: this one stays what it is. */
+    async saveCustomDocumentAs(document: SheetDocument, destination: vscode.Uri): Promise<void> {
+        const answer = await this.ask<Answer>('save', document, { path: destination.fsPath, copy: true });
+        if (!answer.ok) throw new Error(answer.message);
+    }
+
+    async revertCustomDocument(document: SheetDocument): Promise<void> {
+        const answer = await this.ask<Answer>('revert', document);
+        if (!answer.ok) throw new Error(answer.message);
+        this.tell(document, answer);
+    }
+
+    /** What is not saved is written where VS Code says, so it is there again after the window was closed. */
+    async backupCustomDocument(document: SheetDocument, context: vscode.CustomDocumentBackupContext): Promise<vscode.CustomDocumentBackup> {
+        await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(context.destination, '..'));
+        const answer = await this.ask<Answer>('save', document, { path: context.destination.fsPath, copy: true });
+        if (!answer.ok) throw new Error(answer.message);
+        return {
+            id: context.destination.toString(),
+            delete: () => { void vscode.workspace.fs.delete(context.destination).then(undefined, () => undefined); },
+        };
+    }
+
+    /** Brings the row on a line of the file (from 1) into the grid that has the keys. Answers with the row, -1 for none. */
+    async goToLine(line: number): Promise<number | undefined> {
+        const active = this.activeDocument();
+        if (!active) return undefined;
+        const at = await this.client().sendRequest<{ row: number } | null>('soro/store/rowAt', { uri: active.uri, line: line - 1 });
+        if (!at || at.row < 0) {
+            active.panel.post({ type: 'say', bad: true, message: t('Line {0} has no row.', line) });
+            return -1;
+        }
+        active.panel.post({ type: 'goto', row: at.row, column: 0 });
+        return at.row;
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "description": "Soro: CSV を、テキストの横の速いグリッドで。範囲の選択・コピー・カット・貼り付け（Excel からも）。本（.soro）を置けば、型・計算の列・ピボット・検算が足されます。",
+  "editor.sheet": "Soro のグリッド",
+  "command.openPreview": "プレビューを横に開く",
+  "command.openGrid": "プレビューを横に開く",
+  "command.exportXlsx": "Excel に書き出す（数式つき）",
+  "command.goToLine": "グリッドとエディタで行へ移動...",
+  "config.language": "Soro のグリッドとメッセージの言語。auto: VS Code かシステムが日本語なら日本語、そうでなければ英語。変えたあとに開いたグリッドから効きます。",
+  "config.serverPath": "言語サーバー（soro-lsp）の場所。空なら、拡張に入っているものを使います。"
+}

@@ -1,0 +1,125 @@
+using System.ComponentModel;
+using ModelContextProtocol.Server;
+
+namespace Soro.Mcp;
+
+/// <summary>An edit to a book: <see cref="Old"/> copied from the book as it stands, replaced by <see cref="New"/>.</summary>
+public sealed record BookEdit(
+    [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true.")] string Old,
+    [property: Description("What replaces it.")] string New,
+    [property: Description("Replace every occurrence instead of exactly one.")] bool All = false);
+
+/// <summary>A change to the rows of a CSV file; see <see cref="RowOp"/>.</summary>
+public sealed record RowChange(
+    [property: Description("`set` (one cell), `add` (a new row at the end) or `delete` (a row).")] string Op,
+    [property: Description("For `set` and `delete`: the row, by its key as the book shows it (`設計`; `2027-01, 外注費` for a key of two columns). In a table without a key: `#3` for the third row of data.")] string? Row = null,
+    [property: Description("For `set`: the column. Only a column of the data: a calculated one changes through its formula.")] string? Column = null,
+    [property: Description("For `set`: the new text of the cell, written as in a CSV file (`80000`, not `80000円`). Empty to clear it.")] string? Value = null,
+    [property: Description("For `add`: the cells of the new row, column name to text. A column left out is empty.")] Dictionary<string, string>? Values = null);
+
+/// <summary>
+/// The tools an AI keeps books with. The book is small and is read and written whole; the CSV files
+/// may be large and are never read whole: they are inspected, queried and changed a row at a time.
+/// </summary>
+[McpServerToolType]
+public static class BookTools
+{
+    public const string Instructions =
+        "Soro is a spreadsheet language: a book (.soro file) sits beside plain CSV files and gives them types, calculated columns, pivots and checks; "
+        + "Soro calculates and reports what does not add up, naming the row and the reason. "
+        + "When a calculation over tabular data is to be built and kept (an estimate, a budget against actuals, a comparison of measurements, a profit and loss table) "
+        + "and no other format is named, write a Soro book. "
+        + "Read soro_readGuide once before writing the first book. Look at a CSV file with soro_inspectCsv instead of reading it. "
+        + "Write and change a book only with soro_proposeBook, which writes it only if it can be read, and returns every table, total, check and finding; read one with soro_readBook. "
+        + "soro_explain shows how one cell got its value, soro_query answers a question without changing anything, and soro_editRows changes cells and rows of the CSV files by key. "
+        + "soro_export hands the book on as an Excel workbook that calculates the same things itself: formulas, not results.";
+
+    [McpServerTool(Name = "soro_readGuide", ReadOnly = true, Idempotent = true)]
+    [Description("How to write a Soro book: how to work, every line, types and expressions, pivots, and what Soro refuses to guess. Read it once before writing the first book.")]
+    public static string ReadGuide()
+    {
+        using var stream = typeof(BookTools).Assembly.GetManifestResourceStream("GUIDE_FOR_LLM.md");
+        return stream is null ? "The guide is missing from this build." : new StreamReader(stream).ReadToEnd();
+    }
+
+    [McpServerTool(Name = "soro_inspectCsv", ReadOnly = true, Idempotent = true)]
+    [Description("Describes a CSV file without returning its rows: for each column its kind (number, date, month, text), how many cells are empty, its range or its values, and the cells that do not fit; then a start for the `table` that reads it. Use it before writing a table, instead of reading the file.")]
+    public static string InspectCsv([Description("The CSV file's absolute path.")] string path) => Inspector.Describe(path);
+
+    [McpServerTool(Name = "soro_readBook", ReadOnly = true, Idempotent = true)]
+    [Description("Calculates a book and returns it: every value, each table and pivot with its first rows and totals, how the checks came out, every finding with its line, and the source text to copy `old` from for soro_proposeBook.")]
+    public static string ReadBook(
+        [Description("The book's absolute path (.soro).")] string path,
+        [Description("How many rows of each table to show (default 10).")] int rows = 10)
+    {
+        if (!File.Exists(path)) return $"No book at {path}.";
+        var text = File.ReadAllText(path);
+        return TextReport.Render(Workbook.Load(path), Math.Max(rows, 0)) + "\n## Source\n\n```soro\n" + text + (text.EndsWith('\n') ? "" : "\n") + "```\n";
+    }
+
+    [McpServerTool(Name = "soro_proposeBook", Destructive = false)]
+    [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix. Otherwise it is written, and you get every table with its first rows, the totals, the checks and the findings. A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
+    public static string ProposeBook(
+        [Description("The book's absolute path (.soro). Its CSV files are found from its folder.")] string path,
+        [Description("The whole text of the book. Leave out when giving `edits`.")] string? text = null,
+        [Description("Changes to the existing book, applied in order. Leave out when giving `text`.")] BookEdit[]? edits = null,
+        [Description("How many rows of each table to show in the answer (default 5).")] int rows = 5)
+    {
+        var (_, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old, e.New, e.All)).ToList(), Math.Max(rows, 0));
+        return message;
+    }
+
+    [McpServerTool(Name = "soro_explain", ReadOnly = true, Idempotent = true)]
+    [Description("Shows how one cell got its value: its formula, the value of every name in it for that row, and the result. Name the cell as in a formula: 明細[\"設計\"].金額, 月次[2027-01, \"外注費\"].実績, or the name of a `value`.")]
+    public static string Explain(
+        [Description("The book's absolute path (.soro).")] string path,
+        [Description("The cell: TABLE[KEY].COLUMN, with text keys in double quotes.")] string cell)
+    {
+        if (!File.Exists(path)) return $"No book at {path}.";
+        return Workbook.Load(path).Explain(cell);
+    }
+
+    [McpServerTool(Name = "soro_query", ReadOnly = true, Idempotent = true)]
+    [Description("Answers a question about a book without changing it. `TABLE` or `TABLE where CONDITION` lists rows (明細 where 金額 > 100万円). Anything else is an expression as in a `value` line, answered with the values it used: sum(明細.金額 where 役割 = \"実装\"), count(取引.金額 where 月 = 2027-01).")]
+    public static string Query(
+        [Description("The book's absolute path (.soro).")] string path,
+        [Description("`TABLE`, `TABLE where CONDITION`, or an expression.")] string query,
+        [Description("The most rows to list (default 50).")] int rows = 50)
+    {
+        if (!File.Exists(path)) return $"No book at {path}.";
+        return Workbook.Load(path).Query(query, Math.Max(rows, 1));
+    }
+
+    [McpServerTool(Name = "soro_export", Destructive = false)]
+    [Description("Writes a book as an Excel workbook (.xlsx) that calculates the same things itself: each table is a sheet with an Excel table, calculated columns and pivots are formulas over the columns by name, each `value` is a named cell, each `check` a cell that is TRUE when it holds. Returns the path, and names any column that had to be written as values because its formula has no plain Excel form.")]
+    public static string Export(
+        [Description("The book's absolute path (.soro).")] string path,
+        [Description("Where to write the workbook. Default: beside the book, with the extension .xlsx.")] string? output = null)
+    {
+        if (!File.Exists(path)) return $"No book at {path}.";
+        var book = Workbook.Load(path);
+        var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("DC1") || d.Code.StartsWith("DC2"))).ToList();
+        if (blocking.Count > 0) return $"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking)}";
+        try
+        {
+            var result = XlsxExport.Write(book, output ?? Path.ChangeExtension(path, ".xlsx"));
+            return $"Written: {result.Path} ({result.Sheets} sheets, {result.Formulas} formulas)" + string.Concat(result.Notes.Select(n => "\n- " + n));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return $"Not exported: {e.Message}";
+        }
+    }
+
+    [McpServerTool(Name = "soro_editRows", Destructive = true)]
+    [Description("Changes the data of a table that reads a CSV file: sets cells, adds rows, deletes rows. Only the rows touched change in the file. All the changes are written or none: an unknown row or column, or a change that would repeat a key, writes nothing. Returns how the book's checks and findings stand afterwards.")]
+    public static string EditRows(
+        [Description("The book's absolute path (.soro).")] string path,
+        [Description("The table, as named in the book. It must read a CSV file.")] string table,
+        [Description("The changes, applied together.")] RowChange[] changes)
+    {
+        if (!File.Exists(path)) return $"No book at {path}.";
+        var (_, message) = RowEditor.Apply(path, table, [.. changes.Select(c => new RowOp(c.Op, c.Row, c.Column, c.Value, c.Values))]);
+        return message;
+    }
+}

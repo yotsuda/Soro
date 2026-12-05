@@ -1,0 +1,431 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import * as vscode from 'vscode';
+import { load as loadWords, t } from './l10n';
+import { LanguageClient, LanguageClientOptions, ServerOptions } from 'vscode-languageclient/node';
+import { GridHandlers, GridPanel, Said, words } from './grid';
+import { SheetEditor } from './sheetEditor';
+
+/** A change to a document: the text from one position to another becomes `text`. */
+interface Edit { startLine: number; startCharacter: number; endLine: number; endCharacter: number; text: string }
+
+/** What the server says of a CSV file when it changes (soro/sheet/changed). */
+interface SheetChanged { uri: string; version: number; rows: number; columns: number; header: string[] }
+
+/** The calculated book as the server sends it (Soro.Core's BookModel, without rows: the grid asks for those). */
+interface BookMessage { uri: string; version: number; book: unknown }
+
+let client: LanguageClient | undefined;
+
+/** The grid of a CSV file on its own, and the file it shows. */
+let sheet: { panel: GridPanel; uri: string } | undefined;
+
+/** The grid of a book's tables: the book it shows and the table its page is on. */
+let book: { panel: GridPanel; uri: string; table?: string } | undefined;
+
+/** The last calculated book per document, so a panel opened later starts from it. */
+const latest = new Map<string, BookMessage>();
+
+function isCsv(document: vscode.TextDocument): boolean {
+    return document.uri.scheme === 'file' && document.fileName.toLowerCase().endsWith('.csv');
+}
+
+function name(uri: string): string {
+    return decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1));
+}
+
+/** What the extension hands to whoever activates it: its tests (test/e2e) drive the grids through this, as a page would. */
+export interface Api {
+    /** What the page of each grid asks of the extension, once that grid has been opened. */
+    handlers(): { sheet?: GridHandlers; book?: GridHandlers };
+    /** The kinds of message each grid's page has sent so far: a page that sends them is a page whose script runs. */
+    received(): { sheet: string[]; book: string[] };
+    /** Puts another clipboard in place of the system's: a test on a locked screen, where the system's takes and gives nothing. */
+    useClipboard(other: Clipboard): void;
+    /** What the page of a CSV file's own editor (the grid it opens in) asks of the extension. */
+    editor(uri: string): GridHandlers | undefined;
+}
+
+/** The part of a clipboard the grids use. */
+interface Clipboard {
+    readText(): Thenable<string>;
+    writeText(value: string): Thenable<void>;
+}
+
+let clipboard: Clipboard = vscode.env.clipboard;
+let sheetEditor: SheetEditor | undefined;
+
+let sheetHandlers: GridHandlers | undefined;
+let cursorAsked = 0;
+let bookHandlers: GridHandlers | undefined;
+
+export async function activate(context: vscode.ExtensionContext): Promise<Api | undefined> {
+    const server = serverPath(context);
+    if (!server) {
+        void vscode.window.showErrorMessage(
+            t('Soro: the language server (soro-lsp) was not found. Build Soro.Lsp, or set soro.server.path.'));
+        return undefined;
+    }
+
+    const serverOptions: ServerOptions = { command: server, args: [] };
+    // The server is sent the CSV files open in the editor too, each change as the range it replaced:
+    // it keeps them as trees that read again only what changed, and calculates the books from them
+    // as they stand here, before anything is saved.
+    const clientOptions: LanguageClientOptions = { documentSelector: [{ language: 'soro' }, { pattern: '**/*.csv' }] };
+    client = new LanguageClient('soro', 'Soro', serverOptions, clientOptions);
+
+    client.onNotification('soro/preview', (message: BookMessage) => {
+        latest.set(message.uri, message);
+        if (book?.uri === message.uri) book.panel.post({ type: 'book', book: message.book, words: words() });
+    });
+    client.onNotification('soro/sheet/changed', (change: SheetChanged) => {
+        if (sheet?.uri === change.uri) sheet.panel.post({ type: 'changed', rows: change.rows, columns: change.columns, header: change.header });
+    });
+
+    // A CSV file that is not open here may be changed by another program (Excel, git, a script):
+    // when one changes, or the window comes back to the front, the open books are calculated again.
+    let pending: NodeJS.Timeout | undefined;
+    const recalculate = (): void => {
+        clearTimeout(pending);
+        pending = setTimeout(() => {
+            for (const document of vscode.workspace.textDocuments)
+                if (document.languageId === 'soro') void client?.sendRequest('soro/refreshPreview', { uri: document.uri.toString() });
+        }, 200);
+    };
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.csv');
+
+    // The words: Japanese on a Japanese system, even while VS Code itself is in English (see l10n.ts).
+    loadWords(context);
+    context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(change => { if (change.affectsConfiguration('soro.language')) loadWords(context); }));
+
+    // A CSV file opens in the grid, which is its editor.
+    sheetEditor = new SheetEditor(context, () => client!, () => clipboard);
+    context.subscriptions.push(vscode.window.registerCustomEditorProvider(SheetEditor.viewType, sheetEditor,
+        { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false }));
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand('soro.openPreview', () => openBook(context)),
+        vscode.commands.registerCommand('soro.openGrid', (given?: unknown) => openSheet(context, given)),
+        vscode.commands.registerCommand('soro.exportXlsx', exportXlsx),
+        vscode.commands.registerCommand('soro.goToLine', goToLine),
+        // Each grid follows the file of its kind being looked at.
+        vscode.window.onDidChangeActiveTextEditor(editor => {
+            if (!editor) {
+                // No editor, as far as an extension sees: perhaps a CSV file too large for VS Code to hand over.
+                const large = csvInView();
+                if (large && sheet && sheet.uri !== large) void showSheet(large);
+                return;
+            }
+            const uri = editor.document.uri.toString();
+            if (editor.document.languageId === 'soro' && book && book.uri !== uri) void showBook(uri);
+            else if (isCsv(editor.document) && sheet && sheet.uri !== uri) void showSheet(uri);
+        }),
+        // The cell the cursor is in, in a CSV file, is marked in the grids: the editor is where a cell is typed, the grid where it is read.
+        // The grid's own selection goes to that cell only when the reader moved the cursor (keys or mouse): not when an edit
+        // the grid made moved it, which would take away the block that was just pasted or cut.
+        vscode.window.onDidChangeTextEditorSelection(async event => {
+            const document = event.textEditor.document;
+            if (!isCsv(document)) return;
+            const { line, character } = event.selections[0].active;
+            const follow = event.kind === vscode.TextEditorSelectionChangeKind.Keyboard || event.kind === vscode.TextEditorSelectionChangeKind.Mouse;
+            const uri = document.uri.toString();
+            // Only the newest place counts: an answer about an older one, coming late, is dropped.
+            const asked = ++cursorAsked;
+            if (sheet?.uri === uri) {
+                const at = await client?.sendRequest<{ row: number; column: number } | null>('soro/sheet/cellAt', { uri, line, character });
+                if (at && asked === cursorAsked) sheet?.panel.post({ type: 'cursor', row: at.row, column: follow ? at.column : -1 });
+            }
+            if (book?.table) {
+                const at = await client?.sendRequest<{ table: string; row: number; column: number } | null>(
+                    'soro/table/cellAt', { uri: book.uri, table: book.table, file: uri, line, character });
+                if (at && asked === cursorAsked) book?.panel.post({ type: 'cursor', table: at.table, row: at.row, column: follow ? at.column : -1 });
+            }
+        }),
+        vscode.workspace.onDidCloseTextDocument(document => latest.delete(document.uri.toString())),
+        vscode.window.onDidChangeWindowState(state => { if (state.focused) recalculate(); }),
+        watcher, watcher.onDidChange(recalculate), watcher.onDidCreate(recalculate), watcher.onDidDelete(recalculate),
+    );
+
+    await client.start();
+    return {
+        handlers: () => ({ sheet: sheetHandlers, book: bookHandlers }),
+        received: () => ({ sheet: sheet?.panel.received ?? [], book: book?.panel.received ?? [] }),
+        useClipboard: other => { clipboard = other; },
+        editor: uri => sheetEditor?.handlersOf(uri),
+    };
+}
+
+export async function deactivate(): Promise<void> {
+    await client?.stop();
+}
+
+// ---- a CSV file on its own ----
+
+/**
+ * The CSV file being looked at. A file over 50 MB has no text editor as far as an extension can
+ * see (VS Code keeps it to itself), so the file is taken from what the button was pressed on, or
+ * from the tab, before the editor.
+ */
+function csvInView(given?: unknown): string | undefined {
+    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+    const uri = given instanceof vscode.Uri ? given
+        : vscode.window.activeTextEditor?.document.uri ?? (input instanceof vscode.TabInputText ? input.uri : undefined);
+    return uri && uri.scheme === 'file' && uri.fsPath.toLowerCase().endsWith('.csv') ? uri.toString() : undefined;
+}
+
+function openSheet(context: vscode.ExtensionContext, given?: unknown): void {
+    const uri = csvInView(given);
+    if (!uri) return;
+    if (sheet) { void showSheet(uri); return; }
+
+    const of = (): string => sheet!.uri;
+    const handlers: GridHandlers = {
+        ready: () => showSheet(of()),
+        rows: (from, count) => client!.sendRequest('soro/sheet/rows', { uri: of(), from, count }),
+        copy: async (block, cut) => {
+            const answer = await client!.sendRequest<{ text: string | null; error: string | null } | null>('soro/sheet/copy', { uri: of(), ...block });
+            if (!answer) return undefined;
+            if (answer.text === null) return { message: answer.error ?? '', bad: true };
+            await clipboard.writeText(answer.text);
+            return cut ? change('soro/sheet/clear', { uri: of(), ...block }) : undefined;
+        },
+        paste: async (row, column, rows, columns) =>
+            change('soro/sheet/paste', { uri: of(), row, column, text: await clipboard.readText(), rows, columns }),
+        clear: block => change('soro/sheet/clear', { uri: of(), ...block }),
+        jump: async (row, column) => {
+            const place = await client!.sendRequest<Edit | null>('soro/sheet/locate', { uri: of(), row, column });
+            if (!place) return;
+            const range = new vscode.Range(place.startLine, place.startCharacter, place.endLine, place.endCharacter);
+            await showPlace(of(), range, false);
+        },
+        explain: async () => '',
+        reveal: async () => undefined,
+        tab: () => undefined,
+        closed: () => { sheet = undefined; sheetHandlers = undefined; watchDisk(undefined); void vscode.commands.executeCommand('setContext', 'soro.sheetFromDisk', false); },
+    };
+    sheetHandlers = handlers;
+    sheet = { panel: new GridPanel(context, 'soro.grid', handlers), uri };
+}
+
+async function showSheet(uri: string): Promise<void> {
+    if (!sheet) return;
+    sheet.uri = uri;
+    sheet.panel.title = name(uri);
+    const layout = await client!.sendRequest<{ readOnly?: boolean } | null>('soro/sheet/open', { uri });
+    if (!layout) return;
+    sheet.panel.post({ type: 'layout', layout, words: words() });
+    // For a file read from the disk the editor's own "go to line" is ours (package.json): VS Code would tell nothing of where it went.
+    void vscode.commands.executeCommand('setContext', 'soro.sheetFromDisk', !!layout.readOnly);
+    watchDisk(layout.readOnly ? uri : undefined);
+    if (layout.readOnly) {
+        sheet.panel.post({ type: 'say', bad: false, message: t(
+            'Shown from the disk, to be read: select, copy and jump work; paste and cut do not, and the grid cannot follow the cursor of the editor (Ctrl+G, here or in the editor, takes both to a line). VS Code keeps a file over 50 MB to itself.') });
+    }
+}
+
+/**
+ * Brings the row on a line of the file into the grid and selects its first cell. For a file over
+ * 50 MB this is the way from the editor to the grid: VS Code tells an extension nothing of where
+ * the cursor is in such a file, so the grid cannot follow it; the line is read off the editor and
+ * given here. Answers with the row (for the tests), -1 when the line has none.
+ */
+async function goToLine(given?: unknown): Promise<number | undefined> {
+    // In the grid a CSV file is edited in, only the grid goes there: there is no text beside it.
+    if (sheetEditor?.activeDocument()) {
+        const line = typeof given === 'number' ? given : Number(await vscode.window.showInputBox({
+            prompt: t('The line of the file to go to'),
+            validateInput: text => /^\s*[1-9]\d*\s*$/.test(text) ? undefined : t('A line number: 1 or more'),
+        }));
+        return line ? sheetEditor.goToLine(line) : undefined;
+    }
+    if (!sheet) return undefined;
+    const typed = typeof given === 'number' ? String(given) : await vscode.window.showInputBox({
+        prompt: t('The line of the file to show in the grid (as the editor numbers it)'),
+        validateInput: text => /^\s*[1-9]\d*\s*$/.test(text) ? undefined : t('A line number: 1 or more'),
+    });
+    if (!typed) return undefined;
+    const at = await client!.sendRequest<{ row: number; column: number } | null>('soro/sheet/cellAt', { uri: sheet.uri, line: +typed - 1, character: 0 });
+    if (!at || at.row < 0) {
+        sheet.panel.post({ type: 'say', bad: true, message: t('Line {0} has no row.', typed.trim()) });
+        return -1;
+    }
+    sheet.panel.post({ type: 'cursor', row: at.row, column: 0 });
+    // The editor goes to the line too, so the two show the same place; the keys stay where they were pressed.
+    const line = +typed - 1;
+    await showPlace(sheet.uri, new vscode.Range(line, 0, line, 0), true);
+    return at.row;
+}
+
+let diskWatch: vscode.Disposable | undefined;
+
+/**
+ * A file the grid reads from the disk is watched there: what is typed in its editor does not
+ * reach an extension (VS Code keeps a file over 50 MB to itself), but a save does, as a change of
+ * the file. The grid then shows the file as saved, at the place it was at. Without a file: stops.
+ */
+function watchDisk(uri: string | undefined): void {
+    diskWatch?.dispose();
+    diskWatch = undefined;
+    if (!uri) return;
+    const file = vscode.Uri.parse(uri).fsPath;
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(path.dirname(file)), path.basename(file)));
+    let timer: NodeJS.Timeout | undefined;
+    const changed = (): void => {
+        // A large file is written for a while: wait until the writing pauses.
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(async () => {
+            if (sheet?.uri !== uri) return;
+            const now = await client?.sendRequest<{ rows: number; columns: number; header: string[] } | null>('soro/sheet/open', { uri });
+            if (now && sheet?.uri === uri) sheet.panel.post({ type: 'changed', rows: now.rows, columns: now.columns, header: now.header });
+        }, 400);
+    };
+    diskWatch = vscode.Disposable.from(watcher, watcher.onDidChange(changed), watcher.onDidCreate(changed), { dispose: () => { if (timer) clearTimeout(timer); } });
+}
+
+// ---- the tables of a book ----
+
+function openBook(context: vscode.ExtensionContext): void {
+    const editor = vscode.window.activeTextEditor;
+    const uri = editor?.document.languageId === 'soro' ? editor.document.uri.toString() : undefined;
+    if (!uri) return;
+    if (book) { void showBook(uri); return; }
+
+    const of = (): string => book!.uri;
+    const handlers: GridHandlers = {
+        ready: () => showBook(of()),
+        rows: (from, count, table) => client!.sendRequest('soro/table/rows', { uri: of(), table, from, count }),
+        copy: async (block, cut, table) => {
+            const answer = await client!.sendRequest<{ text: string } | null>('soro/table/copy', { uri: of(), table, ...block });
+            if (!answer) return undefined;
+            await clipboard.writeText(answer.text);
+            return cut ? change('soro/table/clear', { uri: of(), table, ...block }) : undefined;
+        },
+        paste: async (row, column, rows, columns, table) =>
+            change('soro/table/paste', { uri: of(), table, row, column, text: await clipboard.readText(), rows, columns }),
+        clear: (block, table) => change('soro/table/clear', { uri: of(), table, ...block }),
+        jump: async (row, column, table) => {
+            const place = await client!.sendRequest<{ uri: string; line: number; start: number; end: number } | null>('soro/locate', { uri: of(), table, row, column });
+            if (place) await show(place.uri, new vscode.Range(place.line, place.start, place.line, place.end));
+        },
+        explain: async (row, column, table) =>
+            (await client!.sendRequest<{ text: string }>('soro/explain', { uri: of(), table, row, column })).text,
+        reveal: async line => {
+            const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(of()));
+            const at = document.lineAt(Math.min(Math.max(line - 1, 0), document.lineCount - 1)).range.start;
+            await show(of(), new vscode.Range(at, at));
+        },
+        tab: table => { if (book) book.table = table; },
+        closed: () => { book = undefined; bookHandlers = undefined; },
+    };
+    bookHandlers = handlers;
+    book = { panel: new GridPanel(context, 'soro.preview', handlers), uri };
+}
+
+async function showBook(uri: string): Promise<void> {
+    if (!book) return;
+    book.uri = uri;
+    book.panel.title = name(uri);
+    const known = latest.get(uri);
+    book.panel.post({ type: 'book', book: known?.book ?? null, words: words() });
+    void client?.sendRequest('soro/refreshPreview', { uri });
+}
+
+// ---- to Excel ----
+
+/**
+ * Writes the book of the active editor as an Excel workbook beside it: formulas, not results.
+ * Answers with the path (for the tests), and tells the reader, with what had to be written as values.
+ */
+async function exportXlsx(): Promise<string | undefined> {
+    const editor = vscode.window.activeTextEditor;
+    if (editor?.document.languageId !== 'soro') return undefined;
+    const answer = await client!.sendRequest<{ path?: string; formulas?: number; notes?: string[]; error?: string }>(
+        'soro/export', { uri: editor.document.uri.toString() });
+    if (!answer.path) {
+        void vscode.window.showErrorMessage(t('Soro: the workbook was not written. {0}', answer.error ?? ''));
+        return undefined;
+    }
+    const open = t('Open');
+    const said = t('Soro: wrote {0} ({1} formulas).', path.basename(answer.path), answer.formulas ?? 0)
+        + (answer.notes?.length ? ' ' + answer.notes.join(' ') : '');
+    void vscode.window.showInformationMessage(said, open).then(picked => {
+        if (picked === open) void vscode.env.openExternal(vscode.Uri.file(answer.path!));
+    });
+    return answer.path;
+}
+
+// ---- changes ----
+
+/** The edits of a change, for one file (a CSV file on its own) or by file (a table of a book may read several). */
+interface Change { ok: boolean; message: string; edits?: Edit[]; files?: { uri: string; edits: Edit[] }[] }
+
+/**
+ * Asks the server what a paste or a cut comes to and makes those edits in the CSV files'
+ * documents, as one step that Undo takes back in their editors. The files are not saved: they are
+ * the editor's, and show there as changed.
+ */
+async function change(method: string, params: { uri: string } & Record<string, unknown>): Promise<Said | undefined> {
+    const answer = await client!.sendRequest<Change | null>(method, params);
+    if (!answer) return undefined;
+    if (answer.ok) {
+        const edit = new vscode.WorkspaceEdit();
+        for (const file of answer.files ?? [{ uri: params.uri, edits: answer.edits ?? [] }]) {
+            const target = vscode.Uri.parse(file.uri);
+            for (const e of file.edits) edit.replace(target, new vscode.Range(e.startLine, e.startCharacter, e.endLine, e.endCharacter), e.text);
+        }
+        if (edit.size > 0) await vscode.workspace.applyEdit(edit);
+    }
+    return answer.message ? { message: answer.message, bad: !answer.ok } : undefined;
+}
+
+/**
+ * Shows a range of a book or a CSV file in an editor, selected, in the group where the files are
+ * edited, not over a grid.
+ */
+/**
+ * Shows a place of a file in its editor. A file VS Code does not give to extensions (over 50 MB)
+ * cannot be opened from here: VS Code itself is asked to show the place.
+ */
+async function showPlace(uri: string, range: vscode.Range, preserveFocus: boolean): Promise<void> {
+    try {
+        await show(uri, range, preserveFocus);
+    } catch {
+        const target = vscode.Uri.parse(uri);
+        const tab = vscode.window.tabGroups.all.flatMap(g => g.tabs)
+            .find(t => t.input instanceof vscode.TabInputText && t.input.uri.toString() === target.toString());
+        await vscode.commands.executeCommand('vscode.open', target, { selection: range, preserveFocus, viewColumn: tab?.group.viewColumn ?? vscode.ViewColumn.One });
+    }
+}
+
+async function show(uri: string, range: vscode.Range, preserveFocus = false): Promise<void> {
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(uri));
+    const shown = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === document.uri.toString());
+    const files = vscode.window.visibleTextEditors.find(e => e.document.languageId === 'soro' || isCsv(e.document));
+    const editor = await vscode.window.showTextDocument(document, { viewColumn: shown?.viewColumn ?? files?.viewColumn ?? vscode.ViewColumn.One, preserveFocus });
+    const end = document.lineAt(Math.min(range.end.line, document.lineCount - 1)).range.end;
+    const clipped = new vscode.Range(range.start, range.end.isAfter(end) ? end : range.end);
+    editor.selection = new vscode.Selection(clipped.start, clipped.end);
+    editor.revealRange(clipped, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+}
+
+function serverPath(context: vscode.ExtensionContext): string | undefined {
+    const exe = process.platform === 'win32' ? 'soro-lsp.exe' : 'soro-lsp';
+    const configured = vscode.workspace.getConfiguration('soro').get<string>('server.path');
+    if (configured && fs.existsSync(configured)) return configured;
+
+    // The server shipped in the extension, or in development the repository's own build (two folders up
+    // from editors/vscode). Either runs from a copy, so that a build or a reinstall can overwrite the
+    // original while open windows keep using the server.
+    const shipped = path.join(context.extensionPath, 'server');
+    const build = path.join(context.extensionPath, '..', '..', 'Soro.Lsp', 'bin', 'Debug', 'net10.0');
+    const source = [shipped, build].find(dir => fs.existsSync(path.join(dir, exe)));
+    if (!source) return undefined;
+    const shadowRoot = path.join(os.tmpdir(), 'soro-lsp-shadow');
+    for (const old of fs.existsSync(shadowRoot) ? fs.readdirSync(shadowRoot) : []) {
+        try { fs.rmSync(path.join(shadowRoot, old), { recursive: true, force: true }); } catch { /* still running elsewhere */ }
+    }
+    const shadow = path.join(shadowRoot, `${process.pid}-${Date.now()}`);
+    fs.cpSync(source, shadow, { recursive: true });
+    return path.join(shadow, exe);
+}

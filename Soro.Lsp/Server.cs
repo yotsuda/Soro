@@ -1,0 +1,709 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Soro.Syntax;
+using StreamJsonRpc;
+
+namespace Soro.Lsp;
+
+/// <summary>
+/// The language server, in two layers.
+///
+/// A CSV file open in the editor is kept as a tree of records (<see cref="CsvTree"/>). The editor
+/// sends each change as the range it replaced, and the tree reads again only the records the
+/// change touches: a keystroke costs the same in a file of a million rows as in one of ten. The
+/// grid asks for the rows it shows, and what is done to a block of cells there (a paste, a cut)
+/// comes back as edits for the editor to make.
+///
+/// A book (.soro) is small, so each change calculates it again from its text and the CSV files
+/// beside it, as they stand in the editor when they are open there, then sends the findings and
+/// the calculated book.
+///
+/// The server writes no file: every change is made in an editor, where it can be undone.
+/// </summary>
+public sealed partial class Server(JsonRpc rpc)
+{
+    sealed class Document
+    {
+        public required string Uri { get; init; }
+        public required string Path { get; init; }
+        public int Version { get; set; }
+        public string Text { get; set; } = "";
+        public Workbook? Book { get; set; }
+        public string Dir => System.IO.Path.GetDirectoryName(Path) ?? ".";
+
+        /// <summary>Where the book reads its CSV files, kept from calculation to calculation: an unchanged file is read once.</summary>
+        public required BookSources Sources { get; init; }
+    }
+
+    sealed class Sheet
+    {
+        public required string Uri { get; init; }
+        public required string Path { get; init; }
+        public int Version { get; set; }
+        public required CsvTree Tree { get; set; }
+    }
+
+    // A book reads a CSV file that is open in the editor from the editor's tree: the same records the grid shows.
+    CsvTree? OpenTree(string path)
+    {
+        foreach (var sheet in _sheets.Values)
+            if (string.Equals(sheet.Path, path, StringComparison.OrdinalIgnoreCase)) return sheet.Tree;
+        return null;
+    }
+
+    /// <summary>
+    /// The rows of a table sent with the calculated book: none. The book goes out as what it is
+    /// about (its checks, its findings, each table's columns and size); the grid asks for the rows it shows.
+    /// </summary>
+    public const int PreviewRows = 0;
+
+    /// <summary>A server listening on a pair of streams (stdio in the real thing, a pipe in the tests).</summary>
+    public static JsonRpc Listen(Stream output, Stream input)
+    {
+        var handler = new HeaderDelimitedMessageHandler(output, input, Formatter());
+        var rpc = new JsonRpc(handler);
+        rpc.AddLocalRpcTarget(new Server(rpc), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        return rpc;
+    }
+
+    public static SystemTextJsonFormatter Formatter()
+    {
+        var formatter = new SystemTextJsonFormatter();
+        formatter.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
+        formatter.JsonSerializerOptions.DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull;
+        return formatter;
+    }
+
+    readonly ConcurrentDictionary<string, Document> _documents = new();
+    readonly ConcurrentDictionary<string, Sheet> _sheets = new();
+    readonly SemaphoreSlim _gate = new(1, 1);
+    int _dataChange;
+
+    /// <summary>How long the data must rest before the books are calculated again, so a burst of typing is one calculation.</summary>
+    public static TimeSpan DataPause { get; set; } = TimeSpan.FromMilliseconds(120);
+
+    static bool IsCsv(string uri) => uri.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
+
+    // VS Code writes a Windows path with its colon escaped: file:///c%3A/books/x.soro.
+    public static string PathOf(string uri) =>
+        Uri.TryCreate(uri.Replace("%3A", ":", StringComparison.OrdinalIgnoreCase), UriKind.Absolute, out var u) && u.IsFile ? u.LocalPath : uri;
+
+    // ---- lifecycle ----
+
+    [JsonRpcMethod("initialize")]
+    public object Initialize(JsonElement _) => new
+    {
+        capabilities = new
+        {
+            textDocumentSync = new { openClose = true, change = 2 /* what changed, not the whole text */, save = true },
+            documentSymbolProvider = true,
+            hoverProvider = true,
+        },
+        serverInfo = new { name = "soro-lsp", version = "0.1" },
+    };
+
+    [JsonRpcMethod("initialized")]
+    public void Initialized(JsonElement _) { }
+
+    [JsonRpcMethod("shutdown")]
+    public object? Shutdown() => null;
+
+    [JsonRpcMethod("exit")]
+    public void Exit() => Environment.Exit(0);
+
+    // ---- documents ----
+
+    [JsonRpcMethod("textDocument/didOpen")]
+    public Task DidOpen(JsonElement p)
+    {
+        var item = p.GetProperty("textDocument");
+        var uri = item.GetProperty("uri").GetString()!;
+        int version = item.GetProperty("version").GetInt32();
+        var text = item.GetProperty("text").GetString()!;
+        if (IsCsv(uri))
+        {
+            var sheet = new Sheet { Uri = uri, Path = Path.GetFullPath(PathOf(uri)), Version = version, Tree = CsvTree.Parse(text) };
+            _sheets[uri] = sheet;
+            return SheetChanged(sheet);
+        }
+        var doc = new Document { Uri = uri, Path = PathOf(uri), Version = version, Text = text, Sources = new BookSources(OpenTree) };
+        _documents[uri] = doc;
+        return Update(doc);
+    }
+
+    [JsonRpcMethod("textDocument/didChange")]
+    public Task DidChange(JsonElement p)
+    {
+        var id = p.GetProperty("textDocument");
+        var uri = id.GetProperty("uri").GetString()!;
+        int version = id.GetProperty("version").GetInt32();
+        var changes = p.GetProperty("contentChanges");
+
+        if (_sheets.TryGetValue(uri, out var sheet))
+        {
+            lock (sheet)
+            {
+                // Each change is against the text the one before it left: the tree follows them in order.
+                var tree = sheet.Tree;
+                foreach (var change in changes.EnumerateArray())
+                {
+                    var text = change.GetProperty("text").GetString()!;
+                    if (!change.TryGetProperty("range", out var range)) { tree = CsvTree.Parse(text); continue; }
+                    var (start, end) = (range.GetProperty("start"), range.GetProperty("end"));
+                    tree = tree.WithChange(
+                        start.GetProperty("line").GetInt32(), start.GetProperty("character").GetInt32(),
+                        end.GetProperty("line").GetInt32(), end.GetProperty("character").GetInt32(), text);
+                }
+                sheet.Tree = tree;
+                sheet.Version = version;
+            }
+            return SheetChanged(sheet);
+        }
+
+        if (!_documents.TryGetValue(uri, out var doc)) return Task.CompletedTask;
+        lock (doc)
+        {
+            foreach (var change in changes.EnumerateArray()) doc.Text = Apply(doc.Text, change);
+            doc.Version = version;
+        }
+        return Update(doc, version);
+    }
+
+    // A change to a book's text: a range and what replaces it, or the whole text. A book is small, so its text is one string.
+    static string Apply(string text, JsonElement change)
+    {
+        var replacement = change.GetProperty("text").GetString()!;
+        if (!change.TryGetProperty("range", out var range)) return replacement;
+        int Offset(JsonElement position)
+        {
+            int line = position.GetProperty("line").GetInt32(), offset = 0;
+            for (int l = 0; l < line; l++)
+            {
+                int next = text.IndexOf('\n', offset);
+                if (next < 0) return text.Length;
+                offset = next + 1;
+            }
+            int end = text.IndexOf('\n', offset);
+            if (end < 0) end = text.Length;
+            return Math.Min(offset + position.GetProperty("character").GetInt32(), end);
+        }
+        int start = Offset(range.GetProperty("start")), stop = Math.Max(Offset(range.GetProperty("end")), start);
+        return string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(stop));
+    }
+
+    [JsonRpcMethod("textDocument/didSave")]
+    public void DidSave(JsonElement _) { }
+
+    [JsonRpcMethod("textDocument/didClose")]
+    public Task DidClose(JsonElement p)
+    {
+        var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
+        if (_sheets.TryRemove(uri, out _))
+        {
+            // Closed, perhaps unsaved: the file on the disk counts again, and its findings go with its editor.
+            return Task.WhenAll(
+                rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri, diagnostics = Array.Empty<object>() }),
+                DataChanged());
+        }
+        _documents.TryRemove(uri, out _);
+        return rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri, diagnostics = Array.Empty<object>() });
+    }
+
+    // ---- CSV files ----
+
+    // The grid is told at once that the file changed, and asks for the rows it shows. The books
+    // that read the file are calculated again once the typing pauses.
+    async Task SheetChanged(Sheet sheet)
+    {
+        var view = new CsvSheet(sheet.Tree);
+        await rpc.NotifyWithParameterObjectAsync("soro/sheet/changed",
+            new { uri = sheet.Uri, version = sheet.Version, rows = view.RowCount, columns = view.ColumnCount, header = view.Header });
+        // With a book open, the findings wait for it: it has more to say about the cells, and says it once it is calculated.
+        if (_documents.IsEmpty) await PublishSheet(sheet);
+        await DataChanged();
+    }
+
+    // The findings of a CSV file, on the cells they are about: what is wrong with the file itself
+    // (a header without a name, a row with too many fields), and what the open books cannot read
+    // in it (text in a column of numbers, a name that is not in the table it should be in).
+    async Task PublishSheet(Sheet sheet)
+    {
+        var view = new CsvSheet(sheet.Tree);
+        static object Range(RangeEdit p) => new { start = new { line = p.StartLine, character = p.StartCharacter }, end = new { line = p.EndLine, character = p.EndCharacter } };
+        var diagnostics = new List<object>();
+        foreach (var (place, message) in view.Problems())
+            diagnostics.Add(new { range = Range(place), severity = 2, code = "DC150", source = "soro", message });
+
+        foreach (var doc in _documents.Values)
+        {
+            if (doc.Book is not { } book) continue;
+            foreach (var (table, row, column, error) in book.DataErrors)
+            {
+                var (file, line, field) = book.Locate(table, row, column);
+                if (file == null || field < 0 || !string.Equals(file, sheet.Path, StringComparison.OrdinalIgnoreCase)) continue;
+                // The book may be a moment behind the file: a cell it names that is not there any more is left out.
+                var (record, _) = sheet.Tree.RecordAtLine(line);
+                if (record < 1 || view.Locate(record - 1, field) is not { } place) continue;
+                diagnostics.Add(new
+                {
+                    range = Range(place), severity = 1, code = error.Code, source = "soro",
+                    message = $"{error.Message} ({Path.GetFileName(doc.Path)}: {table.Name}.{column.Name})",
+                });
+            }
+        }
+        await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri = sheet.Uri, version = sheet.Version, diagnostics });
+    }
+
+    async Task DataChanged()
+    {
+        if (_documents.IsEmpty) return;
+        int change = Interlocked.Increment(ref _dataChange);
+        await Task.Delay(DataPause);
+        if (change != Volatile.Read(ref _dataChange)) return;
+        foreach (var doc in _documents.Values) await Update(doc);
+    }
+
+    CsvSheet? SheetOf(JsonElement p) =>
+        p.TryGetProperty("uri", out var uri) && _sheets.TryGetValue(uri.GetString() ?? "", out var sheet) ? new CsvSheet(sheet.Tree) : null;
+
+    // ---- a CSV file the editor does not hand over ----
+    //
+    // The editor keeps a file over 50 MB to itself: no text arrives here, and no edit of ours would
+    // reach it. Such a file (and one that is in no editor at all) is read where it lies, to be looked
+    // at: the grid shows it, copies from it and finds a cell's place, and changes nothing.
+
+    const long MaxCopyBytes = 64_000_000;
+    const string ReadOnly = "This file is shown as it is on the disk, to be read: it is not in an editor that Soro can change (VS Code keeps a file over 50 MB to itself). Nothing was changed.";
+
+    readonly ConcurrentDictionary<string, CsvFile> _files = new(StringComparer.OrdinalIgnoreCase);
+
+    // The file of a request, gone over once and again when it has changed on the disk. Null for a file that cannot be read.
+    CsvFile? FileOf(JsonElement p)
+    {
+        if (!p.TryGetProperty("uri", out var uri) || uri.GetString() is not { Length: > 0 } text) return null;
+        try
+        {
+            var path = Path.GetFullPath(PathOf(text));
+            if (_files.TryGetValue(path, out var known) && known.IsCurrent()) return known;
+            if (!File.Exists(path)) { _files.TryRemove(path, out _); return null; }
+            return _files[path] = CsvFile.Open(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    static object FileLayout(CsvFile file)
+    {
+        var first = file.Rows(0, 500).Sheet;
+        T[] Wide<T>(IEnumerable<T> some, T rest) => [.. some.Concat(Enumerable.Repeat(rest, file.ColumnCount)).Take(file.ColumnCount)];
+        return new
+        {
+            rows = file.RowCount,
+            columns = file.ColumnCount,
+            header = Wide(first.Header, ""),
+            widths = Wide(first.ColumnWidths(), 8),
+            numbers = Wide(first.ColumnTypes().Select(t => t.Kind == TypeKind.Number), false),
+            readOnly = true,
+        };
+    }
+
+    /// <summary>What the grid needs to lay itself out: the size, the header, how wide each column's cells are and which hold numbers.</summary>
+    [JsonRpcMethod("soro/sheet/open")]
+    public object? SheetOpen(JsonElement p)
+    {
+        if (SheetOf(p) is not { } sheet) return FileOf(p) is { } file ? FileLayout(file) : null;
+        return new
+        {
+            rows = sheet.RowCount,
+            columns = sheet.ColumnCount,
+            header = sheet.Header,
+            widths = sheet.ColumnWidths(),
+            numbers = sheet.ColumnTypes().Select(t => t.Kind == TypeKind.Number).ToArray(),
+        };
+    }
+
+    /// <summary>The rows the grid shows: `from` (from 0) and `count`.</summary>
+    [JsonRpcMethod("soro/sheet/rows")]
+    public object? SheetRows(JsonElement p)
+    {
+        int from = p.GetProperty("from").GetInt32(), count = Math.Min(p.GetProperty("count").GetInt32(), 2000);
+        if (SheetOf(p) is not { } sheet)
+        {
+            if (FileOf(p) is not { } file) return null;
+            var (part, shift) = file.Rows(from, count);
+            return new { from, total = file.RowCount, rows = part.Window(0, count).Select(r => new { line = r.Line + shift, cells = r.Cells }).ToArray() };
+        }
+        var rows = sheet.Window(from, count);
+        return new { from, total = sheet.RowCount, rows = rows.Select(r => new { line = r.Line, cells = r.Cells }).ToArray() };
+    }
+
+    static (int, int, int, int) Block(JsonElement p) =>
+        (p.GetProperty("firstRow").GetInt32(), p.GetProperty("firstColumn").GetInt32(), p.GetProperty("lastRow").GetInt32(), p.GetProperty("lastColumn").GetInt32());
+
+    /// <summary>A block of cells as text for the clipboard, the way a spreadsheet takes it.</summary>
+    [JsonRpcMethod("soro/sheet/copy")]
+    public object? SheetCopy(JsonElement p)
+    {
+        var (r0, c0, r1, c1) = Block(p);
+        if (SheetOf(p) is not { } sheet)
+        {
+            if (FileOf(p) is not { } file) return null;
+            r0 = Math.Max(r0, 0);
+            long bytes = file.Bytes(r0, r1 - r0 + 1);
+            if (bytes > MaxCopyBytes)
+                return new { text = (string?)null, error = $"These rows are {bytes / 1_000_000:N0} MB of the file: too much to copy at once (the most is {MaxCopyBytes / 1_000_000} MB). Nothing was copied." };
+            return new { text = (string?)file.Rows(r0, r1 - r0 + 1).Sheet.Copy(0, c0, r1 - r0, c1), error = (string?)null };
+        }
+        return new { text = (string?)sheet.Copy(r0, c0, r1, c1), error = (string?)null };
+    }
+
+    static object Answer(SheetChange change) => new
+    {
+        ok = change.Ok,
+        message = change.Message,
+        edits = change.Edits.Select(e => new { startLine = e.StartLine, startCharacter = e.StartCharacter, endLine = e.EndLine, endCharacter = e.EndCharacter, text = e.Text }).ToArray(),
+    };
+
+    /// <summary>The edits that paste the clipboard's text at a cell; `rows` and `columns` are the size of the selection.</summary>
+    [JsonRpcMethod("soro/sheet/paste")]
+    public object? SheetPaste(JsonElement p)
+    {
+        if (SheetOf(p) is not { } sheet) return FileOf(p) is null ? null : Answer(SheetChange.Refuse(ReadOnly));
+        return Answer(sheet.Paste(p.GetProperty("row").GetInt32(), p.GetProperty("column").GetInt32(), p.GetProperty("text").GetString() ?? "",
+            p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32()));
+    }
+
+    /// <summary>The edits that empty a block of cells.</summary>
+    [JsonRpcMethod("soro/sheet/clear")]
+    public object? SheetClear(JsonElement p)
+    {
+        if (SheetOf(p) is not { } sheet) return FileOf(p) is null ? null : Answer(SheetChange.Refuse(ReadOnly));
+        var (r0, c0, r1, c1) = Block(p);
+        return Answer(sheet.Clear(r0, c0, r1, c1));
+    }
+
+    /// <summary>Where a cell is written in the file, for the editor to show it selected.</summary>
+    [JsonRpcMethod("soro/sheet/locate")]
+    public object? SheetLocate(JsonElement p)
+    {
+        int row = p.GetProperty("row").GetInt32(), column = p.GetProperty("column").GetInt32();
+        if (SheetOf(p) is not { } sheet)
+        {
+            if (FileOf(p) is not { } file || row < 0 || row >= file.RowCount) return null;
+            var (part, shift) = file.Rows(row, 1);
+            if (part.Locate(0, column) is not { } there) return null;
+            return new { startLine = there.StartLine + shift, startCharacter = there.StartCharacter, endLine = there.EndLine + shift, endCharacter = there.EndCharacter };
+        }
+        if (sheet.Locate(row, column) is not { } place) return null;
+        return new { startLine = place.StartLine, startCharacter = place.StartCharacter, endLine = place.EndLine, endCharacter = place.EndCharacter };
+    }
+
+    /// <summary>
+    /// The cell the editor's cursor is in (a line and a character of the file, from 0), for the
+    /// grid to mark: the row (-1 for the header) and the column.
+    /// </summary>
+    [JsonRpcMethod("soro/sheet/cellAt")]
+    public object? SheetCellAt(JsonElement p)
+    {
+        int line = p.GetProperty("line").GetInt32(), character = p.GetProperty("character").GetInt32();
+        if (SheetOf(p) is not { } sheet)
+        {
+            if (FileOf(p) is not { } file) return null;
+            int at = file.RowAtLine(line);
+            if (at < 0) return new { row = -1, column = -1 };
+            var (part, shift) = file.Rows(at, 1);
+            return new { row = at, column = part.CellAt(line - shift, character).Column };
+        }
+        var (row, column) = sheet.CellAt(line, character);
+        return new { row, column };
+    }
+
+    // ---- books ----
+
+    // Calculates the book as it stands and sends the findings and the preview. With a version, a
+    // text that has been replaced meanwhile is skipped: only the newest is worth calculating.
+    async Task Update(Document doc, int? version = null)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (version is { } v && v != doc.Version) return;
+            var text = doc.Text;
+            // The CSV files open in the editor are read as they stand there, saved or not; the cells
+            // calculated before from the parts of them that did not change are kept.
+            var book = new Workbook(text, doc.Dir, doc.Sources);
+            doc.Book = book;
+
+            var lines = text.Replace("\r\n", "\n").Split('\n');
+            var diagnostics = book.Diagnostics.Select(d => new
+            {
+                range = LineRange(lines, d.Line),
+                severity = d.Severity switch { Severity.Error => 1, Severity.Warning => 2, _ => 3 },
+                code = d.Code,
+                source = "soro",
+                message = d.Table == null ? d.Message : $"{d.Message} ({(d.Column == null ? d.Table : $"{d.Table}.{d.Column}")})",
+            }).ToArray();
+            await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri = doc.Uri, version = doc.Version, diagnostics });
+            await rpc.NotifyWithParameterObjectAsync("soro/preview", new { uri = doc.Uri, version = doc.Version, book = BookModel.Build(book, PreviewRows) });
+            foreach (var sheet in _sheets.Values) await PublishSheet(sheet);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    // A finding belongs to a line of the book: the range is that line, from its first word to its end.
+    static object LineRange(string[] lines, int line)
+    {
+        int index = Math.Clamp(line - 1, 0, Math.Max(lines.Length - 1, 0));
+        var text = lines.Length == 0 ? "" : lines[index];
+        int start = text.Length - text.TrimStart().Length;
+        return new { start = new { line = index, character = start }, end = new { line = index, character = Math.Max(text.TrimEnd().Length, start) } };
+    }
+
+    Document? Find(JsonElement p) =>
+        p.TryGetProperty("uri", out var uri) && _documents.TryGetValue(uri.GetString() ?? "", out var doc) ? doc : null;
+
+    /// <summary>The client asks for the book again: a preview panel just opened, or a CSV file changed on disk.</summary>
+    [JsonRpcMethod("soro/refreshPreview")]
+    public async Task<object> RefreshPreview(JsonElement p)
+    {
+        if (Find(p) is { } doc) await Update(doc);
+        return new { };
+    }
+
+    /// <summary>How the cell under the pointer got its value: `row` counts the preview's rows from 0.</summary>
+    [JsonRpcMethod("soro/explain")]
+    public object Explain(JsonElement p)
+    {
+        if (Find(p)?.Book is not { } book) return new { text = "" };
+        var table = book.FindTable(p.GetProperty("table").GetString() ?? "");
+        var column = ColumnOf(table, p);
+        int row = p.GetProperty("row").GetInt32();
+        if (table == null || column == null || row < 0 || row >= table.RowCount) return new { text = "" };
+        return new { text = book.ExplainCell(table, row, column) };
+    }
+
+    /// <summary>
+    /// Where a cell of the book's preview is written, for the editor to show it selected: a cell of
+    /// the data is its field in the CSV file (typing then replaces it), a calculated cell is the line
+    /// of the book with its formula. Lines and characters count from 0.
+    /// </summary>
+    [JsonRpcMethod("soro/locate")]
+    public object? Locate(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc) return null;
+        var table = book.FindTable(p.GetProperty("table").GetString() ?? "");
+        var column = ColumnOf(table, p);
+        int row = p.GetProperty("row").GetInt32();
+        if (table == null || column == null || row < 0 || row >= table.RowCount) return null;
+
+        var (file, line, field) = book.Locate(table, row, column);
+        // A file open in the editor is looked up in its tree, without putting its whole text together.
+        if (file != null && field >= 0 && OpenTree(file) is { } tree)
+        {
+            var (record, _) = tree.RecordAtLine(line);
+            if (record >= 1 && new CsvSheet(tree).Locate(record - 1, field) is { } place)
+                return new { uri = new Uri(file).AbsoluteUri, line = place.StartLine, start = place.StartCharacter, end = place.StartLine == place.EndLine ? place.EndCharacter : place.StartCharacter };
+        }
+        var lines = (file == null ? doc.Text : book.ReadFile(file)).Replace("\r\n", "\n").Split('\n');
+        var text = line >= 0 && line < lines.Length ? lines[line] : "";
+        var (start, end) = field >= 0 ? Csv.FieldSpan(text, field) : (text.Length - text.TrimStart().Length, text.TrimEnd().Length);
+        return new { uri = file == null ? doc.Uri : new Uri(file).AbsoluteUri, line, start, end = Math.Max(start, end) };
+    }
+
+    /// <summary>
+    /// Writes the book, as it stands in the editor, as an Excel workbook of formulas beside it (or
+    /// at `path`). Answers with where, and what had to be written as values.
+    /// </summary>
+    [JsonRpcMethod("soro/export")]
+    public object Export(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
+        var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : Path.ChangeExtension(doc.Path, ".xlsx");
+        try
+        {
+            var result = XlsxExport.Write(book, path);
+            return new { path = result.Path, sheets = result.Sheets, formulas = result.Formulas, notes = result.Notes };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // A workbook that is open in Excel cannot be written over: say so, instead of failing.
+            return new { error = e.Message };
+        }
+    }
+
+    // ---- a table of a book, in the grid ----
+
+    // The table and the book a request from the grid names.
+    (Workbook Book, TableData Table, Document Doc)? TableOf(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc) return null;
+        return book.FindTable(p.GetProperty("table").GetString() ?? "") is { } table ? (book, table, doc) : null;
+    }
+
+    /// <summary>
+    /// The rows of a table the grid shows: `from` (from 0) and `count`. Each with the line of its
+    /// CSV file (from 1; for a row no file holds, its place in the table), its cells as the report
+    /// shows them, the cells that failed and why, and whether a check does not hold for it.
+    /// </summary>
+    [JsonRpcMethod("soro/table/rows")]
+    public object? TableRows(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, _)) return null;
+        int from = Math.Clamp(p.GetProperty("from").GetInt32(), 0, t.RowCount);
+        int count = Math.Min(p.GetProperty("count").GetInt32(), Math.Min(2000, t.RowCount - from));
+        var states = book.RowStates(t);
+        var rows = new List<object>(Math.Max(count, 0));
+        for (int r = from; r < from + count; r++)
+        {
+            var cells = new string[t.Columns.Count];
+            Dictionary<int, string>? errors = null;
+            for (int c = 0; c < cells.Length; c++)
+            {
+                var v = book.GetCell(t, r, t.Columns[c]);
+                cells[c] = book.Format(v);
+                if (v is ErrorValue e) (errors ??= [])[c] = $"{e.Code}: {e.Message}";
+            }
+            rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, cells, errors, state = states.GetValueOrDefault(r) });
+        }
+        return new { from, total = t.RowCount, table = t.Name, rows };
+    }
+
+    /// <summary>A block of a table as text for the clipboard: numbers without their units and commas, so another program takes them as numbers.</summary>
+    [JsonRpcMethod("soro/table/copy")]
+    public object? TableCopy(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, _)) return null;
+        var (r0, c0, r1, c1) = Block(p);
+        var sb = new System.Text.StringBuilder();
+        for (int r = Math.Max(r0, 0); r <= r1 && r < t.RowCount; r++)
+        {
+            for (int c = Math.Max(c0, 0); c <= c1 && c < t.Columns.Count; c++)
+            {
+                if (c > c0) sb.Append('\t');
+                var value = book.Plain(book.GetCell(t, r, t.Columns[c]));
+                sb.Append(value.IndexOfAny(['\t', '\n', '\r', '"']) >= 0 ? "\"" + value.Replace("\"", "\"\"") + "\"" : value);
+            }
+            sb.Append("\r\n");
+        }
+        return new { text = sb.ToString() };
+    }
+
+    // The edits of a change, by the file they are made in.
+    static object Answer(GridChange change) => new
+    {
+        ok = change.Ok,
+        message = change.Message,
+        files = change.Edits.GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase).Select(g => new
+        {
+            uri = new Uri(g.Key).AbsoluteUri,
+            edits = g.Select(e => new { startLine = e.Line, startCharacter = e.Start, endLine = e.Line, endCharacter = e.End, text = e.Text }).ToArray(),
+        }).ToArray(),
+    };
+
+    /// <summary>
+    /// The edits that paste the clipboard's text at a cell of a table. Cells of the data are written
+    /// to their CSV files; cells of calculated columns are not written but compared with what the
+    /// book calculates from the pasted data, and the message says which differ.
+    /// </summary>
+    [JsonRpcMethod("soro/table/paste")]
+    public object? TablePaste(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, doc)) return null;
+        int column = p.GetProperty("column").GetInt32();
+        if (column < 0 || column >= t.Columns.Count) return null;
+        return Answer(GridEditor.Paste(book, doc.Text, t.Name, p.GetProperty("row").GetInt32(), t.Columns[column].Name,
+            p.GetProperty("text").GetString() ?? "", p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32()));
+    }
+
+    /// <summary>The edits that empty the cells of the data in a block of a table.</summary>
+    [JsonRpcMethod("soro/table/clear")]
+    public object? TableClear(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, _)) return null;
+        var (r0, c0, r1, c1) = Block(p);
+        var columns = t.Columns.Skip(Math.Max(c0, 0)).Take(c1 - Math.Max(c0, 0) + 1).Select(c => c.Name).ToList();
+        return Answer(GridEditor.Clear(book, t.Name, r0, r1, columns));
+    }
+
+    /// <summary>
+    /// The cell of a book's table that the editor's cursor is in, in a CSV file the table reads
+    /// (a line and a character, from 0), for the grid to mark. Row -1 when the table has no row there.
+    /// </summary>
+    [JsonRpcMethod("soro/table/cellAt")]
+    public object? TableCellAt(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, _)) return null;
+        var file = Path.GetFullPath(PathOf(p.GetProperty("file").GetString() ?? ""));
+        int line = p.GetProperty("line").GetInt32();
+        int row = book.RowAtLine(t, file, line), column = -1;
+        if (row >= 0)
+        {
+            // The cursor is in an editor, so the file is open and has its tree; one that is not is read.
+            var tree = OpenTree(file) ?? CsvTree.Parse(book.ReadFile(file));
+            column = book.ColumnOfField(t, new CsvSheet(tree).CellAt(line, p.GetProperty("character").GetInt32()).Column);
+        }
+        return new { table = t.Name, row, column };
+    }
+
+    // A column the grid names by its position, or a caller by its name.
+    static Column? ColumnOf(TableData? table, JsonElement p)
+    {
+        var column = p.GetProperty("column");
+        if (table == null) return null;
+        if (column.ValueKind != JsonValueKind.Number) return table.Find(column.GetString() ?? "");
+        int index = column.GetInt32();
+        return index >= 0 && index < table.Columns.Count ? table.Columns[index] : null;
+    }
+
+    // ---- the editor ----
+
+    [JsonRpcMethod("textDocument/documentSymbol")]
+    public object DocumentSymbol(JsonElement p)
+    {
+        if (!_documents.TryGetValue(p.GetProperty("textDocument").GetProperty("uri").GetString()!, out var doc) || doc.Book is not { } book) return Array.Empty<object>();
+        var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
+        object Symbol(string name, string detail, int kind, int line, IEnumerable<object>? children = null)
+        {
+            var range = LineRange(lines, line);
+            return new { name, detail, kind, range, selectionRange = range, children = children?.ToArray() ?? [] };
+        }
+
+        var symbols = new List<(int Line, object Symbol)>();
+        foreach (var v in book.Decl.Values) symbols.Add((v.Line, Symbol(v.Name, v.Formula.Text, 14 /* constant */, v.Line)));
+        foreach (var t in book.Decl.Tables)
+        {
+            var columns = t.Cols.Select(c => Symbol(c.Name, c.Formula?.Text ?? c.TypeText ?? "", c.Formula == null ? 8 /* field */ : 12 /* function */, c.Line));
+            var detail = t.IsPivot ? $"pivot from {t.SourceTable}" : t.SourceFile ?? t.SourceTable ?? "";
+            symbols.Add((t.Line, Symbol(t.Name, detail, 5 /* class */, t.Line, columns)));
+        }
+        return symbols.OrderBy(s => s.Line).Select(s => s.Symbol).ToArray();
+    }
+
+    /// <summary>On the line of a calculated column or a `value`: how its first row, or the value, came out.</summary>
+    [JsonRpcMethod("textDocument/hover")]
+    public object? Hover(JsonElement p)
+    {
+        if (!_documents.TryGetValue(p.GetProperty("textDocument").GetProperty("uri").GetString()!, out var doc) || doc.Book is not { } book) return null;
+        int line = p.GetProperty("position").GetProperty("line").GetInt32() + 1;
+
+        string? text = null;
+        if (book.Decl.Values.FirstOrDefault(v => v.Line == line) is { } value) text = book.Explain(value.Name);
+        else
+        {
+            foreach (var t in book.Tables)
+            {
+                var column = t.Columns.FirstOrDefault(c => c.Decl?.Line == line && c.Decl.Formula != null);
+                if (column == null) continue;
+                text = t.RowCount == 0 ? $"'{t.Name}' has no rows yet." : book.ExplainCell(t, 0, column);
+                break;
+            }
+        }
+        return text == null ? null : new { contents = new { kind = "markdown", value = "```\n" + text + "\n```" } };
+    }
+}

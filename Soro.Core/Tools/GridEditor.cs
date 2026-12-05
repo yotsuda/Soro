@@ -1,0 +1,309 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using Soro.Syntax;
+
+namespace Soro;
+
+/// <summary>A change to one line of a file: the characters from Start to End (from 0) become Text. A line past the last one adds lines.</summary>
+public sealed record LineEdit(string File, int Line, int Start, int End, string Text);
+
+/// <summary>What a change in the grid comes to: the edits to make in the CSV files, and what to tell the reader.</summary>
+public sealed record GridChange(bool Ok, string Message, IReadOnlyList<LineEdit> Edits)
+{
+    public static GridChange Refuse(string why) => new(false, why, []);
+}
+
+/// <summary>
+/// Turns what is done to a block of cells in the grid (a paste from Excel, a cut) into edits of the
+/// CSV files. It writes nothing itself: the editor makes the edits, so they can be undone there.
+///
+/// A paste may cover calculated columns, as a block copied from a spreadsheet usually does. Those
+/// cells are not written: they are compared with what the book calculates from the pasted data,
+/// and the cells that differ are reported. Pasting a sheet is then also a check of the book against it.
+/// </summary>
+public static partial class GridEditor
+{
+    // ---- the clipboard ----
+
+    /// <summary>The cells of a block as a spreadsheet copies it: tabs between cells, a line for each row, quotes around a cell with a line break in it.</summary>
+    public static List<string[]> ParseClipboard(string text)
+    {
+        var rows = new List<string[]>();
+        var row = new List<string>();
+        var cell = new StringBuilder();
+        bool quoted = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (quoted)
+            {
+                if (c != '"') cell.Append(c);
+                else if (i + 1 < text.Length && text[i + 1] == '"') { cell.Append('"'); i++; }
+                else quoted = false;
+            }
+            else if (c == '"' && cell.Length == 0) quoted = true;
+            else if (c == '\t') { row.Add(cell.ToString()); cell.Clear(); }
+            else if (c == '\n') { row.Add(cell.ToString()); cell.Clear(); rows.Add([.. row]); row.Clear(); }
+            else if (c != '\r') cell.Append(c);
+        }
+        if (cell.Length > 0 || row.Count > 0) { row.Add(cell.ToString()); rows.Add([.. row]); }
+        return rows;
+    }
+
+    [GeneratedRegex(@"^(\d{4})年(\d{1,2})月(?:(\d{1,2})日)?$")]
+    private static partial Regex JapaneseDate();
+
+    // A number as a spreadsheet shows it: 1,200 / ¥1,200 / (1,200) / ▲1,200 / 12.5% / 1,200円.
+    static bool TryShownNumber(string text, string unit, out decimal number, out bool percent, out int decimals)
+    {
+        var s = text.Normalize(NormalizationForm.FormKC).Trim();
+        bool negative = false;
+        if (s.Length > 2 && s[0] == '(' && s[^1] == ')') { negative = true; s = s[1..^1]; }
+        if (s.Length > 1 && s[0] is '▲' or '△' or '−') { negative = true; s = s[1..]; }
+        s = s.Replace(",", "").Replace(" ", "").Replace(" ", "").TrimStart('¥', '$', '€', '£', '\\');
+        if (unit.Length > 0 && s.EndsWith(unit, StringComparison.Ordinal)) s = s[..^unit.Length];
+        percent = s.EndsWith('%');
+        if (percent) s = s[..^1];
+        decimals = s.Contains('.') ? s.Length - s.IndexOf('.') - 1 : 0;
+        bool ok = decimal.TryParse(s, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out number);
+        if (negative) number = -number;
+        return ok;
+    }
+
+    static string Plain(decimal n) => n.ToString("0.############################", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A pasted cell as the CSV file should hold it for a column of this type: a number without its
+    /// commas and currency sign, a date as 2027-01-31. What cannot be read as the type is kept as
+    /// it came, so that it shows as an error on its cell instead of vanishing.
+    /// </summary>
+    public static string Normalize(string pasted, ColType type)
+    {
+        var text = pasted.Trim();
+        if (text.Length == 0) return "";
+        switch (type.Kind)
+        {
+            case TypeKind.Int or TypeKind.Number or TypeKind.Unit:
+                if (!TryShownNumber(text, type.Unit?.ToString() ?? "", out var n, out bool percent, out _)) return text;
+                return Plain(percent ? n / 100 : n);
+            case TypeKind.Percent:
+                return TryShownNumber(text, "", out var p, out bool isPercent, out _) ? Plain(p) + (isPercent ? "%" : "") : text;
+            case TypeKind.Date or TypeKind.Month:
+            {
+                var s = text.Normalize(NormalizationForm.FormKC);
+                var m = JapaneseDate().Match(s);
+                if (m.Success) s = m.Groups[3].Success ? $"{m.Groups[1].Value}/{m.Groups[2].Value}/{m.Groups[3].Value}" : $"{m.Groups[1].Value}/{m.Groups[2].Value}";
+                if (type.Kind == TypeKind.Date && Workbook.TryDate(s, out var d)) return d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                if (type.Kind == TypeKind.Month && Workbook.TryMonth(s, out var month)) return $"{month.Year:0000}-{month.Month:00}";
+                // A whole date pasted into a column of months: its month.
+                if (type.Kind == TypeKind.Month && Workbook.TryDate(s, out var day)) return $"{day.Year:0000}-{day.Month:00}";
+                return text;
+            }
+            default:
+                return text;
+        }
+    }
+
+    static string Quote(string field) =>
+        field.IndexOfAny([',', '"', '\n', '\r']) >= 0 || field != field.Trim() ? "\"" + field.Replace("\"", "\"\"") + "\"" : field;
+
+    // ---- paste ----
+
+    /// <summary>
+    /// Pastes a block with its top left cell at a row (from 0) and a column of a table.
+    /// <paramref name="selectedRows"/> and <paramref name="selectedColumns"/>: the size of the
+    /// selection; a single pasted cell fills it. Rows past the table's last are added to its file.
+    /// </summary>
+    public static GridChange Paste(Workbook wb, string bookText, string tableName, int row, string columnName, string clipboard, int selectedRows = 1, int selectedColumns = 1)
+    {
+        var t = wb.FindTable(tableName);
+        if (t == null) return GridChange.Refuse($"No table '{tableName}'.");
+        if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: it is calculated. Paste into the table it is made from ('{t.Source?.Name}').");
+        int first = t.Columns.FindIndex(c => c.Name == columnName);
+        if (first < 0 || row < 0) return GridChange.Refuse("The place to paste at is not in the table any more.");
+
+        var block = ParseClipboard(clipboard);
+        if (block.Count == 0) return GridChange.Refuse("There is no text to paste.");
+        if (block.Count == 1 && block[0].Length == 1 && (selectedRows > 1 || selectedColumns > 1))
+            block = [.. Enumerable.Range(0, selectedRows).Select(_ => Enumerable.Repeat(block[0][0], selectedColumns).ToArray())];
+
+        int width = block.Max(r => r.Length);
+        if (first + width > t.Columns.Count)
+            return GridChange.Refuse($"The block is {width} columns wide, but from '{columnName}' only {t.Columns.Count - first} columns are left ({string.Join(", ", t.Columns.Skip(first).Select(c => c.Name))}). Nothing was changed.");
+
+        var sets = new Dictionary<(int Row, Column Column), string>();
+        var pastedOverCalculated = new List<(int Row, Column Column, string Text)>();
+        for (int i = 0; i < block.Count; i++)
+        {
+            for (int j = 0; j < block[i].Length; j++)
+            {
+                var column = t.Columns[first + j];
+                if (IsData(column)) sets[(row + i, column)] = Normalize(block[i][j], TypeOf(wb, t, column));
+                else if (block[i][j].Trim().Length > 0) pastedOverCalculated.Add((row + i, column, block[i][j]));
+            }
+        }
+        if (sets.Count == 0)
+            return GridChange.Refuse($"Every column the block covers is calculated ({string.Join(", ", t.Columns.Skip(first).Take(width).Select(c => c.Name))}): there is nothing to write. Change the data they are calculated from.");
+
+        var built = Build(wb, t, sets);
+        if (!built.Ok) return built;
+
+        // What the book makes of the pasted data, to compare the calculated columns with the block.
+        var after = wb.With(bookText, Apply(wb, built.Edits));
+        var table = after.FindTable(t.Name)!;
+        int added = Math.Max(0, table.RowCount - t.RowCount);
+        var message = new StringBuilder($"Pasted {block.Count} × {width} into '{t.Name}' at '{columnName}'");
+        message.Append(added > 0 ? $": {sets.Count} cells written, {added} rows added." : $": {sets.Count} cells written.");
+
+        foreach (var group in pastedOverCalculated.GroupBy(p => p.Column.Name))
+        {
+            var column = table.Find(group.Key);
+            int agree = 0;
+            var differ = new List<string>();
+            foreach (var (r, _, text) in group)
+            {
+                if (column == null || r >= table.RowCount) continue;
+                var value = after.GetCell(table, r, column);
+                if (Agrees(after, text, value)) agree++;
+                else differ.Add($"{after.RowLabel(table, r)}: pasted {text.Trim()}, calculated {(value is ErrorValue e ? $"error {e.Code}" : after.Format(value))}");
+            }
+            message.Append($"\n'{group.Key}' is calculated, so it was not written: {agree} of {agree + differ.Count} pasted values agree with the book.");
+            if (differ.Count > 0) message.Append($" Different: {string.Join("; ", differ.Take(5))}{(differ.Count > 5 ? $"; and {differ.Count - 5} more" : "")}.");
+        }
+        return new GridChange(true, message.ToString(), built.Edits);
+    }
+
+    // A pasted value agrees with a calculated one when they are equal to the digits the paste shows.
+    static bool Agrees(Workbook wb, string pasted, Value value)
+    {
+        if (value is NumberValue n && TryShownNumber(pasted, n.Unit.ToString(), out var p, out bool percent, out int decimals))
+        {
+            if (percent) { p /= 100; decimals += 2; }
+            return Math.Round(n.N, Math.Min(decimals, 28), MidpointRounding.AwayFromZero) == p;
+        }
+        return pasted.Trim() == wb.Format(value) || pasted.Trim() == wb.KeyText(value);
+    }
+
+    // ---- clear ----
+
+    /// <summary>Empties the cells of the data in a block (a cut, or Delete). Calculated cells in it are left: they follow the data.</summary>
+    public static GridChange Clear(Workbook wb, string tableName, int firstRow, int lastRow, IReadOnlyList<string> columns)
+    {
+        var t = wb.FindTable(tableName);
+        if (t == null) return GridChange.Refuse($"No table '{tableName}'.");
+        if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: it is calculated, so there is nothing in it to cut.");
+
+        var sets = new Dictionary<(int Row, Column Column), string>();
+        foreach (var name in columns)
+        {
+            if (t.Find(name) is not { } column || !IsData(column)) continue;
+            for (int r = Math.Max(firstRow, 0); r <= lastRow && r < t.RowCount; r++) sets[(r, column)] = "";
+        }
+        if (sets.Count == 0) return GridChange.Refuse("The selected cells are all calculated: there is nothing to empty.");
+        var built = Build(wb, t, sets);
+        return built.Ok ? built with { Message = "" } : built;
+    }
+
+    // ---- from cells to edits ----
+
+    static Column Origin(Column c) => c.Kind == ColumnKind.Linked && c.LinkedTo != null ? Origin(c.LinkedTo) : c;
+    static bool IsData(Column c) => Origin(c).Raw != null;
+
+    // The type the cells of a column are read as; a column nobody typed has taken one from its cells.
+    static ColType TypeOf(Workbook wb, TableData t, Column c)
+    {
+        var origin = Origin(c);
+        if (origin.Type.Kind == TypeKind.Infer && t.RowCount > 0) wb.GetCell(t, 0, c);
+        return origin.Type;
+    }
+
+    static GridChange Build(Workbook wb, TableData t, Dictionary<(int Row, Column Column), string> sets)
+    {
+        var data = t;
+        while (data.Source != null) data = data.Source;
+        if (data.Decl.SourceFile == null)
+            return GridChange.Refuse($"The rows of '{data.Name}' are written in the book, not in a CSV file: change them there.");
+        var header = data.Columns.Where(c => c.Raw != null).ToList();
+
+        // Cells of rows the table has: their fields, line by line.
+        var lines = new Dictionary<(string File, int Line), SortedDictionary<int, string>>();
+        var added = new SortedDictionary<int, string[]>();
+        foreach (var ((row, column), value) in sets)
+        {
+            int field = header.IndexOf(Origin(column));
+            if (row < t.RowCount)
+            {
+                var (file, line, _) = wb.Locate(t, row, column);
+                if (file == null) return GridChange.Refuse($"The rows of '{data.Name}' are written in the book, not in a CSV file: change them there.");
+                if (!lines.TryGetValue((file, line), out var fields)) lines[(file, line)] = fields = [];
+                fields[field] = value;
+            }
+            else
+            {
+                if (!added.TryGetValue(row, out var cells)) added[row] = cells = [.. Enumerable.Repeat("", header.Count)];
+                cells[field] = value;
+            }
+        }
+
+        var edits = new List<LineEdit>();
+        var texts = new Dictionary<string, string[]>();
+        string[] Lines(string file) => texts.TryGetValue(file, out var l) ? l : texts[file] = wb.ReadFile(file).Replace("\r\n", "\n").Split('\n');
+
+        foreach (var ((file, line), fields) in lines)
+        {
+            var text = Lines(file)[line];
+            if (text.Count(ch => ch == '"') % 2 != 0)
+                return GridChange.Refuse($"Line {line + 1} of {Path.GetFileName(file)} holds a cell that runs over several lines: change that row in the file itself.");
+            int count = Csv.Parse(text) is [var parsed, ..] ? parsed.Length : 0;
+
+            // A short line gets the commas it lacks, then the fields past its end, in one edit.
+            var past = fields.Where(f => f.Key >= count).ToList();
+            foreach (var (field, value) in fields.Where(f => f.Key < count))
+            {
+                var (start, end) = Csv.FieldSpan(text, field);
+                edits.Add(new LineEdit(file, line, start, end, Quote(value)));
+            }
+            if (past.Count > 0)
+            {
+                var tail = new StringBuilder();
+                for (int f = count; f <= past[^1].Key; f++)
+                    tail.Append(f == 0 ? "" : ",").Append(fields.TryGetValue(f, out var v) ? Quote(v) : "");
+                edits.Add(new LineEdit(file, line, text.Length, text.Length, tail.ToString()));
+            }
+        }
+
+        if (added.Count > 0)
+        {
+            if (data.Files.Count != 1)
+                return GridChange.Refuse($"The block runs past the last row of '{t.Name}', and '{data.Name}' reads {data.Files.Count} files: a new row needs to know which. Paste within the rows it has.");
+            if (added.Keys.First() != t.RowCount || added.Keys.Last() != t.RowCount + added.Count - 1)
+                return GridChange.Refuse("New rows must follow the last row without a gap.");
+            var file = data.Files[0];
+            var all = Lines(file);
+            // After the last line with something on it; the file's last line break stays the last.
+            int last = all.Length - 1;
+            while (last >= 0 && all[last].Length == 0) last--;
+            var text = string.Concat(added.Values.Select(cells => "\n" + string.Join(",", cells.Select(Quote))));
+            edits.Add(new LineEdit(file, Math.Max(last, 0), last < 0 ? 0 : all[last].Length, last < 0 ? 0 : all[last].Length, last < 0 ? text[1..] : text));
+        }
+        return new GridChange(true, "", edits);
+    }
+
+    /// <summary>The files as they will be once the edits are made: full path to the new text.</summary>
+    public static Dictionary<string, string> Apply(Workbook wb, IReadOnlyList<LineEdit> edits)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in edits.GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase))
+        {
+            var original = wb.ReadFile(file.Key);
+            var newline = original.Contains("\r\n") ? "\r\n" : "\n";
+            var lines = original.Replace("\r\n", "\n").Split('\n');
+            // From the end of each line to its start, so an edit does not move the ones before it.
+            foreach (var edit in file.OrderByDescending(e => e.Line).ThenByDescending(e => e.Start))
+                lines[edit.Line] = lines[edit.Line][..edit.Start] + edit.Text + lines[edit.Line][edit.End..];
+            result[file.Key] = string.Join("\n", lines).Replace("\n", newline);
+        }
+        return result;
+    }
+}

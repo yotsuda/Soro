@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>soro-bench</AssemblyName>
+    <RootNamespace>Soro.Bench</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Soro.Core\Soro.Core.csproj" />
+    <ProjectReference Include="..\Soro.Lsp\Soro.Lsp.csproj" />
+  </ItemGroup>
+
+</Project>

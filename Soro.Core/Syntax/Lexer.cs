@@ -1,0 +1,123 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Soro.Syntax;
+
+public enum Tok { Number, String, Date, Month, Name, Sym, End }
+
+public readonly record struct Token(
+    Tok Kind, string Text, int Start, int End, decimal Number = 0, Unit? Unit = null, bool Percent = false);
+
+public sealed class SyntaxException(string message) : Exception(message);
+
+public static partial class Lexer
+{
+    public static bool IsNameStart(char c) => char.IsLetter(c) || c == '_';
+    public static bool IsNameChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+    public static bool IsName(string s) => s.Length > 0 && IsNameStart(s[0]) && s.All(IsNameChar);
+
+    [GeneratedRegex(@"\G(\d{4})-(\d{2})-(\d{2})(?!\d)")]
+    private static partial Regex DateRx();
+
+    [GeneratedRegex(@"\G(\d{4})-(\d{2})(?![\d-])")]
+    private static partial Regex MonthRx();
+
+    static readonly string[] TwoChar = ["??", "!=", "<=", ">="];
+    const string OneChar = "()[],.+-*/=<>";
+
+    public static List<Token> Tokenize(string s)
+    {
+        var tokens = new List<Token>();
+        int i = 0, n = s.Length;
+        while (i < n)
+        {
+            char c = s[i];
+            if (char.IsWhiteSpace(c)) { i++; continue; }
+
+            if (char.IsAsciiDigit(c)) { i = Number(s, i, tokens); continue; }
+
+            if (c == '"')
+            {
+                int close = s.IndexOf('"', i + 1);
+                if (close < 0) throw new SyntaxException("a string is not closed with \"");
+                tokens.Add(new Token(Tok.String, s[(i + 1)..close], i, close + 1));
+                i = close + 1;
+                continue;
+            }
+
+            if (IsNameStart(c))
+            {
+                int j = i;
+                while (j < n && IsNameChar(s[j])) j++;
+                tokens.Add(new Token(Tok.Name, s[i..j], i, j));
+                i = j;
+                continue;
+            }
+
+            var two = i + 1 < n ? s.Substring(i, 2) : "";
+            if (TwoChar.Contains(two)) { tokens.Add(new Token(Tok.Sym, two, i, i + 2)); i += 2; continue; }
+            if (OneChar.Contains(c)) { tokens.Add(new Token(Tok.Sym, c.ToString(), i, i + 1)); i++; continue; }
+
+            throw new SyntaxException($"unexpected character '{c}'");
+        }
+        tokens.Add(new Token(Tok.End, "", n, n));
+        return tokens;
+    }
+
+    // 80000, 4_000_000, 1.5, 400万円, 10%, 12人日, 80000円/人日, 2027-01-10, 2027-01
+    static int Number(string s, int i, List<Token> tokens)
+    {
+        int n = s.Length;
+
+        var m = DateRx().Match(s, i);
+        if (m.Success && DateOnly.TryParseExact(m.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        {
+            tokens.Add(new Token(Tok.Date, m.Value, i, i + m.Length));
+            return i + m.Length;
+        }
+        m = MonthRx().Match(s, i);
+        if (m.Success && int.Parse(m.Groups[1].Value) >= 1900 && int.Parse(m.Groups[2].Value) is >= 1 and <= 12)
+        {
+            tokens.Add(new Token(Tok.Month, m.Value, i, i + m.Length));
+            return i + m.Length;
+        }
+
+        int j = i;
+        while (j < n && (char.IsAsciiDigit(s[j]) || s[j] == '_')) j++;
+        if (j + 1 < n && s[j] == '.' && char.IsAsciiDigit(s[j + 1]))
+        {
+            j++;
+            while (j < n && char.IsAsciiDigit(s[j])) j++;
+        }
+        decimal value = decimal.Parse(s[i..j].Replace("_", ""), CultureInfo.InvariantCulture);
+
+        if (j < n && s[j] is '万' or '億' or '兆' && j < n)
+        {
+            value *= s[j] switch { '万' => 10_000m, '億' => 100_000_000m, _ => 1_000_000_000_000m };
+            j++;
+        }
+
+        var unit = Unit.None;
+        bool percent = false;
+        if (j < n && s[j] == '%')
+        {
+            value /= 100;
+            percent = true;
+            j++;
+        }
+        else if (j < n && IsNameStart(s[j]))
+        {
+            int u = j;
+            while (j < n && IsNameChar(s[j])) j++;
+            while (j + 1 < n && s[j] == '/' && IsNameStart(s[j + 1]))
+            {
+                j++;
+                while (j < n && IsNameChar(s[j])) j++;
+            }
+            Unit.TryParse(s[u..j], out unit);
+        }
+
+        tokens.Add(new Token(Tok.Number, s[i..j], i, j, value, unit, percent));
+        return j;
+    }
+}

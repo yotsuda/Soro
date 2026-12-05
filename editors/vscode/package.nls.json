@@ -1,0 +1,10 @@
+{
+  "description": "Soro: CSV files as a fast grid beside their text, and a spreadsheet language on top. Select, copy, cut and paste blocks, from Excel too; add a book (.soro) for types, calculated columns, pivots and checks.",
+  "editor.sheet": "Soro Grid",
+  "command.openPreview": "Open Preview to the Side",
+  "command.openGrid": "Open Preview to the Side",
+  "command.exportXlsx": "Export to Excel (Formulas)",
+  "command.goToLine": "Go to Line in the Grid and the Editor...",
+  "config.language": "The language of Soro's grids and messages. auto: Japanese when VS Code or the system is Japanese, English otherwise. Takes effect in grids opened after the change.",
+  "config.serverPath": "The path of the language server (soro-lsp). Empty: the one that comes with the extension."
+}

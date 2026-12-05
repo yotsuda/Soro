@@ -1,0 +1,26 @@
+namespace Soro.Tests;
+
+/// <summary>
+/// Folders for the tests' files, all under one place in %TEMP%. What the run before left there is
+/// removed when a run starts: the tests leave nothing behind that the next run does not clear.
+/// (Each test once made a folder of its own in %TEMP% and left it: over a thousand in a day.)
+/// </summary>
+static class TestDirs
+{
+    static readonly string Root = Path.Combine(Path.GetTempPath(), "soro-tests");
+
+    static TestDirs()
+    {
+        try { if (Directory.Exists(Root)) Directory.Delete(Root, true); }
+        catch (IOException) { /* another run holds a file there: it is cleared the next time */ }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>A new empty folder.</summary>
+    public static string New()
+    {
+        var dir = Path.Combine(Root, Guid.NewGuid().ToString("N")[..12]);
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+}

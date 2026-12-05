@@ -1,0 +1,13 @@
+bin/
+obj/
+out/
+node_modules/
+*.vsix
+.vs/
+*.user
+editors/vscode/server/
+editors/vscode/test/data/
+editors/vscode/LICENSE
+editors/vscode/NOTICE
+editors/vscode/THIRD-PARTY-NOTICES.md
+*.xlsx

@@ -1,0 +1,445 @@
+// The extension in a real VS Code: run by tools/Test-Extension.ps1, which starts the installed
+// VS Code on a profile of its own (nothing of the user's is read or changed) with this extension
+// loaded from the repository. It drives the grids as their pages would, through what the extension
+// hands out on activation, and looks at what the editor then holds.
+//
+// What the automatic tests of the server cannot see is seen here: the client starts the server, a
+// paste reads the clipboard and becomes one edit of the CSV file's document that Undo takes back,
+// a cell leads to its field in the editor, an unsaved change of a CSV file reaches the book.
+// What is drawn in the page is not seen here (test/grid-harness.html is for that).
+
+const vscode = require('vscode');
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const log = [];
+const resultFile = process.env.SORO_E2E_RESULT || path.join(os.tmpdir(), 'soro-e2e-result.txt');
+
+function note(text) {
+    log.push(text);
+    fs.writeFileSync(resultFile, log.join('\n') + '\n');
+}
+
+// Waits until something holds; the server calculates a moment after a change.
+async function until(what, check, seconds = 15) {
+    const end = Date.now() + seconds * 1000;
+    let last;
+    while (Date.now() < end) {
+        try {
+            last = await check();
+            if (last) return last;
+        } catch (e) { last = e; }
+        await new Promise(r => setTimeout(r, 100));
+    }
+    throw new Error(`timed out waiting for: ${what} (last: ${last instanceof Error ? last.message : JSON.stringify(last)})`);
+}
+
+async function step(name, body) {
+    try {
+        await body();
+        note(`ok    ${name}`);
+    } catch (e) {
+        note(`FAIL  ${name}\n      ${String(e && e.stack || e).split('\n').join('\n      ')}`);
+        throw e;
+    }
+}
+
+exports.run = async function () {
+    fs.writeFileSync(resultFile, '');
+    const clipboardBefore = await vscode.env.clipboard.readText();
+    try {
+        // The tests need a clipboard that gives back what is put on it; say so plainly when it does not.
+        await vscode.env.clipboard.writeText('soro e2e');
+        const works = await vscode.env.clipboard.readText() === 'soro e2e';
+        note(works ? 'clipboard: the system clipboard is used'
+            : 'clipboard: the system clipboard takes and gives nothing (a locked screen does that), so a stand-in is used: reading and writing the real one is NOT tested in this run');
+        await run(works);
+        note('ALL PASSED');
+    } finally {
+        // The clipboard is the user's: put back the text that was on it (when there was none, leave what is there).
+        if (clipboardBefore) await vscode.env.clipboard.writeText(clipboardBefore);
+    }
+};
+
+// What stands in for the system clipboard when it does not work.
+const standIn = { text: '', readText: async () => standIn.text, writeText: async value => { standIn.text = value; } };
+let clip = vscode.env.clipboard;
+
+async function run(clipboardWorks) {
+    // The sample book and its data, in a folder of their own: the test edits them.
+    const samples = path.join(__dirname, '..', '..', '..', '..', 'samples', 'pl');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-'));
+    for (const file of fs.readdirSync(samples)) fs.copyFileSync(path.join(samples, file), path.join(dir, file));
+    const csvPath = path.join(dir, 'entries.csv');
+    const original = fs.readFileSync(csvPath, 'utf8');
+
+    let api, csv, sheet, book, bookDoc;
+
+    await step('the extension activates and its server starts', async () => {
+        const extension = vscode.extensions.all.find(e => e.id.toLowerCase().endsWith('.soro'));
+        assert.ok(extension, 'the extension is not loaded');
+        csv = await vscode.workspace.openTextDocument(csvPath);
+        await vscode.window.showTextDocument(csv, vscode.ViewColumn.One);
+        api = await extension.activate();
+        assert.ok(api, 'activate() gave nothing: the language server was not found');
+        if (!clipboardWorks) { clip = standIn; api.useClipboard(standIn); }
+    });
+
+    // ---- a CSV file on its own ----
+
+    await step('a CSV file opens as a grid and gives the rows asked for', async () => {
+        await vscode.commands.executeCommand('soro.openGrid');
+        sheet = await until('the grid of the CSV file', () => api.handlers().sheet);
+        await sheet.ready();
+        const answer = await until('rows from the server', () => sheet.rows(0, 50));
+        assert.strictEqual(answer.total, 5);
+        assert.deepStrictEqual(answer.rows[1].cells, ['2027-01-06', '売上', '1200000']);
+        assert.strictEqual(answer.rows[1].line, 3);
+    });
+
+    await step('a block copied from a spreadsheet is pasted as one edit of the document, unsaved, and Undo takes it back', async () => {
+        const before = csv.getText();
+        await clip.writeText('¥1,300,000\r\n¥900,000\r\n');
+        const said = await sheet.paste(1, 2, 1, 1);
+        assert.strictEqual(said.bad, false, said.message);
+        assert.match(said.message, /2 cells written/);
+        const lines = csv.getText().split(/\r?\n/);
+        assert.strictEqual(lines[2], '2027-01-06,売上,1300000');
+        assert.strictEqual(lines[3], '2027-01-20,原価,900000');
+        assert.strictEqual(csv.isDirty, true, 'the file was saved, or the edit was not made in the document');
+        assert.strictEqual(fs.readFileSync(csvPath, 'utf8'), original, 'the file on the disk was written');
+
+        await vscode.window.showTextDocument(csv, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('undo');
+        assert.strictEqual(csv.getText(), before, 'one Undo did not take the whole paste back');
+    });
+
+    await step('a paste past the last row adds rows, and the grid has them', async () => {
+        await clip.writeText('2027/3/1\t売上\t10\r\n2027/3/2\t原価\t20\r\n');
+        const said = await sheet.paste(5, 0, 1, 1);
+        assert.match(said.message, /2 rows added/);
+        const answer = await until('the new rows', async () => { const a = await sheet.rows(0, 50); return a.total === 7 && a; });
+        assert.deepStrictEqual(answer.rows[5].cells, ['2027-03-01', '売上', '10']);
+        await vscode.window.showTextDocument(csv, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('undo');
+        await until('the rows gone again', async () => (await sheet.rows(0, 50)).total === 5);
+    });
+
+    await step('a block is copied to the clipboard as a spreadsheet takes it, and a cut empties it', async () => {
+        await sheet.copy({ firstRow: 0, firstColumn: 1, lastRow: 1, lastColumn: 2 }, false);
+        assert.strictEqual(await clip.readText(), '売上\t1500000\r\n売上\t1200000\r\n');
+
+        await sheet.copy({ firstRow: 0, firstColumn: 2, lastRow: 1, lastColumn: 2 }, true);
+        assert.strictEqual(await clip.readText(), '1500000\r\n1200000\r\n');
+        const lines = csv.getText().split(/\r?\n/);
+        assert.strictEqual(lines[1], '2027-02-03,売上,');
+        assert.strictEqual(lines[2], '2027-01-06,売上,');
+        await vscode.window.showTextDocument(csv, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('undo');
+    });
+
+    await step('a cell of the grid leads to its field in the editor, selected', async () => {
+        await sheet.jump(2, 1);
+        const editor = vscode.window.activeTextEditor;
+        assert.strictEqual(editor.document.uri.toString(), csv.uri.toString());
+        assert.strictEqual(editor.document.getText(editor.selection), '原価');
+        assert.strictEqual(editor.selection.start.line, 3);
+    });
+
+    // ---- a book ----
+
+    await step('a book opens as tabs of tables, with what it calculates', async () => {
+        bookDoc = await vscode.workspace.openTextDocument(path.join(dir, 'pl.soro'));
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+        book = await until('the grid of the book', () => api.handlers().book);
+        await book.ready();
+        const answer = await until('rows of the pivot', async () => { const a = await book.rows(0, 50, '損益'); return a && a.rows.length === 2 && a; });
+        assert.deepStrictEqual(answer.rows[0].cells, ['2027-01', '1,200,000 円', '700,000 円', '300,000 円', '500,000 円', '200,000 円', '41.7%']);
+        assert.deepStrictEqual(vscode.languages.getDiagnostics(bookDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error), []);
+    });
+
+    await step('typing in the CSV file changes the book before anything is saved', async () => {
+        const edit = new vscode.WorkspaceEdit();
+        const at = csv.getText().indexOf('1200000');
+        edit.replace(csv.uri, new vscode.Range(csv.positionAt(at), csv.positionAt(at + 7)), '2200000');
+        await vscode.workspace.applyEdit(edit);
+        await until('the pivot to follow', async () => (await book.rows(0, 50, '損益')).rows[0].cells[1] === '2,200,000 円');
+        assert.strictEqual(fs.readFileSync(csvPath, 'utf8'), original, 'the file on the disk was written');
+        await vscode.window.showTextDocument(csv, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('undo');
+        await until('the pivot to follow back', async () => (await book.rows(0, 50, '損益')).rows[0].cells[1] === '1,200,000 円');
+    });
+
+    await step('a paste over a calculated column of the book writes the data and compares the rest', async () => {
+        // 取引: 日付, 科目, 金額, 月 (calculated). The second pasted month is wrong.
+        await clip.writeText('2027/2/3\t売上\t1,600,000\t2027-02\r\n2027/1/6\t売上\t1,200,000\t2027-12\r\n');
+        const said = await book.paste(0, 0, 1, 1, '取引');
+        assert.strictEqual(said.bad, false, said.message);
+        assert.match(said.message, /'月' is calculated, so it was not written: 1 of 2 pasted values agree/);
+        assert.strictEqual(csv.getText().split(/\r?\n/)[1], '2027-02-03,売上,1600000');
+        await until('the pivot to follow', async () => (await book.rows(0, 50, '損益')).rows[1].cells[1] === '1,600,000 円');
+        await vscode.window.showTextDocument(csv, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('undo');
+
+        const refused = await book.paste(0, 1, 1, 1, '損益');
+        assert.strictEqual(refused.bad, true);
+        assert.match(refused.message, /is a pivot/);
+    });
+
+    await step('a cell of the book leads to its formula or its field, and is explained', async () => {
+        await book.jump(0, 4, '損益');                                   // 粗利 of 2027-01
+        let editor = vscode.window.activeTextEditor;
+        assert.strictEqual(editor.document.uri.toString(), bookDoc.uri.toString());
+        assert.match(editor.document.lineAt(editor.selection.start.line).text, /col 粗利 = 売上 - 原価/);
+
+        await book.jump(1, 2, '取引');                                   // 金額 of the second row
+        editor = vscode.window.activeTextEditor;
+        assert.strictEqual(editor.document.uri.toString(), csv.uri.toString());
+        assert.strictEqual(editor.document.getText(editor.selection), '1200000');
+
+        assert.match(await book.explain(0, 4, '損益'), /粗利 = 売上 - 原価[\s\S]*=> 500,000 円/);
+    });
+
+    await step('a cell the book cannot read shows on that cell in the CSV file', async () => {
+        const at = csv.getText().indexOf('700000');
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(csv.uri, new vscode.Range(csv.positionAt(at), csv.positionAt(at + 6)), 'lots');
+        await vscode.workspace.applyEdit(edit);
+        const found = await until('the finding on the cell', () => vscode.languages.getDiagnostics(csv.uri).find(d => d.code === 'DC320'));
+        assert.strictEqual(csv.getText(found.range), 'lots');
+        assert.match(found.message, /'lots' is not a number.*pl\.soro: 取引\.金額/);
+        await vscode.window.showTextDocument(csv, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('undo');
+        await until('the finding gone', () => !vscode.languages.getDiagnostics(csv.uri).some(d => d.code === 'DC320'));
+    });
+
+    await step('the book is written as an Excel workbook beside it', async () => {
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        const written = await vscode.commands.executeCommand('soro.exportXlsx');
+        assert.strictEqual(path.basename(written), 'pl.xlsx');
+        assert.strictEqual(path.dirname(written).toLowerCase(), dir.toLowerCase());
+        // A workbook is a zip: it starts with PK.
+        assert.strictEqual(fs.readFileSync(written).subarray(0, 2).toString('latin1'), 'PK');
+    });
+
+    await step('a mistake in the book shows on its line in the editor', async () => {
+        const edit = new vscode.WorkspaceEdit();
+        edit.insert(bookDoc.uri, new vscode.Position(bookDoc.lineCount, 0), '\ncheck sum(取引.金額) < 0円\n');
+        await vscode.workspace.applyEdit(edit);
+        const found = await until('the finding', () => vscode.languages.getDiagnostics(bookDoc.uri).find(d => d.code === 'DC401'));
+        assert.match(bookDoc.lineAt(found.range.start.line).text, /^check sum/);
+    });
+
+    await step('the pages of both grids ran their script and asked for what they show', async () => {
+        // The page is not seen from here, but what it sends is: `ready` when its script starts (under
+        // the page's content security policy), `rows` once it has laid itself out, `tab` for a book's table.
+        const seen = await until('messages from both pages', () => {
+            const r = api.received();
+            return r.sheet.includes('rows') && r.book.includes('rows') && r;
+        });
+        assert.ok(seen.sheet.includes('ready') && seen.book.includes('ready'));
+        assert.ok(seen.book.includes('tab'));
+    });
+
+    // A CSV file opens in the grid, which is its editor: cells are typed there, and undo, save and revert are VS Code's own.
+    await step('a CSV file opens in the grid; cells are typed, and VS Code undoes, saves and reverts', async () => {
+        const typedPath = path.join(dir, 'typed.csv');
+        fs.writeFileSync(typedPath, 'id,name,amount\n1,apple,100\n2,orange,200\n');
+        const uri = vscode.Uri.file(typedPath);
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
+        const grid = await until('the grid that is the editor of the file', () => api.editor(uri.toString()));
+        const tab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs)
+            .find(t => t.input instanceof vscode.TabInputCustom && t.input.uri.toString() === uri.toString());
+        assert.strictEqual(tab().input.viewType, 'soro.sheet', 'a CSV file must open in the grid without being asked to');
+        const cells = async () => (await grid.rows(0, 10)).rows.map(r => r.cells.join('|'));
+        assert.deepStrictEqual(await cells(), ['1|apple|100', '2|orange|200']);
+
+        await grid.set(0, 1, 'りんご, 赤');
+        assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100', '2|orange|200']);
+        assert.strictEqual(fs.readFileSync(typedPath, 'utf8'), 'id,name,amount\n1,apple,100\n2,orange,200\n', 'typing must not write the file');
+        await until('the tab to show unsaved changes', () => tab().isDirty);
+
+        await clip.writeText('mikan\t¥1,250\r\nbudou\t¥900\r\n');
+        await grid.paste(1, 1, 1, 1);
+        assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100', '2|mikan|1250', '|budou|900']);
+        await vscode.commands.executeCommand('undo');
+        await until('the paste to be taken back', async () => (await cells()).length === 2);
+        assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100', '2|orange|200']);
+        await vscode.commands.executeCommand('redo');
+        await until('the paste to be made again', async () => (await cells()).length === 3);
+        await vscode.commands.executeCommand('undo');
+        await until('the paste to be taken back again', async () => (await cells()).length === 2);
+
+        await vscode.commands.executeCommand('workbench.action.files.save');
+        await until('the file to be saved', () => fs.readFileSync(typedPath, 'utf8') === 'id,name,amount\n1,"りんご, 赤",100\n2,orange,200\n');
+        await until('the tab to show no unsaved changes', () => !tab().isDirty);
+
+        await grid.set(1, 2, '999');
+        await until('the tab to show unsaved changes again', () => tab().isDirty);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+        await until('the change to be let go', async () => (await cells())[1] === '2|orange|200');
+        assert.ok(!tab().isDirty);
+
+        // A filter shows the rows whose column holds what is asked; a cell typed into then is that row's.
+        const told = await grid.filter([{ column: 1, text: 'ora' }]);
+        assert.ok(told && !told.bad, 'the filter says how many rows it shows');
+        note(`      what the filter says, in the language Soro speaks here (VS Code itself: ${vscode.env.language}): ${told.message}`);
+        assert.deepStrictEqual(await cells(), ['2|orange|200']);
+        await grid.set(0, 2, '250');
+        await grid.filter([]);
+        assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100', '2|orange|250']);
+        await vscode.commands.executeCommand('undo');
+        await until('the cell typed under the filter to be taken back', async () => (await cells())[1] === '2|orange|200');
+        // A search goes to the cell (the page is told where); a text that is nowhere is said to be nowhere.
+        assert.strictEqual(await grid.find('ORANGE', 0, -1, false), undefined);
+        const nowhere = await grid.find('nowhere', 0, -1, false);
+        assert.ok(nowhere && nowhere.bad);
+        // As a regular expression: found when a cell matches; a pattern that cannot be read is said to be so.
+        assert.strictEqual(await grid.find('^or.*e$', 0, -1, false, true), undefined);
+        const unread = await grid.find('(unclosed', 0, -1, false, true);
+        assert.ok(unread && unread.bad, `a pattern that cannot be read must be said: ${JSON.stringify(unread)}`);
+        await grid.filter([{ column: 1, text: '/^(apple|orange)$/' }]);
+        assert.deepStrictEqual(await cells(), ['2|orange|200']);
+        // The menu of a column lists what the column holds, with counts; rows are then chosen by value.
+        await grid.filter([]);
+        const held = await grid.values(1);
+        assert.deepStrictEqual(held, { values: [{ value: 'orange', count: 1 }, { value: 'りんご, 赤', count: 1 }], complete: true });
+        await grid.filter([{ column: 1, text: '', values: ['りんご, 赤'] }]);
+        assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100']);
+        await grid.filter([{ column: 1, text: '', values: ['orange', 'りんご, 赤'] }, { column: 2, text: '>150' }]);
+        assert.deepStrictEqual(await cells(), ['2|orange|200']);
+        // What the number filters of the menu come to: two conditions on a column, the largest, the average.
+        await grid.filter([{ column: 2, text: '>=100 & <150' }]);
+        assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100']);
+        await grid.filter([{ column: 2, text: 'top 1' }]);
+        assert.deepStrictEqual(await cells(), ['2|orange|200']);
+        await grid.filter([{ column: 2, text: '<avg' }]);
+        assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100']);
+        await grid.filter([{ column: 1, text: '', values: ['orange', 'りんご, 赤'] }, { column: 2, text: '>150' }]);
+        const refused = await grid.filter([{ column: 1, text: '/(unclosed/' }]);
+        assert.ok(refused && refused.bad);
+        assert.deepStrictEqual(await cells(), ['2|orange|200'], 'a filter that cannot be read leaves the rows as they were shown');
+        await grid.filter([]);
+
+        // Written by something else while open and unchanged here: the grid has the file as it now is.
+        fs.appendFileSync(typedPath, '3,grape,300\n');
+        await until('the row written by something else', async () => (await cells()).length === 3, 20);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    });
+
+    // What stands between the fields is found from the file: tabs here, in a .tsv file, which opens in the grid too.
+    await step('a tab-separated file opens in the grid, and is saved with its tabs', async () => {
+        const tsvPath = path.join(dir, 'tabs.tsv');
+        fs.writeFileSync(tsvPath, 'id\tname\tamount\n1\tapple, red\t100\n2\torange\t200\n');
+        const uri = vscode.Uri.file(tsvPath);
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
+        const grid = await until('the grid that is the editor of the file', () => api.editor(uri.toString()));
+        const cells = async () => (await grid.rows(0, 10)).rows.map(r => r.cells.join('|'));
+        assert.deepStrictEqual(await cells(), ['1|apple, red|100', '2|orange|200']);
+        // The reader says otherwise: read with commas, each line is… two fields where the comma is; said back to be found, it is tabs again.
+        assert.strictEqual(await grid.readAs(null, ','), undefined);
+        assert.deepStrictEqual(await cells(), ['1\tapple| red\t100', '2\torange\t200']);
+        const unread = await grid.readAs('iso-2022-jp', null);
+        assert.ok(unread && unread.bad, 'an encoding that is not read must be said to be so');
+        assert.strictEqual(await grid.readAs(null, null), undefined);
+        assert.deepStrictEqual(await cells(), ['1|apple, red|100', '2|orange|200']);
+        await grid.set(1, 1, 'mikan\tbig');
+        const held = await grid.readAs('utf-8', null);
+        assert.ok(held && held.bad, 'with changes that are not saved the file is not read again');
+        await vscode.commands.executeCommand('workbench.action.files.save');
+        await until('the file to be saved with tabs between its fields', () => fs.readFileSync(tsvPath, 'utf8') === 'id\tname\tamount\n1\tapple, red\t100\n2\t"mikan\tbig"\t200\n');
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    });
+
+    // VS Code gives no text of a file over 50 MB to an extension: the grid then reads the file where it lies.
+    await step('a CSV file over 50 MB, which VS Code keeps to itself, is shown from the disk to be read', async () => {
+        const bigPath = path.join(dir, 'big.csv');
+        const out = fs.openSync(bigPath, 'w');
+        const total = 600000;
+        fs.writeSync(out, 'id,日付,メモ,金額\n');
+        for (let i = 0; i < total; i += 10000) {
+            let part = '';
+            for (let r = i; r < i + 10000; r++) part += `${r},2027-01-01,${'x'.repeat(80)} 行${r},${r * 2}\n`;
+            fs.writeSync(out, part);
+        }
+        fs.closeSync(out);
+        assert.ok(fs.statSync(bigPath).size > 50 * 1024 * 1024, 'the file must be over 50 MB');
+        const bigUri = vscode.Uri.file(bigPath);
+
+        await vscode.commands.executeCommand('vscode.open', bigUri, { viewColumn: vscode.ViewColumn.One });
+        assert.ok(!vscode.window.activeTextEditor || vscode.window.activeTextEditor.document.uri.toString() !== bigUri.toString(),
+            'VS Code handed the file over after all: this step tests nothing');
+        // As the button in the editor's title does: the command gets the file it was pressed on.
+        await vscode.commands.executeCommand('soro.openGrid', bigUri);
+        const last = await until('the rows of the large file', async () => {
+            const answer = await sheet.rows(total - 2, 2);
+            return answer && answer.total === total ? answer : undefined;
+        }, 60);
+        assert.deepStrictEqual(last.rows[1].cells, [String(total - 1), '2027-01-01', `${'x'.repeat(80)} 行${total - 1}`, String((total - 1) * 2)]);
+        assert.strictEqual(last.rows[1].line, total + 1);
+
+        await sheet.copy({ firstRow: total - 1, firstColumn: 0, lastRow: total - 1, lastColumn: 0 }, false);
+        assert.strictEqual(await clip.readText(), `${total - 1}\r\n`);
+        const said = await sheet.paste(0, 0, 1, 1);
+        assert.ok(said && said.bad && /to be read/.test(said.message), `a paste must be refused: ${JSON.stringify(said)}`);
+        await sheet.jump(total - 1, 3);       // VS Code itself shows the place; what it selected cannot be seen from here
+        // The editor's cursor is not told for this file: a line is given to the grid by hand instead.
+        assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', 180000), 179998);
+        assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', 1), -1);
+        assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', total + 5), -1);
+
+        // Opened as any CSV file is, the large file is in the grid that is its editor: typed into and saved, whatever its size.
+        const editor = await until('the editor of the large file', () => api.editor(bigUri.toString()), 60);
+        assert.strictEqual((await editor.rows(0, 1)).total, total);
+        // A search to the far end and a filter over every row, timed (the times are in the result, to be read).
+        let started = Date.now();
+        assert.strictEqual(await editor.find(`行${total - 1}`, 0, -1, false), undefined);
+        note(`      find a text in the last of ${total} rows (60 MB): ${Date.now() - started} ms`);
+        started = Date.now();
+        await editor.filter([{ column: 3, text: '>=1199990' }]);
+        note(`      filter a column of ${total} rows: ${Date.now() - started} ms`);
+        assert.deepStrictEqual((await editor.rows(0, 10)).rows.map(r => r.cells[0]), ['599995', '599996', '599997', '599998', '599999']);
+        await editor.filter([]);
+        assert.strictEqual((await editor.rows(0, 1)).total, total);
+
+        await editor.set(total - 1, 0, 'last');
+        assert.strictEqual((await editor.rows(total - 1, 1)).rows[0].cells[0], 'last');
+        await vscode.commands.executeCommand('vscode.open', bigUri, { viewColumn: vscode.ViewColumn.One });
+        await vscode.commands.executeCommand('workbench.action.files.save');
+        const tail = () => {
+            const file = fs.openSync(bigPath, 'r');
+            const end = Buffer.alloc(300);
+            fs.readSync(file, end, 0, 300, fs.fstatSync(file).size - 300);
+            fs.closeSync(file);
+            return end.toString('utf8');
+        };
+        await until('the large file to be saved with the cell typed into it', () => tail().includes(`\nlast,2027-01-01,`), 60);
+
+        // What is typed in the editor does not reach the grid, but a save does: the file changes on the disk.
+        // The page, told of the change, asks again for the rows it shows.
+        const asks = () => api.received().sheet.filter(type => type === 'rows').length;
+        const before = asks();
+        fs.appendFileSync(bigPath, 'saved,2027-12-31,後から足した行,1\n');
+        await until('the page to ask for its rows again after the save', () => asks() > before, 30);
+        const added = await sheet.rows(total, 1);
+        assert.deepStrictEqual(added.rows[0].cells, ['saved', '2027-12-31', '後から足した行', '1']);
+        await until('the editor to have the row written by something else', async () => (await editor.rows(total, 1)).rows[0]?.cells[0] === 'saved', 30);
+
+        await vscode.commands.executeCommand('vscode.open', bigUri, { viewColumn: vscode.ViewColumn.One });
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        try { fs.unlinkSync(bigPath); } catch { /* still held: it is in %TEMP%, in a folder removed below */ }
+    });
+
+    // Nothing is left unsaved for the window to ask about when it closes.
+    await step('what the tests changed is put back, unsaved', async () => {
+        for (const document of [csv, bookDoc]) {
+            await vscode.window.showTextDocument(document, vscode.ViewColumn.One);
+            await vscode.commands.executeCommand('workbench.action.files.revert');
+        }
+        assert.strictEqual(fs.readFileSync(csvPath, 'utf8'), original, 'the file on the disk was written at some point');
+    });
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the window may still hold the folder; it is in %TEMP% */ }
+}

@@ -1,0 +1,259 @@
+namespace Soro.Syntax;
+
+/// <summary>
+/// Reads a book line by line: a keyword starts each line, and lines indented under `book` or
+/// `table` belong to it. A line that cannot be read becomes a diagnostic and the next line goes on.
+/// </summary>
+public static class BookParser
+{
+    static readonly object Unread = new();
+
+    public static BookDecl Parse(string text, List<Diagnostic> diagnostics)
+    {
+        var book = new BookDecl();
+        object? current = null;
+        ColDecl? lastCol = null;
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+
+        for (int i = 0; i < lines.Length; i++)
+        {
+            int line = i + 1;
+            var raw = StripComment(lines[i]).TrimEnd();
+            if (raw.Trim().Length == 0) continue;
+
+            int indent = 0;
+            while (indent < raw.Length && raw[indent] == ' ') indent++;
+            if (raw[indent] is '\t' or '　')
+            {
+                diagnostics.Add(new Diagnostic("DC101", Severity.Error, "indent with two half-width spaces, not a tab or a full-width space", line));
+                continue;
+            }
+
+            var body = raw[indent..];
+            string keyword, rest;
+            if (body == "-" || body.StartsWith("- "))
+            {
+                keyword = "-";
+                rest = body.Length > 1 ? body[2..].Trim() : "";
+            }
+            else
+            {
+                int space = body.IndexOf(' ');
+                keyword = space < 0 ? body : body[..space];
+                rest = space < 0 ? "" : body[(space + 1)..].Trim();
+            }
+
+            try
+            {
+                if (indent == 0)
+                {
+                    // If this line cannot be read, the lines under it belong to nothing: they are
+                    // skipped, so one mistake is one finding and they do not land in the table above.
+                    lastCol = null;
+                    current = Unread;
+                    current = Top(book, keyword, rest, line);
+                }
+                else if (current == Unread)
+                {
+                }
+                else if (current is BookDecl)
+                {
+                    if (keyword != "note") throw new SyntaxException($"unknown keyword '{keyword}' under book (only: note)");
+                    book.Note = rest;
+                }
+                else if (current is TableDecl table)
+                {
+                    lastCol = Child(table, keyword, rest, line, indent, lastCol);
+                }
+                else
+                {
+                    throw new SyntaxException("this line is indented, but the line above takes nothing under it");
+                }
+            }
+            catch (SyntaxException ex)
+            {
+                diagnostics.Add(new Diagnostic("DC110", Severity.Error, ex.Message, line));
+            }
+        }
+        return book;
+    }
+
+    static object? Top(BookDecl book, string keyword, string rest, int line)
+    {
+        switch (keyword)
+        {
+            case "book":
+                book.Title = rest;
+                return book;
+
+            case "value":
+            {
+                int eq = rest.IndexOf('=');
+                if (eq < 0) throw new SyntaxException("write: value NAME = EXPRESSION");
+                var name = RequireName(rest[..eq].Trim());
+                book.Values.Add(new ValueDecl(name, ExprParser.Parse(rest[(eq + 1)..].Trim()), line));
+                return null;
+            }
+
+            case "table":
+            {
+                int space = rest.IndexOf(' ');
+                var table = new TableDecl(RequireName(space < 0 ? rest : rest[..space]), line);
+                var tail = space < 0 ? "" : rest[(space + 1)..].Trim();
+                if (tail.Length > 0)
+                {
+                    if (!tail.StartsWith("from ")) throw new SyntaxException("write: table NAME, table NAME from FILE.csv, or table NAME from TABLE");
+                    var source = tail[5..].Trim();
+                    if (source.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)) table.SourceFile = source;
+                    else table.SourceTable = RequireName(source);
+                }
+                book.Tables.Add(table);
+                return table;
+            }
+
+            case "pivot":
+            {
+                var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException("write: pivot NAME from TABLE");
+                var pivot = new TableDecl(RequireName(parts[0]), line) { IsPivot = true, SourceTable = RequireName(parts[2]) };
+                book.Tables.Add(pivot);
+                return pivot;
+            }
+
+            case "check":
+                book.Checks.Add(Check(rest, line));
+                return null;
+
+            case "view" or "chart":
+                book.Others.Add((keyword, rest, line));
+                return null;
+
+            default:
+                throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: book, value, table, pivot, check, view, chart)");
+        }
+    }
+
+    static ColDecl? Child(TableDecl table, string keyword, string rest, int line, int indent, ColDecl? lastCol)
+    {
+        const string pivotWords = "rows, cols, cell, col, total, check, note";
+        const string tableWords = "key, col, total, check, note, or a row starting with '- '";
+        if (table.IsPivot && keyword is "key" or "-")
+            throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
+        if (!table.IsPivot && keyword is "rows" or "cols" or "cell")
+            throw new SyntaxException($"'{keyword}' belongs under pivot (under table: {tableWords})");
+
+        switch (keyword)
+        {
+            case "rows":
+                table.PivotRows.AddRange(Names(rest));
+                return null;
+
+            case "cols":
+                if (table.PivotCols != null) throw new SyntaxException("a pivot spreads one column: write `cols` once, with one name");
+                table.PivotCols = RequireName(rest);
+                return null;
+
+            case "cell":
+                if (table.Cell != null) throw new SyntaxException("a pivot has one `cell`; more values per row are columns: col NAME = …");
+                table.Cell = Col("cell = " + rest, line);
+                return null;
+
+            case "key":
+                table.Keys.AddRange(Names(rest));
+                return null;
+
+            case "col":
+            {
+                var col = Col(rest, line);
+                table.Cols.Add(col);
+                return col;
+            }
+
+            case "total":
+                table.Totals.AddRange(Names(rest));
+                return null;
+
+            case "check":
+                table.Checks.Add(Check(rest, line));
+                return null;
+
+            case "note":
+                if (indent >= 4 && lastCol != null) { lastCol.Note = rest; return lastCol; }
+                table.Note = rest;
+                return null;
+
+            case "-":
+            {
+                var parsed = Csv.Parse(rest);
+                string[] fields = parsed.Count == 0 ? [] : [.. parsed[0].Select(f => f.Trim())];
+                table.Rows.Add((fields, line));
+                return null;
+            }
+
+            default:
+                throw new SyntaxException($"unknown keyword '{keyword}' under {(table.IsPivot ? $"pivot ({pivotWords})" : $"table ({tableWords})")}");
+        }
+    }
+
+    // col NAME | col NAME : TYPE | col NAME = EXPRESSION | col NAME = EXPRESSION : TYPE
+    static ColDecl Col(string rest, int line)
+    {
+        int k = 0;
+        while (k < rest.Length && Lexer.IsNameChar(rest[k])) k++;
+        var col = new ColDecl(RequireName(rest[..k]), line);
+        var tail = rest[k..].Trim();
+
+        if (tail.StartsWith('='))
+        {
+            var expr = tail[1..];
+            int colon = IndexOutsideQuotes(expr, ":");
+            if (colon >= 0)
+            {
+                col.TypeText = expr[(colon + 1)..].Trim();
+                expr = expr[..colon];
+            }
+            col.Formula = ExprParser.Parse(expr.Trim());
+        }
+        else if (tail.StartsWith(':'))
+        {
+            col.TypeText = tail[1..].Trim();
+        }
+        else if (tail.Length > 0)
+        {
+            throw new SyntaxException("write: col NAME : TYPE, or col NAME = EXPRESSION");
+        }
+        return col;
+    }
+
+    static CheckDecl Check(string rest, int line)
+    {
+        bool warn = rest.EndsWith(" warn", StringComparison.Ordinal);
+        if (warn) rest = rest[..^5].Trim();
+        return new CheckDecl(ExprParser.Parse(rest), warn, line);
+    }
+
+    static List<string> Names(string text) => [.. text.Split(',').Select(n => RequireName(n.Trim()))];
+
+    static string RequireName(string name)
+    {
+        if (!Lexer.IsName(name)) throw new SyntaxException($"'{name}' is not a name: use letters, digits and _, not starting with a digit");
+        return name;
+    }
+
+    static string StripComment(string line)
+    {
+        int at = IndexOutsideQuotes(line, "//");
+        return at < 0 ? line : line[..at];
+    }
+
+    static int IndexOutsideQuotes(string text, string what)
+    {
+        bool quoted = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '"') quoted = !quoted;
+            else if (!quoted && string.CompareOrdinal(text, i, what, 0, what.Length) == 0) return i;
+        }
+        return -1;
+    }
+}
