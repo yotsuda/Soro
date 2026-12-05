@@ -219,6 +219,11 @@ public static class BookParser
                 table.Totals.AddRange(Names(rest));
                 return null;
 
+            case "hide":
+                table.Hide.AddRange(rest.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireName(n)));
+                table.HideLine = line;
+                return null;
+
             case "show":
                 // A name, or a pattern: * stands for any letters (金*: every column whose name starts with 金; * alone: all the others).
                 table.Show.AddRange(rest.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireName(n)));

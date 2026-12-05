@@ -75,6 +75,7 @@ At the left edge:
 | `table NAME` | a small table written in the book, with rows `- a, b` under it |
 | `table NAME from TABLE` | the same rows as another table, with more columns |
 | `show A, B*, *` (under a table or a pivot) | the columns it shows, in this order; without it, all. `*` stands for any letters (`B*`: names that start with B; `*` alone: all the others). The columns not shown are still calculated with |
+| `hide A, B*` (under a table or a pivot) | columns it does not show (the shorter way when few are to be hidden); with `show`, taken from what `show` gives. They are still calculated with |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
 | `chart NAME from TABLE` | columns of a table as bars or lines: section 6 |

@@ -116,30 +116,45 @@ public sealed partial class Workbook
             t.Built = true;
         }
 
-        // `show A, B`: which columns a table shows, and in what order. In a pivot, `cell` stands for the columns its `cols` makes.
-        foreach (var t in Tables.Where(t => t.Decl.Show.Count > 0 && t.Columns.Count > 0))
+        // `show A, B`: which columns a table shows, and in what order; `hide A, B`: columns it does not show.
+        // A name, or a pattern (* stands for any letters). In a pivot, `cell` stands for the columns its `cols` makes.
+        foreach (var t in Tables.Where(t => t.Decl.Show.Count + t.Decl.Hide.Count > 0 && t.Columns.Count > 0))
         {
-            var shown = new List<Column>();
-            // A column named by its own name keeps the place its name has in the line: a pattern before it does not take it.
-            var named = t.Decl.Show.Where(n => !n.Contains('*')).Select(t.Find).OfType<Column>().ToHashSet();
-            foreach (var name in t.Decl.Show)
+            // The columns a name or a pattern stands for; none is a mistake, said with the columns there are.
+            List<Column> Meant(string name, string what, int line)
             {
                 List<Column> some;
                 if (name.Contains('*'))
                 {
                     var pattern = new System.Text.RegularExpressions.Regex("^" + string.Join(".*", name.Split('*').Select(System.Text.RegularExpressions.Regex.Escape)) + "$");
-                    var matching = t.Columns.Where(c => pattern.IsMatch(c.Name)).ToList();
-                    if (matching.Count == 0) Error("DC205", $"no column of '{t.Name}' has a name like '{name}' (columns: {ColumnNames(t)})", t.Decl.ShowLine, t.Name);
-                    some = [.. matching.Where(c => !named.Contains(c))];
+                    some = [.. t.Columns.Where(c => pattern.IsMatch(c.Name))];
+                    if (some.Count == 0) Error("DC205", $"no column of '{t.Name}' has a name like '{name}' (columns: {ColumnNames(t)})", line, t.Name);
                 }
                 else
                 {
                     some = t.Decl.IsPivot && name == "cell" ? [.. t.Columns.Where(c => c.Kind == ColumnKind.Cell)] : t.Find(name) is { } one ? [one] : [];
-                    if (some.Count == 0) Error("DC205", $"'{t.Name}' has no column '{name}' to show (columns: {ColumnNames(t)})", t.Decl.ShowLine, t.Name);
+                    if (some.Count == 0) Error("DC205", $"'{t.Name}' has no column '{name}' to {what} (columns: {ColumnNames(t)})", line, t.Name);
                 }
-                foreach (var c in some) if (!shown.Contains(c)) shown.Add(c);
+                return some;
             }
-            if (shown.Count > 0) t.Visible = shown;
+
+            var shown = new List<Column>();
+            // A column named by its own name keeps the place its name has in the line: a pattern before it does not take it.
+            var named = t.Decl.Show.Where(n => !n.Contains('*')).Select(t.Find).OfType<Column>().ToHashSet();
+            foreach (var name in t.Decl.Show)
+                foreach (var c in Meant(name, "show", t.Decl.ShowLine))
+                    if (!shown.Contains(c) && !(name.Contains('*') && named.Contains(c))) shown.Add(c);
+            // Without `show` (or with one that names nothing there is), every column, as the table has them.
+            if (shown.Count == 0) shown.AddRange(t.Columns);
+            // What is hidden is taken from what would be shown: `show *` with `hide 原価`, or `hide` alone.
+            var hidden = t.Decl.Hide.SelectMany(name => Meant(name, "hide", t.Decl.HideLine)).ToHashSet();
+            if (hidden.Count > 0 && shown.All(hidden.Contains))
+            {
+                Error("DC205", $"'{t.Name}' shows no column: every one of them is hidden", t.Decl.HideLine, t.Name);
+                continue;
+            }
+            shown.RemoveAll(hidden.Contains);
+            if (!shown.SequenceEqual(t.Columns)) t.Visible = shown;
         }
 
         foreach (var t in Tables)

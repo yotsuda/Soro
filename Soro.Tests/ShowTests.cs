@@ -119,6 +119,9 @@ public class ShowTests
     [InlineData("show 科目, *", "科目, 月, 予算, 実績, 差")]                // * alone: all the others
     [InlineData("show *, 月", "科目, 予算, 実績, 差, 月")]                  // a column named by its name keeps the place of its name
     [InlineData("show 差, *, 科目", "差, 月, 予算, 実績, 科目")]
+    [InlineData("hide 予算", "月, 科目, 実績, 差")]                         // the others, as the table has them
+    [InlineData("hide 予*, *績", "月, 科目, 差")]
+    [InlineData("show 差, *\n  hide 月, 予算", "差, 科目, 実績")]            // both: what is hidden is taken from what would be shown
     public void A_table_shows_the_columns_named_and_those_like_a_pattern(string line, string shown)
     {
         var wb = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  " + line + "\n"), ".");
@@ -134,5 +137,12 @@ public class ShowTests
         var wb = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  show 月, 売*\n"), ".");
         Assert.Contains(wb.Diagnostics, d => d.Code == "DC205" && d.Message.Contains("no column of '月次' has a name like '売*'"));
         Assert.Equal(["月"], wb.FindTable("月次")!.Shown.Select(c => c.Name));
+        // To hide what is not there is a mistake too; to hide every column is to show none, which is not done.
+        var hidden = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  hide 売上, 月\n"), ".");
+        Assert.Contains(hidden.Diagnostics, d => d.Code == "DC205" && d.Message.Contains("'月次' has no column '売上' to hide"));
+        Assert.Equal(["科目", "予算", "実績", "差"], hidden.FindTable("月次")!.Shown.Select(c => c.Name));
+        var none = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  hide *\n"), ".");
+        Assert.Contains(none.Diagnostics, d => d.Code == "DC205" && d.Message.Contains("shows no column"));
+        Assert.Equal(5, none.FindTable("月次")!.Shown.Count);
     }
 }
