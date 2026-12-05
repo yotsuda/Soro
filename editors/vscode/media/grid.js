@@ -94,6 +94,7 @@
 
     window.addEventListener('message', event => {
         const m = event.data;
+        if (m.type === 'kept') { keptWidths = m.widths || {}; return; }
         if (m.type === 'layout') {
             // A CSV file on its own.
             words = m.words || words;
@@ -118,6 +119,7 @@
             // (a letter of kana or kanji takes the room of two).
             const room = name => [...name].reduce((n, letter) => n + (letter.charCodeAt(0) > 0xFF ? 2 : 1), 0) * 8 + 22 + 24;
             widths = widths.map((w, c) => Math.max(pixels(w), editable ? Math.min(room(header[c] || ''), 360) : 0));
+            useKept();
             kinds = types = lines = formulas = [];
             totals = null;
             fresh();
@@ -246,7 +248,7 @@
             formulas = t.columns.map(c => [c.formula ? `${c.name} = ${c.formula}` : null, c.note].filter(Boolean).join('\n'));
             totals = t.totals || null;
             // While a cell is typed the columns keep their widths: they change only with the columns themselves.
-            if (!same || before !== columns) widths = t.widths.map(pixels);
+            if (!same || before !== columns) { widths = t.widths.map(pixels); useKept(); }
             if (same) stale(); else fresh();
         }
         drawTabs();
@@ -595,13 +597,14 @@
             if (e.button !== 0) return;
             e.preventDefault();
             e.stopPropagation();                // not a click on the column's name: the selection stays
-            if (e.detail === 2) { widen(c, fitting(c)); return; }
+            if (e.detail === 2) { widen(c, fitting(c)); keep(c); return; }
             const from = e.clientX, before = widths[c];
             const move = m => widen(c, before + m.clientX - from);
             const up = () => {
                 window.removeEventListener('mousemove', move);
                 window.removeEventListener('mouseup', up);
                 document.body.classList.remove('resizing');
+                keep(c);
             };
             document.body.classList.add('resizing');
             window.addEventListener('mousemove', move);
@@ -609,6 +612,20 @@
         });
         handle.addEventListener('dblclick', e => e.stopPropagation());
         return handle;
+    }
+
+    // The widths the reader has given to columns, by table ('' for a file) and by the column's name: they are
+    // kept for when the file or the book is opened again (by name, so that a column that has moved keeps its own).
+    let keptWidths = {};
+    function useKept() {
+        const mine = keptWidths[table || ''];
+        if (mine) widths = widths.map((w, c) => mine[header[c] ?? ''] || w);
+    }
+    function keep(c) {
+        if (chart || !header[c]) return;
+        const mine = keptWidths[table || ''] = keptWidths[table || ''] || {};
+        mine[header[c]] = widths[c];
+        vscode.postMessage({ type: 'widths', table: table || '', widths: mine });
     }
 
     // Gives a column a width, on the cells that are there: nothing is made again, so a drag is smooth.
@@ -619,8 +636,15 @@
         head.children[c + 1].style.width = px;
         if (totals && foot.children[c + 1]) foot.children[c + 1].style.width = px;
         if (filterBar.children[c + 1]) filterBar.children[c + 1].style.width = px;
-        for (const row of body.children) if (row.children[c + 1]) row.children[c + 1].style.width = px;
+        // With only some of the columns drawn, those after this one have moved: the rows are drawn again.
+        if (drawnFrom > 0 || drawnTo < columns - 1) { draw(); return; }
+        for (const row of body.children) { const cell = drawnCell(row, c); if (cell) cell.style.width = px; }
     }
+
+    // The columns that have cells now: a table of hundreds of columns has cells only for those in view
+    // (and a few beside them); before them, each row has one empty box as wide as the columns left out.
+    let drawnFrom = 0, drawnTo = -1;
+    const drawnCell = (row, c) => c < drawnFrom || c > drawnTo ? null : row.children[c - drawnFrom + 2];
 
     // The width the column's name and its cells in view need.
     function fitting(c) {
@@ -628,7 +652,7 @@
         const measure = document.createElement('canvas').getContext('2d');
         measure.font = getComputedStyle(body).font;
         let most = 0;
-        for (const row of body.children) if (row.children[c + 1]) most = Math.max(most, measure.measureText(row.children[c + 1].textContent).width);
+        for (const row of body.children) { const cell = drawnCell(row, c); if (cell) most = Math.max(most, measure.measureText(cell.textContent).width); }
         measure.font = getComputedStyle(name).font;
         for (const part of name.querySelectorAll('.name, .type')) most = Math.max(most, measure.measureText(part.textContent).width + (part.className === 'type' ? 40 : 14));
         return Math.ceil(most) + 22;
@@ -651,6 +675,21 @@
         const first = Math.max(firstVisible() - 4, 0);
         const last = Math.min(first + Math.ceil(view.clientHeight / ROW) + 8, rows - 1);
 
+        // Which columns are in view. A table of few columns has them all: nothing is then made again for a scroll sideways.
+        let before = 0;
+        drawnFrom = 0; drawnTo = columns - 1;
+        if (columns > 60) {
+            const from = view.scrollLeft, to = from + view.clientWidth - gutter;
+            let x = 0, c = 0;
+            while (c < columns - 1 && x + widths[c] <= from) x += widths[c++];
+            let end = c, right = x;                     // c: the first column in view, and x where it starts
+            while (end < columns - 1 && right + widths[end] < to) right += widths[end++];
+            drawnFrom = Math.max(c - 3, 0);
+            for (let k = drawnFrom; k < c; k++) x -= widths[k];
+            before = x;
+            drawnTo = Math.min(end + 3, columns - 1);
+        }
+
         const fragment = document.createDocumentFragment();
         for (let r = first; r <= last; r++) {
             const data = cache.get(r);
@@ -662,8 +701,11 @@
             number.style.width = gutter + 'px';
             number.dataset.r = r;
             row.append(number);
+            const gap = el('div', 'gap');
+            gap.style.width = before + 'px';
+            row.append(gap);
 
-            for (let c = 0; c < columns; c++) {
+            for (let c = drawnFrom; c <= drawnTo; c++) {
                 let text = data ? (data.cells[c] ?? '') : '';
                 if (text.includes('\n')) text = text.replace(/\r?\n/g, '⏎');
                 const cell = el('div', 'cell k-' + (kinds[c] || 'data') + (numbers[c] ? ' num' : ''), text);
@@ -693,8 +735,8 @@
             const inRows = !!rect && r >= rect.r0 && r <= rect.r1;
             row.classList.toggle('at', r === cursorRow);
             row.firstChild.classList.toggle('on', inRows);
-            for (let c = 0; c < columns; c++) {
-                const cell = row.children[c + 1];
+            for (let c = drawnFrom; c <= drawnTo; c++) {
+                const cell = drawnCell(row, c);
                 if (!cell) break;
                 cell.classList.toggle('sel', inRows && c >= rect.c0 && c <= rect.c1);
                 cell.classList.toggle('act', !!selection && r === selection.r1 && c === selection.c1);

@@ -52,13 +52,17 @@
     if (query.has('dark')) { document.documentElement.classList.add('dark'); addEventListener('DOMContentLoaded', () => document.body.classList.add('vscode-dark')); }
     const total = +(query.get('rows') || 100000);
     const header = ['日付', '科目', '支払先', '金額', '担当', 'メモ'];
+    // ?cols=500: a wide table (the columns after the sixth hold "row:column").
+    const wide = Math.max(+(query.get('cols') || 6), 6);
+    for (let c = 6; c < wide; c++) header.push('c' + (c + 1));
     const accounts = ['サーバー', 'ツール', '外注', '通信費', '消耗品'];
     const payees = ['Azure', 'GitHub', 'デザイン事務所', 'JetBrains', 'Cloudflare'];
     // Row r of the made-up file; every tenth row is short, as real files have them.
     function row(r) {
         const day = new Date(Date.UTC(2027, 0, 1 + (r % 365))).toISOString().slice(0, 10);
         const cells = [day, accounts[r % 5], payees[(r * 7) % 5], String(1000 + (r * 37) % 90000), r % 3 ? '田中' : '鈴木', r % 4 ? '' : `r${r} のメモ`];
-        return { line: r + 2, cells: r % 10 === 9 ? cells.slice(0, 4) : cells };
+        for (let c = 6; c < wide; c++) cells.push(r + ':' + c);
+        return { line: r + 2, cells: r % 10 === 9 && wide === 6 ? cells.slice(0, 4) : cells };
     }
     let requests = 0;
     // ?book=pl: a book instead, as test/Make-HarnessData.ps1 wrote it from the samples (data/pl.js).
@@ -94,7 +98,8 @@
             const post = message => window.postMessage(message, '*');
             if (bookName) { answerBook(m, post); return; }
             if (m.type === 'ready') {
-                post({ type: 'layout', words, layout: { rows: total, columns: header.length, header, widths: [10, 8, 14, 6, 4, 12], numbers: [false, false, false, true, false, false], editable: query.has('edit'), encoding: 'utf-8', delimiter: ',', encodingKey: 'utf-8', encodings: ['utf-8', 'utf-16le', 'utf-16be', 'shift_jis', 'euc-jp', 'gb18030', 'big5', 'euc-kr', 'windows-1252'], saidEncoding: false, saidDelimiter: query.has('said') } });
+                if (query.has('kept')) post({ type: 'kept', widths: { '': { '科目': 300 } } });
+                post({ type: 'layout', words, layout: { rows: total, columns: header.length, header, widths: header.map((_, c) => [10, 8, 14, 6, 4, 12][c] || 9), numbers: header.map((_, c) => c === 3), editable: query.has('edit'), encoding: 'utf-8', delimiter: ',', encodingKey: 'utf-8', encodings: ['utf-8', 'utf-16le', 'utf-16be', 'shift_jis', 'euc-jp', 'gb18030', 'big5', 'euc-kr', 'windows-1252'], saidEncoding: false, saidDelimiter: query.has('said') } });
                 if (query.has('cursor')) post({ type: 'cursor', row: +query.get('cursor'), column: query.has('cursorColumn') ? +query.get('cursorColumn') : -1 });
             } else if (m.type === 'filter') {
                 // As the extension does: a condition that cannot be read ('bad' here) is refused, and nothing is said of the columns.

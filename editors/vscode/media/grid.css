@@ -32,6 +32,7 @@ body {
 #head { position: sticky; top: 0; z-index: 3; display: flex; height: var(--row); }
 #body { position: relative; }
 .row { position: absolute; left: 0; display: flex; height: var(--row); }
+.row .gap { flex: none; }
 
 .cell, .num-cell, .corner {
     box-sizing: border-box;

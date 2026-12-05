@@ -117,6 +117,7 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
 
         let panel: GridPanel | undefined;
         const handlers: GridHandlers = {
+            key: () => document.uri.toString(),
             ready: async () => {
                 const layout = await this.ask<{ columns: number } | null>('layout', document);
                 if (layout) {

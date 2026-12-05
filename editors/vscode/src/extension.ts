@@ -226,6 +226,7 @@ function openSheet(context: vscode.ExtensionContext, given?: unknown): void {
 
     const of = (): string => sheet!.uri;
     const handlers: GridHandlers = {
+        key: of,
         ready: () => showSheet(of()),
         rows: (from, count) => client!.sendRequest('soro/sheet/rows', { uri: of(), from, count }),
         copy: async (block, cut) => {
@@ -341,6 +342,7 @@ function openBook(context: vscode.ExtensionContext): void {
 
     const of = (): string => book!.uri;
     const handlers: GridHandlers = {
+        key: of,
         ready: () => showBook(of()),
         rows: (from, count, table) => client!.sendRequest('soro/table/rows', { uri: of(), table, from, count }),
         copy: async (block, cut, table) => {

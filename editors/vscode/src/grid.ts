@@ -14,6 +14,8 @@ export interface Block {
  * on its own has none.
  */
 export interface GridHandlers {
+    /** What the grid shows (a file's or a book's URI): the widths given to its columns are kept under it. */
+    key?(): string;
     /** The page has loaded: send it what it shows. */
     ready(): Promise<void>;
     rows(from: number, count: number, table?: string): Promise<unknown>;
@@ -66,6 +68,7 @@ export interface Said {
 
 type FromPage =
     | { type: 'ready' }
+    | { type: 'widths'; table: string; widths: Record<string, number> }
     | { type: 'rows'; from: number; count: number; table?: string }
     | { type: 'copy'; block: Block; cut: boolean; table?: string }
     | { type: 'paste'; row: number; column: number; rows: number; columns: number; table?: string }
@@ -98,7 +101,7 @@ export class GridPanel {
      * `target`: the kind of panel to open beside the editor, or a panel that is there already
      * (VS Code makes the panel of a custom editor itself).
      */
-    constructor(context: vscode.ExtensionContext, target: string | vscode.WebviewPanel, private readonly handlers: GridHandlers) {
+    constructor(private readonly context: vscode.ExtensionContext, target: string | vscode.WebviewPanel, private readonly handlers: GridHandlers) {
         const media = vscode.Uri.joinPath(context.extensionUri, 'media');
         if (typeof target === 'string') {
             this.panel = vscode.window.createWebviewPanel(target, 'Soro',
@@ -153,11 +156,33 @@ export class GridPanel {
     /** The kinds of message the page has sent, in order: that there are any says its script runs. */
     readonly received: string[] = [];
 
+    // The widths given to columns by hand, by file or book, then by table ('' for a file), then by the column's name.
+    private kept(): Record<string, Record<string, Record<string, number>>> {
+        return { ...this.context.globalState.get<Record<string, Record<string, Record<string, number>>>>('soro.widths', {}) };
+    }
+
     private async receive(m: FromPage): Promise<void> {
         this.received.push(m.type);
         const say = (said: Said | undefined): void => { if (said) this.post({ type: 'say', ...said }); };
         switch (m.type) {
-            case 'ready': await this.handlers.ready(); break;
+            case 'ready':
+                // The widths the reader gave the columns when this was last open: before the columns come.
+                this.post({ type: 'kept', widths: this.kept()[this.handlers.key?.() ?? ''] ?? {} });
+                await this.handlers.ready();
+                break;
+            case 'widths': {
+                const key = this.handlers.key?.();
+                if (!key) break;
+                // Of the hundred files and books looked at last: the one touched now goes to the end.
+                const all = this.kept();
+                const mine = { ...all[key], [m.table]: m.widths };
+                delete all[key];
+                all[key] = mine;
+                const names = Object.keys(all);
+                for (const old of names.slice(0, Math.max(names.length - 100, 0))) delete all[old];
+                await this.context.globalState.update('soro.widths', all);
+                break;
+            }
             case 'rows': this.post({ type: 'rows', table: m.table, answer: await this.handlers.rows(m.from, m.count, m.table) }); break;
             case 'copy': say(await this.handlers.copy(m.block, m.cut, m.table)); break;
             case 'paste': say(await this.handlers.paste(m.row, m.column, m.rows, m.columns, m.table)); break;
