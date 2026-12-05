@@ -312,20 +312,29 @@ public sealed partial class CsvStore
 
     /// <summary>
     /// What a column holds, each value with how many rows have it, for a list to choose from: of
-    /// every row of the file, whatever is shown. At most <paramref name="most"/> different values
+    /// the rows the filters of the other columns let through (as a spreadsheet's list is: with
+    /// the kind filtered to one, the names listed are those of that kind), whatever the column's
+    /// own filter is. At most <paramref name="most"/> different values
     /// are told (Complete false when there are more); they come in order, numbers as numbers.
     /// </summary>
     public (List<(string Value, int Count)> Values, bool Complete) Values(int column, int most = 1000)
     {
-        var parts = Parts();
+        var all = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        bool complete = true;
+        var others = _filters.Where(f => f.Column != column).ToArray();
+        var parts = others.Length == 0 ? Parts() : [];
         var counters = new Counter[parts.Count];
-        Parallel.For(0, parts.Count, i =>
+        if (others.Length > 0)
+        {
+            // Among the rows the other columns let through.
+            var held = ValuesOf(column);
+            foreach (int row in Matching(others)) all[held[row]] = all.GetValueOrDefault(held[row]) + 1;
+        }
+        else Parallel.For(0, parts.Count, i =>
         {
             counters[i] = new Counter(column, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase), most + 1);
             parts[i].Read(text => Scan(text, parts[i].Record, [counters[i]], [], _file.Delimiter));
         });
-        var all = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        bool complete = true;
         for (int i = 0; i < parts.Count; i++)
         {
             complete &= !counters[i].Full;

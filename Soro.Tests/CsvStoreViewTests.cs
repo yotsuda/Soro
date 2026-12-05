@@ -175,10 +175,15 @@ public class CsvStoreViewTests
         Shows(store, r => Cell(r, 1) is "Server" or "a, b" && Cell(r, 3).Contains("9"), new ColumnFilter(1, "", ["server", "a, b"]), new ColumnFilter(3, "9"));
         Shows(store, _ => false, new ColumnFilter(1, "", []));
         store.Filter([new ColumnFilter(2, ">5")]);
-        // The list: what the column holds in every row of the file, whatever is shown, each with its count; empty first, numbers as numbers.
+        // The list of a column: what it holds in the rows the filters of the other columns let through, each with
+        // its count; empty first, numbers as numbers. (As a spreadsheet's list: narrowed by the other columns.)
         var (kinds, complete) = store.Values(1);
         Assert.True(complete);
-        Assert.Equal([("", 1200), ("a, b", 1200), ("Server", 1200), ("tool", 1200), ("外注", 1200)], kinds);
+        var among = All(store).Where(r => decimal.TryParse(Cell(r, 2), out var n) && n > 5).GroupBy(r => Cell(r, 1), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(["", "a, b", "Server", "tool", "外注"], kinds.Select(k => k.Value));
+        Assert.All(kinds, k => Assert.Equal(among[k.Value], k.Count));
+        Assert.InRange(kinds.Sum(k => k.Count), 1, 5999);
+        // The column's own filter does not narrow its own list: every value can still be chosen.
         var (amounts, _) = store.Values(2);
         Assert.Equal(["", "0", "1", "2"], amounts.Take(4).Select(v => v.Value));
         Assert.Equal(All(store).Count(r => Cell(r, 2) == ""), amounts[0].Count);
