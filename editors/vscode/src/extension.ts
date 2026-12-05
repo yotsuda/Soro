@@ -155,8 +155,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                 void vscode.window.showWarningMessage('Soro: ' + t('A table of the book is to be in front: its stripes are written into the book.'));
                 return undefined;
             }
-            const shown = inBook ? latest.get(mine!.uri)?.book as { tables?: { name: string; stripes?: string }[] } | undefined : undefined;
-            const written = shown?.tables?.find(one => one.name === mine!.table)?.stripes;
+            const shown = inBook ? latest.get(mine!.uri)?.book as { tables?: { name: string; stripes?: string; pivot?: boolean }[] } | undefined : undefined;
+            const inFront = shown?.tables?.find(one => one.name === mine!.table);
+            // What cannot have stripes is said at the press, before a shade is chosen: a pivot (its bands are its groups),
+            // and a chart (the table under it is the chart's numbers, not rows of its own).
+            if (inBook && shown && (!inFront || inFront.pivot)) {
+                void vscode.window.showWarningMessage('Soro: ' + (inFront
+                    ? t("'{0}' is a pivot: it has no stripes (its bands are its groups).", mine!.table ?? '')
+                    : t("'{0}' is a chart: it has no rows of its own to shade.", mine!.table ?? '')));
+                return { grid: true, book: true, value: undefined };
+            }
+            const written = inFront?.stripes;
             const now = inBook ? { value: written ?? stripes(), own: !!written } : grid?.shade ?? { value: stripes(), own: false };
             const choices: { label: string; description: string; value: string }[] = STRIPES.map(value => ({ label: names[value], description: value === now.value && (now.own || !grid) ? '✓' : '', value }));
             if (grid) choices.push({ label: t('As the setting says ({0})', names[stripes()]), description: now.own ? '' : '✓', value: 'default' });

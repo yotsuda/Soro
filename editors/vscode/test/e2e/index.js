@@ -818,6 +818,15 @@ async function run(clipboardWorks) {
         assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'gray', 'the setting is not what was chosen');
         await vscode.commands.executeCommand('undo');
         await until('the line taken back', () => bookDoc.getText() === before);
+        // On a pivot's tab, and on a chart's: what cannot have stripes is said at the press, and no list opens to choose from.
+        const tabs = api.preview(bookDoc.uri.toString());
+        for (const name of ['損益', 'a chart that is not a table']) {
+            tabs.tab(name);
+            const said = await Promise.race([vscode.commands.executeCommand('soro.chooseStripes', bookDoc.uri), new Promise(r => setTimeout(() => r('a list opened and waits'), 3000))]);
+            assert.deepStrictEqual(said, { grid: true, book: true, value: undefined }, name);
+        }
+        assert.strictEqual(bookDoc.getText(), before);
+        tabs.tab('科目表');
         await until('the line to be gone again', () => bookDoc.getText() === before);
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
     });
