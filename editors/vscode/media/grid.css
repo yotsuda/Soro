@@ -94,22 +94,27 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 #filters input.cell:focus { background: var(--vscode-editor-background); box-shadow: inset 0 0 0 1px var(--accent); }
 
 /* The mark at the right of a column's name: its filter. Lit when the column has one. */
-#head .cell.has-drop { padding-right: 24px; }
+#head .cell.has-drop { padding-right: 28px; }
+/* A button, as a spreadsheet has it: large enough to see and to hit. */
 #head .drop {
     position: absolute;
-    top: 3px;
-    right: 6px;
-    width: 16px;
-    height: calc(var(--row) - 7px);
-    line-height: calc(var(--row) - 8px);
+    top: 2px;
+    right: 4px;
+    box-sizing: border-box;
+    width: 20px;
+    height: calc(var(--row) - 5px);
+    line-height: calc(var(--row) - 7px);
     text-align: center;
+    border: 1px solid var(--line);
     border-radius: 3px;
+    font-size: 11px;
     font-weight: normal;
-    color: var(--soft);
+    color: var(--vscode-editor-foreground);
+    background: var(--vscode-editor-background);
     cursor: pointer;
 }
-#head .drop:hover { color: var(--vscode-editor-foreground); background: color-mix(in srgb, var(--accent) 22%, transparent); }
-#head .drop.on { color: var(--vscode-editor-background); background: var(--accent); }
+#head .drop:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--vscode-editor-background)); }
+#head .drop.on { color: var(--vscode-editor-background); background: var(--accent); border-color: var(--accent); font-size: 13px; }
 
 /* The menu of a column: a condition, and the values the column holds, to choose from. */
 #menu {

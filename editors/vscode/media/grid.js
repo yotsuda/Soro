@@ -109,7 +109,10 @@
             sorted = null;
             closeMenu();
             filterBar.hidden = true;
-            widths = widths.map(pixels);
+            // Where the names carry the filter's button, a column is wide enough for its name and the button
+            // (a letter of kana or kanji takes the room of two).
+            const room = name => [...name].reduce((n, letter) => n + (letter.charCodeAt(0) > 0xFF ? 2 : 1), 0) * 8 + 22 + 24;
+            widths = widths.map((w, c) => Math.max(pixels(w), editable ? Math.min(room(header[c] || ''), 360) : 0));
             kinds = types = lines = formulas = [];
             totals = null;
             fresh();
@@ -328,7 +331,7 @@
             // so each cell holds the half of the line that lies in it.
             if (editable) {
                 // As in a spreadsheet: the mark at the right of a name opens the column's filter.
-                const drop = el('div', 'drop', '▾');
+                const drop = el('div', 'drop', '▼');
                 drop.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); if (menuColumn === c) closeMenu(); else openMenu(c, cell); });
                 drop.addEventListener('dblclick', e => e.stopPropagation());
                 cell.classList.add('has-drop');
@@ -704,7 +707,7 @@
             const order = sorted && sorted.column === c;
             drop.classList.toggle('on', !!((filterTexts[c] || '').trim() || filterValues[c]) || !!order);
             // The mark tells the order too: up from the smallest, down from the largest.
-            drop.textContent = order ? (sorted.descending ? '↓' : '↑') : '▾';
+            drop.textContent = order ? (sorted.descending ? '↓' : '↑') : '▼';
         });
     }
 
