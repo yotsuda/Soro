@@ -103,6 +103,19 @@ body.vscode-dark[data-stripes="green"] { --stripe: color-mix(in srgb, #0aac23 12
 body.vscode-dark[data-stripes="orange"] { --stripe: color-mix(in srgb, #e76624 13%, var(--vscode-editor-background)); }
 body.vscode-dark[data-stripes="violet"] { --stripe: color-mix(in srgb, #9887ef 13%, var(--vscode-editor-background)); }
 body:not([data-stripes="off"]) .row.alt .cell { background: var(--stripe); }
+/* The names of the columns are in the hue of the stripes, deeper: the table reads as one thing, as a spreadsheet's table
+   style does. (Gray stripes, and none: the names are as they are. Not in a pivot, whose names say what groups it.) */
+body[data-stripes="blue"] { --stripe-head: color-mix(in srgb, #257de0 24%, var(--head)); }
+body[data-stripes="green"] { --stripe-head: color-mix(in srgb, #008a17 22%, var(--head)); }
+body[data-stripes="orange"] { --stripe-head: color-mix(in srgb, #f47230 26%, var(--head)); }
+body[data-stripes="violet"] { --stripe-head: color-mix(in srgb, #6a4ce2 24%, var(--head)); }
+body.vscode-dark[data-stripes="blue"] { --stripe-head: color-mix(in srgb, #338ced 32%, var(--head)); }
+body.vscode-dark[data-stripes="green"] { --stripe-head: color-mix(in srgb, #0aac23 28%, var(--head)); }
+body.vscode-dark[data-stripes="orange"] { --stripe-head: color-mix(in srgb, #e76624 32%, var(--head)); }
+body.vscode-dark[data-stripes="violet"] { --stripe-head: color-mix(in srgb, #9887ef 32%, var(--head)); }
+#view:not(.pivot) #head .cell:not(.on) { background: var(--stripe-head, var(--head)); }
+/* Over names in a hue, the name of a selected column is deeper than it is over gray ones: it must still stand out among them (blue above all). */
+body:not([data-stripes="gray"]):not([data-stripes="off"]) #view:not(.pivot) #head .cell.on { background: color-mix(in srgb, var(--accent) 55%, var(--head)); }
 .cell.num { text-align: right; }
 /* A cell the row does not have: the row is shorter than the header. */
 .row .cell.none { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--soft) 14%, transparent) 5px 6px); }
