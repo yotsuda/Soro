@@ -257,6 +257,11 @@ async function run(clipboardWorks) {
         const cells = async () => (await grid.rows(0, 10)).rows.map(r => r.cells.join('|'));
         assert.deepStrictEqual(await cells(), ['1|apple|100', '2|orange|200']);
 
+        // Go to a line: the row on it; line 1, the header, is the top; a line past the end is said to have no row.
+        assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', 3), 1);
+        assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', 1), 0);
+        assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', 99), -1);
+
         await grid.set(0, 1, 'りんご, 赤');
         assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100', '2|orange|200']);
         assert.strictEqual(fs.readFileSync(typedPath, 'utf8'), 'id,name,amount\n1,apple,100\n2,orange,200\n', 'typing must not write the file');
@@ -398,7 +403,7 @@ async function run(clipboardWorks) {
         await sheet.jump(total - 1, 3);       // VS Code itself shows the place; what it selected cannot be seen from here
         // The editor's cursor is not told for this file: a line is given to the grid by hand instead.
         assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', 180000), 179998);
-        assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', 1), -1);
+        assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', 1), 0, 'line 1 is the header: the top of the grid');
         assert.strictEqual(await vscode.commands.executeCommand('soro.goToLine', total + 5), -1);
 
         // Opened as any CSV file is, the large file is in the grid that is its editor: typed into and saved, whatever its size.

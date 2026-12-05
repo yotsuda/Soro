@@ -229,5 +229,10 @@ public sealed partial class Server
 
     /// <summary>The row written on a line of the file (from 0), -1 when the line has none.</summary>
     [JsonRpcMethod("soro/store/rowAt")]
-    public object? StoreRowAt(JsonElement p) => WithStore(p, store => new { row = store.RowAtLine(p.GetProperty("line").GetInt32()) is >= 0 and var row ? store.ShownOf(row) : -1 });
+    public object? StoreRowAt(JsonElement p) => WithStore(p, store => new
+        {
+            row = store.RowAtLine(p.GetProperty("line").GetInt32()) is >= 0 and var row ? store.ShownOf(row) : -1,
+            // The header has no row, but it is somewhere: at the top.
+            header = p.GetProperty("line").GetInt32() is >= 0 and var line && line < store.HeaderLines,
+        });
 }

@@ -125,6 +125,9 @@ public sealed partial class CsvStore
     /// <summary>Done with: nothing of it is kept on the disk.</summary>
     public void Close() => Forget();
 
+    /// <summary>How many lines the header takes (one, unless a name in it runs over lines): the first row is on the line after them.</summary>
+    public int HeaderLines => RecordCount > 0 ? LineOf(1) : 0;
+
     /// <summary>The row written on a line (from 0), or -1 for the header and for a line past the end.</summary>
     public int RowAtLine(int line)
     {

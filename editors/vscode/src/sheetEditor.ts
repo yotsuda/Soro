@@ -195,7 +195,12 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
     async goToLine(line: number): Promise<number | undefined> {
         const active = this.activeDocument();
         if (!active) return undefined;
-        const at = await this.client().sendRequest<{ row: number } | null>('soro/store/rowAt', { uri: active.uri, line: line - 1 });
+        const at = await this.client().sendRequest<{ row: number; header: boolean } | null>('soro/store/rowAt', { uri: active.uri, line: line - 1 });
+        // The header's line (line 1) is the top of the grid: the names stay in view there, over the first row.
+        if (at?.header) {
+            active.panel.post({ type: 'goto', row: 0, column: 0 });
+            return 0;
+        }
         if (!at || at.row < 0) {
             active.panel.post({ type: 'say', bad: true, message: t('Line {0} has no row.', line) });
             return -1;

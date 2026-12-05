@@ -246,10 +246,13 @@ async function goToLine(given?: unknown): Promise<number | undefined> {
     });
     if (!typed) return undefined;
     const at = await client!.sendRequest<{ row: number; column: number } | null>('soro/sheet/cellAt', { uri: sheet.uri, line: +typed - 1, character: 0 });
-    if (!at || at.row < 0) {
+    // The header's line (a field of it is told, but no row): the top of the grid, and of the file.
+    const top = !!at && at.row < 0 && at.column >= 0;
+    if (!at || at.row < 0 && !top) {
         sheet.panel.post({ type: 'say', bad: true, message: t('Line {0} has no row.', typed.trim()) });
         return -1;
     }
+    if (top) at.row = 0;
     sheet.panel.post({ type: 'cursor', row: at.row, column: 0 });
     // The editor goes to the line too, so the two show the same place; the keys stay where they were pressed.
     const line = +typed - 1;
