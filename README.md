@@ -44,7 +44,7 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
 - **Encodings and separators are found from the file**: UTF-8, UTF-16, Shift_JIS, EUC-JP,
   GB18030, Big5, EUC-KR, Windows-1252; comma, tab, semicolon, bar. When the guess is wrong,
   click it in the status line and say what the file is.
-- Column widths by dragging the line between two names; the sum, average and count of a
+- Column widths by dragging the line between two names (they are kept for the next time); the sum, average and count of a
   selection in the status line.
 
 How fast, on a file of 619 MB (200,000 rows × 40 columns; one desktop machine, not a careful
@@ -115,6 +115,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Views and charts** are read off the tables: a table laid out across its months, bars and
   lines of its columns. A chart is drawn in the preview with its numbers under it, and is
   numbers in the report an AI reads.
+- **Go to Definition** (F12) leads from a name in a book to the line it is written on: a table, a
+  value, a column.
 - A cell can be asked how it got its value (`soro explain`), and a book exports to **an Excel
   workbook of formulas** — tables, structured references, named cells — that calculates the same
   by itself.

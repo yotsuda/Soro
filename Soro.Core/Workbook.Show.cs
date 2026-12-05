@@ -7,7 +7,11 @@ namespace Soro;
 /// <paramref name="KeyColumns"/> columns name the row; the others are one for each value across
 /// and each column shown. Cells are text, as a report shows them.
 /// </summary>
-public sealed record ViewTable(string Name, int Line, string Source, string? Note, List<string> Columns, List<bool> Right, int KeyColumns, List<string[]> Rows);
+public sealed record ViewTable(string Name, int Line, string Source, string? Note, List<string> Columns, List<bool> Right, int KeyColumns, List<string[]> Rows)
+{
+    /// <summary>The cells as they are copied to a spreadsheet: numbers without their units and without commas.</summary>
+    public List<string[]> Plain { get; } = [];
+}
 
 /// <summary>One line or one set of bars of a chart: a number for each category, or none where there is none.</summary>
 public sealed record ChartSeries(string Name, double?[] Values);
@@ -94,21 +98,29 @@ public sealed partial class Workbook
         var over = Distinct(t, across);
         var place = over.Select((o, i) => (o.Key, i)).ToDictionary(o => o.Key, o => o.i);
         var rows = new List<string[]>();
-        var rowOf = new Dictionary<string, string[]>();
+        var plain = new List<string[]>();
+        var rowOf = new Dictionary<string, (string[] Shown, string[] Plain)>();
         int width = rowKeys.Count + over.Count * shown.Count;
         for (int r = 0; r < t.RowCount; r++)
         {
             var keys = rowKeys.Select(k => GetCell(t, r, k)).ToList();
             var id = string.Join("\u001f", keys.Select(KeyText));
-            if (!rowOf.TryGetValue(id, out var row))
+            if (!rowOf.TryGetValue(id, out var both))
             {
-                rowOf[id] = row = new string[width];
-                Array.Fill(row, "");
-                for (int k = 0; k < keys.Count; k++) row[k] = Format(keys[k]);
-                rows.Add(row);
+                rowOf[id] = both = (new string[width], new string[width]);
+                Array.Fill(both.Shown, "");
+                Array.Fill(both.Plain, "");
+                for (int k = 0; k < keys.Count; k++) (both.Shown[k], both.Plain[k]) = (Format(keys[k]), Plain(keys[k]));
+                rows.Add(both.Shown);
+                plain.Add(both.Plain);
             }
+            var row = both.Shown;
             int at = rowKeys.Count + place[KeyText(GetCell(t, r, across))] * shown.Count;
-            for (int s = 0; s < shown.Count; s++) row[at + s] = Format(GetCell(t, r, shown[s]!));
+            for (int s = 0; s < shown.Count; s++)
+            {
+                var cell = GetCell(t, r, shown[s]!);
+                (row[at + s], both.Plain[at + s]) = (Format(cell), Plain(cell));
+            }
         }
 
         // One name for each column: the value across, and the column shown when there is more than one.
@@ -121,7 +133,9 @@ public sealed partial class Workbook
                 // Numbers line up on the right: told by what the column holds (a calculated column has no declared type).
                 right.Add(Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, column!)).FirstOrDefault(v => v is not EmptyValue) is NumberValue);
             }
-        return new ViewTable(d.Name, d.Line, t.Name, d.Note, names, right, rowKeys.Count, rows);
+        var view = new ViewTable(d.Name, d.Line, t.Name, d.Note, names, right, rowKeys.Count, rows);
+        view.Plain.AddRange(plain);
+        return view;
     }
 
     static double? Number(Value v) => v is NumberValue n ? (double)(n.Percent ? n.N * 100 : n.N) : null;

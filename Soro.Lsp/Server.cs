@@ -618,6 +618,22 @@ public sealed partial class Server(JsonRpc rpc)
     [JsonRpcMethod("soro/table/copy")]
     public object? TableCopy(JsonElement p)
     {
+        // A view and a chart are read only, and what they show can be copied: as a spreadsheet takes it (numbers plain).
+        if (Find(p) is { Book: { } shown } && p.TryGetProperty("table", out var named) && named.GetString() is { } name)
+        {
+            var cells = shown.Views.FirstOrDefault(v => v.Name == name)?.Plain
+                ?? shown.Charts.Where(c => c.Name == name).Select(c => c.Categories.Select((category, i) =>
+                    c.Series.Select(s => s.Values[i]?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "").Prepend(category).ToArray()).ToList()).FirstOrDefault();
+            if (cells != null)
+            {
+                var (top, left, bottom, right) = Block(p);
+                var text = new System.Text.StringBuilder();
+                for (int r = Math.Max(top, 0); r <= bottom && r < cells.Count; r++)
+                    text.Append(string.Join('\t', cells[r].Skip(Math.Max(left, 0)).Take(right - Math.Max(left, 0) + 1)
+                        .Select(v => v.IndexOfAny(['\t', '\n', '\r', '"']) >= 0 ? "\"" + v.Replace("\"", "\"\"") + "\"" : v))).Append("\r\n");
+                return new { text = text.ToString() };
+            }
+        }
         if (TableOf(p) is not var (book, t, _)) return null;
         var (r0, c0, r1, c1) = Block(p);
         var sb = new System.Text.StringBuilder();

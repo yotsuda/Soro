@@ -217,6 +217,36 @@ public class LspTests
     }
 
     [Fact]
+    public async Task What_a_view_and_a_chart_show_is_copied_as_a_spreadsheet_takes_it()
+    {
+        const string book = """
+            table m
+              key month, kind
+              col amount : 円
+              - 2027-01, a, 1200
+              - 2027-01, b, 300
+              - 2027-02, a, 1500
+
+            view wide from m
+              across month
+              show amount
+
+            chart drawn from m
+              line amount
+              by kind
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        async Task<string> Copy(string table, int r0, int c0, int r1, int c1) =>
+            (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/copy", new { uri, table, firstRow = r0, firstColumn = c0, lastRow = r1, lastColumn = c1 })).GetProperty("text").GetString()!;
+        // Numbers without their unit and commas; a cell the view has nothing for is empty.
+        Assert.Equal("a\t1200\t1500\r\nb\t300\t\r\n", await Copy("wide", 0, 0, 1, 2));
+        Assert.Equal("1500\r\n", await Copy("wide", 0, 2, 0, 2));
+        // A chart's numbers, as the table under it shows them.
+        Assert.Equal("2027-01\t1200\t300\r\n2027-02\t1500\t\r\n", await Copy("drawn", 0, 0, 5, 5));
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_cell_is_found_where_it_is_written()
     {
         var (rpc, client, uri, csv) = await Open();
