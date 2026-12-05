@@ -93,7 +93,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                 if (document.languageId === 'soro') void client?.sendRequest('soro/refreshPreview', { uri: document.uri.toString() });
         }, 200);
     };
-    const watcher = vscode.workspace.createFileSystemWatcher('**/*.csv');
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,tsv,tab}');
 
     // The words: Japanese on a Japanese system, even while VS Code itself is in English (see l10n.ts).
     loadWords(context);
