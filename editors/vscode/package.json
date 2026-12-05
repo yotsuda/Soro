@@ -91,7 +91,7 @@
         "command": "soro.openBook",
         "title": "%command.openBook%",
         "category": "Soro",
-        "icon": "$(open-preview)"
+        "icon": "$(soro-sum)"
       },
       {
         "command": "soro.chooseStripes",
@@ -229,8 +229,15 @@
       "soro-stripes": {
         "description": "%icon.stripes%",
         "default": {
-          "fontPath": "media/icons/soro.woff",
+          "fontPath": "media/icons/soro-c2f804c7.woff",
           "fontCharacter": "\\E001"
+        }
+      },
+      "soro-sum": {
+        "description": "%icon.sum%",
+        "default": {
+          "fontPath": "media/icons/soro-c2f804c7.woff",
+          "fontCharacter": "\\E002"
         }
       }
     },
