@@ -1,5 +1,5 @@
 // Makes the icon font of the extension (media/icons/soro-HASH.woff) from the drawings in icons/: one glyph each, from U+E001,
-// in the order of their file names, and writes its name into package.json. Run it (npm run icons) after a drawing is added
+// in the order of their file names, and writes its name and the places of the icons into package.json. Run it (npm run icons) after a drawing is added
 // or changed; the font is kept in the repository.
 // A drawing is 16 by 16, of filled shapes only (a font has no strokes): a line is drawn as the outline of its width.
 // The buttons of the extension are in this font, and not pictures, so that VS Code gives them the color of its own icons.
@@ -18,10 +18,16 @@ stream.on('data', part => { font += part; }).on('end', () => {
     fs.readdirSync(dir).filter(f => /^soro.*\.woff$/.test(f)).forEach(f => fs.unlinkSync(path.join(dir, f)));
     fs.writeFileSync(path.join(dir, name), Buffer.from(ttf2woff(new Uint8Array(ttf)).buffer));
     const manifest = path.join(__dirname, '..', 'package.json');
-    fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace(/media\/icons\/soro[^"]*\.woff/g, `media/icons/${name}`));
+    // And each icon of package.json (soro-NAME) is given the place of its drawing, which moves when a drawing is added before it.
+    let text = fs.readFileSync(manifest, 'utf8').replace(/media\/icons\/soro[^"]*\.woff/g, `media/icons/${name}`);
+    drawings.forEach((file, i) => {
+        text = text.replace(new RegExp(`("soro-${path.basename(file, '.svg')}": \\{[^}]*\\{[^}]*"fontCharacter": ")[^"]*`), `$1\\\\${(0xE001 + i).toString(16).toUpperCase()}`);
+    });
+    fs.writeFileSync(manifest, text);
     console.log(`wrote ${name}`);
 });
-fs.readdirSync(path.join(__dirname, '..', 'icons')).filter(f => f.endsWith('.svg')).sort().forEach((file, i) => {
+const drawings = fs.readdirSync(path.join(__dirname, '..', 'icons')).filter(f => f.endsWith('.svg')).sort();
+drawings.forEach((file, i) => {
     const glyph = fs.createReadStream(path.join(__dirname, '..', 'icons', file));
     glyph.metadata = { unicode: [String.fromCharCode(0xE001 + i)], name: path.basename(file, '.svg') };
     stream.write(glyph);

@@ -74,7 +74,7 @@
         "command": "soro.exportXlsx",
         "title": "%command.exportXlsx%",
         "category": "Soro",
-        "icon": "$(export)"
+        "icon": "$(soro-export)"
       },
       {
         "command": "soro.goToLine",
@@ -226,18 +226,25 @@
       }
     ],
     "icons": {
+      "soro-export": {
+        "description": "%icon.export%",
+        "default": {
+          "fontPath": "media/icons/soro-b74324d7.woff",
+          "fontCharacter": "\\E001"
+        }
+      },
       "soro-stripes": {
         "description": "%icon.stripes%",
         "default": {
-          "fontPath": "media/icons/soro-c2f804c7.woff",
-          "fontCharacter": "\\E001"
+          "fontPath": "media/icons/soro-b74324d7.woff",
+          "fontCharacter": "\\E002"
         }
       },
       "soro-sum": {
         "description": "%icon.sum%",
         "default": {
-          "fontPath": "media/icons/soro-c2f804c7.woff",
-          "fontCharacter": "\\E002"
+          "fontPath": "media/icons/soro-b74324d7.woff",
+          "fontCharacter": "\\E003"
         }
       }
     },

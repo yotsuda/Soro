@@ -12,6 +12,7 @@
   "command.chooseStripes": "Row Stripes…",
   "color.pivotRows": "The hue of the columns a pivot's rows are grouped by. It is laid as a tint under their cells.",
   "color.pivotColumns": "The hue of the columns a pivot makes across. It is laid as a tint under their names.",
+  "icon.export": "Export (an arrow up out of a tray)",
   "icon.stripes": "Row stripes (a paint roller)",
   "icon.sum": "The book of a file (a sum sign)",
   "config.language": "The language of Soro's grids and messages. auto: the language VS Code itself speaks (Japanese with the Japanese language pack, English otherwise). ja or en: that language, whatever VS Code speaks. Takes effect in grids opened after the change.",

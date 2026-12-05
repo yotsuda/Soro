@@ -12,6 +12,7 @@
   "command.chooseStripes": "行のしま模様…",
   "color.pivotRows": "ピボットで、行をまとめている列の色相。そのセルの下に薄く敷きます。",
   "color.pivotColumns": "ピボットで、横に並べた列の色相。その見出しの下に薄く敷きます。",
+  "icon.export": "エクスポート（受け皿から上への矢印）",
   "icon.stripes": "行のしま模様（ローラー）",
   "icon.sum": "ファイルの本（総和の記号）",
   "config.language": "Soro のグリッドとメッセージの言語。auto: VS Code 自身の表示言語に合わせます（日本語の言語パックがあれば日本語、なければ英語）。ja・en: VS Code の言語にかかわらず、その言語。変えたあとに開いたグリッドから効きます。",
