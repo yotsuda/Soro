@@ -220,7 +220,11 @@ public static class BookParser
             }
 
             case "total":
-                table.Totals.AddRange(Names(rest));
+                foreach (var total in Names(rest))
+                {
+                    table.Totals.Add(total);
+                    table.TotalLines[total] = line;
+                }
                 return null;
 
             case "join" or "left" or "full":

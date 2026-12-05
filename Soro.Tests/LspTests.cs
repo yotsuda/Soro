@@ -612,8 +612,9 @@ public class LspTests
         Assert.StartsWith("sum count avg", Labels(await At("  col share = total / ")));
 
         // After `:`: the units the book uses, the types, and the tables a column can name a row of.
-        Assert.Equal("円 int number % date month text bool", Labels(await At("  col note : ")));
-        Assert.Equal("円 int number % date month text bool", Labels(await At("  col more = price : ")));
+        // (Last, a few units as examples of what can be written: a unit is any name.)
+        Assert.Equal("円 int number % date month text bool USD EUR 個 人 時間 kg", Labels(await At("  col note : ")));
+        Assert.StartsWith("円 int number % date month text bool", Labels(await At("  col more = price : ")));
 
         // At the margin: a check and a value are formulas too (of no table: what is called, the values, the tables).
         Assert.StartsWith("if round abs sum", Labels(await At("check ")));

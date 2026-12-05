@@ -128,7 +128,7 @@
     let book = null;                  // the calculated book, when the page shows one
     let table = null;                 // the name of the table shown, for a book
     // What is shown: its size, and for each column its name, width, and what it is.
-    let rows = 0, columns = 0, header = [], widths = [], numbers = [], kinds = [], types = [], lines = [], formulas = [], totals = null;
+    let rows = 0, columns = 0, header = [], widths = [], numbers = [], kinds = [], types = [], lines = [], formulas = [], totals = null, totalLines = [];
     let gutter = 48;
     const cache = new Map();          // row -> { line, cells, errors, state }
     const asked = new Set();          // pages asked for since what is shown last changed
@@ -545,6 +545,7 @@
             lines = t.columns.map(c => c.line);
             formulas = t.columns.map(c => [c.formula ? `${c.name} = ${c.formula}` : null, c.note].filter(Boolean).join('\n'));
             totals = t.totals || null;
+            totalLines = t.totalLines || [];
             // While a cell is typed the columns keep their widths: they change only with the columns themselves.
             // (Wide enough for the name and the button of the column's filter beside it.)
             // (And in a pivot, the columns its rows are grouped by have the mark that opens a row before the name.)
@@ -893,8 +894,18 @@
             totals.forEach((text, c) => {
                 const cell = el('div', 'cell' + (numbers[c] ? ' num' : ''), text ?? (c === 0 ? say('total') : ''));
                 cell.style.width = widths[c] + 'px';
+                // In a book: the text goes to the `total` line that names the column (as a click on a cell goes to its `col` line).
+                if (table !== null && totalLines[c]) {
+                    cell.addEventListener('mousedown', e => {
+                        if (e.button !== 0) return;
+                        clearTimeout(pointing);
+                        vscode.postMessage({ type: 'reveal', line: totalLines[c], quiet: true });
+                    });
+                }
                 foot.append(cell);
             });
+            if (table !== null && totalLines.length > 0)
+                label.addEventListener('mousedown', e => { if (e.button === 0) vscode.postMessage({ type: 'reveal', line: Math.min(...totalLines.filter(Boolean)), quiet: true }); });
         }
         draw();
     }

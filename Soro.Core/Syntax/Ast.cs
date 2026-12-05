@@ -71,6 +71,9 @@ public sealed class TableDecl(string name, int line)
     public List<ColDecl> Cols { get; } = [];
     public List<string> Totals { get; } = [];
 
+    /// <summary>The line of the `total` that names each column (in a pivot, "cell" for the columns its `cols` makes).</summary>
+    public Dictionary<string, int> TotalLines { get; } = [];
+
     /// <summary>`show A, B`: the columns shown, in this order (none: all of them). The others are still there to calculate with.</summary>
     public List<string> Show { get; } = [];
     public int ShowLine { get; set; }

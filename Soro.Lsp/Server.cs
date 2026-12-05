@@ -1333,14 +1333,18 @@ public sealed partial class Server(JsonRpc rpc)
                 .Where(u => u.Length > 0 && u is not ("int" or "number" or "text" or "date" or "month" or "bool" or "%") && book?.FindTable(u) == null).Distinct().ToList();
             // (A unit is any name: 円 is offered in a book that has none yet, to show that one can be written.)
             var types = units.Select((u, i) => Item(u, 11 /* unit */, "a unit this book uses: amounts of it add up, and do not mix with another", order: i))
-                .Concat(units.Count == 0 ? [Item("円", 11, "a unit: any name can be one (円, 個, kg). Amounts of it add up, and do not mix with another", order: 0)] : [])
+                .Concat(units.Count == 0 ? [Item("円", 11, "a unit: any name can be one (円, USD, 個, kg). Amounts of it add up, and do not mix with another", order: 0)] : [])
                 .Concat(new (string Type, string For)[]
                 {
                     ("int", "a whole number: 12"), ("number", "a number, with decimals or not: 12.5"), ("%", "a ratio, shown in percent: 0.25 is 25%"),
                     ("date", "a day: 2027-01-05"), ("month", "a month of a year: 2027-01"), ("text", "words, as they are"), ("bool", "true or false"),
                 }.Select((type, i) => Item(type.Type, 25 /* type */, type.For, order: 100 + i)))
                 .Concat((book?.Tables ?? []).Where(t => t.Name != name && !t.Decl.IsPivot).Select((t, i) => Item(t.Name, 7, "a row of this table", order: 200 + i)));
-            return types.ToList();
+            // A unit is any name, so there is no list of them: a few are shown last, as examples of what can be written (money of
+            // several countries, things counted), without those the book uses already.
+            var examples = new[] { "円", "USD", "EUR", "個", "人", "時間", "kg" }.Where(u => !units.Contains(u) && !(units.Count == 0 && u == "円") && book?.FindTable(u) == null)
+                .Select((u, i) => Item(u, 11, "a unit, for example: any name can be one", order: 300 + i));
+            return types.Concat(examples).ToList();
         }
 
         // At the margin: the words a block starts with.
