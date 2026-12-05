@@ -131,15 +131,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             const names: Record<string, string> = {
                 gray: t('Gray (as it comes)'), blue: t('Blue'), green: t('Green'), orange: t('Orange'), violet: t('Violet'), off: t('No stripes'),
             };
-            const now = stripes();
+            // The grid the reader is in gets a shade of its own (each file's grid, each book's preview can have another);
+            // 'default' takes it away again. With no grid in front, it is the setting that is chosen: the shade of the rest.
+            const grid = GridPanel.active();
+            const now = grid?.shade ?? { value: stripes(), own: false };
+            const choices: { label: string; description: string; value: string }[] = STRIPES.map(value => ({ label: names[value], description: value === now.value && (now.own || !grid) ? '✓' : '', value }));
+            if (grid) choices.push({ label: t('As the setting says ({0})', names[stripes()]), description: now.own ? '' : '✓', value: 'default' });
             // A test (or a key binding) says which; a reader chooses from the list.
             // (A name that is none of them is left at that: no list is opened that nobody asked for.)
-            if (typeof given === 'string' && !(STRIPES as readonly string[]).includes(given)) return;
+            if (typeof given === 'string' && !choices.some(c => c.value === given)) return undefined;
             const chosen = typeof given === 'string' ? given
-                : (await vscode.window.showQuickPick(STRIPES.map(value => ({ label: names[value], description: value === now ? '✓' : '', value })), { placeHolder: t('The shade of every other row') }))?.value;
-            if (!chosen) return;
-            await vscode.workspace.getConfiguration('soro').update('stripes', chosen, vscode.ConfigurationTarget.Global);
-            GridPanel.restripe();
+                : (await vscode.window.showQuickPick(choices, { placeHolder: grid ? t('The shade of every other row, in this grid') : t('The shade of every other row') }))?.value;
+            if (!chosen) return undefined;
+            if (grid) await grid.shadeAs(chosen === 'default' ? undefined : chosen);
+            else {
+                await vscode.workspace.getConfiguration('soro').update('stripes', chosen, vscode.ConfigurationTarget.Global);
+                GridPanel.restripe();
+            }
+            return { grid: !!grid, value: chosen };
         }),
         vscode.workspace.onDidChangeConfiguration(change => { if (change.affectsConfiguration('soro.stripes')) GridPanel.restripe(); }),
     );
@@ -468,6 +477,7 @@ async function showBook(uri: string): Promise<void> {
     if (!book) return;
     book.uri = uri;
     book.panel.title = name(uri);
+    book.panel.stripe();            // each book's preview has the shade chosen for it
     const known = latest.get(uri);
     book.panel.post({ type: 'book', book: known?.book ?? null, words: words() });
     void client?.sendRequest('soro/refreshPreview', { uri });

@@ -756,14 +756,27 @@ async function run(clipboardWorks) {
     });
 
     await step('the shade of every other row is chosen, kept as a setting, and told to the grids that are open', async () => {
-        const told = () => api.received().book.filter(m => m === 'ready').length;        // the page is there to be told
-        assert.ok(told() > 0);
-        await vscode.commands.executeCommand('soro.chooseStripes', 'violet');
+        // With no grid in front (a text editor is): it is the setting that is chosen, the shade of every grid without its own.
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'violet'), { grid: false, value: 'violet' });
         assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'violet');
-        await vscode.commands.executeCommand('soro.chooseStripes', 'nothing there is');      // not one of them: as it was
+        assert.strictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'nothing there is'), undefined);      // not one of them: as it was
         assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'violet');
-        await vscode.commands.executeCommand('soro.chooseStripes', 'gray');
+        assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'gray'), { grid: false, value: 'gray' });
+        // With a grid in front: that grid gets a shade of its own, and the setting stays; taken away, the setting's again.
+        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-shade-'));
+        fs.writeFileSync(path.join(place, 'one.csv'), 'a,b\n1,2\n3,4\n');
+        const uri = vscode.Uri.file(path.join(place, 'one.csv'));
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
+        await until('the grid of the file', () => api.editor(uri.toString()));
+        await until('the grid to be the tab in front', () => { const tab = vscode.window.tabGroups.activeTabGroup.activeTab; return tab && tab.input instanceof vscode.TabInputCustom && tab.input.uri.toString() === uri.toString(); });
+        await new Promise(r => setTimeout(r, 300));
+        assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'blue'), { grid: true, value: 'blue' });
         assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'gray');
+        assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'default'), { grid: true, value: 'default' });
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await vscode.workspace.getConfiguration('soro').update('stripes', undefined, vscode.ConfigurationTarget.Global);
     });
 
     await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {

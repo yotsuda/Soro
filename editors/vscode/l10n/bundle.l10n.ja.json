@@ -151,6 +151,8 @@
   "Violet": "紫",
   "No stripes": "しまなし",
   "The shade of every other row": "1 行おきに敷く色",
+  "The shade of every other row, in this grid": "このグリッドで 1 行おきに敷く色",
+  "As the setting says ({0})": "設定に従う（{0}）",
   "total": "合計",
   "line {0}": "{0} 行目"
 }

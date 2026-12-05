@@ -161,7 +161,41 @@ export class GridPanel {
 
     /** Shades every other row of every open grid as is chosen now. */
     static restripe(): void {
-        for (const one of GridPanel.open) one.post({ type: 'stripes', value: stripes() });
+        for (const one of GridPanel.open) one.stripe();
+    }
+
+    /** The grid the reader is in, if it is one of these. */
+    static active(): GridPanel | undefined {
+        return [...GridPanel.open].find(one => one.panel.active);
+    }
+
+    // The shade a grid has of its own (a file's grid, a book's preview), by what it shows; without one, the setting's.
+    private own(): Record<string, string> {
+        return { ...this.context.globalState.get<Record<string, string>>('soro.stripesOf', {}) };
+    }
+
+    /** The shade of this grid: its own, or the one of the setting. */
+    get shade(): { value: string; own: boolean } {
+        const mine = this.own()[this.handlers.key?.() ?? ''];
+        return mine && (STRIPES as readonly string[]).includes(mine) ? { value: mine, own: true } : { value: stripes(), own: false };
+    }
+
+    /** Gives this grid a shade of its own (kept for what it shows), or with undefined takes it away: the setting's again. */
+    async shadeAs(value: string | undefined): Promise<void> {
+        const key = this.handlers.key?.();
+        if (!key) return;
+        const all = this.own();
+        delete all[key];
+        if (value) all[key] = value;
+        const names = Object.keys(all);
+        for (const old of names.slice(0, Math.max(names.length - 200, 0))) delete all[old];
+        await this.context.globalState.update('soro.stripesOf', all);
+        this.stripe();
+    }
+
+    /** Tells the page its shade. */
+    stripe(): void {
+        this.post({ type: 'stripes', value: this.shade.value });
     }
 
     /** Brings the grid to the front of its pane; the keys stay where they are. */
@@ -201,6 +235,7 @@ export class GridPanel {
             case 'ready':
                 // The widths the reader gave the columns when this was last open: before the columns come.
                 this.post({ type: 'kept', widths: this.kept()[this.handlers.key?.() ?? ''] ?? {} });
+                this.stripe();
                 await this.handlers.ready();
                 break;
             case 'widths': {
