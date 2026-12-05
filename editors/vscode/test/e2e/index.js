@@ -797,6 +797,27 @@ async function run(clipboardWorks) {
         await until('the line of the book to be written', () => /\n  stripes green\r?\n/.test(bookDoc.getText()));
         assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'gray');
         await until('the preview to have the table with its shade', async () => { const said = await vscode.commands.executeCommand('soro.chooseStripes', 'default'); return said && said.book; });
+        await until('the line to be gone', () => bookDoc.getText() === before);
+        // As a reader does it: the button of the tab hands the file over, and the shade is chosen from the list that opens (the second: blue).
+        const pressed = vscode.commands.executeCommand('soro.chooseStripes', bookDoc.uri);
+        await new Promise(r => setTimeout(r, 700));
+        await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
+        await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+        assert.deepStrictEqual(await pressed, { grid: true, book: true, value: 'blue' });
+        await until('the line of the book to say blue', () => /\n  stripes blue\r?\n/.test(bookDoc.getText()));
+        await vscode.commands.executeCommand('soro.chooseStripes', 'default');
+        await until('the line to be gone once more', () => bookDoc.getText() === before);
+        // With the keys in another pane (the book's text): the button of the preview's tab still means the preview, by the file it hands over.
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        const elsewhere = vscode.commands.executeCommand('soro.chooseStripes', bookDoc.uri);
+        await new Promise(r => setTimeout(r, 700));
+        await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
+        await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+        assert.deepStrictEqual(await elsewhere, { grid: true, book: true, value: 'blue' });
+        await until('the line of the book to say blue, chosen with the keys elsewhere', () => /\n  stripes blue\r?\n/.test(bookDoc.getText()));
+        assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'gray', 'the setting is not what was chosen');
+        await vscode.commands.executeCommand('undo');
+        await until('the line taken back', () => bookDoc.getText() === before);
         await until('the line to be gone again', () => bookDoc.getText() === before);
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
     });

@@ -141,7 +141,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             };
             // The grid the reader is in gets a shade of its own (each file's grid, each book's preview can have another);
             // 'default' takes it away again. With no grid in front, it is the setting that is chosen: the shade of the rest.
-            const grid = GridPanel.active();
+            // Which grid: the one whose button was pressed. VS Code hands over the file of that tab; the keys may be in
+            // another pane (a press on a tab's button does not always move them), so the grid is found by the file:
+            // the one with the keys if it is of that file, else the one of that file that is in view.
+            const pressed = given instanceof vscode.Uri ? given.toString() : undefined;
+            const ofFile = pressed ? [...[...previews].filter(one => one.uri === pressed).map(one => one.panel), ...(sheetEditor?.panelsOf(pressed) ?? [])] : [];
+            const front = GridPanel.active();
+            const grid = ofFile.length === 0 ? front : front && ofFile.includes(front) ? front : ofFile.find(one => one.visible) ?? ofFile[0];
             // In a book's preview the shade is the table's, and the book says it: the choice is written into the table's `stripes` line.
             const mine = [...previews].find(one => one.panel === grid);
             const inBook = !!grid && !!mine;

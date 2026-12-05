@@ -203,6 +203,11 @@ export class GridPanel {
         this.post({ type: 'stripes', value: this.shade.value });
     }
 
+    /** Whether the grid is in view (in front of its pane). */
+    get visible(): boolean {
+        return this.panel.visible;
+    }
+
     /** Brings the grid to the front of its pane; the keys stay where they are. */
     reveal(): void {
         // In the pane it is in, said by name: without one, an editor of a file is opened once more in the first pane.

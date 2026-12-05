@@ -51,6 +51,12 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
     }
 
     /** The grid that has the keys, if it is one of these. */
+    /** The grids that are open of a file. */
+    panelsOf(uri: string): GridPanel[] {
+        for (const document of this.documents.values()) if (document.key === uri) return [...document.panels];
+        return [];
+    }
+
     activeDocument(): { uri: string; panel: GridPanel } | undefined {
         for (const document of this.documents.values())
             for (const panel of document.panels) if (panel.active) return { uri: document.key, panel };
