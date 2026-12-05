@@ -39,7 +39,7 @@
       }
     },
     {
-      "match": "^\\s*(check|key|total|rows|cols|cell|across|show|hide|bar|line|by|x)\\b",
+      "match": "^\\s*(check|key|total|rows|cols|cell|across|show|hide|where|sort|bar|line|by|x)\\b",
       "captures": { "1": { "name": "keyword.control.soro" } }
     },
     {

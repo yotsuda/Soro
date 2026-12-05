@@ -228,9 +228,10 @@ public sealed partial class Workbook
     public (string? File, int Line, int Field) Locate(TableData t, int row, Column c)
     {
         // A table made from another shows that one's columns: the cell is where that table keeps it.
-        while (c.Kind == ColumnKind.Linked && t.Source != null)
+        while (c.Kind == ColumnKind.Linked && t.Source != null && row < t.RowCount)
         {
             c = c.LinkedTo!;
+            row = t.SourceRow(row);
             t = t.Source;
         }
         if (c.Raw != null && row < t.RowCount)
@@ -246,7 +247,11 @@ public sealed partial class Workbook
     /// <summary>The CSV file and the line (from 0) a row of a table comes from, or null when it comes from no file.</summary>
     public (string File, int Line)? RowPlace(TableData t, int row)
     {
-        while (!t.Decl.IsPivot && t.Source != null) t = t.Source;
+        while (!t.Decl.IsPivot && t.Source != null && row < t.RowCount)
+        {
+            row = t.SourceRow(row);
+            t = t.Source;
+        }
         if (t.Decl.SourceFile == null || row >= t.RowCount) return null;
         var (file, _, line) = Place(t, row);
         return (file, line);
@@ -295,14 +300,79 @@ public sealed partial class Workbook
 
         if (t.Decl.IsPivot)
         {
+            if (t.Decl.Sort.Count > 0)
+                Error("DC225", $"the rows of a pivot are in the order of the values of its `rows` columns: to put them in another, make a table from it (`table NAME from {t.Name}`, with `sort`)", t.Decl.SortLine, t.Name);
+            // `where` in a pivot: the rows of the source it is made of. They are a table between the two, without a name:
+            // the same columns, the rows the condition holds for.
+            if (t.Decl.Where != null)
+            {
+                var kept = new TableData(new TableDecl(source.Name, t.Decl.Line) { SourceTable = source.Name }) { Source = source, Origin = source.Name };
+                kept.RowMap = Chosen(t, source, t.Decl.Where, []);
+                kept.RowCount = kept.RowMap.Length;
+                foreach (var c in source.Columns) kept.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type });
+                kept.Keys.AddRange(source.Keys.Select(k => kept.Find(k.Name)!));
+                Allocate(kept);
+                kept.Built = true;
+                t.Source = source = kept;
+            }
             Pivot(t, source);
             return;
         }
 
-        // The same rows as the source, with more columns.
-        t.RowCount = source.RowCount;
+        // The same rows as the source (or those `where` keeps, in the order `sort` gives), with more columns.
+        if (t.Decl.Where != null || t.Decl.Sort.Count > 0) t.RowMap = Chosen(t, source, t.Decl.Where, t.Decl.Sort);
+        t.RowCount = t.RowMap?.Length ?? source.RowCount;
         foreach (var c in source.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type });
         if (t.Decl.Keys.Count == 0) t.Keys.AddRange(source.Keys.Select(k => t.Find(k.Name)!));
+    }
+
+    // The rows of a table that a table made from it takes, in its order: those the condition holds for (said of
+    // the source's columns, a row at a time), put in the order of the columns sorted by. A condition that fails or
+    // is not true or false for a row is said once, with the row, and the row is left out.
+    int[] Chosen(TableData t, TableData source, Formula? where, List<(string Name, bool Descending)> sort)
+    {
+        var rows = new List<int>(source.RowCount);
+        bool said = false;
+        for (int r = 0; r < source.RowCount; r++)
+        {
+            if (where == null) { rows.Add(r); continue; }
+            var v = Eval(where.Root, RowCtx(source, r, where, null));
+            if (v is BoolValue b) { if (b.B) rows.Add(r); continue; }
+            if (said) continue;
+            said = true;
+            Error("DC233", v is ErrorValue e
+                ? $"`where {where.Text}` cannot be told for the row {Quote(RowLabel(source, r))} of '{source.Name}': {e.Message}"
+                : $"`where {where.Text}` must come to true or false for each row of '{source.Name}', but it is {Kind(v)}", t.Decl.WhereLine, t.Name);
+        }
+
+        var keys = new List<(Column Column, bool Descending)>();
+        foreach (var (name, descending) in sort)
+        {
+            if (source.Find(name) is { } c) keys.Add((c, descending));
+            else Error("DC205", $"'{source.Name}' has no column '{name}' to sort by (columns: {ColumnNames(source)})", t.Decl.SortLine, t.Name);
+        }
+        if (keys.Count == 0) return [.. rows];
+
+        // Numbers by size, dates and months by time, text by its letters; a row without a value last, whichever way.
+        int Compare(Value a, Value b) => (a, b) switch
+        {
+            (NumberValue x, NumberValue y) => x.N.CompareTo(y.N),
+            (EmptyValue or ErrorValue, EmptyValue or ErrorValue) => 0,
+            _ => string.Compare(KeyText(a), KeyText(b), StringComparison.Ordinal),
+        };
+        var values = keys.Select(k => rows.ToDictionary(r => r, r => Read(source, r, k.Column))).ToList();
+        return [.. rows.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((x, y) =>
+        {
+            for (int k = 0; k < keys.Count; k++)
+            {
+                Value a = values[k][x.r], b = values[k][y.r];
+                bool noA = a is EmptyValue or ErrorValue, noB = b is EmptyValue or ErrorValue;
+                if (noA != noB) return noA ? 1 : -1;
+                int order = Compare(a, b);
+                if (order != 0) return keys[k].Descending ? -order : order;
+            }
+            return x.i.CompareTo(y.i);       // rows that are alike stay in the order they had
+        })).Select(x => x.r)];
     }
 
     const int MaxPivotRows = 1_000_000;

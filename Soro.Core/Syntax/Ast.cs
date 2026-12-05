@@ -67,6 +67,14 @@ public sealed class TableDecl(string name, int line)
     public List<string> Show { get; } = [];
     public int ShowLine { get; set; }
 
+    /// <summary>`where CONDITION`: of a table made from another, only the rows of that one the condition holds for.</summary>
+    public Formula? Where { get; set; }
+    public int WhereLine { get; set; }
+
+    /// <summary>`sort A, B desc`: the order of the rows of a table made from another.</summary>
+    public List<(string Name, bool Descending)> Sort { get; } = [];
+    public int SortLine { get; set; }
+
     /// <summary>`hide A, B`: columns that are not shown. They are still there to calculate with.</summary>
     public List<string> Hide { get; } = [];
     public int HideLine { get; set; }

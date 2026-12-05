@@ -272,14 +272,19 @@ public sealed partial class Workbook
     public int RowAtLine(TableData t, string file, int line)
     {
         var data = t;
-        while (!data.Decl.IsPivot && data.Source != null) data = data.Source;
+        // The tables between this one and the one that reads the file: a row of the file is found in each in turn.
+        var over = new List<TableData>();
+        while (!data.Decl.IsPivot && data.Source != null) { over.Add(data); data = data.Source; }
         foreach (var s in data.Segments)
         {
             if (!string.Equals(s.File, file, StringComparison.OrdinalIgnoreCase)) continue;
             var (record, _) = s.Tree.RecordAtLine(line);
             if (record < s.FirstRecord || record >= s.FirstRecord + s.Chunk.Length) continue;
             int at = Array.IndexOf(s.Cells.Rows, s.Chunk[record - s.FirstRecord]);
-            return at < 0 ? -1 : s.FirstRow + at;
+            int row = at < 0 ? -1 : s.FirstRow + at;
+            // A table that takes only some of the rows, or in another order: where the row is there, if it is.
+            for (int k = over.Count - 1; k >= 0 && row >= 0; k--) if (over[k].RowMap is { } map) row = Array.IndexOf(map, row);
+            return row;
         }
         return -1;
     }

@@ -1,0 +1,121 @@
+using System.Text;
+
+namespace Soro.Tests;
+
+/// <summary>A table made from another takes the rows its `where` holds for, in the order its `sort` gives; everything else follows from that.</summary>
+public class WhereSortTests
+{
+    const string Csv = "id,kind,amount,day\na,tool,300,2027-01-05\nb,server,1200,2027-01-03\nc,tool,,2027-02-01\nd,travel,50,2027-01-20\ne,server,700,2027-02-10\n";
+
+    const string Head = """
+        table all from data.csv
+          key id
+          col amount : 円
+          col month = month(day)
+
+        """;
+
+    static (Workbook Book, string Dir) Calc(string more)
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "data.csv"), Csv, new UTF8Encoding(false));
+        return (new Workbook(Head + more, dir), dir);
+    }
+
+    static List<string> Ids(Workbook wb, string table)
+    {
+        var t = wb.FindTable(table)!;
+        return [.. Enumerable.Range(0, t.RowCount).Select(r => wb.Format(wb.GetCell(t, r, t.Find("id")!)))];
+    }
+
+    static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
+
+    [Theory]
+    [InlineData("  where kind = \"tool\"", "a, c")]
+    [InlineData("  where (amount ?? 0円) >= 300円 and kind != \"tool\"", "b, e")]   // an empty cell is not zero: the condition says what it counts as
+    [InlineData("  where month = 2027-01", "a, b, d")]                       // a calculated column of the table it is made from
+    [InlineData("  sort amount", "d, a, e, b, c")]                           // numbers by size; the row without one last
+    [InlineData("  sort amount desc", "b, e, a, d, c")]                      // …last the other way too
+    [InlineData("  sort kind, amount desc", "b, e, a, c, d")]                // then by the next column
+    [InlineData("  sort day desc", "e, c, d, a, b")]
+    [InlineData("  where kind != \"travel\"\n  sort amount desc", "b, e, a, c")]
+    public void The_rows_are_those_the_condition_holds_for_in_the_order_sorted_by(string lines, string ids)
+    {
+        var (wb, _) = Calc("table some from all\n" + lines + "\n");
+        NoErrors(wb);
+        Assert.Equal(ids, string.Join(", ", Ids(wb, "some")));
+        // The table it is made from is as it was.
+        Assert.Equal("a, b, c, d, e", string.Join(", ", Ids(wb, "all")));
+    }
+
+    [Fact]
+    public void What_is_calculated_over_them_is_calculated_over_them()
+    {
+        const string more = """
+            table tools from all
+              where kind = "tool" or kind = "server"
+              sort amount desc
+              col running = cumsum(amount ?? 0円)
+
+            pivot byKind from tools
+              rows kind
+              col sum = sum(amount ?? 0円)
+
+            pivot early from all
+              where month = 2027-01
+              rows kind
+              col sum = sum(amount)
+
+            value total = sum(tools.amount ?? 0円)
+            check sum(byKind.sum) = total
+            """;
+        var (wb, dir) = Calc(more);
+        NoErrors(wb);
+        var tools = wb.FindTable("tools")!;
+        // A column calculated down the rows goes down them in their order: b 1200, e 700, a 300, c.
+        Assert.Equal(["1,200 円", "1,900 円", "2,200 円", "2,200 円"], Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(tools, r, tools.Find("running")!))));
+        Assert.Equal("2,200 円", wb.Format(wb.Values.Single(v => v.Name == "total").Value));
+        var byKind = wb.FindTable("byKind")!;
+        Assert.Equal(["server|1,900 円", "tool|300 円"], Enumerable.Range(0, byKind.RowCount).Select(r => string.Join("|", byKind.Columns.Select(c => wb.Format(wb.GetCell(byKind, r, c))))));
+        // `where` in a pivot: only those rows of the table are grouped (travel is there, e and c are not).
+        var early = wb.FindTable("early")!;
+        Assert.Equal(["tool|300 円", "server|1,200 円", "travel|50 円"], Enumerable.Range(0, early.RowCount).Select(r => string.Join("|", early.Columns.Select(c => wb.Format(wb.GetCell(early, r, c))))));
+        // The rows behind a row of it are rows of the table with the condition: gone to, they are lines of the file.
+        var (kept, behind) = wb.Behind(early, 1)!.Value;
+        Assert.Equal([2], behind.Select(r => wb.RowPlace(kept, r)!.Value.Line));
+
+        // A row is where it is written in the file, whatever its place in the table: b is the first of tools, on line 2 of the file.
+        Assert.Equal(2, wb.RowPlace(tools, 0)!.Value.Line);
+        Assert.Equal((Path.Combine(dir, "data.csv"), 2, 2), wb.Locate(tools, 0, tools.Find("amount")!));
+        // And from a line of the file to the row: line 5 is e, the second of tools; line 4 is d, which tools has not.
+        Assert.Equal(1, wb.RowAtLine(tools, Path.Combine(dir, "data.csv"), 5));
+        Assert.Equal(-1, wb.RowAtLine(tools, Path.Combine(dir, "data.csv"), 4));
+        // A cell typed in the table is written to that row of the file.
+        var change = GridEditor.Paste(wb, Head + more, "tools", 0, "amount", "999");
+        Assert.True(change.Ok, change.Message);
+        var edit = Assert.Single(change.Edits);
+        Assert.Equal((2, "b,server,999,2027-01-03"), (edit.Line, File.ReadAllLines(Path.Combine(dir, "data.csv"))[edit.Line].Remove(edit.Start, edit.End - edit.Start).Insert(edit.Start, edit.Text)));
+    }
+
+    [Theory]
+    [InlineData("table some from all\n  where amount\n", "DC233", "must come to true or false")]
+    [InlineData("table some from all\n  where amount > 100\n", "DC233", "cannot be told for the row")]            // 円 against a bare number
+    [InlineData("table some from all\n  sort price\n", "DC205", "'all' has no column 'price' to sort by")]
+    [InlineData("table some from all\n  sort amount down\n", "DC110", "write: sort COLUMN, COLUMN desc")]
+    [InlineData("table some from all\n  where kind = \"tool\"\n  where amount > 1円\n", "DC110", "one `where`")]
+    [InlineData("pivot p from all\n  rows kind\n  col n = count()\n  sort n desc\n", "DC225", "make a table from it")]
+    public void What_cannot_be_done_is_said(string more, string code, string says)
+    {
+        var (wb, _) = Calc(more);
+        Assert.Contains(wb.Diagnostics, d => d.Code == code && d.Message.Contains(says));
+    }
+
+    [Fact]
+    public void A_pivot_is_sorted_by_a_table_made_from_it()
+    {
+        var (wb, _) = Calc("pivot byKind from all\n  rows kind\n  col sum = sum(amount ?? 0円)\n\ntable ranked from byKind\n  sort sum desc\n");
+        NoErrors(wb);
+        var ranked = wb.FindTable("ranked")!;
+        Assert.Equal(["server|1,900 円", "tool|300 円", "travel|50 円"], Enumerable.Range(0, 3).Select(r => string.Join("|", ranked.Columns.Select(c => wb.Format(wb.GetCell(ranked, r, c))))));
+    }
+}

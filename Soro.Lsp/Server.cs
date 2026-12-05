@@ -658,7 +658,18 @@ public sealed partial class Server(JsonRpc rpc)
     [JsonRpcMethod("soro/table/detail")]
     public object? TableDetail(JsonElement p)
     {
-        if (TableOf(p) is not var (book, t, _) || book.Behind(t, p.GetProperty("row").GetInt32()) is not var (source, behind)) return null;
+        if (TableOf(p) is not var (book, t, _) || book.Behind(t, p.GetProperty("row").GetInt32()) is not var (kept, behind)) return null;
+        // A pivot with `where` is made of a table without a name (the rows the condition keeps): the rows are shown as
+        // rows of the table that has the name, which is where they can be gone to.
+        var source = kept;
+        Func<int, int> named = r => r;
+        while (book.FindTable(source.Name) != source && source.Source != null)
+        {
+            var (inner, before) = (source, named);
+            named = r => inner.SourceRow(before(r));
+            source = source.Source;
+        }
+        behind = [.. behind.Select(named)];
         const int most = 200;
         var rows = new List<object>();
         var right = new bool[source.Shown.Count];

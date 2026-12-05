@@ -149,6 +149,15 @@ public sealed class TableData(TableDecl decl)
     public IReadOnlyList<Column> Shown => Visible ?? Columns;
     internal List<Column>? Visible { get; set; }
 
+    /// <summary>
+    /// For a table made from another with `where` or `sort`: the row of that table each of its rows is
+    /// (null: the same rows, in the same order).
+    /// </summary>
+    internal int[]? RowMap { get; set; }
+
+    /// <summary>The row of the table this one is made from that a row of this one is.</summary>
+    public int SourceRow(int row) => RowMap == null ? row : RowMap[row];
+
     /// <summary>Where the rows come from, for the report: file names or the source table.</summary>
     public string Origin { get; internal set; } = "";
 

@@ -61,7 +61,7 @@ public sealed partial class Workbook
         {
             v = c.Kind switch
             {
-                ColumnKind.Linked => Read(t.Source!, row, c.LinkedTo!),
+                ColumnKind.Linked => Read(t.Source!, t.SourceRow(row), c.LinkedTo!),
                 ColumnKind.Data => ParseData(c.Raw![row], c),
                 _ => ApplyType(Eval(c.Decl!.Formula!.Root, RowCtx(t, row, c.Decl.Formula, null, c)), c),
             };

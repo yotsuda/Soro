@@ -219,6 +219,23 @@ public static class BookParser
                 table.Totals.AddRange(Names(rest));
                 return null;
 
+            case "where":
+                if (table.Where != null) throw new SyntaxException("a table has one `where`: join the conditions with `and`");
+                table.Where = ExprParser.Parse(rest);
+                table.WhereLine = line;
+                return null;
+
+            case "sort":
+                foreach (var part in rest.Split(',').Select(p => p.Trim()))
+                {
+                    var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (words.Length is 0 or > 2 || words.Length == 2 && words[1] is not ("asc" or "desc"))
+                        throw new SyntaxException($"write: sort COLUMN, COLUMN desc ('{part}' is not a column, with `desc` for the largest first)");
+                    table.Sort.Add((RequireName(words[0]), words.Length == 2 && words[1] == "desc"));
+                }
+                table.SortLine = line;
+                return null;
+
             case "hide":
                 table.Hide.AddRange(rest.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireName(n)));
                 table.HideLine = line;
