@@ -1,0 +1,168 @@
+using System.Text.RegularExpressions;
+
+namespace Soro;
+
+/// <summary>A column of the table a pivot is made from, to choose from: its name, and whether it holds numbers.</summary>
+public sealed record PivotColumn(string Name, bool Number);
+
+/// <summary>
+/// What a pivot is made of, as its lines of the book say it: the columns down (<paramref name="Rows"/>), the
+/// column across (<paramref name="Cols"/>), and what is calculated (<paramref name="Function"/> of
+/// <paramref name="Column"/>; both null when the formula is more than one function of one column, which
+/// is then left as it is written: <paramref name="Formula"/>). <paramref name="Columns"/>: the
+/// columns of the table it is made from.
+/// </summary>
+public sealed record PivotFields(string Source, IReadOnlyList<PivotColumn> Columns, IReadOnlyList<string> Rows, string? Cols, string? Function, string? Column, string Formula);
+
+/// <summary>Lines of the book to put in the place of others (from <paramref name="StartLine"/>, from 0, up to <paramref name="EndLine"/>, not with it).</summary>
+public sealed record BookEdit(bool Ok, string Message, int StartLine, int EndLine, string Text)
+{
+    public static BookEdit Refuse(string why) => new(false, why, 0, 0, "");
+
+    /// <summary>Other lines of the book changed with these, each as an edit of its own (none of them overlaps another).</summary>
+    public List<BookEdit> Also { get; } = [];
+}
+
+/// <summary>
+/// A pivot put together otherwise from the preview: other columns down, another across, another
+/// thing calculated. The book stays what says it: what is chosen is written into the pivot's
+/// `rows`, `cols` and `cell` lines, and the pivot is what those lines say.
+/// </summary>
+public static partial class PivotEditor
+{
+    public static readonly IReadOnlyList<string> Functions = ["sum", "avg", "min", "max", "count"];
+
+    [GeneratedRegex(@"^(sum|avg|min|max|count)\(\s*(?:([\p{L}_][\p{L}\p{N}_]*)\s*(?:\?\?\s*[^()]+)?)?\s*\)$")]
+    private static partial Regex Simple();
+
+    [GeneratedRegex(@"^(\s*col\s+[\p{L}_][\p{L}\p{N}_]*\s*=\s*)(.*?)(\s*(?::\s*\S+)?\s*)$")]
+    private static partial Regex ColLine();
+
+    static TableData? PivotOf(Workbook wb, string table) => wb.FindTable(table) is { Decl.IsPivot: true } t ? t : null;
+
+    // The table with a name that a pivot is made from (a pivot with `where` has a table without one between).
+    static TableData? SourceOf(Workbook wb, TableData pivot) => pivot.Decl.SourceTable is { } name ? wb.FindTable(name) : null;
+
+    // What the pivot calculates, as one line says it: the `cell` line, or without `cols` the first `col` that is one function of one column.
+    static string FormulaOf(TableData pivot) =>
+        pivot.Decl.Cell?.Formula?.Text ?? pivot.Decl.Cols.Select(c => c.Formula?.Text).FirstOrDefault(f => f != null && Simple().IsMatch(f.Trim())) ?? "";
+
+    public static PivotFields? Fields(Workbook wb, string table)
+    {
+        if (PivotOf(wb, table) is not { } pivot || SourceOf(wb, pivot) is not { } source) return null;
+        int sample = Math.Min(source.RowCount, 200);
+        var columns = source.Columns.Select(c => new PivotColumn(c.Name,
+            Enumerable.Range(0, sample).Select(r => wb.GetCell(source, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue)).ToList();
+        var formula = FormulaOf(pivot).Trim();
+        var simple = Simple().Match(formula);
+        return new PivotFields(source.Name, columns, pivot.Decl.PivotRows, pivot.Decl.PivotCols,
+            simple.Success ? simple.Groups[1].Value : null, simple.Success && simple.Groups[2].Success ? simple.Groups[2].Value : null, formula);
+    }
+
+    // `sum(金額)`, with what an empty cell counts as when the column has empty cells: `sum(金額 ?? 0円)`.
+    static string Formula(Workbook wb, TableData source, string function, string? column)
+    {
+        if (function == "count" || column == null) return "count()";
+        var c = source.Find(column)!;
+        NumberValue? first = null;
+        bool empty = false;
+        for (int r = 0; r < source.RowCount && !(empty && first != null); r++)
+        {
+            var v = wb.GetCell(source, r, c);
+            if (v is EmptyValue) empty = true;
+            else first ??= v as NumberValue;
+        }
+        var zero = first == null || first.Percent ? "0" : "0" + first.Unit;
+        return empty && function is "sum" ? $"{function}({column} ?? {zero})" : $"{function}({column})";
+    }
+
+    /// <summary>
+    /// The pivot's lines of the book, written anew for other columns down, another across (null: none)
+    /// and another thing calculated (<paramref name="function"/> null: as it is written). Other lines
+    /// of the pivot stay; a `col` that says the same as what was calculated says the new thing too.
+    /// </summary>
+    public static BookEdit Set(Workbook wb, string bookText, string table, IReadOnlyList<string> rows, string? cols, string? function, string? column)
+    {
+        if (PivotOf(wb, table) is not { } pivot || SourceOf(wb, pivot) is not { } source) return BookEdit.Refuse($"'{table}' is not a pivot of this book.");
+        if (rows.Count == 0) return BookEdit.Refuse("A pivot needs a column for its rows.");
+        if (rows.Distinct().Count() != rows.Count) return BookEdit.Refuse("A column is down the rows once.");
+        if (cols != null && rows.Contains(cols)) return BookEdit.Refuse($"'{cols}' is down the rows already: across goes another column.");
+        foreach (var name in rows.Concat(cols == null ? [] : [cols]).Concat(column == null ? [] : [column]))
+            if (source.Find(name) == null) return BookEdit.Refuse($"'{source.Name}' has no column '{name}'.");
+        if (function != null && !Functions.Contains(function)) return BookEdit.Refuse($"'{function}' is not one of {string.Join(", ", Functions)}.");
+        if (function != null && function != "count" && column == null) return BookEdit.Refuse($"{function} needs a column.");
+
+        var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        int start = pivot.Decl.Line - 1, end = start + 1;
+        while (end < lines.Length && (lines[end].Length == 0 || char.IsWhiteSpace(lines[end][0]))) end++;
+        while (end > start + 1 && lines[end - 1].Trim().Length == 0) end--;       // the empty lines after the pivot are not its own
+        var block = lines[start..end].ToList();
+        var indent = block.Skip(1).Select(l => l[..(l.Length - l.TrimStart().Length)]).FirstOrDefault(i => i.Length > 0) ?? "  ";
+        int Find(string keyword) => block.FindIndex(1, l => Regex.IsMatch(l, $@"^\s+{keyword}(\s|$)"));
+
+        var before = FormulaOf(pivot).Trim();
+        var now = function == null ? before : Formula(wb, source, function, column);
+        if (now.Length == 0) now = "count()";
+
+        // rows
+        int at = Find("rows");
+        var rowsLine = $"{indent}rows {string.Join(", ", rows)}";
+        if (at >= 0) block[at] = rowsLine; else block.Insert(at = 1, rowsLine);
+
+        // cols and cell: both, or neither
+        int colsAt = Find("cols"), cellAt = Find("cell");
+        if (cols != null)
+        {
+            if (colsAt >= 0) block[colsAt] = $"{indent}cols {cols}"; else block.Insert(colsAt = Find("rows") + 1, $"{indent}cols {cols}");
+            cellAt = Find("cell");
+            if (cellAt >= 0) block[cellAt] = $"{indent}cell {now}"; else block.Insert(Find("cols") + 1, $"{indent}cell {now}");
+        }
+        else
+        {
+            foreach (var keyword in new[] { "cell", "cols" }) if (Find(keyword) is >= 0 and var gone) block.RemoveAt(gone);
+            // `total cell, 計`: there are no cells across any more.
+            if (Find("total") is >= 0 and var totalAt)
+            {
+                var names = block[totalAt].Trim()[5..].Split(',').Select(n => n.Trim()).Where(n => n.Length > 0 && n != "cell").ToList();
+                if (names.Count == 0) block.RemoveAt(totalAt); else block[totalAt] = $"{indent}total {string.Join(", ", names)}";
+            }
+        }
+
+        // A `col` that says what was calculated says what is calculated now; without `cols`, one column must say it.
+        bool said = false;
+        for (int i = 1; i < block.Count; i++)
+        {
+            var col = ColLine().Match(block[i]);
+            if (!col.Success) continue;
+            if (before.Length > 0 && col.Groups[2].Value.Trim() == before) block[i] = col.Groups[1].Value + now + col.Groups[3].Value;
+            said |= ColLine().Match(block[i]).Groups[2].Value.Trim() == now;
+        }
+        if (cols == null && !said)
+        {
+            var taken = source.Columns.Select(c => c.Name).Concat(pivot.Decl.Cols.Select(c => c.Name)).ToHashSet();
+            var name = bookText.Any(ch => ch > 0x2FFF) ? "計" : "total";
+            for (int n = 2; taken.Contains(name); n++) name = (bookText.Any(ch => ch > 0x2FFF) ? "計" : "total") + n;
+            block.Insert(Find("rows") + 1, $"{indent}col {name} = {now}");
+        }
+
+        var edit = new BookEdit(true, "", start, end, string.Join("\n", block) + "\n");
+
+        // The check Soro writes with a pivot it makes (the pivot's total is the table's) is of what was calculated: it
+        // follows a sum of another column, and is taken out when the pivot no longer adds up (an average has no such total).
+        if (before.Length > 0 && now != before)
+        {
+            string Whole(string formula) => Simple().Match(formula) is { Success: true } m && m.Groups[2].Success ? formula.Replace(m.Groups[2].Value, $"{source.Name}.{m.Groups[2].Value}") : "";
+            var was = Whole(before);
+            for (int i = 0; was.Length > 0 && i < lines.Length; i++)
+            {
+                if (i >= start && i < end) continue;
+                var check = Regex.Match(lines[i], $@"^check\s+sum\({Regex.Escape(table)}\.[\p{{L}}_][\p{{L}}\p{{N}}_]*\)\s*=\s*(.+?)\s*$");
+                if (!check.Success || check.Groups[1].Value != was) continue;
+                edit.Also.Add(now.StartsWith("sum(", StringComparison.Ordinal)
+                    ? new BookEdit(true, "", i, i + 1, lines[i][..check.Groups[1].Index] + Whole(now) + "\n")
+                    : new BookEdit(true, $"The check on line {i + 1} (the pivot's total is the table's) was of a sum: it is taken out.", i, i + 1, ""));
+            }
+        }
+        return edit;
+    }
+}

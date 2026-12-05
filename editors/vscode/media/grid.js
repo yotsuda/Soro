@@ -30,6 +30,79 @@
     const topBar = el0('div', 'bar');
     topBar.hidden = true;
     document.getElementById('view').before(topBar);
+    // Over a pivot of a book: what it is made of (the columns down, the one across, what is calculated), each to be
+    // chosen anew. What is chosen is written into the pivot's lines of the book: the book stays what says it.
+    const fieldsBar = el0('div', 'fields');
+    fieldsBar.hidden = true;
+    document.getElementById('view').before(fieldsBar);
+
+    let fieldsShown = '';
+    function drawFields(f) {
+        fieldsBar.hidden = !f;
+        // The same as is shown: left as it is (the book is calculated again for every letter typed in it, and a list may be open).
+        const same = JSON.stringify([table, f]);
+        if (f && same === fieldsShown && fieldsBar.children.length > 0) return;
+        fieldsShown = same;
+        fieldsBar.replaceChildren();
+        if (!f) return;
+        const rows = f.rows.slice();
+        let cols = f.cols, fn = f.function, column = f.column;
+        const apply = () => vscode.postMessage({ type: 'pivotSet', table, rows, cols, fn, column });
+        // A list to choose one of: `options` are [value, text] pairs.
+        const pick = (options, value, chosen, title) => {
+            const select = document.createElement('select');
+            for (const [v, text] of options) {
+                const option = document.createElement('option');
+                option.value = v;
+                option.textContent = text;
+                select.append(option);
+            }
+            select.value = value ?? '';
+            if (title) select.title = title;
+            select.addEventListener('change', () => chosen(select.value));
+            return select;
+        };
+        const group = label => {
+            const box = el('span', 'group');
+            box.append(el('span', 'label', label));
+            fieldsBar.append(box);
+            return box;
+        };
+        const names = f.columns.map(c => c.name);
+
+        // Down the rows: each column, to be changed for another or taken away, and one more to add.
+        const down = group(say('fieldRows'));
+        rows.forEach((name, i) => {
+            const others = names.filter(n => n === name || (!rows.includes(n) && n !== cols));
+            const options = others.map(n => [n, n]);
+            if (rows.length > 1) options.push(['', say('fieldRemove')]);
+            down.append(pick(options, name, v => { if (v) rows[i] = v; else rows.splice(i, 1); apply(); }));
+        });
+        const free = names.filter(n => !rows.includes(n) && n !== cols);
+        if (free.length > 0) down.append(pick([['', say('fieldAdd')]].concat(free.map(n => [n, n])), '', v => { if (v) { rows.push(v); apply(); } }));
+
+        // Across: one column, or none.
+        const across = group(say('fieldCols'));
+        across.append(pick([['', say('fieldNone')]].concat(names.filter(n => !rows.includes(n)).map(n => [n, n])), cols || '', v => { cols = v || null; apply(); }));
+
+        // What is calculated: a function of a column of numbers. A formula that is more than that is the book's to change.
+        const value = group(say('fieldValue'));
+        if (!fn) {
+            const formula = el('span', 'formula', f.formula || '—');
+            formula.title = say('fieldFormula');
+            value.append(formula);
+            return;
+        }
+        const numbers = f.columns.filter(c => c.number).map(c => c.name);
+        value.append(pick(f.functions.map(name => [name, say('fn_' + name)]), fn, v => {
+            fn = v;
+            if (fn !== 'count' && !column) column = numbers[0] || null;
+            if (fn !== 'count' && !column) return;
+            apply();
+        }));
+        if (fn !== 'count') value.append(pick((column && !numbers.includes(column) ? [column] : []).concat(numbers).map(n => [n, n]), column, v => { column = v; apply(); }));
+    }
+
     // At the top right: a box to look for a text in every cell.
     const findBar = el0('div', 'find');
     findBar.hidden = true;
@@ -253,6 +326,7 @@
             words = m.words || words;
             book = null;
             table = null;
+            fieldsBar.hidden = true;
             levels = vis = whereOf = null;
             canOpen = false;
             opened.clear();
@@ -315,6 +389,8 @@
             }
             m.answer.rows.forEach((row, i) => cache.set(m.answer.from + i, row));
             schedule();
+        } else if (m.type === 'fields') {
+            if (m.table === table && canOpen) drawFields(m.fields);
         } else if (m.type === 'detail') {
             if (m.table !== table || !m.detail) return;
             const d = m.detail;
@@ -433,6 +509,8 @@
             sorted = asked && asked.sortColumn !== null && asked.sortColumn !== undefined ? { column: asked.sortColumn, descending: !!asked.descending } : null;
             if (!same) filterBar.hidden = true;
             canOpen = !!t.pivot;
+            // A pivot: what it is made of, to put it together otherwise from here (asked of the book each time it is calculated).
+            if (canOpen) vscode.postMessage({ type: 'fields', table: t.name }); else fieldsBar.hidden = true;
             levels = t.levels || null;
             hollow = levels && t.hollow ? new Set(t.hollow) : null;
             over.clear();
@@ -538,6 +616,7 @@
 
     function useChart(c) {
         chart = c;
+        fieldsBar.hidden = true;
         filterable = false;
         levels = vis = whereOf = null;
         canOpen = false;

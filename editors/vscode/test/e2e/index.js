@@ -107,7 +107,8 @@ async function run(clipboardWorks) {
         // title bar still opens it: VS Code hands the book over, and the book is in view.
         await vscode.window.tabGroups.close(previewTab());
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.Two });
-        await until('the grid to have the keys', () => !vscode.window.activeTextEditor);
+        // (Whether the grid has the keys by now depends on the window being in front: the press is to work either way.)
+        await new Promise(r => setTimeout(r, 400));
         await vscode.commands.executeCommand('soro.openPreview', vscode.Uri.file(path.join(first, 'actual.soro')));
         await until('the preview opened with the keys in a grid', previewTab);
         await vscode.window.tabGroups.close(previewTab());
@@ -678,6 +679,42 @@ async function run(clipboardWorks) {
         await shown.filter([], '売上');
         await shown.sort(null, false, '売上');
         await until('every row again', async () => (await cells('売上')).length === 8);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+    });
+
+    await step('a pivot is put together otherwise from its preview: the lines of the book are written anew, as a step Undo takes back', async () => {
+        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-fields-'));
+        const sample = path.join(__dirname, '..', '..', '..', '..', 'samples', 'outline');
+        for (const file of fs.readdirSync(sample)) fs.copyFileSync(path.join(sample, file), path.join(place, file));
+        const fieldsDoc = await vscode.workspace.openTextDocument(path.join(place, 'outline.soro'));
+        const before = fieldsDoc.getText();
+        await vscode.window.showTextDocument(fieldsDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+        const shown = await until('the preview of the book', () => api.handlers().book);
+        // What the pivot is made of, and the columns to choose from: all of the table's, also those it does not show.
+        const fields = await until('what the pivot is made of', async () => { const f = await shown.fields('地域別'); return f && f.rows.length === 2 && f; });
+        assert.deepStrictEqual([fields.rows, fields.cols, fields.function, fields.column], [['地域', '担当'], '月', 'sum', '金額']);
+        assert.ok(fields.columns.some(c => c.name === '原価' && c.number), 'a column the table does not show can be chosen');
+        // By 商品 alone, 担当 across, the largest 原価: written into the pivot's lines, and the preview follows.
+        // (The book's check that the pivot's total is the table's was of a sum: it is taken out, and that is said.)
+        const said = await shown.setPivot('地域別', ['商品'], '担当', 'max', '原価');
+        assert.ok(said && !said.bad && said.message.includes('taken out'), JSON.stringify(said));
+        const text = await until('the lines of the book to be written', () => fieldsDoc.getText() !== before && fieldsDoc.getText());
+        assert.ok(!text.includes('check sum(地域別.計)'), text);
+        assert.ok(/pivot 地域別 from 売上\r?\n  rows 商品\r?\n  cols 担当\r?\n  cell max\(原価\)\r?\n  col 計 = max\(原価\)/.test(text), text);
+        const rows = await until('the pivot as it is now', async () => { const a = await shown.rows(0, 50, '地域別'); return a && a.rows.length === 2 && a.rows[0].cells[0] === '保守' && a; });
+        assert.strictEqual(rows.rows[0].cells.length, 7);        // 商品, a column for each of the four 担当, 計, 粗利
+        // What cannot be made is said, and the book is as it was.
+        const refused = await shown.setPivot('地域別', ['商品'], '商品', null, null);
+        assert.ok(refused && refused.bad);
+        assert.strictEqual(fieldsDoc.getText(), text);
+        // Undo in the book's editor takes the change back, in one step.
+        await vscode.window.showTextDocument(fieldsDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('undo');
+        await until('the book as it was', () => fieldsDoc.getText() === before);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');

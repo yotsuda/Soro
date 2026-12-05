@@ -94,6 +94,14 @@
                 state: r.state,
             }));
             setTimeout(() => post({ type: 'rows', table: m.table, answer: { from: m.from, total: t.rowCount, table: m.table, rows } }), 15);
+        } else if (m.type === 'fields') {
+            // What a pivot is made of: here, its first column down, nothing across, a sum of the first column of numbers.
+            const t = book.tables.find(x => x.name === m.table), source = book.tables.find(x => !x.pivot && x.rows.length > 4) || book.tables[0];
+            const columns = source.columns.map(c => ({ name: c.name, number: c.right }));
+            const keys = t.columns.filter(c => c.kind === 'key').map(c => c.name);
+            post({ type: 'fields', table: m.table, fields: query.has('formula')
+                ? { source: source.name, columns, rows: keys, cols: null, function: null, column: null, formula: 'sum(a) / sum(b)', functions: ['sum', 'avg', 'min', 'max', 'count'] }
+                : { source: source.name, columns, rows: keys, cols: columns.find(c => !c.number && !keys.includes(c.name))?.name ?? null, function: 'sum', column: columns.find(c => c.number)?.name ?? null, formula: 'sum(x)', functions: ['sum', 'avg', 'min', 'max', 'count'] } });
         } else if (m.type === 'detail') {
             // The rows behind a row of a pivot: here, the rows of the first table that hold the pivot row's name.
             const t = book.tables.find(x => x.name === m.table), source = book.tables.find(x => !x.pivot && x.rows.length > 4) || book.tables[0];

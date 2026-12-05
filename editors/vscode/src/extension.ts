@@ -383,6 +383,19 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
             change('soro/table/paste', { uri: of(), table, row, column, text: await clipboard.readText(), rows, columns }),
         clear: (block, table) => change('soro/table/clear', { uri: of(), table, ...block }),
         detail: (row, table) => client!.sendRequest('soro/table/detail', { uri: of(), table, row }),
+        // A pivot put together otherwise from the preview: the book's lines are written anew, as one step Undo takes back.
+        fields: table => client!.sendRequest('soro/pivot/fields', { uri: of(), table }),
+        setPivot: async (table, rows, cols, fn, column) => {
+            const answer = await client!.sendRequest<{ ok: boolean; message: string; edits: { startLine: number; endLine: number; text: string }[] } | null>(
+                'soro/pivot/set', { uri: of(), table, rows, cols, fn, column });
+            if (!answer) return undefined;
+            if (!answer.ok) return { message: answer.message, bad: true };
+            const edit = new vscode.WorkspaceEdit();
+            const target = vscode.Uri.parse(of());
+            for (const e of answer.edits) edit.replace(target, new vscode.Range(e.startLine, 0, e.endLine, 0), e.text);
+            if (!await vscode.workspace.applyEdit(edit)) return { message: t('The book could not be changed.'), bad: true };
+            return answer.message ? { message: answer.message, bad: false } : undefined;
+        },
         // A table of the book filtered and sorted by hand: a way of looking at it, kept by the server; the book is not changed.
         filter: async (filters, table) => {
             const answer = await client!.sendRequest<{ ok: boolean; message: string } | null>('soro/table/filter', { uri: of(), table, filters });

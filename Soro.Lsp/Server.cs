@@ -841,6 +841,34 @@ public sealed partial class Server(JsonRpc rpc)
             p.GetProperty("text").GetString() ?? "", p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32()));
     }
 
+    /// <summary>What a pivot of the book is made of, as its lines say it, and the columns it could be made of (see PivotEditor).</summary>
+    [JsonRpcMethod("soro/pivot/fields")]
+    public object? PivotFieldsOf(JsonElement p) =>
+        Find(p) is { Book: { } book } && PivotEditor.Fields(book, p.GetProperty("table").GetString() ?? "") is { } f
+            ? new { source = f.Source, columns = f.Columns.Select(c => new { name = c.Name, number = c.Number }), rows = f.Rows, cols = f.Cols, function = f.Function, column = f.Column, formula = f.Formula, functions = PivotEditor.Functions }
+            : null;
+
+    /// <summary>
+    /// The edits of the book's text that make a pivot of other columns: `rows` (names), `cols` (a name or null),
+    /// and `fn` with `column` for what is calculated (null: as it is written). Lines from `startLine` (from 0) up to
+    /// `endLine`, not with it, are replaced by `text`.
+    /// </summary>
+    [JsonRpcMethod("soro/pivot/set")]
+    public object? PivotSet(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc) return null;
+        string? Text(string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        var rows = p.GetProperty("rows").EnumerateArray().Select(r => r.GetString() ?? "").ToList();
+        var edit = PivotEditor.Set(book, doc.Text, p.GetProperty("table").GetString() ?? "", rows, Text("cols"), Text("fn"), Text("column"));
+        var all = edit.Also.Append(edit).ToList();
+        return new
+        {
+            ok = edit.Ok,
+            message = string.Join(" ", all.Select(e => e.Message).Where(m => m.Length > 0)),
+            edits = edit.Ok ? all.Select(e => new { startLine = e.StartLine, endLine = e.EndLine, text = e.Text }) : [],
+        };
+    }
+
     // A block of the rows shown is not a block of the table while they are filtered or sorted: it is not written to.
     const string Filtered = "The table is filtered or sorted here: its rows are not side by side as they are shown. Take the filter and the sort off to paste or to empty cells.";
 

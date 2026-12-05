@@ -46,6 +46,10 @@ export interface GridHandlers {
     explain(row: number, column: number, table: string): Promise<string>;
     /** Shows a line of the book (from 1). */
     reveal(line: number): Promise<void>;
+    /** What a pivot of the book is made of (the columns down, the one across, what is calculated), and the columns to choose from. */
+    fields?(table: string): Promise<unknown>;
+    /** Writes into the book's lines what a pivot is made of now. */
+    setPivot?(table: string, rows: string[], cols: string | null, fn: string | null, column: string | null): Promise<Said | undefined>;
     /** The rows of the source that stand behind a row of a pivot, to show under it. */
     detail?(row: number, table?: string): Promise<unknown>;
     /** Makes a book beside the CSV file, with a pivot chosen from its columns, and opens it. */
@@ -91,6 +95,8 @@ type FromPage =
     | { type: 'tab'; table: string }
     | { type: 'openData' }
     | { type: 'pivot' }
+    | { type: 'fields'; table: string }
+    | { type: 'pivotSet'; table: string; rows: string[]; cols: string | null; fn: string | null; column: string | null }
     | { type: 'detail'; row: number; table?: string };
 
 /**
@@ -212,6 +218,8 @@ export class GridPanel {
             case 'tab': this.handlers.tab(m.table); break;
             case 'openData': say(await this.handlers.openData?.()); break;
             case 'pivot': say(await this.handlers.pivot?.()); break;
+            case 'fields': this.post({ type: 'fields', table: m.table, fields: await this.handlers.fields?.(m.table) ?? null }); break;
+            case 'pivotSet': say(await this.handlers.setPivot?.(m.table, m.rows, m.cols, m.fn, m.column)); break;
             case 'detail': this.post({ type: 'detail', table: m.table, row: m.row, detail: await this.handlers.detail?.(m.row, m.table) ?? null }); break;
         }
     }
@@ -225,6 +233,18 @@ export function words(): Record<string, string> {
         find: t('Find'),
         openData: t('Open the Data'),
         addPivot: t('Add a Pivot'),
+        fieldRows: t('Rows'),
+        fieldCols: t('Columns'),
+        fieldValue: t('Values'),
+        fieldNone: t('(none)'),
+        fieldAdd: t('+ add'),
+        fieldRemove: t('(remove)'),
+        fieldFormula: t('This is a formula of its own: change it in the book'),
+        fn_sum: t('Sum'),
+        fn_avg: t('Average'),
+        fn_min: t('Smallest'),
+        fn_max: t('Largest'),
+        fn_count: t('Count'),
         expand: t('Show the rows behind this row'),
         collapse: t('Hide the rows'),
         expandRows: t('Show the rows under this row'),
