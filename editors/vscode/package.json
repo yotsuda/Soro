@@ -5,6 +5,10 @@
   "version": "0.1.0",
   "publisher": "yotsuda",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yotsuda/soro"
+  },
   "author": "Yoshifumi Tsuda",
   "private": true,
   "engines": {

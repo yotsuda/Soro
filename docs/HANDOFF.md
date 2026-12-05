@@ -16,7 +16,7 @@
 
 ## 1. 現在地（2026-12-05）
 
-試作 0.1。git のリポジトリは `C:\MyProj\Soro` にある（2026-12-05 に作った。ブランチは main。リモートはまだない: 作るのも push もユーザー）。**ライセンスは Apache-2.0**（2026-12-05 ユーザー決定。マネタイズは期待しない）:
+試作 0.1。git のリポジトリは `C:\MyProj\Soro` にある（2026-12-05 に作った。ブランチは main。リモートは https://github.com/yotsuda/soro 、公開。push はユーザー）。README は英語で、ある。**ライセンスは Apache-2.0**（2026-12-05 ユーザー決定。マネタイズは期待しない）:
 `LICENSE`・`NOTICE`・`THIRD-PARTY-NOTICES.md` がある。依存を足したら THIRD-PARTY-NOTICES.md に書く。Lily#（GPL）のコードを写さない。
 
 - 名前は **Soro**（揃）、拡張子は `.soro`（2026-12-05 ユーザー決定）。その日の途中までは Daicho（台帳、`.dch`）だった: 「大腸」と
