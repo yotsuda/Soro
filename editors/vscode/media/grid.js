@@ -845,7 +845,8 @@
         }
         body.replaceChildren(fragment);
         if (typing) placeBox();         // the box typed into stays, over the rows drawn anew
-        if (rows > 0) fetch(place(first).g, Math.min(place(Math.max(last, first)).g, tableRows - 1));
+        // (Only a pivot with rows opened has rows on the page that are not rows of the table.)
+        if (opened.size === 0) fetch(first, last); else fetch(place(first).g, Math.min(place(Math.max(last, first)).g, tableRows - 1));
         paint();
     }
 
