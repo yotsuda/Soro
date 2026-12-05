@@ -236,6 +236,12 @@ public static class BookParser
                 table.SortLine = line;
                 return null;
 
+            case "stripes":
+                if (table.IsPivot) throw new SyntaxException("a pivot has no stripes: its bands are its groups");
+                if (!TableDecl.Shades.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a shade of stripes: write one of {string.Join(", ", TableDecl.Shades)}");
+                table.Stripes = rest.Trim();
+                return null;
+
             case "hide":
                 table.Hide.AddRange(rest.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireName(n)));
                 table.HideLine = line;

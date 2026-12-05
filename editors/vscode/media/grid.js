@@ -268,6 +268,9 @@
         return row;
     }
     let chart = null;                 // the chart shown, when the tab is one
+    // The shade of every other row: the one the table says for itself in a book (`stripes blue`), else the grid's.
+    let defaultStripes = document.body.dataset.stripes || 'gray', tableStripes = null;
+    const shade = () => { document.body.dataset.stripes = tableStripes || defaultStripes; };
     let editable = false;             // the grid is the editor of the file: cells are typed here
     let filterable = false;           // its rows can be filtered and sorted: a file's grid, and a table of a book
     let typing = null;                // the cell being typed into: { r, c, box }
@@ -325,12 +328,14 @@
     window.addEventListener('message', event => {
         const m = event.data;
         if (m.type === 'kept') { keptWidths = m.widths || {}; return; }
-        if (m.type === 'stripes') { document.body.dataset.stripes = m.value; return; }
+        if (m.type === 'stripes') { defaultStripes = m.value; shade(); return; }
         if (m.type === 'layout') {
             // A CSV file on its own.
             words = m.words || words;
             book = null;
             table = null;
+            tableStripes = null;
+            shade();
             view.classList.remove('pivot');
             fieldsBar.hidden = true;
             levels = vis = whereOf = null;
@@ -500,6 +505,8 @@
             if (t.name !== table) vscode.postMessage({ type: 'tab', table: t.name });
             table = t.name;
             tableRows = t.rowCount;
+            tableStripes = t.stripes || null;
+            shade();
             // A table of the book is filtered and sorted here as a file's grid is (a view and a chart are not).
             filterable = !t.view;
             // What the reader asked of it, as the server keeps it: the boxes and the marks say the same.
@@ -624,6 +631,8 @@
 
     function useChart(c) {
         chart = c;
+        tableStripes = null;
+        shade();
         view.classList.remove('pivot');
         fieldsBar.hidden = true;
         filterable = false;

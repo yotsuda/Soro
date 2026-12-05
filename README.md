@@ -142,8 +142,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   file that have no line yet; after `from`, the CSV files beside the book and its tables.
 - **Every other row is shaded** in a table and a CSV file's grid (not in a pivot, whose bands
   are its groups). The shade is chosen with the button at the top right of a grid (**Row Stripes…**: gray, blue,
-  green, orange, violet, or none) for that grid alone: each file's grid and each book's preview can have a shade of its own, kept for
-  the next time. The setting `soro.stripes` is the shade of the grids without one. The two hues of a pivot
+  green, orange, violet, or none) for that grid alone: each CSV file's grid keeps a shade of its own. In a book the shade is the
+  table's, and the book says it (`stripes blue` under the table): the button writes that line.
+  The setting `soro.stripes` is the shade of what says none. The two hues of a pivot
   are theme colors, `soro.pivotRows` and `soro.pivotColumns`.
 - **Go to Definition** (F12) leads from a name in a book to the line it is written on: a table, a
   value, a column.

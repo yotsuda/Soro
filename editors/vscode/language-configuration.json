@@ -17,7 +17,7 @@
       "action": { "indent": "indent" }
     },
     {
-      "beforeText": "^\\s+(col|key|check|total|show|hide|where|sort|rows|cols|cell|across|by|x|bar|line|note)\\b.*$",
+      "beforeText": "^\\s+(col|key|check|total|show|hide|where|sort|stripes|rows|cols|cell|across|by|x|bar|line|note)\\b.*$",
       "action": { "indent": "none" }
     },
     {

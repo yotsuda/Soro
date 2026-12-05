@@ -75,6 +75,10 @@ public sealed class TableDecl(string name, int line)
     public List<(string Name, bool Descending)> Sort { get; } = [];
     public int SortLine { get; set; }
 
+    /// <summary>`stripes blue`: the shade of every other row of the table in its preview (one of <see cref="Shades"/>); null: as the reader's setting says.</summary>
+    public string? Stripes { get; set; }
+    public static readonly IReadOnlyList<string> Shades = ["gray", "blue", "green", "orange", "violet", "off"];
+
     /// <summary>`hide A, B`: columns that are not shown. They are still there to calculate with.</summary>
     public List<string> Hide { get; } = [];
     public int HideLine { get; set; }

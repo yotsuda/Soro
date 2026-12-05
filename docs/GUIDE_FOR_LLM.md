@@ -77,6 +77,7 @@ At the left edge:
 | `show A, B*, *` (under a table or a pivot) | the columns it shows, in this order; without it, all. `*` stands for any letters (`B*`: names that start with B; `*` alone: all the others). The columns not shown are still calculated with |
 | `where CONDITION` (under `table B from A`, or a pivot) | only the rows of A the condition holds for; it is said of A's columns, a row at a time, and must come to true or false (`(amount ?? 0円) > 100円 and kind = "tool"`) |
 | `sort A, B desc` (under `table B from A`) | the order of the rows; a pivot is sorted by a table made from it |
+| `stripes blue` (under a table) | the shade of every other row in its preview: gray, blue, green, orange, violet or off. Not under a pivot |
 | `hide A, B*` (under a table or a pivot) | columns it does not show (the shorter way when few are to be hidden); with `show`, taken from what `show` gives. They are still calculated with |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |

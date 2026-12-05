@@ -843,6 +843,15 @@ public sealed partial class Server(JsonRpc rpc)
             p.GetProperty("text").GetString() ?? "", p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32()));
     }
 
+    /// <summary>The edit of the book's text that gives a table its `stripes` line (`shade` null: takes the line away). See StripesEditor.</summary>
+    [JsonRpcMethod("soro/table/stripes")]
+    public object? TableStripes(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc) return null;
+        var edit = StripesEditor.Set(book, doc.Text, p.GetProperty("table").GetString() ?? "", p.TryGetProperty("shade", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null);
+        return new { ok = edit.Ok, message = edit.Message, edits = edit.Ok && edit.EndLine > edit.StartLine || edit.Text.Length > 0 ? new[] { new { startLine = edit.StartLine, endLine = edit.EndLine, text = edit.Text } } : [] };
+    }
+
     /// <summary>What a pivot of the book is made of, as its lines say it, and the columns it could be made of (see PivotEditor).</summary>
     [JsonRpcMethod("soro/pivot/fields")]
     public object? PivotFieldsOf(JsonElement p) =>
@@ -1018,6 +1027,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("check", "what must hold for every row"), ("total", "columns to add up in a row at the bottom"),
         ("show", "the columns shown, in this order"), ("hide", "columns not shown"),
         ("where", "of a table made from another: only the rows this holds for"), ("sort", "of a table made from another: the order of the rows"),
+        ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
         ("note", "what the table is"),
     ];
     static readonly (string Word, string For)[] PivotWords =
@@ -1072,7 +1082,7 @@ public sealed partial class Server(JsonRpc rpc)
             command = again ? new { title = "", command = "editor.action.triggerSuggest" } : null,
         };
         IEnumerable<object> Words((string Word, string For)[] words) =>
-            words.Select((w, i) => Item(w.Word, 14 /* keyword */, w.For, w.Word + " ", TakeColumns.Contains(w.Word) || w.Word is "table" or "pivot" or "view" or "chart", i));
+            words.Select((w, i) => Item(w.Word, 14 /* keyword */, w.For, w.Word + " ", TakeColumns.Contains(w.Word) || w.Word is "stripes", i));
         IEnumerable<object> Columns(IEnumerable<Column>? columns, IEnumerable<string> taken) =>
             (columns ?? []).Where(c => !taken.Contains(c.Name) && Lexer.IsName(c.Name)).Select((c, i) => Item(c.Name, 5 /* field */, c.Type.Kind == TypeKind.Infer ? null : c.Type.ToString(), order: i));
 
@@ -1093,6 +1103,10 @@ public sealed partial class Server(JsonRpc rpc)
         var typed = before.TrimStart();
         if (typed.All(Lexer.IsNameChar))
             return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), _ => (IEnumerable<object>)[] }).ToList();
+
+        // After `stripes `: the shades.
+        if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^stripes\s+\p{L}*$"))
+            return TableDecl.Shades.Select((shade, i) => Item(shade, 16 /* color */, order: i)).ToList();
 
         // After a word that takes columns: the columns, without those the line has already.
         var takes = System.Text.RegularExpressions.Regex.Match(typed, @"^(\p{L}+)\s+(.*)$");

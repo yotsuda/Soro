@@ -481,7 +481,7 @@ public class LspTests
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
         // and then asks for the list again: the columns come without another key.
         var (words, items) = await At("  co");
-        Assert.Equal(["col", "key", "check", "total", "show", "hide", "where", "sort", "note"], words);
+        Assert.Equal(["col", "key", "check", "total", "show", "hide", "where", "sort", "stripes", "note"], words);
         var col = items.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "col");
         Assert.Equal("col ", col.GetProperty("insertText").GetString());
         Assert.Equal("editor.action.triggerSuggest", col.GetProperty("command").GetProperty("command").GetString());

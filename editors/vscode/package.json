@@ -97,7 +97,7 @@
         "command": "soro.chooseStripes",
         "title": "%command.chooseStripes%",
         "category": "Soro",
-        "icon": "$(symbol-color)"
+        "icon": { "light": "media/icons/stripes-light.svg", "dark": "media/icons/stripes-dark.svg" }
       }
     ],
     "mcpServerDefinitionProviders": [

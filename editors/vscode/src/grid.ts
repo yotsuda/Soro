@@ -14,6 +14,8 @@ export interface Block {
  * on its own has none.
  */
 export interface GridHandlers {
+    /** The shade of its stripes is written in what it shows (a book says it of each table): the grid keeps none of its own. */
+    written?: boolean;
     /** What the grid shows (a file's or a book's URI): the widths given to its columns are kept under it. */
     key?(): string;
     /** The page has loaded: send it what it shows. */
@@ -176,7 +178,7 @@ export class GridPanel {
 
     /** The shade of this grid: its own, or the one of the setting. */
     get shade(): { value: string; own: boolean } {
-        const mine = this.own()[this.handlers.key?.() ?? ''];
+        const mine = this.handlers.written ? undefined : this.own()[this.handlers.key?.() ?? ''];
         return mine && (STRIPES as readonly string[]).includes(mine) ? { value: mine, own: true } : { value: stripes(), own: false };
     }
 

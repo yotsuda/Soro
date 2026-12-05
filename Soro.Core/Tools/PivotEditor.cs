@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Soro.Syntax;
 
 namespace Soro;
 
@@ -187,5 +188,41 @@ public static partial class PivotEditor
             }
         }
         return edit;
+    }
+}
+
+/// <summary>The shade of a table's stripes chosen from its preview: written into the table's `stripes` line of the book.</summary>
+public static class StripesEditor
+{
+    /// <summary>
+    /// The table's lines with its `stripes` line saying <paramref name="shade"/> (one of
+    /// <see cref="TableDecl.Shades"/>), or without the line (null: as the reader's setting says).
+    /// </summary>
+    public static BookEdit Set(Workbook wb, string bookText, string table, string? shade)
+    {
+        if (wb.FindTable(table) is not { } t) return BookEdit.Refuse($"'{table}' is not a table of this book: stripes are a table's.");
+        if (t.Decl.IsPivot) return BookEdit.Refuse("A pivot has no stripes: its bands are its groups.");
+        if (shade != null && !TableDecl.Shades.Contains(shade)) return BookEdit.Refuse($"'{shade}' is not one of {string.Join(", ", TableDecl.Shades)}.");
+
+        var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        int start = t.Decl.Line - 1, end = start + 1;
+        while (end < lines.Length && (lines[end].Length == 0 || char.IsWhiteSpace(lines[end][0]))) end++;
+        while (end > start + 1 && lines[end - 1].Trim().Length == 0) end--;
+        var block = lines[start..end].ToList();
+        var indent = block.Skip(1).Select(l => l[..(l.Length - l.TrimStart().Length)]).FirstOrDefault(i => i.Length > 0) ?? "  ";
+        int at = block.FindIndex(1, l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^\s+stripes(\s|$)"));
+        if (shade == null)
+        {
+            if (at < 0) return new BookEdit(true, "", start, start, "");        // it says nothing of stripes already
+            block.RemoveAt(at);
+        }
+        else if (at >= 0) block[at] = $"{indent}stripes {shade}";
+        else
+        {
+            // Among the lines that say what the table is: before its rows, when it holds its own (`- a, b`).
+            int rows = block.FindIndex(1, l => l.TrimStart().StartsWith("- ", StringComparison.Ordinal));
+            block.Insert(rows < 0 ? block.Count : rows, $"{indent}stripes {shade}");
+        }
+        return new BookEdit(true, "", start, end, string.Join("\n", block) + "\n");
     }
 }

@@ -71,7 +71,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             }).ToList();
 
             var totals = t.Totals.Count == 0 ? null : t.Shown.Select(c => t.Totals.TryGetValue(c.Name, out var v) ? wb.Format(v) : null).ToList();
-            tables.Add(new TableModel(t.Name, t.Decl.IsPivot, table.Origin, table.Decl.Line, table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: wb.Hollow(t), Filter: looked?.Filter));
+            tables.Add(new TableModel(t.Name, t.Decl.IsPivot, table.Origin, table.Decl.Line, table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: wb.Hollow(t), Filter: looked?.Filter, Stripes: table.Decl.Stripes));
         }
 
         var checks = wb.Checks.Select(c => new CheckModel(c.Decl.Line, c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated)).ToList();
@@ -105,7 +105,7 @@ public sealed record ValueModel(string Name, string Text, string Formula, int Li
 /// <summary><paramref name="Files"/>: the CSV files its rows come from (full paths); a row names one by its position here.</summary>
 public sealed record TableModel(
     string Name, bool Pivot, string Origin, int Line, string? Note, List<string> Files,
-    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null, TableFilter? Filter = null);
+    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null, TableFilter? Filter = null, string? Stripes = null);
 
 /// <summary>
 /// What a reader asked of a table in its preview: the filters (each of a column, by its place among those shown)

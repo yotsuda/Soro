@@ -134,15 +134,35 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             // The grid the reader is in gets a shade of its own (each file's grid, each book's preview can have another);
             // 'default' takes it away again. With no grid in front, it is the setting that is chosen: the shade of the rest.
             const grid = GridPanel.active();
-            const now = grid?.shade ?? { value: stripes(), own: false };
+            // In a book's preview the shade is the table's, and the book says it: the choice is written into the table's `stripes` line.
+            const inBook = !!grid && !!book && book.panel === grid;
+            if (inBook && !book!.table) {
+                void vscode.window.showWarningMessage('Soro: ' + t('A table of the book is to be in front: its stripes are written into the book.'));
+                return undefined;
+            }
+            const shown = inBook ? latest.get(book!.uri)?.book as { tables?: { name: string; stripes?: string }[] } | undefined : undefined;
+            const written = shown?.tables?.find(one => one.name === book!.table)?.stripes;
+            const now = inBook ? { value: written ?? stripes(), own: !!written } : grid?.shade ?? { value: stripes(), own: false };
             const choices: { label: string; description: string; value: string }[] = STRIPES.map(value => ({ label: names[value], description: value === now.value && (now.own || !grid) ? '✓' : '', value }));
             if (grid) choices.push({ label: t('As the setting says ({0})', names[stripes()]), description: now.own ? '' : '✓', value: 'default' });
             // A test (or a key binding) says which; a reader chooses from the list.
             // (A name that is none of them is left at that: no list is opened that nobody asked for.)
             if (typeof given === 'string' && !choices.some(c => c.value === given)) return undefined;
             const chosen = typeof given === 'string' ? given
-                : (await vscode.window.showQuickPick(choices, { placeHolder: grid ? t('The shade of every other row, in this grid') : t('The shade of every other row') }))?.value;
+                : (await vscode.window.showQuickPick(choices, { placeHolder: inBook ? t("The shade of every other row of '{0}': written into the book", book!.table ?? '') : grid ? t('The shade of every other row, in this grid') : t('The shade of every other row') }))?.value;
             if (!chosen) return undefined;
+            if (inBook) {
+                const answer = await client!.sendRequest<{ ok: boolean; message: string; edits: { startLine: number; endLine: number; text: string }[] } | null>(
+                    'soro/table/stripes', { uri: book!.uri, table: book!.table, shade: chosen === 'default' ? null : chosen });
+                if (!answer?.ok) {
+                    if (answer) void vscode.window.showWarningMessage('Soro: ' + answer.message);
+                    return undefined;
+                }
+                const edit = new vscode.WorkspaceEdit();
+                for (const one of answer.edits) edit.replace(vscode.Uri.parse(book!.uri), new vscode.Range(one.startLine, 0, one.endLine, 0), one.text);
+                if (answer.edits.length > 0) await vscode.workspace.applyEdit(edit);
+                return { grid: true, book: true, value: chosen };
+            }
             if (grid) await grid.shadeAs(chosen === 'default' ? undefined : chosen);
             else {
                 await vscode.workspace.getConfiguration('soro').update('stripes', chosen, vscode.ConfigurationTarget.Global);
@@ -398,6 +418,7 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
     const of = (): string => book!.uri;
     const handlers: GridHandlers = {
         key: of,
+        written: true,
         ready: () => showBook(of()),
         rows: (from, count, table, level) => client!.sendRequest('soro/table/rows', { uri: of(), table, from, count, level }),
         copy: async (block, cut, table) => {

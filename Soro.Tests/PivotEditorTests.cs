@@ -187,4 +187,40 @@ public class PivotEditorTests
         // A sum again: back in the totals.
         Assert.Contains("  cell sum(amount)\n  col total = sum(amount)\n  col share = total / sum(data.amount) : %\n  total cell, total, share\n", Apply(largest, "sum"));
     }
+
+    [Fact]
+    public void The_shade_of_a_tables_stripes_is_a_line_of_the_book()
+    {
+        const string book = "table data from sales.csv\n  col amount : int\n\ntable own\n  key id\n  - a\n  - b\n\npivot summary from data\n  rows region\n  col n = count()\n";
+        var dir = Dir();
+        string Apply(string text, string table, string? shade)
+        {
+            var edit = StripesEditor.Set(new Workbook(text, dir), text, table, shade);
+            Assert.True(edit.Ok, edit.Message);
+            var lines = text.Split('\n').ToList();
+            lines.RemoveRange(edit.StartLine, edit.EndLine - edit.StartLine);
+            lines.InsertRange(edit.StartLine, edit.Text.Length == 0 ? [] : edit.Text.TrimEnd('\n').Split('\n'));
+            var now = string.Join("\n", lines);
+            var wb = new Workbook(now, dir);
+            Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), now + "\n" + string.Join("\n", wb.Diagnostics.Select(d => d.Message)));
+            // What the book says is what its preview is given.
+            Assert.Equal(shade, BookModel.Build(wb).Tables.Single(t => t.Name == table).Stripes);
+            return now;
+        }
+        // Written at the end of the table's lines; in a table that holds its own rows, before them.
+        var blue = Apply(book, "data", "blue");
+        Assert.StartsWith("table data from sales.csv\n  col amount : int\n  stripes blue\n\ntable own", blue);
+        Assert.Contains("table own\n  key id\n  stripes off\n  - a\n  - b\n", Apply(book, "own", "off"));
+        // Chosen again: the line says the other shade. Taken away: the line goes, and the table is as the reader's setting says.
+        var green = Apply(blue, "data", "green");
+        Assert.StartsWith("table data from sales.csv\n  col amount : int\n  stripes green\n\ntable own", green);
+        Assert.Equal(book, Apply(green, "data", null));
+        Assert.Equal(book, Apply(book, "data", null));
+
+        // A pivot has none, and what is no shade is said.
+        Assert.Contains("pivot has no stripes", StripesEditor.Set(new Workbook(book, dir), book, "summary", "blue").Message);
+        Assert.Contains("'red' is not one of", StripesEditor.Set(new Workbook(book, dir), book, "data", "red").Message);
+        Assert.Contains(new Workbook(book.Replace("  col amount : int\n", "  stripes red\n"), dir).Diagnostics, d => d.Message.Contains("'red' is not a shade of stripes"));
+        Assert.Contains(new Workbook(book + "  stripes blue\n", dir).Diagnostics, d => d.Message.Contains("a pivot has no stripes"));
+    }
 }

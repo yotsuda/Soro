@@ -777,6 +777,20 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
         await vscode.workspace.getConfiguration('soro').update('stripes', undefined, vscode.ConfigurationTarget.Global);
+        // In a book's preview the shade is the table's, and is written into the book: a `stripes` line of the table in front.
+        await vscode.commands.executeCommand('soro.openPreview');
+        const preview = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.preview'));
+        const group = (await until('the preview of the book', preview)).group.viewColumn;
+        await vscode.commands.executeCommand(['workbench.action.focusFirstEditorGroup', 'workbench.action.focusSecondEditorGroup', 'workbench.action.focusThirdEditorGroup'][group - 1]);
+        await until('the preview to be the tab in front', () => { const tab = vscode.window.tabGroups.activeTabGroup.activeTab; return tab && tab.input instanceof vscode.TabInputWebview; });
+        await new Promise(r => setTimeout(r, 300));
+        const before = bookDoc.getText();
+        assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'green'), { grid: true, book: true, value: 'green' });
+        await until('the line of the book to be written', () => /\n  stripes green\r?\n/.test(bookDoc.getText()));
+        assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'gray');
+        await until('the preview to have the table with its shade', async () => { const said = await vscode.commands.executeCommand('soro.chooseStripes', 'default'); return said && said.book; });
+        await until('the line to be gone again', () => bookDoc.getText() === before);
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
     });
 
     await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {
