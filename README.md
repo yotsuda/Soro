@@ -203,8 +203,8 @@ pwsh tools/Package-And-Install.ps1
 then run *Developer: Reload Window*. With `-NoInstall` it only builds
 `editors/vscode/soro.vsix`.
 
-The language of the grid follows VS Code or, when VS Code is in English on a Japanese system,
-the system; the setting `soro.language` (`auto`, `en`, `ja`) says otherwise.
+Soro speaks the language VS Code speaks (Japanese with the Japanese language pack); the setting
+`soro.language` (`auto`, `en`, `ja`) says otherwise.
 
 ## Building
 

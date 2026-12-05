@@ -4,26 +4,17 @@ import * as vscode from 'vscode';
 
 // The words of the grids and of what Soro says.
 //
-// VS Code gives an extension its words in VS Code's own display language, which is English until a
-// language pack is installed. A reader on a Japanese system then gets an English spreadsheet, and
-// a spreadsheet's words (its menus, its filters) are read all day. So, unless the setting says
-// otherwise: Japanese when the system is Japanese, whatever VS Code itself speaks.
+// Soro speaks the language VS Code speaks: the names of its commands and the hints of its buttons are drawn
+// by VS Code in VS Code's display language, and a list or a notice in another language beside them reads as
+// two programs. (It spoke the system's language once, whatever VS Code spoke: a button in English then opened
+// a list in Japanese.) A reader who wants Japanese grids in an English VS Code says so in the setting soro.language.
 
 let japanese: Record<string, string> | undefined;
-
-/** The language of the system, as VS Code was told it, or as the runtime has it. */
-function systemLanguage(): string {
-    try {
-        const told = JSON.parse(process.env.VSCODE_NLS_CONFIG ?? '{}') as { osLocale?: string; userLocale?: string };
-        if (told.osLocale || told.userLocale) return (told.osLocale ?? told.userLocale)!.toLowerCase();
-    } catch { /* not told */ }
-    return Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase();
-}
 
 /** Reads which language to speak (the setting soro.language) and, for Japanese, the words. */
 export function load(context: vscode.ExtensionContext): void {
     const wanted = vscode.workspace.getConfiguration('soro').get<string>('language', 'auto');
-    const use = wanted === 'ja' || wanted === 'auto' && (vscode.env.language.toLowerCase().startsWith('ja') || systemLanguage().startsWith('ja'));
+    const use = wanted === 'ja' || wanted === 'auto' && vscode.env.language.toLowerCase().startsWith('ja');
     japanese = undefined;
     if (!use) return;
     try {

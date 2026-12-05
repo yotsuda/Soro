@@ -400,7 +400,9 @@ async function run(clipboardWorks) {
         // A filter shows the rows whose column holds what is asked; a cell typed into then is that row's.
         const told = await grid.filter([{ column: 1, text: 'ora' }]);
         assert.ok(told && !told.bad, 'the filter says how many rows it shows');
+        // Soro speaks the language VS Code speaks: English here, where VS Code has no language pack.
         note(`      what the filter says, in the language Soro speaks here (VS Code itself: ${vscode.env.language}): ${told.message}`);
+        if (vscode.env.language.toLowerCase().startsWith('en')) assert.ok(/^[\x20-\x7e]+$/.test(told.message), 'in an English VS Code Soro speaks English: ' + told.message);
         assert.deepStrictEqual(await cells(), ['2|orange|200']);
         await grid.set(0, 2, '250');
         await grid.filter([]);
