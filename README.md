@@ -1,3 +1,5 @@
+<p align="center"><img src="editors/vscode/icon.png" width="128" alt=""></p>
+
 <h1 align="center">Soro</h1>
 
 <p align="center"><b>A CSV file of any size, as a spreadsheet in VS Code — and a spreadsheet language an AI can write.</b></p>
