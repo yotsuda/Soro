@@ -98,13 +98,18 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 /* A button, as a spreadsheet has it: large enough to see and to hit. */
 #head .drop {
     position: absolute;
-    top: 2px;
+    /* In the middle of the name's height, whatever lines the cell has around it: held by both edges, with its own height. */
+    top: 0;
+    bottom: 0;
+    margin: auto 0;
     right: 4px;
     box-sizing: border-box;
     width: 20px;
-    height: calc(var(--row) - 5px);
-    line-height: calc(var(--row) - 7px);
-    text-align: center;
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
     border: 1px solid var(--line);
     border-radius: 3px;
     font-size: 11px;
