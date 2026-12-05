@@ -33,6 +33,7 @@ public sealed partial class Workbook
     }
 
     readonly BookSources _sources;
+    readonly string _bookText;
 
     /// <summary>
     /// <paramref name="sources"/>: where the CSV files are read from. One kept from calculation to
@@ -42,6 +43,7 @@ public sealed partial class Workbook
     public Workbook(string text, string baseDir, BookSources? sources = null)
     {
         _sources = sources ?? new BookSources();
+        _bookText = text;
         BaseDir = baseDir;
         Decl = BookParser.Parse(text, Diagnostics);
         Build();
@@ -121,7 +123,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>The text of a file: as an editor has it when it is open there, else as it is on the disk.</summary>
-    public string ReadFile(string path) => _sources.Tree(path).Text;
+    public string ReadFile(string path) => _sources.Text(path);
 
     /// <summary>
     /// Where a cell is written, to show it there. A cell of the data is in a CSV file (or, for a
@@ -159,6 +161,8 @@ public sealed partial class Workbook
     {
         foreach (var c in t.Columns.Where(c => c.Cells.Length != t.RowCount))
         {
+            // A column left aside keeps no cells: each is read when it is asked for.
+            if (IsAside(t, c)) continue;
             c.Cells = new Value?[t.RowCount];
             c.Busy = new bool[t.RowCount];
         }

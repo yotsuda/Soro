@@ -48,7 +48,8 @@ public sealed partial class Workbook
         {
             if (t.Keys.Count > 0) FindRow(t, "");
             foreach (var c in t.Columns)
-                for (int r = 0; r < t.RowCount; r++) GetCell(t, r, c);
+                if (!IsAside(t, c))
+                    for (int r = 0; r < t.RowCount; r++) GetCell(t, r, c);
             KeepCsv(t);
         }
 

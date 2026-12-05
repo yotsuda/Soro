@@ -159,6 +159,15 @@ public sealed class TableData(TableDecl decl)
     internal GreenRecord[] Records = [];
     internal List<Segment> Segments = [];
 
+    /// <summary>
+    /// For a table read from one large file: the file, whose text stays on the disk (the records
+    /// here are its outline); for each row, the place of its record in the file; and the fields
+    /// the book does not speak of, which are left aside (read from the disk a screen at a time).
+    /// </summary>
+    internal CsvFile? Outlined;
+    internal int[]? RecordOf;
+    internal HashSet<int> Aside = [];
+
     /// <summary>For a table written in the book: the line (from 0) of each row.</summary>
     internal List<int> InlineLines = [];
 

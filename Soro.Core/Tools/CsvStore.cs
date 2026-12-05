@@ -37,6 +37,9 @@ public sealed partial class CsvStore
     public string Path { get; private set; }
     public string EncodingName => _file.EncodingName;
 
+    /// <summary>The size of the file on the disk, in bytes.</summary>
+    public long Size => _file.Length;
+
     /// <summary>What stands between two fields of the file.</summary>
     public char Delimiter => _file.Delimiter;
 

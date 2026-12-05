@@ -14,10 +14,12 @@ namespace Soro;
 /// at the start of a field), on the bytes: in UTF-8 and in Shift_JIS a comma, a quote and a line
 /// break are never part of another character, and UTF-16 is gone over two bytes at a time.
 /// </summary>
-public sealed class CsvFile
+public sealed partial class CsvFile
 {
     readonly List<long> _starts = [];    // where each record starts, and after the last, where the records end
     readonly List<int> _lines = [];      // the line (from 0) each record starts on
+    readonly List<byte> _fields = [];    // how many fields each record has (255: see _manyFields; 0: a blank line)
+    readonly Dictionary<int, int> _manyFields = [];
     readonly long _length;
 
     /// <summary>The size of the file, in bytes.</summary>
@@ -172,6 +174,10 @@ public sealed class CsvFile
         {
             file._starts.Add(start);
             file._lines.Add(startLine);
+            // How many fields the record has: a byte for nearly all of them, and a note of the few that have more.
+            int fields = any ? commas + 1 : 0;
+            if (fields >= 255) file._manyFields[file._fields.Count] = fields;
+            file._fields.Add((byte)Math.Min(fields, 255));
             if (any) file.ColumnCount = Math.Max(file.ColumnCount, commas + 1);
             start = next; startLine = line; commas = 0; fieldStart = true; any = false;
         }

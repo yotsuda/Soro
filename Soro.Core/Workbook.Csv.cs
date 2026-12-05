@@ -14,15 +14,43 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
 {
     readonly Dictionary<string, (DateTime Written, long Length, CsvTree Tree)> _disk = new(StringComparer.OrdinalIgnoreCase);
 
-    public CsvTree Tree(string path)
+    /// <summary>A file over this many bytes, read from the disk by itself, is read in outline: its columns one by one, as asked for.</summary>
+    public long OutlineOver { get; init; } = 16L << 20;
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<CsvTree, CsvFile> _outlines = [];
+
+    /// <summary>The file a tree is the outline of, when it is one: what its fields hold is asked of the file.</summary>
+    public CsvFile? OutlineOf(CsvTree tree) => _outlines.TryGetValue(tree, out var file) ? file : null;
+
+    /// <summary>
+    /// The records of a file: as an editor has them when it is open in one, else from the disk
+    /// (read once, until the file changes). <paramref name="outline"/>: a large file may be given
+    /// as an outline (see <see cref="OutlineOf"/>).
+    /// </summary>
+    public CsvTree Tree(string path, bool outline = false)
     {
         if (open?.Invoke(path) is { } tree) return tree;
         var info = new FileInfo(path);
-        if (_disk.TryGetValue(path, out var kept) && kept.Written == info.LastWriteTimeUtc && kept.Length == info.Length) return kept.Tree;
+        outline &= info.Length > OutlineOver;
+        if (_disk.TryGetValue(path, out var kept) && kept.Written == info.LastWriteTimeUtc && kept.Length == info.Length && (OutlineOf(kept.Tree) != null) == outline) return kept.Tree;
         // As the grid reads it: its encoding and the sign between its fields are found from the file.
-        var read = CsvFile.ReadTree(path);
+        CsvTree read;
+        if (outline)
+        {
+            var file = CsvFile.Open(path);
+            read = file.Outline();
+            _outlines.Add(read, file);
+        }
+        else read = CsvFile.ReadTree(path);
         _disk[path] = (info.LastWriteTimeUtc, info.Length, read);
         return read;
+    }
+
+    /// <summary>The text of a file as it is written (of an outlined file too: read from the disk for this).</summary>
+    public string Text(string path)
+    {
+        if (_disk.TryGetValue(path, out var kept) && OutlineOf(kept.Tree) != null) return CsvFile.ReadTree(path).Text;
+        return Tree(path).Text;
     }
 }
 
@@ -44,7 +72,10 @@ public sealed partial class Workbook
     {
         public int Field => position;
         public int Count => table.RowCount;
-        public string this[int row] => table.Records[row].Field(position).Trim();
+        // Of a large file the records are an outline: what a field holds is asked of the file, by the record's place in it.
+        public string this[int row] => table.Outlined is { } file
+            ? (table.Aside.Contains(position) ? file.Cell(table.RecordOf![row], position) : file.Column(position)[table.RecordOf![row]]).Trim()
+            : table.Records[row].Field(position).Trim();
         public IEnumerator<string> GetEnumerator() => Enumerable.Range(0, Count).Select(r => this[r]).GetEnumerator();
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
@@ -91,10 +122,13 @@ public sealed partial class Workbook
 
         string[]? header = null;
         var records = new List<GreenRecord>();
+        var places = new List<int>();
         foreach (var file in files)
         {
             var name = Path.GetFileName(file);
-            var tree = _sources.Tree(file);
+            // One large file is read in outline: its columns as they are asked for. (Several files together are read whole.)
+            var tree = _sources.Tree(file, outline: files.Length == 1);
+            var outlined = _sources.OutlineOf(tree);
             if (tree.RecordCount == 0 || tree[0].IsBlank) { Error("DC223", $"'{name}' is empty, or starts with an empty line: its first line must name the columns", t.Decl.Line, t.Name); continue; }
 
             var first = tree[0];
@@ -121,6 +155,12 @@ public sealed partial class Workbook
                     Error("DC223", $"'{name}' line {tree.LineOf(firstRecord + w) + 1} has {chunk[w].FieldCount} fields, but there are {header.Length} columns", t.Decl.Line, t.Name);
                 t.Segments.Add(new Segment(file, tree, chunk, firstRecord, cells, records.Count));
                 records.AddRange(cells.Rows);
+                if (outlined != null)
+                {
+                    // Where each row is in the file: the rows are the records RowsOf took (not the header, not blank, not too wide).
+                    for (int i = c == 0 ? 1 : 0; i < chunk.Length; i++)
+                        if (!chunk[i].IsBlank && chunk[i].FieldCount <= header.Length) places.Add(firstRecord + i);
+                }
                 firstRecord += chunk.Length;
             }
         }
@@ -128,7 +168,19 @@ public sealed partial class Workbook
 
         t.Records = [.. records];
         t.RowCount = records.Count;
-        for (int k = 0; k < header.Length; k++) t.Columns.Add(new Column(header[k], ColumnKind.Data) { Raw = new FieldColumn(t, k) });
+        if (files.Length == 1 && _sources.OutlineOf(_sources.Tree(files[0], outline: true)) is { } large)
+        {
+            t.Outlined = large;
+            t.RecordOf = [.. places];
+        }
+        for (int k = 0; k < header.Length; k++)
+        {
+            t.Columns.Add(new Column(header[k], ColumnKind.Data) { Raw = new FieldColumn(t, k) });
+            // A column of a large file that the book does not speak of is left aside: not read whole, not checked
+            // cell by cell, and what kind of value it holds is told by its first rows. (A name that is part of
+            // another word in the book counts as spoken of: too many columns read is slow, too few would be wrong.)
+            if (t.Outlined != null && !_bookText.Contains(header[k], StringComparison.Ordinal)) t.Aside.Add(k);
+        }
     }
 
     /// <summary>
@@ -171,7 +223,11 @@ public sealed partial class Workbook
         foreach (var c in data.Where(c => c.Type.Kind == TypeKind.Infer))
         {
             int field = ((FieldColumn)c.Raw!).Field, mask = 0;
-            foreach (var s in t.Segments) mask |= KindsOf(s.Cells, field);
+            // A column of a large file that the book does not speak of is text: to know more, every row would have
+            // to be read. (To calculate with it, the book names it: `col NAME : number`, or uses it in a formula.)
+            if (t.Aside.Contains(field)) { c.Type = new ColType(TypeKind.Text); continue; }
+            if (t.Outlined is { } file) mask = KindsOf(t, file, field);
+            else foreach (var s in t.Segments) mask |= KindsOf(s.Cells, field);
             c.Type = new ColType((RawKind)mask switch
             {
                 RawKind.Number => TypeKind.Number,
@@ -186,7 +242,7 @@ public sealed partial class Workbook
         var types = string.Join("|", data.Select(c => $"{c.Name}@{((FieldColumn)c.Raw!).Field}:{c.Type.Kind}:{c.Type}"));
         foreach (var c in t.Columns)
         {
-            c.Signature = Signature(t, c, types);
+            c.Signature = c.Raw is FieldColumn aside && t.Aside.Contains(aside.Field) ? null : Signature(t, c, types);
             if (c.Signature == null) continue;
             foreach (var s in t.Segments)
             {
@@ -198,6 +254,17 @@ public sealed partial class Workbook
             }
         }
     }
+
+    // Of a large file: the kinds of value a column holds, in every row. (Of a column the book speaks of:
+    // it is read whole anyway. A column left aside is not asked: it is text, see PrepareCsv.) Kept with the file.
+    static int KindsOf(TableData t, CsvFile file, int field) => file.Kinds.GetOrAdd(field, _ =>
+    {
+        int mask = 0;
+        var column = file.Column(field);
+        foreach (int record in t.RecordOf!)
+            if (column[record].AsSpan().Trim().Length > 0) mask |= (int)KindOfRaw(column[record].Trim());
+        return mask;
+    });
 
     static int KindsOf(ChunkCells cells, int field)
     {

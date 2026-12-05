@@ -49,6 +49,9 @@ public sealed partial class Server(JsonRpc rpc)
     CsvTree? OpenTree(string path)
     {
         var store = _stores.Values.FirstOrDefault(s => string.Equals(s.Path, path, StringComparison.OrdinalIgnoreCase));
+        // A large file is not handed over as it stands in the grid: that would be all of it in memory. A book reads
+        // it from the disk, in outline (BookSources), and sees what was changed in the grid once it is saved.
+        if (store != null && store.Size > _large) store = null;
         if (store is { IsChanged: true }) return TreeOf(store);
         foreach (var sheet in _sheets.Values)
             if (string.Equals(sheet.Path, path, StringComparison.OrdinalIgnoreCase)) return sheet.Tree;
@@ -58,6 +61,7 @@ public sealed partial class Server(JsonRpc rpc)
     // The tree of a file edited in the grid, made once for each state of it: a book that calculates
     // again gets the same tree while the file did not change, and with it the cells it already calculated.
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<CsvStore, Tuple<int, CsvTree>> _storeTrees = [];
+    readonly long _large = new BookSources().OutlineOver;
 
     CsvTree TreeOf(CsvStore store)
     {

@@ -132,7 +132,7 @@ public sealed partial class CsvStore
         Parallel.For(0, parts.Count, i =>
         {
             keepers[i] = new Keeper(column, []);
-            Scan(parts[i].Text(), parts[i].Record, [keepers[i]], [], _file.Delimiter);
+            parts[i].Read(text => Scan(text, parts[i].Record, [keepers[i]], [], _file.Delimiter));
         });
         var all = new string[RowCount];
         int at = 0;
@@ -278,7 +278,7 @@ public sealed partial class CsvStore
         Parallel.For(0, parts.Count, i =>
         {
             gatherers[i] = new Gatherer(column, []);
-            Scan(parts[i].Text(), parts[i].Record, [gatherers[i]], [], _file.Delimiter);
+            parts[i].Read(text => Scan(text, parts[i].Record, [gatherers[i]], [], _file.Delimiter));
         });
         var all = gatherers.SelectMany(g => g.Numbers).ToArray();
         Array.Sort(all);
@@ -322,7 +322,7 @@ public sealed partial class CsvStore
         Parallel.For(0, parts.Count, i =>
         {
             counters[i] = new Counter(column, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase), most + 1);
-            Scan(parts[i].Text(), parts[i].Record, [counters[i]], [], _file.Delimiter);
+            parts[i].Read(text => Scan(text, parts[i].Record, [counters[i]], [], _file.Delimiter));
         });
         var all = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         bool complete = true;
@@ -380,20 +380,26 @@ public sealed partial class CsvStore
         }
     }
 
-    // The records in pieces to read, without the header: (the first record's place in the whole, how to get the text).
-    List<(int Record, Func<string> Text)> Parts()
+    // The records in parts to read, without the header: the first record's place in the whole, and how to read the
+    // part (its text is handed over in a buffer that is used again: nothing of a file gone over is left behind).
+    List<(int Record, Action<CsvFile.Reader> Read)> Parts()
     {
-        var parts = new List<(int Record, Func<string> Text)>();
-        const int Most = 4096;
+        var parts = new List<(int Record, Action<CsvFile.Reader> Read)>();
         for (int p = 0; p < _pieces.Count; p++)
         {
             var piece = _pieces[p];
-            int before = _recordsBefore[p];
-            for (int a = before == 0 ? 1 : 0; a < piece.Count; a += Most)      // the header is not a row
+            int before = _recordsBefore[p], skip = before == 0 ? 1 : 0;       // the header is not a row
+            if (piece.Added == null)
+            {
+                foreach (var (from, to) in _file.Parts(piece.From + skip, piece.From + piece.Count))
+                    parts.Add((before + from - piece.From, reader => _file.Read(from, to, reader)));
+                continue;
+            }
+            const int Most = 4096;
+            for (int a = skip; a < piece.Count; a += Most)
             {
                 int from = a, count = Math.Min(Most, piece.Count - a);
-                if (piece.Added == null) parts.Add((before + from, () => _file.Text(piece.From + from, piece.From + from + count)));
-                else parts.Add((before + from, () => string.Concat(piece.Added.Skip(from).Take(count).Select(r => r.EndsWith('\n') ? r : r + "\n"))));
+                parts.Add((before + from, reader => reader(string.Concat(piece.Added.Skip(from).Take(count).Select(r => r.EndsWith('\n') ? r : r + "\n")))));
             }
         }
         return parts;
@@ -427,7 +433,7 @@ public sealed partial class CsvStore
         Parallel.For(0, parts.Count, i =>
         {
             found[i] = [];
-            Scan(parts[i].Text(), parts[i].Record, tests, found[i], _file.Delimiter);
+            parts[i].Read(text => Scan(text, parts[i].Record, tests, found[i], _file.Delimiter));
         });
         var rows = new int[found.Sum(f => f.Count)];
         int at = 0;

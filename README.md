@@ -109,6 +109,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Units are calculated**: 人日 × 円/人日 is 円, and 円 + 人日 is an error.
 - **Soro does not guess.** An empty cell is not zero; a lookup that finds nothing is an error,
   with the row; a name means one thing. A check that fails shows both sides and every value in it.
+- **A large file costs what the book uses of it.** A book that adds up one column of a 590 MB
+  file of forty calculates in about a second and 270 MB: the file is read in outline, and a
+  column whole only when a formula, a key or a pivot names it.
 - A cell can be asked how it got its value (`soro explain`), and a book exports to **an Excel
   workbook of formulas** — tables, structured references, named cells — that calculates the same
   by itself.
@@ -142,8 +145,9 @@ Samples are in [`samples/`](samples).
 
 - Putting a column in or taking one out writes every row anew in memory, so it is refused for a
   file over 256 MB (rows, cells, filters and sorts have no such limit).
-- A book reads a whole CSV file into memory: fine for a hundred thousand rows, slow and heavy
-  for a file of hundreds of megabytes. The grid's way of reading is to come to the book.
+- Of a large CSV file (over 16 MB) a book reads only the columns it speaks of; the others are
+  text to it, shown but not checked. A large file edited in the grid reaches a book when it is
+  saved, not before; and several files read together (`from runs/*.csv`) are read whole.
 - Charts and views in a book are parsed and not drawn.
 - The grid has been tried on Windows only.
 

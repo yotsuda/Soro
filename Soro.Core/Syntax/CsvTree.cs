@@ -97,6 +97,12 @@ public sealed class CsvTree
     /// <summary>What stands between two fields of a record.</summary>
     public char Delimiter { get; }
 
+    /// <summary>A tree of records made elsewhere (the outline of a large file, whose text stays on the disk).</summary>
+    internal static CsvTree Of(List<GreenRecord> records, char delimiter) => new(Chunk(records), delimiter);
+
+    /// <summary>A record that stands for one on the disk: its fields are there to be counted, and empty.</summary>
+    internal static GreenRecord Outline(string text, int newlines, int fields, char delimiter) => new(text, newlines, fields, delimiter);
+
     public static CsvTree Parse(string text, char delimiter = ',')
     {
         if (text.Length > 0 && text[0] == '﻿') text = text[1..];

@@ -46,9 +46,13 @@ public sealed partial class Workbook
 
     // ---- cells ----
 
+    internal static bool IsAside(TableData t, Column c) => t.Aside.Count > 0 && c.Raw is FieldColumn field && t.Aside.Contains(field.Field);
+
     /// <summary>The value of a cell, calculated the first time it is asked for.</summary>
     public Value GetCell(TableData t, int row, Column c)
     {
+        // A column of a large file that the book does not speak of: read when asked for, kept nowhere, checked by nobody.
+        if (IsAside(t, c)) return ParseData(c.Raw![row], c);
         var v = c.Cells[row];
         if (v != null) return v;
 
@@ -72,7 +76,7 @@ public sealed partial class Workbook
     // Reading a cell from a formula: an error that started elsewhere is marked, so it is reported once.
     Value Read(TableData t, int row, Column c)
     {
-        if (c.Cells[row] == null && c.Busy[row])
+        if (!IsAside(t, c) && c.Cells[row] == null && c.Busy[row])
             return Err("DC305", $"'{t.Name}.{c.Name}' depends on itself");
         var v = GetCell(t, row, c);
         return v is ErrorValue e ? e with { Propagated = true } : v;

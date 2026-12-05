@@ -105,7 +105,7 @@ public sealed partial class Workbook
             var local = new int[rows.Length];
             for (int i = 0; i < rows.Length; i++)
             {
-                object k = key.Raw is FieldColumn field ? rows[i].Field(field.Field).Trim() : GroupKey(_wb.Read(_source, s.FirstRow + i, key));
+                object k = key.Raw is FieldColumn field ? field[s.FirstRow + i] : GroupKey(_wb.Read(_source, s.FirstRow + i, key));
                 if (!index.TryGetValue(k, out int at))
                 {
                     at = index[k] = distinct.Count;
