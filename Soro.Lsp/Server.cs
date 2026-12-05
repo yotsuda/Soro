@@ -143,7 +143,7 @@ public sealed partial class Server(JsonRpc rpc)
             hoverProvider = true,
             definitionProvider = true,
             // After a blank (`col `, `show a, `) and a comma: the columns that can stand there.
-            completionProvider = new { triggerCharacters = new[] { " ", "," } },
+            completionProvider = new { triggerCharacters = new[] { " ", ",", "=", "(", ":", "." } },
         },
         serverInfo = new { name = "soro-lsp", version = "0.1" },
     };
@@ -1076,6 +1076,22 @@ public sealed partial class Server(JsonRpc rpc)
         ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("view", "view NAME from TABLE"),
         ("chart", "chart NAME from TABLE"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("book", "the title of the book"),
     ];
+    // What a formula calls: each with what it is given, and what it gives.
+    static readonly (string Name, string For)[] Scalars =
+    [
+        ("if", "if(condition, then, else)"), ("month", "month(date): its month, 2027-01"), ("year", "year(date): its year"),
+        ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"),
+    ];
+    static readonly (string Name, string For)[] Aggregates =
+    [
+        ("sum", "sum(column): added up"), ("count", "count(column): how many hold a value; count(): how many rows"), ("avg", "avg(column): the average"),
+        ("max", "max(column): the largest"), ("min", "min(column): the smallest"), ("median", "median(column): the middle one"),
+        ("product", "product(column): multiplied together"), ("countn", "countn(column): how many are numbers"),
+        ("stdev", "stdev(column): the deviation of a sample"), ("stdevp", "stdevp(column): the deviation of all there is"),
+        ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),
+        ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before"),
+    ];
+
     // The words after which the names of columns come: when one is chosen from the list, the list of columns opens.
     static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "cols", "across", "by", "x", "bar", "line"];
 
@@ -1127,6 +1143,93 @@ public sealed partial class Server(JsonRpc rpc)
                 try { items.AddRange(Directory.EnumerateFiles(doc.Dir).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i))); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return items;
+        }
+
+        // ---- in a formula, and around it ----
+
+        var line = before.TrimStart();
+        bool indented = before.Length > 0 && char.IsWhiteSpace(before[0]);
+        // `col NAME ` with nothing after: what comes next is `=` (a formula) or `:` (a type). A column the file has gets a
+        // type first; a new name can only be a formula. Chosen, it is put in with a blank, and the list after it opens.
+        var named = System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)\s+$");
+        if (indented && named.Success && kind is "table" or "pivot")
+        {
+            bool there = kind == "table" && table?.Find(named.Groups[1].Value) is { Kind: not ColumnKind.Computed };
+            var next = new List<object>
+            {
+                Item("=", 24 /* operator */, "a formula: what the column is, calculated for each row", "= ", again: true, order: there ? 1 : 0),
+            };
+            if (kind == "table") next.Add(Item(":", 24, "its type: a unit (円), int, number, date, month, or a table it names a row of", ": ", again: true, order: there ? 0 : 1));
+            return next;
+        }
+
+        // Where a formula is written: after `col NAME =`, `cell`, `check`, `where`, and at the margin `value NAME =` and `check`.
+        var written = System.Text.RegularExpressions.Regex.Match(line, indented
+            ? @"^(col)\s+[\p{L}_][\p{L}\p{N}_]*\s*=(.*)$|^(cell|check|where)\s(.*)$"
+            : @"^(value)\s+[\p{L}_][\p{L}\p{N}_]*\s*=(.*)$|^(check)\s(.*)$");
+        if (written.Success)
+        {
+            string starts = written.Groups[1].Success ? written.Groups[1].Value : written.Groups[3].Value;
+            string text = written.Groups[1].Success ? written.Groups[2].Value : written.Groups[4].Value;
+            // After `:` at the end of a column's line: its type.
+            if (starts == "col" && System.Text.RegularExpressions.Regex.IsMatch(text, @":\s*[^\s:]*$") || System.Text.RegularExpressions.Regex.IsMatch(line, @"^col\s+[\p{L}_][\p{L}\p{N}_]*\s*:\s*[^\s:=]*$"))
+                return Types();
+            // `table.`: the columns of that table.
+            var dotted = System.Text.RegularExpressions.Regex.Match(text, @"([\p{L}_][\p{L}\p{N}_]*)\.[\p{L}\p{N}_]*$");
+            if (dotted.Success)
+            {
+                // (Of the table the line is in: not the column the line itself says.)
+                var self = starts == "col" && dotted.Groups[1].Value == name ? System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
+                return Columns(book?.FindTable(dotted.Groups[1].Value)?.Columns, [self]).ToList();
+            }
+            // A name is to come: at the start, after a blank, an operator, a bracket or a comma. (Not in the middle of a number: 0円.)
+            var partial = System.Text.RegularExpressions.Regex.Match(text, @"(^|[\s(,+\-*/=<>])[\p{L}_][\p{L}\p{N}_]*$|(^|[\s(,+\-*/=<>])$");
+            if (!partial.Success) return null;
+
+            IEnumerable<object> Calls((string Name, string For)[] some, int from) =>
+                some.Select((f, i) => Item(f.Name, 3 /* function */, f.For, f.Name + "(", again: true, order: from + i));
+            // (Not the column the line itself says: a column is not calculated from itself.)
+            var own = starts == "col" ? System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
+            IEnumerable<object> Named(IEnumerable<Column>? columns, int from) =>
+                (columns ?? []).Where(c => Lexer.IsName(c.Name) && c.Name != own).Select((c, i) => Item(c.Name, 5 /* field */, c.Type.Kind == TypeKind.Infer ? null : c.Type.ToString(), order: from + i));
+            var values = (book?.Decl.Values ?? []).Select((v, i) => Item(v.Name, 21 /* constant */, v.Formula.Text, order: 600 + i));
+            // (Every table but the one the line is in; a line at the margin is in none.)
+            var tables = (book?.Tables ?? []).Where(t => !indented || t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", t.Name + ".", again: true, order: 700 + i));
+            var all = new List<object>();
+            if (indented && kind == "pivot")
+            {
+                // A pivot's formula is of many rows: what adds them up comes first, then the pivot's own columns (calculated
+                // with by name), then those of the table it is made of (to go inside sum(…)).
+                all.AddRange(Calls(Aggregates, 0));
+                if (starts == "col") all.AddRange(Named(table?.Columns, 100));
+                all.AddRange(Named(Source()?.Columns, 300));
+                all.AddRange(Calls(Scalars, 500));
+            }
+            else
+            {
+                // A table's formula is of one row: its columns first, then what is called.
+                all.AddRange(Named(indented ? table?.Columns : null, 0));
+                all.AddRange(Calls(Scalars, 300));
+                all.AddRange(Calls(Aggregates, 400));
+            }
+            all.AddRange(values);
+            all.AddRange(tables);
+            // A name the list has twice (a column of the pivot and of its table) is offered once.
+            var seen = new HashSet<string>();
+            return all.Where(item => seen.Add((string)item.GetType().GetProperty("label")!.GetValue(item)!)).ToList();
+        }
+        // After `col NAME :` (no formula): its type.
+        if (indented && System.Text.RegularExpressions.Regex.IsMatch(line, @"^col\s+[\p{L}_][\p{L}\p{N}_]*\s*:\s*[^\s:=]*$")) return Types();
+
+        List<object> Types()
+        {
+            // The types there are, the units the book already uses, and the tables a column can name a row of.
+            var units = (book?.Decl.Tables ?? []).SelectMany(t => t.Cols).Select(c => c.TypeText?.Trim()).OfType<string>()
+                .Where(u => u.Length > 0 && u is not ("int" or "number" or "text" or "date" or "month" or "bool" or "%") && book?.FindTable(u) == null).Distinct().ToList();
+            var types = units.Select((u, i) => Item(u, 11 /* unit */, "a unit this book uses", order: i))
+                .Concat(new[] { "int", "number", "%", "date", "month", "text", "bool" }.Select((type, i) => Item(type, 25 /* type */, order: 100 + i)))
+                .Concat((book?.Tables ?? []).Where(t => t.Name != name && !t.Decl.IsPivot).Select((t, i) => Item(t.Name, 7, "a row of this table", order: 200 + i)));
+            return types.ToList();
         }
 
         // At the margin: the words a block starts with.

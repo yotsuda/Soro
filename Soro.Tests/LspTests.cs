@@ -492,8 +492,8 @@ public class LspTests
         // In a list: every column, without those the line names already.
         Assert.Equal(["price", "note", "twice"], (await At("  show id, pr")).Labels);
         Assert.Equal(["price", "note", "twice"], (await At("  show id, ")).Labels);
-        // Once the name is there, what follows is typed: nothing is offered.
-        Assert.Empty((await At("  col price : 円")).Labels);
+        // After the name and `:`, its type: the units the book uses first.
+        Assert.StartsWith("円", string.Join(" ", (await At("  col price : 円")).Labels));
 
         // Under a pivot: its own words; `rows` takes columns of the table it is made from; its `col` names a new column.
         Assert.Equal(["rows", "cols", "cell", "col", "total", "where", "check", "show", "hide", "note"], (await At("  ro")).Labels);
@@ -541,6 +541,80 @@ public class LspTests
         var twice = Path.Combine(Path.GetDirectoryName(csv)!, "twice.csv");
         File.WriteAllText(twice, "a,a\n1,2\n");
         Assert.True((await Export(twice)).TryGetProperty("error", out var why) && why.GetString()!.Length > 0);
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public async Task After_a_columns_name_the_sign_is_offered_and_after_the_sign_what_a_formula_is_made_of()
+    {
+        const string book = """
+            value limit = 250円
+            table items from items.csv
+              key id
+              col price : 円
+              col twice = price * 2
+              col price 
+              col more 
+              col more = 
+              col more = price * 
+              col more = round(
+              col more = items.
+              col more = price : 
+              col note : 
+
+            pivot byNote from items
+              rows note
+              col total 
+              col total = 
+              col share = total / 
+
+            check 
+            value x = 
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        async Task<List<(string Label, string Insert, bool Again)>> At(string text, int nth = 0)
+        {
+            int line = Enumerable.Range(0, lines.Length).Where(i => lines[i] == text).ElementAt(nth);
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line, character = text.Length } });
+            if (answer.ValueKind != JsonValueKind.Array) return [];
+            return [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString()).Select(i => (i.GetProperty("label").GetString()!, i.GetProperty("insertText").GetString()!,
+                i.TryGetProperty("command", out var c) && c.ValueKind == JsonValueKind.Object))];
+        }
+        static string Labels(IEnumerable<(string Label, string Insert, bool Again)> items) => string.Join(" ", items.Select(i => i.Label));
+
+        // After the name: `=` or `:`, each put in with a blank and opening the list after it. A column the file has gets a
+        // type first; a name that is new can only be a formula, so `=` comes first.
+        Assert.Equal([(":", ": ", true), ("=", "= ", true)], await At("  col price "));
+        Assert.Equal([("=", "= ", true), (":", ": ", true)], await At("  col more "));
+        // In a pivot a column is always a formula.
+        Assert.Equal([("=", "= ", true)], await At("  col total "));
+
+        // After `=` in a table: its columns first (a formula is of the row), then what is called, the values, the other tables.
+        var table = await At("  col more = ");
+        Assert.StartsWith("id price note twice if month year round abs sum count avg", Labels(table));
+        Assert.EndsWith("limit byNote", Labels(table));
+        // What is called is put in with its bracket, and the list opens again inside it; a table with its point.
+        Assert.Contains(("round", "round(", true), table);
+        Assert.Contains(("byNote", "byNote.", true), table);
+        // The same after an operator and inside a bracket; after `table.`, that table's columns.
+        Assert.StartsWith("id price note twice if", Labels(await At("  col more = price * ")));
+        Assert.StartsWith("id price note twice if", Labels(await At("  col more = round(")));
+        Assert.Equal("id price note twice", Labels(await At("  col more = items.")));
+
+        // After `=` in a pivot: what adds rows up first, then the pivot's own columns (calculated with by name), then the table's.
+        var pivot = await At("  col total = ");
+        Assert.StartsWith("sum count avg max min median product countn stdev stdevp var varp cumsum prev note id price twice more if", Labels(pivot));
+        Assert.StartsWith("sum count avg", Labels(await At("  col share = total / ")));
+
+        // After `:`: the units the book uses, the types, and the tables a column can name a row of.
+        Assert.Equal("円 int number % date month text bool", Labels(await At("  col note : ")));
+        Assert.Equal("円 int number % date month text bool", Labels(await At("  col more = price : ")));
+
+        // At the margin: a check and a value are formulas too (of no table: what is called, the values, the tables).
+        Assert.StartsWith("if month year round abs sum", Labels(await At("check ")));
+        Assert.EndsWith("limit items byNote", Labels(await At("check ")));
+        Assert.StartsWith("if month", Labels(await At("value x = ")));
         rpc.Dispose();
     }
 
