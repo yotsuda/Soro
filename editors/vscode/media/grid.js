@@ -1153,13 +1153,45 @@
     findBox.spellcheck = false;
     const findPattern = el('button', null, '.*');     // on: what is typed is a regular expression
     const findBack = el('button', null, '↑'), findOn = el('button', null, '↓'), findClose = el('button', null, '✕');
-    findBar.append(findBox, findPattern, findBack, findOn, findClose);
+    // A second line, shown when asked for (Ctrl+H, or the mark at the left): the text to put in its place.
+    const findMore = el('button', null, '▸');
+    const replaceBox = document.createElement('input');
+    replaceBox.spellcheck = false;
+    const replaceOne = el('button'), replaceEvery = el('button');
+    const findLine = el('div', 'line'), replaceLine = el('div', 'line second');
+    findLine.append(findMore, findBox, findPattern, findBack, findOn, findClose);
+    replaceLine.append(replaceBox, replaceOne, replaceEvery);
+    replaceLine.hidden = true;
+    findBar.append(findLine, replaceLine);
+    findMore.addEventListener('click', () => { showFind(replaceLine.hidden); });
+
+    // In the active cell, then on to the next that holds the text; or in every cell shown.
+    function replace(all) {
+        if (!findBox.value) return;
+        send('replace', { text: findBox.value, with: replaceBox.value, row: selection ? selection.r1 : 0, column: selection ? selection.c1 : -1,
+            regex: findPattern.classList.contains('on'), all });
+    }
+    replaceOne.addEventListener('click', () => replace(false));
+    replaceEvery.addEventListener('click', () => replace(true));
+    replaceBox.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter') { replace(e.ctrlKey && e.altKey); e.preventDefault(); }
+        else if (e.key === 'Escape') { hideFind(); e.preventDefault(); }
+    });
     const togglePattern = () => { findPattern.classList.toggle('on'); findBox.focus(); };
     findPattern.addEventListener('click', togglePattern);
     findBox.addEventListener('keydown', e => { if (e.altKey && e.key.toLowerCase() === 'r') { togglePattern(); e.preventDefault(); } });
 
-    function showFind() {
+    // `replace`: with the line to put another text in its place (true), without it (false), or as it was (left out).
+    function showFind(replace) {
         if (!editable) return;
+        if (replace !== undefined) replaceLine.hidden = !replace;
+        findMore.textContent = replaceLine.hidden ? '▸' : '▾';
+        findMore.title = say('showReplace');
+        replaceBox.placeholder = say('replaceWith');
+        replaceOne.textContent = say('replaceOne');
+        replaceEvery.textContent = say('replaceAll');
         findBox.placeholder = say('find');
         findPattern.title = say('regex');
         findBar.hidden = false;
@@ -1204,6 +1236,7 @@
         if (!editable || !(e.ctrlKey || e.metaKey) || e.altKey) return;
         const key = e.key.toLowerCase();
         if (key === 'f' && !e.shiftKey) { showFind(); e.preventDefault(); e.stopPropagation(); }
+        else if (key === 'h' && !e.shiftKey) { showFind(true); e.preventDefault(); e.stopPropagation(); }
         else if (key === 'l' && e.shiftKey) { showFilters(); e.preventDefault(); e.stopPropagation(); }
     }, true);
 

@@ -501,4 +501,102 @@ public sealed partial class CsvStore
         if (whole && !(pattern?.IsMatch(raw) ?? raw.Contains(text, StringComparison.OrdinalIgnoreCase))) return null;
         return [.. new CsvSheet(CsvTree.Parse(Head().Text + raw, _file.Delimiter)).Window(0, count).Select(r => r.Cells)];
     }
+
+    // ---- replace ----
+
+    // What is looked for, as a pattern, and what stands in its place as a pattern's replacement takes it
+    // (for a plain text: with nothing in it read as "the first group").
+    static (System.Text.RegularExpressions.Regex Pattern, string With) Replacement(string text, string with, bool regex) => regex
+        ? (Pattern(text), with)
+        : (new System.Text.RegularExpressions.Regex(System.Text.RegularExpressions.Regex.Escape(text),
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromSeconds(2)), with.Replace("$", "$$"));
+
+    /// <summary>
+    /// In the cell at a place among the rows shown, puts <paramref name="with"/> where the text
+    /// is (every time it is there; nothing when it is not), and tells the next cell that holds
+    /// the text, to go on from. With <paramref name="regex"/>, `$1` in the replacement is the
+    /// first group.
+    /// </summary>
+    public (SheetChange Change, (int Row, int Column)? Next) Replace(string text, string with, int row, int column, bool regex = false)
+    {
+        if (text.Length == 0) return (SheetChange.Refuse("There is nothing to look for."), null);
+        var (pattern, put) = Replacement(text, with, regex);
+        var change = new SheetChange(true, "", []);
+        if (row >= 0 && row < ShownCount && column >= 0)
+        {
+            var cells = Shown(row, 1)[0].Cells;
+            if (column < cells.Length && pattern.IsMatch(cells[column]))
+            {
+                var now = pattern.Replace(cells[column], put);
+                if (now != cells[column]) change = SetCell(row, column, now);
+            }
+        }
+        return (change, Find(text, row, column, false, regex));
+    }
+
+    /// <summary>
+    /// Puts <paramref name="with"/> where the text is, in every cell of the rows shown: one change,
+    /// taken back as one. Answers with how many cells were changed. The rows that change are held
+    /// in memory until the file is saved; when they come to more than 256 MB, nothing is changed.
+    /// </summary>
+    public (SheetChange Change, int Cells) ReplaceAll(string text, string with, bool regex = false)
+    {
+        if (text.Length == 0) return (SheetChange.Refuse("There is nothing to look for."), 0);
+        var (pattern, put) = Replacement(text, with, regex);
+        // The rows in the order of the file, whatever order they are shown in: next to one another they are read together.
+        int[]? rows = _view == null ? null : _sort == null ? _view : [.. _view.Order()];
+        int total = rows?.Length ?? RowCount, cells = 0;
+        long held = 0;
+        bool whole = _file.Delimiter != '"' && (regex
+            ? text.IndexOfAny(['^', '$', '"', _file.Delimiter]) < 0 && !text.Contains("(?") && !text.Contains("\\A") && !text.Contains("\\z", StringComparison.OrdinalIgnoreCase)
+            : !text.Contains('"'));
+
+        _group = [];
+        try
+        {
+            const int Most = 1000;
+            for (int start = 0; start < total; )
+            {
+                // A run of rows that follow one another in the file, of at most a thousand.
+                int at = rows?[start] ?? start, count = 1;
+                while (count < Most && start + count < total && (rows == null || rows[start + count] == at + count)) count++;
+                start += count;
+
+                var raw = Text(at + 1, count);
+                if (whole && !pattern.IsMatch(raw)) continue;
+                int changed = 0;
+                Change(at, count, sheet =>
+                {
+                    var edits = new List<RangeEdit>();
+                    var shown = sheet.Window(0, count);
+                    for (int r = 0; r < shown.Count; r++)
+                        for (int c = 0; c < shown[r].Cells.Length; c++)
+                        {
+                            var cell = shown[r].Cells[c];
+                            if (!pattern.IsMatch(cell)) continue;
+                            var now = pattern.Replace(cell, put);
+                            if (now == cell) continue;
+                            edits.AddRange(sheet.SetCell(r, c, now).Edits);
+                            changed++;
+                        }
+                    return new SheetChange(true, "", edits);
+                });
+                if (changed == 0) continue;
+                cells += changed;
+                held += raw.Length * 2L;
+                if (held <= MostToReshape) continue;
+
+                // Too much to hold: what was done so far is taken back, and nothing is changed.
+                var done = _group;
+                _group = null;
+                Done(done);
+                Undo();
+                _redo.Clear();
+                return (SheetChange.Refuse($"The rows to change come to more than {MostToReshape / (1 << 20)} MB, which is all that is held in memory until a save. Filter to fewer rows, or replace in parts. Nothing was changed."), 0);
+            }
+            if (_group.Count > 0) Done(_group);
+        }
+        finally { _group = null; }
+        return (new SheetChange(true, $"{cells:N0} cells changed.", []), cells);
+    }
 }

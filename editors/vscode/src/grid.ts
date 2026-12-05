@@ -36,6 +36,8 @@ export interface GridHandlers {
     values?(column: number): Promise<{ values: { value: string; count: number }[]; complete: boolean } | null>;
     /** Goes to the next cell that holds a text, after a cell or before it. */
     find?(text: string, row: number, column: number, backward: boolean, regex: boolean): Promise<Said | undefined>;
+    /** Puts a text in place of another: in the cell at a place (then on to the next that holds it), or, with all, in every cell shown. */
+    replace?(text: string, put: string, row: number, column: number, regex: boolean, all: boolean): Promise<Said | undefined>;
     /** Shows where a cell is written, in the editor, selected. */
     jump(row: number, column: number, table?: string): Promise<void>;
     /** How a calculated cell of a book came out. */
@@ -73,6 +75,7 @@ type FromPage =
     | { type: 'readAs'; encoding: string | null; delimiter: string | null }
     | ({ type: 'shape'; what: string } & Record<string, unknown>)
     | { type: 'find'; text: string; row: number; column: number; backward: boolean; regex: boolean }
+    | { type: 'replace'; text: string; with: string; row: number; column: number; regex: boolean; all: boolean }
     | { type: 'jump'; row: number; column: number; table?: string }
     | { type: 'explain'; id: number; row: number; column: number; table: string }
     | { type: 'reveal'; line: number }
@@ -158,6 +161,7 @@ export class GridPanel {
             case 'sort': say(await this.handlers.sort?.(m.column, m.descending)); break;
             case 'values': this.post({ type: 'values', id: m.id, ...(await this.handlers.values?.(m.column) ?? { values: [], complete: true }) }); break;
             case 'find': say(await this.handlers.find?.(m.text, m.row, m.column, m.backward, m.regex)); break;
+            case 'replace': say(await this.handlers.replace?.(m.text, m.with, m.row, m.column, m.regex, m.all)); break;
             case 'jump': await this.handlers.jump(m.row, m.column, m.table); break;
             case 'explain': this.post({ type: 'explained', id: m.id, text: await this.handlers.explain(m.row, m.column, m.table) }); break;
             case 'reveal': await this.handlers.reveal(m.line); break;
@@ -172,6 +176,10 @@ export function words(): Record<string, string> {
         size: t('{0} rows × {1} columns'),
         shown: t('{0} of {1} rows × {2} columns'),
         find: t('Find'),
+        replaceWith: t('Replace with'),
+        replaceOne: t('Replace'),
+        replaceAll: t('Replace All'),
+        showReplace: t('Replace (Ctrl+H)'),
         cut: t('Cut'),
         copy: t('Copy'),
         paste: t('Paste'),

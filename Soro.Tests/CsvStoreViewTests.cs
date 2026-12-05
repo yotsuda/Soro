@@ -319,4 +319,54 @@ public class CsvStoreViewTests
         Assert.Equal((4000, 3), store.Find("NEEDLE", 0, 0));
         Assert.Null(store.Find("memo 4000", 0, 0));
     }
+
+    [Fact]
+    public void Text_is_replaced_in_a_cell_and_in_every_cell_and_comes_back_as_one()
+    {
+        var (store, path) = Open("id,name,memo\n1,Apple pie,red apple\n2,pear,\"an APPLE, a day\"\n3,fig,none\n4,pineapple,x\n");
+        // One cell, then on to the next that holds the text.
+        var (one, next) = store.Replace("apple", "orange", 0, 1);
+        Assert.True(one.Ok);
+        Assert.Equal("orange pie", store.Shown(0, 1)[0].Cells[1]);
+        Assert.Equal((0, 2), next);
+        // A cell that does not hold it is left, and the next is still told.
+        Assert.Equal((0, 2), store.Replace("apple", "orange", 0, 0).Next);
+
+        // Every cell: upper and lower case alike, every time it is there; a value that needs quotes keeps them.
+        var (all, cells) = store.ReplaceAll("apple", "kiwi, big");
+        Assert.True(all.Ok);
+        Assert.Equal(3, cells);
+        Assert.Equal(["1|orange pie|red kiwi, big", "2|pear|an kiwi, big, a day", "3|fig|none", "4|pinekiwi, big|x"], store.Shown(0, 9).Select(r => string.Join("|", r.Cells)));
+        Assert.True(store.Undo());                                  // all three cells, as one
+        Assert.Equal("red apple", store.Shown(0, 1)[0].Cells[2]);
+        Assert.True(store.Redo());
+
+        // A pattern, with what it caught in the replacement.
+        Assert.Equal(4, store.ReplaceAll(@"^(\d)$", "No.$1-", regex: true).Cells);
+        Assert.Equal("No.1-", store.Shown(0, 1)[0].Cells[0]);
+        Assert.Equal(0, store.ReplaceAll("nowhere", "x").Cells);
+        Assert.ThrowsAny<ArgumentException>(() => store.ReplaceAll("(unclosed", "x", regex: true));
+
+        store.Save();
+        Assert.Equal("id,name,memo\nNo.1-,orange pie,\"red kiwi, big\"\nNo.2-,pear,\"an kiwi, big, a day\"\nNo.3-,fig,none\nNo.4-,\"pinekiwi, big\",x\n", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Under_a_filter_only_the_rows_shown_are_replaced_in_whatever_order_they_are_shown()
+    {
+        var (store, _) = Open(Data());
+        var before = All(store);
+        store.Filter([new ColumnFilter(1, "=tool")]);
+        store.Sort(2, descending: true);
+        var (change, cells) = store.ReplaceAll("memo", "note");
+        Assert.True(change.Ok);
+        store.Sort(null);
+        store.Filter([]);
+        var after = All(store);
+        Assert.Equal(before.Count(r => Cell(r, 1) == "tool" && Cell(r, 3).Contains("memo")), cells);
+        for (int i = 0; i < before.Count; i++)
+            Assert.Equal(Cell(before[i], 1) == "tool" ? Cell(before[i], 3).Replace("memo", "note") : Cell(before[i], 3), Cell(after[i], 3));
+        Assert.True(store.Undo());
+        Assert.Equal(before.Select(r => string.Join("|", r)), All(store).Select(r => string.Join("|", r)));
+    }
 }

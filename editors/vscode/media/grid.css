@@ -255,13 +255,17 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
     right: 22px;
     z-index: 10;
     display: flex;
-    gap: 2px;
+    flex-direction: column;
+    gap: 3px;
     padding: 4px;
     border: 1px solid var(--line);
     border-radius: 4px;
     background: var(--vscode-editorWidget-background, var(--head));
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
+#find .line { display: flex; gap: 2px; }
+#find .line.second { padding-left: 26px; }
+#find .line.second button { padding: 0 8px; border: 1px solid var(--line); }
 #find input {
     width: 220px;
     padding: 2px 6px;

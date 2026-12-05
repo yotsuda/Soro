@@ -281,6 +281,21 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.files.save');
         await until('the file as it was', () => fs.readFileSync(typedPath, 'utf8') === 'id,name,amount\n1,apple,100\n2,orange,200\n');
 
+        // A text is put in place of another: in every cell (one step back), or in one cell and on to the next.
+        const every = await grid.replace('0', '5', 0, -1, false, true);
+        assert.ok(every && !every.bad, `how many cells were changed is said: ${JSON.stringify(every)}`);
+        assert.deepStrictEqual(await cells(), ['1|apple|155', '2|orange|255']);
+        await vscode.commands.executeCommand('undo');
+        await until('every replaced cell to come back at once', async () => (await cells()).join() === '1|apple|100,2|orange|200');
+        const last = await grid.replace('(a)(p+)', '$2$1', 0, 1, true, false);       // the cell, by a pattern; no other cell holds it, which is said
+        assert.ok(last && !last.bad, JSON.stringify(last));
+        assert.deepStrictEqual(await cells(), ['1|ppale|100', '2|orange|200']);
+        const none = await grid.replace('nowhere', 'x', 0, 0, false, false);
+        assert.ok(none && none.bad);
+        await vscode.commands.executeCommand('undo');
+        await until('the replaced cell to come back', async () => (await cells())[0] === '1|apple|100');
+        await until('no unsaved changes after taking everything back', () => !tab().isDirty);
+
         await grid.set(0, 1, 'りんご, 赤');
         assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100', '2|orange|200']);
         assert.strictEqual(fs.readFileSync(typedPath, 'utf8'), 'id,name,amount\n1,apple,100\n2,orange,200\n', 'typing must not write the file');

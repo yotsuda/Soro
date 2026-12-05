@@ -46,6 +46,9 @@ public sealed partial class CsvStore
     int? _columns;      // how many columns there are since columns were put in or taken out (the file tells of before)
 
     public bool CanUndo => _undo.Count > 0;
+
+    /// <summary>How many changes can be taken back: one more after anything that changed the file.</summary>
+    public int Changes => _undo.Count;
     public bool CanRedo => _redo.Count > 0;
 
     /// <summary>Whether this differs from the file on the disk.</summary>

@@ -139,6 +139,34 @@ public sealed partial class Server
         return Changed(store, true, "");
     });
 
+    /// <summary>
+    /// Puts `with` in place of a text: in the cell at `row` and `column` (then `row`, `column` in
+    /// the answer are the next cell that holds the text, -1 when none), or, with `all`, in every
+    /// cell of the rows shown (`cells`: how many were changed).
+    /// </summary>
+    [JsonRpcMethod("soro/store/replace")]
+    public object? StoreReplace(JsonElement p) => WithStore(p, store =>
+    {
+        string text = p.GetProperty("text").GetString() ?? "", with = p.GetProperty("with").GetString() ?? "";
+        bool regex = p.TryGetProperty("regex", out var r) && r.GetBoolean();
+        try
+        {
+            if (p.TryGetProperty("all", out var all) && all.GetBoolean())
+            {
+                var (change, cells) = store.ReplaceAll(text, with, regex);
+                return new { changed = Changed(store, change), cells, row = -1, column = -1 };
+            }
+            int before = store.Changes;
+            var (one, next) = store.Replace(text, with, p.GetProperty("row").GetInt32(), p.GetProperty("column").GetInt32(), regex);
+            // cells: 1 when the cell was changed, 0 when it did not hold the text.
+            return new { changed = Changed(store, one), cells = store.Changes - before, row = next?.Row ?? -1, column = next?.Column ?? -1 };
+        }
+        catch (Exception e) when (e is ArgumentException or System.Text.RegularExpressions.RegexMatchTimeoutException)
+        {
+            return new { changed = Changed(store, false, e.Message), cells = 0, row = -1, column = -1 };
+        }
+    });
+
     /// <summary>What a column holds, each value with how many rows have it, for a list to choose from; `complete` false when there are more than are told.</summary>
     [JsonRpcMethod("soro/store/values")]
     public object? StoreValues(JsonElement p) => WithStore(p, store =>

@@ -37,7 +37,10 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
   Filter…). Several columns at once. Ctrl+Shift+L shows a box under every name.
 - **Sort** by a column. It is the view that is put in order; the file keeps its own order and
   its line numbers.
-- **Find** (Ctrl+F) in every cell, with regular expressions if you like. **Go to line** (Ctrl+G).
+- **Find** (Ctrl+F) and **replace** (Ctrl+H) in every cell, with regular expressions if you like.
+  **Go to line** (Ctrl+G).
+- **Rows and columns** are put in, taken out and renamed from the menu of the right mouse
+  button. Under a filter, "delete rows" takes out the rows the filter shows.
 - **Encodings and separators are found from the file**: UTF-8, UTF-16, Shift_JIS, EUC-JP,
   GB18030, Big5, EUC-KR, Windows-1252; comma, tab, semicolon, bar. When the guess is wrong,
   click it in the status line and say what the file is.
@@ -137,7 +140,8 @@ Samples are in [`samples/`](samples).
 
 ## Not there yet
 
-- Inserting and deleting rows and columns, editing a column's name, find-and-replace.
+- Putting a column in or taking one out writes every row anew in memory, so it is refused for a
+  file over 256 MB (rows, cells, filters and sorts have no such limit).
 - A book reads a whole CSV file into memory: fine for a hundred thousand rows, slow and heavy
   for a file of hundreds of megabytes. The grid's way of reading is to come to the book.
 - A book does not see what is typed in the grid until it is saved.

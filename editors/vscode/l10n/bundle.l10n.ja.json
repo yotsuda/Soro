@@ -95,6 +95,12 @@
   "Insert": "挿入",
   "Delete": "削除",
   "Rename": "名前の変更",
+  "Replace with": "置換後の文字列",
+  "Replace": "置換",
+  "Replace All": "すべて置換",
+  "Replace (Ctrl+H)": "置換（Ctrl+H）",
+  "{0} cells changed.": "{0} 個のセルを置換しました。",
+  "Replaced. No other cell holds \"{0}\".": "置換しました。「{0}」を含むセルは、ほかにありません。",
   "total": "合計",
   "line {0}": "{0} 行目"
 }

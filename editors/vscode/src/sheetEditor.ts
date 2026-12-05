@@ -175,6 +175,20 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 panel?.post({ type: 'goto', row: at.row, column: at.column });
                 return undefined;
             },
+            replace: async (text, put, row, column, regex, all) => {
+                const answer = await this.ask<{ changed: Answer; cells: number; row: number; column: number } | null>(
+                    'replace', document, { text, with: put, row, column, regex, all });
+                if (!answer) return undefined;
+                if (!answer.changed.ok) return { message: answer.changed.message, bad: true };
+                // Nothing replaced is no step to take back.
+                if (answer.cells > 0) done(answer.changed, t('Replace'));
+                if (all) return { message: t('{0} cells changed.', answer.cells.toLocaleString()), bad: false };
+                // The last one replaced is not a failure: it is said that there is no other. Nothing found at all is.
+                if (answer.row < 0)
+                    return answer.cells > 0 ? { message: t('Replaced. No other cell holds "{0}".', text), bad: false } : { message: t('"{0}" is in no cell.', text), bad: true };
+                panel?.post({ type: 'goto', row: answer.row, column: answer.column });
+                return undefined;
+            },
             jump: async () => undefined,
             explain: async () => '',
             reveal: async () => undefined,
