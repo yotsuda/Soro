@@ -150,7 +150,7 @@ public sealed partial class CsvStore
         _savedAt = 0;
         _addedColumns = 0;
         Count();
-        if (_view != null) _view = Matching();
+        if (_view != null) _view = View(_filters);
     }
 
     Piece Run(int from, int count) => new(from, count, null, _file.LineOf(from + count) - _file.LineOf(from));
@@ -286,7 +286,7 @@ public sealed partial class CsvStore
         var step = new Step(from + 1, records.Length, Splice(from + 1, count, records.Length > 0 ? [Written(records)] : []));
         if (_group != null) _group.Add(step); else Done([step]);
         // Rows came or went: which rows the filter shows is found again.
-        if (records.Length != count && _view != null) _view = Matching();
+        if (records.Length != count && _view != null) _view = View(_filters);
         return new SheetChange(true, change.Message, []);
     }
 
@@ -405,7 +405,7 @@ public sealed partial class CsvStore
             opposite.Add(new Step(step.Start, back, Splice(step.Start, step.Inserted, step.Removed)));
         }
         to.Push(opposite);
-        if (resized && _view != null) _view = Matching();
+        if (resized && _view != null) _view = View(_filters);
         return true;
     }
 

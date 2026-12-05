@@ -311,6 +311,16 @@ async function run(clipboardWorks) {
         assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100']);
         await grid.filter([{ column: 1, text: '', values: ['orange', 'りんご, 赤'] }, { column: 2, text: '>150' }]);
         assert.deepStrictEqual(await cells(), ['2|orange|200']);
+        // The rows shown are put in the order of a column; the file keeps its own order, and gets it back.
+        await grid.filter([]);
+        await grid.sort(2, true);
+        assert.deepStrictEqual(await cells(), ['2|orange|200', '1|りんご, 赤|100']);
+        assert.deepStrictEqual((await grid.rows(0, 10)).rows.map(r => r.line), [3, 2], 'a row keeps the line number it has in the file');
+        await grid.sort(null, false);
+        assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100', '2|orange|200']);
+        assert.strictEqual(fs.readFileSync(typedPath, 'utf8'), 'id,name,amount\n1,"りんご, 赤",100\n2,orange,200\n', 'putting rows in order must not change the file');
+        assert.ok(!tab().isDirty);
+
         // What the number filters of the menu come to: two conditions on a column, the largest, the average.
         await grid.filter([{ column: 2, text: '>=100 & <150' }]);
         assert.deepStrictEqual(await cells(), ['1|りんご, 赤|100']);

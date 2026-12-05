@@ -130,6 +130,15 @@ public sealed partial class Server
         }
     });
 
+    /// <summary>Shows the rows in the order of a column (`column`; left out or null: the file's order), `descending` turned round.</summary>
+    [JsonRpcMethod("soro/store/sort")]
+    public object? StoreSort(JsonElement p) => WithStore(p, store =>
+    {
+        store.Sort(p.TryGetProperty("column", out var column) && column.ValueKind == JsonValueKind.Number ? column.GetInt32() : null,
+            p.TryGetProperty("descending", out var descending) && descending.GetBoolean());
+        return Changed(store, true, "");
+    });
+
     /// <summary>What a column holds, each value with how many rows have it, for a list to choose from; `complete` false when there are more than are told.</summary>
     [JsonRpcMethod("soro/store/values")]
     public object? StoreValues(JsonElement p) => WithStore(p, store =>

@@ -29,7 +29,8 @@ public sealed partial class CsvStore
     public int ShownOf(int row)
     {
         if (_view == null) return row < RowCount ? row : -1;
-        int at = Array.BinarySearch(_view, row);
+        // In the file's order the rows shown are in order too; in another order each is looked for.
+        int at = _sort == null ? Array.BinarySearch(_view, row) : Array.IndexOf(_view, row);
         return at >= 0 ? at : -1;
     }
 
@@ -51,9 +52,92 @@ public sealed partial class CsvStore
     public void Filter(IReadOnlyList<ColumnFilter> filters)
     {
         var wanted = filters.Where(f => f.Column >= 0 && (f.Text.Trim().Length > 0 || f.Values != null)).ToArray();
-        var view = wanted.Length == 0 ? null : Matching(wanted);       // a condition that cannot be read throws here: nothing is changed
+        var view = View(wanted);       // a condition that cannot be read throws here: nothing is changed
         _filters = wanted;
         _view = view;
+    }
+
+    // ---- the order of the rows shown ----
+
+    (int Column, bool Descending)? _sort;
+
+    /// <summary>The column the rows shown are in the order of, if any.</summary>
+    public (int Column, bool Descending)? Sorted => _sort;
+
+    /// <summary>
+    /// Shows the rows in the order of a column's values: numbers by size, then text by the
+    /// alphabet (upper and lower case alike), and empty cells last; <paramref name="descending"/>
+    /// turns numbers and text round, with text first, and leaves the empty cells last. Rows that
+    /// are equal stay in the file's order. Null: the file's order again. It is the rows shown
+    /// that are put in order: the file is not changed, and a row keeps the line number it has in it.
+    /// </summary>
+    public void Sort(int? column, bool descending = false)
+    {
+        _sort = column is { } c && c >= 0 ? (c, descending) : null;
+        _view = View(_filters);
+    }
+
+    // The rows to show: those the filters hold for, in the order asked for. Null: every row, as in the file.
+    int[]? View(ColumnFilter[] filters)
+    {
+        var rows = filters.Length == 0 ? null : Matching(filters);
+        if (_sort is not { } sort) return rows;
+        rows ??= [.. Enumerable.Range(0, RowCount)];
+
+        var values = ValuesOf(sort.Column);
+        // For each row: 0 a number, 1 text, 2 empty; turned round, text comes before the numbers.
+        var kind = new byte[values.Length];
+        var number = new decimal[values.Length];
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (values[i].Length == 0) kind[i] = 2;
+            else if (Number(values[i]) is { } n) { kind[i] = sort.Descending ? (byte)1 : (byte)0; number[i] = n; }
+            else kind[i] = sort.Descending ? (byte)0 : (byte)1;
+        }
+        int turn = sort.Descending ? -1 : 1;
+        var text = StringComparer.OrdinalIgnoreCase;
+        // Array.Sort does not keep equal rows in order: the row itself is the last thing compared.
+        Array.Sort(rows, (a, b) =>
+        {
+            int by = kind[a].CompareTo(kind[b]);
+            if (by != 0) return by;
+            if (kind[a] != 2)
+            {
+                bool numbers = kind[a] == (sort.Descending ? 1 : 0);
+                by = turn * (numbers ? number[a].CompareTo(number[b]) : text.Compare(values[a], values[b]));
+                if (by != 0) return by;
+            }
+            return a.CompareTo(b);
+        });
+        return rows;
+    }
+
+    // Not a test: keeps what a column holds, row after row.
+    sealed class Keeper(int column, List<string> values) : Test(new ColumnFilter(column, ""))
+    {
+        public List<string> Values => values;
+
+        public override bool Holds(ReadOnlySpan<char> field)
+        {
+            values.Add(Value(field).ToString());
+            return true;
+        }
+    }
+
+    // What a column holds in each row of the file (by the row's place in it).
+    string[] ValuesOf(int column)
+    {
+        var parts = Parts();
+        var keepers = new Keeper[parts.Count];
+        Parallel.For(0, parts.Count, i =>
+        {
+            keepers[i] = new Keeper(column, []);
+            Scan(parts[i].Text(), parts[i].Record, [keepers[i]], [], _file.Delimiter);
+        });
+        var all = new string[RowCount];
+        int at = 0;
+        foreach (var keeper in keepers) foreach (var value in keeper.Values) all[at++] = value;
+        return all;
     }
 
     // ---- a test of one cell ----

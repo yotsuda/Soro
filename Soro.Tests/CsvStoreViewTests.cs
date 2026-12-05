@@ -29,6 +29,50 @@ public class CsvStoreViewTests
         Assert.Equal(expected, CsvFile.DelimiterOf(text, extension));
 
     [Fact]
+    public void The_rows_shown_are_put_in_the_order_of_a_column_and_the_file_stays_as_it_is()
+    {
+        var (store, path) = Open("id,name,amount\n1,pear,30\n2,Apple,5\n3,,100\n4,fig,\n5,apple,5\n6,12,x\n7,3,-2\n");
+        string Ids() => string.Join(" ", store.Shown(0, 99).Select(r => r.Cells[0]));
+
+        store.Sort(2);                                  // numbers by size, then text, empty last; equal rows in the file's order
+        Assert.Equal("7 2 5 1 3 6 4", Ids());
+        store.Sort(2, descending: true);                // text first, then numbers from the largest; empty still last
+        Assert.Equal("6 3 1 2 5 7 4", Ids());
+        store.Sort(1);                                  // 3 and 12 as numbers, then the names whatever their case
+        Assert.Equal("7 6 2 5 4 1 3", Ids());
+        Assert.Equal((1, false), store.Sorted);
+
+        // The line numbers are the file's; a cell typed into is that row's; a row is found where it is shown.
+        Assert.Equal([8, 7, 3, 6, 5, 2, 4], store.Shown(0, 99).Select(r => r.Line));
+        Assert.Equal(5, store.ShownOf(0));
+        Assert.True(store.SetCell(0, 2, "typed").Ok);   // the first row shown is row 7 of the file
+        // With a filter: those rows, in the order.
+        store.Filter([new ColumnFilter(2, ">=5")]);
+        Assert.Equal("2 5 1 3", Ids());
+        store.Sort(null);
+        store.Filter([]);
+        Assert.False(store.IsFiltered);
+        Assert.Equal("1 2 3 4 5 6 7", Ids());
+        Assert.Equal("typed", store.Shown(6, 1)[0].Cells[2]);
+        store.Save();
+        Assert.Equal("id,name,amount\n1,pear,30\n2,Apple,5\n3,,100\n4,fig,\n5,apple,5\n6,12,x\n7,3,typed\n", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void A_large_column_is_put_in_order_as_a_look_at_every_cell_would_put_it()
+    {
+        var (store, _) = Open(Data());
+        var all = All(store);
+        decimal? Amount(string[] r) => decimal.TryParse(Cell(r, 2), out var n) ? n : null;
+        var want = Enumerable.Range(0, all.Count).OrderBy(i => Amount(all[i]) == null ? 1 : 0).ThenBy(i => Amount(all[i])).ThenBy(i => i).ToList();
+        store.Sort(2);
+        Assert.Equal(want, Enumerable.Range(0, store.ShownCount).Select(store.Actual));
+        store.Sort(2, descending: true);
+        want = [.. Enumerable.Range(0, all.Count).OrderBy(i => Amount(all[i]) == null ? 1 : 0).ThenByDescending(i => Amount(all[i])).ThenBy(i => i)];
+        Assert.Equal(want, Enumerable.Range(0, store.ShownCount).Select(store.Actual));
+    }
+
+    [Fact]
     public void A_reader_says_what_the_file_is_when_what_was_found_is_wrong()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);

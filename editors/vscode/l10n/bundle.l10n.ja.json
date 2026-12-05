@@ -80,6 +80,9 @@
   "Separator": "区切り文字",
   "Auto-detect": "自動判定",
   "Click to say how the file is written, when the text is garbled or the columns are not split.": "文字化けしているとき、列が分かれないときは、ここを押して文字コードと区切り文字を選びます。",
+  "Sort Smallest to Largest (A to Z)": "昇順で並べ替え",
+  "Sort Largest to Smallest (Z to A)": "降順で並べ替え",
+  "Clear Sort (the order of the file)": "並べ替えを解除（ファイルの順）",
   "total": "合計",
   "line {0}": "{0} 行目"
 }

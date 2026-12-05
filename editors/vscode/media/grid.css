@@ -148,6 +148,8 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 
 /* In a column's menu: the way to the number filters, and the menu of them beside it. */
 #menu .more { display: flex; justify-content: space-between; padding: 3px 6px; border-radius: 3px; cursor: pointer; outline: none; }
+#menu .more.chosen::after { content: '✓'; }
+#menu hr { margin: 1px 0; border: 0; border-top: 1px solid var(--line); }
 #menu .more:hover, #menu .more:focus { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 #submenu {
     position: fixed;

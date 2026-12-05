@@ -59,6 +59,7 @@
     let filterTexts = [];             // what each column must hold, as typed under its name
     let filterValues = [];            // the values chosen for each column from the list of what it holds (none: all)
     let filterTimer = 0;
+    let sorted = null;                // the column the rows are in the order of: { column, descending }
     let format = null;                // how the file is written, as the layout told it (a file edited in the grid)
     const SIGNS = { ',': 'comma', '\t': 'tab', ';': 'semicolon', '|': 'bar' };     // the signs between fields, and the words for them
     let menuId = 0, menuColumn = -1;
@@ -105,6 +106,7 @@
             formatText.className = format ? 'format' : '';
             filterTexts = [];
             filterValues = [];
+            sorted = null;
             closeMenu();
             filterBar.hidden = true;
             widths = widths.map(pixels);
@@ -687,9 +689,23 @@
         if (box) { box.focus(); box.select(); }
     }
 
+    // Puts the rows shown in the order of a column (null: the file's order again).
+    function sortBy(column, descending) {
+        sorted = column === null ? null : { column, descending };
+        closeMenu();
+        vscode.postMessage({ type: 'sort', column, descending });
+        markFilters();
+        view.focus();
+    }
+
     // The mark of a column that has a filter is lit.
     function markFilters() {
-        head.querySelectorAll('.drop').forEach((drop, c) => drop.classList.toggle('on', !!((filterTexts[c] || '').trim() || filterValues[c])));
+        head.querySelectorAll('.drop').forEach((drop, c) => {
+            const order = sorted && sorted.column === c;
+            drop.classList.toggle('on', !!((filterTexts[c] || '').trim() || filterValues[c]) || !!order);
+            // The mark tells the order too: up from the smallest, down from the largest.
+            drop.textContent = order ? (sorted.descending ? '↓' : '↑') : '▾';
+        });
     }
 
     // ---- the menu of a column: its filter, as a spreadsheet has it ----
@@ -777,7 +793,23 @@
         more.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'ArrowRight' || e.key === ' ') { openNumbers(); e.preventDefault(); e.stopPropagation(); } });
         for (const other of [condition, pick, list]) other.addEventListener('mouseenter', () => { submenu.hidden = true; });
 
-        menu.append(condition, more, pick, list, note, buttons);
+        // The order of the rows shown, by this column. The file is not changed: it is the view that is put in order.
+        const order = (word, descending) => {
+            const row = el('div', 'more' + (sorted && sorted.column === c && sorted.descending === descending ? ' chosen' : ''));
+            row.append(el('span', null, say(word)));
+            row.addEventListener('mouseenter', () => { submenu.hidden = true; });
+            row.addEventListener('click', () => sortBy(c, descending));
+            return row;
+        };
+        const sorts = [order('sortAscending', false), order('sortDescending', true)];
+        if (sorted) {
+            const clear = el('div', 'more');
+            clear.append(el('span', null, say('clearSort')));
+            clear.addEventListener('click', () => sortBy(null, false));
+            sorts.push(clear);
+        }
+
+        menu.append(...sorts, el('hr'), condition, more, pick, list, note, buttons);
         menu.hidden = false;
         const box = under.getBoundingClientRect();
         menu.style.left = Math.max(4, Math.min(box.left, document.documentElement.clientWidth - menu.offsetWidth - 8)) + 'px';

@@ -130,6 +130,11 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 return filters.length === 0 ? undefined
                     : { message: t('{0} of {1} rows are shown.', answer.rows.toLocaleString(), answer.total.toLocaleString()), bad: false };
             },
+            sort: async (column, descending) => {
+                const answer = await this.ask<Answer | null>('sort', document, { column, descending });
+                if (answer) this.tell(document, answer, true);
+                return undefined;
+            },
             values: column => this.ask('values', document, { column }),
             readAs: async (encoding, delimiter) => {
                 const answer = await this.ask<{ ok: boolean; message: string; layout: object | null } | null>('readAs', document, { encoding, delimiter });
