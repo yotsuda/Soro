@@ -383,6 +383,22 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
             change('soro/table/paste', { uri: of(), table, row, column, text: await clipboard.readText(), rows, columns }),
         clear: (block, table) => change('soro/table/clear', { uri: of(), table, ...block }),
         detail: (row, table) => client!.sendRequest('soro/table/detail', { uri: of(), table, row }),
+        // A table of the book filtered and sorted by hand: a way of looking at it, kept by the server; the book is not changed.
+        filter: async (filters, table) => {
+            const answer = await client!.sendRequest<{ ok: boolean; message: string } | null>('soro/table/filter', { uri: of(), table, filters });
+            if (!answer) return undefined;
+            if (!answer.ok) {
+                book?.panel.post({ type: 'filterRefused' });
+                return { message: answer.message, bad: true };
+            }
+            book?.panel.post({ type: 'filtered', columns: filters.map(f => f.column) });
+            return undefined;
+        },
+        sort: async (column, descending, table) => {
+            await client!.sendRequest('soro/table/sort', { uri: of(), table, column, descending });
+            return undefined;
+        },
+        values: (column, table) => client!.sendRequest('soro/table/values', { uri: of(), table, column }),
         jump: async (row, column, table) => {
             const place = await client!.sendRequest<{ uri: string; line: number; start: number; end: number } | null>('soro/locate', { uri: of(), table, row, column });
             if (place) await show(place.uri, new vscode.Range(place.line, place.start, place.line, place.end));

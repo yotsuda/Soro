@@ -33,6 +33,25 @@ public sealed partial class Server(JsonRpc rpc)
 
         /// <summary>Where the book reads its CSV files, kept from calculation to calculation: an unchanged file is read once.</summary>
         public required BookSources Sources { get; init; }
+
+        /// <summary>How the reader looks at the book's tables in the preview: filtered and sorted, by table. Nothing of the book.</summary>
+        public Dictionary<string, TableFilter> Views { get; } = [];
+
+        // The tables as looked at, of the book as it was last calculated.
+        Workbook? _viewedOf;
+        readonly Dictionary<string, TableData> _viewed = [];
+
+        /// <summary>A table as the reader looks at it (itself, without a filter or a sort). A filter that no longer fits the table is let go.</summary>
+        public TableData Looked(Workbook book, TableData table)
+        {
+            if (!Views.TryGetValue(table.Name, out var view)) return table;
+            if (!ReferenceEquals(_viewedOf, book)) { _viewed.Clear(); _viewedOf = book; }
+            if (_viewed.TryGetValue(table.Name, out var known)) return known;
+            try { return _viewed[table.Name] = book.Viewed(table, view.Filters, view.SortColumn, view.Descending); }
+            catch (ArgumentException) { Views.Remove(table.Name); return table; }
+        }
+
+        public void Forget(string table) => _viewed.Remove(table);
     }
 
     sealed class Sheet
@@ -471,7 +490,7 @@ public sealed partial class Server(JsonRpc rpc)
                 message = d.Table == null ? d.Message : $"{d.Message} ({(d.Column == null ? d.Table : $"{d.Table}.{d.Column}")})",
             }).ToArray();
             await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri = doc.Uri, version = doc.Version, diagnostics });
-            await rpc.NotifyWithParameterObjectAsync("soro/preview", new { uri = doc.Uri, version = doc.Version, book = BookModel.Build(book, PreviewRows) });
+            await rpc.NotifyWithParameterObjectAsync("soro/preview", new { uri = doc.Uri, version = doc.Version, book = Model(doc, book) });
             foreach (var sheet in _sheets.Values) await PublishSheet(sheet);
         }
         finally
@@ -519,14 +538,22 @@ public sealed partial class Server(JsonRpc rpc)
     public object? BookFiles(JsonElement p) =>
         Find(p) is { Book: { } book } ? new { files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray() } : null;
 
+    // The row of a table that a row of the preview is: another, while the reader has the table filtered or sorted there.
+    static int TableRow(Document doc, Workbook book, TableData? table, int shown)
+    {
+        if (table == null) return -1;
+        var looked = doc.Looked(book, table);
+        return ReferenceEquals(looked, table) ? shown : shown >= 0 && shown < looked.RowCount ? looked.SourceRow(shown) : -1;
+    }
+
     /// <summary>How the cell under the pointer got its value: `row` counts the preview's rows from 0.</summary>
     [JsonRpcMethod("soro/explain")]
     public object Explain(JsonElement p)
     {
-        if (Find(p)?.Book is not { } book) return new { text = "" };
+        if (Find(p) is not { Book: { } book } doc) return new { text = "" };
         var table = book.FindTable(p.GetProperty("table").GetString() ?? "");
         var column = ColumnOf(table, p);
-        int row = p.GetProperty("row").GetInt32();
+        int row = TableRow(doc, book, table, p.GetProperty("row").GetInt32());
         if (table == null || column == null || row < 0 || row >= table.RowCount) return new { text = "" };
         return new { text = book.ExplainCell(table, row, column) };
     }
@@ -542,7 +569,7 @@ public sealed partial class Server(JsonRpc rpc)
         if (Find(p) is not { Book: { } book } doc) return null;
         var table = book.FindTable(p.GetProperty("table").GetString() ?? "");
         var column = ColumnOf(table, p);
-        int row = p.GetProperty("row").GetInt32();
+        int row = TableRow(doc, book, table, p.GetProperty("row").GetInt32());
         if (table == null || column == null || row < 0 || row >= table.RowCount) return null;
 
         var (file, line, field) = book.Locate(table, row, column);
@@ -586,7 +613,68 @@ public sealed partial class Server(JsonRpc rpc)
     (Workbook Book, TableData Table, Document Doc)? TableOf(JsonElement p)
     {
         if (Find(p) is not { Book: { } book } doc) return null;
-        return book.FindTable(p.GetProperty("table").GetString() ?? "") is { } table ? (book, table, doc) : null;
+        // The table as the reader looks at it in the preview: with a filter or a sort, some of its rows, in an order.
+        return book.FindTable(p.GetProperty("table").GetString() ?? "") is { } table ? (book, doc.Looked(book, table), doc) : null;
+    }
+
+    // The book as the preview shows it: each table as the reader looks at it.
+    BookModel Model(Document doc, Workbook book) => BookModel.Build(book, PreviewRows, table =>
+        doc.Looked(book, table) is var shown && !ReferenceEquals(shown, table) && doc.Views.TryGetValue(table.Name, out var view) ? (shown, view with { Total = table.RowCount }) : null);
+
+    async Task Republish(Document doc)
+    {
+        if (doc.Book is { } book) await rpc.NotifyWithParameterObjectAsync("soro/preview", new { uri = doc.Uri, version = doc.Version, book = Model(doc, book) });
+    }
+
+    static List<ColumnFilter> FiltersOf(JsonElement p) => !p.TryGetProperty("filters", out var filters) || filters.ValueKind != JsonValueKind.Array ? []
+        : [.. filters.EnumerateArray().Select(f => new ColumnFilter(f.GetProperty("column").GetInt32(), f.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "",
+            f.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array ? [.. values.EnumerateArray().Select(v => v.GetString() ?? "")] : null))];
+
+    /// <summary>
+    /// Filters a table of the book in its preview: `filters`, each of a column (by its place among those shown), as
+    /// the grid of a CSV file takes them. Nothing of the book changes. A condition that cannot be read is refused,
+    /// with why, and the table stays as it was looked at.
+    /// </summary>
+    [JsonRpcMethod("soro/table/filter")]
+    public async Task<object?> TableFilter(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
+        var filters = FiltersOf(p).Where(f => f.Text.Trim().Length > 0 || f.Values != null).ToList();
+        doc.Views.TryGetValue(table.Name, out var before);
+        try { book.Viewed(table, filters); }
+        catch (ArgumentException e) { return new { ok = false, message = e.Message }; }
+        Look(doc, table, new TableFilter(table.RowCount, filters, before?.SortColumn, before?.Descending ?? false));
+        await Republish(doc);
+        var shown = doc.Looked(book, table);
+        return new { ok = true, message = filters.Count == 0 ? "" : $"{shown.RowCount:N0} of {table.RowCount:N0} rows", rows = shown.RowCount, total = table.RowCount };
+    }
+
+    /// <summary>Puts the rows of a table of the book, in its preview, in the order of a column (`column` null: the table's own order).</summary>
+    [JsonRpcMethod("soro/table/sort")]
+    public async Task<object?> TableSort(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
+        doc.Views.TryGetValue(table.Name, out var before);
+        int? column = p.TryGetProperty("column", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : null;
+        Look(doc, table, new TableFilter(table.RowCount, before?.Filters ?? [], column, p.TryGetProperty("descending", out var d) && d.ValueKind == JsonValueKind.True));
+        await Republish(doc);
+        return new { ok = true };
+    }
+
+    // A table looked at with no filter and in its own order is the table: nothing is kept of it.
+    static void Look(Document doc, TableData table, TableFilter view)
+    {
+        doc.Forget(table.Name);
+        if (view.Filters.Count == 0 && view.SortColumn == null) doc.Views.Remove(table.Name); else doc.Views[table.Name] = view;
+    }
+
+    /// <summary>What a column of a table of the book holds, for the list its filter chooses from: of the rows the other columns' filters let through.</summary>
+    [JsonRpcMethod("soro/table/values")]
+    public object? TableValues(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
+        var (values, complete) = book.ValuesOf(table, p.GetProperty("column").GetInt32(), doc.Views.TryGetValue(table.Name, out var view) ? view.Filters : []);
+        return new { values = values.Select(v => new { value = v.Value, count = v.Count }), complete };
     }
 
     /// <summary>
@@ -748,9 +836,13 @@ public sealed partial class Server(JsonRpc rpc)
         if (TableOf(p) is not var (book, t, doc)) return null;
         int column = p.GetProperty("column").GetInt32();
         if (column < 0 || column >= t.Shown.Count) return null;
+        if (!ReferenceEquals(t, book.FindTable(t.Name))) return Answer(GridChange.Refuse(Filtered));
         return Answer(GridEditor.Paste(book, doc.Text, t.Name, p.GetProperty("row").GetInt32(), t.Shown[column].Name,
             p.GetProperty("text").GetString() ?? "", p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32()));
     }
+
+    // A block of the rows shown is not a block of the table while they are filtered or sorted: it is not written to.
+    const string Filtered = "The table is filtered or sorted here: its rows are not side by side as they are shown. Take the filter and the sort off to paste or to empty cells.";
 
     /// <summary>The edits that empty the cells of the data in a block of a table.</summary>
     [JsonRpcMethod("soro/table/clear")]
@@ -759,6 +851,7 @@ public sealed partial class Server(JsonRpc rpc)
         if (TableOf(p) is not var (book, t, _)) return null;
         var (r0, c0, r1, c1) = Block(p);
         var columns = t.Shown.Skip(Math.Max(c0, 0)).Take(c1 - Math.Max(c0, 0) + 1).Select(c => c.Name).ToList();
+        if (!ReferenceEquals(t, book.FindTable(t.Name))) return Answer(GridChange.Refuse(Filtered));
         return Answer(GridEditor.Clear(book, t.Name, r0, r1, columns));
     }
 

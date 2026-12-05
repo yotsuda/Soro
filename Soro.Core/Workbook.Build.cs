@@ -306,14 +306,7 @@ public sealed partial class Workbook
             // the same columns, the rows the condition holds for.
             if (t.Decl.Where != null)
             {
-                var kept = new TableData(new TableDecl(source.Name, t.Decl.Line) { SourceTable = source.Name }) { Source = source, Origin = source.Name };
-                kept.RowMap = Chosen(t, source, t.Decl.Where, []);
-                kept.RowCount = kept.RowMap.Length;
-                foreach (var c in source.Columns) kept.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type });
-                kept.Keys.AddRange(source.Keys.Select(k => kept.Find(k.Name)!));
-                Allocate(kept);
-                kept.Built = true;
-                t.Source = source = kept;
+                t.Source = source = Taking(source, Chosen(t, source, t.Decl.Where, []));
             }
             Pivot(t, source);
             return;
@@ -351,6 +344,12 @@ public sealed partial class Workbook
             if (source.Find(name) is { } c) keys.Add((c, descending));
             else Error("DC205", $"'{source.Name}' has no column '{name}' to sort by (columns: {ColumnNames(source)})", t.Decl.SortLine, t.Name);
         }
+        return Sorted(source, rows, keys);
+    }
+
+    // Rows of a table put in the order of some of its columns.
+    int[] Sorted(TableData source, List<int> rows, List<(Column Column, bool Descending)> keys)
+    {
         if (keys.Count == 0) return [.. rows];
 
         // Numbers by size, dates and months by time, text by its letters; a row without a value last, whichever way.
@@ -373,6 +372,75 @@ public sealed partial class Workbook
             }
             return x.i.CompareTo(y.i);       // rows that are alike stay in the order they had
         })).Select(x => x.r)];
+    }
+
+    // Some rows of a table, in an order, as a table of its own without a name: the same columns, each cell that of
+    // its row there. (What a pivot's `where` keeps; what a reader's filter shows.)
+    TableData Taking(TableData source, int[] rows)
+    {
+        var kept = new TableData(new TableDecl(source.Name, source.Decl.Line) { SourceTable = source.Name }) { Source = source, Origin = source.Name, RowMap = rows, RowCount = rows.Length };
+        foreach (var c in source.Columns) kept.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type });
+        kept.Keys.AddRange(source.Keys.Select(k => kept.Find(k.Name)!));
+        if (source.Visible != null) kept.Visible = [.. source.Visible.Select(c => kept.Find(c.Name)!)];
+        Allocate(kept);
+        kept.Built = true;
+        return kept;
+    }
+
+    /// <summary>
+    /// A table as a reader has filtered and sorted it in its preview: the rows every filter holds for
+    /// (each said of one of the columns shown, by its place, as the grid of a CSV file says them),
+    /// in the order of a column. Nothing of the book changes: it is a way of looking at the table.
+    /// A cell is asked as it is copied (a number without its unit and commas). Throws
+    /// ArgumentException for a condition that cannot be read.
+    /// </summary>
+    public TableData Viewed(TableData t, IReadOnlyList<ColumnFilter> filters, int? sortColumn = null, bool descending = false)
+    {
+        var columns = t.Shown;
+        var wanted = filters.Where(f => f.Column >= 0 && f.Column < columns.Count && (f.Text.Trim().Length > 0 || f.Values != null)).ToList();
+        var texts = new Dictionary<int, string[]>();
+        string[] Texts(int column) => texts.TryGetValue(column, out var known) ? known
+            : texts[column] = [.. Enumerable.Range(0, t.RowCount).Select(r => Plain(GetCell(t, r, columns[column])))];
+
+        // The rows the filters hold for. The numbers a condition measures against ("top 10", ">avg") are those of the
+        // rows the other columns' filters let through, as in a file's grid; `whole`: of every row, for those others.
+        List<int> Passing(List<ColumnFilter> some, bool whole)
+        {
+            var tests = some.Select(f => (Cells: Texts(f.Column), Holds: CsvStore.Matcher(f, () =>
+            {
+                var others = some.Where(o => o.Column != f.Column).ToList();
+                var among = whole || others.Count == 0 ? Enumerable.Range(0, t.RowCount) : Passing(others, whole: true);
+                var cells = Texts(f.Column);
+                return [.. among.Select(r => CsvStore.NumberOf(cells[r])).OfType<decimal>().Order()];
+            }))).ToList();
+            var rows = new List<int>();
+            for (int r = 0; r < t.RowCount; r++) if (tests.All(test => test.Holds(test.Cells[r]))) rows.Add(r);
+            return rows;
+        }
+
+        var shown = wanted.Count == 0 ? [.. Enumerable.Range(0, t.RowCount)] : Passing(wanted, whole: false);
+        var keys = sortColumn is { } c && c >= 0 && c < columns.Count ? new List<(Column, bool)> { (columns[c], descending) } : [];
+        return Taking(t, Sorted(t, shown, keys));
+    }
+
+    /// <summary>
+    /// What a column of a table holds, each value with how many rows have it, for a list to choose
+    /// from: of the rows the filters of the other columns let through. At most <paramref name="most"/> values.
+    /// </summary>
+    public (List<(string Value, int Count)> Values, bool Complete) ValuesOf(TableData t, int column, IReadOnlyList<ColumnFilter> filters, int most = 1000)
+    {
+        if (column < 0 || column >= t.Shown.Count) return ([], true);
+        var among = Viewed(t, [.. filters.Where(f => f.Column != column)]);
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int r = 0; r < among.RowCount; r++)
+        {
+            var text = Plain(GetCell(among, r, among.Shown[column])).Trim();
+            counts[text] = counts.GetValueOrDefault(text) + 1;
+        }
+        var values = counts.Select(v => (v.Key, v.Value))
+            .OrderBy(v => v.Key.Length == 0 ? 0 : CsvStore.NumberOf(v.Key) != null ? 1 : 2).ThenBy(v => CsvStore.NumberOf(v.Key)).ThenBy(v => v.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(most).ToList();
+        return (values, counts.Count <= most);
     }
 
     const int MaxPivotRows = 1_000_000;

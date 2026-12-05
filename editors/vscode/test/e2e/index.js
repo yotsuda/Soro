@@ -650,6 +650,39 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openPreview');
     });
 
+    await step('a table of a book is filtered and sorted in its preview, and the book is not changed', async () => {
+        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-look-'));
+        const sample = path.join(__dirname, '..', '..', '..', '..', 'samples', 'outline');
+        for (const file of fs.readdirSync(sample)) fs.copyFileSync(path.join(sample, file), path.join(place, file));
+        const lookDoc = await vscode.workspace.openTextDocument(path.join(place, 'outline.soro'));
+        const text = lookDoc.getText();
+        await vscode.window.showTextDocument(lookDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+        const shown = await until('the preview of the book', () => api.handlers().book);
+        const cells = async table => (await shown.rows(0, 50, table)).rows.map(r => r.cells.join('|'));
+        await until('the rows of the table', async () => (await cells('売上')).length === 8);
+        // 売上 shows 日付, 地域, 担当, 商品, 金額: the filter is of the third of them, the sort of the fifth.
+        assert.strictEqual(await shown.filter([{ column: 2, text: '田中' }], '売上'), undefined);
+        assert.strictEqual(await shown.sort(4, true, '売上'), undefined);
+        await until('the rows of 田中, the largest first', async () => JSON.stringify((await cells('売上')).map(r => r.split('|')[4])) === JSON.stringify(['1,200,000 円', '400,000 円', '400,000 円']));
+        const values = await shown.values(1, '売上');
+        assert.deepStrictEqual(values.values.map(v => `${v.value} ${v.count}`), ['東京 3']);
+        // A condition that cannot be read is said, and the rows stay.
+        const refused = await shown.filter([{ column: 2, text: '/(unclosed/' }], '売上');
+        assert.ok(refused && refused.bad);
+        assert.strictEqual((await cells('売上')).length, 3);
+        // The pivot made from the table is of all its rows, and the book's text is as it was.
+        assert.strictEqual((await shown.rows(0, 50, '地域別', 1)).rows[0].cells[4], '3,250,000 円');
+        assert.strictEqual(lookDoc.getText(), text);
+        assert.strictEqual(lookDoc.isDirty, false);
+        await shown.filter([], '売上');
+        await shown.sort(null, false, '売上');
+        await until('every row again', async () => (await cells('売上')).length === 8);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+    });
+
     await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {
         // A book and its data in a folder of their own; the CSV file is open in no editor.
         const far = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-far-'));

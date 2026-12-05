@@ -368,6 +368,79 @@ public class LspTests
     }
 
     [Fact]
+    public async Task A_table_of_a_book_is_filtered_and_sorted_in_its_preview_and_nothing_of_the_book_changes()
+    {
+        const string book = """
+            table m
+              key id
+              col kind
+              col amount : 円
+              - a, tool, 1200
+              - b, server, 300
+              - c, tool, 1500
+              - d, travel, 50
+
+            pivot byKind from m
+              rows kind
+              col sum = sum(amount)
+            """;
+        var (rpc, client, uri, _) = await Open(book);
+        Take(client.Previews);
+        async Task<JsonElement> Ask(string method, object more) => await rpc.InvokeWithParameterObjectAsync<JsonElement>(method, more);
+        async Task<List<string>> Rows(string table) => [.. (await Ask("soro/table/rows", new { uri, table, from = 0, count = 20 }))
+            .GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString())))];
+
+        // A condition on a column, as the grid of a CSV file takes it: the number is the cell's, without its unit.
+        var done = await Ask("soro/table/filter", new { uri, table = "m", filters = new[] { new { column = 2, text = ">=300" } } });
+        Assert.True(done.GetProperty("ok").GetBoolean());
+        Assert.Equal((3, 4), (done.GetProperty("rows").GetInt32(), done.GetProperty("total").GetInt32()));
+        Assert.Equal(["a|tool|1,200 円", "b|server|300 円", "c|tool|1,500 円"], await Rows("m"));
+        // The preview is sent again: the table under its name, with its rows as looked at and what was asked of it.
+        var shown = Take(client.Previews).GetProperty("book").GetProperty("tables").EnumerateArray().Single(t => t.GetProperty("name").GetString() == "m");
+        Assert.Equal(3, shown.GetProperty("rowCount").GetInt32());
+        Assert.Equal((4, 2, ">=300"), (shown.GetProperty("filter").GetProperty("total").GetInt32(),
+            shown.GetProperty("filter").GetProperty("filters")[0].GetProperty("column").GetInt32(), shown.GetProperty("filter").GetProperty("filters")[0].GetProperty("text").GetString()));
+
+        // Sorted too, the largest first; a second filter by values chosen from the list.
+        await Ask("soro/table/sort", new { uri, table = "m", column = 2, descending = true });
+        Take(client.Previews);
+        Assert.Equal(["c|tool|1,500 円", "a|tool|1,200 円", "b|server|300 円"], await Rows("m"));
+        // The list of a column: what it holds in the rows the other columns' filters let through.
+        var kinds = await Ask("soro/table/values", new { uri, table = "m", column = 1 });
+        Assert.Equal(["server ×1", "tool ×2"], kinds.GetProperty("values").EnumerateArray().Select(v => $"{v.GetProperty("value").GetString()} ×{v.GetProperty("count").GetInt32()}"));
+        await Ask("soro/table/filter", new { uri, table = "m", filters = new object[] { new { column = 2, text = ">=300" }, new { column = 1, text = "", values = new[] { "tool" } } } });
+        Take(client.Previews);
+        Assert.Equal(["c|tool|1,500 円", "a|tool|1,200 円"], await Rows("m"));
+
+        // A row shown is still its row of the table: copied, and found where it is written (c is on line 7 of the book).
+        Assert.Equal("c\ttool\t1500\r\n", (await Ask("soro/table/copy", new { uri, table = "m", firstRow = 0, firstColumn = 0, lastRow = 0, lastColumn = 2 })).GetProperty("text").GetString());
+        Assert.Equal(6, (await Ask("soro/locate", new { uri, table = "m", row = 0, column = 2 })).GetProperty("line").GetInt32());
+        // Nothing of the book changes: the pivot made from the table counts every row of it.
+        Assert.Equal(["tool|2,700 円", "server|300 円", "travel|50 円"], await Rows("byKind"));
+        // A pivot is filtered too; a block of rows as shown is not written to.
+        await Ask("soro/table/filter", new { uri, table = "byKind", filters = new[] { new { column = 1, text = "top 1" } } });
+        Take(client.Previews);
+        Assert.Equal(["tool|2,700 円"], await Rows("byKind"));
+        var paste = await Ask("soro/table/paste", new { uri, table = "m", row = 0, column = 2, text = "1", rows = 1, columns = 1 });
+        Assert.False(paste.GetProperty("ok").GetBoolean());
+        Assert.Contains("filtered or sorted", paste.GetProperty("message").GetString());
+
+        // A condition that cannot be read is refused, and the table stays as it was looked at.
+        var refused = await Ask("soro/table/filter", new { uri, table = "m", filters = new[] { new { column = 1, text = "/(unclosed/" } } });
+        Assert.False(refused.GetProperty("ok").GetBoolean());
+        Assert.Equal(2, (await Rows("m")).Count);
+        // The book is typed in: the filter stays on the table as it is calculated again.
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text = book.Replace("- c, tool, 1500", "- c, tool, 2500") } } });
+        Take(client.Previews);
+        Assert.Equal(["c|tool|2,500 円", "a|tool|1,200 円"], await Rows("m"));
+        // Taken off: the table as it is.
+        await Ask("soro/table/filter", new { uri, table = "m", filters = Array.Empty<object>() });
+        await Ask("soro/table/sort", new { uri, table = "m", column = (int?)null, descending = false });
+        Assert.Equal(4, (await Rows("m")).Count);
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_cell_is_found_where_it_is_written()
     {
         var (rpc, client, uri, csv) = await Open();

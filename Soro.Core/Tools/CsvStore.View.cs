@@ -214,6 +214,20 @@ public sealed partial class CsvStore
         }
     }
 
+    /// <summary>
+    /// Whether a text is what a filter asks of its column: for a table that is not a file's (a book's table,
+    /// filtered by hand in its preview). <paramref name="numbers"/>: the numbers of the column, in order, for
+    /// "top 10" and ">avg". Throws ArgumentException for a condition that cannot be read.
+    /// </summary>
+    public static Func<string, bool> Matcher(ColumnFilter filter, Func<decimal[]> numbers)
+    {
+        var test = new Test(filter, _ => numbers());
+        return text => test.Holds(text.Length >= 2 && text[0] == '"' ? "\"" + text.Replace("\"", "\"\"") + "\"" : text);
+    }
+
+    /// <summary>The number a text is, as data files write numbers (1,200 · ¥1,200 · 12%), or null.</summary>
+    public static decimal? NumberOf(string text) => Number(text);
+
     // What one column must hold: one of the chosen values (when values were chosen), and the conditions.
     class Test
     {

@@ -9,7 +9,8 @@ namespace Soro;
 /// </summary>
 public sealed record BookModel(string? Title, List<ValueModel> Values, List<TableModel> Tables, List<CheckModel> Checks, List<FindingModel> Findings, List<ChartModel> Charts)
 {
-    public static BookModel Build(Workbook wb, int maxRows = 500)
+    /// <param name="viewed">A table as a reader looks at it (filtered, sorted): shown in place of the table, under its name, with what was asked of it.</param>
+    public static BookModel Build(Workbook wb, int maxRows = 500, Func<TableData, (TableData Shown, TableFilter Filter)?>? viewed = null)
     {
         string? Failure(Value v) => v is ErrorValue e ? $"{e.Code}: {e.Message}" : null;
 
@@ -20,8 +21,10 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
         }).ToList();
 
         var tables = new List<TableModel>();
-        foreach (var t in wb.Tables)
+        foreach (var table in wb.Tables)
         {
+            var looked = viewed?.Invoke(table);
+            var t = looked?.Shown ?? table;
             // A row is marked by the worst check that does not hold for it.
             var failed = wb.RowStates(t);
 
@@ -68,7 +71,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             }).ToList();
 
             var totals = t.Totals.Count == 0 ? null : t.Shown.Select(c => t.Totals.TryGetValue(c.Name, out var v) ? wb.Format(v) : null).ToList();
-            tables.Add(new TableModel(t.Name, t.Decl.IsPivot, t.Origin, t.Decl.Line, t.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: wb.Hollow(t)));
+            tables.Add(new TableModel(t.Name, t.Decl.IsPivot, table.Origin, table.Decl.Line, table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: wb.Hollow(t), Filter: looked?.Filter));
         }
 
         var checks = wb.Checks.Select(c => new CheckModel(c.Decl.Line, c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated)).ToList();
@@ -102,7 +105,13 @@ public sealed record ValueModel(string Name, string Text, string Formula, int Li
 /// <summary><paramref name="Files"/>: the CSV files its rows come from (full paths); a row names one by its position here.</summary>
 public sealed record TableModel(
     string Name, bool Pivot, string Origin, int Line, string? Note, List<string> Files,
-    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null);
+    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null, TableFilter? Filter = null);
+
+/// <summary>
+/// What a reader asked of a table in its preview: the filters (each of a column, by its place among those shown)
+/// and the column the rows are sorted by. <paramref name="Total"/>: the rows the table has, of which those shown are some.
+/// </summary>
+public sealed record TableFilter(int Total, IReadOnlyList<ColumnFilter> Filters, int? SortColumn, bool Descending);
 
 /// <summary>
 /// A chart, as data to draw: <paramref name="Kind"/> is bar or line; <paramref name="X"/> names what is along

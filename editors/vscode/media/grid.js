@@ -192,6 +192,7 @@
     }
     let chart = null;                 // the chart shown, when the tab is one
     let editable = false;             // the grid is the editor of the file: cells are typed here
+    let filterable = false;           // its rows can be filtered and sorted: a file's grid, and a table of a book
     let typing = null;                // the cell being typed into: { r, c, box }
     let fileRows = 0;                 // the rows of the file, of which a filter shows `rows`
     let filterTexts = [];             // what each column must hold, as typed under its name
@@ -257,7 +258,7 @@
             opened.clear();
             summary.hidden = tabs.hidden = true;
             ({ rows, columns, header, widths, numbers } = m.layout);
-            editable = !!m.layout.editable;
+            editable = filterable = !!m.layout.editable;
             fileRows = m.layout.total ?? rows;
             format = editable && m.layout.encoding ? m.layout : null;
             formatText.textContent = format ? `${format.encoding.toUpperCase()} · ${say(SIGNS[format.delimiter] || 'comma')}` : '';
@@ -417,6 +418,20 @@
             if (t.name !== table) vscode.postMessage({ type: 'tab', table: t.name });
             table = t.name;
             tableRows = t.rowCount;
+            // A table of the book is filtered and sorted here as a file's grid is (a view and a chart are not).
+            filterable = !t.view;
+            // What the reader asked of it, as the server keeps it: the boxes and the marks say the same.
+            const asked = t.filter || null;
+            fileRows = asked ? asked.total : t.rowCount;
+            if (!same || !filterBar.contains(document.activeElement)) {
+                filterTexts = [];
+                filterValues = [];
+                for (const f of asked ? asked.filters : []) { filterTexts[f.column] = f.text || ''; if (f.values) filterValues[f.column] = f.values; }
+                applied = { texts: filterTexts.slice(), values: filterValues.slice() };
+            }
+            filtered = new Set((asked ? asked.filters : []).map(f => f.column));
+            sorted = asked && asked.sortColumn !== null && asked.sortColumn !== undefined ? { column: asked.sortColumn, descending: !!asked.descending } : null;
+            if (!same) filterBar.hidden = true;
             canOpen = !!t.pivot;
             levels = t.levels || null;
             hollow = levels && t.hollow ? new Set(t.hollow) : null;
@@ -435,7 +450,8 @@
             formulas = t.columns.map(c => [c.formula ? `${c.name} = ${c.formula}` : null, c.note].filter(Boolean).join('\n'));
             totals = t.totals || null;
             // While a cell is typed the columns keep their widths: they change only with the columns themselves.
-            if (!same || before !== columns) { widths = t.widths.map(pixels); useKept(); }
+            // (Wide enough for the name and the button of the column's filter beside it.)
+            if (!same || before !== columns) { widths = t.widths.map((w, c) => Math.max(pixels(w), filterable ? Math.min(lettersOf(header[c] || '') * 8 + 46, 360) : 0)); useKept(); }
             if (same) stale(); else fresh();
         }
         drawTabs();
@@ -522,6 +538,7 @@
 
     function useChart(c) {
         chart = c;
+        filterable = false;
         levels = vis = whereOf = null;
         canOpen = false;
         opened.clear();
@@ -706,7 +723,7 @@
 
     function resize() {
         // Wide enough for the last line's number: with a filter, the rows shown still carry the numbers of the whole file.
-        gutter = Math.max(String(Math.max(rows, editable ? fileRows : 0) + 1).length * 8 + 20, 44);
+        gutter = Math.max(String(Math.max(rows, filterable ? fileRows : 0) + 1).length * 8 + 20, 44);
         // The corner, the filter's first box and the totals' label stand over the row numbers: as wide as they are.
         for (const first of [head.firstChild, filterBar.firstChild, foot.firstChild]) if (first) first.style.width = gutter + 'px';
         const width = gutter + widths.slice(0, columns).reduce((a, b) => a + b, 0);
@@ -714,7 +731,7 @@
         head.style.width = foot.style.width = filterBar.style.width = width + 'px';
         // The rows shown under a pivot's row have the source's columns: they may reach further than the pivot's own.
         body.style.width = Math.max(width, ...[...opened.values()].map(d => gutter + INSET + d.widths.reduce((a, b) => a + b, 0))) + 'px';
-        sizeText.textContent = columns === 0 ? '' : editable && rows !== fileRows
+        sizeText.textContent = columns === 0 ? '' : filterable && !vis && rows !== fileRows
             ? say('shown', rows.toLocaleString(), fileRows.toLocaleString(), columns.toLocaleString())
             : say('size', (vis ? tableRows : rows).toLocaleString(), columns.toLocaleString());
     }
@@ -746,7 +763,7 @@
             if (lines[c]) cell.addEventListener('dblclick', () => reveal(lines[c]));
             // The line between two names is caught from either side: a cell cuts off what reaches out of it,
             // so each cell holds the half of the line that lies in it.
-            if (editable) {
+            if (filterable) {
                 // As in a spreadsheet: the mark at the right of a name opens the column's filter.
                 const drop = el('div', 'drop', '▼');
                 drop.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); if (menuColumn === c) closeMenu(); else openMenu(c, cell); });
@@ -760,7 +777,8 @@
         }
 
         buildFilters();
-        tools.hidden = !editable;
+        tools.hidden = !filterable;
+        findLink.hidden = !editable;
         findLink.textContent = say('find');
         filterLink.textContent = say('filter');
 
@@ -1133,8 +1151,10 @@
     // "contains"; =x, !=x, >x, >=x, <x, <=x compare; = alone is an empty cell.
     function buildFilters() {
         markFilters();
+        // A box that is being typed in stays as it is: the table is shown anew for every letter (a book's table is sent again).
+        if (filterable && filterBar.contains(document.activeElement) && filterBar.children.length === columns + 1) return;
         filterBar.replaceChildren();
-        if (!editable) { filterBar.hidden = true; return; }
+        if (!filterable) { filterBar.hidden = true; return; }
         const clear = el('div', 'num-cell', '✕');
         clear.style.width = gutter + 'px';
         clear.title = say('clearFilters');
@@ -1180,7 +1200,7 @@
     }
 
     function showFilters() {
-        if (!editable) return;
+        if (!filterable) return;
         filterBar.hidden = false;
         const box = filterBar.children[(selection ? selection.c1 : 0) + 1];
         if (box) { box.focus(); box.select(); }
@@ -1190,7 +1210,7 @@
     function sortBy(column, descending) {
         sorted = column === null ? null : { column, descending };
         closeMenu();
-        vscode.postMessage({ type: 'sort', column, descending });
+        send('sort', { column, descending });
         markFilters();
         view.focus();
     }
@@ -1313,7 +1333,7 @@
         menu.style.top = box.bottom + 'px';
         condition.focus();
         condition.select();
-        vscode.postMessage({ type: 'values', id: menuId, column: c });
+        send('values', { id: menuId, column: c });
     }
 
     // The values the column holds, each with a box: ticked when rows with it are shown.
@@ -1708,11 +1728,12 @@
 
     // Wherever the keys are (the grid, a box): Ctrl+F looks for a text, Ctrl+Shift+L shows the filter boxes.
     window.addEventListener('keydown', e => {
-        if (!editable || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+        if (!filterable || !(e.ctrlKey || e.metaKey) || e.altKey) return;
         const key = e.key.toLowerCase();
+        if (key === 'l' && e.shiftKey) { showFilters(); e.preventDefault(); e.stopPropagation(); }
+        if (!editable) return;
         if (key === 'f' && !e.shiftKey) { showFind(); e.preventDefault(); e.stopPropagation(); }
         else if (key === 'h' && !e.shiftKey) { showFind(true); e.preventDefault(); e.stopPropagation(); }
-        else if (key === 'l' && e.shiftKey) { showFilters(); e.preventDefault(); e.stopPropagation(); }
     }, true);
 
     // ---- typing into a cell ----

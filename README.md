@@ -121,6 +121,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **`where`** and **`sort`** under a table made from another take some of its rows, in an order
   (`table 今年 from 売上` / `where year(日付) = 2027` / `sort 金額 desc`); a cell typed in such a
   table still goes to its row of the file.
+- **A table of a book is filtered and sorted in its preview** as a CSV file's grid is (the mark
+  at the right of a column's name, or Ctrl+Shift+L): a way of looking at it, which changes nothing
+  of the book. What is to stay is written in the book, with `where` and `sort`.
 - **A pivot is an outline**: with two or more columns under `rows`, the rows of one value of
   the outer column stand under a row for that value, which is what the pivot comes to for all of
   them (a ratio is calculated again, not added up), and they fold away. **A row opens**: the mark
