@@ -171,6 +171,18 @@ async function run(clipboardWorks) {
         for (const l of links) assert.ok(fs.existsSync(l.target.fsPath), l.target.fsPath);
     });
 
+    await step('the data of the book is opened from the preview, in another pane than the preview', async () => {
+        assert.strictEqual(await book.openData(), undefined);
+        const tabOf = uri => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.uri.toString() === uri.toString());
+        const opened = await until('the CSV file of the book to be open in the grid', () => tabOf(csv.uri));
+        const preview = vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview);
+        assert.ok(preview, 'the preview of the book is open');
+        assert.notStrictEqual(opened.group.viewColumn, preview.group.viewColumn, 'the data must not open in the pane of the preview');
+        // The book stays where the keys are; the data is closed again for the steps that follow.
+        await vscode.window.tabGroups.close(opened);
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+    });
+
     await step('typing in the CSV file changes the book before anything is saved', async () => {
         const edit = new vscode.WorkspaceEdit();
         const at = csv.getText().indexOf('1200000');

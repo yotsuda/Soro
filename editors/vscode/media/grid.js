@@ -261,6 +261,12 @@
         title.append(el('span', 'name', book.title || ''));
         title.append(el('span', 'checks ' + (all === 0 ? 'none' : held === all ? 'ok' : 'bad'),
             all === 0 ? say('noChecks') : held === all ? say('allHold', all) : say('someHold', held, all)));
+        // The CSV files the book reads, opened beside it: in another pane than this one.
+        if (book.tables.some(t => t.origin && !t.view && !t.pivot && /\.(csv|tsv|tab)\b/i.test(t.origin))) {
+            const open = el('button', 'open-data', say('openData'));
+            open.addEventListener('click', () => vscode.postMessage({ type: 'openData' }));
+            title.append(open);
+        }
         for (const v of book.values) {
             const chip = el('span', 'value' + (v.error ? ' err' : ''));
             chip.title = v.error || `${v.name} = ${v.formula}`;

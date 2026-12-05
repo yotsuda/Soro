@@ -499,6 +499,11 @@ public sealed partial class Server(JsonRpc rpc)
         return new { };
     }
 
+    /// <summary>The CSV files a book reads, to open them beside it.</summary>
+    [JsonRpcMethod("soro/book/files")]
+    public object? BookFiles(JsonElement p) =>
+        Find(p) is { Book: { } book } ? new { files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray() } : null;
+
     /// <summary>How the cell under the pointer got its value: `row` counts the preview's rows from 0.</summary>
     [JsonRpcMethod("soro/explain")]
     public object Explain(JsonElement p)

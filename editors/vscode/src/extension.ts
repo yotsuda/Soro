@@ -341,6 +341,22 @@ function openBook(context: vscode.ExtensionContext): void {
             await show(of(), new vscode.Range(at, at));
         },
         tab: table => { if (book) book.table = table; },
+        openData: async () => {
+            const answer = await client!.sendRequest<{ files: string[] } | null>('soro/book/files', { uri: of() });
+            if (!answer || answer.files.length === 0) return { message: t('This book reads no CSV file.'), bad: false };
+            // More than a handful would bury the book under tabs: they are named, not opened.
+            const most = 8;
+            if (answer.files.length > most)
+                return { message: t('The book reads {0} files: too many to open at once (the most is {1}). Ctrl+click a file name in the book to open one.', answer.files.length, most), bad: true };
+            // Not in the preview's pane: where the book's text is, or the first pane that is another.
+            const text = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === of());
+            const preview = book?.panel.column;
+            const column = text?.viewColumn && text.viewColumn !== preview ? text.viewColumn
+                : vscode.window.tabGroups.all.map(g => g.viewColumn).find(c => c !== preview) ?? vscode.ViewColumn.One;
+            for (const file of answer.files)
+                await vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(file), { viewColumn: column, preserveFocus: true, preview: false });
+            return undefined;
+        },
         closed: () => { book = undefined; bookHandlers = undefined; },
     };
     bookHandlers = handlers;

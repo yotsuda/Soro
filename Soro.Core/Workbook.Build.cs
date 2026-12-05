@@ -125,6 +125,9 @@ public sealed partial class Workbook
     /// <summary>The text of a file: as an editor has it when it is open there, else as it is on the disk.</summary>
     public string ReadFile(string path) => _sources.Text(path);
 
+    /// <summary>The CSV files the book reads (full paths), each once, in the order its tables name them.</summary>
+    public IReadOnlyList<string> DataFiles => [.. Tables.SelectMany(t => t.Files).Distinct(StringComparer.OrdinalIgnoreCase)];
+
     /// <summary>
     /// Where a cell is written, to show it there. A cell of the data is in a CSV file (or, for a
     /// row written in the book, on that row's line); anything calculated is on the line of the book

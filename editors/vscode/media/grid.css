@@ -391,6 +391,8 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 #summary .title { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
 #summary .title > .name { font-size: 1.25em; font-weight: 600; }
 #summary .checks { font-weight: 600; }
+#summary .open-data { margin-left: auto; padding: 1px 10px; border: 1px solid var(--line); border-radius: 3px; font: inherit; color: inherit; background: transparent; cursor: pointer; }
+#summary .open-data:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 #summary .checks.ok { color: var(--ok); }
 #summary .checks.bad { color: var(--bad); }
 #summary .checks.none { color: var(--soft); font-weight: normal; }

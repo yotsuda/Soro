@@ -102,6 +102,9 @@
   "{0} cells changed.": "{0} 個のセルを置換しました。",
   "Replaced. No other cell holds \"{0}\".": "置換しました。「{0}」を含むセルは、ほかにありません。",
   "Open the file": "ファイルを開く",
+  "Open the Data": "データを開く",
+  "This book reads no CSV file.": "この本は CSV ファイルを読んでいません。",
+  "The book reads {0} files: too many to open at once (the most is {1}). Ctrl+click a file name in the book to open one.": "この本は {0} 個のファイルを読んでいます。まとめて開くには多すぎます（{1} 個まで）。本の中のファイル名を Ctrl+クリックすると、1 つずつ開けます。",
   "total": "合計",
   "line {0}": "{0} 行目"
 }

@@ -44,6 +44,8 @@ export interface GridHandlers {
     explain(row: number, column: number, table: string): Promise<string>;
     /** Shows a line of the book (from 1). */
     reveal(line: number): Promise<void>;
+    /** Opens the CSV files the book reads, in another pane than the preview. */
+    openData?(): Promise<Said | undefined>;
     /** The page now shows this table of the book. */
     tab(table: string): void;
     closed(): void;
@@ -79,7 +81,8 @@ type FromPage =
     | { type: 'jump'; row: number; column: number; table?: string }
     | { type: 'explain'; id: number; row: number; column: number; table: string }
     | { type: 'reveal'; line: number }
-    | { type: 'tab'; table: string };
+    | { type: 'tab'; table: string }
+    | { type: 'openData' };
 
 /**
  * The grid beside the editor: a CSV file on its own, or the tables of a book, one page for both.
@@ -130,6 +133,11 @@ export class GridPanel {
         this.panel.onDidDispose(() => handlers.closed());
     }
 
+    /** The pane the grid is in. */
+    get column(): vscode.ViewColumn | undefined {
+        return this.panel.viewColumn;
+    }
+
     get active(): boolean {
         return this.panel.active;
     }
@@ -166,6 +174,7 @@ export class GridPanel {
             case 'explain': this.post({ type: 'explained', id: m.id, text: await this.handlers.explain(m.row, m.column, m.table) }); break;
             case 'reveal': await this.handlers.reveal(m.line); break;
             case 'tab': this.handlers.tab(m.table); break;
+            case 'openData': say(await this.handlers.openData?.()); break;
         }
     }
 }
@@ -176,6 +185,7 @@ export function words(): Record<string, string> {
         size: t('{0} rows × {1} columns'),
         shown: t('{0} of {1} rows × {2} columns'),
         find: t('Find'),
+        openData: t('Open the Data'),
         replaceWith: t('Replace with'),
         replaceOne: t('Replace'),
         replaceAll: t('Replace All'),
