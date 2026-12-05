@@ -101,6 +101,7 @@
   "Replace (Ctrl+H)": "置換（Ctrl+H）",
   "{0} cells changed.": "{0} 個のセルを置換しました。",
   "Replaced. No other cell holds \"{0}\".": "置換しました。「{0}」を含むセルは、ほかにありません。",
+  "Open the file": "ファイルを開く",
   "total": "合計",
   "line {0}": "{0} 行目"
 }

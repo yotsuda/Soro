@@ -161,6 +161,16 @@ async function run(clipboardWorks) {
         assert.deepStrictEqual(vscode.languages.getDiagnostics(bookDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error), []);
     });
 
+    await step('the name of a CSV file in the book is a link to the file', async () => {
+        const links = await vscode.commands.executeCommand('vscode.executeLinkProvider', bookDoc.uri);
+        const names = links.map(l => bookDoc.getText(l.range));
+        assert.ok(names.includes('entries.csv'), `the links of the book: ${JSON.stringify(names)}`);
+        const link = links[names.indexOf('entries.csv')];
+        assert.strictEqual(link.target.fsPath.toLowerCase(), csvPath.toLowerCase());
+        // Every link is to a file that is there: a line that names none has none.
+        for (const l of links) assert.ok(fs.existsSync(l.target.fsPath), l.target.fsPath);
+    });
+
     await step('typing in the CSV file changes the book before anything is saved', async () => {
         const edit = new vscode.WorkspaceEdit();
         const at = csv.getText().indexOf('1200000');
