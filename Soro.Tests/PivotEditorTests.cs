@@ -124,4 +124,39 @@ public class PivotEditorTests
         Assert.False(edit.Ok);
         Assert.Contains(says, edit.Message);
     }
+
+    [Fact]
+    public void What_a_pivot_calculates_is_one_of_those_a_spreadsheet_offers_in_its_order()
+    {
+        Assert.Equal(["sum", "count", "avg", "max", "min", "product", "countn", "stdev", "stdevp", "var", "varp"], PivotEditor.Functions);
+        // amount: 300, 1200, 500, 700 (east: 300, 500; west: 1200, 700). cost: 100, (empty), 200, 300.
+        string Cells(string function, string column)
+        {
+            var (text, wb) = After(["region"], null, function, column, "table data from sales.csv\n\npivot summary from data\n  rows region\n  col v = sum(amount)\n");
+            var t = wb.FindTable("summary")!;
+            return text.Split('\n').Single(l => l.StartsWith("  col v")).Trim()[8..] + " -> " + string.Join(" | ", Enumerable.Range(0, t.RowCount).Select(r => wb.Format(wb.GetCell(t, r, t.Find("v")!))));
+        }
+        Assert.Equal("sum(amount) -> 800 | 1,900", Cells("sum", "amount"));
+        Assert.Equal("count(owner) -> 2 | 2", Cells("count", "owner"));                  // how many there are: of any column
+        Assert.Equal("avg(amount) -> 400 | 950", Cells("avg", "amount"));
+        Assert.Equal("max(amount) -> 500 | 1,200", Cells("max", "amount"));
+        Assert.Equal("min(amount) -> 300 | 700", Cells("min", "amount"));
+        Assert.Equal("product(amount) -> 150,000 | 840,000", Cells("product", "amount"));
+        Assert.Equal("countn(cost) -> 2 | 1", Cells("countn", "cost"));                  // the empty cell is not a number, and is no mistake
+        Assert.Equal("count(cost) -> 2 | 1", Cells("count", "cost"));
+        // Of a sample (divided by one less) and of all there is: east 300, 500 → 20,000 and 10,000; their roots.
+        Assert.Equal("var(amount) -> 20,000 | 125,000", Cells("var", "amount"));
+        Assert.Equal("varp(amount) -> 10,000 | 62,500", Cells("varp", "amount"));
+        Assert.Equal("stdev(amount) -> 141.4214 | 353.5534", Cells("stdev", "amount"));
+        Assert.Equal("stdevp(amount) -> 100 | 250", Cells("stdevp", "amount"));
+        // A column with an empty cell: the empty one adds nothing to a sum, and is no part of anything else.
+        Assert.Equal("sum(cost ?? 0) -> 300 | 300", Cells("sum", "cost"));
+        Assert.Equal("avg(cost where cost != empty) -> 150 | 300", Cells("avg", "cost"));
+        // A deviation of a sample of one number is none.
+        Assert.Equal("stdev(cost where cost != empty) -> 70.7107 | ", Cells("stdev", "cost"));
+
+        // And each is read back from the line as what it is.
+        var fields = PivotEditor.Fields(new Workbook("table data from sales.csv\n\npivot summary from data\n  rows region\n  col v = stdevp(cost where cost != empty)\n", Dir()), "summary")!;
+        Assert.Equal(("stdevp", "cost"), (fields.Function, fields.Column));
+    }
 }

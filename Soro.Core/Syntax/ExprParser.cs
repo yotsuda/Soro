@@ -8,7 +8,7 @@ namespace Soro.Syntax;
 /// </summary>
 public sealed class ExprParser
 {
-    public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "cumsum", "prev"];
+    public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "product", "countn", "stdev", "stdevp", "var", "varp", "cumsum", "prev"];
     static readonly string[] Reserved = ["where", "by", "sort", "and", "or", "not"];
     static readonly string[] Comparisons = ["=", "!=", "<", "<=", ">", ">="];
 

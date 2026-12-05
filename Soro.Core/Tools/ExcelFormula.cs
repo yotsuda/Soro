@@ -259,7 +259,14 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 "avg" => $"IFERROR(AVERAGE({range}),\"\")",
                 "min" => $"MIN({range})",
                 "max" => $"MAX({range})",
-                _ => $"MEDIAN({range})",
+                "median" => $"MEDIAN({range})",
+                "product" => $"IF(COUNT({range})=0,\"\",PRODUCT({range}))",
+                "countn" => $"COUNT({range})",
+                "stdev" => $"IFERROR(STDEV({range}),\"\")",
+                "stdevp" => $"IFERROR(STDEVP({range}),\"\")",
+                "var" => $"IFERROR(VAR({range}),\"\")",
+                "varp" => $"IFERROR(VARP({range}),\"\")",
+                _ => throw No($"'{c.Name}' has no formula here"),
             };
         }
 
@@ -276,7 +283,13 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             // range and gives an error.)
             "min" => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))=0,\"\",MIN(IF({when}*({range}<>\"\"),{range})))"),
             "max" => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))=0,\"\",MAX(IF({when}*({range}<>\"\"),{range})))"),
-            _ => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))=0,\"\",MEDIAN(IF({when}*({range}<>\"\"),{range})))"),
+            "median" => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))=0,\"\",MEDIAN(IF({when}*({range}<>\"\"),{range})))"),
+            "countn" => $"SUMPRODUCT({when}*ISNUMBER({range}))",
+            // The others, of the cells that match: picked by IF, as for the smallest and the largest. (IFERROR: a deviation of one number is none.)
+            // The functions are named as they always were (STDEV, not STDEV.S): the newer names need a mark in the file that says so.
+            "product" or "stdev" or "stdevp" or "var" or "varp" => Entered(
+                $"IF(SUMPRODUCT({when}*({range}<>\"\"))=0,\"\",IFERROR({(c.Name switch { "product" => "PRODUCT", "stdev" => "STDEV", "stdevp" => "STDEVP", "var" => "VAR", _ => "VARP" })}(IF({when}*({range}<>\"\"),{range})),\"\"))"),
+            _ => throw No($"'{c.Name}' has no formula here"),
         };
     }
 }

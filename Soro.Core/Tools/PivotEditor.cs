@@ -30,9 +30,11 @@ public sealed record BookEdit(bool Ok, string Message, int StartLine, int EndLin
 /// </summary>
 public static partial class PivotEditor
 {
-    public static readonly IReadOnlyList<string> Functions = ["sum", "avg", "min", "max", "count"];
+    /// <summary>What a pivot can calculate of a column, in the order a spreadsheet offers them.</summary>
+    public static readonly IReadOnlyList<string> Functions = ["sum", "count", "avg", "max", "min", "product", "countn", "stdev", "stdevp", "var", "varp"];
 
-    [GeneratedRegex(@"^(sum|avg|min|max|count)\(\s*(?:([\p{L}_][\p{L}\p{N}_]*)\s*(?:\?\?\s*[^()]+)?)?\s*\)$")]
+    // One function of one column: sum(金額), with what an empty cell counts as (sum(金額 ?? 0円)) or without the empty ones (avg(金額 where 金額 != empty)).
+    [GeneratedRegex(@"^(sum|count|avg|max|min|product|countn|stdevp|stdev|varp|var)\(\s*(?:([\p{L}_][\p{L}\p{N}_]*)\s*(?:\?\?\s*[^()]+|\s+where\s+\2\s*!=\s*empty)?)?\s*\)$")]
     private static partial Regex Simple();
 
     [GeneratedRegex(@"^(\s*col\s+[\p{L}_][\p{L}\p{N}_]*\s*=\s*)(.*?)(\s*(?::\s*\S+)?\s*)$")]
@@ -62,7 +64,9 @@ public static partial class PivotEditor
     // `sum(金額)`, with what an empty cell counts as when the column has empty cells: `sum(金額 ?? 0円)`.
     static string Formula(Workbook wb, TableData source, string function, string? column)
     {
-        if (function == "count" || column == null) return "count()";
+        if (column == null) return "count()";
+        // How many there are, or how many numbers: an empty cell is not counted, and is no mistake.
+        if (function is "count" or "countn") return $"{function}({column})";
         var c = source.Find(column)!;
         NumberValue? first = null;
         bool empty = false;
@@ -73,7 +77,8 @@ public static partial class PivotEditor
             else first ??= v as NumberValue;
         }
         var zero = first == null || first.Percent ? "0" : "0" + first.Unit;
-        return empty && function is "sum" ? $"{function}({column} ?? {zero})" : $"{function}({column})";
+        // An empty cell adds nothing to a sum; of anything else (an average, a deviation) it is no part, and is left out.
+        return !empty ? $"{function}({column})" : function == "sum" ? $"sum({column} ?? {zero})" : $"{function}({column} where {column} != empty)";
     }
 
     /// <summary>

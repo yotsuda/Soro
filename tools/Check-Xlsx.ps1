@@ -66,7 +66,7 @@ try {
                 $bookSays = if ($null -eq $cell.Written) { '' } elseif ($cell.Type -eq 'str') { [string]$cell.Written } else { [double]::Parse($cell.Written, [cultureinfo]::InvariantCulture) }
                 $same = if ($excelSays -is [double] -and $bookSays -is [double]) {
                     # Excel calculates in binary floating point, the book in decimal: equal to twelve digits is equal.
-                    [Math]::Abs($excelSays - $bookSays) -le 1e-9 * [Math]::Max(1, [Math]::Abs($bookSays))
+                    [Math]::Abs($excelSays - $bookSays) -le 1e-9 * [Math]::Max(1.0, [double][Math]::Abs($bookSays))
                 } else { "$excelSays" -eq "$bookSays" }
                 if (-not $same) {
                     $differ++

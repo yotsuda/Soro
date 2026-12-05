@@ -110,7 +110,7 @@ without a type takes the narrowest one all its cells fit.
   expressions, so `予算表[月, 科目].予算` works too), `COLUMN.COLUMN` (from a column typed as a table
   to a column of the row it names).
 - Functions: `if(c, a, b)`, `month(date)`, `year(date)`, `round(n, digits)`, `abs(n)`.
-- Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, written `sum(EXPRESSION where CONDITION by COLUMN, …)`:
+- Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), written `sum(EXPRESSION where CONDITION by COLUMN, …)`:
   - `sum(取引.金額)`: a column with its table's name runs over every row of that table;
   - `sum(金額)`: in a pivot, the rows behind this row; elsewhere, every row of this table;
   - `by 月, 科目` keeps the rows whose 月 and 科目 equal this row's;

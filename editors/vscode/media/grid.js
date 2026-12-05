@@ -94,13 +94,16 @@
             return;
         }
         const numbers = f.columns.filter(c => c.number).map(c => c.name);
+        // How many there are is asked of any column; everything else of a column of numbers.
         value.append(pick(f.functions.map(name => [name, say('fn_' + name)]), fn, v => {
             fn = v;
-            if (fn !== 'count' && !column) column = numbers[0] || null;
-            if (fn !== 'count' && !column) return;
+            if (fn !== 'count' && !numbers.includes(column)) column = numbers[0] || null;
+            if (!column) column = names[0] || null;
+            if (fn !== 'count' && !numbers.includes(column)) return;
             apply();
         }));
-        if (fn !== 'count') value.append(pick((column && !numbers.includes(column) ? [column] : []).concat(numbers).map(n => [n, n]), column, v => { column = v; apply(); }));
+        const choice = fn === 'count' ? names : numbers;
+        value.append(pick((column && !choice.includes(column) ? [column] : []).concat(choice).map(n => [n, n]), column, v => { column = v; apply(); }));
     }
 
     // At the top right: a box to look for a text in every cell.

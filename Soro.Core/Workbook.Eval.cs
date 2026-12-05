@@ -584,6 +584,8 @@ public sealed partial class Workbook
             if (empties++ == 0) firstEmpty = r;
         }
         if (call.Name == "count") return new NumberValue(values.Count, Unit.None);
+        // How many of them are numbers: a cell that is empty or holds a text is not one, and is no mistake here.
+        if (call.Name == "countn") return new NumberValue(values.Count(v => v is NumberValue), Unit.None);
 
         var text = ctx.Formula.Slice(call.Arg!);
         if (empties > 0)
@@ -705,6 +707,24 @@ public sealed partial class Workbook
                 return new NumberValue(total, unit, percent);
             case "avg":
                 return new NumberValue(total / numbers.Count, unit, percent);
+            case "product":
+                // Units multiplied by one another say nothing (円 × 円 × 円): the product is a plain number.
+                try { return new NumberValue(numbers.Aggregate(1m, (all, n) => all * n.N), Unit.None); }
+                catch (OverflowException) { return Err("DC303", $"the product of '{text}' is too large a number"); }
+            case "stdev" or "stdevp" or "var" or "varp":
+            {
+                // Of a sample (stdev, var: divided by one less than how many there are) or of all there is (stdevp, varp).
+                int over = numbers.Count - (name is "stdev" or "var" ? 1 : 0);
+                if (over <= 0) return EmptyValue.Instance;
+                double mean = (double)total / numbers.Count;
+                double variance = numbers.Sum(n => ((double)n.N - mean) * ((double)n.N - mean)) / over;
+                try
+                {
+                    // A variance is in the unit squared, which is no unit anyone reads: a plain number. A deviation is in the unit.
+                    return name is "var" or "varp" ? new NumberValue((decimal)variance, Unit.None) : new NumberValue((decimal)Math.Sqrt(variance), unit, percent);
+                }
+                catch (OverflowException) { return Err("DC303", $"the {name} of '{text}' is too large a number"); }
+            }
             default: // median
                 var sorted = numbers.Select(n => n.N).Order().ToList();
                 int mid = sorted.Count / 2;
