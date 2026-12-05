@@ -720,6 +720,41 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openPreview');
     });
 
+    await step('typed in a book: Enter after a table and after a column starts the next line indented, and the words and the columns are offered', async () => {
+        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-type-'));
+        fs.writeFileSync(path.join(place, 'items.csv'), 'id,price,note\na,100,x\nb,200,y\n');
+        fs.writeFileSync(path.join(place, 'typed.soro'), 'table items from items.csv');
+        const typedDoc = await vscode.workspace.openTextDocument(path.join(place, 'typed.soro'));
+        const editor = await vscode.window.showTextDocument(typedDoc, vscode.ViewColumn.One);
+        const end = () => { const last = typedDoc.lineAt(typedDoc.lineCount - 1); editor.selection = new vscode.Selection(last.range.end, last.range.end); };
+        const type = async text => { end(); await vscode.commands.executeCommand('type', { text }); };
+        // Enter after the table's line: the next line starts indented. After a column's line: indented as it is.
+        await type('\n');
+        assert.strictEqual(typedDoc.getText().replace(/\r\n/g, '\n'), 'table items from items.csv\n  ');
+        await type('col price : int');
+        await type('\n');
+        assert.strictEqual(typedDoc.getText().replace(/\r\n/g, '\n'), 'table items from items.csv\n  col price : int\n  ');
+        // At the start of the line: the words a line of a table starts with, `col` first.
+        const offered = async () => {
+            end();
+            const list = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', typedDoc.uri, editor.selection.active);
+            return list.items.filter(i => i.sortText && /^\d{4}$/.test(i.sortText)).sort((a, b) => a.sortText.localeCompare(b.sortText));
+        };
+        const words = await until('the words of a table to be offered', async () => { const w = await offered(); return w.length >= 9 && w; });
+        const label = i => typeof i.label === 'string' ? i.label : i.label.label;
+        assert.deepStrictEqual(words.slice(0, 2).map(label), ['col', 'key']);
+        // `col` is put in with a blank, and asks for the list again: the columns that have no line of their own yet.
+        const col = words[0];
+        assert.strictEqual(col.insertText, 'col ');
+        assert.strictEqual(col.command && col.command.command, 'editor.action.triggerSuggest');
+        await type('col ');
+        const columns = await until('the columns to be offered after `col `', async () => { const c = await offered(); return c.length > 0 && c; });
+        assert.deepStrictEqual(columns.map(label), ['id', 'note']);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+    });
+
     await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {
         // A book and its data in a folder of their own; the CSV file is open in no editor.
         const far = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-far-'));

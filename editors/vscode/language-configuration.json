@@ -11,11 +11,15 @@
     { "open": "[", "close": "]" },
     { "open": "\"", "close": "\"" }
   ],
-  "indentationRules": {
-    "increaseIndentPattern": "^(book|table|pivot)\\b.*$",
-    "decreaseIndentPattern": "^$"
-  },
   "onEnterRules": [
+    {
+      "beforeText": "^(table|pivot|view|chart)\\s.*$",
+      "action": { "indent": "indent" }
+    },
+    {
+      "beforeText": "^\\s+(col|key|check|total|show|hide|where|sort|rows|cols|cell|across|by|x|bar|line|note)\\b.*$",
+      "action": { "indent": "none" }
+    },
     {
       "beforeText": "^\\s*- .+$",
       "action": { "indent": "none", "appendText": "- " }

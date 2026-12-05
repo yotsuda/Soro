@@ -142,6 +142,8 @@ public sealed partial class Server(JsonRpc rpc)
             documentSymbolProvider = true,
             hoverProvider = true,
             definitionProvider = true,
+            // After a blank (`col `, `show a, `) and a comma: the columns that can stand there.
+            completionProvider = new { triggerCharacters = new[] { " ", "," } },
         },
         serverInfo = new { name = "soro-lsp", version = "0.1" },
     };
@@ -1007,6 +1009,111 @@ public sealed partial class Server(JsonRpc rpc)
             if (found == null && decl.Tables.Select(t => Column(t, word)).OfType<int>().Distinct().ToList() is { Count: 1 } only) found = only[0];
         }
         return found is { } line ? new { uri, range = LineRange(lines, line) } : null;
+    }
+
+    // The words a line under each kind of block starts with, each with what it is for (shown beside it in the list).
+    static readonly (string Word, string For)[] TableWords =
+    [
+        ("col", "a column: its type (col 金額 : 円) or a formula (col 粗利 = 売上 - 原価)"), ("key", "the columns that name a row"),
+        ("check", "what must hold for every row"), ("total", "columns to add up in a row at the bottom"),
+        ("show", "the columns shown, in this order"), ("hide", "columns not shown"),
+        ("where", "of a table made from another: only the rows this holds for"), ("sort", "of a table made from another: the order of the rows"),
+        ("note", "what the table is"),
+    ];
+    static readonly (string Word, string For)[] PivotWords =
+    [
+        ("rows", "the columns whose values make the rows"), ("cols", "the column whose values become columns"),
+        ("cell", "what is calculated where a row and a column meet"), ("col", "a column calculated for each row (col 計 = sum(金額))"),
+        ("total", "columns to add up in a row at the bottom"), ("where", "only the rows of the table this holds for"),
+        ("check", "what must hold for every row"), ("show", "the columns shown, in this order"), ("hide", "columns not shown"), ("note", "what the pivot is"),
+    ];
+    static readonly (string Word, string For)[] ViewWords = [("across", "the key column whose values go across"), ("show", "the columns under each of them"), ("note", "what the view is")];
+    static readonly (string Word, string For)[] ChartWords = [("bar", "columns drawn as bars"), ("line", "columns drawn as lines"), ("by", "a series for each value of this column"), ("x", "the column along the bottom"), ("note", "what the chart is")];
+    static readonly (string Word, string For)[] TopWords =
+    [
+        ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("view", "view NAME from TABLE"),
+        ("chart", "chart NAME from TABLE"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("book", "the title of the book"),
+    ];
+    // The words after which the names of columns come: when one is chosen from the list, the list of columns opens.
+    static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "cols", "across", "by", "x", "bar", "line"];
+
+    /// <summary>
+    /// What can be written at the cursor: at the start of a line, the words a line starts with there; after a
+    /// word that takes columns (`col `, `show a, `), the columns of the table; after `from `, the tables and the files.
+    /// </summary>
+    [JsonRpcMethod("textDocument/completion")]
+    public object? Completion(JsonElement p)
+    {
+        var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
+        if (!_documents.TryGetValue(uri, out var doc)) return null;
+        var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
+        int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
+        if (at >= lines.Length) return null;
+        var before = lines[at][..Math.Min(character, lines[at].Length)];
+        var book = doc.Book;
+
+        // The block the line is in: the line before it that starts at the margin.
+        int head = at;
+        while (head >= 0 && (head == at || lines[head].Length == 0 || char.IsWhiteSpace(lines[head][0]) || lines[head].StartsWith("//", StringComparison.Ordinal))) head--;
+        var block = head < 0 ? [] : lines[head].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string kind = block.Length > 0 ? block[0] : "", name = block.Length > 1 ? block[1] : "";
+        var table = book?.FindTable(name);
+        TableData? Source() => kind switch
+        {
+            "pivot" => table?.Decl.SourceTable is { } s ? book!.FindTable(s) : null,
+            "view" or "chart" => block.Length > 3 ? book?.FindTable(block[3]) : null,
+            _ => table,
+        };
+
+        static object Item(string label, int itemKind, string? detail = null, string? insert = null, bool again = false, int order = 0) => new
+        {
+            label, kind = itemKind, detail, insertText = insert ?? label, sortText = $"{order:D4}",
+            // A word that takes columns: once it is in, the list of the columns is asked for.
+            command = again ? new { title = "", command = "editor.action.triggerSuggest" } : null,
+        };
+        IEnumerable<object> Words((string Word, string For)[] words) =>
+            words.Select((w, i) => Item(w.Word, 14 /* keyword */, w.For, w.Word + " ", TakeColumns.Contains(w.Word) || w.Word is "table" or "pivot" or "view" or "chart", i));
+        IEnumerable<object> Columns(IEnumerable<Column>? columns, IEnumerable<string> taken) =>
+            (columns ?? []).Where(c => !taken.Contains(c.Name) && Lexer.IsName(c.Name)).Select((c, i) => Item(c.Name, 5 /* field */, c.Type.Kind == TypeKind.Infer ? null : c.Type.ToString(), order: i));
+
+        // After `from `: the tables of the book, and for a table the CSV files beside it.
+        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|view|chart)\s+\S+\s+from\s+(\S*)$");
+        if (from.Success)
+        {
+            var items = (book?.Tables ?? []).Where(t => t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", order: 100 + i)).ToList();
+            if (from.Groups[1].Value == "table")
+                try { items.AddRange(Directory.EnumerateFiles(doc.Dir).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i))); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return items;
+        }
+
+        // At the margin: the words a block starts with.
+        if (before.Length > 0 && !char.IsWhiteSpace(before[0])) return before.All(Lexer.IsNameChar) ? Words(TopWords).ToList() : null;
+        // Under a block, at the start of the line: the words of that kind of block.
+        var typed = before.TrimStart();
+        if (typed.All(Lexer.IsNameChar))
+            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), _ => (IEnumerable<object>)[] }).ToList();
+
+        // After a word that takes columns: the columns, without those the line has already.
+        var takes = System.Text.RegularExpressions.Regex.Match(typed, @"^(\p{L}+)\s+(.*)$");
+        if (!takes.Success || !TakeColumns.Contains(takes.Groups[1].Value)) return null;
+        string word = takes.Groups[1].Value, rest = takes.Groups[2].Value;
+        // `col` names one column, then says its type or its formula: the list is for the name only. The others take a list.
+        if (word is "col" or "across" or "by" or "x" or "cols" ? rest.Any(c => !Lexer.IsNameChar(c)) : rest.Split(',')[^1].Trim().Any(c => !Lexer.IsNameChar(c) && c != '*')) return null;
+        var listed = rest.Split(',').SkipLast(1).Select(n => n.Trim().Split(' ')[0]).ToHashSet();
+        var source = Source();
+        return ((kind, word) switch
+        {
+            // A column of a table that has no line of its own yet: `col` gives it a type. (A new one, with a formula, is typed.)
+            ("table", "col") => Columns(table?.Columns.Where(c => c.Kind != ColumnKind.Computed), table?.Decl.Cols.Select(c => c.Name) ?? []),
+            ("table", "sort") => Columns(table?.Source?.Columns ?? table?.Columns, listed),
+            ("table", _) => Columns(table?.Columns, listed),
+            ("pivot", "rows" or "cols") => Columns(source?.Columns, listed),
+            ("pivot", "col") => (IEnumerable<object>)[],
+            ("pivot", _) => Columns(table?.Columns, listed),
+            ("view" or "chart", _) => Columns(source?.Columns, listed),
+            _ => [],
+        }).ToList();
     }
 
     /// <summary>On the line of a calculated column or a `value`: how its first row, or the value, came out.</summary>

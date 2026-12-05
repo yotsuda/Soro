@@ -137,6 +137,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Views and charts** are read off the tables: a table laid out across its months, bars and
   lines of its columns. A chart is drawn in the preview with its numbers under it, and is
   numbers in the report an AI reads.
+- **Typing a book**: Enter after a `table` line starts the next line indented; the words a line
+  can start with are offered (`col`, `key`, `show`…), and once `col` is in, the columns of the
+  file that have no line yet; after `from`, the CSV files beside the book and its tables.
 - **Go to Definition** (F12) leads from a name in a book to the line it is written on: a table, a
   value, a column.
 - A cell can be asked how it got its value (`soro explain`), and a book exports to **an Excel

@@ -204,6 +204,12 @@
         "when": "activeCustomEditorId == 'soro.sheet'"
       }
     ],
+    "configurationDefaults": {
+      "[soro]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true
+      }
+    },
     "configuration": {
       "title": "Soro",
       "properties": {

@@ -441,6 +441,76 @@ public class LspTests
     }
 
     [Fact]
+    public async Task What_can_be_written_at_the_cursor_is_offered()
+    {
+        // Each line ends where the cursor is asked about; the book is one being typed, with lines that say nothing yet.
+        const string book = """
+            table items from items.csv
+              key id
+              col price : 円
+              col twice = price * 2
+              co
+              col 
+              show id, pr
+              show id, 
+
+            pivot byNote from items
+              ro
+              rows 
+              col 
+              total 
+
+            view v from items
+              across 
+
+            ta
+            table other from 
+            pivot p from 
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        // What is offered at the end of the n-th line that is this text: the labels, in their order.
+        async Task<(List<string> Labels, JsonElement Items)> At(string text, int nth = 0)
+        {
+            int line = Enumerable.Range(0, lines.Length).Where(i => lines[i] == text).ElementAt(nth);
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line, character = text.Length } });
+            if (answer.ValueKind != JsonValueKind.Array) return ([], answer);
+            return ([.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString()).Select(i => i.GetProperty("label").GetString()!)], answer);
+        }
+
+        // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
+        // and then asks for the list again: the columns come without another key.
+        var (words, items) = await At("  co");
+        Assert.Equal(["col", "key", "check", "total", "show", "hide", "where", "sort", "note"], words);
+        var col = items.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "col");
+        Assert.Equal("col ", col.GetProperty("insertText").GetString());
+        Assert.Equal("editor.action.triggerSuggest", col.GetProperty("command").GetProperty("command").GetString());
+        Assert.False(items.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "note").TryGetProperty("command", out var none) && none.ValueKind != JsonValueKind.Null);
+
+        // After `col `: the columns of the file that have no line of their own yet (price has; twice is calculated).
+        Assert.Equal(["id", "note"], (await At("  col ")).Labels);
+        // In a list: every column, without those the line names already.
+        Assert.Equal(["price", "note", "twice"], (await At("  show id, pr")).Labels);
+        Assert.Equal(["price", "note", "twice"], (await At("  show id, ")).Labels);
+        // Once the name is there, what follows is typed: nothing is offered.
+        Assert.Empty((await At("  col price : 円")).Labels);
+
+        // Under a pivot: its own words; `rows` takes columns of the table it is made from; its `col` names a new column.
+        Assert.Equal(["rows", "cols", "cell", "col", "total", "where", "check", "show", "hide", "note"], (await At("  ro")).Labels);
+        Assert.Equal(["id", "price", "note", "twice"], (await At("  rows ")).Labels);
+        Assert.Empty((await At("  col ", 1)).Labels);
+        // (Its `total` takes its own columns: it has none while its `rows` line names nothing, and nothing is offered.)
+        Assert.Empty((await At("  total ")).Labels);
+        Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
+
+        // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
+        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "book"], (await At("ta")).Labels);
+        Assert.Equal(["items.csv", "items", "byNote"], (await At("table other from ")).Labels);
+        Assert.Equal(["items", "byNote"], (await At("pivot p from ")).Labels);
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_cell_is_found_where_it_is_written()
     {
         var (rpc, client, uri, csv) = await Open();
