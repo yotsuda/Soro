@@ -487,3 +487,38 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 #selection { color: var(--vscode-editor-foreground); }
 #message { margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-editor-foreground); }
 #message.bad { color: var(--bad); }
+
+/* ---- a pivot: what groups it, in color ----
+   A pivot's cells are of two kinds: the names its rows are grouped by, and the numbers calculated for them. The
+   names are tinted, the numbers are left plain: where the color ends, the numbers begin. One hue for what goes
+   down (the `rows` columns), another for what goes across (the columns `cols` makes): the same two mark "Rows"
+   and "Columns" in the bar over the pivot. They are hues nothing else here has: the selection is the theme's
+   accent (blue), a check that fails is red, one that warns is yellow, one that holds is green.
+   A tint, never a full color: the text stays the text's color, and reads the same on it in both themes. */
+body { --rows-hue: #00a08a; --cols-hue: #7a5cf0; }
+body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { --rows-hue: #00a888; --cols-hue: #9887ef; }
+
+/* The numbers: plain. (Everything in a pivot is calculated: the gray that says "calculated" in a table says nothing here.) */
+#view.pivot .row .cell.k-cell, #view.pivot .row .cell.k-computed { background: var(--vscode-editor-background); }
+/* The names down the rows: the outermost column the deepest, each one in lighter. */
+#view.pivot .row .cell.k-key { background: color-mix(in srgb, var(--rows-hue) 20%, var(--vscode-editor-background)); }
+#view.pivot .row .cell.k-key.g2 { background: color-mix(in srgb, var(--rows-hue) 12%, var(--vscode-editor-background)); }
+#view.pivot .row .cell.k-key.g3 { background: color-mix(in srgb, var(--rows-hue) 7%, var(--vscode-editor-background)); }
+/* A row that stands over others: a band of the hue across the numbers too, so that the eye finds where a group starts. */
+#view.pivot .row.node .cell { background: color-mix(in srgb, var(--rows-hue) 9%, var(--vscode-editor-background)); }
+#view.pivot .row.node.n2 .cell { background: color-mix(in srgb, var(--rows-hue) 5%, var(--vscode-editor-background)); }
+#view.pivot .row.node .cell.k-key { background: color-mix(in srgb, var(--rows-hue) 20%, var(--vscode-editor-background)); }
+#view.pivot .row.node.n2 .cell.k-key.g2 { background: color-mix(in srgb, var(--rows-hue) 12%, var(--vscode-editor-background)); }
+/* Their names at the top, and those of the columns made across. */
+#view.pivot #head .cell.k-key { background: color-mix(in srgb, var(--rows-hue) 30%, var(--head)); }
+#view.pivot #head .cell.k-cell { background: color-mix(in srgb, var(--cols-hue) 24%, var(--head)); }
+/* What says more than the grouping keeps its say: the selection, the cell the keys are in, a check that does not hold. */
+#view.pivot .row.fail .cell { background: color-mix(in srgb, var(--bad) 14%, var(--vscode-editor-background)); }
+#view.pivot .row.warn .cell { background: color-mix(in srgb, var(--warn) 14%, var(--vscode-editor-background)); }
+#view.pivot .row .cell.sel { background: color-mix(in srgb, var(--accent) 22%, var(--vscode-editor-background)); }
+#view.pivot .row .cell.act { background: var(--vscode-editor-background); }
+#view.pivot #head .cell.on { background: color-mix(in srgb, var(--accent) 30%, var(--head)); }
+/* In the bar: the same two hues before the two labels. */
+#fields .label.rows::before, #fields .label.cols::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; }
+#fields .label.rows::before { background: var(--rows-hue); }
+#fields .label.cols::before { background: var(--cols-hue); }

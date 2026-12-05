@@ -62,16 +62,17 @@
             select.addEventListener('change', () => chosen(select.value));
             return select;
         };
-        const group = label => {
+        // (The mark before a label is the color of what it chooses in the grid: the columns down, the columns across.)
+        const group = (label, mark) => {
             const box = el('span', 'group');
-            box.append(el('span', 'label', label));
+            box.append(el('span', 'label' + (mark ? ' ' + mark : ''), label));
             fieldsBar.append(box);
             return box;
         };
         const names = f.columns.map(c => c.name);
 
         // Down the rows: each column, to be changed for another or taken away, and one more to add.
-        const down = group(say('fieldRows'));
+        const down = group(say('fieldRows'), 'rows');
         rows.forEach((name, i) => {
             const others = names.filter(n => n === name || (!rows.includes(n) && n !== cols));
             const options = others.map(n => [n, n]);
@@ -82,7 +83,7 @@
         if (free.length > 0) down.append(pick([['', say('fieldAdd')]].concat(free.map(n => [n, n])), '', v => { if (v) { rows.push(v); apply(); } }));
 
         // Across: one column, or none.
-        const across = group(say('fieldCols'));
+        const across = group(say('fieldCols'), 'cols');
         across.append(pick([['', say('fieldNone')]].concat(names.filter(n => !rows.includes(n)).map(n => [n, n])), cols || '', v => { cols = v || null; apply(); }));
 
         // What is calculated: a function of a column of numbers. A formula that is more than that is the book's to change.
@@ -329,6 +330,7 @@
             words = m.words || words;
             book = null;
             table = null;
+            view.classList.remove('pivot');
             fieldsBar.hidden = true;
             levels = vis = whereOf = null;
             canOpen = false;
@@ -512,6 +514,7 @@
             sorted = asked && asked.sortColumn !== null && asked.sortColumn !== undefined ? { column: asked.sortColumn, descending: !!asked.descending } : null;
             if (!same) filterBar.hidden = true;
             canOpen = !!t.pivot;
+            view.classList.toggle('pivot', canOpen);
             // A pivot: what it is made of, to put it together otherwise from here (asked of the book each time it is calculated).
             if (canOpen) vscode.postMessage({ type: 'fields', table: t.name }); else fieldsBar.hidden = true;
             levels = t.levels || null;
@@ -532,7 +535,8 @@
             totals = t.totals || null;
             // While a cell is typed the columns keep their widths: they change only with the columns themselves.
             // (Wide enough for the name and the button of the column's filter beside it.)
-            if (!same || before !== columns) { widths = t.widths.map((w, c) => Math.max(pixels(w), filterable ? Math.min(lettersOf(header[c] || '') * 8 + 46, 360) : 0)); useKept(); }
+            // (And in a pivot, the columns its rows are grouped by have the mark that opens a row before the name.)
+            if (!same || before !== columns) { widths = t.widths.map((w, c) => Math.max(pixels(w), filterable ? Math.min(lettersOf(header[c] || '') * 8 + 46, 360) : 0) + (t.pivot && t.columns[c].kind === 'key' ? 18 : 0)); useKept(); }
             if (same) stale(); else fresh();
         }
         drawTabs();
@@ -619,6 +623,7 @@
 
     function useChart(c) {
         chart = c;
+        view.classList.remove('pivot');
         fieldsBar.hidden = true;
         filterable = false;
         levels = vis = whereOf = null;
@@ -991,7 +996,7 @@
             const node = at.d === -2;
             const data = node ? nodeOf(at.level, at.p) : cache.get(at.g);
             if (!node && vis) { low = Math.min(low, at.g); high = Math.max(high, at.g); }
-            const row = el('div', 'row' + (node ? ' node' : '') + (data && data.state ? ' ' + data.state : ''));
+            const row = el('div', 'row' + (node ? ' node n' + Math.min(at.level, 3) : '') + (data && data.state ? ' ' + data.state : ''));
             row.style.top = topOf(r) + 'px';
             row.dataset.r = r;
 
@@ -1013,6 +1018,8 @@
                 cell.dataset.r = r;
                 cell.dataset.c = c;
                 if (data && c >= data.cells.length) cell.classList.add('none');     // the row is shorter than the header
+                // In a pivot, the columns its rows are grouped by: each marked by how far out it is (the first is outermost).
+                if (canOpen && kinds[c] === 'key') cell.classList.add('g' + Math.min(c + 1, 3));
                 const error = data && data.errors && data.errors[c];
                 if (error) { cell.classList.add('err'); cell.title = error; }
                 // A row of a pivot opens: the mark before its name shows the rows behind it, and hides them again.
