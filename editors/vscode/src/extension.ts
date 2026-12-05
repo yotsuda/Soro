@@ -154,7 +154,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: false }));
 
     context.subscriptions.push(
-        vscode.commands.registerCommand('soro.openPreview', () => openBook(context)),
+        vscode.commands.registerCommand('soro.openPreview', (given?: unknown) => {
+            // Nothing that goes wrong here is to pass unseen: a press that does nothing tells nobody anything.
+            try { openBook(context, given); }
+            catch (e) { void vscode.window.showErrorMessage(t('Soro: the preview could not be opened: {0}', e instanceof Error ? e.stack ?? e.message : String(e))); }
+        }),
         vscode.commands.registerCommand('soro.openGrid', (given?: unknown) => openSheet(context, given)),
         vscode.commands.registerCommand('soro.exportXlsx', exportXlsx),
         vscode.commands.registerCommand('soro.goToLine', goToLine),
@@ -339,10 +343,18 @@ function watchDisk(uri: string | undefined): void {
 
 // ---- the tables of a book ----
 
-function openBook(context: vscode.ExtensionContext): void {
-    const editor = vscode.window.activeTextEditor;
-    const uri = editor?.document.languageId === 'soro' ? editor.document.uri.toString() : undefined;
-    if (!uri) return;
+function openBook(context: vscode.ExtensionContext, given?: unknown): void {
+    // Which book: the one whose button was pressed (VS Code hands the file over), else the one the keys are in,
+    // else the one in view. With the keys in a grid (a page, not a text editor) there is no "active text editor".
+    const isBook = (document: vscode.TextDocument): boolean => document.languageId === 'soro' || document.uri.path.toLowerCase().endsWith('.soro');
+    const active = vscode.window.activeTextEditor;
+    const uri = given instanceof vscode.Uri && given.path.toLowerCase().endsWith('.soro') ? given.toString()
+        : active && isBook(active.document) ? active.document.uri.toString()
+        : vscode.window.visibleTextEditors.find(e => isBook(e.document))?.document.uri.toString();
+    if (!uri) {
+        void vscode.window.showWarningMessage(t('Soro: open a book (.soro) first: its preview is opened from its editor.'));
+        return;
+    }
     // A preview that is open shows this book now: brought to the front, where another tab may lie over it.
     if (book) { book.panel.reveal(); void showBook(uri); return; }
 

@@ -87,6 +87,36 @@ async function run(clipboardWorks) {
         if (!clipboardWorks) { clip = standIn; api.useClipboard(standIn); }
     });
 
+    await step('the first preview of a window: of a book made by a press on a CSV file in the grid', async () => {
+        const first = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-first-'));
+        fs.copyFileSync(path.join(__dirname, '..', '..', '..', '..', 'samples', 'budget', 'actual.csv'), path.join(first, 'actual.csv'));
+        const uri = vscode.Uri.file(path.join(first, 'actual.csv'));
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
+        const grid = await until('the grid that is the editor of the file', () => api.editor(uri.toString()));
+        const said = await grid.pivot();
+        assert.ok(said && !said.bad, JSON.stringify(said));
+        const previewTab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.preview'));
+        await new Promise(r => setTimeout(r, 1500));
+        assert.ok(previewTab(), 'no preview was opened');
+        // And from the book's own editor, with the preview closed: the button of the title bar.
+        await vscode.window.tabGroups.close(previewTab());
+        await new Promise(r => setTimeout(r, 500));
+        await vscode.commands.executeCommand('soro.openPreview');
+        await until('the preview opened from the book', previewTab);
+        // With the keys in the grid of the CSV file (no text editor is the active one), the button of the book's
+        // title bar still opens it: VS Code hands the book over, and the book is in view.
+        await vscode.window.tabGroups.close(previewTab());
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.Two });
+        await until('the grid to have the keys', () => !vscode.window.activeTextEditor);
+        await vscode.commands.executeCommand('soro.openPreview', vscode.Uri.file(path.join(first, 'actual.soro')));
+        await until('the preview opened with the keys in a grid', previewTab);
+        await vscode.window.tabGroups.close(previewTab());
+        await vscode.commands.executeCommand('soro.openPreview');
+        await until('the preview opened of the book in view', previewTab);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.window.showTextDocument(csv, vscode.ViewColumn.One);
+    });
+
     // ---- a CSV file on its own ----
 
     await step('a CSV file opens as a grid and gives the rows asked for', async () => {

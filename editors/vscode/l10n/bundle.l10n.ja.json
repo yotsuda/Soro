@@ -115,6 +115,8 @@
   "Makes a book (.soro) beside this file, with a pivot chosen from what its columns hold, and opens it": "このファイルの隣に本（.soro）を作り、列の中身から選んだピボットを入れて開きます",
   "A pivot is made for a file on the disk.": "ピボットは、ディスクにあるファイルに対して作ります。",
   "The file could not be read.": "ファイルを読めませんでした。",
+  "Soro: open a book (.soro) first: its preview is opened from its editor.": "Soro: 先に本（.soro）を開いてください。プレビューは、本のエディタから開きます。",
+  "Soro: the preview could not be opened: {0}": "Soro: プレビューを開けませんでした: {0}",
   "total": "合計",
   "line {0}": "{0} 行目"
 }
