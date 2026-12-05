@@ -124,9 +124,14 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
             filter: async filters => {
                 const answer = await this.ask<Answer | null>('filter', document, { filters });
                 if (!answer) return undefined;
-                if (!answer.ok) return { message: answer.message, bad: true };      // a pattern that cannot be read
-                // Other rows are shown: the page starts from the top of them.
+                if (!answer.ok) {
+                    // A condition that cannot be read: the rows stay as they were filtered, and the page puts its conditions back.
+                    for (const one of document.panels) one.post({ type: 'filterRefused' });
+                    return { message: answer.message, bad: true };
+                }
+                // Other rows are shown: the page starts from the top of them, and marks the columns that are filtered now.
                 this.tell(document, answer, true);
+                for (const one of document.panels) one.post({ type: 'filtered', columns: filters.map(f => f.column) });
                 return filters.length === 0 ? undefined
                     : { message: t('{0} of {1} rows are shown.', answer.rows.toLocaleString(), answer.total.toLocaleString()), bad: false };
             },

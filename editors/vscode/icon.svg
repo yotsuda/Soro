@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Soro (揃): a sheet whose rows and columns line up; the indigo header row, the unbleached-white cells of the CSV, and the vermilion column the book computes. Kakiwari's vermilion, unbleached white and indigo, flat colors on the Lily# family's ground. Centered: 23.5 left and right, 26.5 above and below. -->
+  <defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#2d2d30"/><stop offset="100%" stop-color="#1e1e1e"/></linearGradient></defs>
+  <rect width="128" height="128" rx="16" fill="url(#bg)"/>
+  <rect x="23.5" y="26.5" width="23.667" height="15" fill="#264478"/>
+  <rect x="52.167" y="26.5" width="23.667" height="15" fill="#264478"/>
+  <rect x="80.833" y="26.5" width="23.667" height="15" fill="#264478"/>
+  <rect x="23.5" y="46.5" width="23.667" height="15" fill="#F1E9D6"/>
+  <rect x="52.167" y="46.5" width="23.667" height="15" fill="#F1E9D6"/>
+  <rect x="80.833" y="46.5" width="23.667" height="15" fill="#E2502F"/>
+  <rect x="23.5" y="66.5" width="23.667" height="15" fill="#F1E9D6"/>
+  <rect x="52.167" y="66.5" width="23.667" height="15" fill="#F1E9D6"/>
+  <rect x="80.833" y="66.5" width="23.667" height="15" fill="#E2502F"/>
+  <rect x="23.5" y="86.5" width="23.667" height="15" fill="#F1E9D6"/>
+  <rect x="52.167" y="86.5" width="23.667" height="15" fill="#F1E9D6"/>
+  <rect x="80.833" y="86.5" width="23.667" height="15" fill="#E2502F"/>
+</svg>

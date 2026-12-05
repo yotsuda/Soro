@@ -96,6 +96,9 @@
             if (m.type === 'ready') {
                 post({ type: 'layout', words, layout: { rows: total, columns: header.length, header, widths: [10, 8, 14, 6, 4, 12], numbers: [false, false, false, true, false, false], editable: query.has('edit'), encoding: 'utf-8', delimiter: ',', encodingKey: 'utf-8', encodings: ['utf-8', 'utf-16le', 'utf-16be', 'shift_jis', 'euc-jp', 'gb18030', 'big5', 'euc-kr', 'windows-1252'], saidEncoding: false, saidDelimiter: query.has('said') } });
                 if (query.has('cursor')) post({ type: 'cursor', row: +query.get('cursor'), column: query.has('cursorColumn') ? +query.get('cursorColumn') : -1 });
+            } else if (m.type === 'filter') {
+                // As the extension does: a condition that cannot be read ('bad' here) is refused, and nothing is said of the columns.
+                post(m.filters.some(f => f.text === 'bad') ? { type: 'filterRefused' } : { type: 'filtered', columns: m.filters.map(f => f.column) });
             } else if (m.type === 'values') {
                 post({ type: 'values', id: m.id, complete: m.column !== 0, values: m.column === 3 ? [{ value: '', count: 3 }, { value: '1000', count: 1 }, { value: '1037', count: 2 }] : ['サーバー', 'ツール', '外注', '通信費', '消耗品'].map((value, i) => ({ value, count: 200 + i })) });
             } else if (m.type === 'rows') {

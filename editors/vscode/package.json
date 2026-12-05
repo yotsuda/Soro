@@ -4,6 +4,7 @@
   "description": "%description%",
   "version": "0.1.0",
   "publisher": "yotsuda",
+  "icon": "icon.png",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

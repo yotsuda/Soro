@@ -59,6 +59,8 @@
     let filterTexts = [];             // what each column must hold, as typed under its name
     let filterValues = [];            // the values chosen for each column from the list of what it holds (none: all)
     let filterTimer = 0;
+    let applied = { texts: [], values: [] };      // the conditions of the filter the rows are shown by
+    let filtered = new Set();         // the columns that have a filter, as the extension last said
     let sorted = null;                // the column the rows are in the order of: { column, descending }
     let format = null;                // how the file is written, as the layout told it (a file edited in the grid)
     const SIGNS = { ',': 'comma', '\t': 'tab', ';': 'semicolon', '|': 'bar' };     // the signs between fields, and the words for them
@@ -106,6 +108,8 @@
             formatText.className = format ? 'format' : '';
             filterTexts = [];
             filterValues = [];
+            applied = { texts: [], values: [] };
+            filtered = new Set();
             sorted = null;
             closeMenu();
             filterBar.hidden = true;
@@ -145,6 +149,21 @@
             // Drawn here and now, at the place just scrolled to: the row must be there to be marked,
             // and this must not hang on the browser telling of the scroll.
             draw();
+        } else if (m.type === 'filtered') {
+            // The columns that have a filter now. A filter that was refused (a condition that cannot be
+            // read) is not among them: what is typed stays to be put right, and its column is not marked.
+            filtered = new Set(m.columns);
+            applied = { texts: filterTexts.slice(), values: filterValues.slice() };
+            markFilters();
+        } else if (m.type === 'filterRefused') {
+            // What was asked could not be read: the rows are filtered as before, so the conditions are
+            // put back to what they were. Not under the hands of someone typing into a box under a
+            // name: a pattern half typed is refused too, and is about to be finished.
+            if (filterBar.contains(document.activeElement)) return;
+            filterTexts = applied.texts.slice();
+            filterValues = applied.values.slice();
+            if (!filterBar.hidden) buildFilters();
+            markFilters();
         } else if (m.type === 'values') {
             if (m.id === menuId) listValues(m.values, m.complete);
         } else if (m.type === 'goto') {
@@ -680,8 +699,7 @@
                 const text = filterTexts[column] || '', values = filterValues[column];
                 if (text.trim() || values) filters.push({ column, text, values });
             }
-            send('filter', { filters });
-            markFilters();
+            send('filter', { filters });       // the marks follow when the extension says which columns are filtered now
         }, wait);
     }
 
@@ -705,7 +723,7 @@
     function markFilters() {
         head.querySelectorAll('.drop').forEach((drop, c) => {
             const order = sorted && sorted.column === c;
-            drop.classList.toggle('on', !!((filterTexts[c] || '').trim() || filterValues[c]) || !!order);
+            drop.classList.toggle('on', filtered.has(c) || !!order);
             // The mark tells the order too: up from the smallest, down from the largest.
             drop.textContent = order ? (sorted.descending ? '↓' : '↑') : '▼';
         });
