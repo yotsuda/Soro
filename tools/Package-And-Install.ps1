@@ -32,8 +32,8 @@ try {
     npm run build
     if ($LASTEXITCODE -ne 0) { throw 'npm run build failed' }
 
-    # The license and the notices go into the package with it: they are the repository's, copied here each time so they cannot drift.
-    foreach ($name in 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.md') { Copy-Item (Join-Path $PSScriptRoot "..\$name") (Join-Path $extension $name) -Force }
+    # The license, the notices and the changelog go into the package with it: they are the repository's, copied here each time so they cannot drift.
+    foreach ($name in 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.md', 'CHANGELOG.md') { Copy-Item (Join-Path $PSScriptRoot "..\$name") (Join-Path $extension $name) -Force }
 
     $vsix = Join-Path $extension 'soro.vsix'
     npx --yes @vscode/vsce package -o $vsix

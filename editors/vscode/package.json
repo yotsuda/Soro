@@ -10,8 +10,12 @@
     "type": "git",
     "url": "https://github.com/yotsuda/soro"
   },
+  "homepage": "https://github.com/yotsuda/soro#readme",
+  "bugs": {
+    "url": "https://github.com/yotsuda/soro/issues"
+  },
+  "preview": true,
   "author": "Yoshifumi Tsuda",
-  "private": true,
   "engines": {
     "vscode": "^1.90.0"
   },

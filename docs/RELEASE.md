@@ -1,0 +1,50 @@
+# リリースの手順
+
+タグ `v<版>` を push すると、`.github/workflows/release.yml` が次をする。
+
+1. テスト（Windows）。落ちたら何も出さない。
+2. VS Code 拡張を 8 つのプラットフォーム（win32-x64/arm64、linux-x64/arm64/armhf、alpine-x64、
+   darwin-x64/arm64）ごとに作る。言語サーバーと MCP サーバーを .NET ごと `server/` に入れる
+   （self-contained、ReadyToRun、単一ファイルにはしない）。使う人は何も入れなくてよい。
+3. CLI（`soro`）と MCP サーバー（`soro-mcp`）を 6 つのプラットフォームごとに zip / tar.gz にする。
+   VS Code を使わない人（Claude Code だけ、ほかの MCP クライアント）向け。
+4. どれも GitHub Release に添付する。リリースノートは `CHANGELOG.md` のいちばん上の節。
+5. シークレット `VSCE_PAT` があれば、Marketplace に公開する（なければ添付だけ）。
+
+作りは Kakiwari のものと同じ（2026-12-06 に写した）。
+
+## 初めてのリリースの前に（一度だけ）
+
+- **CI を一度通す。** main を push すると `ci.yml` が Windows・Ubuntu・macOS でテストを走らせる。Soro は
+  Windows でしか動かしたことがないので、ここで落ちた所を直してからタグを打つ。
+- Marketplace のトークンをリポジトリのシークレット `VSCE_PAT` に入れる。
+  Marketplace → Manage で、パブリッシャー `yotsuda` を持つ Microsoft アカウントの PAT を作る
+  （Organization: All accessible organizations、Scopes: Marketplace の Manage）。Lily#・Kakiwari と同じパブリッシャー。
+- スクリーンショットを `editors/vscode/media/` に置き、`editors/vscode/README.md` から参照する
+  （画像は GitHub の raw URL から読まれるので、push されている必要がある）。まだ無い。
+- 名前の重なり（2026-12-06 に検索で調べた範囲）: Marketplace に "Soro" という拡張は見つからなかった。
+  米国に SORO の登録商標が 1 件ある（登録 5680610、2019 年。指定商品は未確認）。大麻業界向けの CRM の
+  会社 Soro Software（2019 年に買収された）も同名。表計算・CSV の製品は見つからなかった。
+
+## 毎回
+
+1. `CHANGELOG.md` のいちばん上に `## <版>` の節を書く（`[grid]` `[book]` などの印をつけた箇条）。
+2. `editors/vscode/package.json` の `version` は、タグから自動で合わせるので直さなくてよい。
+3. 公開したら、`README.md` の「Marketplace にはまだ無い」という 2 か所（冒頭の注と Installing）を直す。
+4. コミットして push し、タグを打って push する:
+
+   ```
+   git tag v0.1.0
+   git push origin main v0.1.0
+   ```
+
+5. Actions の Release を見る。vsix の 8 つは 1 つずつ順に走る（初回に同時に走ると、Marketplace に
+   拡張を作る競争で 1 つ以外が落ちる。Lily# 0.4.0 の教訓）。
+
+## 気をつけること
+
+- **Marketplace は同じ版を二度受け付けない。** 途中で落ちたら、版を上げて出し直す。
+- 失敗したプラットフォームがあっても、ほかは止めない（fail-fast: false）。落ちた理由をログで見る。
+- macOS と Linux は手元に機械がないので、CI だけが確かめる。拡張そのもの（グリッドの画面）は、どの CI でも
+  動かしていない: 実物の VS Code での e2e（`tools/Test-Extension.ps1`）は手元の Windows だけ。
+- 手元で入れて試すのは `tools/Package-And-Install.ps1`（このマシン向け、.NET が要る版）。

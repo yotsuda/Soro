@@ -1,0 +1,39 @@
+# Changelog
+
+Notable changes to Soro are recorded here, newest first. Release notes are taken from this file:
+the topmost section is the version being tagged, and the release workflow attaches that section
+to the GitHub Release as it is.
+
+## 0.1.0
+
+The first release, as a preview.
+
+- `[grid]` **A CSV file opens as a spreadsheet**, whatever its size: the file is read where it
+  lies, so several hundred megabytes open in about a second. Type into cells, paste a block
+  copied from Excel, cut, delete; undo, redo and save are VS Code's own.
+- `[grid]` **Filter** (conditions, the values of a column to tick, the number filters of a
+  spreadsheet), **sort**, **find and replace** with regular expressions, **go to line**; rows and
+  columns put in, taken out and renamed.
+- `[grid]` **Encodings and separators are found from the file** (UTF-8, UTF-16, Shift_JIS, EUC-JP,
+  GB18030, Big5, EUC-KR, Windows-1252; comma, tab, semicolon, bar), and a save keeps them.
+- `[book]` **A book (`.soro`) beside the CSV files**: types and units for the columns, calculated
+  columns, checks, values, and tables written in the book itself. What does not add up is said
+  with the row and the reason.
+- `[book]` **Tables made from tables**: `where` and `sort`, `join` (with `left join` and
+  `full join`), and `pivot` with rows, a column spread across, totals, and rows that open to show
+  what stands behind them. `view` lays a table out across a key; `chart` draws bars and lines.
+- `[book]` **The preview is a grid too**: a cell typed in it goes to its row of the CSV file; a
+  pivot is put together from lists over it; a click leads to the line of the book that says the
+  column.
+- `[book]` **One touch from a CSV file to a pivot**: the button at the top right of a grid opens
+  the file's book, and makes one with a pivot when there is none.
+- `[editor]` **Completion** says what can be written at the cursor (the words of a block, the
+  columns with what they hold, the values of a column, what a function is given), with findings,
+  hovers, an outline and Go to Definition.
+- `[excel]` **Export to an Excel workbook of formulas** — tables, structured references, named
+  cells — that calculates the same by itself; a CSV file exports as one sheet.
+- `[ai]` **An MCP server** comes inside the extension: an AI inspects a CSV file without reading
+  it, writes and checks a book, asks how a cell got its value, queries, edits rows and exports.
+  VS Code's chat is offered it at once; **Soro: Add the MCP Server to Claude Code** registers it
+  with Claude Code.
+- `[cli]` **`soro`** on the command line: `check`, `explain`, `query`, `inspect`, `export`.
