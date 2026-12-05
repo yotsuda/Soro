@@ -11,6 +11,7 @@
   "command.chooseStripes": "Row Stripes…",
   "color.pivotRows": "The hue of the columns a pivot's rows are grouped by. It is laid as a tint under their cells.",
   "color.pivotColumns": "The hue of the columns a pivot makes across. It is laid as a tint under their names.",
+  "icon.stripes": "Row stripes (a paint roller)",
   "config.language": "The language of Soro's grids and messages. auto: Japanese when VS Code or the system is Japanese, English otherwise. Takes effect in grids opened after the change.",
   "config.serverPath": "The path of the language server (soro-lsp). Empty: the one that comes with the extension."
 }

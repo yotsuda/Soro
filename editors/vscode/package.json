@@ -97,7 +97,7 @@
         "command": "soro.chooseStripes",
         "title": "%command.chooseStripes%",
         "category": "Soro",
-        "icon": { "light": "media/icons/stripes-light.svg", "dark": "media/icons/stripes-dark.svg" }
+        "icon": "$(soro-stripes)"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -215,16 +215,35 @@
         "when": "activeCustomEditorId == 'soro.sheet'"
       }
     ],
+    "icons": {
+      "soro-stripes": {
+        "description": "%icon.stripes%",
+        "default": {
+          "fontPath": "media/icons/soro.woff",
+          "fontCharacter": "\\E001"
+        }
+      }
+    },
     "colors": [
       {
         "id": "soro.pivotRows",
         "description": "%color.pivotRows%",
-        "defaults": { "light": "#00a08a", "dark": "#00a888", "highContrast": "#00a888", "highContrastLight": "#00a08a" }
+        "defaults": {
+          "light": "#00a08a",
+          "dark": "#00a888",
+          "highContrast": "#00a888",
+          "highContrastLight": "#00a08a"
+        }
       },
       {
         "id": "soro.pivotColumns",
         "description": "%color.pivotColumns%",
-        "defaults": { "light": "#7a5cf0", "dark": "#9887ef", "highContrast": "#9887ef", "highContrastLight": "#7a5cf0" }
+        "defaults": {
+          "light": "#7a5cf0",
+          "dark": "#9887ef",
+          "highContrast": "#9887ef",
+          "highContrastLight": "#7a5cf0"
+        }
       }
     ],
     "configurationDefaults": {
@@ -238,7 +257,14 @@
       "properties": {
         "soro.stripes": {
           "type": "string",
-          "enum": ["gray", "blue", "green", "orange", "violet", "off"],
+          "enum": [
+            "gray",
+            "blue",
+            "green",
+            "orange",
+            "violet",
+            "off"
+          ],
           "default": "gray",
           "description": "%config.stripes%"
         },
@@ -262,12 +288,16 @@
   },
   "scripts": {
     "build": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --target=node18 --sourcemap",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/icons.js"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
     "esbuild": "^0.25.0",
+    "svg2ttf": "^6.1.0",
+    "svgicons2svgfont": "^12.0.0",
+    "ttf2woff": "^3.0.0",
     "typescript": "^5.6.0"
   },
   "dependencies": {
