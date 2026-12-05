@@ -481,7 +481,7 @@ public class LspTests
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
         // and then asks for the list again: the columns come without another key.
         var (words, items) = await At("  co");
-        Assert.Equal(["col", "key", "check", "total", "show", "hide", "where", "sort", "stripes", "note"], words);
+        Assert.Equal(["col", "key", "check", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "note"], words);
         var col = items.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "col");
         Assert.Equal("col ", col.GetProperty("insertText").GetString());
         Assert.Equal("editor.action.triggerSuggest", col.GetProperty("command").GetProperty("command").GetString());
@@ -722,6 +722,54 @@ public class LspTests
         // Outside them: nothing.
         var none = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/signatureHelp", new { textDocument = new { uri }, position = new { line = at, character = 10 } });
         Assert.Equal(JsonValueKind.Null, none.ValueKind);
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public async Task On_a_line_that_joins_the_tables_and_the_columns_to_join_on_are_offered()
+    {
+        string[] lines =
+        [
+            "table items from items.csv",
+            "table sizes",
+            "  key id",
+            "  col size",
+            "  - a, big",
+            "table both from items",
+            "  join ",
+            "  left ",
+            "  join sizes ",
+            "  join sizes as s ",
+            "  join sizes on ",
+            "  join sizes on price = ",
+            "  join sizes as s on id",
+            "  col x = s.",
+        ];
+        var (rpc, _, uri, _) = await Open(string.Join("\n", lines));
+        async Task<string> At(string text)
+        {
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = Array.IndexOf(lines, text), character = text.Length } });
+            return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("insertText").GetString()!.Trim()));
+        }
+        // The table to join (not this one); after `left`, the word that follows.
+        Assert.Equal("items sizes", await At("  join "));
+        Assert.Equal("join", await At("  left "));
+        // After the table: `on`, or another name for it; after the name, `on`.
+        Assert.Equal("on as", await At("  join sizes "));
+        Assert.Equal("on", await At("  join sizes as s "));
+        // After `on`: the columns of the table this one is made from, those both have first; after `=`, the joined table's.
+        Assert.Equal("id price note", await At("  join sizes on "));
+        Assert.Equal("id size", await At("  join sizes on price = "));
+        // In a formula, the name a table was joined under gives its columns.
+        Assert.Equal("id size", await At("  col x = s."));
+
+        // The preview shows the joined table as any table: its rows, and a cell where its own table keeps it.
+        var shown = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "both", from = 0, count = 5 });
+        // (The lines above join `sizes` several times over: its columns come once for each.)
+        Assert.StartsWith("a|100|x, y|a|big|", string.Join("|", shown.GetProperty("rows")[0].GetProperty("cells").EnumerateArray().Select(c => c.GetString())));
+        Assert.Equal(1, shown.GetProperty("total").GetInt32());
+        var place = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/locate", new { uri, table = "both", row = 0, column = 4 });
+        Assert.Equal((uri, 4), (place.GetProperty("uri").GetString(), place.GetProperty("line").GetInt32()));
         rpc.Dispose();
     }
 

@@ -1,0 +1,41 @@
+// 表を結ぶ見本（join）。数字は架空。
+book 注文の明細
+  note 注文に、顧客と商品を結ぶ
+
+table 注文 from orders.csv
+  key 番号
+  col 数量 : int
+
+table 顧客 from customers.csv
+  key 顧客ID
+
+table 商品 from products.csv
+  key コード
+  col 単価 : 円
+
+// 注文の 1 行ごとに、その顧客と商品の行を横に並べる。
+// 顧客ID は両方の表にある名前。商品は名前が違うので = で書く。
+// N007 の顧客 C9 は顧客の表に無いので、この表には出ない（残すなら left join）。
+table 注文明細 from 注文
+  join 顧客 on 顧客ID
+  join 商品 on 商品コード = コード
+  col 金額 = 数量 * 単価
+  show 番号, 日付, 名前, 地域, 商品.名前, 数量, 金額
+  total 数量, 金額
+
+pivot 地域別 from 注文明細
+  rows 地域
+  col 件数 = count()
+  col 売上 = sum(金額)
+  total 件数, 売上
+
+// 顧客は全部残す: 注文の無い顧客（土井書店）も 1 行になる。
+table 顧客と注文 from 顧客
+  left join 注文 on 顧客ID
+  show 名前, 地域, 番号, 日付
+
+pivot 顧客別 from 顧客と注文
+  rows 名前
+  col 注文数 = count(番号)
+
+check sum(地域別.売上) = sum(注文明細.金額)

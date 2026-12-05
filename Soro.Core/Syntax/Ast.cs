@@ -45,6 +45,14 @@ public sealed class ColDecl(string name, int line)
     public string? Note { get; set; }
 }
 
+/// <summary>
+/// `join TABLE on A = B`: of a table made from another, each row put together with the rows of a third whose
+/// <c>B</c> equals its <c>A</c> (`on A`: the same name in both; none: with every row). <see cref="Kind"/>: "inner"
+/// (only rows that have one), "left" (every row of the table, alone when it has none), "full" (every row of both).
+/// The joined table's columns are read as <see cref="Alias"/>.COLUMN (its own name, or the one `as` gives).
+/// </summary>
+public sealed record JoinDecl(string Table, string Alias, string Kind, IReadOnlyList<(string Left, string Right, bool Same)> On, int Line);
+
 public sealed class TableDecl(string name, int line)
 {
     public string Name => name;
@@ -66,6 +74,9 @@ public sealed class TableDecl(string name, int line)
     /// <summary>`show A, B`: the columns shown, in this order (none: all of them). The others are still there to calculate with.</summary>
     public List<string> Show { get; } = [];
     public int ShowLine { get; set; }
+
+    /// <summary>`join`, `left join`, `full join`: the tables whose rows are put beside those of the table this one is made from, in order.</summary>
+    public List<JoinDecl> Joins { get; } = [];
 
     /// <summary>`where CONDITION`: of a table made from another, only the rows of that one the condition holds for.</summary>
     public Formula? Where { get; set; }

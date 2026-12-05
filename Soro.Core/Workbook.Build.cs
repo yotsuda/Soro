@@ -87,6 +87,8 @@ public sealed partial class Workbook
         // Tables that read a file or hold their own rows first, then the ones made from another table.
         foreach (var t in Tables.Where(t => t.Decl.SourceTable == null))
         {
+            if (t.Decl.Joins.Count > 0)
+                Error("DC240", $"a `join` is written in a table made from another: write `table NAME from {t.Name}`, and the `join` under it", t.Decl.Joins[0].Line, t.Name);
             if (t.Decl.SourceFile != null) LoadCsv(t); else LoadInline(t);
             ApplyDeclarations(t);
             PrepareCsv(t);
@@ -103,6 +105,8 @@ public sealed partial class Workbook
                     Error("DC201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab)", t.Decl.Line, t.Name);
                 }
                 else if (!source.Built) continue;
+                // (A table joined is read while this one is made: it is made first.)
+                else if (t.Decl.Joins.Any(j => _tables.TryGetValue(j.Table, out var joined) && !joined.Built && joined != t)) continue;
                 else Derive(t, source);
 
                 ApplyDeclarations(t);
@@ -227,13 +231,10 @@ public sealed partial class Workbook
     /// </summary>
     public (string? File, int Line, int Field) Locate(TableData t, int row, Column c)
     {
-        // A table made from another shows that one's columns: the cell is where that table keeps it.
-        while (c.Kind == ColumnKind.Linked && t.Source != null && row < t.RowCount)
-        {
-            c = c.LinkedTo!;
-            row = t.SourceRow(row);
-            t = t.Source;
-        }
+        // A table made from another shows that one's columns: the cell is where that table keeps it. (A cell no row
+        // stands behind, of a `left join` that found none: the line of the table that joins.)
+        if (Home(t, row, c) is not var (home, homeRow, homeColumn)) return (null, t.Decl.Line - 1, -1);
+        (t, row, c) = (home, homeRow, homeColumn);
         if (c.Raw != null && row < t.RowCount)
         {
             var (file, _, line) = Place(t, row);
@@ -247,12 +248,13 @@ public sealed partial class Workbook
     /// <summary>The CSV file and the line (from 0) a row of a table comes from, or null when it comes from no file.</summary>
     public (string File, int Line)? RowPlace(TableData t, int row)
     {
-        while (!t.Decl.IsPivot && t.Source != null && row < t.RowCount)
+        while (!t.Decl.IsPivot && t.Source != null && row >= 0 && row < t.RowCount)
         {
             row = t.SourceRow(row);
             t = t.Source;
         }
-        if (t.Decl.SourceFile == null || row >= t.RowCount) return null;
+        // (No row: one a `full join` added from the joined table, which the table itself has no row for.)
+        if (t.Decl.SourceFile == null || row < 0 || row >= t.RowCount) return null;
         var (file, _, line) = Place(t, row);
         return (file, line);
     }
@@ -312,11 +314,163 @@ public sealed partial class Workbook
             return;
         }
 
+        // `join`: the rows of the source, each beside the rows of other tables that go with it. They are a table between
+        // the two, without a name: what `where` and `sort` are said of, and what this table shows the columns of.
+        if (t.Decl.Joins.Count > 0) t.Source = source = Join(t, source);
+
         // The same rows as the source (or those `where` keeps, in the order `sort` gives), with more columns.
         if (t.Decl.Where != null || t.Decl.Sort.Count > 0) t.RowMap = Chosen(t, source, t.Decl.Where, t.Decl.Sort);
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
-        foreach (var c in source.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type });
+        foreach (var c in source.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
         if (t.Decl.Keys.Count == 0) t.Keys.AddRange(source.Keys.Select(k => t.Find(k.Name)!));
+    }
+
+    /// <summary>The most rows a `join` may make: past it, the join is refused (two large tables joined on nothing, or on a column that says little).</summary>
+    public const int MaxJoinedRows = 2_000_000;
+
+    // The rows of a table, each beside the rows of the tables joined to it, as a table without a name. A row is made
+    // for every row of a joined table whose `on` columns equal its own (an empty cell equals nothing); a row that has
+    // none is left out (`join`), or kept alone (`left join`), and the joined table's rows that no row took are added
+    // (`full join`). The joined table's columns stand after the table's own: under their own names, or, when a name
+    // is taken, with the name the table was joined under before it (顧客.名前). A column both are joined on by one
+    // name (`on 顧客ID`) is there once.
+    TableData Join(TableData t, TableData left)
+    {
+        var tables = new List<TableData> { left };
+        var rows = new List<int[]>(left.RowCount);
+        for (int r = 0; r < left.RowCount; r++) rows.Add([r]);
+        // The columns so far: each with where its cells are (which of the tables, and the column there).
+        var columns = left.Columns.Select(c => (c.Name, c.Alias, OfName: c.OfName ?? c.Name, Parts: new List<(int Slot, Column Column)> { (0, c) }, c.Type)).ToList();
+        var aliases = new HashSet<string>();
+
+        Value Cell(int[] row, List<(int Slot, Column Column)> parts)
+        {
+            foreach (var (slot, column) in parts)
+                if (slot < row.Length && row[slot] >= 0) return Read(tables[slot], row[slot], column);
+            return EmptyValue.Instance;
+        }
+
+        foreach (var j in t.Decl.Joins)
+        {
+            int slot = tables.Count;
+            // (A table that cannot be joined stands as one without rows, so that the columns after it keep their places.)
+            if (!_tables.TryGetValue(j.Table, out var right) || !right.Built || right.Decl.IsPivot && right.Groups == null)
+            {
+                Error("DC201", right == null ? $"unknown table '{j.Table}' to join (tables: {string.Join(", ", _tables.Keys)})"
+                    : $"'{j.Table}' cannot be joined to '{t.Name}': it is made from '{t.Name}'", j.Line, t.Name);
+                tables.Add(left);
+                for (int i = 0; i < rows.Count; i++) rows[i] = [.. rows[i], -1];
+                continue;
+            }
+            if (!aliases.Add(j.Alias))
+                Error("DC240", $"'{j.Alias}' is joined twice: give one of them another name (`join {j.Table} as NAME on …`), and read its columns as NAME.COLUMN", j.Line, t.Name);
+
+            // What the rows are matched by: a column so far, and a column of the joined table.
+            var on = new List<(List<(int Slot, Column Column)> Left, Column Right, bool Same)>();
+            bool bad = false;
+            foreach (var (l, r, same) in j.On)
+            {
+                int at = columns.FindIndex(c => c.Name == l);
+                if (at < 0) at = columns.FindIndex(c => c.Alias != null && $"{c.Alias}.{c.OfName}" == l);
+                var rc = right.Find(r);
+                if (at < 0) Error("DC205", $"'{left.Name}' has no column '{l}' to join on (columns: {string.Join(", ", columns.Select(c => c.Name))})", j.Line, t.Name);
+                if (rc == null) Error("DC205", $"'{right.Name}' has no column '{r}' to join on (columns: {ColumnNames(right)}){(same ? $"; when the names differ, write `on {l} = COLUMN_OF_{right.Name}`" : "")}", j.Line, t.Name);
+                if (at < 0 || rc == null) { bad = true; continue; }
+                on.Add((columns[at].Parts, rc, same));
+            }
+
+            // The rows of the joined table by what their `on` columns hold.
+            static string? Key(IEnumerable<Value> values, Workbook wb)
+            {
+                var parts = new List<string>();
+                foreach (var v in values)
+                {
+                    if (v is EmptyValue or ErrorValue) return null;
+                    parts.Add(wb.KeyText(v));
+                }
+                return string.Join('\u001f', parts);
+            }
+            var index = new Dictionary<string, List<int>>();
+            if (!bad && on.Count > 0)
+                for (int r = 0; r < right.RowCount; r++)
+                {
+                    int row = r;
+                    if (Key(on.Select(o => Read(right, row, o.Right)), this) is not { } key) continue;
+                    if (!index.TryGetValue(key, out var list)) index[key] = list = [];
+                    list.Add(r);
+                }
+            var every = !bad && on.Count == 0 ? Enumerable.Range(0, right.RowCount).ToList() : null;
+
+            var joined = new List<int[]>(rows.Count);
+            var taken = new bool[right.RowCount];
+            bool tooMany = false;
+            foreach (var row in rows)
+            {
+                var matches = every ?? (bad ? null : Key(on.Select(o => Cell(row, o.Left)), this) is { } key ? index.GetValueOrDefault(key) : null);
+                if (matches is { Count: > 0 })
+                {
+                    if (joined.Count + matches.Count > MaxJoinedRows) { tooMany = true; break; }
+                    foreach (int m in matches) { joined.Add([.. row, m]); taken[m] = true; }
+                }
+                else if (j.Kind != "inner") joined.Add([.. row, -1]);
+            }
+            if (j.Kind == "full" && !tooMany && !bad)
+                for (int r = 0; r < right.RowCount; r++)
+                    if (!taken[r]) { var alone = new int[slot + 1]; Array.Fill(alone, -1); alone[slot] = r; joined.Add(alone); }
+            if (tooMany)
+            {
+                Error("DC240", $"joining '{right.Name}' to '{t.Name}' makes more than {MaxJoinedRows:N0} rows: {(on.Count == 0 ? "without `on`, every row goes with every row" : "the `on` columns hold the same value in too many rows")}", j.Line, t.Name);
+                joined.Clear();
+            }
+            rows = joined;
+            tables.Add(right);
+
+            foreach (var c in right.Columns)
+            {
+                // Joined on by one name: the column that is there already is this one too (and, in a `full join`, holds it where the table has no row).
+                if (on.FirstOrDefault(o => o.Same && o.Right == c) is { Left: { } same })
+                {
+                    same.Add((slot, c));
+                    continue;
+                }
+                string name = columns.Any(x => x.Name == c.Name) ? $"{j.Alias}.{c.Name}" : c.Name;
+                columns.Add((name, j.Alias, c.Name, [(slot, c)], c.Type));
+            }
+        }
+
+        var between = new TableData(new TableDecl(t.Name, t.Decl.Line) { SourceTable = left.Name })
+            { Source = left, Origin = left.Name, RowMap = [.. rows.Select(r => r[0])], RowCount = rows.Count };
+        var places = Enumerable.Range(0, tables.Count).Select(s => s == 0 ? between.RowMap : rows.Select(r => s < r.Length ? r[s] : -1).ToArray()).ToList();
+        foreach (var (name, alias, ofName, parts, type) in columns)
+        {
+            var column = new Column(name, ColumnKind.Linked) { LinkedTo = parts[0].Column, Type = type, Alias = alias, OfName = alias == null ? null : ofName };
+            if (parts.Count > 1 || parts[0].Slot > 0) column.Joined = [.. parts.Select(p => (tables[p.Slot], places[p.Slot], p.Column))];
+            between.Columns.Add(column);
+        }
+        Allocate(between);
+        between.Built = true;
+        return between;
+    }
+
+    /// <summary>
+    /// The cell a cell of a table made from another shows: the row and the column of the table that holds it (a file's
+    /// table, or the one that calculates it). Null when no row stands behind it (a `left join` that found none).
+    /// </summary>
+    public (TableData Table, int Row, Column Column)? Home(TableData t, int row, Column c)
+    {
+        while (c.Kind == ColumnKind.Linked && row < t.RowCount)
+        {
+            if (row < 0) return null;
+            if (c.Joined is { } parts)
+            {
+                var part = parts.FirstOrDefault(p => p.Rows[row] >= 0);
+                if (part.Table == null) return null;
+                (t, row, c) = (part.Table, part.Rows[row], part.Column);
+            }
+            else if (t.Source != null) (t, row, c) = (t.Source, t.SourceRow(row), c.LinkedTo!);
+            else break;
+        }
+        return row < 0 ? null : (t, row, c);
     }
 
     // The rows of a table that a table made from it takes, in its order: those the condition holds for (said of
@@ -379,7 +533,7 @@ public sealed partial class Workbook
     TableData Taking(TableData source, int[] rows)
     {
         var kept = new TableData(new TableDecl(source.Name, source.Decl.Line) { SourceTable = source.Name }) { Source = source, Origin = source.Name, RowMap = rows, RowCount = rows.Length };
-        foreach (var c in source.Columns) kept.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type });
+        foreach (var c in source.Columns) kept.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
         kept.Keys.AddRange(source.Keys.Select(k => kept.Find(k.Name)!));
         if (source.Visible != null) kept.Visible = [.. source.Visible.Select(c => kept.Find(c.Name)!)];
         Allocate(kept);

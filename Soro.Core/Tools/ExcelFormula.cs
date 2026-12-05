@@ -139,6 +139,16 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         for (var scope = s; scope != null && found == null; scope = scope.Outer)
             if (scope.Table?.Find(head) is { } c) (found, column) = (scope, c);
 
+        // A column that came by a `join`, read with the name its table was joined under (顧客.名前): a column of the row all the same.
+        if (found == null && p.Segs is [_, NameSeg joinedName, ..])
+        {
+            bool within = false;
+            if (wb.FindTable(head) is { } whole)
+                for (var scope = s; scope != null && !within; scope = scope.Outer) within = scope.Table == whole;
+            for (var scope = within ? null : s; scope != null && found == null; scope = scope.Outer)
+                if (scope.Table?.Columns.FirstOrDefault(x => x.Alias == head && x.OfName == joinedName.Name) is { } c) (found, column, next) = (scope, c, 2);
+        }
+
         if (found != null)
         {
             text = Ref(found, column!);

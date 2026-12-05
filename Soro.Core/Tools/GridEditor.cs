@@ -208,6 +208,8 @@ public static partial class GridEditor
     // ---- from cells to edits ----
 
     static Column Origin(Column c) => c.Kind == ColumnKind.Linked && c.LinkedTo != null ? Origin(c.LinkedTo) : c;
+    // The table a column came from by a `join`, when it did.
+    static string? JoinedFrom(Column c) => c.Joined is { } parts ? parts[^1].Table.Name : c.Kind == ColumnKind.Linked && c.LinkedTo != null ? JoinedFrom(c.LinkedTo) : null;
     static bool IsData(Column c) => Origin(c).Raw != null;
 
     // The type the cells of a column are read as; a column nobody typed has taken one from its cells.
@@ -221,8 +223,9 @@ public static partial class GridEditor
     static GridChange Build(Workbook wb, TableData t, Dictionary<(int Row, Column Column), string> sets)
     {
         var data = t;
-        while (data.Source != null) data = data.Source;
-        if (data.Decl.SourceFile == null)
+        bool joins = false;
+        while (data.Source != null) { joins |= data.Decl.Joins.Count > 0; data = data.Source; }
+        if (data.Decl.SourceFile == null && !joins)
             return GridChange.Refuse($"The rows of '{data.Name}' are written in the book, not in a CSV file: change them there.");
         var header = data.Columns.Where(c => c.Raw != null).ToList();
 
@@ -234,10 +237,17 @@ public static partial class GridEditor
             int field = header.IndexOf(Origin(column));
             if (row < t.RowCount)
             {
+                // The cell is written where its table keeps it: with a `join`, in the file of the table the column came from.
+                if (wb.Home(t, row, column) is not var (home, _, origin))
+                    return GridChange.Refuse($"There is no row of '{JoinedFrom(column) ?? data.Name}' behind this cell of '{t.Name}' (the join found none): add the row there. Nothing was changed.");
                 var (file, line, _) = wb.Locate(t, row, column);
-                if (file == null) return GridChange.Refuse($"The rows of '{data.Name}' are written in the book, not in a CSV file: change them there.");
+                if (file == null) return GridChange.Refuse($"The rows of '{home.Name}' are written in the book, not in a CSV file: change them there.");
                 if (!lines.TryGetValue((file, line), out var fields)) lines[(file, line)] = fields = [];
-                fields[field] = value;
+                fields[home.Columns.Where(c => c.Raw != null).ToList().IndexOf(origin)] = value;
+            }
+            else if (joins)
+            {
+                return GridChange.Refuse($"'{t.Name}' is joined from other tables: a new row is added in the table it belongs to ('{data.Name}' or one joined to it). Nothing was changed.");
             }
             else
             {

@@ -122,6 +122,11 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **`where`** and **`sort`** under a table made from another take some of its rows, in an order
   (`table 今年 from 売上` / `where 日付.year = 2027` / `sort 金額 desc`); a cell typed in such a
   table still goes to its row of the file.
+- **`join`** under a table made from another puts each of its rows beside the rows of a third that
+  go with it, as SQL does (`table 注文明細 from 注文` / `join 顧客 on 顧客ID` /
+  `join 商品 on 商品コード = コード`; `left join` and `full join` keep the rows that have none).
+  The joined columns are columns of the table like any other, read in a formula by their name or
+  as `商品.単価`; a cell typed in it goes to the file of the table it came from.
 - **A table of a book is filtered and sorted in its preview** as a CSV file's grid is (the mark
   at the right of a column's name, or Ctrl+Shift+L): a way of looking at it, which changes nothing
   of the book. What is to stay is written in the book, with `where` and `sort`.

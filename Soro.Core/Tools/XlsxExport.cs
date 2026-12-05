@@ -55,6 +55,8 @@ public static partial class XlsxExport
                 {
                     if (column.Kind is ColumnKind.Computed or ColumnKind.Cell) columnFormulas[c] = Entered(formulas, formulas.ForColumn(t, column));
                     // A table made from another shows that one's columns: each cell is the cell of the same row there.
+                    else if (column.Kind == ColumnKind.Linked && t.Decl.Joins.Count > 0)
+                        throw new NotSupportedException("the table joins the rows of others (`join`), which a formula of a table cannot say");
                     else if (column.Kind == ColumnKind.Linked && t.Source != null && t.RowMap != null)
                         throw new NotSupportedException("the table takes some of the rows of another, or in another order (`where`, `sort`), which a formula of a table cannot say");
                     else if (column.Kind == ColumnKind.Linked && t.Source != null)

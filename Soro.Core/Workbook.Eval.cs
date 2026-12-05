@@ -61,7 +61,9 @@ public sealed partial class Workbook
         {
             v = c.Kind switch
             {
-                ColumnKind.Linked => Read(t.Source!, t.SourceRow(row), c.LinkedTo!),
+                // A table made from another shows that one's cell; with a `join`, the cell of the table the column came from
+                // (empty where that table has no row for this one).
+                ColumnKind.Linked => Home(t, row, c) is var (home, homeRow, homeColumn) ? Read(home, homeRow, homeColumn) : EmptyValue.Instance,
                 ColumnKind.Data => ParseData(c.Raw![row], c),
                 _ => ApplyType(Eval(c.Decl!.Formula!.Root, RowCtx(t, row, c.Decl.Formula, null, c)), c),
             };
@@ -184,6 +186,18 @@ public sealed partial class Workbook
         Column? column = null;
         for (var c = ctx; c != null && found == null; c = c.Outer)
             if (c.Table != null && (column = c.Table.Find(head)) != null) found = c;
+
+        // 1b. A column that came by a `join`, read with the name its table was joined under: 顧客.名前. (Not inside an
+        // aggregate over that very table, where the name means the table's own rows.)
+        if (found == null && p.Segs.Count > 1 && p.Segs[1] is NameSeg joinedName)
+        {
+            bool within = false;
+            if (_tables.TryGetValue(head, out var whole))
+                for (var c = ctx; c != null && !within; c = c.Outer) within = c.Table == whole;
+            string of = joinedName.Name;
+            for (var c = within ? null : ctx; c != null && found == null; c = c.Outer)
+                if (c.Table?.Columns.FirstOrDefault(x => x.Alias == head && x.OfName == of) is { } joinedColumn) (found, column, next) = (c, joinedColumn, 2);
+        }
 
         if (found != null)
         {

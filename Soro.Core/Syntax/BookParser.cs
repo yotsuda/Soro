@@ -71,7 +71,7 @@ public static class BookParser
                     {
                         case "across":
                             if (view.Across != null) throw new SyntaxException("a view goes across one column: write `across` once, with one name");
-                            view.Across = RequireName(rest);
+                            view.Across = RequireColumn(rest);
                             break;
                         case "show": view.Show.AddRange(Names(rest)); break;
                         case "note": view.Note = rest; break;
@@ -93,11 +93,11 @@ public static class BookParser
                             break;
                         case "by":
                             if (chart.By != null) throw new SyntaxException("a chart is split by one column: write `by` once, with one name");
-                            chart.By = RequireName(rest);
+                            chart.By = RequireColumn(rest);
                             break;
                         case "x":
                             if (chart.X != null) throw new SyntaxException("a chart has one column along the bottom: write `x` once, with one name");
-                            chart.X = RequireName(rest);
+                            chart.X = RequireColumn(rest);
                             break;
                         case "note": chart.Note = rest; break;
                         default: throw new SyntaxException($"unknown keyword '{keyword}' under chart (bar, line, by, x, note)");
@@ -200,7 +200,7 @@ public static class BookParser
 
             case "cols":
                 if (table.PivotCols != null) throw new SyntaxException("a pivot spreads one column: write `cols` once, with one name");
-                table.PivotCols = RequireName(rest);
+                table.PivotCols = RequireColumn(rest);
                 return null;
 
             case "cell":
@@ -223,6 +223,34 @@ public static class BookParser
                 table.Totals.AddRange(Names(rest));
                 return null;
 
+            case "join" or "left" or "full":
+            {
+                // join TABLE [as NAME] [on COLUMN | COLUMN = COLUMN, …]; `left join`, `full join` keep the rows that have none.
+                const string how = "write: join TABLE on COLUMN, or join TABLE on COLUMN = COLUMN_OF_TABLE (also `left join`, `full join`, and `join TABLE as NAME`)";
+                if (table.IsPivot) throw new SyntaxException("a pivot is made from one table: make a table with the join (`table NAME from TABLE`, `join …` under it), and the pivot from it");
+                var text = rest;
+                if (keyword != "join")
+                {
+                    if (text != "join" && !text.StartsWith("join ", StringComparison.Ordinal)) throw new SyntaxException($"after `{keyword}` comes `join`. {how}");
+                    text = text[4..].Trim();
+                }
+                int on = (" " + text + " ").IndexOf(" on ", StringComparison.Ordinal);
+                var named = (on < 0 ? text : text[..on]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (named.Length is not (1 or 3) || named.Length == 3 && named[1] != "as") throw new SyntaxException(how);
+                var pairs = new List<(string, string, bool)>();
+                if (on >= 0)
+                {
+                    foreach (var part in text[Math.Min(on + 2, text.Length)..].Split(','))
+                    {
+                        var sides = part.Split('=');
+                        if (sides.Length > 2 || sides.Any(s => s.Trim().Length == 0)) throw new SyntaxException(how);
+                        pairs.Add(sides.Length == 1 ? (RequireColumn(sides[0].Trim()), RequireColumn(sides[0].Trim()), true) : (RequireColumn(sides[0].Trim()), RequireName(sides[1].Trim()), false));
+                    }
+                }
+                table.Joins.Add(new JoinDecl(RequireName(named[0]), RequireName(named[^1]), keyword == "join" ? "inner" : keyword, pairs, line));
+                return null;
+            }
+
             case "where":
                 if (table.Where != null) throw new SyntaxException("a table has one `where`: join the conditions with `and`");
                 table.Where = ExprParser.Parse(rest);
@@ -235,7 +263,7 @@ public static class BookParser
                     var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     if (words.Length is 0 or > 2 || words.Length == 2 && words[1] is not ("asc" or "desc"))
                         throw new SyntaxException($"write: sort COLUMN, COLUMN desc ('{part}' is not a column, with `desc` for the largest first)");
-                    table.Sort.Add((RequireName(words[0]), words.Length == 2 && words[1] == "desc"));
+                    table.Sort.Add((RequireColumn(words[0]), words.Length == 2 && words[1] == "desc"));
                 }
                 table.SortLine = line;
                 return null;
@@ -247,13 +275,13 @@ public static class BookParser
                 return null;
 
             case "hide":
-                table.Hide.AddRange(rest.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireName(n)));
+                table.Hide.AddRange(rest.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireColumn(n)));
                 table.HideLine = line;
                 return null;
 
             case "show":
                 // A name, or a pattern: * stands for any letters (金*: every column whose name starts with 金; * alone: all the others).
-                table.Show.AddRange(rest.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireName(n)));
+                table.Show.AddRange(rest.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireColumn(n)));
                 table.ShowLine = line;
                 return null;
 
@@ -316,7 +344,15 @@ public static class BookParser
         return new CheckDecl(ExprParser.Parse(rest), warn, line);
     }
 
-    static List<string> Names(string text) => [.. text.Split(',').Select(n => RequireName(n.Trim()))];
+    static List<string> Names(string text) => [.. text.Split(',').Select(n => RequireColumn(n.Trim()))];
+
+    // The name of a column: a name, or of a joined table's column whose name was taken, the table's name and its own (顧客.名前).
+    static string RequireColumn(string name)
+    {
+        var parts = name.Split('.');
+        if (parts.Length == 2 && parts.All(Lexer.IsName)) return name;
+        return RequireName(name);
+    }
 
     static string RequireName(string name)
     {

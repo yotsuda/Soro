@@ -1060,6 +1060,9 @@ public sealed partial class Server(JsonRpc rpc)
         ("check", "what must hold for every row"), ("total", "columns to add up in a row at the bottom"),
         ("show", "the columns shown, in this order"), ("hide", "columns not shown"),
         ("where", "of a table made from another: only the rows this holds for"), ("sort", "of a table made from another: the order of the rows"),
+        ("join", "of a table made from another: each row beside the rows of TABLE that go with it (join 顧客 on 顧客ID); a row that has none is left out"),
+        ("left join", "as join, and a row that has none is kept, with the joined columns empty"),
+        ("full join", "as left join, and the rows of TABLE that no row took are added"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
         ("note", "what the table is"),
     ];
@@ -1149,7 +1152,7 @@ public sealed partial class Server(JsonRpc rpc)
             return type == null ? $"e.g. {shown}" : $"{type}, e.g. {shown}";
         }
         IEnumerable<object> Columns(TableData? of, IEnumerable<string> taken, Func<Column, bool>? which = null) =>
-            (of?.Columns ?? []).Where(c => !taken.Contains(c.Name) && Lexer.IsName(c.Name) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
+            (of?.Columns ?? []).Where(c => !taken.Contains(c.Name) && (Lexer.IsName(c.Name) || c.Alias != null) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
 
         // After the name of a block: `from`.
         if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
@@ -1164,6 +1167,35 @@ public sealed partial class Server(JsonRpc rpc)
                 try { items.AddRange(Directory.EnumerateFiles(doc.Dir).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i))); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             return items;
+        }
+
+        // ---- on a line that joins ----
+
+        var joining = System.Text.RegularExpressions.Regex.Match(before, @"^\s+(?:(?:left|full)\s+)?join\s+(.*)$");
+        if (joining.Success && kind == "table")
+        {
+            var said = joining.Groups[1].Value;
+            // The table to join: any table but this one.
+            if (!said.Any(char.IsWhiteSpace))
+                return (book?.Tables ?? []).Where(t => t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", t.Name + " ", again: true, order: i)).ToList();
+            var parts = said.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var other = book?.FindTable(parts[0]);
+            int onAt = Array.IndexOf(parts, "on");
+            // After the table: `on` (what the rows are matched by), or `as` (another name for it, when it is joined twice).
+            if (onAt < 0)
+                return System.Text.RegularExpressions.Regex.IsMatch(said, @"^\S+(\s+as\s+\S+)?\s+\p{L}*$")
+                    ? new List<object> { Item("on", 14, "the columns the rows are matched by: on COLUMN (the same name in both), or on COLUMN = COLUMN_OF_" + parts[0], "on ", again: true, order: 0) }
+                        .Concat(parts.Length == 1 || parts.Length == 2 && !said.EndsWith(' ') ? [Item("as", 14, "another name for the joined table: its columns are read as NAME.COLUMN", "as ", order: 1)] : Array.Empty<object>()).ToList()
+                    : null;
+            // After `on`: a column of the table this one is made from; after `=`, a column of the joined table.
+            var last = said[(said.LastIndexOf(" on ", StringComparison.Ordinal) + 4)..].Split(',')[^1];
+            if (last.Contains('='))
+                return last[(last.IndexOf('=') + 1)..].Trim().All(Lexer.IsNameChar) ? Columns(other, []).ToList() : null;
+            if (!last.Trim().All(c => Lexer.IsNameChar(c) || c == '.')) return null;
+            var basis = block.Length > 3 ? book?.FindTable(block[3]) : null;
+            // (The columns both have come first: joined on by one name, nothing more is written.)
+            return (basis?.Columns ?? []).Where(c => Lexer.IsName(c.Name) || c.Alias != null).OrderBy(c => other?.Find(c.Name) == null)
+                .Select((c, n) => Item(c.Name, 5 /* field */, About(basis, c), order: n)).ToList();
         }
 
         // ---- in a formula, and around it ----
@@ -1197,6 +1229,10 @@ public sealed partial class Server(JsonRpc rpc)
                 return Types();
             // `table.`: the columns of that table.
             var dotted = System.Text.RegularExpressions.Regex.Match(text, @"([\p{L}_][\p{L}\p{N}_]*)\.[\p{L}\p{N}_]*$");
+            // `NAME.` of a table joined under another name (`join 拠点 as 出発`): that table's columns.
+            if (dotted.Success && book?.FindTable(dotted.Groups[1].Value) == null && indented
+                && (table?.Decl.Joins ?? Source()?.Decl.Joins ?? []).FirstOrDefault(j => j.Alias == dotted.Groups[1].Value) is { } renamed)
+                return Columns(book?.FindTable(renamed.Table), []).ToList();
             if (dotted.Success && book?.FindTable(dotted.Groups[1].Value) == null)
             {
                 // `date.`: the parts a date has (its month with the year, its year, its day); of a month, its year.
@@ -1249,7 +1285,7 @@ public sealed partial class Server(JsonRpc rpc)
             // (Not the column the line itself says: a column is not calculated from itself.)
             var own = starts == "col" ? System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
             IEnumerable<object> Named(TableData? of, int from) =>
-                (of?.Columns ?? []).Where(c => Lexer.IsName(c.Name) && c.Name != own).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: from + i));
+                (of?.Columns ?? []).Where(c => (Lexer.IsName(c.Name) || c.Alias != null) && c.Name != own).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: from + i));
             var values = (book?.Decl.Values ?? []).Select((v, i) => Item(v.Name, 21 /* constant */, v.Formula.Text, order: 600 + i));
             // (Every table but the one the line is in; a line at the margin is in none.)
             var tables = (book?.Tables ?? []).Where(t => !indented || t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", t.Name + ".", again: true, order: 700 + i));
@@ -1300,6 +1336,9 @@ public sealed partial class Server(JsonRpc rpc)
         if (before.Length > 0 && !char.IsWhiteSpace(before[0])) return before.All(Lexer.IsNameChar) ? Words(TopWords).ToList() : null;
         // Under a block, at the start of the line: the words of that kind of block.
         var typed = before.TrimStart();
+        // (`left ` and `full `: `join` comes next.)
+        if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^(left|full)\s+\p{L}*$"))
+            return new List<object> { Item("join", 14, "join TABLE on COLUMN", "join ", again: true) };
         if (typed.All(Lexer.IsNameChar))
             return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), _ => (IEnumerable<object>)[] }).ToList();
 

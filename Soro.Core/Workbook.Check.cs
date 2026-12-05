@@ -231,7 +231,9 @@ public sealed partial class Workbook
                 break;
             }
             case ColumnKind.Linked:
-                sb.AppendLine($"{label} is '{column.Name}' of '{table.Source!.Name}'");
+                sb.AppendLine(Home(table, row, column) is var (home, homeRow, homeColumn)
+                    ? $"{label} is '{homeColumn.Name}' of '{home.Name}'{(home.Keys.Count > 0 ? $" [{string.Join(", ", home.Keys.Select(k => Shown(Read(home, homeRow, k))))}]" : $", row {homeRow + 1}")}"
+                    : $"{label} is empty: no row of the joined table goes with this row");
                 break;
             default:
                 sb.AppendLine(table.Groups != null
