@@ -98,10 +98,9 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 /* A button, as a spreadsheet has it: large enough to see and to hit. */
 #head .drop {
     position: absolute;
-    /* In the middle of the name's height, whatever lines the cell has around it: held by both edges, with its own height. */
-    top: 0;
-    bottom: 0;
-    margin: auto 0;
+    /* In the middle of the row's height: the same room above it as below, the line under the names counted in.
+       (Centred in what is inside that line, it stood a pixel high at 100 % scaling: 2 above, 3 and the line below.) */
+    top: calc((var(--row) - 18px) / 2);
     right: 4px;
     box-sizing: border-box;
     width: 20px;
