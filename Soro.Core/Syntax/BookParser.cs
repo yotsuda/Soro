@@ -65,6 +65,40 @@ public static class BookParser
                 {
                     lastCol = Child(table, keyword, rest, line, indent, lastCol);
                 }
+                else if (current is ViewDecl view)
+                {
+                    switch (keyword)
+                    {
+                        case "across":
+                            if (view.Across != null) throw new SyntaxException("a view goes across one column: write `across` once, with one name");
+                            view.Across = RequireName(rest);
+                            break;
+                        case "show": view.Show.AddRange(Names(rest)); break;
+                        case "note": view.Note = rest; break;
+                        default: throw new SyntaxException($"unknown keyword '{keyword}' under view (across, show, note)");
+                    }
+                }
+                else if (current is ChartDecl chart)
+                {
+                    switch (keyword)
+                    {
+                        case "bar" or "line":
+                            if (chart.Kind.Length > 0 && chart.Kind != keyword) throw new SyntaxException("a chart is bars or lines, not both: write two charts");
+                            chart.Kind = keyword;
+                            chart.Values.AddRange(Names(rest));
+                            break;
+                        case "by":
+                            if (chart.By != null) throw new SyntaxException("a chart is split by one column: write `by` once, with one name");
+                            chart.By = RequireName(rest);
+                            break;
+                        case "x":
+                            if (chart.X != null) throw new SyntaxException("a chart has one column along the bottom: write `x` once, with one name");
+                            chart.X = RequireName(rest);
+                            break;
+                        case "note": chart.Note = rest; break;
+                        default: throw new SyntaxException($"unknown keyword '{keyword}' under chart (bar, line, by, x, note)");
+                    }
+                }
                 else
                 {
                     throw new SyntaxException("this line is indented, but the line above takes nothing under it");
@@ -126,8 +160,19 @@ public static class BookParser
                 return null;
 
             case "view" or "chart":
-                book.Others.Add((keyword, rest, line));
-                return null;
+            {
+                var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException($"write: {keyword} NAME from TABLE, and under it {(keyword == "view" ? "`across COLUMN` and `show COLUMN, …`" : "`bar COLUMN, …` or `line COLUMN, …`")}");
+                if (keyword == "view")
+                {
+                    var view = new ViewDecl(RequireName(parts[0]), RequireName(parts[2]), line);
+                    book.Views.Add(view);
+                    return view;
+                }
+                var chart = new ChartDecl(RequireName(parts[0]), RequireName(parts[2]), line);
+                book.Charts.Add(chart);
+                return chart;
+            }
 
             default:
                 throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: book, value, table, pivot, check, view, chart)");

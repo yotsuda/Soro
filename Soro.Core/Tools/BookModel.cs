@@ -7,7 +7,7 @@ namespace Soro;
 /// A calculated book as plain data, for a screen to draw: the preview in the editor gets this, and
 /// `soro check --json` prints it. Everything is already text, formatted as the report shows it.
 /// </summary>
-public sealed record BookModel(string? Title, List<ValueModel> Values, List<TableModel> Tables, List<CheckModel> Checks, List<FindingModel> Findings)
+public sealed record BookModel(string? Title, List<ValueModel> Values, List<TableModel> Tables, List<CheckModel> Checks, List<FindingModel> Findings, List<ChartModel> Charts)
 {
     public static BookModel Build(Workbook wb, int maxRows = 500)
     {
@@ -74,7 +74,16 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
         var checks = wb.Checks.Select(c => new CheckModel(c.Decl.Line, c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated)).ToList();
         var findings = wb.Diagnostics.Select(d => new FindingModel(
             d.Severity switch { Severity.Error => "error", Severity.Warning => "warning", _ => "info" }, d.Code, d.Message, d.Line, d.Table, d.Column)).ToList();
-        return new BookModel(wb.Decl.Title, values, tables, checks, findings);
+        // A view is a table to the screen: its cells are text, and nothing in it is typed or calculated there.
+        foreach (var v in wb.Views)
+        {
+            var columns = v.Columns.Select((name, i) => new ColumnModel(name, i < v.KeyColumns ? "key" : "cell", null, v.Line, v.Right[i], null, null)).ToList();
+            var widths = v.Columns.Select((name, i) => Math.Max(TextReport.Width(name), v.Rows.Take(50).Select(r => TextReport.Width(r[i])).DefaultIfEmpty(0).Max())).ToList();
+            var rows = v.Rows.Take(maxRows).Select(r => new RowModel(string.Join(", ", r.Take(v.KeyColumns)), [.. r.Select(text => new CellModel(text, null))], null, null, null)).ToList();
+            tables.Add(new TableModel(v.Name, false, v.Source, v.Line, v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true));
+        }
+        var charts = wb.Charts.Select(c => new ChartModel(c.Name, c.Line, c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit)).ToList();
+        return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts);
     }
 
     static readonly JsonSerializerOptions Json = new()
@@ -93,7 +102,13 @@ public sealed record ValueModel(string Name, string Text, string Formula, int Li
 /// <summary><paramref name="Files"/>: the CSV files its rows come from (full paths); a row names one by its position here.</summary>
 public sealed record TableModel(
     string Name, bool Pivot, string Origin, int Line, string? Note, List<string> Files,
-    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths);
+    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false);
+
+/// <summary>
+/// A chart, as data to draw: <paramref name="Kind"/> is bar or line; <paramref name="X"/> names what is along
+/// the bottom, <paramref name="Categories"/> are its marks; each series has a number for each, or null.
+/// </summary>
+public sealed record ChartModel(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit);
 
 /// <summary><paramref name="Kind"/>: data, key (a pivot's rows), computed, or cell (a pivot's spread column). <paramref name="Right"/>: numbers, to line up on the right.</summary>
 public sealed record ColumnModel(string Name, string Kind, string? Type, int Line, bool Right, string? Formula, string? Note);

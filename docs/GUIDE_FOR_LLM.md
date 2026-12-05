@@ -75,6 +75,8 @@ At the left edge:
 | `table NAME` | a small table written in the book, with rows `- a, b` under it |
 | `table NAME from TABLE` | the same rows as another table, with more columns |
 | `pivot NAME from TABLE` | a summary: section 5 |
+| `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
+| `chart NAME from TABLE` | columns of a table as bars or lines: section 6 |
 | `check EXPRESSION` | must be true; end with ` warn` for a warning instead of an error |
 
 Under `table`:
@@ -139,7 +141,27 @@ pivot 損益 from 取引
   that table, in its order, even when no data uses it yet. Do this for `cols`, so a formula like
   `売上 - 原価` does not lose a name when a month has no 原価.
 
-## 6. What Soro refuses to guess
+## 6. Views and charts
+
+They show tables that are already calculated; they calculate nothing themselves.
+
+```
+view 月別 from 月次          chart 累計の推移 from 月次      chart 役割別の金額 from 役割別
+  across 月                    line 累計                       bar 金額
+  show 実績, 予算              by 科目
+```
+
+- `view NAME from TABLE`: `across COLUMN` is one of the table's key columns (the table needs two
+  or more); each of its values becomes a group of columns, one for each column under `show`. The
+  rows are what is left of the key. A pivot spreads one value; a view shows several side by side.
+- `chart NAME from TABLE`: `bar COLUMN, …` or `line COLUMN, …`, one mark for each row of the
+  table, the key along the bottom (`x COLUMN` to choose another column). `by COLUMN` gives one
+  series for each value of that column, of one column drawn. Chart a pivot, not raw rows: at most
+  500 places along the bottom are drawn.
+- In what you read back (`soro_readBook`, `soro check`), a chart is its numbers as a small table:
+  check them as you check any other.
+
+## 7. What Soro refuses to guess
 
 - **An empty cell is not zero.** Arithmetic on it is an error (DC301), and so is an aggregate over
   cells some of which are empty (DC306). Say what you mean: `特価 ?? 0円`, `sum(金額 ?? 0円)`, or

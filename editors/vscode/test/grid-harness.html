@@ -49,7 +49,7 @@
 <div id="status"><span id="size"></span><span id="selection"></span><span id="message"></span></div>
 <script>
     const query = new URLSearchParams(location.search);
-    if (query.has('dark')) document.documentElement.classList.add('dark');
+    if (query.has('dark')) { document.documentElement.classList.add('dark'); addEventListener('DOMContentLoaded', () => document.body.classList.add('vscode-dark')); }
     const total = +(query.get('rows') || 100000);
     const header = ['日付', '科目', '支払先', '金額', '担当', 'メモ'];
     const accounts = ['サーバー', 'ツール', '外注', '通信費', '消耗品'];

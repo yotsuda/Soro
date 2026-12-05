@@ -53,6 +53,7 @@
     const asked = new Set();          // pages asked for since what is shown last changed
     let selection = null;             // { r0, c0, r1, c1 }: from the anchor to the active cell
     let cursorRow = -1;               // the row the editor's cursor is on
+    let chart = null;                 // the chart shown, when the tab is one
     let editable = false;             // the grid is the editor of the file: cells are typed here
     let typing = null;                // the cell being typed into: { r, c, box }
     let fileRows = 0;                 // the rows of the file, of which a filter shows `rows`
@@ -218,10 +219,13 @@
         drawSummary();
         // The table that was shown stays shown, where it was scrolled to, when the book still has it.
         const kept = book.tables.find(t => t.name === table);
-        useTable(kept || book.tables[0], !!kept);
+        const drawn = (book.charts || []).find(c => c.name === table);
+        if (drawn && !kept) useChart(drawn); else useTable(kept || book.tables[0], !!kept);
     }
 
     function useTable(t, same) {
+        chart = null;
+        chartBox.hidden = true;
         if (!t) {
             table = '';
             rows = columns = 0;
@@ -287,7 +291,7 @@
     }
 
     function drawTabs() {
-        tabs.hidden = !book || book.tables.length === 0;
+        tabs.hidden = !book || book.tables.length + (book.charts || []).length === 0;
         tabs.replaceChildren();
         if (!book) return;
         for (const t of book.tables) {
@@ -298,6 +302,199 @@
             tab.addEventListener('dblclick', () => reveal(t.line));
             tabs.append(tab);
         }
+        for (const c of book.charts || []) {
+            const tab = el('button', 'tab chart' + (c.name === table ? ' on' : ''));
+            tab.append(el('span', 'name', c.name));
+            tab.title = ['chart', c.source, c.note].filter(Boolean).join(' · ');
+            tab.addEventListener('click', () => { if (c.name !== table) useChart(c); });
+            tab.addEventListener('dblclick', () => reveal(c.line));
+            tabs.append(tab);
+        }
+    }
+
+    // ---- a chart ----
+    //
+    // A chart of a book: bars or lines over the rows of a table. Under it, the same numbers as a
+    // table (the grid), so that nothing is told by the picture alone.
+
+    const chartBox = el0('div', 'chart');
+    chartBox.hidden = true;
+    view.before(chartBox);
+    const chartTip = el0('div', 'charttip');
+    chartTip.hidden = true;
+    document.body.append(chartTip);
+    const MOST_SERIES = 8;        // one hue each, in a fixed order; a ninth would be a hue made up
+
+    function useChart(c) {
+        chart = c;
+        if (c.name !== table) vscode.postMessage({ type: 'tab', table: c.name });
+        table = c.name;
+        const show = n => n === null || n === undefined ? '' : n.toLocaleString(undefined, { maximumFractionDigits: 4 });
+        rows = c.categories.length;
+        columns = 1 + c.series.length;
+        header = [c.x].concat(c.series.map(s => s.name));
+        numbers = header.map((_, i) => i > 0);
+        kinds = header.map((_, i) => i > 0 ? 'cell' : 'key');
+        types = header.map(() => null);
+        lines = header.map(() => c.line);
+        formulas = header.map(() => '');
+        totals = null;
+        const letters = text => [...String(text)].reduce((n, letter) => n + (letter.charCodeAt(0) > 0xFF ? 2 : 1), 0);
+        fresh();
+        // The table under the chart is the chart's own numbers: they are here already, and are not asked for.
+        c.categories.forEach((name, i) => cache.set(i, { line: i + 1, cells: [name].concat(c.series.map(s => show(s.values[i]))) }));
+        for (let page = 0; page <= Math.floor(rows / PAGE); page++) asked.add(page);
+        widths = header.map((name, i) => pixels(Math.max(letters(name), ...c.categories.slice(0, 50).map((_, r) => letters(cache.get(r).cells[i])))));
+        chartBox.hidden = false;
+        drawTabs();
+        layout();
+        drawChart();
+    }
+
+    new ResizeObserver(() => { if (chart) drawChart(); }).observe(chartBox);
+
+    // Steps of 1, 2 or 5 times a power of ten that cover the numbers, about five of them.
+    function ticksOver(low, high) {
+        if (low === high) { high = low + 1; }
+        const rough = (high - low) / 5, power = Math.pow(10, Math.floor(Math.log10(rough)));
+        const step = [1, 2, 5, 10].map(m => m * power).find(s => s >= rough);
+        const first = Math.floor(low / step) * step, ticks = [];
+        for (let v = first; v < high + step * 0.999; v += step) ticks.push(Math.round(v / step) * step);
+        return ticks;
+    }
+
+    function drawChart() {
+        const c = chart, NS = 'http://www.w3.org/2000/svg';
+        const svg = (tag, attrs, text) => {
+            const node = document.createElementNS(NS, tag);
+            for (const key in attrs) node.setAttribute(key, attrs[key]);
+            if (text !== undefined) node.textContent = text;
+            return node;
+        };
+        chartTip.hidden = true;
+        chartBox.replaceChildren();
+        const series = c.series.slice(0, MOST_SERIES), n = c.categories.length;
+
+        // The name, and what the numbers are of.
+        const top = el('div', 'top');
+        top.append(el('span', 'name', c.name), el('span', 'about', [c.unit, c.note].filter(Boolean).join(' · ')));
+        // More than one series: a legend, always (the color alone names nothing). One series: the name says it.
+        if (series.length > 1) {
+            const legend = el('span', 'legend');
+            series.forEach((s, i) => {
+                const key = el('span', 'key');
+                key.append(el('i', 's' + (i + 1) + (c.kind === 'line' ? ' line' : '')), s.name);
+                legend.append(key);
+            });
+            if (c.series.length > MOST_SERIES) legend.append(el('span', 'more', `+${c.series.length - MOST_SERIES}`));
+            top.append(legend);
+        }
+        chartBox.append(top);
+        const width = chartBox.clientWidth, height = chartBox.clientHeight - top.offsetHeight;
+        if (width < 120 || height < 80 || n === 0) return;
+
+        const all = series.flatMap(s => s.values).filter(v => v !== null && v !== undefined);
+        let low = Math.min(0, ...all), high = Math.max(0, ...all);
+        // Bars stand on zero. Lines need not: when they are all far from it, the axis starts near them.
+        if (c.kind === 'line' && all.length > 0 && Math.min(...all) > 0 && Math.min(...all) > Math.max(...all) * 0.6) low = Math.min(...all);
+        const ticks = ticksOver(low, high);
+        [low, high] = [ticks[0], ticks[ticks.length - 1]];
+        const compact = Math.max(Math.abs(low), Math.abs(high)) >= 10000;
+        const tick = v => compact ? v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString(undefined, { maximumFractionDigits: 4 });
+        const full = v => v.toLocaleString(undefined, { maximumFractionDigits: 4 }) + (c.unit ? ' ' + c.unit : '');
+
+        const measure = document.createElement('canvas').getContext('2d');
+        measure.font = getComputedStyle(chartBox).font;
+        const wide = text => measure.measureText(text).width;
+        // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
+        const ends = c.kind === 'line' && series.length <= 4 ? series.map(s => {
+            let last = n - 1;
+            while (last >= 0 && (s.values[last] === null || s.values[last] === undefined)) last--;
+            return last;
+        }) : [];
+        const left = Math.max(...ticks.map(v => wide(tick(v)))) + 14, bottom = 26, topGap = 14;
+        let right = 16;
+        const plotH = height - topGap - bottom;
+        const y = v => topGap + plotH - (v - low) / (high - low) * plotH;
+        let labelEnds = ends.length > 0 && ends.every(e => e === n - 1);
+        if (labelEnds) {
+            const at = series.map(s => y(s.values[n - 1])).sort((a, b) => a - b);
+            labelEnds = at.every((v, i) => i === 0 || v - at[i - 1] >= 14);       // names that would sit on one another are left to the legend
+        }
+        if (labelEnds) right = Math.max(...series.map(s => wide(s.name))) + 18;
+        const plotW = width - left - right, band = plotW / n;
+        // Bars stand in the middle of their share of the width; the points of a line go from edge to edge.
+        const x = c.kind === 'line' ? i => left + 12 + (n === 1 ? (plotW - 24) / 2 : (plotW - 24) * i / (n - 1)) : i => left + band * (i + 0.5);
+
+        const root = svg('svg', { width, height, role: 'img', 'aria-label': `${c.name}: ${c.kind}, ${series.map(s => s.name).join(', ')}` });
+        // The grid and the axis: hairlines, a step off the surface.
+        for (const v of ticks) {
+            root.append(svg('line', { x1: left, x2: left + plotW, y1: y(v), y2: y(v), class: v === 0 ? 'base' : 'grid' }));
+            root.append(svg('text', { x: left - 8, y: y(v) + 4, class: 'tick', 'text-anchor': 'end' }, tick(v)));
+        }
+        // The names along the bottom: every one when they fit side by side, else every second, third…
+        const widest = Math.max(...c.categories.map(wide)), every = Math.max(Math.ceil((widest + 10) / (c.kind === 'line' && n > 1 ? (plotW - 24) / (n - 1) : band)), 1);
+        c.categories.forEach((name, i) => {
+            if (i % every === 0) root.append(svg('text', { x: x(i), y: height - 8, class: 'tick', 'text-anchor': 'middle' }, name));
+        });
+
+        const hover = svg('rect', { class: 'hover', x: 0, y: topGap, width: 0, height: plotH, visibility: 'hidden' });
+        root.append(hover);
+        if (c.kind === 'line') {
+            series.forEach((s, k) => {
+                // A line through the numbers that are there; where one is missing, the line stops and starts again.
+                let d = '', pen = false;
+                s.values.forEach((v, i) => {
+                    if (v === null || v === undefined) { pen = false; return; }
+                    d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+                    pen = true;
+                });
+                root.append(svg('path', { d, class: 'line s' + (k + 1) }));
+                if (n <= 40) s.values.forEach((v, i) => { if (v !== null && v !== undefined) root.append(svg('circle', { cx: x(i), cy: y(v), r: 4, class: 'dot s' + (k + 1) })); });
+                if (labelEnds) root.append(svg('text', { x: x(n - 1) + 10, y: y(s.values[n - 1]) + 4, class: 'label' }, s.name));
+            });
+        } else {
+            // Bars: thin, with air between the groups; a gap of the surface between neighbors; round at the end that tells.
+            const count = series.length, each = Math.max(Math.min(24, (band * 0.8 - (count - 1) * 2) / count), 1), group = count * each + (count - 1) * 2;
+            series.forEach((s, k) => s.values.forEach((v, i) => {
+                if (v === null || v === undefined || v === 0) return;
+                const x0 = x(i) - group / 2 + k * (each + 2), y0 = y(Math.max(v, 0)), h = Math.abs(y(v) - y(0)), r = Math.min(4, each / 2, h);
+                // Square where it stands on the baseline, round where it ends.
+                const d = v > 0
+                    ? `M${x0},${y0 + h}V${y0 + r}Q${x0},${y0} ${x0 + r},${y0}H${x0 + each - r}Q${x0 + each},${y0} ${x0 + each},${y0 + r}V${y0 + h}Z`
+                    : `M${x0},${y0}V${y0 + h - r}Q${x0},${y0 + h} ${x0 + r},${y0 + h}H${x0 + each - r}Q${x0 + each},${y0 + h} ${x0 + each},${y0 + h - r}V${y0}Z`;
+                root.append(svg('path', { d, class: 'bar s' + (k + 1) }));
+                // One set of bars, and few of them: the number on each. More than that is read off the axis and the table.
+                if (count === 1 && n <= 12 && band >= wide(tick(v)) + 6)
+                    root.append(svg('text', { x: x(i), y: v > 0 ? y0 - 5 : y0 + h + 13, class: 'label', 'text-anchor': 'middle' }, tick(v)));
+            }));
+        }
+        const cross = svg('line', { class: 'cross', y1: topGap, y2: topGap + plotH, visibility: 'hidden' });
+        root.append(cross);
+
+        // Over the plot: the place the mouse is over, and what every series is there.
+        const over = svg('rect', { x: left, y: topGap, width: plotW, height: plotH, fill: 'transparent' });
+        over.addEventListener('mousemove', e => {
+            const box = root.getBoundingClientRect();
+            const at = e.clientX - box.left;
+            const i = Math.min(Math.max(c.kind === 'line' && n > 1 ? Math.round((at - left - 12) / ((plotW - 24) / (n - 1))) : Math.floor((at - left) / band), 0), n - 1);
+            if (c.kind === 'line') { cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible'); }
+            else { hover.setAttribute('x', left + band * i); hover.setAttribute('width', band); hover.setAttribute('visibility', 'visible'); }
+            chartTip.replaceChildren(el('div', 'at', c.categories[i]));
+            series.forEach((s, k) => {
+                const row = el('div', 'row');
+                const v = s.values[i];
+                row.append(el('i', 's' + (k + 1) + (c.kind === 'line' ? ' line' : '')), el('span', 'name', s.name), el('span', 'value', v === null || v === undefined ? '—' : full(v)));
+                chartTip.append(row);
+            });
+            chartTip.hidden = false;
+            const page = document.documentElement;
+            chartTip.style.left = Math.min(e.clientX + 14, page.clientWidth - chartTip.offsetWidth - 8) + 'px';
+            chartTip.style.top = Math.min(e.clientY + 14, page.clientHeight - chartTip.offsetHeight - 8) + 'px';
+        });
+        over.addEventListener('mouseleave', () => { chartTip.hidden = true; cross.setAttribute('visibility', 'hidden'); hover.setAttribute('visibility', 'hidden'); });
+        root.append(over);
+        chartBox.append(root);
     }
 
     // ---- layout ----

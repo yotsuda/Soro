@@ -15,5 +15,11 @@ table 月次 from budget.csv
   total 予算, 実績, 差
   check 実績 <= 予算 * 110% warn
 
-view 月次 across 月 show 実績, 予算
-chart line 月次.累計 by 科目
+// 科目を行に、月を横に並べて、月ごとに実績と予算を見る。
+view 月別 from 月次
+  across 月
+  show 実績, 予算
+
+chart 累計の推移 from 月次
+  line 累計
+  by 科目

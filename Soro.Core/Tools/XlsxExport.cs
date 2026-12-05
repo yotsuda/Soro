@@ -142,6 +142,9 @@ public static partial class XlsxExport
 
         if (sheets.Count == 0) throw new InvalidOperationException("The book has nothing to export: no table was read.");
         Package(path, sheets, defined, styles);
+        // What the workbook does not carry is said, not left out silently.
+        if (wb.Views.Count + wb.Charts.Count > 0)
+            notes.Add($"Views and charts are not written to the workbook ({string.Join(", ", wb.Views.Select(v => v.Name).Concat(wb.Charts.Select(c => c.Name)))}): their tables are, and Excel can lay them out and draw them from those.");
         return new ExportResult(System.IO.Path.GetFullPath(path), sheets.Count, formulaCount, notes);
     }
 

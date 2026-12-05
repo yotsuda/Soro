@@ -1,0 +1,114 @@
+namespace Soro.Tests;
+
+/// <summary>A view lays a table out across one of its key columns; a chart is columns of a table as bars or lines.</summary>
+public class ShowTests
+{
+    const string Book = """
+        table 月次
+          key 月, 科目
+          col 予算 : 円
+          col 実績 : 円
+          col 差 = 実績 - 予算
+          - 2027-02, 外注費, 500000, 450000
+          - 2027-01, 外注費, 500000, 540000
+          - 2027-01, 通信費, 30000, 28600
+          - 2027-03, 通信費, 30000,
+
+        pivot 科目別 from 月次
+          rows 科目
+          col 実績計 = sum(実績 ?? 0円)
+          col 予算計 = sum(予算)
+
+        """;
+
+    static Workbook Calc(string more) => new(Book + more, ".");
+
+    [Fact]
+    public void A_view_puts_the_values_of_a_key_column_across_and_some_columns_under_each()
+    {
+        var wb = Calc("view 月別 from 月次\n  across 月\n  show 実績, 差\n");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error && !d.Message.Contains("empty"));
+        var view = Assert.Single(wb.Views);
+        // The months in order of time (not as they come); the rows by what is left of the key, as they come.
+        Assert.Equal(["科目", "2027-01 実績", "2027-01 差", "2027-02 実績", "2027-02 差", "2027-03 実績", "2027-03 差"], view.Columns);
+        Assert.Equal(1, view.KeyColumns);
+        Assert.Equal([false, true, true, true, true, true, true], view.Right);
+        Assert.Equal(["外注費", "540,000 円", "40,000 円", "450,000 円", "-50,000 円", "", ""], view.Rows[0]);
+        // A month the row has nothing for is empty; a cell that is empty in the table is empty here.
+        Assert.Equal("28,600 円", view.Rows[1][1]);
+        Assert.Equal(("", ""), (view.Rows[1][3], view.Rows[1][4]));
+        Assert.Equal("", view.Rows[1][5]);
+
+        // One column shown: the value across is the whole name.
+        var one = Assert.Single(Calc("view 予算表 from 月次\n  across 科目\n  show 予算\n").Views);
+        Assert.Equal(["月", "外注費", "通信費"], one.Columns);
+        Assert.Equal(3, one.Rows.Count);
+    }
+
+    [Fact]
+    public void A_chart_is_columns_of_a_table_over_its_rows_or_split_by_a_column()
+    {
+        var wb = Calc("chart 科目ごと from 科目別\n  bar 実績計, 予算計\n\nchart 推移 from 月次\n  line 実績\n  by 科目\n");
+        Assert.Equal(2, wb.Charts.Count);
+
+        // Over the rows: the key along the bottom, a series for each column.
+        var bars = wb.Charts[0];
+        Assert.Equal(("bar", "科目", "円"), (bars.Kind, bars.X, bars.Unit));
+        Assert.Equal(["外注費", "通信費"], bars.Categories);
+        Assert.Equal(["実績計", "予算計"], bars.Series.Select(s => s.Name));
+        Assert.Equal([990000, 28600], bars.Series[0].Values);
+        Assert.Equal([1000000, 60000], bars.Series[1].Values);
+
+        // Split by a column: what is left of the key along the bottom, a series for each of its values; no number where there is none.
+        var lines = wb.Charts[1];
+        Assert.Equal(("line", "月"), (lines.Kind, lines.X));
+        Assert.Equal(["2027-02", "2027-01", "2027-03"], lines.Categories);
+        Assert.Equal(["外注費", "通信費"], lines.Series.Select(s => s.Name));
+        Assert.Equal([450000, 540000, null], lines.Series[0].Values);
+        Assert.Equal([null, 28600, null], lines.Series[1].Values);
+
+        // In the report, a chart is its numbers: what a reader of the picture sees, in words.
+        var report = TextReport.Render(wb);
+        Assert.Contains("chart 科目ごと: bar, 2 series over 2 科目 from 科目別 (円)", report);
+        Assert.Contains("chart 推移: line, 2 series over 3 月 from 月次 (円)", report);
+        // And the model for the screen carries both.
+        var model = BookModel.Build(wb);
+        Assert.Equal(["科目ごと", "推移"], model.Charts.Select(c => c.Name));
+    }
+
+    [Theory]
+    [InlineData("view 月別 from 月次\n  show 実績\n", "DC110", "needs `across")]
+    [InlineData("view 月別 from 月次\n  across 予算\n  show 実績\n", "DC230", "is not one of two or more key columns")]
+    [InlineData("view 月別 from 科目別\n  across 科目\n  show 実績計\n", "DC230", "is not one of two or more key columns")]
+    [InlineData("view 月別 from 月次\n  across 月\n  show 売上\n", "DC201", "unknown column '売上'")]
+    [InlineData("view 月別 from どこか\n  across 月\n  show 実績\n", "DC201", "unknown table 'どこか'")]
+    [InlineData("view 月次 from 月次\n  across 月\n  show 実績\n", "DC203", "used twice")]
+    [InlineData("chart 図 from 月次\n", "DC110", "needs `bar")]
+    [InlineData("chart 図 from 月次\n  line 実績, 予算\n  by 科目\n", "DC231", "draws one column")]
+    [InlineData("chart 図 from 月次\n  pie 実績\n", "DC110", "unknown keyword 'pie' under chart")]
+    [InlineData("view 月別 月次\n", "DC110", "write: view NAME from TABLE")]
+    public void What_cannot_be_shown_is_said_with_what_to_write(string more, string code, string says)
+    {
+        var wb = Calc(more);
+        Assert.Contains(wb.Diagnostics, d => d.Code == code && d.Message.Contains(says));
+        Assert.Empty(wb.Views);
+        Assert.Empty(wb.Charts);
+    }
+
+    [Fact]
+    public void A_line_that_cannot_be_read_is_said_and_the_rest_of_the_chart_stands()
+    {
+        var wb = Calc("chart 図 from 月次\n  bar 実績\n  line 予算\n");
+        Assert.Contains(wb.Diagnostics, d => d.Code == "DC110" && d.Message.Contains("bars or lines, not both"));
+        Assert.Equal("bar", Assert.Single(wb.Charts).Kind);
+    }
+
+    [Fact]
+    public void A_chart_of_more_rows_than_can_be_told_apart_draws_the_first_and_says_so()
+    {
+        var rows = string.Concat(Enumerable.Range(0, 800).Select(i => $"  - k{i}, {i}\n"));
+        var wb = new Workbook("table 多い\n  key 名前\n  col 数 : int\n" + rows + "\nchart 図 from 多い\n  bar 数\n", ".");
+        Assert.Equal(Workbook.MostCategories, Assert.Single(wb.Charts).Categories.Count);
+        Assert.Contains(wb.Diagnostics, d => d.Code == "DC901" && d.Message.Contains("800"));
+    }
+}

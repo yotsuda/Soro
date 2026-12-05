@@ -112,6 +112,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **A large file costs what the book uses of it.** A book that adds up one column of a 590 MB
   file of forty calculates in about a second and 270 MB: the file is read in outline, and a
   column whole only when a formula, a key or a pivot names it.
+- **Views and charts** are read off the tables: a table laid out across its months, bars and
+  lines of its columns. A chart is drawn in the preview with its numbers under it, and is
+  numbers in the report an AI reads.
 - A cell can be asked how it got its value (`soro explain`), and a book exports to **an Excel
   workbook of formulas** — tables, structured references, named cells — that calculates the same
   by itself.
@@ -148,7 +151,6 @@ Samples are in [`samples/`](samples).
 - Of a large CSV file (over 16 MB) a book reads only the columns it speaks of; the others are
   text to it, shown but not checked. A large file edited in the grid reaches a book when it is
   saved, not before; and several files read together (`from runs/*.csv`) are read whole.
-- Charts and views in a book are parsed and not drawn.
 - The grid has been tried on Windows only.
 
 ## Installing

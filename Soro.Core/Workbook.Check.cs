@@ -66,8 +66,7 @@ public sealed partial class Workbook
             .OrderBy(c => c.Check.Line);
         foreach (var (check, table) in checks) RunCheck(check, table);
 
-        foreach (var (keyword, _, line) in Decl.Others)
-            Diagnostics.Add(new Diagnostic("DC900", Severity.Info, $"'{keyword}' is read but not drawn yet", line));
+        Show();
     }
 
     static string Quote(string row) => row.StartsWith("row ") ? row[4..] : $"'{row}'";

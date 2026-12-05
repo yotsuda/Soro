@@ -25,9 +25,38 @@ public static class TextReport
             if (t.Columns.Count > 0) Grid(sb, wb, t, [.. Enumerable.Range(0, Math.Min(t.RowCount, maxRows))], t.RowCount, totals: true);
         }
 
+        foreach (var v in wb.Views)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"view {v.Name}: {v.Rows.Count} rows from {v.Source}");
+            Plain(sb, v.Columns, v.Right, [.. v.Rows.Take(maxRows)], v.Rows.Count);
+        }
+
+        // A chart in words: what a reader of the picture sees, as numbers.
+        foreach (var c in wb.Charts)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"chart {c.Name}: {c.Kind}, {c.Series.Count} series over {c.Categories.Count} {c.X} from {c.Source}{(c.Unit.Length > 0 ? $" ({c.Unit})" : "")}");
+            var names = new List<string> { c.X };
+            names.AddRange(c.Series.Select(s => s.Name));
+            var rows = Enumerable.Range(0, Math.Min(c.Categories.Count, maxRows))
+                .Select(i => new[] { c.Categories[i] }.Concat(c.Series.Select(s => s.Values[i] is { } n ? n.ToString("#,##0.####", System.Globalization.CultureInfo.InvariantCulture) : "")).ToArray()).ToList();
+            Plain(sb, names, [.. names.Select((_, i) => i > 0)], rows, c.Categories.Count);
+        }
+
         sb.AppendLine();
         sb.Append(Findings(wb));
         return sb.ToString();
+    }
+
+    // A grid of cells that are text already (a view, a chart's numbers), lined up as a table's is.
+    static void Plain(StringBuilder sb, List<string> names, List<bool> right, List<string[]> rows, int total)
+    {
+        var widths = names.Select((n, i) => Math.Max(Width(n), rows.Select(r => Width(r[i])).DefaultIfEmpty(0).Max())).ToList();
+        string Cell(string text, int i) => right[i] ? new string(' ', widths[i] - Width(text)) + text : text + new string(' ', widths[i] - Width(text));
+        sb.AppendLine("  " + string.Join("  ", names.Select(Cell)).TrimEnd());
+        foreach (var row in rows) sb.AppendLine("  " + string.Join("  ", row.Select(Cell)).TrimEnd());
+        if (total > rows.Count) sb.AppendLine($"  … {total - rows.Count} more rows");
     }
 
     /// <summary>How the checks came out, and every finding.</summary>

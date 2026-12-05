@@ -1,0 +1,191 @@
+using Soro.Syntax;
+
+namespace Soro;
+
+/// <summary>
+/// A `view`: a table laid out across the values of one of its key columns. The first
+/// <paramref name="KeyColumns"/> columns name the row; the others are one for each value across
+/// and each column shown. Cells are text, as a report shows them.
+/// </summary>
+public sealed record ViewTable(string Name, int Line, string Source, string? Note, List<string> Columns, List<bool> Right, int KeyColumns, List<string[]> Rows);
+
+/// <summary>One line or one set of bars of a chart: a number for each category, or none where there is none.</summary>
+public sealed record ChartSeries(string Name, double?[] Values);
+
+/// <summary>
+/// A `chart`: what is along the bottom (<paramref name="Categories"/>), and the numbers over it.
+/// <paramref name="Kind"/>: bar or line. <paramref name="Unit"/>: the unit of the numbers, when they have one.
+/// </summary>
+public sealed record Chart(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit);
+
+// What a book shows besides its tables: views and charts. Both are read off tables that are
+// already calculated; neither calculates anything of its own, so neither can be wrong by itself.
+public sealed partial class Workbook
+{
+    public List<ViewTable> Views { get; } = [];
+    public List<Chart> Charts { get; } = [];
+
+    /// <summary>The most marks along the bottom of a chart: more cannot be told apart, and are not drawn.</summary>
+    public const int MostCategories = 500;
+
+    void Show()
+    {
+        var taken = new HashSet<string>(_tables.Keys);
+        foreach (var d in Decl.Views)
+            if (Named(d.Name, d.Line, taken) && Source(d.Source, d.Line) is { } t && View(d, t) is { } view) Views.Add(view);
+        foreach (var d in Decl.Charts)
+            if (Named(d.Name, d.Line, taken) && Source(d.Source, d.Line) is { } t && Draw(d, t) is { } chart) Charts.Add(chart);
+    }
+
+    bool Named(string name, int line, HashSet<string> taken)
+    {
+        if (taken.Add(name) && !_values.ContainsKey(name)) return true;
+        Error("DC203", $"the name '{name}' is used twice: a table, a pivot, a view, a chart and a value each need a name of their own", line);
+        return false;
+    }
+
+    TableData? Source(string name, int line)
+    {
+        if (FindTable(name) is { } t) return t;
+        Error("DC201", $"unknown table '{name}' (tables: {string.Join(", ", _tables.Keys)})", line);
+        return null;
+    }
+
+    Column? ColumnOf(TableData t, string name, int line)
+    {
+        if (t.Find(name) is { } c) return c;
+        Error("DC201", $"unknown column '{name}' in '{t.Name}' (columns: {string.Join(", ", t.Columns.Select(x => x.Name))})", line, t.Name);
+        return null;
+    }
+
+    // The values a column holds, each once: numbers by size, dates and months by time, anything else as it first comes.
+    List<(string Key, Value Value)> Distinct(TableData t, Column c)
+    {
+        var seen = new Dictionary<string, Value>();
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            var v = GetCell(t, r, c);
+            seen.TryAdd(KeyText(v), v);
+        }
+        var all = seen.Select(s => (s.Key, s.Value)).ToList();
+        if (all.All(a => a.Value is NumberValue)) return [.. all.OrderBy(a => ((NumberValue)a.Value).N)];
+        if (all.All(a => a.Value is DateValue or MonthValue)) return [.. all.OrderBy(a => a.Key, StringComparer.Ordinal)];
+        return all;
+    }
+
+    ViewTable? View(ViewDecl d, TableData t)
+    {
+        if (d.Across == null || d.Show.Count == 0)
+        {
+            Error("DC110", "a view needs `across COLUMN` and `show COLUMN, …` under it", d.Line);
+            return null;
+        }
+        var across = ColumnOf(t, d.Across, d.Line);
+        var shown = d.Show.Select(s => ColumnOf(t, s, d.Line)).ToList();
+        if (across == null || shown.Contains(null)) return null;
+        // What is left of the key names a row of the view; with the value across, it names one row of the table.
+        if (!t.Keys.Contains(across) || t.Keys.Count < 2)
+        {
+            Error("DC230", $"a view goes across a key column, and what is left of the key names its rows: '{d.Across}' is not {(t.Keys.Count == 0 ? $"that ('{t.Name}' has no key)" : $"one of two or more key columns of '{t.Name}' (key: {string.Join(", ", t.Keys.Select(k => k.Name))})")}", d.Line, t.Name);
+            return null;
+        }
+
+        var rowKeys = t.Keys.Where(k => k != across).ToList();
+        var over = Distinct(t, across);
+        var place = over.Select((o, i) => (o.Key, i)).ToDictionary(o => o.Key, o => o.i);
+        var rows = new List<string[]>();
+        var rowOf = new Dictionary<string, string[]>();
+        int width = rowKeys.Count + over.Count * shown.Count;
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            var keys = rowKeys.Select(k => GetCell(t, r, k)).ToList();
+            var id = string.Join("\u001f", keys.Select(KeyText));
+            if (!rowOf.TryGetValue(id, out var row))
+            {
+                rowOf[id] = row = new string[width];
+                Array.Fill(row, "");
+                for (int k = 0; k < keys.Count; k++) row[k] = Format(keys[k]);
+                rows.Add(row);
+            }
+            int at = rowKeys.Count + place[KeyText(GetCell(t, r, across))] * shown.Count;
+            for (int s = 0; s < shown.Count; s++) row[at + s] = Format(GetCell(t, r, shown[s]!));
+        }
+
+        // One name for each column: the value across, and the column shown when there is more than one.
+        var names = rowKeys.Select(k => k.Name).ToList();
+        var right = rowKeys.Select(_ => false).ToList();
+        foreach (var (_, value) in over)
+            foreach (var column in shown)
+            {
+                names.Add(shown.Count == 1 ? Format(value) : $"{Format(value)} {column!.Name}");
+                // Numbers line up on the right: told by what the column holds (a calculated column has no declared type).
+                right.Add(Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, column!)).FirstOrDefault(v => v is not EmptyValue) is NumberValue);
+            }
+        return new ViewTable(d.Name, d.Line, t.Name, d.Note, names, right, rowKeys.Count, rows);
+    }
+
+    static double? Number(Value v) => v is NumberValue n ? (double)(n.Percent ? n.N * 100 : n.N) : null;
+
+    Chart? Draw(ChartDecl d, TableData t)
+    {
+        if (d.Values.Count == 0)
+        {
+            Error("DC110", "a chart needs `bar COLUMN, …` or `line COLUMN, …` under it", d.Line);
+            return null;
+        }
+        var values = d.Values.Select(v => ColumnOf(t, v, d.Line)).ToList();
+        var by = d.By == null ? null : ColumnOf(t, d.By, d.Line);
+        var x = d.X == null ? null : ColumnOf(t, d.X, d.Line);
+        if (values.Contains(null) || (d.By != null && by == null) || (d.X != null && x == null)) return null;
+        if (by != null && values.Count > 1)
+        {
+            Error("DC231", $"a chart split `by {d.By}` draws one column, a line or a set of bars for each value of '{d.By}': it has {values.Count} ({string.Join(", ", d.Values)})", d.Line, t.Name);
+            return null;
+        }
+
+        // Along the bottom: the column named, else what the key says a row is (without the column the chart is split by).
+        var along = x != null ? [x] : t.Keys.Where(k => k != by).ToList();
+        if (along.Count == 0) along = [.. t.Columns.Where(c => c != by && !values.Contains(c)).Take(1)];
+        if (along.Count == 0)
+        {
+            Error("DC232", $"the chart has nothing to put along the bottom: name a column with `x COLUMN`", d.Line, t.Name);
+            return null;
+        }
+        string Label(int row) => string.Join(" / ", along.Select(c => Format(GetCell(t, row, c))));
+
+        var categories = new List<string>();
+        var series = new List<ChartSeries>();
+        if (by == null)
+        {
+            int shown = Math.Min(t.RowCount, MostCategories);
+            for (int r = 0; r < shown; r++) categories.Add(Label(r));
+            foreach (var c in values) series.Add(new ChartSeries(c!.Name, [.. Enumerable.Range(0, shown).Select(r => Number(GetCell(t, r, c)))]));
+            if (t.RowCount > shown) TooMany(d, t.RowCount);
+        }
+        else
+        {
+            // One place along the bottom for each label, in the order they come (a table is in the order its rows are);
+            // one series for each value of the column the chart is split by.
+            var place = new Dictionary<string, int>();
+            for (int r = 0; r < t.RowCount; r++) place.TryAdd(Label(r), place.Count);
+            if (place.Count > MostCategories) TooMany(d, place.Count);
+            categories.AddRange(place.Keys.Take(MostCategories));
+            var each = Distinct(t, by);
+            var lines = each.ToDictionary(e => e.Key, _ => new double?[categories.Count]);
+            for (int r = 0; r < t.RowCount; r++)
+            {
+                int at = place[Label(r)];
+                if (at < categories.Count) lines[KeyText(GetCell(t, r, by))][at] = Number(GetCell(t, r, values[0]!));
+            }
+            foreach (var (key, value) in each) series.Add(new ChartSeries(Format(value), lines[key]));
+        }
+
+        // The unit of the numbers drawn: that of the first of them (a calculated column has no declared type to ask).
+        var first = Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, values[0]!)).OfType<NumberValue>().FirstOrDefault();
+        var unit = first == null ? "" : first.Percent ? "%" : first.Unit.ToString();
+        return new Chart(d.Name, d.Line, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit);
+    }
+
+    void TooMany(ChartDecl d, int count) =>
+        Diagnostics.Add(new Diagnostic("DC901", Severity.Info, $"the chart '{d.Name}' has {count:N0} places along the bottom: the first {MostCategories} are drawn (a pivot makes fewer of them)", d.Line));
+}

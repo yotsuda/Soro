@@ -75,6 +75,37 @@ public sealed class BookDecl
     public List<TableDecl> Tables { get; } = [];
     public List<CheckDecl> Checks { get; } = [];
 
-    /// <summary>`view` and `chart` lines, kept as written until they are drawn.</summary>
-    public List<(string Keyword, string Text, int Line)> Others { get; } = [];
+    public List<ViewDecl> Views { get; } = [];
+    public List<ChartDecl> Charts { get; } = [];
+}
+
+/// <summary>
+/// `view NAME from TABLE`: the rows of a table laid out across the values of one of its key
+/// columns (`across 月`), with some of its columns under each (`show 実績, 予算`).
+/// </summary>
+public sealed class ViewDecl(string name, string source, int line)
+{
+    public string Name => name;
+    public string Source => source;
+    public int Line => line;
+    public string? Across { get; set; }
+    public List<string> Show { get; } = [];
+    public string? Note { get; set; }
+}
+
+/// <summary>
+/// `chart NAME from TABLE`: columns of a table drawn as bars or as lines (`bar 金額`, `line 実績, 予算`),
+/// one mark for each row, or with `by 科目` one series for each value of a column. `x 月` names the
+/// column along the bottom when the table's key is not it.
+/// </summary>
+public sealed class ChartDecl(string name, string source, int line)
+{
+    public string Name => name;
+    public string Source => source;
+    public int Line => line;
+    public string Kind { get; set; } = "";
+    public List<string> Values { get; } = [];
+    public string? By { get; set; }
+    public string? X { get; set; }
+    public string? Note { get; set; }
 }

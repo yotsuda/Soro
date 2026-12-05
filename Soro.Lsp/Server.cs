@@ -577,6 +577,17 @@ public sealed partial class Server(JsonRpc rpc)
     [JsonRpcMethod("soro/table/rows")]
     public object? TableRows(JsonElement p)
     {
+        // A view: its rows are text already.
+        if (Find(p) is { Book: { } shown } && shown.Views.FirstOrDefault(v => v.Name == (p.GetProperty("table").GetString() ?? "")) is { } view)
+        {
+            int start = Math.Clamp(p.GetProperty("from").GetInt32(), 0, view.Rows.Count);
+            int some = Math.Clamp(p.GetProperty("count").GetInt32(), 0, Math.Min(2000, view.Rows.Count - start));
+            return new
+            {
+                from = start, total = view.Rows.Count, table = view.Name,
+                rows = view.Rows.Skip(start).Take(some).Select((cells, i) => new { line = start + i + 1, cells, errors = (Dictionary<int, string>?)null, state = (string?)null }).ToList(),
+            };
+        }
         if (TableOf(p) is not var (book, t, _)) return null;
         int from = Math.Clamp(p.GetProperty("from").GetInt32(), 0, t.RowCount);
         int count = Math.Min(p.GetProperty("count").GetInt32(), Math.Min(2000, t.RowCount - from));

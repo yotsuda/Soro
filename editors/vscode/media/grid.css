@@ -248,6 +248,60 @@ body.resizing, body.resizing * { cursor: col-resize !important; }
 #formatmenu .item:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 #formatmenu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 
+/* ---- a chart of a book ---- */
+
+/* The colors of the series: one hue each, in a fixed order, stepped for the surface they are on
+   (a palette checked for the eye that tells red from green less well; see docs/DESIGN.md). */
+body { --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647; }
+body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+}
+
+#chart { flex: none; height: 46vh; min-height: 160px; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); overflow: hidden; }
+#chart .top { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 8px 14px 2px; }
+#chart .top .name { font-weight: 600; font-size: 1.1em; }
+#chart .top .about { color: var(--soft); }
+#chart .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-left: auto; color: var(--soft); }
+#chart .legend .key { display: inline-flex; gap: 6px; align-items: center; }
+#chart i, #charttip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+#chart i.line, #charttip i.line { height: 2px; width: 14px; border-radius: 1px; }
+#chart svg { display: block; }
+#chart .grid { stroke: var(--line); stroke-width: 1; }
+#chart .base { stroke: var(--soft); stroke-width: 1; }
+#chart .tick { fill: var(--soft); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* Text is never in a series' color: the mark beside it says which series it is. */
+#chart .label { fill: var(--vscode-editor-foreground); font-size: 11px; }
+#chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#chart .dot { stroke: var(--vscode-editor-background); stroke-width: 2; }
+#chart .cross { stroke: var(--soft); stroke-width: 1; }
+#chart .hover { fill: color-mix(in srgb, var(--vscode-editor-foreground, #888) 7%, transparent); }
+.s1 { background: var(--s1); } .s2 { background: var(--s2); } .s3 { background: var(--s3); } .s4 { background: var(--s4); }
+.s5 { background: var(--s5); } .s6 { background: var(--s6); } .s7 { background: var(--s7); } .s8 { background: var(--s8); }
+#chart .bar.s1, #chart .dot.s1 { fill: var(--s1); } #chart .line.s1 { stroke: var(--s1); }
+#chart .bar.s2, #chart .dot.s2 { fill: var(--s2); } #chart .line.s2 { stroke: var(--s2); }
+#chart .bar.s3, #chart .dot.s3 { fill: var(--s3); } #chart .line.s3 { stroke: var(--s3); }
+#chart .bar.s4, #chart .dot.s4 { fill: var(--s4); } #chart .line.s4 { stroke: var(--s4); }
+#chart .bar.s5, #chart .dot.s5 { fill: var(--s5); } #chart .line.s5 { stroke: var(--s5); }
+#chart .bar.s6, #chart .dot.s6 { fill: var(--s6); } #chart .line.s6 { stroke: var(--s6); }
+#chart .bar.s7, #chart .dot.s7 { fill: var(--s7); } #chart .line.s7 { stroke: var(--s7); }
+#chart .bar.s8, #chart .dot.s8 { fill: var(--s8); } #chart .line.s8 { stroke: var(--s8); }
+#charttip {
+    position: fixed;
+    z-index: 12;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: var(--vscode-editorWidget-background, var(--head));
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+    white-space: nowrap;
+}
+#charttip .at { font-weight: 600; margin-bottom: 2px; }
+#charttip .row { display: flex; gap: 8px; align-items: center; }
+#charttip .row .name { color: var(--soft); flex: 1; }
+#charttip .row .value { font-variant-numeric: tabular-nums; margin-left: 12px; }
+.tab.chart .name::before { content: '▥ '; color: var(--soft); }
+
 /* At the top right: the text looked for. */
 #find {
     position: fixed;

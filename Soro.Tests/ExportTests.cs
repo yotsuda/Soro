@@ -41,7 +41,7 @@ public class ExportTests
     public void Each_table_is_a_sheet_with_an_Excel_table_and_formulas_by_column_name()
     {
         var (result, parts) = Export("estimate/estimate.soro");
-        Assert.Empty(result.Notes);
+        Assert.Contains("役割別の金額", Assert.Single(result.Notes));         // the chart is not written, and that is said
         Assert.Equal(["単価表", "明細", "役割別", "values", "checks"], parts["xl/workbook.xml"].Descendants(Main + "sheet").Select(s => s.Attribute("name")!.Value));
 
         // A calculated column: the same formula on every row, over the columns of that row by name.
@@ -91,7 +91,7 @@ public class ExportTests
     public void What_has_no_plain_formula_is_written_as_values_and_named()
     {
         var (result, parts) = Export("budget/budget.soro");
-        var note = Assert.Single(result.Notes);
+        var note = Assert.Single(result.Notes, n => n.Contains("written as values"));
         Assert.Contains("'月次.累計' is written as values", note);
         var sheet = Sheet(parts, "月次");
         Assert.DoesNotContain("F2", Formulas(sheet).Keys);                                        // 累計
