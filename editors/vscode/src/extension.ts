@@ -343,7 +343,8 @@ function openBook(context: vscode.ExtensionContext): void {
     const editor = vscode.window.activeTextEditor;
     const uri = editor?.document.languageId === 'soro' ? editor.document.uri.toString() : undefined;
     if (!uri) return;
-    if (book) { void showBook(uri); return; }
+    // A preview that is open shows this book now: brought to the front, where another tab may lie over it.
+    if (book) { book.panel.reveal(); void showBook(uri); return; }
 
     const of = (): string => book!.uri;
     const handlers: GridHandlers = {

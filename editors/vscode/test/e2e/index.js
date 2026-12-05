@@ -537,6 +537,11 @@ async function run(clipboardWorks) {
         const uri = vscode.Uri.file(salesPath);
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
         const grid = await until('the grid that is the editor of the file', () => api.editor(uri.toString()));
+        // The preview that is open (of the book before) lies under another tab of its pane: it must come to the front.
+        const previewTab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('soro.preview'));
+        await vscode.window.showTextDocument(csv, { viewColumn: previewTab().group.viewColumn, preview: false, preserveFocus: true });
+        assert.strictEqual(previewTab().isActive, false, 'the preview is to be under another tab before the press');
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
         const said = await grid.pivot();
         assert.ok(said && !said.bad, JSON.stringify(said));
         // The book is beside the file, and is the active editor; it calculates without a mistake.
@@ -550,6 +555,7 @@ async function run(clipboardWorks) {
         const shown = await until('the preview of the new book', () => api.handlers().book);
         const answer = await until('the rows of the pivot', async () => { const a = await shown.rows(0, 50, 'summary') ?? await shown.rows(0, 50, '集計'); return a && a.rows.length === 3 && a; });
         assert.deepStrictEqual(answer.rows.map(r => r.cells[0]).sort(), ['server', 'tool', 'travel']);
+        assert.strictEqual(previewTab().isActive, true, 'the preview of the new book is to be in front');
         // Pressed again: another book, and the first is as it was.
         fs.writeFileSync(bookPath, made + '// mine\n');
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });

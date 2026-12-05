@@ -139,6 +139,11 @@ export class GridPanel {
         this.panel.onDidDispose(() => handlers.closed());
     }
 
+    /** Brings the grid to the front of its pane; the keys stay where they are. */
+    reveal(): void {
+        this.panel.reveal(undefined, true);
+    }
+
     /** The pane the grid is in. */
     get column(): vscode.ViewColumn | undefined {
         return this.panel.viewColumn;
