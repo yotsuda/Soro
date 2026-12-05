@@ -143,7 +143,7 @@ public sealed partial class Server(JsonRpc rpc)
             hoverProvider = true,
             definitionProvider = true,
             // After a blank (`col `, `show a, `) and a comma: the columns that can stand there.
-            completionProvider = new { triggerCharacters = new[] { " ", ",", "=", "(", ":", ".", "\"" } },
+            completionProvider = new { triggerCharacters = new[] { " ", ",", "=", "(", ":", ".", "\"", "/" } },
             // Inside the brackets of what a formula calls: what it is given.
             signatureHelpProvider = new { triggerCharacters = new[] { "(", "," } },
         },
@@ -1162,10 +1162,21 @@ public sealed partial class Server(JsonRpc rpc)
         var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|view|chart)\s+\S+\s+from\s+(\S*)$");
         if (from.Success)
         {
-            var items = (book?.Tables ?? []).Where(t => t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", order: 100 + i)).ToList();
+            // (What is typed so far may lead into a folder: `runs/`, `../data/`. The list is of that folder, and what is put in is the name alone.)
+            var typedPath = from.Groups[2].Value.Replace('\\', '/');
+            string into = typedPath.Contains('/') ? typedPath[..(typedPath.LastIndexOf('/') + 1)] : "";
+            var items = into.Length > 0 ? [] : (book?.Tables ?? []).Where(t => t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", order: 100 + i)).ToList();
             if (from.Groups[1].Value == "table")
-                try { items.AddRange(Directory.EnumerateFiles(doc.Dir).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i))); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                try
+                {
+                    var folder = Path.GetFullPath(Path.Combine(doc.Dir, into));
+                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i)));
+                    // The folders in it, to go into (not the hidden ones), and the one above it, last: a book mostly reads what lies beside it or under it.
+                    items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
+                        .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the files in it", again: true, order: 300 + i)));
+                    if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Item("../", 19, "the folder above", again: true, order: 900));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
             return items;
         }
 
