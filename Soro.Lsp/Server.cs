@@ -500,6 +500,20 @@ public sealed partial class Server(JsonRpc rpc)
         return new { };
     }
 
+    /// <summary>A book to start from for a CSV file: one pivot, chosen from what its columns hold (see PivotAdvisor).</summary>
+    [JsonRpcMethod("soro/advisePivot")]
+    public object? AdvisePivot(JsonElement p)
+    {
+        try
+        {
+            var path = Path.GetFullPath(PathOf(p.GetProperty("uri").GetString()!));
+            if (!File.Exists(path)) return null;
+            var advice = PivotAdvisor.For(path, p.TryGetProperty("japanese", out var j) && j.ValueKind == JsonValueKind.True);
+            return new { book = advice.Book, message = advice.Message };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException) { return null; }
+    }
+
     /// <summary>The CSV files a book reads, to open them beside it.</summary>
     [JsonRpcMethod("soro/book/files")]
     public object? BookFiles(JsonElement p) =>

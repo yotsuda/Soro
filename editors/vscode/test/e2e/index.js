@@ -527,6 +527,40 @@ async function run(clipboardWorks) {
     });
 
     // Nothing is left unsaved for the window to ask about when it closes.
+    await step('a pivot is added to a CSV file with one press: a book beside it, chosen from its columns, open with its preview', async () => {
+        const shop = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-pivot-'));
+        const salesPath = path.join(shop, 'sales.csv');
+        const kinds = ['server', 'tool', 'travel'];
+        let text = 'date,kind,amount\n';
+        for (let i = 0; i < 60; i++) text += `2027-0${i % 3 + 1}-${String(i % 28 + 1).padStart(2, '0')},${kinds[i % 3 === 0 ? 0 : i % 2 + 1]},${i * 100}\n`;
+        fs.writeFileSync(salesPath, text);
+        const uri = vscode.Uri.file(salesPath);
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
+        const grid = await until('the grid that is the editor of the file', () => api.editor(uri.toString()));
+        const said = await grid.pivot();
+        assert.ok(said && !said.bad, JSON.stringify(said));
+        // The book is beside the file, and is the active editor; it calculates without a mistake.
+        const bookPath = path.join(shop, 'sales.soro');
+        const made = fs.readFileSync(bookPath, 'utf8');
+        assert.ok(/rows kind\r?\n\s+cols \S+\r?\n\s+cell sum\(amount\)/.test(made), made);
+        const madeDoc = await until('the book to be the active editor', () => vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === bookPath.toLowerCase() && vscode.window.activeTextEditor.document);
+        await new Promise(r => setTimeout(r, 1500));
+        assert.deepStrictEqual(vscode.languages.getDiagnostics(madeDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error).map(d => d.message), []);
+        // Its preview shows the pivot: a row for each kind.
+        const shown = await until('the preview of the new book', () => api.handlers().book);
+        const answer = await until('the rows of the pivot', async () => { const a = await shown.rows(0, 50, 'summary') ?? await shown.rows(0, 50, '集計'); return a && a.rows.length === 3 && a; });
+        assert.deepStrictEqual(answer.rows.map(r => r.cells[0]).sort(), ['server', 'tool', 'travel']);
+        // Pressed again: another book, and the first is as it was.
+        fs.writeFileSync(bookPath, made + '// mine\n');
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
+        const again = await (await until('the grid again', () => api.editor(uri.toString()))).pivot();
+        assert.ok(again && !again.bad);
+        assert.ok(fs.existsSync(path.join(shop, 'sales-pivot.soro')));
+        assert.ok(fs.readFileSync(bookPath, 'utf8').endsWith('// mine\n'));
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+    });
+
     await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {
         // A book and its data in a folder of their own; the CSV file is open in no editor.
         const far = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-far-'));

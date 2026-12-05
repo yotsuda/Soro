@@ -112,6 +112,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **A large file costs what the book uses of it.** A book that adds up one column of a 590 MB
   file of forty calculates in about a second and 270 MB: the file is read in outline, and a
   column whole only when a formula, a key or a pivot names it.
+- **Add a Pivot**, the button over a CSV file's grid, makes a book beside the file with one pivot
+  chosen from what its columns hold (a column of few names down, the months of a date across, the
+  amounts summed) and opens it with its preview: a start to change, not a file to write from nothing.
 - **Views and charts** are read off the tables: a table laid out across its months, bars and
   lines of its columns. A chart is drawn in the preview with its numbers under it, and is
   numbers in the report an AI reads.

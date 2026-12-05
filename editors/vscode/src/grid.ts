@@ -46,6 +46,8 @@ export interface GridHandlers {
     explain(row: number, column: number, table: string): Promise<string>;
     /** Shows a line of the book (from 1). */
     reveal(line: number): Promise<void>;
+    /** Makes a book beside the CSV file, with a pivot chosen from its columns, and opens it. */
+    pivot?(): Promise<Said | undefined>;
     /** Opens the CSV files the book reads, in another pane than the preview. */
     openData?(): Promise<Said | undefined>;
     /** The page now shows this table of the book. */
@@ -85,7 +87,8 @@ type FromPage =
     | { type: 'explain'; id: number; row: number; column: number; table: string }
     | { type: 'reveal'; line: number }
     | { type: 'tab'; table: string }
-    | { type: 'openData' };
+    | { type: 'openData' }
+    | { type: 'pivot' };
 
 /**
  * The grid beside the editor: a CSV file on its own, or the tables of a book, one page for both.
@@ -200,6 +203,7 @@ export class GridPanel {
             case 'reveal': await this.handlers.reveal(m.line); break;
             case 'tab': this.handlers.tab(m.table); break;
             case 'openData': say(await this.handlers.openData?.()); break;
+            case 'pivot': say(await this.handlers.pivot?.()); break;
         }
     }
 }
@@ -211,6 +215,8 @@ export function words(): Record<string, string> {
         shown: t('{0} of {1} rows × {2} columns'),
         find: t('Find'),
         openData: t('Open the Data'),
+        addPivot: t('Add a Pivot'),
+        addPivotTitle: t('Makes a book (.soro) beside this file, with a pivot chosen from what its columns hold, and opens it'),
         replaceWith: t('Replace with'),
         replaceOne: t('Replace'),
         replaceAll: t('Replace All'),

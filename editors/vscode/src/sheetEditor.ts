@@ -2,6 +2,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { t } from './l10n';
 import { LanguageClient } from 'vscode-languageclient/node';
+import { addPivot } from './pivot';
 import { GridHandlers, GridPanel, Said, words } from './grid';
 
 /** What the server says after something was done to a file: whether it was, and the file's size and header now. */
@@ -157,6 +158,7 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 return undefined;
             },
             values: column => this.ask('values', document, { column }),
+            pivot: () => addPivot(this.client(), document.uri, panel?.column),
             shape: async (what, more) => done(await this.ask<Answer | null>('shape', document, { what, ...more }),
                 what.startsWith('insert') ? t('Insert') : what.startsWith('delete') ? t('Delete') : t('Rename')),
             readAs: async (encoding, delimiter) => {

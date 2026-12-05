@@ -31,6 +31,11 @@ export function load(context: vscode.ExtensionContext): void {
     } catch { /* without the file: English */ }
 }
 
+/** Whether Soro speaks Japanese here. */
+export function isJapanese(): boolean {
+    return japanese !== undefined;
+}
+
 /** A message in the language Soro speaks; {0}, {1}… are filled in. */
 export function t(message: string, ...args: (string | number)[]): string {
     return (japanese?.[message] ?? message).replace(/\{(\d+)\}/g, (whole, i: string) => +i < args.length ? String(args[+i]) : whole);

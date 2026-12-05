@@ -26,6 +26,10 @@
     const filterBar = el0('div', 'filters');
     filterBar.hidden = true;
     head.after(filterBar);
+    // Over a CSV file's grid: what can be done with the file as a whole.
+    const topBar = el0('div', 'bar');
+    topBar.hidden = true;
+    document.getElementById('view').before(topBar);
     // At the top right: a box to look for a text in every cell.
     const findBar = el0('div', 'find');
     findBar.hidden = true;
@@ -108,6 +112,16 @@
             formatText.textContent = format ? `${format.encoding.toUpperCase()} · ${say(SIGNS[format.delimiter] || 'comma')}` : '';
             formatText.title = format ? say('chooseFormat') : '';
             formatText.className = format ? 'format' : '';
+            // A book of the file, one press away: a pivot chosen from what its columns hold.
+            topBar.hidden = !format;
+            if (format) {
+                const pivot = document.createElement('button');
+                pivot.className = 'primary';
+                pivot.textContent = '⊞ ' + say('addPivot');
+                pivot.title = say('addPivotTitle');
+                pivot.addEventListener('click', () => vscode.postMessage({ type: 'pivot' }));
+                topBar.replaceChildren(pivot);
+            }
             filterTexts = [];
             filterValues = [];
             applied = { texts: [], values: [] };
@@ -205,6 +219,7 @@
     // ---- a book ----
 
     function showBook(next) {
+        topBar.hidden = true;
         book = next;
         if (!book) {
             table = '';
