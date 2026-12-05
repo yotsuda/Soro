@@ -310,7 +310,7 @@ public sealed partial class Server(JsonRpc rpc)
             var path = Path.GetFullPath(PathOf(text));
             if (_files.TryGetValue(path, out var known) && known.IsCurrent()) return known;
             if (!File.Exists(path)) { _files.TryRemove(path, out _); return null; }
-            return _files[path] = CsvFile.Open(path);
+            return _files[path] = CsvFile.Open(path, before: known);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException)
         {

@@ -37,7 +37,8 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         CsvTree read;
         if (outline)
         {
-            var file = CsvFile.Open(path);
+            // A file that has only grown since it was read: what was read of it (its columns too) is kept.
+            var file = CsvFile.Open(path, before: kept.Tree == null ? null : OutlineOf(kept.Tree));
             read = file.Outline();
             _outlines.Add(read, file);
         }

@@ -520,6 +520,25 @@ async function run(clipboardWorks) {
     });
 
     // Nothing is left unsaved for the window to ask about when it closes.
+    await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {
+        // A book and its data in a folder of their own; the CSV file is open in no editor.
+        const far = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-far-'));
+        fs.writeFileSync(path.join(far, 'n.csv'), 'id,n\na,1\nb,2\n');
+        fs.writeFileSync(path.join(far, 'far.soro'), 'book far\n\ntable t from n.csv\n  key id\n  col n : int\n\ncheck sum(t.n) = 3\n');
+        const farDoc = await vscode.workspace.openTextDocument(path.join(far, 'far.soro'));
+        await vscode.window.showTextDocument(farDoc, vscode.ViewColumn.One);
+        const errors = () => vscode.languages.getDiagnostics(farDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error);
+        await new Promise(r => setTimeout(r, 1500));            // the book is calculated, and its folder is watched
+        assert.deepStrictEqual(errors().map(d => d.message), []);
+        // Another program writes on at the end of the file: the check of the book no longer holds.
+        fs.appendFileSync(path.join(far, 'n.csv'), 'c,4\n');
+        await until('the check of the book to fail after the file was written by another program', () => errors().length > 0);
+        // And a file that is written whole again is read again.
+        fs.writeFileSync(path.join(far, 'n.csv'), 'id,n\na,3\n');
+        await until('the check of the book to hold again', () => errors().length === 0);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    });
+
     await step('what the tests changed is put back, unsaved', async () => {
         for (const document of [csv, bookDoc]) {
             await vscode.window.showTextDocument(document, vscode.ViewColumn.One);

@@ -134,7 +134,10 @@ public sealed partial class CsvStore
     public bool Reload()
     {
         if (IsChanged || _kept != null || _file.IsCurrent() || !File.Exists(Path)) return false;
-        Revert();
+        // A file that has only grown is not gone over again from its start: what was found of it is kept.
+        _file = CsvFile.Open(Path, _saidEncoding, _saidDelimiter, _file);
+        Reset();
+        Forget();
         return true;
     }
 

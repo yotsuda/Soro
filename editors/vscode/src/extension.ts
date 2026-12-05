@@ -78,7 +78,29 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     client.onNotification('soro/preview', (message: BookMessage) => {
         latest.set(message.uri, message);
         if (book?.uri === message.uri) book.panel.post({ type: 'book', book: message.book, words: words() });
+        void filesOf(message.uri);
     });
+
+    // The CSV files a book reads that are not in a folder open here (`from ..\data\x.csv`, or a book opened
+    // by itself) are not seen by the watcher of the folders: their own folders are watched, for as long as
+    // a book that reads from them is open. (The folder and not the file: `from logs/*.csv` gains files.)
+    const foldersOf = new Map<string, string[]>();          // by book
+    const outside = new Map<string, vscode.Disposable>();   // by folder
+    const watchOutside = (): void => {
+        const wanted = new Set([...foldersOf.values()].flat());
+        for (const [folder, watch] of outside) if (!wanted.has(folder)) { watch.dispose(); outside.delete(folder); }
+        for (const folder of wanted) {
+            if (outside.has(folder)) continue;
+            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '*.{csv,tsv,tab}'));
+            outside.set(folder, vscode.Disposable.from(watch, watch.onDidChange(recalculate), watch.onDidCreate(recalculate), watch.onDidDelete(recalculate)));
+        }
+    };
+    const filesOf = async (uri: string): Promise<void> => {
+        const answer = await client?.sendRequest<{ files: string[] } | null>('soro/book/files', { uri }).then(a => a, () => null);
+        if (!answer) return;
+        foldersOf.set(uri, [...new Set(answer.files.map(f => vscode.Uri.parse(f)).filter(f => !vscode.workspace.getWorkspaceFolder(f)).map(f => path.dirname(f.fsPath)))]);
+        watchOutside();
+    };
     client.onNotification('soro/sheet/changed', (change: SheetChanged) => {
         if (sheet?.uri === change.uri) sheet.panel.post({ type: 'changed', rows: change.rows, columns: change.columns, header: change.header });
     });
@@ -164,7 +186,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                 if (at && asked === cursorAsked) book?.panel.post({ type: 'cursor', table: at.table, row: at.row, column: follow ? at.column : -1 });
             }
         }),
-        vscode.workspace.onDidCloseTextDocument(document => latest.delete(document.uri.toString())),
+        vscode.workspace.onDidCloseTextDocument(document => { latest.delete(document.uri.toString()); if (foldersOf.delete(document.uri.toString())) watchOutside(); }),
+        { dispose: () => { foldersOf.clear(); watchOutside(); } },
         vscode.window.onDidChangeWindowState(state => { if (state.focused) recalculate(); }),
         watcher, watcher.onDidChange(recalculate), watcher.onDidCreate(recalculate), watcher.onDidDelete(recalculate),
     );

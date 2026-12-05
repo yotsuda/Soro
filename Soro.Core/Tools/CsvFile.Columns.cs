@@ -42,6 +42,25 @@ public sealed partial class CsvFile
     /// </summary>
     public string[] Column(int field) => _columns.GetOrAdd(field, f => new Lazy<string[]>(() => ReadColumn(f))).Value;
 
+    // The columns read whole from the file as it was, when only its end is new: what they held is kept,
+    // and only the new records are read when one is asked for again.
+    void Keep(CsvFile before, int kept)
+    {
+        foreach (var (field, column) in before._columns)
+        {
+            if (!column.IsValueCreated) continue;
+            var was = column.Value;
+            _columns[field] = new Lazy<string[]>(() =>
+            {
+                var all = new string[RecordCount];
+                Array.Copy(was, all, kept);
+                var parts = Parts(kept);
+                Parallel.For(0, parts.Count, p => Read(parts[p].From, parts[p].To, text => Pick(text, field, Delimiter, all, parts[p].From)));
+                return all;
+            });
+        }
+    }
+
     /// <summary>Whether a column has been read whole.</summary>
     internal bool HasColumn(int field) => _columns.TryGetValue(field, out var column) && column.IsValueCreated;
 

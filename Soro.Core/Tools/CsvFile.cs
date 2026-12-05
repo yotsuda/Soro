@@ -161,9 +161,14 @@ public sealed partial class CsvFile
     /// Opens a file. Its encoding and what stands between its fields are found from its start,
     /// unless they are given: a reader who sees garbled text or one wide column says what they are.
     /// </summary>
-    public static CsvFile Open(string path, Encoding? encoding = null, char? separator = null)
+    /// <para>
+    /// <paramref name="before"/>: the same file as it was gone over last. When the file has only
+    /// grown since (a log that is written on at its end), what was found is kept and only the new
+    /// end is gone over (<see cref="Extended"/>); else the file is gone over whole, as without it.
+    /// </para>
+    public static CsvFile Open(string path, Encoding? encoding = null, char? separator = null, CsvFile? before = null)
     {
-        var file = new CsvFile(path, new FileInfo(path));
+        var file = new CsvFile(path, new FileInfo(path)) { _said = (encoding?.CodePage, separator) };
         using var stream = Read(path, 1);
         var buffer = new byte[1 << 22];
         long at = 0, start = 0;
@@ -185,6 +190,28 @@ public sealed partial class CsvFile
         int delimiter = ',', page = 0;
         bool second = false;        // the next byte is the second of a two-byte character
         int step = 1, low = 0;      // UTF-16: two bytes a character, the low one first or second
+        if (before != null && before.StillStarts(stream, file))
+        {
+            // Every record but the last is as it was. The last is gone over again: without a line break
+            // after it, it may have been written on.
+            int kept = before.RecordCount - 1;
+            file._starts.AddRange(before._starts.Take(kept));
+            file._lines.AddRange(before._lines.Take(kept));
+            file._fields.AddRange(before._fields.Take(kept));
+            foreach (var (record, fields) in before._manyFields) if (record < kept) file._manyFields[record] = fields;
+            file.ColumnCount = before.ColumnCount;
+            file._encoding = before._encoding;
+            delimiter = file.Delimiter = before.Delimiter;
+            if (file._encoding is UnicodeEncoding) { step = 2; low = file._encoding.CodePage == 1200 ? 0 : 1; }
+            page = file._encoding.CodePage;
+            at = start = before._starts[kept];
+            line = startLine = before._lines[kept];
+            stream.Position = at;
+            first = false;
+            file.Extended = true;
+            file.Keep(before, kept);
+        }
+        else stream.Position = 0;       // looking at what the file starts with has moved it
         for (int read; (read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false)) > 0;)
         {
             int i = 0;
@@ -240,7 +267,45 @@ public sealed partial class CsvFile
         file.EndsOpen = at > start;
         if (at > start) End(at);
         file._starts.Add(at);
+        // What the file is known by, when it is next looked at. Not of a file that was written while it was gone over.
+        if (at == file._length && at >= StartBytes)
+        {
+            file._print = Print(stream, at);
+            if (!file.IsCurrent()) file._print = null;
+        }
         return file;
+    }
+
+    /// <summary>Whether only the end of the file was gone over: the rest was kept from when it was gone over before.</summary>
+    public bool Extended { get; private set; }
+
+    (int? Page, char? Separator) _said;     // what the reader said the file is, when it was opened
+    byte[]? _print;                         // see Print; null for a small file
+    const int StartBytes = 1 << 22;               // the encoding is found from this much of the file's start
+
+    // Whether a file that has grown still starts with all this one held: then only its new end is to be gone over.
+    // A small file is gone over whole (its encoding may be found otherwise from more of it, and it costs nothing).
+    bool StillStarts(FileStream stream, CsvFile now) =>
+        _print != null && RecordCount >= 2 && now._length > _length && now._said == _said
+        && Print(stream, _length).AsSpan().SequenceEqual(_print);
+
+    // A mark of what a file's first bytes hold: of its whole start, and of pieces all along it to its end.
+    // Bytes put in or taken out anywhere move every piece after them, and the mark is another. (Bytes
+    // written over others between two pieces, with the end written on at the same time, are not seen:
+    // no program that writes on at the end of a file does that.)
+    static byte[] Print(FileStream stream, long length)
+    {
+        const int piece = 4096, pieces = 64;
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var buffer = new byte[StartBytes];
+        void Take(long from, int count)
+        {
+            stream.Position = from;
+            hash.AppendData(buffer, 0, stream.ReadAtLeast(buffer.AsSpan(0, count), count, throwOnEndOfStream: false));
+        }
+        Take(0, (int)Math.Min(StartBytes, length));
+        for (int k = 1; k <= pieces; k++) Take(Math.Max(length / pieces * k - piece, 0), (int)Math.Min(piece, length));
+        return hash.GetHashAndReset();
     }
 
     /// <summary>The whole file as a tree, in memory: for a book, which calculates over every row of it.</summary>
