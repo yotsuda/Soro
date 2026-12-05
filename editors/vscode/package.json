@@ -273,7 +273,8 @@
     "configurationDefaults": {
       "[soro]": {
         "editor.tabSize": 2,
-        "editor.insertSpaces": true
+        "editor.insertSpaces": true,
+        "editor.wordBasedSuggestions": "off"
       }
     },
     "configuration": {
