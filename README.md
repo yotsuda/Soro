@@ -115,7 +115,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Add a Pivot**, the button over a CSV file's grid, makes a book beside the file with one pivot
   chosen from what its columns hold (a column of few names down, the months of a date across, the
   amounts summed) and opens it with its preview: a start to change, not a file to write from nothing.
-- **`show 日付, 金額`** under a table says which of its columns are shown, and in what order;
+- **`show 日付, 金*, *`** under a table says which of its columns are shown, and in what order
+  (`*` stands for any letters);
   the others are still there to calculate with (and are hidden columns in the Excel workbook).
 - **A pivot is an outline**: with two or more columns under `rows`, the rows of one value of
   the outer column stand under a row for that value, which is what the pivot comes to for all of

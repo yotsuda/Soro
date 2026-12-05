@@ -220,7 +220,8 @@ public static class BookParser
                 return null;
 
             case "show":
-                table.Show.AddRange(Names(rest));
+                // A name, or a pattern: * stands for any letters (金*: every column whose name starts with 金; * alone: all the others).
+                table.Show.AddRange(rest.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireName(n)));
                 table.ShowLine = line;
                 return null;
 

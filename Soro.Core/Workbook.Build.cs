@@ -120,10 +120,23 @@ public sealed partial class Workbook
         foreach (var t in Tables.Where(t => t.Decl.Show.Count > 0 && t.Columns.Count > 0))
         {
             var shown = new List<Column>();
+            // A column named by its own name keeps the place its name has in the line: a pattern before it does not take it.
+            var named = t.Decl.Show.Where(n => !n.Contains('*')).Select(t.Find).OfType<Column>().ToHashSet();
             foreach (var name in t.Decl.Show)
             {
-                var some = t.Decl.IsPivot && name == "cell" ? t.Columns.Where(c => c.Kind == ColumnKind.Cell).ToList() : t.Find(name) is { } one ? [one] : [];
-                if (some.Count == 0) Error("DC205", $"'{t.Name}' has no column '{name}' to show (columns: {ColumnNames(t)})", t.Decl.ShowLine, t.Name);
+                List<Column> some;
+                if (name.Contains('*'))
+                {
+                    var pattern = new System.Text.RegularExpressions.Regex("^" + string.Join(".*", name.Split('*').Select(System.Text.RegularExpressions.Regex.Escape)) + "$");
+                    var matching = t.Columns.Where(c => pattern.IsMatch(c.Name)).ToList();
+                    if (matching.Count == 0) Error("DC205", $"no column of '{t.Name}' has a name like '{name}' (columns: {ColumnNames(t)})", t.Decl.ShowLine, t.Name);
+                    some = [.. matching.Where(c => !named.Contains(c))];
+                }
+                else
+                {
+                    some = t.Decl.IsPivot && name == "cell" ? [.. t.Columns.Where(c => c.Kind == ColumnKind.Cell)] : t.Find(name) is { } one ? [one] : [];
+                    if (some.Count == 0) Error("DC205", $"'{t.Name}' has no column '{name}' to show (columns: {ColumnNames(t)})", t.Decl.ShowLine, t.Name);
+                }
                 foreach (var c in some) if (!shown.Contains(c)) shown.Add(c);
             }
             if (shown.Count > 0) t.Visible = shown;

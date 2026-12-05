@@ -111,4 +111,28 @@ public class ShowTests
         Assert.Equal(Workbook.MostCategories, Assert.Single(wb.Charts).Categories.Count);
         Assert.Contains(wb.Diagnostics, d => d.Code == "DC901" && d.Message.Contains("800"));
     }
+
+    [Theory]
+    [InlineData("show 月, 実績", "月, 実績")]
+    [InlineData("show 実*, 月", "実績, 月")]                               // a pattern: every column whose name is like it, as the table has them
+    [InlineData("show *績, 予*", "実績, 予算")]
+    [InlineData("show 科目, *", "科目, 月, 予算, 実績, 差")]                // * alone: all the others
+    [InlineData("show *, 月", "科目, 予算, 実績, 差, 月")]                  // a column named by its name keeps the place of its name
+    [InlineData("show 差, *, 科目", "差, 月, 予算, 実績, 科目")]
+    public void A_table_shows_the_columns_named_and_those_like_a_pattern(string line, string shown)
+    {
+        var wb = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  " + line + "\n"), ".");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code is "DC205" or "DC110");
+        Assert.Equal(shown, string.Join(", ", wb.FindTable("月次")!.Shown.Select(c => c.Name)));
+        // Every column is still there to calculate with.
+        Assert.Equal(5, wb.FindTable("月次")!.Columns.Count);
+    }
+
+    [Fact]
+    public void A_pattern_that_no_column_is_like_is_said()
+    {
+        var wb = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  show 月, 売*\n"), ".");
+        Assert.Contains(wb.Diagnostics, d => d.Code == "DC205" && d.Message.Contains("no column of '月次' has a name like '売*'"));
+        Assert.Equal(["月"], wb.FindTable("月次")!.Shown.Select(c => c.Name));
+    }
 }
