@@ -142,8 +142,18 @@ public sealed partial class CsvStore
 
     // ---- a test of one cell ----
 
-    static decimal? Number(ReadOnlySpan<char> text) =>
-        decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var n) ? n : null;
+    // A cell's number, as data files write numbers: 1200, 1,200, -3.5, 1.2e3, and with what is
+    // often written round one: a currency sign before it (¥1,200, $5), a percent sign after it (12%).
+    static decimal? Number(ReadOnlySpan<char> text)
+    {
+        const NumberStyles Style = NumberStyles.Float | NumberStyles.AllowThousands;
+        if (decimal.TryParse(text, Style, CultureInfo.InvariantCulture, out var n)) return n;
+        if (text.Length < 2) return null;
+        if (text[0] is '¥' or '￥' or '$' or '€' or '£') text = text[1..];
+        else if (text[^1] is '%' or '％') text = text[..^1];
+        else return null;
+        return decimal.TryParse(text, Style, CultureInfo.InvariantCulture, out n) ? n : null;
+    }
 
     // One condition on a cell's value.
     sealed class Condition
@@ -164,8 +174,11 @@ public sealed partial class CsvStore
             if (rank.Success || mean.Success)
             {
                 var all = numbers();
-                _op = "none";                               // a column without numbers has no largest and no average
-                if (all.Length == 0) return;
+                // A column without numbers has no largest and no average. To show no row at all would look
+                // like a filter that found nothing: it is said instead, and the rows stay as they were.
+                if (all.Length == 0)
+                    throw new ArgumentException($"'{text}' asks about the numbers of the column, and the column holds no numbers. The rows are shown as before.");
+                _op = "none";
                 if (mean.Success) { _op = mean.Groups[1].Value; _number = all.Average(); return; }
                 bool top = rank.Groups[1].Value.Equals("top", StringComparison.OrdinalIgnoreCase);
                 long asked = long.Parse(rank.Groups[2].Value, CultureInfo.InvariantCulture);
@@ -387,12 +400,27 @@ public sealed partial class CsvStore
     }
 
     // The rows the filters hold for, in order.
-    int[] Matching(ColumnFilter[]? filters = null)
+    // `whole`: the largest and the average of a column are those of every row of the file (used
+    // for the filters of the other columns, below, so that two columns do not wait for each other).
+    int[] Matching(ColumnFilter[]? filters = null, bool whole = false)
     {
         filters ??= _filters;
-        // The numbers of a column are read once, and only when a condition asks for them.
+        // The numbers of a column are read once, and only when a condition asks for them ("top 10",
+        // ">avg"). They are the numbers of the rows the other columns' filters let through: with the
+        // kind filtered to one, the ten largest amounts are the ten largest of that kind. (Of the
+        // whole file they could all be of another kind, and no row would be shown.)
         var numbers = new Dictionary<int, decimal[]>();
-        var tests = filters.Select(f => new Test(f, column => numbers.TryGetValue(column, out var known) ? known : numbers[column] = NumbersOf(column))).ToArray();
+        decimal[] NumbersFor(int column)
+        {
+            var others = filters.Where(f => f.Column != column).ToArray();
+            if (whole || others.Length == 0) return NumbersOf(column);
+            var values = ValuesOf(column);
+            var among = new List<decimal>();
+            foreach (int row in Matching(others, whole: true)) if (Number(values[row]) is { } n) among.Add(n);
+            among.Sort();
+            return [.. among];
+        }
+        var tests = filters.Select(f => new Test(f, column => numbers.TryGetValue(column, out var known) ? known : numbers[column] = NumbersFor(column))).ToArray();
         var parts = Parts();
 
         var found = new List<int>[parts.Count];

@@ -198,8 +198,25 @@ public class CsvStoreViewTests
         Shows(store, r => Amount(r) >= amounts2[amounts2.Count - (int)Math.Ceiling(amounts2.Count * 0.01)], new ColumnFilter(2, "top 1%"));
         Shows(store, r => Amount(r) > amounts2.Average(), new ColumnFilter(2, ">avg"));
         Shows(store, r => Amount(r) < amounts2.Average(), new ColumnFilter(2, "<avg"));
-        Shows(store, r => Amount(r) > amounts2.Average() && Cell(r, 1) == "tool", new ColumnFilter(2, ">avg"), new ColumnFilter(1, "=tool"));
-        Shows(store, _ => false, new ColumnFilter(1, "top 10"));        // a column without numbers has no largest
+        // With another column filtered, the largest and the average are those of the rows that column lets through.
+        var tools = All(store).Where(r => Cell(r, 1) == "tool").Select(Amount).Where(n => n != null).Select(n => n!.Value).OrderBy(n => n).ToList();
+        Shows(store, r => Cell(r, 1) == "tool" && Amount(r) > tools.Average(), new ColumnFilter(2, ">avg"), new ColumnFilter(1, "=tool"));
+        Shows(store, r => Cell(r, 1) == "tool" && Amount(r) >= tools[^10], new ColumnFilter(1, "=tool"), new ColumnFilter(2, "top 10"));
+        Shows(store, r => Cell(r, 1) == "外注" && Cell(r, 3).Contains("9") && Amount(r) <= All(store).Where(x => Cell(x, 1) == "外注" && Cell(x, 3).Contains("9")).Select(Amount).Where(n => n != null).Order().ElementAt(4),
+            new ColumnFilter(1, "=外注"), new ColumnFilter(3, "9"), new ColumnFilter(2, "bottom 5"));
+        // A column without numbers has no largest and no average: said, not shown as "no rows".
+        Assert.Contains("holds no numbers", Assert.ThrowsAny<ArgumentException>(() => store.Filter([new ColumnFilter(1, "top 10")])).Message);
+        Assert.Contains("holds no numbers", Assert.ThrowsAny<ArgumentException>(() => store.Filter([new ColumnFilter(3, ">avg")])).Message);
+        // Numbers as files write them: with a currency sign, a percent sign, separators, an exponent.
+        var (money, _) = Open("name,price,rate,big\na,\"¥1,200\",12%,1.5e3\nb,$5,7.5%,2E2\nc,\"3,000\",100%,9\nd,n/a,,x\n");
+        money.Filter([new ColumnFilter(1, "top 1")]);
+        Assert.Equal("c", money.Shown(0, 9).Single().Cells[0]);
+        money.Filter([new ColumnFilter(2, ">=12")]);
+        Assert.Equal(["a", "c"], money.Shown(0, 9).Select(r => r.Cells[0]));
+        money.Filter([new ColumnFilter(3, "top 2")]);
+        Assert.Equal(["a", "b"], money.Shown(0, 9).Select(r => r.Cells[0]));
+        money.Filter([new ColumnFilter(1, "<avg")]);
+        Assert.Equal(["a", "b"], money.Shown(0, 9).Select(r => r.Cells[0]));      // 1200 and 5, under the average of 1200, 5, 3000
         // A condition that cannot be read leaves the rows as they were shown.
         store.Filter([new ColumnFilter(1, "=tool")]);
         Assert.ThrowsAny<ArgumentException>(() => store.Filter([new ColumnFilter(3, "/(unclosed/")]));
