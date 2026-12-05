@@ -130,4 +130,15 @@ public class ExportTests
     [InlineData(703, "AAA")]
     public void Columns_are_lettered_as_a_spreadsheet_letters_them(int column, string name) =>
         Assert.Equal(name, XlsxExport.ColumnName(column));
+
+    [Fact]
+    public void A_column_a_table_does_not_show_is_written_and_hidden()
+    {
+        var (_, parts) = Export("outline/outline.soro");
+        // 売上 shows 日付, 地域, 担当, 商品, 金額: 原価 (F) and 月 (G) are in the sheet, for the formulas, and hidden.
+        var sheet = Sheet(parts, "売上").ToString();
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(sheet, "<col [^>]*hidden=\"1\"").Count);
+        Assert.Matches("<col min=\"6\" max=\"6\"[^>]*hidden=\"1\"", sheet);
+        Assert.DoesNotMatch("<col min=\"5\" max=\"5\"[^>]*hidden=\"1\"", sheet);
+    }
 }

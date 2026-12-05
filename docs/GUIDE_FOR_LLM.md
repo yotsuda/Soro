@@ -74,6 +74,7 @@ At the left edge:
 | `table NAME from FILE.csv` | reads a CSV file (`.tsv` and `.tab` too; the encoding and the sign between fields are found from the file); `runs/*.csv` reads several with the same header |
 | `table NAME` | a small table written in the book, with rows `- a, b` under it |
 | `table NAME from TABLE` | the same rows as another table, with more columns |
+| `show A, B` (under a table or a pivot) | the columns it shows, in this order; without it, all. The others are still calculated with |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
 | `chart NAME from TABLE` | columns of a table as bars or lines: section 6 |

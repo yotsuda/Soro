@@ -95,7 +95,9 @@ public static partial class XlsxExport
             var widths = t.Columns.Select((column, c) => Math.Clamp(
                 Enumerable.Range(0, Math.Min(t.RowCount, 100)).Select(r => TextReport.Width(wb.Format(wb.GetCell(t, r, column)))).Append(TextReport.Width(column.Name) + 2).Max() + 3, 8, 60)).ToList();
             var tableXml = TableXml(++tableId, tableNames[t], t, dataRows, totals);
-            sheets.Add((names.Sheet(t.Name), sheet.Xml(widths, tablePart: true, freeze: true), tableXml));
+            // A column the table does not show is there (formulas use it), hidden as a spreadsheet hides a column.
+            var hidden = t.Shown.Count == t.Columns.Count ? null : t.Columns.Select((column, c) => (column, c)).Where(x => !t.Shown.Contains(x.column)).Select(x => x.c).ToHashSet();
+            sheets.Add((names.Sheet(t.Name), sheet.Xml(widths, tablePart: true, freeze: true, hidden), tableXml));
         }
 
         // ---- values ----
@@ -276,13 +278,13 @@ public static partial class XlsxExport
             _rows.Append("</row>");
         }
 
-        public string Xml(IReadOnlyList<int> widths, bool tablePart, bool freeze)
+        public string Xml(IReadOnlyList<int> widths, bool tablePart, bool freeze, IReadOnlySet<int>? hidden = null)
         {
             var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
             sb.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
             if (freeze) sb.Append("<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews>");
             sb.Append("<cols>");
-            for (int i = 0; i < widths.Count; i++) sb.Append($"<col min=\"{i + 1}\" max=\"{i + 1}\" width=\"{widths[i]}\" customWidth=\"1\"/>");
+            for (int i = 0; i < widths.Count; i++) sb.Append($"<col min=\"{i + 1}\" max=\"{i + 1}\" width=\"{widths[i]}\" customWidth=\"1\"{(hidden?.Contains(i) == true ? " hidden=\"1\"" : "")}/>");
             sb.Append("</cols><sheetData>").Append(_rows).Append("</sheetData>");
             if (tablePart) sb.Append("<tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts>");
             return sb.Append("</worksheet>").ToString();

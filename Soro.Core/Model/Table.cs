@@ -142,6 +142,13 @@ public sealed class TableData(TableDecl decl)
     public List<Column> Keys { get; } = [];
     public int RowCount { get; internal set; }
 
+    /// <summary>
+    /// The columns shown, in the order they are shown: all of them, unless the table says which
+    /// (`show A, B`). A column that is not shown is still a column: formulas, pivots and checks use it.
+    /// </summary>
+    public IReadOnlyList<Column> Shown => Visible ?? Columns;
+    internal List<Column>? Visible { get; set; }
+
     /// <summary>Where the rows come from, for the report: file names or the source table.</summary>
     public string Origin { get; internal set; } = "";
 

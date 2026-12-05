@@ -7,6 +7,8 @@ table 売上 from sales.csv
   col 金額 : 円
   col 原価 : 円
   col 月 = month(日付)
+  // 見せる列と、その順。書いていない列（原価、月）も、下のピボットの計算には使える。
+  show 日付, 地域, 担当, 商品, 金額
 
 pivot 地域別 from 売上
   rows 地域, 担当

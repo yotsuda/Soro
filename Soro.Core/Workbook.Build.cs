@@ -116,6 +116,19 @@ public sealed partial class Workbook
             t.Built = true;
         }
 
+        // `show A, B`: which columns a table shows, and in what order. In a pivot, `cell` stands for the columns its `cols` makes.
+        foreach (var t in Tables.Where(t => t.Decl.Show.Count > 0 && t.Columns.Count > 0))
+        {
+            var shown = new List<Column>();
+            foreach (var name in t.Decl.Show)
+            {
+                var some = t.Decl.IsPivot && name == "cell" ? t.Columns.Where(c => c.Kind == ColumnKind.Cell).ToList() : t.Find(name) is { } one ? [one] : [];
+                if (some.Count == 0) Error("DC205", $"'{t.Name}' has no column '{name}' to show (columns: {ColumnNames(t)})", t.Decl.ShowLine, t.Name);
+                foreach (var c in some) if (!shown.Contains(c)) shown.Add(c);
+            }
+            if (shown.Count > 0) t.Visible = shown;
+        }
+
         foreach (var t in Tables)
             foreach (var c in t.Columns.Where(c => _values.ContainsKey(c.Name) || _tables.ContainsKey(c.Name)))
                 Error("DC203", $"'{c.Name}' names both a column of '{t.Name}' and a {(_values.ContainsKey(c.Name) ? "value" : "table")}; rename one so a formula cannot mean either",
@@ -136,7 +149,9 @@ public sealed partial class Workbook
     /// pivot too large to lay out so.
     /// </summary>
     public int[]? Levels(TableData pivot) =>
-        pivot.Groups is { Sets.Length: >= 2 } groups && pivot.RowCount is > 0 and <= 200_000 ? [.. groups.Sets.Select(s => s.Values.Count)] : null;
+        pivot.Groups is { Sets.Length: >= 2 } groups && pivot.RowCount is > 0 and <= 200_000
+        // (An outline has the `rows` columns first, as they are written: a pivot that shows them otherwise is shown flat.)
+        && pivot.Shown.Take(groups.Sets.Length).SequenceEqual(pivot.Keys) ? [.. groups.Sets.Select(s => s.Values.Count)] : null;
 
     /// <summary>
     /// The rows of a pivot laid out as an outline (see <see cref="Levels"/>) that no row of the

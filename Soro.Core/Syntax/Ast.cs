@@ -62,6 +62,10 @@ public sealed class TableDecl(string name, int line)
     public List<string> Keys { get; } = [];
     public List<ColDecl> Cols { get; } = [];
     public List<string> Totals { get; } = [];
+
+    /// <summary>`show A, B`: the columns shown, in this order (none: all of them). The others are still there to calculate with.</summary>
+    public List<string> Show { get; } = [];
+    public int ShowLine { get; set; }
     public List<CheckDecl> Checks { get; } = [];
     public List<(string[] Fields, int Line)> Rows { get; } = [];
     public string? Note { get; set; }

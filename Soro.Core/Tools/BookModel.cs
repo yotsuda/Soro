@@ -28,13 +28,13 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             int shown = Math.Min(t.RowCount, maxRows);
             // What a grid needs before it has any row: which columns hold numbers and how wide the cells are, from the first rows.
             int sample = Math.Min(t.RowCount, 50);
-            var widths = t.Columns.Select(c => Math.Max(
+            var widths = t.Shown.Select(c => Math.Max(
                 TextReport.Width(c.Name) + (c.Type.Kind is TypeKind.Infer or TypeKind.Text or TypeKind.Number ? 0 : TextReport.Width(c.Type.ToString()) + 1),
                 Enumerable.Range(0, sample).Select(r => TextReport.Width(wb.Format(wb.GetCell(t, r, c)))).Append(t.Totals.TryGetValue(c.Name, out var total) ? TextReport.Width(wb.Format(total)) : 0).Max())).ToList();
             // A column a table takes from another is what it is there: data stays data.
             static Column Origin(Column c) => c.Kind == ColumnKind.Linked && c.LinkedTo != null ? Origin(c.LinkedTo) : c;
 
-            var columns = t.Columns.Select(c => new ColumnModel(
+            var columns = t.Shown.Select(c => new ColumnModel(
                 c.Name,
                 Origin(c).Kind switch
                 {
@@ -59,7 +59,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
                 }
                 return new RowModel(
                     t.Keys.Count > 0 ? wb.RowLabel(t, r) : $"#{r + 1}",
-                    [.. t.Columns.Select(c =>
+                    [.. t.Shown.Select(c =>
                     {
                         var v = wb.GetCell(t, r, c);
                         return new CellModel(wb.Format(v), Failure(v));
@@ -67,7 +67,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
                     failed.GetValueOrDefault(r), file, line);
             }).ToList();
 
-            var totals = t.Totals.Count == 0 ? null : t.Columns.Select(c => t.Totals.TryGetValue(c.Name, out var v) ? wb.Format(v) : null).ToList();
+            var totals = t.Totals.Count == 0 ? null : t.Shown.Select(c => t.Totals.TryGetValue(c.Name, out var v) ? wb.Format(v) : null).ToList();
             tables.Add(new TableModel(t.Name, t.Decl.IsPivot, t.Origin, t.Decl.Line, t.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: wb.Hollow(t)));
         }
 

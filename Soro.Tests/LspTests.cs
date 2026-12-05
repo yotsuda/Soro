@@ -322,6 +322,52 @@ public class LspTests
     }
 
     [Fact]
+    public async Task A_table_shows_the_columns_it_says_in_the_order_it_says_and_calculates_with_all_of_them()
+    {
+        const string book = """
+            table items from items.csv
+              key id
+              col price : 円
+              col twice = price * 2
+              show twice, id, price
+
+            pivot byNote from items
+              rows note
+              col sum = sum(price)
+
+            table wrong from items.csv
+              show id, nothing
+            """;
+        var (rpc, client, uri, csv) = await Open(book);
+        var preview = Take(client.Previews).GetProperty("book");
+        var items = preview.GetProperty("tables").EnumerateArray().Single(t => t.GetProperty("name").GetString() == "items");
+        // The columns shown, in the order said; `note` is not among them.
+        Assert.Equal(["twice", "id", "price"], items.GetProperty("columns").EnumerateArray().Select(c => c.GetProperty("name").GetString()));
+        Assert.Equal(3, items.GetProperty("widths").GetArrayLength());
+        async Task<JsonElement> Ask(string method, object more) => await rpc.InvokeWithParameterObjectAsync<JsonElement>(method, more);
+        var rows = await Ask("soro/table/rows", new { uri, table = "items", from = 0, count = 5 });
+        Assert.Equal(["200 円|a|100 円", "400 円|b|200 円"], rows.GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
+        // A column is named by its place among those shown: copied, found where it is written, and found from the file.
+        Assert.Equal("a\t100\r\n", (await Ask("soro/table/copy", new { uri, table = "items", firstRow = 0, firstColumn = 1, lastRow = 0, lastColumn = 2 })).GetProperty("text").GetString());
+        var place = await Ask("soro/locate", new { uri, table = "items", row = 1, column = 2 });
+        Assert.Equal((2, 2, 5), (place.GetProperty("line").GetInt32(), place.GetProperty("start").GetInt32(), place.GetProperty("end").GetInt32()));
+        var at = await Ask("soro/table/cellAt", new { uri, table = "items", file = UriOf(csv), line = 2, character = 3 });
+        Assert.Equal((1, 2), (at.GetProperty("row").GetInt32(), at.GetProperty("column").GetInt32()));
+        // In a field of a column that is not shown: the row, and no column.
+        var hidden = await Ask("soro/table/cellAt", new { uri, table = "items", file = UriOf(csv), line = 2, character = 7 });
+        Assert.Equal((1, -1), (hidden.GetProperty("row").GetInt32(), hidden.GetProperty("column").GetInt32()));
+        // A column that is not shown is still calculated with: the pivot groups by it.
+        var pivot = await Ask("soro/table/rows", new { uri, table = "byNote", from = 0, count = 5 });
+        Assert.Equal(["x, y|100 円", "plain|200 円"], pivot.GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
+        // The rows behind a row of the pivot have the columns their table shows.
+        Assert.Equal(["twice", "id", "price"], (await Ask("soro/table/detail", new { uri, table = "byNote", row = 0 })).GetProperty("header").EnumerateArray().Select(h => h.GetString()));
+        // A name that is no column is said, with the columns there are; the columns that are named are shown.
+        var said = Take(client.Diagnostics).GetProperty("diagnostics").EnumerateArray().Select(d => d.GetProperty("message").GetString()).ToList();
+        Assert.Contains(said, m => m!.Contains("'wrong' has no column 'nothing' to show (columns: id, price, note)"));
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_cell_is_found_where_it_is_written()
     {
         var (rpc, client, uri, csv) = await Open();

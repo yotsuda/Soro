@@ -615,7 +615,7 @@ public sealed partial class Server(JsonRpc rpc)
             if (book.Coarser(t, level) is not { } over) return null;
             int first = Math.Clamp(p.GetProperty("from").GetInt32(), 0, over.RowCount);
             int some = Math.Clamp(p.GetProperty("count").GetInt32(), 0, Math.Min(2000, over.RowCount - first));
-            var same = t.Columns.Select((c, i) => i < level ? over.Columns[i] : i < t.Decl.PivotRows.Count ? null : over.Find(c.Name)).ToArray();
+            var same = t.Shown.Select((c, i) => i < level ? over.Columns[i] : i < t.Decl.PivotRows.Count ? null : over.Find(c.Name)).ToArray();
             var nodes = new List<object>(some);
             for (int r = first; r < first + some; r++)
             {
@@ -638,11 +638,11 @@ public sealed partial class Server(JsonRpc rpc)
         var rows = new List<object>(Math.Max(count, 0));
         for (int r = from; r < from + count; r++)
         {
-            var cells = new string[t.Columns.Count];
+            var cells = new string[t.Shown.Count];
             Dictionary<int, string>? errors = null;
             for (int c = 0; c < cells.Length; c++)
             {
-                var v = book.GetCell(t, r, t.Columns[c]);
+                var v = book.GetCell(t, r, t.Shown[c]);
                 cells[c] = book.Format(v);
                 if (v is ErrorValue e) (errors ??= [])[c] = $"{e.Code}: {e.Message}";
             }
@@ -661,21 +661,21 @@ public sealed partial class Server(JsonRpc rpc)
         if (TableOf(p) is not var (book, t, _) || book.Behind(t, p.GetProperty("row").GetInt32()) is not var (source, behind)) return null;
         const int most = 200;
         var rows = new List<object>();
-        var right = new bool[source.Columns.Count];
-        var seen = new bool[source.Columns.Count];
+        var right = new bool[source.Shown.Count];
+        var seen = new bool[source.Shown.Count];
         foreach (int r in behind.Take(most))
         {
-            var cells = new string[source.Columns.Count];
+            var cells = new string[source.Shown.Count];
             for (int c = 0; c < cells.Length; c++)
             {
-                var v = book.GetCell(source, r, source.Columns[c]);
+                var v = book.GetCell(source, r, source.Shown[c]);
                 cells[c] = book.Format(v);
                 // Numbers line up on the right: told by the first cell of the column that holds something.
                 if (!seen[c] && v is not EmptyValue) { seen[c] = true; right[c] = v is NumberValue; }
             }
             rows.Add(new { row = r, line = book.RowPlace(source, r) is { } place ? place.Line + 1 : r + 1, cells });
         }
-        return new { source = source.Name, header = source.Columns.Select(c => c.Name).ToArray(), right, total = behind.Count, rows };
+        return new { source = source.Name, header = source.Shown.Select(c => c.Name).ToArray(), right, total = behind.Count, rows };
     }
 
     /// <summary>A block of a table as text for the clipboard: numbers without their units and commas, so another program takes them as numbers.</summary>
@@ -703,10 +703,10 @@ public sealed partial class Server(JsonRpc rpc)
         var sb = new System.Text.StringBuilder();
         for (int r = Math.Max(r0, 0); r <= r1 && r < t.RowCount; r++)
         {
-            for (int c = Math.Max(c0, 0); c <= c1 && c < t.Columns.Count; c++)
+            for (int c = Math.Max(c0, 0); c <= c1 && c < t.Shown.Count; c++)
             {
                 if (c > c0) sb.Append('\t');
-                var value = book.Plain(book.GetCell(t, r, t.Columns[c]));
+                var value = book.Plain(book.GetCell(t, r, t.Shown[c]));
                 sb.Append(value.IndexOfAny(['\t', '\n', '\r', '"']) >= 0 ? "\"" + value.Replace("\"", "\"\"") + "\"" : value);
             }
             sb.Append("\r\n");
@@ -736,8 +736,8 @@ public sealed partial class Server(JsonRpc rpc)
     {
         if (TableOf(p) is not var (book, t, doc)) return null;
         int column = p.GetProperty("column").GetInt32();
-        if (column < 0 || column >= t.Columns.Count) return null;
-        return Answer(GridEditor.Paste(book, doc.Text, t.Name, p.GetProperty("row").GetInt32(), t.Columns[column].Name,
+        if (column < 0 || column >= t.Shown.Count) return null;
+        return Answer(GridEditor.Paste(book, doc.Text, t.Name, p.GetProperty("row").GetInt32(), t.Shown[column].Name,
             p.GetProperty("text").GetString() ?? "", p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32()));
     }
 
@@ -747,7 +747,7 @@ public sealed partial class Server(JsonRpc rpc)
     {
         if (TableOf(p) is not var (book, t, _)) return null;
         var (r0, c0, r1, c1) = Block(p);
-        var columns = t.Columns.Skip(Math.Max(c0, 0)).Take(c1 - Math.Max(c0, 0) + 1).Select(c => c.Name).ToList();
+        var columns = t.Shown.Skip(Math.Max(c0, 0)).Take(c1 - Math.Max(c0, 0) + 1).Select(c => c.Name).ToList();
         return Answer(GridEditor.Clear(book, t.Name, r0, r1, columns));
     }
 
@@ -767,6 +767,8 @@ public sealed partial class Server(JsonRpc rpc)
             // The cursor is in an editor, so the file is open and has its tree; one that is not is read.
             var tree = OpenTree(file) ?? CsvTree.Parse(book.ReadFile(file));
             column = book.ColumnOfField(t, new CsvSheet(tree).CellAt(line, p.GetProperty("character").GetInt32()).Column);
+            // Among the columns shown (-1 for one that is not: the row is still marked).
+            if (column >= 0) column = t.Shown.ToList().IndexOf(t.Columns[column]);
         }
         return new { table = t.Name, row, column };
     }
@@ -778,7 +780,7 @@ public sealed partial class Server(JsonRpc rpc)
         if (table == null) return null;
         if (column.ValueKind != JsonValueKind.Number) return table.Find(column.GetString() ?? "");
         int index = column.GetInt32();
-        return index >= 0 && index < table.Columns.Count ? table.Columns[index] : null;
+        return index >= 0 && index < table.Shown.Count ? table.Shown[index] : null;
     }
 
     // ---- the editor ----

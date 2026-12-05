@@ -219,6 +219,11 @@ public static class BookParser
                 table.Totals.AddRange(Names(rest));
                 return null;
 
+            case "show":
+                table.Show.AddRange(Names(rest));
+                table.ShowLine = line;
+                return null;
+
             case "check":
                 table.Checks.Add(Check(rest, line));
                 return null;
