@@ -622,6 +622,30 @@ public class LspTests
     }
 
     [Fact]
+    public async Task After_a_date_and_a_point_its_parts_are_offered()
+    {
+        const string book = """
+            table items from items.csv
+              col day = 2027-01-05
+              col cut = day.yearMonth
+              col a = day.
+              col b = cut.
+              col c = price.
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        async Task<string> At(string text)
+        {
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = Array.IndexOf(lines, text), character = text.Length } });
+            return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString()).Select(i => i.GetProperty("label").GetString()));
+        }
+        Assert.Equal("yearMonth year month day", await At("  col a = day."));
+        Assert.Equal("year month", await At("  col b = cut."));
+        Assert.Equal("", await At("  col c = price."));
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_cell_is_found_where_it_is_written()
     {
         var (rpc, client, uri, csv) = await Open();

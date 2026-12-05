@@ -1183,8 +1183,9 @@ public sealed partial class Server(JsonRpc rpc)
                 var first = owner == null || holder == null ? null : Enumerable.Range(0, Math.Min(holder.RowCount, 50)).Select(r => book!.GetCell(holder, r, owner)).FirstOrDefault(v => v is not EmptyValue);
                 return first switch
                 {
-                    DateValue => [Item("month", 10 /* property */, "the month, with its year: 2027-01", order: 0), Item("year", 10, "the year: 2027", order: 1), Item("day", 10, "the day of the month: 15", order: 2)],
-                    MonthValue => [Item("year", 10, "the year: 2027", order: 0)],
+                    DateValue => [Item("yearMonth", 10 /* property */, "the date cut at its month: 2027-01 (to group rows by)", order: 0), Item("year", 10, "the year: 2027", order: 1),
+                        Item("month", 10, "the month of the year: 1 to 12", order: 2), Item("day", 10, "the day of the month: 15", order: 3)],
+                    MonthValue => [Item("year", 10, "the year: 2027", order: 0), Item("month", 10, "the month of the year: 1 to 12", order: 1)],
                     _ => (List<object>?)null,
                 };
             }

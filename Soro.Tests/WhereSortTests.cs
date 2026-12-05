@@ -11,7 +11,7 @@ public class WhereSortTests
         table all from data.csv
           key id
           col amount : 円
-          col month = day.month
+          col month = day.yearMonth
 
         """;
 
@@ -120,15 +120,19 @@ public class WhereSortTests
     }
 
     [Fact]
-    public void A_date_has_its_month_its_year_and_its_day_and_a_month_its_year()
+    public void A_date_has_its_year_its_month_and_its_day_and_is_cut_at_its_month()
     {
         var (wb, _) = Calc("""
             table parts from all
               col y = day.year
               col m = day.month
               col d = day.day
-              col ym = month.year
+              col ym = day.yearMonth
+              col my = month.year
+              col mm = month.month
+              col deep = day.yearMonth.year
               col next = day.year + 1
+              col big = day.year * 1000
 
             pivot byMonth from all
               rows month
@@ -136,17 +140,18 @@ public class WhereSortTests
             """);
         NoErrors(wb);
         var parts = wb.FindTable("parts")!;
-        string Row(int r) => string.Join("|", new[] { "y", "m", "d", "ym", "next" }.Select(c => wb.Format(wb.GetCell(parts, r, parts.Find(c)!))));
-        // The month of a date keeps its year: what rows are grouped by, so January of two years is two groups.
-        Assert.Equal("2,027|2027-01|5|2,027|2,028", Row(0));
-        Assert.Equal("2,027|2027-02|10|2,027|2,028", Row(4));
+        string Row(int r) => string.Join("|", new[] { "y", "m", "d", "ym", "my", "mm", "deep", "next", "big" }.Select(c => wb.Format(wb.GetCell(parts, r, parts.Find(c)!))));
+        // The month is the number every language gives (1 to 12); cut at its month, the date keeps its year: what rows
+        // are grouped by. A year is shown without separating its thousands, and so is a year counted from it.
+        Assert.Equal("2027|1|5|2027-01|2027|1|2027|2028|2,027,000", Row(0));
+        Assert.Equal("2027|2|10|2027-02|2027|2|2027|2028|2,027,000", Row(4));
         Assert.Equal(2, wb.FindTable("byMonth")!.RowCount);
 
         // What a date does not have, and what is no date, is said with what there is.
-        Assert.Contains(Calc("table parts from all\n  col q = day.quarter\n").Book.Diagnostics, d => d.Code == "DC209" && d.Message.Contains("a date has .year, .month (with its year: 2027-01) and .day, not '.quarter'"));
-        Assert.Contains(Calc("table parts from all\n  col q = month.day\n").Book.Diagnostics, d => d.Code == "DC209" && d.Message.Contains("a month has .year, not '.day'"));
+        Assert.Contains(Calc("table parts from all\n  col q = day.quarter\n").Book.Diagnostics, d => d.Code == "DC209" && d.Message.Contains("a date has .year, .month (1 to 12), .day and .yearMonth (2027-01), not '.quarter'"));
+        Assert.Contains(Calc("table parts from all\n  col q = month.day\n").Book.Diagnostics, d => d.Code == "DC209" && d.Message.Contains("a month (2027-01) has .year and .month (1 to 12), not '.day'"));
         Assert.Contains(Calc("table parts from all\n  col q = kind.year\n").Book.Diagnostics, d => d.Code == "DC209" && d.Message.Contains("needs a row of a table or a date before it"));
-        // The functions that said the same are gone: there is one way to say it.
-        Assert.Contains(Calc("table parts from all\n  col q = month(day)\n").Book.Diagnostics, d => d.Code == "DC216" && d.Message.Contains("is written after a point: day.month"));
+        // There are no functions for these: written, they are answered with how it is written.
+        Assert.Contains(Calc("table parts from all\n  col q = month(day)\n").Book.Diagnostics, d => d.Code == "DC216" && d.Message.Contains("is written after a point: day.month (1 to 12), or day.yearMonth (2027-01)"));
     }
 }

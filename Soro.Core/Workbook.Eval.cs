@@ -244,13 +244,14 @@ public sealed partial class Workbook
             if (v is ErrorValue) return v;
             if (p.Segs[next] is not NameSeg seg) return Err("DC209", "[ ] follows the name of a table");
             if (v is EmptyValue) return v;
-            // A part of a date: 日付.month (the month with its year: 2027-01), 日付.year, 日付.day. Of a month: its year.
+            // A part of a date: 日付.year, 日付.month (1 to 12), 日付.day, and 日付.yearMonth (the date cut at its month:
+            // 2027-01). Of a month: its year and its month.
             if (v is DateValue or MonthValue)
             {
                 if (DatePart(v, seg.Name) is not { } part)
                     return Err("DC209", v is DateValue
-                        ? $"a date has .year, .month (with its year: 2027-01) and .day, not '.{seg.Name}'"
-                        : $"a month has .year, not '.{seg.Name}'");
+                        ? $"a date has .year, .month (1 to 12), .day and .yearMonth (2027-01), not '.{seg.Name}'"
+                        : $"a month (2027-01) has .year and .month (1 to 12), not '.{seg.Name}'");
                 v = part;
                 continue;
             }
@@ -264,16 +265,18 @@ public sealed partial class Workbook
     }
 
     /// <summary>The parts a date and a month have, by the name written after the point.</summary>
-    public static readonly IReadOnlyList<string> DateParts = ["month", "year", "day"];
+    public static readonly IReadOnlyList<string> DateParts = ["yearMonth", "year", "month", "day"];
 
-    // The month of a date keeps its year (2027-01): what rows are grouped by. A month of the year alone (1 to 12)
-    // would put January of two years in one group.
+    // .year, .month and .day are the numbers every language gives (month: 1 to 12). .yearMonth is the date cut at its
+    // month (2027-01): what rows are grouped by, since a month alone would put January of two years in one group.
     static Value? DatePart(Value v, string name) => (v, name) switch
     {
-        (DateValue d, "month") => new MonthValue(d.D.Year, d.D.Month),
-        (DateValue d, "year") => new NumberValue(d.D.Year, Unit.None),
-        (DateValue d, "day") => new NumberValue(d.D.Day, Unit.None),
-        (MonthValue m, "year") => new NumberValue(m.Year, Unit.None),
+        (DateValue d, "yearMonth") => new MonthValue(d.D.Year, d.D.Month),
+        (DateValue d, "year") => new NumberValue(d.D.Year, Unit.None, Plain: true),
+        (DateValue d, "month") => new NumberValue(d.D.Month, Unit.None, Plain: true),
+        (DateValue d, "day") => new NumberValue(d.D.Day, Unit.None, Plain: true),
+        (MonthValue m, "year") => new NumberValue(m.Year, Unit.None, Plain: true),
+        (MonthValue m, "month") => new NumberValue(m.Month, Unit.None, Plain: true),
         _ => null,
     };
 
@@ -320,7 +323,7 @@ public sealed partial class Workbook
             case "+" or "-":
                 if (!Unit.Compatible(x.Unit, y.Unit))
                     return Err("DC302", $"cannot {(b.Op == "+" ? "add" : "subtract")} {Kind(x)} and {Kind(y)} in '{ctx.Formula.Slice(b)}'");
-                return new NumberValue(b.Op == "+" ? x.N + y.N : x.N - y.N, Unit.Pick(x.Unit, y.Unit), x.Percent && y.Percent);
+                return new NumberValue(b.Op == "+" ? x.N + y.N : x.N - y.N, Unit.Pick(x.Unit, y.Unit), x.Percent && y.Percent, x.Plain || y.Plain);   // 日付.year + 1 is a year too
             case "*":
                 return new NumberValue(x.N * y.N, x.Unit.Multiply(y.Unit));
             default:
@@ -405,7 +408,10 @@ public sealed partial class Workbook
             }
             // What a date has is written after a point: an AI that knows other languages writes month(…) first.
             case "month" or "year" or "day":
-                return Err("DC216", $"a date's {c.Name} is written after a point: {(c.Args.Count == 1 ? Text(0) : "DATE")}.{c.Name}");
+            {
+                string of = c.Args.Count == 1 ? Text(0) : "DATE";
+                return Err("DC216", $"a date's {c.Name} is written after a point: {of}.{c.Name}" + (c.Name == "month" ? $" (1 to 12), or {of}.yearMonth (2027-01)" : ""));
+            }
             default:
                 return Err("DC216", $"unknown function '{c.Name}' (functions: {Functions})");
         }

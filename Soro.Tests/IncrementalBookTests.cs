@@ -14,7 +14,7 @@ public class IncrementalBookTests
         table items from items.csv
           col price : 円
           col taxed = price * (1 + rate)
-          col month = day.month
+          col month = day.yearMonth
           col share = price / sum(price) : %
           check taxed > 0円
 
@@ -163,7 +163,7 @@ public class IncrementalBookTests
         table items from items.csv
           col kind : kinds
           col price : 円
-          col month = day.month
+          col month = day.yearMonth
 
         pivot byMonth from items
           rows month

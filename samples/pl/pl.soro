@@ -12,7 +12,7 @@ table 科目表
 table 取引 from entries.csv
   col 科目 : 科目表
   col 金額 : 円
-  col 月 = 日付.month
+  col 月 = 日付.yearMonth
 
 // 科目を横に広げる。広げた列は、名前で計算に使える。
 pivot 損益 from 取引

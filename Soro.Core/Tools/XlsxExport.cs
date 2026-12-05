@@ -173,6 +173,7 @@ public static partial class XlsxExport
     {
         NumberValue { Percent: true } => "0.0%",
         NumberValue n when !n.Unit.IsNone && !n.Unit.IsAny => (whole ? "#,##0" : "#,##0.0#") + $"\" {n.Unit.ToString().Replace("\"", "")}\"",
+        NumberValue { Plain: true } => whole ? "0" : null,
         NumberValue => whole ? "#,##0" : null,
         DateValue => "yyyy-mm-dd",
         _ => null,

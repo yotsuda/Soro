@@ -736,6 +736,7 @@ public sealed partial class Workbook
     public string Format(Value v) => v switch
     {
         NumberValue { Percent: true } n => (n.N * 100).ToString("#,##0.#", CultureInfo.InvariantCulture) + "%",
+        NumberValue { Plain: true } n when n.Unit.IsNone || n.Unit.IsAny => n.N.ToString("0.####", CultureInfo.InvariantCulture),
         NumberValue n when n.Unit.IsNone || n.Unit.IsAny => n.N.ToString("#,##0.####", CultureInfo.InvariantCulture),
         NumberValue n => n.N.ToString("#,##0.####", CultureInfo.InvariantCulture) + " " + n.Unit,
         ErrorValue e => "#" + e.Code,

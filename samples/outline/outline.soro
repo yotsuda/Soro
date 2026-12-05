@@ -6,7 +6,7 @@ book 地域と担当の売上
 table 売上 from sales.csv
   col 金額 : 円
   col 原価 : 円
-  col 月 = 日付.month
+  col 月 = 日付.yearMonth
   // 見せる列と、その順。書いていない列（原価、月）も、下のピボットの計算には使える。
   show 日付, 地域, 担当, 商品, 金額
 

@@ -3,7 +3,8 @@ namespace Soro;
 /// <summary>What a cell or an expression holds.</summary>
 public abstract record Value;
 
-public sealed record NumberValue(decimal N, Unit Unit, bool Percent = false) : Value;
+/// <summary>A number. Plain: shown without separating its thousands (a year is 2027, not 2,027).</summary>
+public sealed record NumberValue(decimal N, Unit Unit, bool Percent = false, bool Plain = false) : Value;
 public sealed record TextValue(string S) : Value;
 public sealed record DateValue(DateOnly D) : Value;
 public sealed record MonthValue(int Year, int Month) : Value;

@@ -176,15 +176,18 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         else throw No($"the name '{head}' is not known");
 
         // 役割.単価: from a cell that names a row of another table to a column of that row.
+        bool monthText = false;
         for (; next < p.Segs.Count; next++)
         {
-            // 日付.month: a part of a date. (A month is written as the text 2027-01, as everywhere in the workbook.)
+            // 日付.yearMonth: a part of a date. (A month is written as the text 2027-01, as everywhere in the workbook.)
             if (p.Segs[next] is NameSeg part && column?.Type.Kind != TypeKind.Ref && Workbook.DateParts.Contains(part.Name))
             {
                 // (The year of a month is read from its text; of a date, from the date.)
-                text = column?.Type.Kind == TypeKind.Month
-                    ? part.Name == "year" ? $"VALUE(LEFT({text},4))" : throw No($"a month has .year, not .{part.Name}")
-                    : part.Name switch { "month" => $"TEXT({text},\"yyyy-mm\")", "year" => $"YEAR({text})", _ => $"DAY({text})" };
+                text = monthText || column?.Type.Kind == TypeKind.Month
+                    ? part.Name switch { "year" => $"VALUE(LEFT({text},4))", "month" => $"VALUE(RIGHT({text},2))", _ => throw No($"a month has .year and .month, not .{part.Name}") }
+                    : part.Name switch { "yearMonth" => $"TEXT({text},\"yyyy-mm\")", "year" => $"YEAR({text})", "month" => $"MONTH({text})", _ => $"DAY({text})" };
+                // What a part is, for a part of it: 日付.yearMonth.year.
+                monthText = part.Name == "yearMonth";
                 column = null;
                 continue;
             }
