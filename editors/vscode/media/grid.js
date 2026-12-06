@@ -828,11 +828,12 @@
         totals = null;
         const letters = text => [...String(text)].reduce((n, letter) => n + (letter.charCodeAt(0) > 0xFF ? 2 : 1), 0);
         fresh();
-        // The table under the chart is the chart's own numbers: they are here already, and are not asked for.
+        // The grid of the chart is the chart's own numbers: they are here already, and are not asked for.
         c.categories.forEach((name, i) => cache.set(i, { line: i + 1, cells: [name].concat(c.series.map(s => show(s.values[i]))) }));
         for (let page = 0; page <= Math.floor(rows / PAGE); page++) asked.add(page);
         widths = header.map((name, i) => pixels(Math.max(letters(name), ...c.categories.slice(0, 50).map((_, r) => letters(cache.get(r).cells[i])))));
         chartBox.hidden = false;
+        chartBox.classList.toggle('numbers', chartAsNumbers.has(c.name));
         drawTabs();
         layout();
         drawChart();
@@ -840,31 +841,18 @@
 
     new ResizeObserver(() => { if (chart) drawChart(); }).observe(chartBox);
 
-    // The line between the chart and the numbers under it is dragged, to give the one or the other more of the frame
-    // (down to a strip of the chart, or of the grid); pressed twice, it goes back to where it was. The height set is
-    // kept for every chart of the book, as long as the preview is open.
-    const chartSplit = el0('div', 'chartsplit');
-    chartBox.after(chartSplit);
-    chartSplit.addEventListener('pointerdown', e => {
-        if (e.button !== 0) return;
-        chartSplit.setPointerCapture(e.pointerId);
-        chartSplit.classList.add('held');
-        const from = e.clientY, was = chartBox.offsetHeight;
-        // (Room is left for the grid: its header and a row or two.)
-        const most = was + view.parentNode.offsetHeight - 90;
-        const move = m => { chartBox.style.height = Math.max(90, Math.min(was + m.clientY - from, most)) + 'px'; };
-        const done = () => {
-            chartSplit.classList.remove('held');
-            chartSplit.removeEventListener('pointermove', move);
-            chartSplit.removeEventListener('pointerup', done);
-            chartSplit.removeEventListener('pointercancel', done);
-        };
-        chartSplit.addEventListener('pointermove', move);
-        chartSplit.addEventListener('pointerup', done);
-        chartSplit.addEventListener('pointercancel', done);
-        e.preventDefault();
-    });
-    chartSplit.addEventListener('dblclick', () => { chartBox.style.height = ''; });
+    // A chart is shown as itself, over the whole of the preview, or as the numbers it draws (the grid): the reader
+    // turns from the one to the other at its head, so that nothing is told by the picture alone. Both at once are two
+    // previews side by side, laid out as the editor lays them out. (Which was chosen is kept for each chart, as long as
+    // the preview is open.)
+    const chartAsNumbers = new Set();
+    function showChartAs(numbers) {
+        if (!chart) return;
+        if (numbers) chartAsNumbers.add(chart.name); else chartAsNumbers.delete(chart.name);
+        chartBox.classList.toggle('numbers', numbers);
+        drawChart();
+        if (numbers) { layout(); view.focus(); }
+    }
 
     // Steps of 1, 2 or 5 times a power of ten that cover the numbers, about five of them.
     function ticksOver(low, high) {
@@ -902,7 +890,20 @@
             if (c.series.length > MOST_SERIES) legend.append(el('span', 'more', `+${c.series.length - MOST_SERIES}`));
             top.append(legend);
         }
+        // Which of the two is shown, and the other to turn to.
+        const numbersShown = chartBox.classList.contains('numbers');
+        const turn = el('span', 'turn');
+        for (const [key, why, numbers] of [['asChart', 'asChartWhy', false], ['asNumbers', 'asNumbersWhy', true]]) {
+            const one = el('button', numbers === numbersShown ? 'on' : '', say(key));
+            one.type = 'button';
+            one.title = say(why);
+            one.setAttribute('aria-pressed', String(numbers === numbersShown));
+            one.addEventListener('click', () => { if (numbers !== numbersShown) showChartAs(numbers); });
+            turn.append(one);
+        }
+        top.append(turn);
         chartBox.append(top);
+        if (numbersShown) return;
         const width = chartBox.clientWidth, height = chartBox.clientHeight - top.offsetHeight;
         if (width < 120 || height < 80 || n === 0) return;
 
