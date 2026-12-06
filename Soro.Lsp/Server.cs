@@ -548,8 +548,11 @@ public sealed partial class Server(JsonRpc rpc)
     [JsonRpcMethod("soro/refreshPreview")]
     public async Task<object> RefreshPreview(JsonElement p)
     {
-        if (Find(p) is { } doc) await Update(doc);
-        return new { };
+        // (`known` false: the book is not open here yet, as when a preview that VS Code brought back asks before the
+        // book's text has been handed over. The one who asked asks again.)
+        if (Find(p) is not { } doc) return new { known = false };
+        await Update(doc);
+        return new { known = true };
     }
 
     /// <summary>A book to start from for a CSV file: one pivot, chosen from what its columns hold (see PivotAdvisor).</summary>

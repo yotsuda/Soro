@@ -758,7 +758,16 @@ async function showBook(preview: Preview): Promise<void> {
     preview.panel.stripe();
     const known = latest.get(preview.uri);
     preview.panel.post({ type: 'book', book: known?.book ?? null, words: words() });
-    void client?.sendRequest('soro/refreshPreview', { uri: preview.uri });
+    // The book is asked for, and asked for again while the server does not have it yet or is not up yet (a preview
+    // that VS Code brought back with the window asks before the book's text is open there): a preview is never left
+    // saying there is no book when there is one.
+    const ask = async (tried: number): Promise<void> => {
+        if (!previews.has(preview)) return;
+        const answer = client ? await client.sendRequest<{ known?: boolean } | null>('soro/refreshPreview', { uri: preview.uri }).then(a => a, () => undefined) : undefined;
+        if (answer?.known !== false && answer !== undefined) return;
+        if (tried < 40) setTimeout(() => { void ask(tried + 1); }, 250);
+    };
+    void ask(0);
 }
 
 // ---- to Excel ----
