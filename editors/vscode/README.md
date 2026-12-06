@@ -135,7 +135,7 @@ and not a careful benchmark:
 | Open (all of it gone over) | about 1 s | 2.3 s |
 | Read the rows in view, anywhere in the file | 4–7 ms | 4 ms |
 | Type into a cell | 0.3 ms | 7 ms |
-| Paste 1,000 rows × 3 columns | 0.12 s | not measured |
+| Paste 1,000 rows × 3 columns | 0.12 s | 0.07 s |
 | Filter a column | 0.2–0.35 s | 0.45 s |
 | Sort by a column | 0.35–0.4 s | 0.7–4 s |
 | Save | about 2 s | 1.3 s |
