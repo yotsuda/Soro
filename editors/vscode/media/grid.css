@@ -573,6 +573,13 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
    read as such when it does not touch them. */
 .texts { flex: none; max-height: 34vh; overflow: auto; padding: 1.5em 12px; border-bottom: 1px solid var(--vscode-panel-border, transparent); }
 #summary .texts { padding: 1.5em 0; border-bottom: none; max-height: 30vh; }
+/* The text of the book and, under it, the text of the table shown: one line of room between the two, half of it on
+   each side of the line that parts them, on the one ground. */
+#summary:has(.texts):has(+ .texts.of-table:not([hidden]):not(.page)) { padding-bottom: 0; }
+/* (Less the room a paragraph has of its own, 4px at each end: the line between the two texts is one line in all.) */
+#summary:has(+ .texts.of-table:not([hidden]):not(.page)) .texts { padding-bottom: calc(0.75em - 4px); }
+#summary:has(.texts) + .texts.of-table:not(.page) { padding-top: calc(0.75em - 4px); }
+.texts.of-table { background: var(--vscode-editor-background); }
 .texts .text { cursor: default; line-height: 1.5; color: var(--vscode-foreground); }
 .texts .text + .text { margin-top: 6px; }
 .texts h1, .texts h2, .texts h3, .texts h4, .texts h5, .texts h6 { margin: 6px 0 4px; font-weight: 600; line-height: 1.25; }
