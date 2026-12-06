@@ -304,6 +304,17 @@
         line: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1.5 12l4-5.5 3.5 3 5.5-7" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><rect x="1" y="14" width="14" height="1" fill="currentColor" stroke="none"/></svg>',
     };
 
+    // The marks of the other tabs: a table (and a view, which is a table laid out) by a small grid, a page by lines of text.
+    const TAB_MARKS = {
+        table: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path d="M1.5 6.5h13M1.5 10h13M6.5 2.5v11"/></svg>',
+        page: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="2.5" width="13" height="3" rx="0.5"/><rect x="1.5" y="7.5" width="13" height="1.2"/><rect x="1.5" y="10.3" width="13" height="1.2"/><rect x="1.5" y="13.1" width="9" height="1.2"/></svg>',
+    };
+    function markOf(drawing) {
+        const mark = el('span', 'mark');
+        mark.innerHTML = drawing;
+        return mark;
+    }
+
     function el(tag, className, text) {
         const node = document.createElement(tag);
         if (className) node.className = className;
@@ -842,6 +853,8 @@
             if (one.table) {
                 const t = one.table;
                 const tab = el('button', 'tab' + (t.name === table ? ' on' : '') + (t.pivot ? ' pivot' : ''));
+                // (A pivot has its Σ; every other table a small grid, so that each tab says by its mark what it is.)
+                if (!t.pivot) tab.append(markOf(TAB_MARKS.table));
                 tab.append(el('span', 'name', t.name), el('span', 'rows', t.rowCount.toLocaleString()));
                 tab.title = [t.pivot ? 'pivot' : 'table', t.origin, t.note].filter(Boolean).join(' · ');
                 tab.dataset.name = t.name;
@@ -852,9 +865,7 @@
                 const c = one.chart;
                 const tab = el('button', 'tab chart' + (c.name === table ? ' on' : ''));
                 // The mark of a chart: what it draws, so that among several charts the one wanted is found by its shape.
-                const mark = el('span', 'mark');
-                mark.innerHTML = CHART_MARKS[CHART_FAMILY[c.kind] || 'bar'];
-                tab.append(mark, el('span', 'name', c.name));
+                tab.append(markOf(CHART_MARKS[CHART_FAMILY[c.kind] || 'bar']), el('span', 'name', c.name));
                 tab.title = ['chart', c.source, c.note].filter(Boolean).join(' · ');
                 tab.dataset.name = c.name;
                 tab.addEventListener('click', () => { if (c.name !== table) useChart(c); });
@@ -863,7 +874,7 @@
             } else {
                 const p = one.page;
                 const tab = el('button', 'tab page' + (p.name === table ? ' on' : ''));
-                tab.append(el('span', 'name', p.name));
+                tab.append(markOf(TAB_MARKS.page), el('span', 'name', p.name));
                 tab.title = ['page', p.note].filter(Boolean).join(' · ');
                 tab.dataset.name = p.name;
                 tab.addEventListener('click', () => { if (p.name !== table) usePage(p); });
