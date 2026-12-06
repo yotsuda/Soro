@@ -482,6 +482,44 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     });
 
+    // A file of 64 MB or more is shown from its start while the rest is read. Typed into and saved once it is read, it
+    // is the same file but for the cell: byte for byte, with its own line breaks. (A reader typed a name into the first
+    // row of a file of 1.6 GB, and the saved file was not as long as it should have been: this is that, in small.)
+    await step('a large file, shown from its start, is typed into once it is read, and saved it differs by the cell alone', async () => {
+        const longPath = path.join(dir, 'long.csv');
+        const out = fs.openSync(longPath, 'w');
+        const total = 760000;
+        const notes = ['', 'repeat customer', '"至急, 午前指定"', '通常配送'];
+        fs.writeSync(out, 'id,datetime,customer,prefecture,category,product_code,quantity,unit_price,amount,active,note\r\n');
+        for (let i = 1; i <= total; i += 10000) {
+            let part = '';
+            for (let r = i; r < i + 10000; r++) part += `${r},2025-05-08 20:19:59,渡辺,福岡県,文具,P-${10000 + r % 89999},${r % 90},3508.90,24562.30,${r % 2 === 0},${notes[r % 4]}\r\n`;
+            fs.writeSync(out, part);
+        }
+        fs.closeSync(out);
+        const before = fs.readFileSync(longPath);
+        assert.ok(before.length >= 64 * 1024 * 1024, `the file must be 64 MB or more to be shown from its start: ${before.length}`);
+
+        const longUri = vscode.Uri.file(longPath);
+        await vscode.commands.executeCommand('vscode.open', longUri, { viewColumn: vscode.ViewColumn.One });
+        const editor = await until('the editor of the file', () => api.editor(longUri.toString()), 60);
+        await until('all of the file to be read', async () => (await editor.rows(0, 1)).total === total, 60);
+        assert.deepStrictEqual((await editor.rows(total - 1, 1)).rows[0].cells.slice(0, 3), [String(total), '2025-05-08 20:19:59', '渡辺']);
+        const said = await editor.set(0, 2, '津田義史');
+        assert.ok(!said || !said.bad, `the cell must be typed: ${JSON.stringify(said)}`);
+        await vscode.commands.executeCommand('workbench.action.files.save');
+        const grown = Buffer.byteLength('津田義史') - Buffer.byteLength('渡辺');
+        await until('the file to be saved', () => fs.statSync(longPath).size !== before.length && fs.statSync(longPath).size > 0, 60);
+        const after = fs.readFileSync(longPath);
+        assert.strictEqual(after.length - before.length, grown, 'the file grows by what the name is longer, and by nothing else');
+        // The header and everything after the first row are the bytes the file had.
+        const rowEnd = buffer => buffer.indexOf('\r\n', buffer.indexOf('\r\n') + 2) + 2;
+        assert.ok(after.subarray(rowEnd(after)).equals(before.subarray(rowEnd(before))), 'the rows after the first are byte for byte what they were');
+        assert.strictEqual(after.subarray(0, rowEnd(after)).toString(),
+            'id,datetime,customer,prefecture,category,product_code,quantity,unit_price,amount,active,note\r\n1,2025-05-08 20:19:59,津田義史,福岡県,文具,P-10001,1,3508.90,24562.30,false,repeat customer\r\n');
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    });
+
     // VS Code gives no text of a file over 50 MB to an extension: the grid then reads the file where it lies.
     await step('a CSV file over 50 MB, which VS Code keeps to itself, is shown from the disk to be read', async () => {
         const bigPath = path.join(dir, 'big.csv');
