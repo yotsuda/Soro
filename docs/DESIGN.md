@@ -748,6 +748,24 @@ AI は全体を読まず、道具で触る。
 - 誤りのある値は `(error)` という列にまとまる（前は `#error` で、読みにくかった）。金額は合計から消えない。
 - 1 つの空のセルが、それを使う式の数だけ診断になる（3 つ出た）。どれも同じ行を指すので直せるが、多い。
   元のセルごとに 1 つへまとめるかは、もう少し使ってから決める。
+### 7.x MCP サーバーを Claude Code に登録する（2026-12-06、ユーザーと決めた。Lily#・Kakiwari と同じ形にする）
+
+- **黙って登録しない。初回に一度だけ尋ねる。** 登録は利用者全体の設定（`claude mcp add --scope user soro`）に入り、
+  CSV と関係のない作業の Claude Code にも道具の説明が毎回読み込まれる。拡張を入れただけでそうなるのは予期されない。
+- 尋ねるのは、拡張が始まって 5 秒後、次が全部そろったとき: 拡張に MCP サーバーが入っている、`claude --version` が通る、
+  まだ登録されていない（`claude mcp get soro` が通らない）、答えを聞いていない。開発中・テスト中（`ExtensionMode` が
+  Production でない）は尋ねない。
+- 文言と 3 つのボタン: 「Soro: add its MCP server to Claude Code? …」／`Add`・`Not Now`・`Don't Ask Again`
+  （「追加する」「今はしない」「今後は尋ねない」）。`Not Now`（と、通知を閉じたとき）は、拡張の次の版までは尋ねない。
+  `Don't Ask Again` はずっと尋ねない。覚える場所は拡張の globalState（`mcp.claudeCode.asked`: `never` か、見送った版）。
+- **登録済みなら、黙って中身を新しくする。** サーバーの置き場（`%LOCALAPPDATA%\Soro\mcp`）は変わらないので、拡張が始まる
+  ときに、拡張の中のほうが新しければ写す。Claude Code の設定には触らない（globalState `mcp.claudeCode.registered`。
+  手で登録していた人は、`claude mcp get` で見つけて覚える）。
+- コマンドは 2 つ、名前は 3 つの拡張で同じ: **Add the MCP Server to Claude Code**（Claude Code に MCP サーバーを追加する）と
+  **Remove the MCP Server from Claude Code**（Claude Code から MCP サーバーを外す）。外すと、一覧から外し、置き場の
+  ファイルも消し、以後は尋ねない。`claude` が見つからないときは、実行するコマンドを見せてコピーできるようにする。
+- VS Code 自身のチャットへは、今までどおり自動で出す（VS Code の正規の仕組みで、利用者が VS Code の画面で切れる）。
+
 
 ## 8. 実装
 

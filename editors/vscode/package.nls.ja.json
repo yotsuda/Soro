@@ -7,6 +7,7 @@
   "command.exportXlsx": "Excel に書き出す",
   "command.goToLine": "グリッドとエディタで行へ移動...",
   "command.addMcpServer": "Claude Code に MCP サーバーを追加する",
+  "command.removeMcpServer": "Claude Code から MCP サーバーを外す",
   "command.openBook": "このファイルの本とプレビューを開く（無ければ作る）",
   "config.stripes": "表と CSV のグリッドで 1 行おきに敷く色（ピボットには敷きません。ピボットの帯はグループを表します）: グレー、色、なし。自分の色を持たないグリッドの色です。グリッドの右上のボタンは、そのグリッドだけの色を選びます。",
   "command.chooseStripes": "行のしま模様…",

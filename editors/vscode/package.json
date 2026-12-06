@@ -92,6 +92,11 @@
         "category": "Soro"
       },
       {
+        "command": "soro.removeMcpServer",
+        "title": "%command.removeMcpServer%",
+        "category": "Soro"
+      },
+      {
         "command": "soro.openBook",
         "title": "%command.openBook%",
         "category": "Soro",

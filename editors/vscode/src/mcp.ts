@@ -62,6 +62,13 @@ export function offerMcpToChat(context: vscode.ExtensionContext): void {
     }));
 }
 
+const run = (command: string): Promise<boolean> => new Promise(resolve => exec(command, { windowsHide: true }, error => resolve(!error)));
+
+// What is remembered of Claude Code, for this user on this machine: whether the server is registered there (then it is
+// kept current when the extension is updated), and whether the question was answered ("never", or the version it was put off in).
+const REGISTERED = 'mcp.claudeCode.registered', ASKED = 'mcp.claudeCode.asked';
+const NAME = 'soro';
+
 /** "Add the MCP Server to Claude Code": the server put in its place, and registered with Claude Code for the user. */
 export async function addMcpToClaudeCode(context: vscode.ExtensionContext): Promise<void> {
     const { source, target, exe, exeName } = place(context);
@@ -77,11 +84,11 @@ export async function addMcpToClaudeCode(context: vscode.ExtensionContext): Prom
         void vscode.window.showErrorMessage(t('Soro: could not add the MCP server: {0}', String(e)));
         return;
     }
-    const add = `claude mcp add --scope user soro -- "${exe}"`;
-    const run = (command: string): Promise<boolean> => new Promise(resolve => exec(command, { windowsHide: true }, error => resolve(!error)));
+    const add = `claude mcp add --scope user ${NAME} -- "${exe}"`;
     // Registered before (another place): taken off first, so the add does not fail on the name.
-    await run('claude mcp remove --scope user soro');
+    await run(`claude mcp remove --scope user ${NAME}`);
     if (await run(add)) {
+        await context.globalState.update(REGISTERED, true);
         void vscode.window.showInformationMessage(t('Soro: the MCP server is in {0} and registered with Claude Code. A Claude Code started from now on uses it (in one already open: /mcp, then Reconnect).', target));
         return;
     }
@@ -89,4 +96,50 @@ export async function addMcpToClaudeCode(context: vscode.ExtensionContext): Prom
     const picked = await vscode.window.showWarningMessage(
         t('Soro: the MCP server is in {0}, but the claude command was not found. Register it by running this:', target) + `\n${add}`, copy);
     if (picked === copy) await vscode.env.clipboard.writeText(add);
+}
+
+/** "Remove the MCP Server from Claude Code": taken off Claude Code's list, and its files deleted from their place. It is not asked about again. */
+export async function removeMcpFromClaudeCode(context: vscode.ExtensionContext): Promise<void> {
+    const { target } = place(context);
+    const remove = `claude mcp remove --scope user ${NAME}`;
+    const removed = await run(remove);
+    // (A file a running Claude Code still holds stays: the rest goes, and it goes with the next removal.)
+    try { fs.rmSync(target, { recursive: true, force: true }); } catch { /* held by a Claude Code that runs it */ }
+    await context.globalState.update(REGISTERED, false);
+    await context.globalState.update(ASKED, 'never');
+    if (removed) {
+        void vscode.window.showInformationMessage(t('Soro: the MCP server is removed from Claude Code. (A Claude Code that is open keeps it until it is started again.)'));
+        return;
+    }
+    const copy = t('Copy the command');
+    const picked = await vscode.window.showWarningMessage(
+        t('Soro: the MCP server\'s files are deleted, but Claude Code did not take it off its list (it was not on it, or the claude command was not found). To take it off, run this:') + `\n${remove}`, copy);
+    if (picked === copy) await vscode.env.clipboard.writeText(remove);
+}
+
+/**
+ * When the extension starts: for a user who has Claude Code and has not said, the question whether to add the server to
+ * it, once (put off, it is asked again after the next update of the extension; "Don't Ask Again" is kept). Where the
+ * server is registered already, its files are brought up to those of this version, without a word: Claude Code points
+ * at the same place. Nothing is ever added without the user saying so: it would be there in every Claude Code they start.
+ */
+export async function offerMcpToClaudeCode(context: vscode.ExtensionContext): Promise<void> {
+    // Not while the extension is being developed or tested: the question is for who installed it.
+    if (context.extensionMode !== vscode.ExtensionMode.Production) return;
+    const { source, exeName } = place(context);
+    if (!fs.existsSync(path.join(source, exeName))) return;
+    if (context.globalState.get<boolean>(REGISTERED)) { deployed(context); return; }
+
+    const version = String(context.extension.packageJSON.version ?? '');
+    const asked = context.globalState.get<string>(ASKED);
+    if (asked === 'never' || asked === version) return;
+    // No Claude Code here: nothing to ask. Registered by hand before this was remembered: remembered now.
+    if (!await run('claude --version')) return;
+    if (await run(`claude mcp get ${NAME}`)) { await context.globalState.update(REGISTERED, true); deployed(context); return; }
+
+    const add = t('Add'), later = t('Not Now'), never = t('Don\'t Ask Again');
+    const picked = await vscode.window.showInformationMessage(
+        t('Soro: add its MCP server to Claude Code? Claude Code can then read CSV files and write books with Soro\'s tools.'), add, later, never);
+    if (picked === add) await addMcpToClaudeCode(context);
+    else await context.globalState.update(ASKED, picked === never ? 'never' : version);
 }

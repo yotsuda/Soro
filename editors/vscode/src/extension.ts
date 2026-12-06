@@ -6,7 +6,7 @@ import { load as loadWords, t } from './l10n';
 import { LanguageClient, LanguageClientOptions, ServerOptions } from 'vscode-languageclient/node';
 import { GridHandlers, GridPanel, Said, STRIPES, stripes, words } from './grid';
 import { SheetEditor } from './sheetEditor';
-import { addMcpToClaudeCode, offerMcpToChat } from './mcp';
+import { addMcpToClaudeCode, offerMcpToChat, offerMcpToClaudeCode, removeMcpFromClaudeCode } from './mcp';
 import { openBookOf } from './pivot';
 
 /** A change to a document: the text from one position to another becomes `text`. */
@@ -137,6 +137,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
 
     // The MCP server the extension carries: for Claude Code by a command, for VS Code's own chat by itself.
     context.subscriptions.push(vscode.commands.registerCommand('soro.addMcpServer', () => addMcpToClaudeCode(context)));
+    context.subscriptions.push(vscode.commands.registerCommand('soro.removeMcpServer', () => removeMcpFromClaudeCode(context)));
     // The shade of every other row: chosen from a list (the … menu of a grid), kept as a setting, and shown at once in every open grid.
     context.subscriptions.push(
         vscode.commands.registerCommand('soro.chooseStripes', async (given?: unknown) => {
@@ -214,6 +215,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         return said;
     }));
     offerMcpToChat(context);
+    // (A moment after the start, and never in its way: whether Claude Code is there is asked of the `claude` command.)
+    setTimeout(() => { void offerMcpToClaudeCode(context); }, 5000);
 
     // The name of a CSV file in a book (`table 取引 from actual.csv`) is a link to the file: Ctrl+click opens it,
     // in the grid, as any CSV file opens. A name with * in it is several files, and a file that is not there is

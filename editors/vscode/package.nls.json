@@ -7,6 +7,7 @@
   "command.exportXlsx": "Export to Excel",
   "command.goToLine": "Go to Line in the Grid and the Editor...",
   "command.addMcpServer": "Add the MCP Server to Claude Code",
+  "command.removeMcpServer": "Remove the MCP Server from Claude Code",
   "command.openBook": "Open the Book of This File with Its Preview (Makes One If There Is None)",
   "config.stripes": "The shade of every other row of a table and of a CSV file's grid (not of a pivot, whose bands are its groups): gray, a hue, or off. This is the shade of the grids that have none of their own: the button at the top right of a grid chooses one for that grid alone.",
   "command.chooseStripes": "Row Stripes…",
