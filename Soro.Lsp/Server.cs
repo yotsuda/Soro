@@ -1590,7 +1590,8 @@ public sealed partial class Server(JsonRpc rpc)
         {
             bool under = before.Length > 0 && char.IsWhiteSpace(before[0]);
             string title = under && Lexer.IsName(name) ? name : "Title";
-            return "```md\n# ${1:" + title + "}\n\n" + Quote(under ? table : null) + "$0\n```";
+            // (Not under a table: its name stands over its text in the preview already.)
+            return "```md\n" + (under && kind != "page" ? "" : "# ${1:" + title + "}\n\n") + Quote(under ? table : null) + "$0\n```";
         }
         // A backtick typed at the start of a line (one, two or three): the fence is offered at once, and taken, it stands in
         // place of what was typed (and of the backticks the editor may have put after the cursor to close them).

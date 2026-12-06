@@ -121,9 +121,9 @@ public class CompletionAuditTests
 
     [Theory]
     [InlineData("", "", "```md\n# ${1:Title}\n\nprice: {{ ${2:sum(items.price)} }}$0\n```")]
-    // (Under a block: its name, and a column of its own. The editor puts every line as far in as the first.)
-    [InlineData("pivot p from items\n  rows kind\n  col most = max(price)\n", "  ", "```md\n# ${1:p}\n\nmost: {{ ${2:sum(p.most)} }}$0\n```")]
-    [InlineData("table t from kinds\n", "  `", "```md\n# ${1:t}\n\nprice: {{ ${2:sum(items.price)} }}$0\n```")]     // (a table of no numbers: the book's first)
+    // (Under a table: no heading, its name stands over its text already; a column of its own. The editor puts every line as far in as the first.)
+    [InlineData("pivot p from items\n  rows kind\n  col most = max(price)\n", "  ", "```md\nmost: {{ ${2:sum(p.most)} }}$0\n```")]
+    [InlineData("table t from kinds\n", "  `", "```md\nprice: {{ ${2:sum(items.price)} }}$0\n```")]     // (a table of no numbers: the book's first)
     public async Task The_text_a_fence_is_put_in_with_starts_as_a_pages_does(string block, string typed, string put)
     {
         Server.DataPause = TimeSpan.Zero;
