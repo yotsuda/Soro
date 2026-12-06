@@ -1231,15 +1231,25 @@ public sealed partial class Server(JsonRpc rpc)
                     if (lines[i].TrimStart().StartsWith("widths ", StringComparison.Ordinal)) { Lens(i + 1, "Choose the columns…", "soro.chooseWidths", uri, i); break; }
             }
         }
-        // A chart: what it draws (pressed, its tab is shown), and the kinds it can be, the one it is marked: pressed,
-        // the chart is of that kind (the word in its first line is written over). So the kinds there are can be seen
-        // in the book itself, and chosen there.
+        // A chart: what it draws (pressed, its tab is shown), and its kind with how to change it: the keys that turn it
+        // to the one before and the one after, and, pressed, a list of the kinds to choose from. (The kinds are not all
+        // written over the line: there will be more of them than a line holds. As Kakiwari says its theme.)
         foreach (var d in book.Decl.Charts)
         {
             if (book.Charts.FirstOrDefault(c => c.Name == d.Name) is { } drawn)
                 Lens(d.Line, $"{Count(drawn.Categories.Count, "place")} × {drawn.Series.Count:N0} series", "soro.showTable", uri, d.Name);
-            foreach (var kind in ChartDecl.Kinds)
-                Lens(d.Line, kind == d.Kind ? "● " + kind : kind, kind == d.Kind ? "" : "soro.setChartKind", uri, d.Line - 1, kind);
+            Lens(d.Line, $"Kind: {d.Kind} · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseChartKind", uri, d.Line - 1,
+                ChartDecl.Kinds.Select(k => new { name = k, says = ChartKindSays.GetValueOrDefault(k, "") }).ToArray());
+        }
+        // Over a `colors` and a `style` line (the book's, or a chart's own): the set it says, and how to change it.
+        var written = doc.Text.Replace("\r\n", "\n").Split('\n');
+        for (int i = 0; i < written.Length; i++)
+        {
+            var said = System.Text.RegularExpressions.Regex.Match(written[i], @"^\s*(colors|style)\s+(\p{L}+)\s*(//.*)?$");
+            if (!said.Success || !ChartLooks.Of(said.Groups[1].Value).Contains(said.Groups[2].Value)) continue;
+            string what = said.Groups[1].Value;
+            Lens(i + 1, $"{(what == "colors" ? "Colors" : "Style")}: {said.Groups[2].Value} · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseLook", uri, i, what,
+                ChartLooks.Of(what).Select(n => new { name = n, says = ChartLookSays.GetValueOrDefault(n, "") }).ToArray());
         }
         // A solve: how it stands with the values written (its conditions hold or not, what its objective comes to), and
         // the command that solves it: the values found are written into their lines.

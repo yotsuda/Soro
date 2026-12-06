@@ -245,6 +245,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         return answer.report;
     }));
 
+    // The CodeLens over a chart's first line, and over a `colors` or a `style` line: a list to choose from (the kinds
+    // of chart, the sets of colors, the styles), each with what it is; the one chosen is written over the one that was.
+    const chooseFrom = async (names: { name: string; says: string }[], now: string | undefined, placeHolder: string): Promise<string | undefined> =>
+        (await vscode.window.showQuickPick(names.map(one => ({ label: one.name, description: one.name === now ? '●' : '', detail: one.says })), { placeHolder, matchOnDetail: true }))?.label;
+    context.subscriptions.push(vscode.commands.registerCommand('soro.chooseChartKind', async (uri: string, line: number, kinds: { name: string; says: string }[]) => {
+        const doc = vscode.workspace.textDocuments.find(one => one.uri.toString() === uri);
+        const was = doc && line < doc.lineCount ? /^chart\/(\p{L}*)/u.exec(doc.lineAt(line).text)?.[1] : undefined;
+        const picked = await chooseFrom(kinds, was, t('Soro: the kind of the chart'));
+        if (picked) await vscode.commands.executeCommand('soro.setChartKind', uri, line, picked);
+    }));
+    context.subscriptions.push(vscode.commands.registerCommand('soro.chooseLook', async (uri: string, line: number, what: string, names: { name: string; says: string }[]) => {
+        const doc = vscode.workspace.textDocuments.find(one => one.uri.toString() === uri);
+        const said = doc && line < doc.lineCount ? /^(\s*(?:colors|style)\s+)(\p{L}*)/u.exec(doc.lineAt(line).text) : undefined;
+        if (!doc || !said) return;
+        const picked = await chooseFrom(names, said[2], what === 'colors' ? t('Soro: the colors of the charts') : t('Soro: the style of the charts'));
+        if (!picked || picked === said[2]) return;
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(doc.uri, new vscode.Range(line, said[1].length, line, said[1].length + said[2].length), picked);
+        await vscode.workspace.applyEdit(edit);
+    }));
+
     // A kind pressed over a chart's first line (its CodeLens): the chart is of that kind.
     context.subscriptions.push(vscode.commands.registerCommand('soro.setChartKind', async (uri: string, line: number, kind: string) => {
         const doc = vscode.workspace.textDocuments.find(one => one.uri.toString() === uri);

@@ -203,7 +203,8 @@ public class CompletionAuditTests
         var lenses = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } })).EnumerateArray()
             .Where(lens => lens.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == at)
             .Select(lens => (lens.GetProperty("command").GetProperty("title").GetString(), lens.GetProperty("command").GetProperty("command").GetString())).ToList();
-        Assert.Equal([("2 places × 1 series", "soro.showTable"), ("● bar", ""), ("barh", "soro.setChartKind"), ("stack", "soro.setChartKind"), ("line", "soro.setChartKind"), ("area", "soro.setChartKind"), ("pie", "soro.setChartKind")], lenses);
+        // (Its kind, the keys that turn it, and a list to choose from: not every kind over the line.)
+        Assert.Equal([("2 places × 1 series", "soro.showTable"), ("Kind: bar · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseChartKind")], lenses);
         // By its line, a step on: the kind after; at the last, and before the first, nothing to write.
         async Task<string?> Step(int line, int step)
         {
@@ -265,6 +266,11 @@ public class CompletionAuditTests
         Assert.Equal("nothing", await Look(new { uri, line = last, what = "style", name = "soft" }));
         Assert.Equal("refused", await Look(new { uri, line = 0, what = "colors", step = 1 }));
         Assert.Equal("refused", await Look(new { uri, chart = "first", what = "colors", name = "rainbow" }));
+        // Over a `colors` and a `style` line: the set it says, the keys that turn it, and a list to choose from.
+        var lenses = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } })).EnumerateArray()
+            .Select(lens => (Line: lens.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32(), Title: lens.GetProperty("command").GetProperty("title").GetString(), Command: lens.GetProperty("command").GetProperty("command").GetString())).ToList();
+        Assert.Contains((1, "Colors: ocean · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseLook"), lenses);
+        Assert.Contains((last, "Style: soft · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseLook"), lenses);
         // What is offered after the words.
         var lines = book.Split('\n');
         async Task<string> Offered(string text)
