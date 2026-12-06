@@ -127,6 +127,8 @@ public sealed partial class Server
             delimiter = store.Delimiter.ToString(),
             // Only the start of a large file, shown while the rest is gone over (the editor is told when all of it is there).
             reading = store.Partial,
+            // Something to say to the reader about how the file was opened (changes not saved that could not be put back).
+            notice = store.Notice,
             // For the reader to say otherwise: what can be chosen, and whether what is shown was found or said.
             encodingKey = store.EncodingName.ToLowerInvariant() is "utf-16" ? "utf-16le" : store.EncodingName.ToLowerInvariant(),
             encodings = CsvFile.Encodings,
@@ -347,7 +349,10 @@ public sealed partial class Server
     public object? StoreSave(JsonElement p) => WithStore(p, store =>
     {
         var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : null;
-        if (path != null && p.TryGetProperty("copy", out var copy) && copy.GetBoolean()) store.SaveCopy(path);
+        // What the editor keeps of unsaved changes, a moment after each: for a large file only the changes (written whole,
+        // it would be the whole file again for every cell typed).
+        if (path != null && p.TryGetProperty("backup", out var backup) && backup.GetBoolean() && store.Size >= HeadFrom) store.SaveChanges(path);
+        else if (path != null && p.TryGetProperty("copy", out var copy) && copy.GetBoolean()) store.SaveCopy(path);
         else
         {
             // A large file takes a while to write (minutes, on a slow disk): the editor is told how far it has come.

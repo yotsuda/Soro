@@ -89,6 +89,8 @@ public sealed partial class CsvStore
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (backup == null) return new CsvStore(CsvFile.Open(path, progress: read), System.IO.Path.GetFullPath(path));
+        // A backup that holds only what was changed (see SaveChanges): the file is read where it lies, and the changes are put on it.
+        if (IsChanges(backup)) return OpenChanges(path, backup);
         // The backup is the editor's to delete when it likes; what is read from must stay, so it is a copy of our own.
         // It is named after this process, so that one left behind (the process was killed) is known to be nobody's.
         var kept = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{KeptPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
@@ -542,6 +544,104 @@ public sealed partial class CsvStore
         // The file tells how many columns there are again.
         (_columns, _addedColumns) = (null, 0);
         Forget();
+    }
+
+    // ---- what was changed, alone ----
+    //
+    // An editor keeps what is not saved somewhere of its own, a moment after every change, so that it is there again
+    // after a crash. Written whole, that is the whole file once more for every cell typed: seconds, and gigabytes, for a
+    // large file. So for a large file only what was changed is written: which runs of the file's records stand in what
+    // order, and the records that were written here. It is put back onto the file as it lies; when the file is another
+    // by then (written by something else meanwhile), it cannot be, and that is said.
+
+    static ReadOnlySpan<byte> ChangesMark => "SORO-CHANGES-1\n"u8;
+
+    static bool IsChanges(string path)
+    {
+        Span<byte> start = stackalloc byte[ChangesMark.Length];
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        return stream.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) == start.Length && start.SequenceEqual(ChangesMark);
+    }
+
+    /// <summary>Said once to the reader when the file was opened, if there is something to say (changes that could not be put back).</summary>
+    public string? Notice { get; private set; }
+
+    /// <summary>Writes what was changed here, and not the file: a backup that takes no longer than what was typed (see <see cref="Open"/>).</summary>
+    public void SaveChanges(string path)
+    {
+        var target = System.IO.Path.GetFullPath(path);
+        var temp = target + ".soro-saving";
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+            using (var w = new BinaryWriter(stream, System.Text.Encoding.UTF8))
+            {
+                w.Write(ChangesMark);
+                // The file the changes are of: put back only onto that very file.
+                w.Write(_file.Length);
+                w.Write(_file.Written.Ticks);
+                w.Write(_file.RecordCount);
+                w.Write(_columns ?? -1);
+                w.Write(_addedColumns);
+                w.Write(_pieces.Count);
+                foreach (var piece in _pieces)
+                {
+                    w.Write(piece.Added != null);
+                    if (piece.Added == null) { w.Write(piece.From); w.Write(piece.Count); continue; }
+                    w.Write(piece.Added.Length);
+                    foreach (var record in piece.Added) w.Write(record);
+                }
+                w.Flush();
+                stream.Flush(true);
+            }
+            File.Move(temp, target, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    static CsvStore OpenChanges(string path, string backup)
+    {
+        var store = new CsvStore(CsvFile.Open(path), System.IO.Path.GetFullPath(path));
+        var file = store._file;
+        try
+        {
+            using var stream = new FileStream(backup, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 16);
+            using var r = new BinaryReader(stream, System.Text.Encoding.UTF8);
+            r.ReadBytes(ChangesMark.Length);
+            long length = r.ReadInt64(), written = r.ReadInt64();
+            int records = r.ReadInt32(), columns = r.ReadInt32(), addedColumns = r.ReadInt32(), count = r.ReadInt32();
+            if (length != file.Length || written != file.Written.Ticks || records != file.RecordCount) throw new InvalidDataException();
+            var pieces = new List<Piece>(count);
+            for (int i = 0; i < count; i++)
+            {
+                if (r.ReadBoolean())
+                {
+                    var added = new string[r.ReadInt32()];
+                    for (int k = 0; k < added.Length; k++) added[k] = r.ReadString();
+                    pieces.Add(Written(added));
+                }
+                else
+                {
+                    int from = r.ReadInt32(), run = r.ReadInt32();
+                    if (from < 0 || run < 0 || from + run > file.RecordCount) throw new InvalidDataException();
+                    pieces.Add(store.Run(from, run));
+                }
+            }
+            store._pieces = pieces;
+            (store._columns, store._addedColumns) = (columns < 0 ? null : columns, addedColumns);
+            store.Count(join: false);
+            // What it holds is not what the file holds: it counts as changed, with nothing to take back.
+            store._savedAt = -1;
+            store.Version++;
+        }
+        catch (Exception e) when (e is InvalidDataException or EndOfStreamException or FormatException)
+        {
+            store.Notice = "The file was written by something else after it was last open here with changes that were not saved: those changes could not be put back onto it. If it was this editor that was saving it, the file holds them; if not, they are lost. The file is shown as it now is.";
+        }
+        return store;
     }
 
     /// <summary>Writes the file as it now stands somewhere else (a backup, a copy) and stays what it is.</summary>

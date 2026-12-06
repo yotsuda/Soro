@@ -41,6 +41,8 @@ public sealed partial class CsvFile
 
     /// <summary>The size of the file, in bytes.</summary>
     internal long Length => _length;
+    /// <summary>When the file was last written, as it was when it was gone over.</summary>
+    internal DateTime Written => _written;
     readonly DateTime _written;
     int _lineEnd;                        // the line after the last line with a record on it
     string? _head;

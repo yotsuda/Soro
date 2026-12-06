@@ -217,4 +217,54 @@ public class CsvStoreShapeTests
         Assert.Equal(400_000, store.RowCount);
         Assert.Equal("name zero", store.Shown(0, 1).Single().Cells[1]);
     }
+    [Fact]
+    public void What_is_not_saved_is_kept_as_the_changes_alone_and_put_back_onto_the_file()
+    {
+        var dir = TestDirs.New();
+        var (path, backup) = (Path.Combine(dir, "data.csv"), Path.Combine(dir, "backup"));
+        var text = new System.Text.StringBuilder("id,name\r\n");
+        for (int i = 0; i < 50_000; i++) text.Append(i).Append(",name ").Append(i).Append("\r\n");
+        File.WriteAllText(path, text.ToString(), new System.Text.UTF8Encoding(false));
+        long size = new FileInfo(path).Length;
+
+        // A cell typed, rows put in and taken out, a column put in: none of it saved.
+        var store = CsvStore.Open(path);
+        Assert.True(store.SetCell(0, 1, "first").Ok);
+        Assert.True(store.InsertRows(2, 1).Ok);
+        Assert.True(store.SetCell(2, 1, "new, with a comma").Ok);
+        Assert.True(store.DeleteRows(100, 199).Ok);
+        Assert.True(store.SetCell(store.RowCount - 1, 0, "last").Ok);
+        store.SaveChanges(backup);
+        // The backup holds what was typed, not the file: a few hundred bytes of nearly a megabyte.
+        Assert.InRange(new FileInfo(backup).Length, 50, 2000);
+        Assert.True(size > 700_000);
+        var expected = Enumerable.Range(0, store.RowCount).Select(r => string.Join("|", store.Shown(r, 1).Single().Cells)).ToList();
+        store.Close();
+
+        // Opened again with it: the file as it lies, with the changes on it, and counted as changed. Nothing is copied.
+        var temp = Directory.GetFiles(Path.GetTempPath(), "soro-restored-*.csv").Length;
+        var again = CsvStore.Open(path, backup);
+        Assert.Null(again.Notice);
+        Assert.True(again.IsChanged);
+        Assert.Equal(expected.Count, again.RowCount);
+        Assert.Equal(expected, Enumerable.Range(0, again.RowCount).Select(r => string.Join("|", again.Shown(r, 1).Single().Cells)));
+        Assert.Equal(temp, Directory.GetFiles(Path.GetTempPath(), "soro-restored-*.csv").Length);
+        // Saved, the file holds them.
+        again.Save();
+        Assert.False(again.IsChanged);
+        var saved = File.ReadAllText(path);
+        Assert.StartsWith("id,name\r\n0,first\r\n1,name 1\r\n,\"new, with a comma\"\r\n2,name 2\r\n", saved);
+        Assert.EndsWith("last,name 49999\r\n", saved);
+
+        // A file that something else wrote meanwhile is not the file the changes were of: they are not put on it, and that is said.
+        var other = CsvStore.Open(path);
+        Assert.True(other.SetCell(5, 1, "typed").Ok);
+        other.SaveChanges(backup);
+        other.Close();
+        File.AppendAllText(path, "50000,appended\r\n");
+        var changed = CsvStore.Open(path, backup);
+        Assert.Contains("could not be put back", changed.Notice);
+        Assert.False(changed.IsChanged);
+        Assert.Equal("name 4", changed.Shown(5, 1).Single().Cells[1]);      // (the row put in before it moved it down one)
+    }
 }

@@ -16,6 +16,8 @@ class SheetDocument implements vscode.CustomDocument {
     handlers: GridHandlers | undefined;
     /** How many columns the grids were last told of. */
     columns: number | undefined;
+    /** Whether what the server had to say of how the file was opened has been said. */
+    noticed = false;
 
     constructor(readonly uri: vscode.Uri, private readonly closed: () => void) { }
 
@@ -148,12 +150,17 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         const handlers: GridHandlers = {
             key: () => document.uri.toString(),
             ready: async () => {
-                const layout = await this.ask<{ columns: number; rows: number; reading?: boolean } | null>('layout', document);
+                const layout = await this.ask<{ columns: number; rows: number; reading?: boolean; notice?: string | null } | null>('layout', document);
                 if (layout) {
                     document.columns = layout.columns;
                     panel?.post({ type: 'layout', layout, words: words() });
                     // A large file: its start is shown at once, and the rest is still being read.
                     if (layout.reading) panel?.post({ type: 'say', bad: false, message: t('Reading the file: its first {0} rows are shown, the rest follow.', layout.rows.toLocaleString()) });
+                    // Said once, in a notice that stays: unsaved changes that could not be put back are not to be missed.
+                    if (layout.notice && !document.noticed) {
+                        document.noticed = true;
+                        void vscode.window.showWarningMessage(`${path.basename(document.uri.fsPath)}: ${layout.notice}`);
+                    }
                 }
             },
             rows: (from, count) => this.ask('rows', document, { from, count }),
@@ -284,7 +291,7 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
     /** What is not saved is written where VS Code says, so it is there again after the window was closed. */
     async backupCustomDocument(document: SheetDocument, context: vscode.CustomDocumentBackupContext): Promise<vscode.CustomDocumentBackup> {
         await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(context.destination, '..'));
-        const answer = await this.ask<Answer>('save', document, { path: context.destination.fsPath, copy: true });
+        const answer = await this.ask<Answer>('save', document, { path: context.destination.fsPath, copy: true, backup: true });
         if (!answer.ok) throw new Error(answer.message);
         return {
             id: context.destination.toString(),
