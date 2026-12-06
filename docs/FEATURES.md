@@ -123,6 +123,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   column starts (its own guess to begin with), and a click puts a line in or takes one away, as a spreadsheet
   asks. The book says the widths (`widths 8, 22, 6`), a kanji taking two places, and reads the file by them.
   Read only.
+- **A file whose first line is not the names of its columns** (a CSV file without one, a text of columns): the book
+  names them, `names id, item, amount`, and the first line is a row.
 - **Open the Book**, the button in the title of a CSV file's grid, opens the book beside the file
   that reads it, with its preview. With none, it makes one, with one pivot chosen from what the
   file's columns hold (a column of few names down, the months of a date across, the amounts

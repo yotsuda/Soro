@@ -56,6 +56,22 @@ public class FixedRowsTests
     }
 
     [Fact]
+    public void A_CSV_file_without_a_line_of_names_is_named_by_the_book_too()
+    {
+        var path = Write("sales.csv", "1,apple,300\n2,pear,1200\n3,fig,150\n");
+        var wb = new Workbook("table sales from sales.csv\n  names id, item, amount\n  key id\n  col amount : 円\n  total amount\n", Path.GetDirectoryName(path)!);
+        NoErrors(wb);
+        // The first line is a row as any other.
+        Assert.Equal(["1|apple|300 円", "2|pear|1,200 円", "3|fig|150 円"], Rows(wb, "sales"));
+        Assert.Equal("1,650 円", wb.Format(wb.FindTable("sales")!.Totals["amount"]));
+        // A cell of it is found in the file on the line it is written on (the first row on the first line).
+        Assert.Equal(0, wb.RowPlace(wb.FindTable("sales")!, 0)!.Value.Line);
+        // A line with more fields than there are names is said, with its line.
+        var wide = new Workbook("table sales from sales.csv\n  names id, item\n", Path.GetDirectoryName(path)!);
+        Assert.Contains(wide.Diagnostics, d => d.Code == "DC223" && d.Message.Contains("line 1 has 3 fields, but there are 2 columns"));
+    }
+
+    [Fact]
     public void A_file_in_Shift_JIS_is_read_as_one_in_UTF_8_is()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);

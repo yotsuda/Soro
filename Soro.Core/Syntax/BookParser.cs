@@ -229,7 +229,7 @@ public static class BookParser
     static ColDecl? Child(TableDecl table, string keyword, string rest, int line, int indent, ColDecl? lastCol)
     {
         const string pivotWords = "rows, cols, cell, col, total, check, note";
-        const string tableWords = "key, col, total, check, note, widths, or a row starting with '- '";
+        const string tableWords = "key, col, total, check, note, names, widths, or a row starting with '- '";
         if (table.IsPivot && keyword is "key" or "-")
             throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
         if (!table.IsPivot && keyword is "rows" or "cols" or "cell")
@@ -272,7 +272,7 @@ public static class BookParser
             }
 
             case "names":
-                if (table.SourceFile == null) throw new SyntaxException("`names` names the columns of a file of columns at fixed places: it stands under `table NAME from FILE`, with `widths`");
+                if (table.SourceFile == null) throw new SyntaxException("`names` names the columns of a file whose first line does not: it stands under `table NAME from FILE`");
                 if (table.ColumnNames != null) throw new SyntaxException("`names` is said once for a table");
                 table.ColumnNames = [.. Names(rest)];
                 return null;

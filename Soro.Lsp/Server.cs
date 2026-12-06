@@ -1126,7 +1126,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("full join", "as left join, and the rows of TABLE that no row took are added"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
-        ("names", "with widths: the names of the columns, when the first line of the file is not them"),
+        ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
         ("note", "what the table is"),
     ];
     static readonly (string Word, string For)[] PivotWords =

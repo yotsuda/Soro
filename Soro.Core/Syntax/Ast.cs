@@ -86,7 +86,7 @@ public sealed class TableDecl(string name, int line)
     /// <summary>`widths 8, 12, 20`: the file is one of columns at fixed places, each this wide (see FixedRows). Null: it is not.</summary>
     public List<int>? Widths { get; set; }
 
-    /// <summary>`names A, B, C`: the names of the columns of such a file, when its first line is not them.</summary>
+    /// <summary>`names A, B, C`: the names of the columns of a file whose first line is not them (a CSV file without a line of names, a text of columns at fixed places). The first line is then a row.</summary>
     public List<string>? ColumnNames { get; set; }
 
     /// <summary>`show A, B`: the columns shown, in this order (none: all of them). The others are still there to calculate with.</summary>

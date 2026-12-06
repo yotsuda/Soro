@@ -150,8 +150,11 @@ public sealed partial class Workbook
             var outlined = _sources.OutlineOf(tree);
             if (tree.RecordCount == 0 || tree[0].IsBlank) { Error("DC223", $"'{name}' is empty, or starts with an empty line: its first line must name the columns", t.Decl.Line, t.Name); continue; }
 
+            // `names A, B, C`: the book names the columns, and the first line of the file is a row as any other. (For a
+            // text of columns at fixed places the names are written into what is made of it: there the first line is them.)
+            bool named = t.Decl.ColumnNames != null && t.Decl.Widths == null;
             var first = tree[0];
-            var head = Enumerable.Range(0, first.FieldCount).Select(i => first.Field(i).Trim()).ToArray();
+            var head = named ? t.Decl.ColumnNames!.ToArray() : Enumerable.Range(0, first.FieldCount).Select(i => first.Field(i).Trim()).ToArray();
             if (header == null)
             {
                 var twice = head.GroupBy(h => h).FirstOrDefault(g => g.Count() > 1);
@@ -169,7 +172,7 @@ public sealed partial class Workbook
             for (int c = 0; c < tree.Chunks.Count; c++)
             {
                 var chunk = tree.Chunks[c];
-                var cells = RowsOf(chunk, header.Length, header: c == 0);
+                var cells = RowsOf(chunk, header.Length, header: c == 0 && !named);
                 foreach (int w in cells.Wide)
                     Error("DC223", $"'{name}' line {tree.LineOf(firstRecord + w) + 1} has {chunk[w].FieldCount} fields, but there are {header.Length} columns", t.Decl.Line, t.Name);
                 t.Segments.Add(new Segment(file, tree, chunk, firstRecord, cells, records.Count));
@@ -177,7 +180,7 @@ public sealed partial class Workbook
                 if (outlined != null)
                 {
                     // Where each row is in the file: the rows are the records RowsOf took (not the header, not blank, not too wide).
-                    for (int i = c == 0 ? 1 : 0; i < chunk.Length; i++)
+                    for (int i = c == 0 && !named ? 1 : 0; i < chunk.Length; i++)
                         if (!chunk[i].IsBlank && chunk[i].FieldCount <= header.Length) places.Add(firstRecord + i);
                 }
                 firstRecord += chunk.Length;

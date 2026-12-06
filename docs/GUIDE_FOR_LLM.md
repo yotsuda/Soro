@@ -72,7 +72,7 @@ At the left edge:
 | `book TITLE` | the book; `note TEXT` under it says what it is for |
 | `value NAME = EXPRESSION` | one value: a rate, a budget, a version to compare |
 | `table NAME from FILE.csv` | reads a CSV file (`.tsv` and `.tab` too; the encoding and the sign between fields are found from the file); `runs/*.csv` reads several with the same header |
-| `table NAME from FILE.txt` with `widths 8, 22, 6` under it | reads a text whose columns stand at fixed places: each column that wide in places of the line (a kana, a kanji or a full-width letter takes two), the last taking what is left. The first line names the columns, or `names A, B, C` does. Empty lines and lines that only rule the table off (`----`) are no rows. Read only |
+| `table NAME from FILE.txt` with `widths 8, 22, 6` under it | reads a text whose columns stand at fixed places: each column that wide in places of the line (a kana, a kanji or a full-width letter takes two), the last taking what is left. The first line names the columns, or `names A, B, C` does (`names` under a table from a CSV file too: one without a line of names, whose first line is then a row). Empty lines and lines that only rule the table off (`----`) are no rows. Read only |
 | `table NAME from FILE.log` | reads rows of JSON (`.jsonl`, `.ndjson`, `.log`: one object on each line, what stands before its `{` left out; `.json`: one array of objects). Each object is a row, its keys the columns; a key inside an object is `outer_inner`. Read only: `soro_editRows` does not write to it |
 | `table NAME` | a small table written in the book, with rows `- a, b` under it |
 | `table NAME from TABLE` | the same rows as another table, with more columns |
