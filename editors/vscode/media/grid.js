@@ -298,6 +298,7 @@
     // tab few shapes can be told apart: bars lying or stacked are bars, an area is a line). A kind with no family of its
     // own is of the bars; a new family is one line in each of these.
     const CHART_FAMILY = { bar: 'bar', line: 'line' };
+    const CHART_KINDS = ['bar', 'line'];        // every kind, in the order a reader turns through them (as the server has them)
     const CHART_MARKS = {
         bar: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="9" width="3" height="5"/><rect x="6.5" y="5" width="3" height="9"/><rect x="11" y="2" width="3" height="12"/></svg>',
         line: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1.5 12l4-5.5 3.5 3 5.5-7" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><rect x="1" y="14" width="14" height="1" fill="currentColor" stroke="none"/></svg>',
@@ -968,6 +969,20 @@
             if (c.series.length > MOST_SERIES) legend.append(el('span', 'more', `+${c.series.length - MOST_SERIES}`));
             top.append(legend);
         }
+        // The kinds a chart can be, each by its mark: pressed, the book's line is written anew (`bar` to `line`), and the
+        // chart is drawn as that. So a reader sees what there is to choose from without knowing the words.
+        const kindsBar = el('span', 'kinds');
+        for (const kind of CHART_KINDS) {
+            const one = el('button', kind === c.kind ? 'on' : '');
+            one.type = 'button';
+            one.innerHTML = CHART_MARKS[CHART_FAMILY[kind] || 'bar'];
+            one.title = say('kindTurn', say('kind_' + kind));
+            one.setAttribute('aria-label', say('kind_' + kind));
+            one.setAttribute('aria-pressed', String(kind === c.kind));
+            one.addEventListener('click', () => { if (kind !== c.kind) vscode.postMessage({ type: 'chartSet', chart: c.name, kind }); });
+            kindsBar.append(one);
+        }
+        top.append(kindsBar);
         // Which of the two is shown, and the other to turn to.
         const numbersShown = chartBox.classList.contains('numbers');
         const turn = el('span', 'turn');
@@ -1523,7 +1538,14 @@
     }, { passive: false });
     window.addEventListener('keydown', e => {
         if ((e.ctrlKey || e.metaKey) && e.key === '0' && zoom !== 1) { zoomTo(1, -1, -1); e.preventDefault(); }
-    });
+        // Ctrl+Shift+Up and Down, on a chart: the kind before, the kind after (round and round).
+        if (chart && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            const at = Math.max(CHART_KINDS.indexOf(chart.kind), 0), to = CHART_KINDS[(at + (e.key === 'ArrowDown' ? 1 : CHART_KINDS.length - 1)) % CHART_KINDS.length];
+            if (to !== chart.kind) vscode.postMessage({ type: 'chartSet', chart: chart.name, kind: to });
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
 
     // Held by the wheel's button and moved: the grid goes with the hand. (The left button marks cells, as in any
     // spreadsheet; sideways, Shift and the wheel scroll.)

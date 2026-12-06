@@ -1025,6 +1025,31 @@ public sealed partial class Server(JsonRpc rpc)
         return new { ok = edit.Ok, message = edit.Message, edits = edit.Ok && edit.EndLine > edit.StartLine || edit.Text.Length > 0 ? new[] { new { startLine = edit.StartLine, endLine = edit.EndLine, text = edit.Text } } : [] };
     }
 
+    /// <summary>
+    /// The edit of the book's text that makes a chart of another kind (`bar`, `line`): the word its line of columns
+    /// starts with. Lines from `startLine` (from 0) up to `endLine`, not with it, are replaced by `text`.
+    /// </summary>
+    [JsonRpcMethod("soro/chart/set")]
+    public object? ChartSet(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc) return null;
+        string name = p.GetProperty("chart").GetString() ?? "", kind = p.GetProperty("kind").GetString() ?? "";
+        if (!ChartKinds.Contains(kind)) return new { ok = false, message = $"a chart is one of: {string.Join(", ", ChartKinds)}", edits = Array.Empty<object>() };
+        var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
+        // The chart's own line, by its name (a book being typed may not be the one that was calculated).
+        int head = Array.FindIndex(lines, l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^chart\s+" + System.Text.RegularExpressions.Regex.Escape(name) + @"(\s|$)"));
+        for (int i = head + 1; head >= 0 && i < lines.Length && (lines[i].Length == 0 || char.IsWhiteSpace(lines[i][0])); i++)
+        {
+            var said = System.Text.RegularExpressions.Regex.Match(lines[i], @"^(\s+)(" + string.Join("|", ChartKinds) + @")(\s.*)?$");
+            if (!said.Success) continue;
+            if (said.Groups[2].Value == kind) return new { ok = true, message = "", edits = Array.Empty<object>() };
+            return new { ok = true, message = "", edits = new object[] { new { startLine = i, endLine = i + 1, text = said.Groups[1].Value + kind + said.Groups[3].Value + "\n" } } };
+        }
+        return new { ok = false, message = $"the chart '{name}' has no line of columns (`bar COLUMN` or `line COLUMN`) to change", edits = Array.Empty<object>() };
+    }
+    /// <summary>The kinds of chart, in the order a reader turns through them.</summary>
+    public static readonly string[] ChartKinds = ["bar", "line"];
+
     /// <summary>What a pivot of the book is made of, as its lines say it, and the columns it could be made of (see PivotEditor).</summary>
     [JsonRpcMethod("soro/pivot/fields")]
     public object? PivotFieldsOf(JsonElement p) =>

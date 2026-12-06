@@ -327,6 +327,16 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 #chart.numbers .top { padding-bottom: 8px; }
 #chart.numbers .legend { display: none; }      /* (the colors are of the bars: over the numbers they name nothing) */
 #chart.numbers .legend + .turn { margin-left: auto; }
+#chart .kinds { display: inline-flex; flex: none; margin-left: auto; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; align-self: center; }
+#chart .legend + .kinds { margin-left: 0; }
+#chart .kinds + .turn { margin-left: 0; }
+#chart .kinds button { display: flex; align-items: center; padding: 3px 8px; border: none; background: none; color: var(--soft); cursor: pointer; }
+#chart .kinds button + button { border-left: 1px solid var(--line); }
+#chart .kinds button svg { width: 14px; height: 14px; }
+#chart .kinds button:hover { color: var(--vscode-editor-foreground); }
+#chart .kinds button.on { color: var(--vscode-button-foreground); background: var(--vscode-button-background); cursor: default; }
+#chart .kinds button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+#chart.numbers .legend + .kinds { margin-left: auto; }
 #chart .turn { display: inline-flex; flex: none; margin-left: auto; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 #chart .legend + .turn { margin-left: 0; }
 #chart .turn button { font: inherit; font-size: 0.92em; padding: 1px 10px; border: none; background: none; color: var(--soft); cursor: pointer; }

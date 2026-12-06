@@ -690,6 +690,18 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             if (!await vscode.workspace.applyEdit(edit)) return { message: t('The book could not be changed.'), bad: true };
             return answer.message ? { message: answer.message, bad: false } : undefined;
         },
+        // A chart turned to another kind from the preview: the word of its line is written anew, as one step Undo takes back.
+        setChart: async (chart, kind) => {
+            const answer = await client!.sendRequest<{ ok: boolean; message: string; edits: { startLine: number; endLine: number; text: string }[] } | null>(
+                'soro/chart/set', { uri: of(), chart, kind });
+            if (!answer) return undefined;
+            if (!answer.ok) return { message: answer.message, bad: true };
+            const edit = new vscode.WorkspaceEdit();
+            const target = vscode.Uri.parse(of());
+            for (const e of answer.edits) edit.replace(target, new vscode.Range(e.startLine, 0, e.endLine, 0), e.text);
+            if (!await vscode.workspace.applyEdit(edit)) return { message: t('The book could not be changed.'), bad: true };
+            return undefined;
+        },
         // A table of the book filtered and sorted by hand: a way of looking at it, kept by the server; the book is not changed.
         filter: async (filters, table) => {
             const answer = await client!.sendRequest<{ ok: boolean; message: string } | null>('soro/table/filter', { uri: of(), table, filters });

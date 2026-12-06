@@ -54,6 +54,8 @@ export interface GridHandlers {
     fields?(table: string): Promise<unknown>;
     /** Writes into the book's lines what a pivot is made of now. */
     setPivot?(table: string, rows: string[], cols: string | null, fn: string | null, column: string | null): Promise<Said | undefined>;
+    /** Writes into the book's lines what kind a chart is (bars, a line). */
+    setChart?(chart: string, kind: string): Promise<Said | undefined>;
     /** The rows of the source that stand behind a row of a pivot, to show under it. */
     detail?(row: number, table?: string): Promise<unknown>;
     /** Opens the CSV files the book reads, in another pane than the preview. */
@@ -107,6 +109,7 @@ type FromPage =
     | { type: 'openLink'; url: string }
     | { type: 'fields'; table: string }
     | { type: 'pivotSet'; table: string; rows: string[]; cols: string | null; fn: string | null; column: string | null }
+    | { type: 'chartSet'; chart: string; kind: string }
     | { type: 'detail'; row: number; table?: string };
 
 /**
@@ -302,6 +305,7 @@ export class GridPanel {
             case 'openLink': if (/^https?:\/\//i.test(m.url)) void vscode.env.openExternal(vscode.Uri.parse(m.url)); break;
             case 'fields': this.post({ type: 'fields', table: m.table, fields: await this.handlers.fields?.(m.table) ?? null }); break;
             case 'pivotSet': say(await this.handlers.setPivot?.(m.table, m.rows, m.cols, m.fn, m.column)); break;
+            case 'chartSet': say(await this.handlers.setChart?.(m.chart, m.kind)); break;
             case 'detail': this.post({ type: 'detail', table: m.table, row: m.row, detail: await this.handlers.detail?.(m.row, m.table) ?? null }); break;
         }
     }
@@ -362,6 +366,9 @@ export function words(): Record<string, string> {
         chooseFormat: t('Click to say how the file is written, when the text is garbled or the columns are not split.'),
         foldTexts: t('Hide the text (or turn the wheel over it)'),
         unfoldTexts: t('Show the text'),
+        kind_bar: t('Bars'),
+        kind_line: t('A line'),
+        kindTurn: t('{0} (Ctrl+Shift+Up or Down turns to the next kind of chart)'),
         asChart: t('Chart'),
         asNumbers: t('Numbers'),
         asChartWhy: t('The chart, over the whole of the preview.'),

@@ -177,6 +177,30 @@ public class CompletionAuditTests
         Assert.Equal("chart ", await Put("c", "chart"));
     }
 
+    [Fact]
+    public async Task A_chart_is_turned_to_another_kind_by_the_word_of_its_line()
+    {
+        Server.DataPause = TimeSpan.Zero;
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        using var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new Client(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+        var uri = UriOf(Path.Combine(Dir(), "book.soro"));
+        string text = Head + "chart first from byKind\n  note what it is\n  bar all\nchart second from byKind\n  line all\n  x kind\n";
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text } });
+        int at = Head.Split('\n').Length - 1;
+        var turned = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "first", kind = "line" });
+        Assert.True(turned.GetProperty("ok").GetBoolean());
+        var edit = turned.GetProperty("edits")[0];
+        Assert.Equal((at + 2, at + 3, "  line all\n"), (edit.GetProperty("startLine").GetInt32(), edit.GetProperty("endLine").GetInt32(), edit.GetProperty("text").GetString()));
+        // The other chart's line is its own; the kind it is already is nothing to write; a kind there is not is said.
+        Assert.Equal(at + 4, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "bar" })).GetProperty("edits")[0].GetProperty("startLine").GetInt32());
+        Assert.Equal(0, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "line" })).GetProperty("edits").GetArrayLength());
+        Assert.False((await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "pie" })).GetProperty("ok").GetBoolean());
+    }
+
     static string Dir()
     {
         var dir = TestDirs.New();
