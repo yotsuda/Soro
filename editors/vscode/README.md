@@ -133,7 +133,7 @@ and not a careful benchmark:
 | Paste 1,000 rows × 3 columns | 0.12 s | not measured |
 | Filter a column | 0.2–0.35 s | 0.45 s |
 | Sort by a column | 0.35–0.4 s | 0.7–4 s |
-| Save | about 2 s | not measured |
+| Save | about 2 s | 1.3 s |
 | Memory held for the file | a few MB | about 145 MB |
 
 The memory held is for where the rows are: 9 bytes a row, whatever the rows hold. A sort or a

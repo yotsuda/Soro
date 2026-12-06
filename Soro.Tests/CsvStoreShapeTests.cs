@@ -216,6 +216,10 @@ public class CsvStoreShapeTests
         Assert.True(same > after.Length - 40, $"{same} of {after.Length} bytes are the same from the end");
         Assert.Equal(400_000, store.RowCount);
         Assert.Equal("name zero", store.Shown(0, 1).Single().Cells[1]);
+        // Where the records now are was worked out as the file was written, and is what going over the file finds
+        // (the file is large enough to be known by a mark of its bytes: that too).
+        Assert.True(store.WorkedOut);
+        Assert.Null(store.File_.Differs(CsvFile.Open(path)));
     }
     [Fact]
     public void What_is_not_saved_is_kept_as_the_changes_alone_and_put_back_onto_the_file()
@@ -322,5 +326,61 @@ public class CsvStoreShapeTests
         Assert.Equal(cells[expected[0]][column].Trim(), store.Shown(0, 1).Single().Cells[column].Trim());
         int differs = Enumerable.Range(0, rows).FirstOrDefault(i => got[i] != expected[i], -1);
         Assert.True(differs < 0, differs < 0 ? "" : $"place {differs}: row {got[differs]} ({cells[got[differs]][column]}) stands where row {expected[differs]} ({cells[expected[differs]][column]}) should");
+    }
+
+    [Theory]
+    [InlineData("\n", false, true, "utf-8")]
+    [InlineData("\r\n", false, true, "utf-8")]
+    [InlineData("\r\n", true, true, "utf-8")]         // with a mark before the first record
+    [InlineData("\n", false, false, "utf-8")]         // no line break after the last record
+    [InlineData("\r\n", false, false, "utf-8")]
+    [InlineData("\r\n", true, false, "utf-16")]
+    [InlineData("\n", false, true, "shift_jis")]
+    public void After_a_save_what_is_known_of_the_file_is_what_going_over_it_would_find(string lineBreak, bool mark, bool endsWithBreak, string encodingName)
+    {
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        var encoding = encodingName switch { "utf-16" => new System.Text.UnicodeEncoding(false, mark), "shift_jis" => System.Text.Encoding.GetEncoding(932), _ => (System.Text.Encoding)new System.Text.UTF8Encoding(mark) };
+        var random = new Random(lineBreak.Length * 100 + (mark ? 10 : 0) + (endsWithBreak ? 1 : 0) + encodingName.Length);
+        // Rows of every kind: plain, with a comma in quotes, with a line break in quotes, short, blank, with many fields.
+        string Row(int i) => (i % 11) switch
+        {
+            3 => $"{i},\"東京, 港区\",x",
+            5 => $"{i},\"two{lineBreak}lines\",y",
+            7 => $"{i},short",
+            8 => "",
+            9 => $"{i},a,b,{string.Join(',', Enumerable.Repeat("z", 300))}",
+            _ => $"{i},名前{i},{i * 3}",
+        };
+        var path = Path.Combine(TestDirs.New(), "data.csv");
+        var text = "id,name,amount" + lineBreak + string.Join(lineBreak, Enumerable.Range(0, 400).Select(Row)) + (endsWithBreak ? lineBreak : "");
+        File.WriteAllBytes(path, [.. encoding.GetPreamble(), .. encoding.GetBytes(text)]);
+
+        var store = CsvStore.Open(path);
+        for (int round = 0; round < 12; round++)
+        {
+            // A few changes of every kind, anywhere: the first row and the last among them.
+            for (int k = 0; k < 4; k++)
+            {
+                int row = k == 0 && round % 3 == 0 ? 0 : k == 1 && round % 3 == 1 ? store.RowCount - 1 : random.Next(store.RowCount);
+                switch (random.Next(6))
+                {
+                    case 0: store.SetCell(row, 1, $"typed {round}"); break;
+                    case 1: store.SetCell(row, 1, $"with, a comma {round}"); break;
+                    case 2: store.SetCell(row, 2, $"two\nlines {round}"); break;
+                    case 3: store.InsertRows(row, 1 + random.Next(3)); break;
+                    case 4: if (store.RowCount > 50) store.DeleteRows(row, Math.Min(row + random.Next(3), store.RowCount - 1)); break;
+                    default: store.Paste(row, 0, $"p{round}\tq\tr\np{round}b\ts\tt", 1, 1); break;
+                }
+            }
+            var rows = Enumerable.Range(0, store.RowCount).Select(r => string.Join("|", store.Shown(r, 1).Single().Cells)).ToList();
+            store.Save();
+            // Where the records are was worked out, not found by going over the file: and it is what going over it finds.
+            Assert.True(store.WorkedOut, $"round {round}: the file was gone over after all");
+            var fresh = CsvFile.Open(path);
+            Assert.True(store.File_.Differs(fresh) is not { } differs, $"round {round}: {store.File_.Differs(fresh)}");
+            // And the rows are the rows that were there to be saved.
+            Assert.Equal(rows, Enumerable.Range(0, store.RowCount).Select(r => string.Join("|", store.Shown(r, 1).Single().Cells)));
+            Assert.Equal(rows.Count, fresh.RowCount);
+        }
     }
 }

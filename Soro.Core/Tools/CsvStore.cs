@@ -37,6 +37,12 @@ public sealed partial class CsvStore
     public string Path { get; private set; }
     public string EncodingName => _file.EncodingName;
 
+    /// <summary>What is known of the file on the disk. (For the tests.)</summary>
+    internal CsvFile File_ => _file;
+
+    /// <summary>Whether the last save worked out where the records of the new file are, and did not go over it. (For the tests.)</summary>
+    internal bool WorkedOut { get; private set; }
+
     /// <summary>Whether this is only the start of a large file, shown while the whole of it is still being gone over (see <see cref="OpenHead"/>).</summary>
     public bool Partial => _file.Partial;
 
@@ -529,11 +535,34 @@ public sealed partial class CsvStore
         var target = System.IO.Path.GetFullPath(path ?? Path);
         long size = 0;
         long about = _file.Length;       // the file as it was: about as much is written
-        Write(target, progress == null ? null : written => progress(size = written, Math.Max(about, written) * 2));
+        // What was written here is little, as a rule: then where the records of the new file are is worked out from where
+        // they were, and the file is not gone over again (for a large file that is half the time of a save, and on a slow
+        // disk more). The records written here are written to a small file of their own as well, to be gone over alone.
+        long typed = 0;
+        foreach (var piece in _pieces) if (piece.Added != null) foreach (var record in piece.Added) typed += record.Length;
+        string? aside = _file.RecordCount > 0 && typed <= 16 << 20
+            ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{KeptPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv") : null;
+        var shape = _pieces.Select(p => (p.Added != null, p.From, p.Count)).ToList();
+        CsvFile? known = null;
+        try
+        {
+            if (aside != null) lock (KeptNow) KeptNow.Add(aside);
+            int lineBreak = Write(target, progress == null ? null : written => progress(size = written, aside == null ? Math.Max(about, written) * 2 : Math.Max(about, written)), aside);
+            if (aside != null) known = CsvFile.Saved(target, _file, CsvFile.Open(aside, _file.Encoding, _file.Delimiter), shape, lineBreak);
+        }
+        finally
+        {
+            if (aside != null)
+            {
+                try { File.Delete(aside); } catch (IOException) { /* swept when a server next starts */ }
+                lock (KeptNow) KeptNow.Remove(aside);
+            }
+        }
         Path = target;
 
-        // The new file is the file now, and all of it one run.
-        _file = CsvFile.Open(target, _saidEncoding, _saidDelimiter, progress: progress == null ? null : read => progress(size + read, size * 2));
+        // The new file is the file now, and all of it one run. (Gone over, when it could not be worked out.)
+        WorkedOut = known != null;
+        _file = known ?? CsvFile.Open(target, _saidEncoding, _saidDelimiter, progress: progress == null ? null : read => progress(size + read, size * 2));
         _pieces = _file.RecordCount > 0 ? [Run(0, _file.RecordCount)] : [];
         Count();
         _undo.Clear();
@@ -652,7 +681,8 @@ public sealed partial class CsvStore
         Write(target);
     }
 
-    void Write(string target, Action<long>? written = null)
+    // Answers with how many bytes a line break takes in the file. side: a file the records written here are written to as well, as they are written.
+    int Write(string target, Action<long>? written = null, string? aside = null)
     {
         // (Written beside the target and deleted below whatever happens; one left by a process that was killed while it
         // saved is written over by the next save of the file.)
@@ -662,6 +692,7 @@ public sealed partial class CsvStore
         try
         {
             using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+            using (var apart = aside == null ? null : new FileStream(aside, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
             {
                 Stream output = written == null ? file : new Counted(file, written);
                 _file.CopyTo(output, 0, 0, mark: true);
@@ -679,8 +710,12 @@ public sealed partial class CsvStore
                     {
                         for (int i = 0; i < piece.Added.Length; i++)
                         {
-                            output.Write(encoding.GetBytes(piece.Added[i]));
-                            if (!(last && i == piece.Added.Length - 1) && !piece.Added[i].EndsWith('\n')) output.Write(lineBreak);
+                            var bytes = encoding.GetBytes(piece.Added[i]);
+                            bool broken = !(last && i == piece.Added.Length - 1) && !piece.Added[i].EndsWith('\n');
+                            output.Write(bytes);
+                            if (broken) output.Write(lineBreak);
+                            apart?.Write(bytes);
+                            if (broken) apart?.Write(lineBreak);
                         }
                     }
                 }
@@ -702,6 +737,7 @@ public sealed partial class CsvStore
                     Thread.Sleep(50);
                 }
             }
+            return lineBreak.Length;
         }
         finally
         {

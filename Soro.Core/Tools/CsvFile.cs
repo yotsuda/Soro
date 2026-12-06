@@ -318,6 +318,77 @@ public sealed partial class CsvFile
     /// </summary>
     public bool Partial { get; private set; }
 
+    /// <summary>
+    /// A file as it is after it was saved, worked out and not gone over: it was written from runs of the records of
+    /// <paramref name="old"/> and from records written anew, which stand, as they were written, in <paramref name="added"/>
+    /// (gone over alone: they are few). <paramref name="pieces"/> says in what order: a run of the old file's records
+    /// (From, Count), or the next Count of the added ones. Null when what is worked out is not what the file is
+    /// (its length is another): then the file is to be gone over.
+    /// </summary>
+    internal static CsvFile? Saved(string path, CsvFile old, CsvFile added, IReadOnlyList<(bool Added, int From, int Count)> pieces, int lineBreak)
+    {
+        if (old.RecordCount == 0 || old.Partial || added.RecordCount != pieces.Where(p => p.Added).Sum(p => p.Count)) return null;
+        var file = new CsvFile(path, new FileInfo(path)) { _said = old._said, _encoding = old._encoding, Delimiter = old.Delimiter };
+        // The mark before the first record, if the file has one, is written as it was.
+        long at = old._starts[0];
+        int line = 0, next = 0, columns = 0;
+        bool open = false;
+        for (int p = 0; p < pieces.Count; p++)
+        {
+            var (isAdded, from, count) = pieces[p];
+            var source = isAdded ? added : old;
+            if (isAdded) from = next;
+            if (count == 0) continue;
+            for (int r = from; r < from + count; r++)
+            {
+                file._starts.Add(at + source._starts[r] - source._starts[from]);
+                file._lines.Add(line + source.LineOf(r) - source.LineOf(from));
+                int fields = source._fields[r];
+                if (fields == 255 && source._manyFields.TryGetValue(r, out int many)) { file._manyFields[file._fields.Count] = many; columns = Math.Max(columns, many); }
+                else columns = Math.Max(columns, fields);
+                file._fields.Add((byte)fields);
+            }
+            at += source._starts[from + count] - source._starts[from];
+            line += source.LineOf(from + count) - source.LineOf(from);
+            // Whether the piece ends without a line break: the last record of a file that had none after it.
+            open = from + count == source.RecordCount && source.EndsOpen;
+            if (isAdded) next += count;
+            // (Written from the old file, such a record got a line break when other records came after it.)
+            else if (open && p < pieces.Count - 1) { at += lineBreak; open = false; }
+        }
+        if (at != file._length) return null;
+        file._starts.Add(at);
+        file._lineEnd = line;
+        file.EndsOpen = open;
+        file.ColumnCount = columns;
+        if (at >= StartBytes)
+        {
+            using var stream = Read(path, 1);
+            file._print = Print(stream, at);
+            if (!file.IsCurrent()) file._print = null;
+        }
+        file.Pack();
+        return file;
+    }
+
+    /// <summary>Whether all that was noted of two files is the same: where each record starts, on which line, with how many fields. (For the tests.)</summary>
+    internal string? Differs(CsvFile other)
+    {
+        if (RecordCount != other.RecordCount) return $"records {RecordCount} / {other.RecordCount}";
+        if (ColumnCount != other.ColumnCount) return $"columns {ColumnCount} / {other.ColumnCount}";
+        if (_lineEnd != other._lineEnd) return $"lines {_lineEnd} / {other._lineEnd}";
+        if (EndsOpen != other.EndsOpen) return $"ends open {EndsOpen} / {other.EndsOpen}";
+        if (Delimiter != other.Delimiter || _encoding.CodePage != other._encoding.CodePage) return "the sign between fields, or the encoding";
+        if ((_print == null) != (other._print == null) || _print != null && !_print.AsSpan().SequenceEqual(other._print)) return "the mark of the file's bytes";
+        for (int r = 0; r <= RecordCount; r++)
+        {
+            if (_starts[r] != other._starts[r]) return $"record {r} starts at {_starts[r]} / {other._starts[r]}";
+            if (LineOf(r) != other.LineOf(r)) return $"record {r} is on line {LineOf(r)} / {other.LineOf(r)}";
+            if (r < RecordCount && (_fields[r] != other._fields[r] || _manyFields.GetValueOrDefault(r) != other._manyFields.GetValueOrDefault(r))) return $"record {r} has {_fields[r]} / {other._fields[r]} fields";
+        }
+        return null;
+    }
+
     /// <summary>Whether only the end of the file was gone over: the rest was kept from when it was gone over before.</summary>
     public bool Extended { get; private set; }
 
