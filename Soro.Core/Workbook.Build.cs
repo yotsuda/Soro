@@ -213,17 +213,78 @@ public sealed partial class Workbook
         lock (_coarser)
         {
             if (_coarser.TryGetValue((pivot, level), out var known)) return known;
-            var d = new TableDecl($"{pivot.Name} ({level})", pivot.Decl.Line) { SourceTable = pivot.Decl.SourceTable, IsPivot = true, PivotCols = pivot.Decl.PivotCols, Cell = pivot.Decl.Cell };
-            d.PivotRows.AddRange(pivot.Decl.PivotRows.Take(level));
-            d.Cols.AddRange(pivot.Decl.Cols);
-            var t = new TableData(d);
-            // What is wrong with the pivot is said of the pivot itself: not once more for this.
-            int before = Diagnostics.Count;
-            Derive(t, pivot.Source);
-            ApplyDeclarations(t);
-            t.Built = true;
-            if (Diagnostics.Count > before) Diagnostics.RemoveRange(before, Diagnostics.Count - before);
-            return _coarser[(pivot, level)] = t;
+            return _coarser[(pivot, level)] = Coarse(pivot, level, pivot.Source);
+        }
+    }
+
+    // The pivot with its first `level` `rows` columns, over some table of the same columns as its source.
+    TableData Coarse(TableData pivot, int level, TableData source)
+    {
+        var d = new TableDecl($"{pivot.Name} ({level})", pivot.Decl.Line) { SourceTable = pivot.Decl.SourceTable, IsPivot = true, PivotCols = pivot.Decl.PivotCols, Cell = pivot.Decl.Cell };
+        d.PivotRows.AddRange(pivot.Decl.PivotRows.Take(level));
+        d.Cols.AddRange(pivot.Decl.Cols);
+        var t = new TableData(d);
+        // What is wrong with the pivot is said of the pivot itself: not once more for this.
+        int before = Diagnostics.Count;
+        Derive(t, source);
+        ApplyDeclarations(t);
+        t.Built = true;
+        if (Diagnostics.Count > before) Diagnostics.RemoveRange(before, Diagnostics.Count - before);
+        return t;
+    }
+
+    /// <summary>
+    /// A pivot laid out as an outline (see <see cref="Levels"/>) as a reader has filtered it in its preview. It stays
+    /// an outline: the rows the filters do not hold for are left out (with the rows that stand over nothing), and
+    /// what a row standing over others comes to, and the totals, are of the rows that are shown.
+    /// </summary>
+    public sealed class OutlineLook
+    {
+        /// <summary>The rows of the pivot that are not shown: those the filters do not hold for, and those no row of the source stands behind.</summary>
+        public required int[] Hidden { get; init; }
+
+        /// <summary>The totals of the rows that are shown.</summary>
+        public required IReadOnlyDictionary<string, Value> Totals { get; init; }
+
+        // The rows of the pivot's source that stand behind the rows shown, and the pivot of fewer `rows` columns over them.
+        internal TableData Behind { get; init; } = null!;
+        internal Dictionary<int, (TableData Over, Dictionary<string, int> Rows)> Over { get; } = [];
+    }
+
+    /// <summary>The outline as it is filtered; null for a pivot that is not laid out as an outline. Throws ArgumentException for a condition that cannot be read.</summary>
+    public OutlineLook? Outline(TableData pivot, IReadOnlyList<ColumnFilter> filters)
+    {
+        if (Levels(pivot) == null) return null;
+        var looked = Viewed(pivot, filters);
+        var shown = new HashSet<int>(Enumerable.Range(0, looked.RowCount).Select(looked.SourceRow).Where(g => pivot.Groups!.Rows(g).Count > 0));
+        var behind = shown.SelectMany(g => pivot.Groups!.Rows(g)).Order().ToArray();
+        // (The totals: of the rows shown. A row no row of the source stands behind is one of zeros: it adds nothing.)
+        return new OutlineLook
+        {
+            Hidden = [.. Enumerable.Range(0, pivot.RowCount).Where(g => !shown.Contains(g))],
+            Totals = new Dictionary<string, Value>(looked.Totals),
+            Behind = Taking(pivot.Source!, behind),
+        };
+    }
+
+    /// <summary>
+    /// What a row standing over others comes to in a filtered outline: of the rows shown under it. <paramref name="row"/>
+    /// is its row in <see cref="Coarser"/> of that level. Null when no row that is shown stands under it.
+    /// </summary>
+    public (TableData Over, int Row)? CoarserShown(TableData pivot, int level, OutlineLook look, int row)
+    {
+        if (Coarser(pivot, level) is not { } whole || row < 0 || row >= whole.RowCount) return null;
+        string Key(TableData t, int r) => string.Join('\u001f', t.Columns.Take(level).Select(c => KeyText(GetCell(t, r, c))));
+        lock (look.Over)
+        {
+            if (!look.Over.TryGetValue(level, out var over))
+            {
+                var t = Coarse(pivot, level, look.Behind);
+                var rows = new Dictionary<string, int>();
+                for (int r = 0; r < t.RowCount; r++) rows.TryAdd(Key(t, r), r);
+                look.Over[level] = over = (t, rows);
+            }
+            return over.Rows.TryGetValue(Key(whole, row), out int at) ? (over.Over, at) : null;
         }
     }
 

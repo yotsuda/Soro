@@ -727,6 +727,20 @@ async function run(clipboardWorks) {
         assert.strictEqual(over.rows.length, 2);
         assert.deepStrictEqual([over.rows[0].cells[0], over.rows[0].cells[1], over.rows[0].cells[4]], ['東京', '', '3,250,000 円']);
         assert.strictEqual(over.rows[1].cells[4], '1,700,000 円');
+        // Filtered by the second of its `rows` columns it is an outline still: the rows it does not hold for are left out,
+        // and 東京 is then 田中 alone.
+        await shown.filter([{ column: 1, text: '=田中' }], '地域別');
+        const looked = await until('the outline as it is filtered', () => {
+            const t = (api.shown(outlineDoc.uri.toString()) || { tables: [] }).tables.find(one => one.name === '地域別');
+            return t && t.filter && t.filter.filters.length === 1 ? t : null;
+        });
+        assert.ok(looked.pivot && looked.levels && looked.levels.length === 2, 'a filtered outline is an outline still');
+        assert.strictEqual(looked.rowCount, 8);
+        assert.ok(looked.hollow.length >= 7 - 1 && looked.hollow.length < 8, `the rows left out: ${looked.hollow}`);
+        const part = await shown.rows(0, 50, '地域別', 1);
+        assert.deepStrictEqual([part.rows[0].cells[0], part.rows[0].cells[4]], ['東京', '2,000,000 円']);
+        await shown.filter([], '地域別');
+        await until('the outline whole again', () => { const t = api.shown(outlineDoc.uri.toString()).tables.find(one => one.name === '地域別'); return !t.filter; });
         assert.deepStrictEqual(vscode.languages.getDiagnostics(outlineDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error), []);
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);

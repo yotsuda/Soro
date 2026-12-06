@@ -45,13 +45,30 @@ public sealed partial class Server(JsonRpc rpc)
         public TableData Looked(Workbook book, TableData table)
         {
             if (!Views.TryGetValue(table.Name, out var view)) return table;
-            if (!ReferenceEquals(_viewedOf, book)) { _viewed.Clear(); _viewedOf = book; }
+            // A pivot laid out as an outline, filtered: it is shown as itself, with rows left out (see Outlined).
+            if (Outlined(book, table) != null) return table;
+            if (!ReferenceEquals(_viewedOf, book)) { _viewed.Clear(); _outlined.Clear(); _viewedOf = book; }
             if (_viewed.TryGetValue(table.Name, out var known)) return known;
             try { return _viewed[table.Name] = book.Viewed(table, view.Filters, view.SortColumn, view.Descending); }
             catch (ArgumentException) { Views.Remove(table.Name); return table; }
         }
 
-        public void Forget(string table) => _viewed.Remove(table);
+        public void Forget(string table) { _viewed.Remove(table); _outlined.Remove(table); }
+
+        readonly Dictionary<string, Workbook.OutlineLook?> _outlined = [];
+
+        /// <summary>
+        /// A pivot laid out as an outline, as the reader has filtered it (not sorted: sorted, its rows are no outline
+        /// any more, and it is shown flat): what is left out of it, and what the rows shown come to. Null for any other table.
+        /// </summary>
+        public Workbook.OutlineLook? Outlined(Workbook book, TableData table)
+        {
+            if (!table.Decl.IsPivot || !Views.TryGetValue(table.Name, out var view) || view.SortColumn != null || book.Levels(table) == null) return null;
+            if (!ReferenceEquals(_viewedOf, book)) { _viewed.Clear(); _outlined.Clear(); _viewedOf = book; }
+            if (_outlined.TryGetValue(table.Name, out var known)) return known;
+            try { return _outlined[table.Name] = book.Outline(table, view.Filters); }
+            catch (ArgumentException) { return _outlined[table.Name] = null; }
+        }
     }
 
     sealed class Sheet
@@ -712,7 +729,8 @@ public sealed partial class Server(JsonRpc rpc)
 
     // The book as the preview shows it: each table as the reader looks at it.
     BookModel Model(Document doc, Workbook book) => BookModel.Build(book, PreviewRows, table =>
-        doc.Looked(book, table) is var shown && !ReferenceEquals(shown, table) && doc.Views.TryGetValue(table.Name, out var view) ? (shown, view with { Total = table.RowCount }) : null);
+        doc.Looked(book, table) is var shown && !ReferenceEquals(shown, table) && doc.Views.TryGetValue(table.Name, out var view) ? (shown, view with { Total = table.RowCount }) : null,
+        table => doc.Outlined(book, table) is { } look && doc.Views.TryGetValue(table.Name, out var view) ? (look, view with { Total = table.RowCount }) : null);
 
     async Task Republish(Document doc)
     {
@@ -789,7 +807,7 @@ public sealed partial class Server(JsonRpc rpc)
                 rows = view.Rows.Skip(start).Take(some).Select((cells, i) => new { line = start + i + 1, cells, errors = (Dictionary<int, string>?)null, state = (string?)null }).ToList(),
             };
         }
-        if (TableOf(p) is not var (book, t, _)) return null;
+        if (TableOf(p) is not var (book, t, shownIn)) return null;
         // The rows that stand over a pivot's rows in its outline (`level` of its `rows` columns): laid out in the pivot's columns.
         if (p.TryGetProperty("level", out var asked) && asked.ValueKind == JsonValueKind.Number && asked.GetInt32() is > 0 and var level)
         {
@@ -797,15 +815,23 @@ public sealed partial class Server(JsonRpc rpc)
             int first = Math.Clamp(p.GetProperty("from").GetInt32(), 0, over.RowCount);
             int some = Math.Clamp(p.GetProperty("count").GetInt32(), 0, Math.Min(2000, over.RowCount - first));
             var same = t.Shown.Select((c, i) => i < level ? over.Columns[i] : i < t.Decl.PivotRows.Count ? null : over.Find(c.Name)).ToArray();
+            // Filtered, the outline says of each such row what the rows shown under it come to: asked of the pivot of the
+            // rows that are shown (found by the row's names; a column it has not is one no row shown has anything in).
+            var filtered = shownIn.Outlined(book, t);
             var nodes = new List<object>(some);
             for (int r = first; r < first + some; r++)
             {
                 var cells = new string[same.Length];
                 Dictionary<int, string>? errors = null;
+                var seen = filtered == null ? null : book.CoarserShown(t, level, filtered, r);
                 for (int c = 0; c < cells.Length; c++)
                 {
                     if (same[c] == null) { cells[c] = ""; continue; }
-                    var v = book.GetCell(over, r, same[c]!);
+                    // (The names of the row are its own; what it comes to is of the rows shown, when it is filtered.)
+                    Value v;
+                    if (filtered == null || c < level) v = book.GetCell(over, r, same[c]!);
+                    else if (seen is var (part, at) && part.Find(same[c]!.Name) is { } there) v = book.GetCell(part, at, there);
+                    else { cells[c] = ""; continue; }
                     cells[c] = book.Format(v);
                     if (v is ErrorValue e) (errors ??= [])[c] = $"{e.Code}: {e.Message}";
                 }
