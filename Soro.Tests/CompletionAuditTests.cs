@@ -149,6 +149,59 @@ public class CompletionAuditTests
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
     }
 
+    [Theory]
+    // The pivot nearest above, its first column of numbers, as bars.
+    [InlineData("", "chart ${1:name} from ${2:byKind}\n  bar ${3:all}$0")]
+    // Rows that go along months: a line.
+    [InlineData("table dated from items\n  col month = bought.yearMonth\npivot byMonth from dated\n  rows month\n  col spent = sum(price)\n", "chart ${1:name} from ${2:byMonth}\n  line ${3:spent}$0")]
+    public async Task A_chart_is_offered_as_one_worth_drawing(string more, string put)
+    {
+        Assert.Equal(put, await Put(Head + more + "c", "chart"));
+        var dir = Dir();
+        var wb = new Workbook(Head + more + System.Text.RegularExpressions.Regex.Replace(put.Replace("$0", ""), @"\$\{\d:([^}]*)\}", "$1") + "\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Single(wb.Charts);
+    }
+
+    [Fact]
+    public async Task A_chart_of_a_table_without_a_key_says_what_goes_along_the_bottom_and_a_book_of_no_numbers_gets_the_word_alone()
+    {
+        // (No pivot: the table. A column of numbers stands before the names, so what goes along the bottom is said.)
+        var dir = Dir();
+        File.WriteAllText(Path.Combine(dir, "sold.csv"), "qty,price,item\n3,100,pen\n5,250,ink\n");
+        string book = "table sold from sold.csv\n";
+        Assert.Equal("chart ${1:name} from ${2:sold}\n  bar ${3:qty}\n  x ${4:item}$0", await Put(book + "c", "chart", dir));
+        var wb = new Workbook(book + "chart name from sold\n  bar qty\n  x item\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["pen", "ink"], wb.Charts.Single().Categories);
+        Assert.Equal("chart ", await Put("c", "chart"));
+    }
+
+    static string Dir()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), Items, new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "kinds.csv"), Kinds, new UTF8Encoding(false));
+        return dir;
+    }
+
+    // What choosing a word at the end of a book puts in.
+    static async Task<string> Put(string text, string label, string? dir = null)
+    {
+        Server.DataPause = TimeSpan.Zero;
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        using var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new Client(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+        var uri = UriOf(Path.Combine(dir ?? Dir(), "book.soro"));
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text } });
+        var lines = text.Split('\n');
+        var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = lines.Length - 1, character = lines[^1].Length } });
+        return answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == label).GetProperty("insertText").GetString()!;
+    }
+
     [Fact]
     public async Task The_text_of_a_new_page_quotes_the_sum_of_a_column_of_the_book_and_what_it_puts_in_is_a_book_without_errors()
     {

@@ -1623,9 +1623,28 @@ public sealed partial class Server(JsonRpc rpc)
         if (before.Length == 0 || !char.IsWhiteSpace(before[0]))
         {
             string quote = before.All(Lexer.IsNameChar) ? Quote() : "";
+            // `chart` comes as a chart worth drawing, each part of it chosen in turn to write over: of the pivot nearest
+            // above the line (a chart is of few rows, and a pivot makes few), else of the table nearest above; its first
+            // column of numbers, as bars, or as a line when the rows go along days or months.
+            string? Drawn()
+            {
+                bool Number(TableData t, Column c) => Lexer.IsName(c.Name) && !t.Keys.Contains(c) && Sample(t, c) is NumberValue;
+                var of = (book?.Tables ?? []).Where(t => Lexer.IsName(t.Name) && t.Columns.Any(c => Number(t, c)))
+                    .OrderByDescending(t => t.Decl.IsPivot).ThenByDescending(t => t.Decl.Line <= at + 1).ThenByDescending(t => t.Decl.Line).FirstOrDefault();
+                if (of == null) return null;
+                var value = of.Columns.FirstOrDefault(c => Number(of, c) && Sample(of, c) is NumberValue { Percent: false }) ?? of.Columns.First(c => Number(of, c));
+                // Along the bottom: what the key says a row is; without a key, the first column that is no number (said
+                // with `x` when it is not the one the chart would take by itself, the first).
+                var along = of.Keys.FirstOrDefault() ?? of.Columns.FirstOrDefault(c => Lexer.IsName(c.Name) && Sample(of, c) is not (NumberValue or null));
+                bool days = along != null && Sample(of, along) is DateValue or MonthValue or DateTimeValue;
+                string x = of.Keys.Count == 0 && along != null && along != of.Columns.First(c => c != value) ? $"\n  x ${{4:{along.Name}}}" : "";
+                return $"chart ${{1:name}} from ${{2:{of.Name}}}\n  {(days ? "line" : "bar")} ${{3:{value.Name}}}{x}$0";
+            }
+            string? drawn = before.All(Lexer.IsNameChar) ? Drawn() : null;
             return before.All(Lexer.IsNameChar)
                 ? Words(TopWords).Select((item, i) => TopWords[i].Word == "page"
                     ? Item("page", 15 /* a block to fill in */, TopWords[i].For, "page ${1:name}\n  ```md\n  # ${1:name}\n\n  " + quote + "$0\n  ```", order: i, pattern: true)
+                    : TopWords[i].Word == "chart" && drawn != null ? Item("chart", 15, TopWords[i].For, drawn, order: i, pattern: true)
                     : item).Append(Text()).ToList()
                 : null;
         }
