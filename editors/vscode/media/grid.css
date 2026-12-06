@@ -362,7 +362,9 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 #charttip .row { display: flex; gap: 8px; align-items: center; }
 #charttip .row .name { color: var(--soft); flex: 1; }
 #charttip .row .value { font-variant-numeric: tabular-nums; margin-left: 12px; }
-.tab.chart .name::before { content: '▥ '; color: var(--soft); }
+/* The mark of a chart in its tab: a small drawing of what it draws (bars, a line), in the soft color of the other marks. */
+.tab.chart .mark { align-self: center; margin-right: -3px; color: var(--soft); }
+.tab.chart .mark svg { display: block; width: 14px; height: 14px; }
 
 /* At the top right: the text looked for. */
 #find {

@@ -294,6 +294,15 @@
         return (words[key] || key).replace(/\{(\d)\}/g, (_, i) => args[+i]);
     }
 
+    // The marks of the charts in their tabs: one for each family of shapes, not for each kind of chart (at the size of a
+    // tab few shapes can be told apart: bars lying or stacked are bars, an area is a line). A kind with no family of its
+    // own is of the bars; a new family is one line in each of these.
+    const CHART_FAMILY = { bar: 'bar', line: 'line' };
+    const CHART_MARKS = {
+        bar: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="9" width="3" height="5"/><rect x="6.5" y="5" width="3" height="9"/><rect x="11" y="2" width="3" height="12"/></svg>',
+        line: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1.5 12l4-5.5 3.5 3 5.5-7" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><rect x="1" y="14" width="14" height="1" fill="currentColor" stroke="none"/></svg>',
+    };
+
     function el(tag, className, text) {
         const node = document.createElement(tag);
         if (className) node.className = className;
@@ -758,7 +767,10 @@
             } else if (one.chart) {
                 const c = one.chart;
                 const tab = el('button', 'tab chart' + (c.name === table ? ' on' : ''));
-                tab.append(el('span', 'name', c.name));
+                // The mark of a chart: what it draws, so that among several charts the one wanted is found by its shape.
+                const mark = el('span', 'mark');
+                mark.innerHTML = CHART_MARKS[CHART_FAMILY[c.kind] || 'bar'];
+                tab.append(mark, el('span', 'name', c.name));
                 tab.title = ['chart', c.source, c.note].filter(Boolean).join(' · ');
                 tab.dataset.name = c.name;
                 tab.addEventListener('click', () => { if (c.name !== table) useChart(c); });
