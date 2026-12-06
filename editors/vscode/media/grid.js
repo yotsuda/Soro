@@ -755,6 +755,7 @@
         const move = m => {
             summary.classList.add('sized');
             summary.style.height = Math.max(30, Math.min(was + m.clientY - from, most)) + 'px';
+            placeMenu();        // (a column's menu that is open goes with its header)
         };
         const done = () => {
             headSplit.classList.remove('held');
@@ -767,7 +768,7 @@
         headSplit.addEventListener('pointercancel', done);
         e.preventDefault();
     });
-    headSplit.addEventListener('dblclick', () => { summary.classList.remove('sized'); summary.style.height = ''; });
+    headSplit.addEventListener('dblclick', () => { summary.classList.remove('sized'); summary.style.height = ''; placeMenu(); });
     function drawTexts() {
         const shown = !book ? null : page ? page.texts : chart ? chart.texts : (book.tables.find(t => t.name === table) || {}).texts;
         // (A page is its texts alone: they have the room the table would have.)
@@ -813,6 +814,7 @@
         });
         headFold.hidden = all === 0;
         headSplit.hidden = headGone > 0;        // (folded away, or on the way: nothing to drag)
+        placeMenu();
         // The mark turns when they have come to rest, not when they set out: folded or unfolded, it says what is, and
         // the eye follows the slide first. (It turned at once on the way back, before anything had moved.)
         if (headTarget === null) headMarked = headFolded;
@@ -2201,7 +2203,8 @@
         menu.hidden = false;
         const box = under.getBoundingClientRect();
         menu.style.left = Math.max(4, Math.min(box.left, document.documentElement.clientWidth - menu.offsetWidth - 8)) + 'px';
-        menu.style.top = box.bottom + 'px';
+        menuUnder = under;
+        placeMenu();
         condition.focus();
         condition.select();
         send('values', { id: menuId, column: c });
@@ -2231,6 +2234,22 @@
         list.addEventListener('change', () => { everything.box.checked = menuItems.every(one => one.label.hidden || one.box.checked); });
         note.hidden = complete;
         note.textContent = complete ? '' : say('tooMany', values.length.toLocaleString());
+        placeMenu();        // (with the values in it, it is taller than it was)
+    }
+
+    // The menu is put under the header it was opened from, and kept in the frame: where there is little room under the
+    // header (the texts over the grid take much of the frame), the list of values is made shorter first, to be scrolled;
+    // what does not fit even then goes up, over the header. (Put under it whatever the room, its buttons were out of sight.)
+    // It goes with its header: when the line over the tabs is dragged, the texts are folded, or the window is made another size.
+    window.addEventListener('resize', () => placeMenu());
+    let menuUnder = null;
+    function placeMenu() {
+        if (menu.hidden || !menuUnder) return;
+        const list = menu.querySelector('.list'), page = document.documentElement, box = menuUnder.getBoundingClientRect();
+        if (list) list.style.maxHeight = '';
+        const room = page.clientHeight - box.bottom - 8;
+        if (list && menu.offsetHeight > room) list.style.maxHeight = Math.max(room - (menu.offsetHeight - list.offsetHeight), 110) + 'px';
+        menu.style.top = Math.max(4, Math.min(box.bottom, page.clientHeight - menu.offsetHeight - 8)) + 'px';
     }
 
     // ---- the number filters of a column's menu ----
