@@ -36,11 +36,15 @@ public static class JsonRows
 
     const string Prefix = "soro-rows-";
 
-    sealed record Made(string Csv, long Length, DateTime Written);
+    sealed record Made(string Csv, long Length, DateTime Written, string Columns);
+    sealed record Seen(long Length, DateTime Written, string[] Keys);
 
+    // What was made of a file: read by itself, and read together with others (two places, so that a grid of the file
+    // and a book that reads it with others do not undo each other's).
     static readonly Dictionary<string, Made> Known = new(StringComparer.OrdinalIgnoreCase);
     // What was made of a file as it was before: something may still be reading it, so it is deleted one change later.
     static readonly Dictionary<string, string> Before = new(StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<string, Seen> KeysOf = new(StringComparer.OrdinalIgnoreCase);
 
     static JsonRows() => AppDomain.CurrentDomain.ProcessExit += (_, _) =>
     {
@@ -56,21 +60,33 @@ public static class JsonRows
     /// <summary>
     /// The rows of a file of JSON as a CSV file (UTF-8, commas, the keys as its first line). Made once for the file as
     /// it stands, and again when the file has changed. InvalidDataException when the file holds no object.
+    /// <para>
+    /// <paramref name="together"/>: the files it is read with as one table (`from logs/*.log`). Then each has the
+    /// columns of them all, in the same order (the keys as they first come, file after file), so that their rows
+    /// stand under the same names; a file gets the columns again when another of them has gained a key.
+    /// </para>
     /// </summary>
-    public static string Csv(string path)
+    public static string Csv(string path, IReadOnlyList<string>? together = null)
     {
         path = Path.GetFullPath(path);
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
         lock (Known)
         {
-            if (Known.TryGetValue(path, out var made) && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && File.Exists(made.Csv)) return made.Csv;
+            bool alone = together is not { Count: > 1 };
+            var columns = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var file in alone ? [path] : together!.Select(Path.GetFullPath).Where(Is))
+                foreach (var key in Keys(file))
+                    if (seen.Add(key)) columns.Add(key);
+            string place = alone ? path : path + "\n", said = string.Join("\n", columns);
+            if (Known.TryGetValue(place, out var made) && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Columns == said && File.Exists(made.Csv)) return made.Csv;
             var csv = Path.Combine(Path.GetTempPath(), $"{Prefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
-            try { Write(path, csv); }
+            try { Write(path, csv, columns); }
             catch { Delete(csv); throw; }
-            if (Before.Remove(path, out var old)) Delete(old);
-            if (made != null) Before[path] = made.Csv;
-            Known[path] = new Made(csv, info.Length, info.LastWriteTimeUtc);
+            if (Before.Remove(place, out var old)) Delete(old);
+            if (made != null) Before[place] = made.Csv;
+            Known[place] = new Made(csv, info.Length, info.LastWriteTimeUtc, said);
             return csv;
         }
     }
@@ -81,6 +97,26 @@ public static class JsonRows
         path = Path.GetFullPath(path);
         var info = new FileInfo(path);
         lock (Known) return Known.TryGetValue(path, out var made) && made.Csv == csv && info.Exists && made.Length == info.Length && made.Written == info.LastWriteTimeUtc;
+    }
+
+    // The keys of a file, in the order they first come: gathered once for the file as it stands.
+    static string[] Keys(string path)
+    {
+        var info = new FileInfo(path);
+        if (KeysOf.TryGetValue(path, out var seen) && seen.Length == info.Length && seen.Written == info.LastWriteTimeUtc) return seen.Keys;
+        var keys = new List<string>();
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        int rows = 0;
+        foreach (var row in Rows(path))
+        {
+            rows++;
+            foreach (var (name, _) in row)
+                if (known.Add(name)) keys.Add(name);
+        }
+        if (rows == 0 || keys.All(c => c == LineColumn))
+            throw new InvalidDataException($"{Path.GetFileName(path)} holds no rows of JSON: Soro reads lines that each hold one object ({{\"key\": …}}), or in a .json file one array of objects.");
+        KeysOf[path] = new Seen(info.Length, info.LastWriteTimeUtc, [.. keys]);
+        return [.. keys];
     }
 
     /// <summary>
@@ -108,20 +144,11 @@ public static class JsonRows
         return deleted;
     }
 
-    // The file is gone over twice: once for the keys (the columns, in the order they first come), once to write the rows.
-    static void Write(string path, string csv)
+    // The file is gone over twice: once for the keys (the columns: see Keys), once here to write the rows.
+    static void Write(string path, string csv, List<string> columns)
     {
-        var columns = new List<string>();
         var places = new Dictionary<string, int>(StringComparer.Ordinal);
-        int rows = 0;
-        foreach (var row in Rows(path))
-        {
-            rows++;
-            foreach (var (name, _) in row)
-                if (places.TryAdd(name, columns.Count)) columns.Add(name);
-        }
-        if (rows == 0 || columns.All(c => c == LineColumn))
-            throw new InvalidDataException($"{Path.GetFileName(path)} holds no rows of JSON: Soro reads lines that each hold one object ({{\"key\": …}}), or in a .json file one array of objects.");
+        for (int c = 0; c < columns.Count; c++) places[columns[c]] = c;
 
         using var stream = new FileStream(csv, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 20);
         using var writer = new StreamWriter(stream, new UTF8Encoding(true), 1 << 16) { NewLine = "\n" };
@@ -135,12 +162,14 @@ public static class JsonRows
             }
             writer.Write('\n');
         }
-        columns.CopyTo(cells);
+        for (int c = 0; c < cells.Length; c++) cells[c] = columns[c];
         Line();
         foreach (var row in Rows(path))
         {
             Array.Clear(cells);
-            foreach (var (name, value) in row) cells[places[name]] = value;
+            // (A key that was not there when the keys were gathered, in a file written on meanwhile, waits for the next reading.)
+            foreach (var (name, value) in row)
+                if (places.TryGetValue(name, out int place)) cells[place] = value;
             Line();
         }
     }

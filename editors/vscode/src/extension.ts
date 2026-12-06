@@ -322,6 +322,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             catch (e) { void vscode.window.showErrorMessage(t('Soro: the preview could not be opened: {0}', e instanceof Error ? e.stack ?? e.message : String(e))); }
         }),
         vscode.commands.registerCommand('soro.openGrid', (given?: unknown) => openSheet(context, given)),
+        // The button that opens rows of JSON in the grid is shown on a file that holds them: not on every log.
+        vscode.window.onDidChangeActiveTextEditor(editor => {
+            void vscode.commands.executeCommand('setContext', 'soro.rowsInView', !!editor && holdsRows(editor.document));
+        }),
+        (() => {
+            const now = vscode.window.activeTextEditor;
+            void vscode.commands.executeCommand('setContext', 'soro.rowsInView', !!now && holdsRows(now.document));
+            return { dispose() { } };
+        })(),
         vscode.commands.registerCommand('soro.openRows', (given?: unknown) => {
             const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
             const uri = given instanceof vscode.Uri ? given
@@ -411,6 +420,24 @@ export async function deactivate(): Promise<void> {
  * see (VS Code keeps it to itself), so the file is taken from what the button was pressed on, or
  * from the tab, before the editor.
  */
+/**
+ * Whether a file open as text looks like rows of JSON, by its name and its first line that is not blank: an object
+ * on it (after a time and a level, in a log), or for a .json file the start of an array of objects.
+ */
+function holdsRows(document: vscode.TextDocument): boolean {
+    const name = document.fileName.toLowerCase();
+    if (document.uri.scheme !== 'file' || !/\.(jsonl|ndjson|json|log)$/.test(name)) return false;
+    for (let line = 0; line < Math.min(document.lineCount, 50); line++) {
+        const text = document.lineAt(line).text;
+        if (text.trim() === '') continue;
+        if (name.endsWith('.json') && /^﻿?\s*\[\s*(\{|$)/.test(text)) return true;
+        const open = text.indexOf('{');
+        if (open < 0) return false;
+        try { return typeof JSON.parse(text.slice(open)) === 'object'; } catch { return false; }
+    }
+    return false;
+}
+
 function csvInView(given?: unknown): string | undefined {
     const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
     const uri = given instanceof vscode.Uri ? given

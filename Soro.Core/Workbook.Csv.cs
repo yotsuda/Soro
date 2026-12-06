@@ -18,6 +18,8 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
     public long OutlineOver { get; init; } = 16L << 20;
 
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<CsvTree, CsvFile> _outlines = [];
+    // For a file of rows of JSON: the CSV made of them that its tree was read from.
+    readonly Dictionary<string, string> _rows = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The file a tree is the outline of, when it is one: what its fields hold is asked of the file.</summary>
     public CsvFile? OutlineOf(CsvTree tree) => _outlines.TryGetValue(tree, out var file) ? file : null;
@@ -27,31 +29,36 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
     /// (read once, until the file changes). <paramref name="outline"/>: a large file may be given
     /// as an outline (see <see cref="OutlineOf"/>).
     /// </summary>
-    public CsvTree Tree(string path, bool outline = false)
+    /// <para><paramref name="together"/>: the files it is read with as one table (rows of JSON then have the columns of them all: see <see cref="JsonRows.Csv"/>).</para>
+    public CsvTree Tree(string path, bool outline = false, IReadOnlyList<string>? together = null)
     {
-        if (open?.Invoke(path) is { } tree) return tree;
+        // Rows of JSON are read from the CSV made of them (about as large as the file), and always from the disk: a
+        // grid of the file has nothing the disk has not, and it has the file's own columns, not those of all the files.
+        string? data = JsonRows.Is(path) ? JsonRows.Csv(path, together) : null;
+        if (data == null && open?.Invoke(path) is { } tree) return tree;
         var info = new FileInfo(path);
-        // (Rows of JSON are read from the CSV made of them, which is about as large.)
         outline &= info.Length > OutlineOver;
-        if (_disk.TryGetValue(path, out var kept) && kept.Written == info.LastWriteTimeUtc && kept.Length == info.Length && (OutlineOf(kept.Tree) != null) == outline) return kept.Tree;
+        if (_disk.TryGetValue(path, out var kept) && kept.Written == info.LastWriteTimeUtc && kept.Length == info.Length && (OutlineOf(kept.Tree) != null) == outline
+            && _rows.GetValueOrDefault(path) == data) return kept.Tree;
         // As the grid reads it: its encoding and the sign between its fields are found from the file.
         CsvTree read;
         if (outline)
         {
             // A file that has only grown since it was read: what was read of it (its columns too) is kept.
-            var file = JsonRows.Is(path) ? CsvFile.Open(JsonRows.Csv(path)) : CsvFile.Open(path, before: kept.Tree == null ? null : OutlineOf(kept.Tree));
+            var file = data != null ? CsvFile.Open(data) : CsvFile.Open(path, before: kept.Tree == null ? null : OutlineOf(kept.Tree));
             read = file.Outline();
             _outlines.Add(read, file);
         }
-        else read = CsvFile.ReadTree(JsonRows.Data(path));
+        else read = CsvFile.ReadTree(data ?? path);
         _disk[path] = (info.LastWriteTimeUtc, info.Length, read);
+        if (data != null) _rows[path] = data;
         return read;
     }
 
     /// <summary>The text of a file as it is written (of an outlined file too: read from the disk for this).</summary>
     public string Text(string path)
     {
-        if (_disk.TryGetValue(path, out var kept) && OutlineOf(kept.Tree) != null) return CsvFile.ReadTree(JsonRows.Data(path)).Text;
+        if (_disk.TryGetValue(path, out var kept) && OutlineOf(kept.Tree) != null) return CsvFile.ReadTree(_rows.GetValueOrDefault(path) ?? path).Text;
         return Tree(path).Text;
     }
 }
@@ -130,7 +137,7 @@ public sealed partial class Workbook
             var name = Path.GetFileName(file);
             // One large file is read in outline: its columns as they are asked for. (Several files together are read whole.)
             CsvTree tree;
-            try { tree = _sources.Tree(file, outline: files.Length == 1); }
+            try { tree = _sources.Tree(file, outline: files.Length == 1, together: files); }
             catch (InvalidDataException e) { Error("DC223", e.Message, t.Decl.Line, t.Name); continue; }
             var outlined = _sources.OutlineOf(tree);
             if (tree.RecordCount == 0 || tree[0].IsBlank) { Error("DC223", $"'{name}' is empty, or starts with an empty line: its first line must name the columns", t.Decl.Line, t.Name); continue; }

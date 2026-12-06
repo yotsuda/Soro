@@ -73,6 +73,24 @@ public class JsonRowsTests
     }
 
     [Fact]
+    public void Several_logs_read_as_one_table_have_the_columns_of_them_all()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "day1.log"), "09:00 Info {\"message\":\"a\",\"level\":\"Information\"}\n09:01 Info {\"message\":\"b\",\"level\":\"Error\",\"code\":7}\n");
+        // Another day: a key of its own, and the same keys in another order.
+        File.WriteAllText(Path.Combine(dir, "day2.log"), "09:00 Info {\"level\":\"Error\",\"robot\":\"r2\",\"message\":\"c\"}\n");
+        var wb = new Workbook("table logs from day*.log\ntable errors from logs\n  where level = \"Error\"\n", dir);
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
+        var logs = wb.FindTable("logs")!;
+        Assert.Equal("message level code robot", string.Join(" ", logs.Columns.Select(c => c.Name)));
+        Assert.Equal(["a|Information||", "b|Error|7|", "c|Error||r2"],
+            Enumerable.Range(0, logs.RowCount).Select(r => string.Join("|", logs.Columns.Select(c => wb.Format(wb.GetCell(logs, r, c))))));
+        Assert.Equal(2, wb.FindTable("errors")!.RowCount);
+        // The grid of one of them has that file's own columns.
+        Assert.Equal("level robot message", Header(CsvStore.Open(Path.Combine(dir, "day2.log"))));
+    }
+
+    [Fact]
     public void A_file_with_no_object_in_it_is_not_a_table()
     {
         var e = Assert.Throws<InvalidDataException>(() => CsvStore.Open(Write("plain.log", "started\nstopped\n")));

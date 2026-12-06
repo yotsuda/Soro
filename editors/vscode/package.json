@@ -183,7 +183,7 @@
       "editor/title": [
         {
           "command": "soro.openRows",
-          "when": "(resourceExtname == .jsonl || resourceExtname == .ndjson || resourceExtname == .log) && activeCustomEditorId != 'soro.rows'",
+          "when": "soro.rowsInView && activeCustomEditorId != 'soro.rows'",
           "group": "navigation"
         },
         {
