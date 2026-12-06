@@ -128,6 +128,11 @@ body:not([data-stripes="gray"]):not([data-stripes="off"]) #view:not(.pivot) #hea
 .row .cell.none { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--soft) 14%, transparent) 5px 6px); }
 .row .cell.sel { background: color-mix(in srgb, var(--accent) 16%, var(--vscode-editor-background)); }
 .row .cell.act { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--vscode-editor-background); }
+/* (Over the shade of every other row too: said with the grid's own name, so that the shade does not win and leave
+   half the rows of what is marked looking unmarked.) */
+#view .row .cell.sel { background: color-mix(in srgb, var(--accent) 16%, var(--vscode-editor-background)); }
+#view .row.node .cell.sel, #view.pivot .row .cell.sel { background: color-mix(in srgb, var(--accent) 22%, var(--vscode-editor-background)); }
+#view .row .cell.act { background: var(--vscode-editor-background); }
 
 /* Under the names: a box for each column, to show only the rows that hold what is typed there. */
 #filters { position: sticky; top: var(--row); z-index: 3; display: flex; height: var(--row); }
