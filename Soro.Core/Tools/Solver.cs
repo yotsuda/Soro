@@ -170,7 +170,7 @@ public static class Solver
     public static string Report(SolveResult r, bool written)
     {
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"solve {r.Name}: {r.Status}: {r.Message}");
+        sb.AppendLine($"solve{(r.Name.Length == 0 ? "" : " " + r.Name)}: {r.Status}: {r.Message}");
         foreach (var v in r.Values) sb.AppendLine(v.Was == v.Now ? $"  {v.Name} = {v.Now}" : $"  {v.Name} = {v.Now}   (was {v.Was})");
         if ((r.After ?? r.Before) is { } state)
         {
@@ -239,12 +239,18 @@ public static class Solver
         {
             // Written with as few digits as will do: the fewest with which the conditions hold in the book and what was
             // made large or small is what it can be (to a millionth). 18.3333 人日, not 18.3333333333333.
-            double best = d.Objective != null && new Workbook(With(lines, varied, x), baseDir, sources).Evaluate(d.Objective) is NumberValue full ? (double)full.N : 0;
+            // And the book then shows its conditions with the same numbers as with every digit: a cost held to 450万円
+            // that comes to it is not shown as 4,499,999.8 円 for a digit saved in a value.
+            static string Seen(SolveState state) => string.Join("|", state.Conditions.Select(c => c.Says));
+            var whole = new Workbook(With(lines, varied, x), baseDir, sources);
+            double best = d.Objective != null && whole.Evaluate(d.Objective) is NumberValue full ? (double)full.N : 0;
+            string seen = Seen(State(whole, d));
             int digits = 15;
             for (int fewer = 4; fewer < 15; fewer++)
             {
                 var trial = new Workbook(With(lines, varied, x, fewer), baseDir, sources);
-                if (!State(trial, d).Holds) continue;
+                var state = State(trial, d);
+                if (!state.Holds || Seen(state) != seen) continue;
                 if (d.Objective != null && !(trial.Evaluate(d.Objective) is NumberValue o && Math.Abs((double)o.N - best) <= 1e-6 * Math.Max(1, Math.Abs(best)))) continue;
                 digits = fewer;
                 break;

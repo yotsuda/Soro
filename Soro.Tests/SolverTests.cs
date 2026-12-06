@@ -38,14 +38,14 @@ public class SolverTests
         Assert.Equal("optimal", result.Status);
         // 実装 is worth the most for what it costs, and is held at 30; 試験 must be 9 for it, and is worth more than 設計
         // for what is left of the 450: 設計 stays at its least, 試験 takes the rest.
-        Assert.Equal(["設計工数: 10人日 -> 10人日", "実装工数: 20人日 -> 30人日", "試験工数: 5人日 -> 18.3333人日"], result.Values.Select(v => $"{v.Name}: {v.Was} -> {v.Now}"));
+        Assert.Equal(["設計工数: 10人日 -> 10人日", "実装工数: 20人日 -> 30人日", "試験工数: 5人日 -> 18.333333333人日"], result.Values.Select(v => $"{v.Name}: {v.Was} -> {v.Now}"));
         Assert.True(result.After!.Holds);
         // The book with the numbers written in: the lines of the values alone, what stands after a number kept.
         Assert.Contains("value 実装工数 = 30人日 // the larger part\n", result.Text);
-        Assert.Contains("value 試験工数 = 18.3333人日\n", result.Text);     // (the fewest digits with which it is the answer)
+        Assert.Contains("value 試験工数 = 18.333333333人日\n", result.Text);     // (the fewest digits with which the book shows what it shows with them all: the cost 4,500,000 円)
         var after = new Workbook(result.Text!, dir);
         Assert.DoesNotContain(after.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal("2,166,666 円", Value(after, "利益"));
+        Assert.Equal("2,166,666.6667 円", Value(after, "利益"));
         // Solved again, there is nothing to change.
         Assert.Equal("as it was", Solver.Solve(result.Text!, dir).Status);
         // As small as it can be: the other way.
@@ -65,7 +65,7 @@ public class SolverTests
         // (a tenth of a yen of millions) is not the condition failing. The book says so too, as it stands.
         string odd = "value 単価 = 12万円\nvalue 売上 = 35 * 単価\nvalue 費用 = 290万円\nvalue 利益 = 売上 - 費用\n\nsolve 損益分岐\n  vary 単価\n  subject to\n    利益 = 0円\n";
         var cut = Solver.Solve(odd, dir);
-        Assert.Equal(("found", "82857.14円"), (cut.Status, cut.Values.Single().Now));
+        Assert.Equal(("found", "82857.142857円"), (cut.Status, cut.Values.Single().Now));
         Assert.True(Solver.States(new Workbook(cut.Text!, dir)).Single().Holds);
         Assert.False(Solver.States(new Workbook(odd, dir)).Single().Holds);
         // Not linear in the value (it is multiplied with itself): found by halving. A rate, written as a rate.
