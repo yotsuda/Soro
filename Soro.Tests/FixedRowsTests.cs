@@ -80,6 +80,25 @@ public class FixedRowsTests
         Assert.False(FixedRows.Guess(Write("data.csv", "id,name\n1,apple\n2,pear\n")).Fixed);
     }
 
+    [Fact]
+    public void A_table_is_written_as_a_CSV_file_of_its_values()
+    {
+        var path = Write("stock.txt", Stock);
+        var wb = new Workbook("table stock from stock.txt\n  widths 8, 22, 6, 8, 10, 12\n  col 数量 : 個\n  col 単価 : 円/個\n  col 金額 = 数量 * 単価\n  col 割合 = 0.25 : %\n  show 品番, 品名, 数量, 金額, 割合, 入庫日\n", Path.GetDirectoryName(path)!);
+        NoErrors(wb);
+        var target = Path.Combine(Path.GetDirectoryName(path)!, "out.csv");
+        Assert.Equal(3, CsvExport.Write(wb, wb.FindTable("stock")!, target));
+        // The columns the table shows; a number without its unit or its commas, a date as it is, a cell with a comma
+        // between quotes; the mark that tells Excel it is UTF-8.
+        var bytes = File.ReadAllBytes(target);
+        Assert.Equal([0xEF, 0xBB, 0xBF], bytes.Take(3));
+        Assert.Equal("品番,品名,数量,金額,割合,入庫日\r\nA-1001,ボールペン 黒,1200,96000,0.25,2026-11-04\r\nB-2001,コピー用紙 A4 500枚,85,35700,0.25,2026-11-15\r\nC-3001,\"トナー, K\",12,117600,0.25,2026-10-28\r\n",
+            Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3));
+        // And it reads back as a table of the same values.
+        var back = new Workbook("table out from out.csv\n", Path.GetDirectoryName(path)!);
+        Assert.Equal("C-3001|トナー, K|12|117,600|0.25|2026-10-28", Rows(back, "out")[2]);
+    }
+
     [Theory]
     [InlineData("table t\n  widths 4, 5\n", "under `table NAME from FILE`")]
     [InlineData("table t from a.txt\n  widths 4, x\n", "write: widths 8, 12, 20")]

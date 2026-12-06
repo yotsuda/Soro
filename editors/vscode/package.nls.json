@@ -8,6 +8,7 @@
   "command.openPreview": "Open Preview to the Side",
   "command.openGrid": "Open Preview to the Side",
   "command.exportXlsx": "Export to Excel",
+  "command.export": "Export…",
   "command.goToLine": "Go to Line in the Grid and the Editor...",
   "command.addMcpServer": "Add the MCP Server to Claude Code",
   "command.removeMcpServer": "Remove the MCP Server from Claude Code",

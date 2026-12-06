@@ -49,6 +49,9 @@ The first release, as a preview.
 - `[editor]` **Completion** says what can be written at the cursor (the words of a block, the
   columns with what they hold, the values of a column, what a function is given), with findings,
   hovers, an outline and Go to Definition.
+- `[excel]` **Export… on the preview of a book too**, and to CSV: one table of a book as a CSV file of its values
+  (a log, rows of JSON or a text of columns at fixed places become plain CSV), beside the Excel workbook of the
+  whole book. The grid of rows of JSON exports to Excel or to CSV.
 - `[excel]` **Export to an Excel workbook of formulas** — tables, structured references, named
   cells — that calculates the same by itself; a CSV file exports as one sheet.
 - `[ai]` **An MCP server** comes inside the extension: an AI inspects a CSV file without reading

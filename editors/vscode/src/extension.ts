@@ -384,6 +384,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             if (uri) void vscode.commands.executeCommand('vscode.openWith', uri, ROWS);
         }),
         vscode.commands.registerCommand('soro.exportXlsx', (given?: unknown) => exportXlsx(given)),
+        vscode.commands.registerCommand('soro.export', (given?: unknown, as?: 'xlsx' | 'csv', table?: string) => exportAs(given, as, table)),
         vscode.commands.registerCommand('soro.goToLine', goToLine),
         // Each grid follows the file of its kind being looked at.
         vscode.window.onDidChangeActiveTextEditor(editor => {
@@ -746,9 +747,10 @@ async function exportXlsx(given?: unknown): Promise<string | undefined> {
     const editor = vscode.window.activeTextEditor;
     const csv = given instanceof vscode.Uri && /\.(csv|tsv|tab)$/i.test(given.path) ? given.toString()
         : editor?.document.languageId === 'soro' ? undefined : sheetEditor?.activeDocument()?.uri;
-    if (!csv && editor?.document.languageId !== 'soro') return undefined;
+    const shown = bookInFront();
+    if (!csv && !shown) return undefined;
     const answer = await client!.sendRequest<{ path?: string; formulas?: number; notes?: string[]; error?: string }>(
-        csv ? 'soro/exportCsv' : 'soro/export', { uri: csv ?? editor!.document.uri.toString() });
+        csv ? 'soro/exportCsv' : 'soro/export', { uri: csv ?? shown!.uri });
     if (!answer.path) {
         void vscode.window.showErrorMessage(t('Soro: the workbook was not written. {0}', answer.error ?? ''));
         return undefined;
@@ -763,6 +765,68 @@ async function exportXlsx(given?: unknown): Promise<string | undefined> {
         else if (picked === reveal) void vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(answer.path!));
     });
     return answer.path;
+}
+
+/** The book in front: the one whose preview is the active tab (with the table shown there), else the one whose text is. */
+function bookInFront(): { uri: string; table?: string } | undefined {
+    const preview = [...previews].find(p => p.panel.active);
+    if (preview) return { uri: preview.uri, table: preview.table };
+    const editor = vscode.window.activeTextEditor;
+    return editor?.document.languageId === 'soro' ? { uri: editor.document.uri.toString() } : undefined;
+}
+
+/**
+ * The Export button. Of a book (its text or its preview in front): the whole book as an Excel workbook of formulas, or
+ * one table of it as a CSV file of values (the table shown in the preview; from the text, one is chosen). Of a grid of
+ * rows of JSON: an Excel workbook, or a CSV file of the rows. Of a CSV file's grid: an Excel workbook, without asking.
+ * `as` and `table` say it without asking (for the tests). Answers with the path of what was written.
+ */
+async function exportAs(given?: unknown, as?: 'xlsx' | 'csv', table?: string): Promise<string | undefined> {
+    const said = (written: string, rows?: number): string => {
+        const open = t('Open');
+        const reveal = t(process.platform === 'win32' ? 'Reveal in File Explorer' : process.platform === 'darwin' ? 'Reveal in Finder' : 'Open Containing Folder');
+        void vscode.window.showInformationMessage(rows === undefined ? t('Soro: wrote {0}.', path.basename(written)) : t('Soro: wrote {0} ({1} rows).', path.basename(written), rows.toLocaleString()), open, reveal).then(picked => {
+            if (picked === open) void vscode.commands.executeCommand('vscode.open', vscode.Uri.file(written));
+            else if (picked === reveal) void vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(written));
+        });
+        return written;
+    };
+    const choose = async (csvLabel: string, csvDetail: string): Promise<'xlsx' | 'csv' | undefined> => {
+        if (as) return as;
+        const xlsx = { label: '$(soro-export) ' + t('Excel workbook (.xlsx)'), detail: t('The whole of it, calculated in Excel as it is here.'), id: 'xlsx' as const };
+        const csv = { label: '$(table) ' + csvLabel, detail: csvDetail, id: 'csv' as const };
+        return (await vscode.window.showQuickPick([xlsx, csv], { placeHolder: t('Soro: export as') }))?.id;
+    };
+
+    const shown = given instanceof vscode.Uri ? undefined : bookInFront();
+    if (shown) {
+        const kind = await choose(shown.table ? t('CSV file of the table {0}', shown.table) : t('CSV file of one table…'), t('Its rows as values: what a calculated column came to, a log or a text of columns as plain CSV.'));
+        if (!kind) return undefined;
+        if (kind === 'xlsx') return exportXlsx();
+        let name = table ?? shown.table;
+        if (!name) {
+            const answer = await client!.sendRequest<{ tables?: string[] }>('soro/exportTable', { uri: shown.uri });
+            name = (answer.tables?.length ?? 0) <= 1 ? answer.tables?.[0] : await vscode.window.showQuickPick(answer.tables!, { placeHolder: t('Soro: which table?') });
+            if (!name) return undefined;
+        }
+        const answer = await client!.sendRequest<{ path?: string; rows?: number; error?: string }>('soro/exportTable', { uri: shown.uri, table: name });
+        if (!answer.path) { void vscode.window.showErrorMessage(t('Soro: the file was not written. {0}', answer.error ?? '')); return undefined; }
+        return said(answer.path, answer.rows);
+    }
+
+    // A grid of a file. Rows of JSON can be written as CSV too (a CSV file is one already).
+    const sheet = sheetEditor?.activeDocument();
+    const file = given instanceof vscode.Uri ? given : sheet ? vscode.Uri.parse(sheet.uri) : undefined;
+    if (!file) return undefined;
+    if (!/\.(jsonl|ndjson|json|log)$/i.test(file.fsPath)) return exportXlsx(given);
+    const kind = await choose(t('CSV file'), t('The rows as a plain CSV file, the keys as its first line.'));
+    if (!kind) return undefined;
+    if (kind === 'xlsx') return exportXlsx(given);
+    let target = file.fsPath.replace(/\.[^.\\/]+$/, '') + '.csv';
+    for (let n = 2; fs.existsSync(target); n++) target = file.fsPath.replace(/\.[^.\\/]+$/, '') + `-${n}.csv`;
+    const answer = await client!.sendRequest<{ ok: boolean; message: string } | null>('soro/store/save', { uri: file.toString(), path: target, copy: true });
+    if (!answer?.ok) { void vscode.window.showErrorMessage(t('Soro: the file was not written. {0}', answer?.message ?? '')); return undefined; }
+    return said(target);
 }
 
 // ---- changes ----

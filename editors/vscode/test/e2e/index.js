@@ -300,6 +300,14 @@ async function run(clipboardWorks) {
         assert.strictEqual(path.dirname(written).toLowerCase(), dir.toLowerCase());
         // A workbook is a zip: it starts with PK.
         assert.strictEqual(fs.readFileSync(written).subarray(0, 2).toString('latin1'), 'PK');
+        // The Export button asks what to write (here it is said): the workbook, or one table as a CSV file of its values.
+        assert.strictEqual(path.basename(await vscode.commands.executeCommand('soro.export', undefined, 'xlsx')), 'pl.xlsx');
+        const first = /^table (\S+)/m.exec(bookDoc.getText())[1];
+        const table = await vscode.commands.executeCommand('soro.export', undefined, 'csv', first);
+        assert.strictEqual(path.basename(table), `pl-${first}.csv`);
+        const text = fs.readFileSync(table, 'utf8');
+        assert.strictEqual(text.charCodeAt(0), 0xFEFF, 'the CSV file starts with the mark Excel reads UTF-8 by');
+        assert.ok(text.split('\r\n').length > 2 && text.split('\r\n')[0].includes(','), 'a line of names and the rows');
     });
 
     await step('a mistake in the book shows on its line in the editor', async () => {
@@ -508,6 +516,10 @@ async function run(clipboardWorks) {
         fs.appendFileSync(logPath, '10:25:00.0000 Info {"message":"done","level":"Information","jobId":"a1","seconds":41.5}\n');
         await until('the new line of the log in the grid', async () => (await cells()).length === 3);
         assert.strictEqual((await cells())[2], 'done|Information|a1||41.5');
+        // The Export button of such a grid: the rows as a plain CSV file beside the log.
+        const plain = await vscode.commands.executeCommand('soro.export', undefined, 'csv');
+        assert.strictEqual(path.basename(plain), '2026-11-07_Execution.csv');
+        assert.strictEqual(fs.readFileSync(plain, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)[3], 'done,Information,a1,,41.5');
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     });
 

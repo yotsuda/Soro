@@ -179,6 +179,10 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   table's, and the book says it (`stripes blue` under the table): the button writes that line.
   The setting `soro.stripes` is the shade of what says none. The two hues of a pivot
   are theme colors, `soro.pivotRows` and `soro.pivotColumns`.
+- **Export…**, the button at the top right of a book (its text or its preview), asks what to write: the whole book as
+  an Excel workbook of formulas, or one table as a CSV file of its values (the table shown in the preview). A table
+  read from a log, from rows of JSON or from a text of columns at fixed places becomes a plain CSV file this way, a
+  calculated column what it came to. The grid of a log or other rows of JSON has the same button: Excel or CSV.
 - **Export to Excel** from a CSV file's grid too: the file as one sheet beside it, numbers and dates
   as such. After an export, the notice offers to open the workbook or to show it in its folder.
 - **A grid and a preview are editors like any other**: Split Editor makes a second pane on the same

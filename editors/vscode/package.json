@@ -95,6 +95,12 @@
         "icon": "$(soro-export)"
       },
       {
+        "command": "soro.export",
+        "title": "%command.export%",
+        "category": "Soro",
+        "icon": "$(soro-export)"
+      },
+      {
         "command": "soro.goToLine",
         "title": "%command.goToLine%",
         "category": "Soro",
@@ -212,8 +218,8 @@
           "group": "navigation"
         },
         {
-          "command": "soro.exportXlsx",
-          "when": "editorLangId == soro || activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows'",
+          "command": "soro.export",
+          "when": "editorLangId == soro || activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows' || activeCustomEditorId == 'soro.preview' || activeWebviewPanelId == 'soro.grid'",
           "group": "navigation"
         },
         {

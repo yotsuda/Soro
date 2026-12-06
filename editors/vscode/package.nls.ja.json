@@ -8,6 +8,7 @@
   "command.openPreview": "プレビューを横に開く",
   "command.openGrid": "プレビューを横に開く",
   "command.exportXlsx": "Excel に書き出す",
+  "command.export": "書き出す…",
   "command.goToLine": "グリッドとエディタで行へ移動...",
   "command.addMcpServer": "Claude Code に MCP サーバーを追加する",
   "command.removeMcpServer": "Claude Code から MCP サーバーを外す",

@@ -639,6 +639,33 @@ public sealed partial class Server(JsonRpc rpc)
     }
 
     /// <summary>
+    /// Writes a table of the book, as it stands in the editor, as a CSV file beside the book (`BOOK-TABLE.csv`, or at
+    /// `path`): its values, the columns it shows. Without `table`, answers with the tables there are to choose from.
+    /// </summary>
+    [JsonRpcMethod("soro/exportTable")]
+    public object ExportTable(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
+        var asked = p.TryGetProperty("table", out var named) ? named.GetString() : null;
+        if (string.IsNullOrEmpty(asked)) return new { tables = book.Tables.Select(t => t.Name).ToArray() };
+        if (book.FindTable(asked) is not { } table) return new { error = $"The book has no table '{asked}'." };
+        var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target
+            : Path.Combine(Path.GetDirectoryName(doc.Path) ?? ".", $"{Path.GetFileNameWithoutExtension(doc.Path)}-{table.Name}.csv");
+        try
+        {
+            // Never over a file the book reads: that would be its data written over with what was made of it.
+            if (book.DataFiles.Any(f => string.Equals(Path.GetFullPath(f), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)))
+                return new { error = $"{Path.GetFileName(path)} is a file the book reads: it is not written over. Choose another name." };
+            int rows = CsvExport.Write(book, table, path);
+            return new { path, rows };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return new { error = e.Message };
+        }
+    }
+
+    /// <summary>
     /// Writes a CSV file as an Excel workbook beside it: one sheet, its rows as a table, numbers and dates as such.
     /// The file as it stands in its grid, saved or not. A file with more rows than a sheet holds is not written.
     /// </summary>
