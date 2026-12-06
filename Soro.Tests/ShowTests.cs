@@ -22,6 +22,9 @@ public class ShowTests
         """;
 
     static Workbook Calc(string more) => new(Book + more, ".");
+    // (The book with its lines ended by \n alone, whatever the file of this test was checked out with: a line is put
+    // into it by its text. On a Windows runner the file comes with \r\n, and the line was not found.)
+    static string Lines => Book.Replace("\r\n", "\n");
 
     [Fact]
     public void A_view_puts_the_values_of_a_key_column_across_and_some_columns_under_each()
@@ -128,7 +131,7 @@ public class ShowTests
     [InlineData("show 差, *\n  hide 月, 予算", "差, 科目, 実績")]            // both: what is hidden is taken from what would be shown
     public void A_table_shows_the_columns_named_and_those_like_a_pattern(string line, string shown)
     {
-        var wb = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  " + line + "\n"), ".");
+        var wb = new Workbook(Lines.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  " + line + "\n"), ".");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code is "SR205" or "SR110");
         Assert.Equal(shown, string.Join(", ", wb.FindTable("月次")!.Shown.Select(c => c.Name)));
         // Every column is still there to calculate with.
@@ -138,14 +141,14 @@ public class ShowTests
     [Fact]
     public void A_pattern_that_no_column_is_like_is_said()
     {
-        var wb = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  show 月, 売*\n"), ".");
+        var wb = new Workbook(Lines.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  show 月, 売*\n"), ".");
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR205" && d.Message.Contains("no column of '月次' has a name like '売*'"));
         Assert.Equal(["月"], wb.FindTable("月次")!.Shown.Select(c => c.Name));
         // To hide what is not there is a mistake too; to hide every column is to show none, which is not done.
-        var hidden = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  hide 売上, 月\n"), ".");
+        var hidden = new Workbook(Lines.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  hide 売上, 月\n"), ".");
         Assert.Contains(hidden.Diagnostics, d => d.Code == "SR205" && d.Message.Contains("'月次' has no column '売上' to hide"));
         Assert.Equal(["科目", "予算", "実績", "差"], hidden.FindTable("月次")!.Shown.Select(c => c.Name));
-        var none = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  hide *\n"), ".");
+        var none = new Workbook(Lines.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  hide *\n"), ".");
         Assert.Contains(none.Diagnostics, d => d.Code == "SR205" && d.Message.Contains("shows no column"));
         Assert.Equal(5, none.FindTable("月次")!.Shown.Count);
     }

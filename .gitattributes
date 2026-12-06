@@ -1,0 +1,6 @@
+# Every text file is checked out with \n line ends, on every system: the tests hold books as raw strings and find
+# lines in them by their text, and a checkout with \r\n (the default on a Windows runner) changed what they hold.
+* text=auto eol=lf
+*.png binary
+*.vsix binary
+*.xlsx binary
