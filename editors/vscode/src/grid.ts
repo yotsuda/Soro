@@ -61,6 +61,9 @@ export interface GridHandlers {
     /** A column added to a table of a book from its preview (a name, or NAME = FORMULA), and a table added by its name. */
     addColumn?(text: string, table: string): Promise<Said | undefined>;
     newTable?(name: string): Promise<Said | undefined>;
+    /** A column of a book's table renamed, given a type or hidden from the preview; rows of it deleted. */
+    column?(what: string, column: number, text: string, table: string): Promise<Said | undefined>;
+    deleteRows?(firstRow: number, lastRow: number, table: string): Promise<Said | undefined>;
     /** Writes into the book's lines the colors or the style of a chart (its own line, else the book's). */
     setLook?(chart: string, what: string, name: string | null, step: number): Promise<Said | undefined>;
     /** The rows of the source that stand behind a row of a pivot, to show under it. */
@@ -122,6 +125,8 @@ type FromPage =
     | { type: 'solve'; name: string }
     | { type: 'addColumn'; text: string; table: string }
     | { type: 'newTable'; name: string }
+    | { type: 'column'; what: string; column: number; text?: string; table: string }
+    | { type: 'deleteRows'; firstRow: number; lastRow: number; table: string }
     | { type: 'detail'; row: number; table?: string };
 
 /**
@@ -328,6 +333,8 @@ export class GridPanel {
             case 'solve': this.handlers.solve?.(m.name); break;
             case 'addColumn': say(await this.handlers.addColumn?.(m.text, m.table)); break;
             case 'newTable': say(await this.handlers.newTable?.(m.name)); break;
+            case 'column': say(await this.handlers.column?.(m.what, m.column, m.text ?? '', m.table)); break;
+            case 'deleteRows': say(await this.handlers.deleteRows?.(m.firstRow, m.lastRow, m.table)); break;
             case 'openData': say(await this.handlers.openData?.()); break;
             // A link in a text of the book: opened by VS Code, and only one that leads to the web.
             case 'openLink': if (/^https?:\/\//i.test(m.url)) void vscode.env.openExternal(vscode.Uri.parse(m.url)); break;
@@ -407,6 +414,9 @@ export function words(): Record<string, string> {
         lookColors: t('Colors: what the charts of the book are drawn in (Ctrl+Shift+Left and Right: the set before, the set after)'),
         lookStyle: t('Style: the shapes the charts of the book are drawn with'),
         solve: t('Solve'),
+        columnType: t('Type…'),
+        columnTypeAbout: t('What the cells of the column are: a unit (円, kg, 人日), int, number, text, date, %, or the name of a table. Empty: no type.'),
+        hideColumn: t('Hide the column'),
         newTable: t('New table'),
         newTableAbout: t('Its name. A CSV file of that name is made beside the book, and the book reads it: then name its columns.'),
         addColumn: t('New column'),

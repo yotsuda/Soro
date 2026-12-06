@@ -1767,7 +1767,8 @@
             if (at.d >= 0) { fragment.append(detailRow(r, at)); continue; }
             // A row that stands over others in a pivot's outline is what the pivot comes to for all of them.
             const node = at.d === -2;
-            const data = node ? nodeOf(at.level, at.p) : cache.get(at.g);
+            // (The row under the last holds nothing: not what a row that stood there held, before rows were deleted.)
+            const data = node ? nodeOf(at.level, at.p) : isNewRow(r) ? null : cache.get(at.g);
             if (!node && vis) { low = Math.min(low, at.g); high = Math.max(high, at.g); }
             // Every other row of a table is a shade darker, to keep the eye on its row across many columns. Not in a
             // pivot: there the bands are those of the groups, and stripes would be read as more of them.
@@ -2545,8 +2546,51 @@
 
     const shape = (what, more) => vscode.postMessage(Object.assign({ type: 'shape', what }, more));
 
+    // The menu, where the mouse was pressed: each item a name and what it does; null: a line between.
+    function showContext(items, e) {
+        context.replaceChildren();
+        for (const item of items) {
+            if (!item) { context.append(el('hr')); continue; }
+            const row = el('div', 'item', item[0]);
+            row.addEventListener('click', () => { context.hidden = true; item[1](); view.focus(); });
+            context.append(row);
+        }
+        context.hidden = false;
+        const page = document.documentElement;
+        context.style.left = Math.max(4, Math.min(e.clientX, page.clientWidth - context.offsetWidth - 6)) + 'px';
+        context.style.top = Math.max(4, Math.min(e.clientY, page.clientHeight - context.offsetHeight - 6)) + 'px';
+    }
+
+    // Over a table of a book: its column renamed, given a type or hidden (written into the book, and for a name
+    // into the file), its rows deleted. What a pivot or a view shows is calculated: a column of it is hidden, no more.
+    function bookMenu(e) {
+        const shown = shownTable();
+        if (!shown || shown.view) return;
+        const name = e.target.closest ? e.target.closest('#head .cell') : null;
+        if (name && name.classList.contains('add')) return;
+        const at = name ? null : cellOf(e.target);
+        if (!name && !at) return;
+        e.preventDefault();
+        const items = [];
+        if (name) {
+            const c = +name.dataset.c;
+            select(0, c, rows - 1, c);
+            if (shown.typed && kinds[c] !== 'key') items.push([say('renameColumn'), () => askText(say('renameColumn'), say('columnName'), header[c] || '', text => send('column', { what: 'rename', column: c, text }))]);
+            if (shown.typed && kinds[c] === 'data') items.push([say('columnType'), () => askText(say('columnType'), say('columnTypeAbout'), types[c] || '', text => send('column', { what: 'type', column: c, text }))]);
+            items.push([say('hideColumn'), () => send('column', { what: 'hide', column: c })]);
+        } else {
+            if (!shown.typed || vis || isNewRow(at.r)) return;
+            const b = selection && bounds(selection);
+            if (!(b && at.r >= b.r0 && at.r <= b.r1)) { if (at.c < 0) select(at.r, 0, at.r, columns - 1); else select(at.r, at.c, at.r, at.c); }
+            const now = bounds(selection), last = Math.min(now.r1, tableRows - 1);
+            if (last < now.r0) return;
+            items.push([say('deleteRows', (last - now.r0 + 1).toLocaleString()), () => send('deleteRows', { firstRow: now.r0, lastRow: last })]);
+        }
+        showContext(items, e);
+    }
+
     view.addEventListener('contextmenu', e => {
-        if (!editable) return;
+        if (!editable) { if (book) bookMenu(e); return; }
         e.preventDefault();
         const name = e.target.closest ? e.target.closest('#head .cell') : null;
         const at = name ? null : cellOf(e.target);
@@ -2582,17 +2626,7 @@
             [say('deleteColumns', columnCount.toLocaleString()), () => shape('deleteColumns', { firstColumn: b.c0, lastColumn: b.c1 })],
             [say('renameColumn'), () => askText(say('renameColumn'), say('columnName'), header[column] || '', text => shape('renameColumn', { column, name: text }))]);
 
-        context.replaceChildren();
-        for (const item of items) {
-            if (!item) { context.append(el('hr')); continue; }
-            const row = el('div', 'item', item[0]);
-            row.addEventListener('click', () => { context.hidden = true; item[1](); view.focus(); });
-            context.append(row);
-        }
-        context.hidden = false;
-        const page = document.documentElement;
-        context.style.left = Math.max(4, Math.min(e.clientX, page.clientWidth - context.offsetWidth - 6)) + 'px';
-        context.style.top = Math.max(4, Math.min(e.clientY, page.clientHeight - context.offsetHeight - 6)) + 'px';
+        showContext(items, e);
     });
 
     window.addEventListener('keydown', e => { if (!context.hidden && e.key === 'Escape') { context.hidden = true; e.preventDefault(); e.stopPropagation(); } }, true);
@@ -2703,7 +2737,7 @@
     let lastTyped = null;             // the cell typed last, with what it held: put back when the value is not taken
 
     function type(r, c, start) {
-        const data = cache.get(r) || (isNewRow(r) ? { cells: [] } : null);
+        const data = isNewRow(r) ? { cells: [] } : cache.get(r);
         if (!data || typing) return;
         select(r, c, r, c);
         bringIntoView(r, c);

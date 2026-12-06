@@ -760,6 +760,8 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
         // A cell of a table's data typed in the preview: written into its CSV file (or its line of the book).
         set: (row, column, value, table) => change('soro/table/set', { uri: of(), table, row, column, value }),
         addColumn: (text, table) => change('soro/table/addColumn', { uri: of(), table, text }),
+        column: (what, column, text, table) => change('soro/table/column', { uri: of(), table, what, column, text }),
+        deleteRows: (firstRow, lastRow, table) => change('soro/table/deleteRows', { uri: of(), table, firstRow, lastRow }),
         // A table begun from the preview: its CSV file is made (empty) beside the book, the book's line is written, and its tab comes to the front.
         newTable: async name => {
             const answer = await client!.sendRequest<(Change & { create?: string | null }) | null>('soro/table/new', { uri: of(), name });

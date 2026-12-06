@@ -264,4 +264,122 @@ public class GridEditorTests
         Assert.True(GridEditor.AddColumn(other, otherPath, made, other.FindTable("big")!, "twice = qty * 2").Ok);
         Assert.Contains("is a pivot", GridEditor.AddColumn(other, otherPath, made, other.FindTable("byId")!, "x").Message);
     }
+
+    // ---- a column's name, its type, whether it is shown; rows deleted ----
+
+    static string AppliedAll(string text, IEnumerable<LineEdit> edits)
+    {
+        // (From the end of each line on, so that the places of the others stay.)
+        foreach (var e in edits.OrderByDescending(e => e.Line).ThenByDescending(e => e.Start)) text = Applied(text, e);
+        return text;
+    }
+
+    const string Shaped = """
+        table items from items.csv
+          key id
+          col qty : int
+          col price : 円   // each
+          col amount = qty * price
+          total amount
+          check qty > 0
+
+        table big from items
+          where qty > 1
+          col twice = qty * 2
+
+        pivot byId from items
+          rows id
+          col all = sum(qty)
+
+        chart/bar c from items
+          x id
+          y qty
+
+        value most = max(items.qty)
+        value one = items["a"].qty
+        value other = qty
+
+        test t
+          given
+            items: id, qty
+              - a, 3
+          expect
+            most = 3
+
+        ```md
+        qty is not renamed in a text.
+        ```
+        """;
+
+    [Fact]
+    public void A_column_renamed_in_the_preview_is_renamed_in_its_file_and_wherever_the_book_names_it()
+    {
+        var (wb, csv, path) = OpenTyped(Shaped);
+        var change = GridEditor.Rename(wb, path, Shaped, wb.FindTable("items")!, "qty", "count");
+        Assert.True(change.Ok, change.Message);
+        Assert.StartsWith("id,count,price,when", GridEditor.Apply(wb, [.. change.Edits.Where(e => e.File == csv)])[csv]);
+        string book = AppliedAll(Shaped, change.Edits.Where(e => e.File == path)).Replace("\r\n", "\n");
+        // Under its table, and under what is made from it; after a dot behind their names; in the rows a test gives.
+        foreach (string line in (string[])["  col count : int", "  col amount = count * price", "  check count > 0", "  where count > 1", "  col twice = count * 2", "  col all = sum(count)",
+            "  y count", "value most = max(items.count)", "value one = items[\"a\"].count", "    items: id, count"])
+            Assert.Contains(line + "\n", book);
+        // Not what is no column of it: a name by itself elsewhere, a text.
+        Assert.Contains("value other = qty\n", book);
+        Assert.Contains("qty is not renamed in a text.", book);
+        File.WriteAllText(csv, ItemsCsv.Replace("id,qty", "id,count"));
+        Assert.DoesNotContain(new Workbook(book.Replace("value other = qty\n", ""), Path.GetDirectoryName(csv)!).Diagnostics, d => d.Severity == Severity.Error);
+
+        Assert.Contains("has a column 'price' already", GridEditor.Rename(wb, path, Shaped, wb.FindTable("items")!, "qty", "price").Message);
+        Assert.Contains("letters and digits", GridEditor.Rename(wb, path, Shaped, wb.FindTable("items")!, "qty", "how many").Message);
+        Assert.Contains("rename it there", GridEditor.Rename(wb, path, Shaped, wb.FindTable("big")!, "qty", "n").Message);
+        // A calculated column: in the book alone.
+        var calculated = GridEditor.Rename(wb, path, Shaped, wb.FindTable("items")!, "amount", "sum");
+        Assert.All(calculated.Edits, e => Assert.Equal(path, e.File));
+        Assert.Contains("  col sum = qty * price\n  total sum\n", AppliedAll(Shaped, calculated.Edits).Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void A_column_is_given_its_type_and_hidden_from_the_preview()
+    {
+        var (wb, csv, path) = OpenTyped(Shaped);
+        var items = wb.FindTable("items")!;
+        string Lines(GridChange change) => AppliedAll(Shaped, change.Edits).Replace("\r\n", "\n");
+        // Its line is written anew (the note stays); a column with no line gets one; an empty type takes the type away.
+        Assert.Contains("  col qty : 個\n", Lines(GridEditor.SetType(wb, path, Shaped, items, "qty", "個")));
+        Assert.Contains("  col price : USD   // each\n", Lines(GridEditor.SetType(wb, path, Shaped, items, "price", "USD")));
+        Assert.Contains("  col qty\n", Lines(GridEditor.SetType(wb, path, Shaped, items, "qty", "")));
+        Assert.Contains("  col amount = qty * price\n  col when : date\n", Lines(GridEditor.SetType(wb, path, Shaped, items, "when", "date")));
+        Assert.Contains("is calculated", GridEditor.SetType(wb, path, Shaped, items, "amount", "円").Message);
+        Assert.Contains("where its data is", GridEditor.SetType(wb, path, Shaped, wb.FindTable("big")!, "qty", "個").Message);
+        // A new column with its type: NAME : TYPE.
+        var added = GridEditor.AddColumn(wb, path, Shaped, items, "weight : kg");
+        Assert.StartsWith("id,qty,price,when,weight", GridEditor.Apply(wb, [.. added.Edits.Where(e => e.File == csv)])[csv]);
+        Assert.Contains("  col amount = qty * price\n  col weight : kg\n", Lines(added with { Edits = [.. added.Edits.Where(e => e.File == path)] }));
+
+        // Hidden: a `hide` line, the next one on the same line; out of a `show` line when the table has one.
+        string hidden = Lines(GridEditor.Hide(wb, path, Shaped, items, "when"));
+        Assert.Contains("  col amount = qty * price\n  hide when\n", hidden);
+        var (again, _, againPath) = OpenTyped(hidden);
+        Assert.Contains("  hide when, price\n", AppliedAll(hidden, GridEditor.Hide(again, againPath, hidden, again.FindTable("items")!, "price").Edits).Replace("\r\n", "\n"));
+        string shows = Shaped.Replace("  total amount", "  show id, qty, amount\n  total amount");
+        var (shown, _, shownPath) = OpenTyped(shows);
+        Assert.Contains("  show id, amount\n", AppliedAll(shows, GridEditor.Hide(shown, shownPath, shows, shown.FindTable("items")!, "qty").Edits).Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void Rows_deleted_in_the_preview_are_lines_taken_out_of_the_file_or_the_book()
+    {
+        var (wb, csv, path) = OpenTyped();
+        var items = wb.FindTable("items")!;
+        Assert.Equal([new LineCut(csv, 1, 2)], GridEditor.DeleteRows(wb, path, Typed, items, 0, 1).Cuts);
+        // As the reader looks at it: the last row first.
+        Assert.Equal([new LineCut(csv, 2, 2)], GridEditor.DeleteRows(wb, path, Typed, wb.Viewed(items, [], 1, true), 0, 0).Cuts);
+        // A row written in the book: its line of the book.
+        var cut = Assert.Single(GridEditor.DeleteRows(wb, path, Typed, wb.FindTable("rates")!, 1, 1).Cuts);
+        Assert.Equal((path, "  - b, 70000"), (cut.File, Typed.Replace("\r\n", "\n").Split('\n')[cut.First]));
+        Assert.Contains("is a pivot", GridEditor.DeleteRows(wb, path, Typed, wb.FindTable("byId")!, 0, 0).Message);
+        string held = "readonly\n" + Typed;
+        var (book, _, bookPath) = OpenTyped(held);
+        Assert.Contains("read only", GridEditor.DeleteRows(book, bookPath, held, book.FindTable("items")!, 0, 0).Message);
+    }
 }

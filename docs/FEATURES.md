@@ -156,6 +156,11 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   the + beside the columns asks for a column's name (written into the first line of the file), or
   `NAME = FORMULA` for a calculated column (a `col` line of the book); and the row under the last is
   typed into to add a row. A table written in the book takes its column and its row as lines of the book.
+- **The menu over a table in the preview** (the right button): on a column's name, the column is
+  renamed (in the first line of its file, and wherever the book names it: under its table and what
+  is made from it, and after a dot behind their names), given a type (its `col` line is written), or
+  hidden (a `hide` line); on rows, they are deleted (their lines taken out of the file, or of the
+  book). A new column takes its type with its name: `単価 : 円`.
 - **A table of a book is filtered and sorted in its preview** as a CSV file's grid is (the mark
   at the right of a column's name, or Ctrl+Shift+L): a way of looking at it, which changes nothing
   of the book. What is to stay is written in the book, with `where` and `sort`.

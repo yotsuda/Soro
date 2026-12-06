@@ -997,11 +997,14 @@ public sealed partial class Server(JsonRpc rpc)
     {
         ok = change.Ok,
         message = change.Message,
-        files = change.Edits.GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase).Select(g => new
-        {
-            uri = new Uri(g.Key).AbsoluteUri,
-            edits = g.Select(e => new { startLine = e.Line, startCharacter = e.Start, endLine = e.Line, endCharacter = e.End, text = e.Text }).ToArray(),
-        }).ToArray(),
+        // (Lines taken out: from the start of the first to the start of the one after the last.)
+        files = change.Edits.Select(e => (e.File, Edit: new { startLine = e.Line, startCharacter = e.Start, endLine = e.Line, endCharacter = e.End, text = e.Text }))
+            .Concat(change.Cuts.Select(c => (c.File, Edit: new { startLine = c.First, startCharacter = 0, endLine = c.Last + 1, endCharacter = 0, text = "" })))
+            .GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase).Select(g => new
+            {
+                uri = new Uri(g.Key).AbsoluteUri,
+                edits = g.Select(e => e.Edit).ToArray(),
+            }).ToArray(),
     };
 
     /// <summary>
@@ -1039,6 +1042,34 @@ public sealed partial class Server(JsonRpc rpc)
     {
         if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } t) return null;
         return Answer(GridEditor.AddColumn(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("text").GetString() ?? ""));
+    }
+
+    /// <summary>
+    /// What a column of a table is made from its preview: renamed (`rename`, with `text`), given a type (`type`, with
+    /// `text`; empty: none) or hidden (`hide`). See GridEditor.Rename, SetType and Hide.
+    /// </summary>
+    [JsonRpcMethod("soro/table/column")]
+    public object? TableColumn(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } t) return null;
+        int column = p.GetProperty("column").GetInt32();
+        if (column < 0 || column >= t.Shown.Count) return null;
+        string name = t.Shown[column].Name, text = p.TryGetProperty("text", out var typed) ? typed.GetString() ?? "" : "", path = PathOf(doc.Uri);
+        return Answer((p.GetProperty("what").GetString() ?? "") switch
+        {
+            "rename" => GridEditor.Rename(book, path, doc.Text, t, name, text),
+            "type" => GridEditor.SetType(book, path, doc.Text, t, name, text),
+            "hide" => GridEditor.Hide(book, path, doc.Text, t, name),
+            _ => GridChange.Refuse(""),
+        });
+    }
+
+    /// <summary>The lines taken out for rows of a table deleted in its preview (as the reader looks at it). See GridEditor.DeleteRows.</summary>
+    [JsonRpcMethod("soro/table/deleteRows")]
+    public object? TableDeleteRows(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, doc)) return null;
+        return Answer(GridEditor.DeleteRows(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("firstRow").GetInt32(), p.GetProperty("lastRow").GetInt32()));
     }
 
     /// <summary>The edit that adds a table to the book, by its name, and the CSV file to make for it (`create`; null: it is there). See GridEditor.NewTable.</summary>
