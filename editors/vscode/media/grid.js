@@ -1329,9 +1329,7 @@
         } else {
             select(at.r, at.c, at.r, at.c);
         }
-        // In a book's preview the hand moves the grid (see below): cells are marked over with Shift held. In the grid of a
-        // file, as in any spreadsheet, the hand marks cells.
-        dragging = table === null || e.shiftKey;
+        dragging = true;
         e.preventDefault();
     });
 
@@ -1389,29 +1387,19 @@
         if ((e.ctrlKey || e.metaKey) && e.key === '0' && zoom !== 1) { zoomTo(1, -1, -1); e.preventDefault(); }
     });
 
-    // Held and moved: the grid goes with the hand. With the wheel's button anywhere; in a book's preview with the left
-    // button too (a press that does not move is still a click on the cell; Shift and the hand mark cells over). In the
-    // grid of a file the left button marks cells, as in any spreadsheet.
+    // Held by the wheel's button and moved: the grid goes with the hand. (The left button marks cells, as in any
+    // spreadsheet; sideways, Shift and the wheel scroll.)
     let held = null;
     window.addEventListener('blur', () => { held = null; view.classList.remove('held'); });
     view.addEventListener('mousedown', e => {
-        const byLeft = e.button === 0 && table !== null && !e.shiftKey && !typing && (e.target === view || body.contains(e.target))
-            && !(e.target.classList && e.target.classList.contains('twist'));
-        if (e.button !== 1 && !byLeft) return;
-        held = { x: e.clientX, y: e.clientY, left: view.scrollLeft, top: view.scrollTop, moved: !byLeft };
-        if (byLeft) return;         // (the press goes on to the cell: it is the cell's click until the hand moves)
+        if (e.button !== 1) return;
+        held = { x: e.clientX, y: e.clientY, left: view.scrollLeft, top: view.scrollTop };
         view.classList.add('held');
         e.preventDefault();
         e.stopPropagation();
     }, true);
     window.addEventListener('mousemove', e => {
         if (!held) return;
-        if (!held.moved) {
-            if (Math.abs(e.clientX - held.x) + Math.abs(e.clientY - held.y) < 5) return;
-            held.moved = true;
-            view.classList.add('held');
-            hideTip();
-        }
         view.scrollLeft = held.left - (e.clientX - held.x) / zoom;
         view.scrollTop = held.top - (e.clientY - held.y) / zoom;
     });
