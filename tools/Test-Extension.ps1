@@ -20,6 +20,11 @@ if (-not $cli) { throw 'VS Code (the `code` command) was not found.' }
 $code = Join-Path (Split-Path (Split-Path $cli)) 'Code.exe'
 if (-not (Test-Path $code)) { throw "Code.exe was not found beside $cli." }
 
+# What an earlier run could not delete (it was stopped, or a file was still held) is deleted now.
+Get-ChildItem ([System.IO.Path]::GetTempPath()) -Directory -Filter 'soro-e2e-*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -lt (Get-Date).AddHours(-1) } |
+    ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) "soro-e2e-vscode-$PID"
 $result = Join-Path $scratch 'result.txt'
 New-Item -ItemType Directory $scratch -Force | Out-Null
@@ -44,7 +49,12 @@ try {
 }
 finally {
     Remove-Item Env:SORO_E2E_RESULT -ErrorAction SilentlyContinue
-    Start-Sleep -Milliseconds 500
-    Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    # Everything of the run is in $scratch (the profile, and the folders the tests made): deleted, tried again
+    # for a few seconds while VS Code's processes let go of their files.
+    for ($try = 0; $try -lt 20 -and (Test-Path $scratch); $try++) {
+        Start-Sleep -Milliseconds 500
+        Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path $scratch) { Write-Host "Could not delete $scratch (something still holds a file in it): the next run deletes it." }
 }
 exit $exitCode

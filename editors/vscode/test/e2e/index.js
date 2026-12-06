@@ -16,6 +16,8 @@ const path = require('path');
 
 const log = [];
 const resultFile = process.env.SORO_E2E_RESULT || path.join(os.tmpdir(), 'soro-e2e-result.txt');
+// Every folder the tests make is made in the one folder tools/Test-Extension.ps1 made for the run, which it deletes when VS Code has closed.
+const scratch = process.env.SORO_E2E_RESULT ? path.dirname(process.env.SORO_E2E_RESULT) : os.tmpdir();
 
 function note(text) {
     log.push(text);
@@ -70,7 +72,7 @@ let clip = vscode.env.clipboard;
 async function run(clipboardWorks) {
     // The sample book and its data, in a folder of their own: the test edits them.
     const samples = path.join(__dirname, '..', '..', '..', '..', 'samples', 'pl');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-'));
+    const dir = fs.mkdtempSync(path.join(scratch, 'soro-e2e-'));
     for (const file of fs.readdirSync(samples)) fs.copyFileSync(path.join(samples, file), path.join(dir, file));
     const csvPath = path.join(dir, 'entries.csv');
     const original = fs.readFileSync(csvPath, 'utf8');
@@ -88,7 +90,7 @@ async function run(clipboardWorks) {
     });
 
     await step('the first preview of a window: of a book made by a press on a CSV file in the grid', async () => {
-        const first = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-first-'));
+        const first = fs.mkdtempSync(path.join(scratch, 'soro-e2e-first-'));
         fs.copyFileSync(path.join(__dirname, '..', '..', '..', '..', 'samples', 'budget', 'actual.csv'), path.join(first, 'actual.csv'));
         const uri = vscode.Uri.file(path.join(first, 'actual.csv'));
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
@@ -561,7 +563,7 @@ async function run(clipboardWorks) {
 
     // Nothing is left unsaved for the window to ask about when it closes.
     await step('a pivot is added to a CSV file with one press: a book beside it, chosen from its columns, open with its preview', async () => {
-        const shop = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-pivot-'));
+        const shop = fs.mkdtempSync(path.join(scratch, 'soro-e2e-pivot-'));
         const salesPath = path.join(shop, 'sales.csv');
         const kinds = ['server', 'tool', 'travel'];
         let text = 'date,kind,amount\n';
@@ -612,7 +614,7 @@ async function run(clipboardWorks) {
     });
 
     await step('a pivot of two columns of rows is an outline: the rows over the others are what it comes to for all under them', async () => {
-        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-outline-'));
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-outline-'));
         const sample = path.join(__dirname, '..', '..', '..', '..', 'samples', 'outline');
         for (const file of fs.readdirSync(sample)) fs.copyFileSync(path.join(sample, file), path.join(place, file));
         const outlineDoc = await vscode.workspace.openTextDocument(path.join(place, 'outline.soro'));
@@ -633,7 +635,7 @@ async function run(clipboardWorks) {
     });
 
     await step('the button of a CSV file\'s grid leads to its book: the one beside it that reads it, or a new one', async () => {
-        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-book-'));
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-book-'));
         fs.writeFileSync(path.join(place, 'orders.csv'), 'shop,amount\n' + Array.from({ length: 30 }, (_, i) => `s${i % 5},${i * 10}`).join('\n') + '\n');
         fs.writeFileSync(path.join(place, 'other.csv'), 'a,b\n1,2\n');
         // A book of another file, and one that reads this file by a pattern: only the second is this file's.
@@ -660,7 +662,7 @@ async function run(clipboardWorks) {
     });
 
     await step('a table of a book is filtered and sorted in its preview, and the book is not changed', async () => {
-        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-look-'));
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-look-'));
         const sample = path.join(__dirname, '..', '..', '..', '..', 'samples', 'outline');
         for (const file of fs.readdirSync(sample)) fs.copyFileSync(path.join(sample, file), path.join(place, file));
         const lookDoc = await vscode.workspace.openTextDocument(path.join(place, 'outline.soro'));
@@ -693,7 +695,7 @@ async function run(clipboardWorks) {
     });
 
     await step('a pivot is put together otherwise from its preview: the lines of the book are written anew, as a step Undo takes back', async () => {
-        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-fields-'));
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-fields-'));
         const sample = path.join(__dirname, '..', '..', '..', '..', 'samples', 'outline');
         for (const file of fs.readdirSync(sample)) fs.copyFileSync(path.join(sample, file), path.join(place, file));
         const fieldsDoc = await vscode.workspace.openTextDocument(path.join(place, 'outline.soro'));
@@ -729,7 +731,7 @@ async function run(clipboardWorks) {
     });
 
     await step('typed in a book: Enter after a table and after a column starts the next line indented, and the words and the columns are offered', async () => {
-        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-type-'));
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-type-'));
         fs.writeFileSync(path.join(place, 'items.csv'), 'id,price,note\na,100,x\nb,200,y\n');
         fs.writeFileSync(path.join(place, 'typed.soro'), 'table items from items.csv');
         const typedDoc = await vscode.workspace.openTextDocument(path.join(place, 'typed.soro'));
@@ -772,7 +774,7 @@ async function run(clipboardWorks) {
         assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'violet');
         assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'gray'), { grid: false, value: 'gray' });
         // With a grid in front: that grid gets a shade of its own, and the setting stays; taken away, the setting's again.
-        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-shade-'));
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-shade-'));
         fs.writeFileSync(path.join(place, 'one.csv'), 'a,b\n1,2\n3,4\n');
         const uri = vscode.Uri.file(path.join(place, 'one.csv'));
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
@@ -833,7 +835,7 @@ async function run(clipboardWorks) {
     });
 
     await step('a CSV file is written as an Excel workbook beside it, as it stands in its grid', async () => {
-        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-xlsx-'));
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-xlsx-'));
         fs.writeFileSync(path.join(place, 'orders.csv'), 'shop,amount\na,100\nb,200\n');
         const uri = vscode.Uri.file(path.join(place, 'orders.csv'));
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
@@ -857,7 +859,7 @@ async function run(clipboardWorks) {
             await until('the tab to be in front', () => { const now = vscode.window.tabGroups.activeTabGroup.activeTab; return now && now.input instanceof vscode.TabInputCustom && now.input.uri.toString() === uri.toString(); });
         };
         // A CSV file's grid.
-        const place = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-split-'));
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-split-'));
         fs.writeFileSync(path.join(place, 'two.csv'), 'a,b\n1,2\n3,4\n');
         const uri = vscode.Uri.file(path.join(place, 'two.csv'));
         await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
@@ -894,7 +896,7 @@ async function run(clipboardWorks) {
 
     await step('a CSV file of a book, in no folder that is open, is followed when another program writes it', async () => {
         // A book and its data in a folder of their own; the CSV file is open in no editor.
-        const far = fs.mkdtempSync(path.join(os.tmpdir(), 'soro-e2e-far-'));
+        const far = fs.mkdtempSync(path.join(scratch, 'soro-e2e-far-'));
         fs.writeFileSync(path.join(far, 'n.csv'), 'id,n\na,1\nb,2\n');
         fs.writeFileSync(path.join(far, 'far.soro'), 'book far\n\ntable t from n.csv\n  key id\n  col n : int\n\ncheck sum(t.n) = 3\n');
         const farDoc = await vscode.workspace.openTextDocument(path.join(far, 'far.soro'));

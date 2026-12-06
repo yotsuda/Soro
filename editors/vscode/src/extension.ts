@@ -673,6 +673,11 @@ function serverPath(context: vscode.ExtensionContext): string | undefined {
     for (const old of fs.existsSync(shadowRoot) ? fs.readdirSync(shadowRoot) : []) {
         try { fs.rmSync(path.join(shadowRoot, old), { recursive: true, force: true }); } catch { /* still running elsewhere */ }
     }
+    // A released extension runs its server where it is: it carries its own .NET (some 90 MB, not to be copied at every
+    // start), and a new version is installed into a folder of its own, so nothing is written over while it runs.
+    // Only a server built on this machine (tools/Package-And-Install.ps1, or the repository's build) is run from a copy.
+    const carriesRuntime = ['coreclr.dll', 'libcoreclr.so', 'libcoreclr.dylib'].some(name => fs.existsSync(path.join(source, name)));
+    if (carriesRuntime) return path.join(source, exe);
     const shadow = path.join(shadowRoot, `${process.pid}-${Date.now()}`);
     fs.cpSync(source, shadow, { recursive: true });
     return path.join(shadow, exe);
