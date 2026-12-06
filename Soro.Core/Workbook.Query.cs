@@ -39,6 +39,15 @@ public sealed partial class Workbook
         return answer.ToString();
     }
 
+    /// <summary>What a formula comes to, asked of the book as a `value` line would be (an error value when it cannot be read or calculated).</summary>
+    public Value Evaluate(string text)
+    {
+        Formula formula;
+        try { formula = ExprParser.Parse(text); }
+        catch (SyntaxException ex) { return new ErrorValue("SR110", $"cannot read '{text}': {ex.Message}"); }
+        return Eval(formula.Root, new Ctx(null, 0, null, formula, null));
+    }
+
     // The rows a question lists (`TABLE`, `TABLE where CONDITION`); null when it is no question of rows, or cannot be
     // answered (then `said` is why).
     // `Columns`: the columns asked for after the table's name (`TABLE: A, B`), null when none were (then all of them).

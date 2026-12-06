@@ -100,6 +100,11 @@
         "category": "Soro"
       },
       {
+        "command": "soro.solve",
+        "title": "%command.solve%",
+        "category": "Soro"
+      },
+      {
         "command": "soro.chartKindBefore",
         "title": "%command.chartKindBefore%",
         "category": "Soro"
@@ -254,6 +259,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "soro.solve",
+          "when": "editorLangId == soro"
+        },
         {
           "command": "soro.chartKindBefore",
           "when": "soro.onChartHead"

@@ -129,6 +129,49 @@ public sealed class PageDecl(string name, int line)
 }
 
 /// <summary>
+/// `solve NAME`: values of the book to be found, so that conditions hold and, when one is said, something is as
+/// large or as small as it can be.
+/// <code>
+/// solve 配分
+///   vary 設計工数, 実装工数, 試験工数
+///   maximize 利益
+///   subject to
+///     総費用 &lt;= 450万円
+///     試験工数 &gt;= 実装工数 * 0.3
+/// </code>
+/// The book is not calculated by solving: the values varied are numbers written in it (`value 設計工数 = 12人日`), and
+/// solving (a command: `soro solve`, the tool soro_solve, the editor's CodeLens) writes other numbers there. So a book
+/// is calculated as fast as ever and comes to the same every time, and the block stays as the record of what was asked.
+/// </summary>
+public sealed class SolveDecl(string name, int line)
+{
+    public string Name => name;
+    public int Line => line;
+    /// <summary>The values that may be changed.</summary>
+    public List<string> Vary { get; } = [];
+    /// <summary>`maximize` or `minimize`, with what; null when the conditions alone are to be met.</summary>
+    public string? Sense { get; set; }
+    public string? Objective { get; set; }
+    public int ObjectiveLine { get; set; }
+    /// <summary>The conditions, each as written, with its two sides and what stands between them (&lt;=, &gt;=, =).</summary>
+    public List<SolveCondition> Conditions { get; } = [];
+    /// <summary>(For the parser: the last line was `subject to`, and the lines further in are its conditions.)</summary>
+    public bool Subject { get; set; }
+}
+
+public sealed record SolveCondition(string Text, string Left, string Op, string Right, int Line)
+{
+    /// <summary>A comparison of two formulas: `総費用 &lt;= 450万円`. (`&lt;` and `&gt;` are read as `&lt;=` and `&gt;=`: a number that may be as close as wished to another may be it.)</summary>
+    public static SolveCondition Read(string text, int line)
+    {
+        var formula = ExprParser.Parse(text);
+        if (formula.Root is not BinaryExpr { Op: "<=" or ">=" or "=" or "<" or ">" } compared)
+            throw new SyntaxException($"a condition compares two things: write `A <= B`, `A >= B` or `A = B` (this is: {text})");
+        return new SolveCondition(text, formula.Slice(compared.Left), compared.Op.TrimEnd('=') is "<" ? "<=" : compared.Op.TrimEnd('=') is ">" ? ">=" : "=", formula.Slice(compared.Right), line);
+    }
+}
+
+/// <summary>
 /// What a chart is drawn in (`colors NAME`) and how (`style NAME`): two things apart, any colors with any style, as
 /// Kakiwari has its colors apart from its theme. The colors are Kakiwari's presets by their names, so that a chart of a
 /// book and a slide of a deck are of the same colors; `standard` is Soro's own, drawn on the ground of the editor.
@@ -165,6 +208,7 @@ public sealed class BookDecl
     public List<ViewDecl> Views { get; } = [];
     public List<ChartDecl> Charts { get; } = [];
     public List<PageDecl> Pages { get; } = [];
+    public List<SolveDecl> Solves { get; } = [];
 
     /// <summary>The texts written at the margin (` ```md ` fences), in order: the book's own, shown with every table.</summary>
     public List<TextDecl> Texts { get; } = [];

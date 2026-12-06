@@ -135,6 +135,31 @@ public static class BookParser
                         default: throw new SyntaxException($"unknown keyword '{keyword}' under chart (x, y, by, colors, style, note)");
                     }
                 }
+                else if (current is SolveDecl solve)
+                {
+                    // (Under `subject to`, further in: its conditions, one a line.)
+                    if (solve.Subject && indent > 2) solve.Conditions.Add(SolveCondition.Read(body, line));
+                    else
+                    {
+                        solve.Subject = false;
+                        switch (keyword)
+                        {
+                            case "vary": solve.Vary.AddRange(Names(rest)); break;
+                            case "maximize" or "minimize":
+                                if (solve.Sense != null) throw new SyntaxException("one thing is made as large or as small as it can be: write `maximize` or `minimize` once");
+                                if (rest.Length == 0) throw new SyntaxException($"write what is to be {(keyword == "maximize" ? "as large" : "as small")} as it can be: {keyword} FORMULA");
+                                ExprParser.Parse(rest);
+                                (solve.Sense, solve.Objective, solve.ObjectiveLine) = (keyword, rest, line);
+                                break;
+                            case "subject":
+                                if (rest != "to" && !rest.StartsWith("to ", StringComparison.Ordinal)) throw new SyntaxException("write `subject to`, and the conditions under it, one a line (or one after it on the line)");
+                                solve.Subject = true;
+                                if (rest.Length > 2) solve.Conditions.Add(SolveCondition.Read(rest[3..].Trim(), line));
+                                break;
+                            default: throw new SyntaxException($"unknown keyword '{keyword}' under solve (vary, maximize, minimize, subject to)");
+                        }
+                    }
+                }
                 else
                 {
                     throw new SyntaxException("this line is indented, but the line above takes nothing under it");
@@ -205,6 +230,14 @@ public static class BookParser
                 book.Checks.Add(Check(rest, line));
                 return null;
 
+            case "solve":
+            {
+                // solve NAME: values to find, see SolveDecl.
+                var solve = new SolveDecl(RequireName(rest), line);
+                book.Solves.Add(solve);
+                return solve;
+            }
+
             case "page":
             {
                 // page NAME: a tab of text alone.
@@ -238,7 +271,7 @@ public static class BookParser
             }
 
             default:
-                throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: book, value, table, pivot, check, view, chart, page)");
+                throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: book, value, table, pivot, check, view, chart, page, solve, colors, style)");
         }
     }
 

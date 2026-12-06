@@ -10,6 +10,7 @@
   "command.exportXlsx": "Excel に書き出す",
   "command.export": "書き出す…",
   "command.resetZoom": "グリッドの拡大・縮小を元に戻す",
+  "command.solve": "解く（本の solve）",
   "command.chartKindBefore": "グラフ: 前の種類に",
   "command.chartKindAfter": "グラフ: 次の種類に",
   "command.goToLine": "グリッドとエディタで行へ移動...",

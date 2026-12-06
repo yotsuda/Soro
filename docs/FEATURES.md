@@ -157,6 +157,12 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   them (a ratio is calculated again, not added up), and they fold away. **A row opens**: the mark
   before its name shows, under the row, the rows of the data it is made of; a double click on
   one of them shows it where it is written.
+- **Solve**: a `solve` block names values of the book to be found (`vary`), conditions they must meet
+  (`subject to`) and, when wished, what is to be as large or as small as it can be (`maximize`,
+  `minimize`). Solving is a command (`soro solve`, the tool `soro_solve`, "Solve" over the block in
+  the editor): the numbers found are written into the book, with what they are (the best there is,
+  found, none, no end, not solvable). What is linear in the values is solved to the best; one value
+  that makes an equation hold is found when it is not.
 - **Views and charts** are read off the tables: a table laid out across its months; its columns
   as bars (standing, lying or stacked), a line, an area or a pie, the kind said in the chart's first
   word (`chart/bar`) and turned in the preview, in the book's CodeLens, or by Ctrl+Shift+Up and Down.

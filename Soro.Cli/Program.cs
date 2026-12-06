@@ -9,9 +9,10 @@ const string usage = """
     soro query BOOK.soro QUERY          rows (明細 where 金額 > 100万円) or an expression (sum(明細.金額))
     soro inspect FILE.csv              what each column of a CSV file holds
     soro export BOOK.soro [OUT.xlsx]    an Excel workbook that calculates the same: formulas, not results
+    soro solve BOOK.soro [NAME] [--dry]  solve a `solve` block: the values found are written into the book (--dry: shown only)
     """;
 
-if (args.Length < 2 || args[0] is not ("check" or "explain" or "query" or "inspect" or "export"))
+if (args.Length < 2 || args[0] is not ("check" or "explain" or "query" or "inspect" or "export" or "solve"))
 {
     Console.Error.WriteLine(usage);
     return 2;
@@ -26,6 +27,14 @@ if (args[0] == "inspect")
 {
     Console.WriteLine(Inspector.Describe(args[1]));
     return 0;
+}
+
+if (args[0] == "solve")
+{
+    var named = args.Skip(2).FirstOrDefault(a => a != "--dry");
+    var (solved, report) = Solver.SolveFile(args[1], named, write: !args.Contains("--dry"));
+    Console.WriteLine(report);
+    return solved.Solved ? 0 : 1;
 }
 
 var book = Workbook.Load(args[1]);

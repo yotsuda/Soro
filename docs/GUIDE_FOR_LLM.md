@@ -84,6 +84,7 @@ At the left edge:
 | ```` ```md ```` … ```` ``` ```` | a text in Markdown: every line from the one that is ```` ```md ```` to the one that is ```` ``` ````. At the margin it is the book's (shown over every table); indented under a table, a pivot, a view or a chart, that one's (shown over it). Nothing in it is read as the book (`//` is two slashes). The lines of an indented fence are indented as far as the fence. Several may be written; no other word stands after `md`. For a fence inside the text (a block of code, a score of Lily#: ``` ```lily# ```), open and close the text with four backticks (```` ````md ````), or write the inner fence with `~~~`. Use it to say what the numbers mean: the notes of an analysis, beside the tables they are about |
 | `{{ … }}` in a text | quotes the book: `{{ sum(明細.金額) }}` is the value, as the book shows it; `{{ 明細 }}` or `{{ 明細 where 金額 > 100万円 }}` is those rows as a table (the columns the table shows, or those named after a colon, in that order: `{{ 明細: 品目, 金額 where 金額 > 100万円 }}`; at most 20 rows, with how many more there are). The same questions as `soro query`. A column is written with its table (`明細.金額`). What cannot be answered is said in its place. Not inside backticks or a `~~~` block. The numbers of a text then follow the data: write `{{ … }}`, never a number copied from a table |
 | `page NAME` | a tab of the preview that is text alone: under it only ```` ```md ```` fences (and `note`). With `{{ … }}` it is a report of the book. The tabs stand in the order they are written in the book, and the first written is the first shown |
+| `solve NAME` | values to be found (`vary`), so that conditions hold (`subject to`) and something is as large or small as it can be (`maximize`, `minimize`); solved by soro_solve, not by calculating: section 7 |
 | `hide A, B*` (under a table or a pivot) | columns it does not show (the shorter way when few are to be hidden); with `show`, taken from what `show` gives. They are still calculated with |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
@@ -185,7 +186,43 @@ view 月別 from 月次          chart/line 累計の推移 from 月次     char
 - In what you read back (`soro_readBook`, `soro check`), a chart is its numbers as a small table:
   check them as you check any other.
 
-## 7. What Soro refuses to guess
+## 7. Solve
+
+When values are to be found rather than given (what price breaks even, how to share out a budget),
+write a `solve` block and call `soro_solve`. Do not try values one after another yourself.
+
+```
+value 設計工数 = 10人日
+value 実装工数 = 20人日
+value 総費用 = 設計工数 * 10万円/人日 + 実装工数 * 8万円/人日
+value 利益 = (設計工数 + 実装工数) * 12万円/人日 - 総費用
+
+solve 配分
+  vary 設計工数, 実装工数
+  maximize 利益
+  subject to
+    総費用 <= 450万円
+    設計工数 >= 10人日
+    実装工数 >= 0人日
+```
+
+- `vary`: values that are numbers written in the book (`value NAME = 10人日`), not calculated ones.
+- `maximize FORMULA` or `minimize FORMULA`: one of them, or neither (then values that meet the
+  conditions are found: `subject to` with `利益 = 0円` is "what makes the profit nothing").
+- `subject to`: one condition a line under it, `A <= B`, `A >= B` or `A = B`, with units as anywhere.
+- **A value may become anything, less than nothing too.** Say `>= 0` where that is meant; when you
+  forget, the answer is `unbounded` and says so.
+- Calculating the book solves nothing: `soro_solve` does, and writes the numbers found into the
+  `value` lines. `soro_readBook` shows how every solve stands with the values written (each condition
+  with both its sides), so you see when data changed and a condition no longer holds.
+- Read the standing it answers with: `optimal` (the best there is: what is asked is linear in the
+  values), `found` (the conditions are met; or one value that makes one equation hold, where it is not
+  linear), `infeasible` (the conditions cannot all hold: loosen one), `unbounded` (add the missing
+  bound), `not linear` (values multiplied with one another, or in an `if`: Soro does not solve that;
+  restate it, or fix one of the values), `wrong` (what to fix in the block).
+
+
+## 8. What Soro refuses to guess
 
 - **An empty cell is not zero.** Arithmetic on it is an error (SR301), and so is an aggregate over
   cells some of which are empty (SR306). Say what you mean: `特価 ?? 0円`, `sum(金額 ?? 0円)`, or

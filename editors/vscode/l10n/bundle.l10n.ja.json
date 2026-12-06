@@ -50,6 +50,8 @@
   "As it is drawn here, in lines and letters: sharp at any size, and to be edited.": "ここに描かれているとおりに、線と字で。どの大きさでもくっきり。あとで手を入れられます。",
   "Soro: the picture was not made: the chart is not shown, or the preview did not answer.": "Soro: 画像を作れませんでした。グラフが表示されていないか、プレビューが応答しませんでした。",
   "Soro: a picture is of a chart: show the chart in the preview first.": "Soro: 画像にできるのはグラフです。先にプレビューでグラフを表示してください。",
+  "Soro: there is no book in front to solve.": "Soro: 解く本が前にありません。",
+  "Soro: the book could not be changed.": "Soro: 本を書き換えられませんでした。",
   "Chart": "グラフ",
   "Numbers": "数",
   "The chart, over the whole of the preview.": "グラフを、プレビューいっぱいに。",

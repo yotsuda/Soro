@@ -73,7 +73,7 @@ public class CompletionAuditTests
     [InlineData("chart/bar c from byKind\n  y ", "all")]                                  // a bar is as long as a number
     [InlineData("chart/bar c from byKind\n  x ", "kind all")]
     // Too little before:
-    [InlineData("", "table pivot view chart value check book page colors style ```md")]              // an empty line at the margin
+    [InlineData("", "table pivot view chart value check book page solve colors style ```md")]              // an empty line at the margin
     [InlineData("value x ", "=")]
     [InlineData("chart/bar c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]
@@ -277,6 +277,50 @@ public class CompletionAuditTests
         Assert.Equal("standard soft sharp fine", await Offered(book + "style "));
         Assert.StartsWith("standard paper field classic calm vivid ocean", await Offered(book + "chart/bar c from byKind\n  colors "));
         Assert.Equal("x y by colors style note ```md", await Offered(book + "chart/bar c from byKind\n  "));
+    }
+
+    [Fact]
+    public async Task A_solve_is_shown_as_it_stands_solved_from_the_editor_and_completed_as_it_is_written()
+    {
+        string book = "value price = 100\nvalue sold = 50\nvalue profit = price * sold - 8000\nvalue twice = price * 2\n\nsolve even\n  vary price\n  subject to\n    profit = 0\n";
+        Server.DataPause = TimeSpan.Zero;
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        using var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new Client(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+        var uri = UriOf(Path.Combine(Dir(), "book.soro"));
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+        // Over the block: how it stands, and the command; over each condition, its two sides.
+        var lenses = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } })).EnumerateArray()
+            .Select(lens => (Line: lens.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32(), Title: lens.GetProperty("command").GetProperty("title").GetString(), Command: lens.GetProperty("command").GetProperty("command").GetString())).ToList();
+        Assert.Contains((5, "✗ 1 of 1 conditions not met", ""), lenses);
+        Assert.Contains((5, "Solve", "soro.solve"), lenses);
+        Assert.Contains((8, "✗ -3,000 = 0", ""), lenses);
+        // Solved: the line of the value, written anew.
+        var solved = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/solve", new { uri, name = "even" });
+        Assert.True(solved.GetProperty("ok").GetBoolean());
+        Assert.Equal("found", solved.GetProperty("status").GetString());
+        var edit = Assert.Single(solved.GetProperty("edits").EnumerateArray());
+        Assert.Equal((0, 1, "value price = 160\n"), (edit.GetProperty("startLine").GetInt32(), edit.GetProperty("endLine").GetInt32(), edit.GetProperty("text").GetString()));
+        Assert.Contains("price = 160   (was 100)", solved.GetProperty("report").GetString());
+
+        async Task<string> Offered(string text)
+        {
+            var typed = text.Split('\n');
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text } } });
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = typed.Length - 1, character = typed[^1].Length } });
+            return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()));
+        }
+        // The words of a solve; after `vary`, the values that are numbers written in the book (not those calculated,
+        // nor one the line has); in a condition and after `maximize`, what a formula is made of.
+        Assert.Equal("vary maximize minimize subject to", await Offered(book + "solve more\n  "));
+        Assert.Equal("price sold", await Offered(book + "solve more\n  vary "));
+        Assert.Equal("sold", await Offered(book + "solve more\n  vary price, "));
+        Assert.Contains("profit", (await Offered(book + "solve more\n  maximize ")).Split(' '));
+        Assert.Contains("twice", (await Offered(book + "solve more\n  subject to\n    ")).Split(' '));
+        Assert.Contains("sum", (await Offered(book + "solve more\n  subject to\n    profit <= ")).Split(' '));
     }
 
     static string Dir()

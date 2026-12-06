@@ -32,6 +32,7 @@ public static class BookTools
         + "Read soro_readGuide once before writing the first book. Look at a CSV file with soro_inspectCsv instead of reading it. "
         + "Write and change a book only with soro_proposeBook, which writes it only if it can be read, and returns every table, total, check and finding; read one with soro_readBook. "
         + "soro_explain shows how one cell got its value, soro_query answers a question without changing anything, and soro_editRows changes cells and rows of the CSV files by key. "
+        + "soro_solve finds values for a `solve` block of the book (what price breaks even, how to share out a budget: conditions to meet, something to make as large or small as it can be) and says whether what it found is the best there is: use it instead of trying values yourself. "
         + "soro_export hands the book on as an Excel workbook that calculates the same things itself: formulas, not results.";
 
     [McpServerTool(Name = "soro_readGuide", ReadOnly = true, Idempotent = true)]
@@ -88,6 +89,17 @@ public static class BookTools
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         return Workbook.Load(path).Query(query, Math.Max(rows, 1));
+    }
+
+    [McpServerTool(Name = "soro_solve", Destructive = false)]
+    [Description("Solves a `solve` block of a book: finds numbers for the values it varies so that its conditions hold and, when it says `maximize` or `minimize`, that is as large or as small as it can be; then writes them into the book (the lines `value NAME = NUMBER`). Write the block first with soro_proposeBook: `solve NAME`, under it `vary VALUE, …` (values that are numbers written in the book), optionally `maximize FORMULA` or `minimize FORMULA`, and `subject to` with one condition a line under it (`A <= B`, `A >= B`, `A = B`, with units as anywhere). Answers with its standing: `optimal` (nothing better there is: for what is linear in the values), `found` (the conditions are met; nothing was to be made large or small, or one value makes one equation hold that is not linear), `as it was`, `infeasible` (no values meet the conditions), `unbounded` (a condition that holds it is missing), `not linear` (Soro cannot solve it: change the model or try values yourself with soro_proposeBook), `wrong` (what to fix). With it: each value found and what it was, the objective, and every condition with both its sides. Use it instead of trying values yourself.")]
+    public static string Solve(
+        [Description("The book's absolute path (.soro).")] string path,
+        [Description("The solve's name. May be left out when the book has one.")] string? name = null,
+        [Description("Write the values found into the book (default true). False: show them only.")] bool write = true)
+    {
+        if (!File.Exists(path)) return $"No book at {path}.";
+        return Solver.SolveFile(path, name, write).Report;
     }
 
     [McpServerTool(Name = "soro_export", Destructive = false)]

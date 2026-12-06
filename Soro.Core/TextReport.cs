@@ -53,6 +53,13 @@ public static class TextReport
             Plain(sb, names, [.. names.Select((_, i) => i > 0)], rows, c.Categories.Count);
         }
 
+        // The solves, as the book stands: what each asks for, and whether its conditions hold with the values written.
+        foreach (var s in Solver.States(wb))
+        {
+            sb.AppendLine();
+            sb.AppendLine(Solver.Describe(s).TrimEnd());
+        }
+
         sb.AppendLine();
         sb.Append(Findings(wb));
         return sb.ToString();

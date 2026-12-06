@@ -1099,6 +1099,22 @@ public sealed partial class Server(JsonRpc rpc)
         return Write(put, "", ChartLooks.Standard, "", insert: true);
     }
 
+    /// <summary>
+    /// Solves a `solve` of the book (see Solver), and answers with the edits of its text that write the values found:
+    /// lines from `startLine` (from 0) up to `endLine`, not with it, replaced by `text`. `report`: what it came to, in words.
+    /// </summary>
+    [JsonRpcMethod("soro/solve")]
+    public object? Solve(JsonElement p)
+    {
+        if (Find(p) is not { } doc) return null;
+        string? name = p.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+        var result = Solver.Solve(doc.Text, doc.Dir, name);
+        var was = doc.Text.Replace("\r\n", "\n").Split('\n');
+        var now = result.Text?.Split('\n');
+        var edits = now == null ? [] : result.Values.Where(v => v.Was != v.Now).Select(v => (object)new { startLine = v.Line - 1, endLine = v.Line, text = now[v.Line - 1] + "\n" }).ToList();
+        return new { ok = result.Solved, status = result.Status, message = result.Message, report = Solver.Report(result, written: edits.Count > 0), edits };
+    }
+
     /// <summary>What a pivot of the book is made of, as its lines say it, and the columns it could be made of (see PivotEditor).</summary>
     [JsonRpcMethod("soro/pivot/fields")]
     public object? PivotFieldsOf(JsonElement p) =>
@@ -1224,6 +1240,14 @@ public sealed partial class Server(JsonRpc rpc)
                 Lens(d.Line, $"{Count(drawn.Categories.Count, "place")} × {drawn.Series.Count:N0} series", "soro.showTable", uri, d.Name);
             foreach (var kind in ChartDecl.Kinds)
                 Lens(d.Line, kind == d.Kind ? "● " + kind : kind, kind == d.Kind ? "" : "soro.setChartKind", uri, d.Line - 1, kind);
+        }
+        // A solve: how it stands with the values written (its conditions hold or not, what its objective comes to), and
+        // the command that solves it: the values found are written into their lines.
+        foreach (var s in Solver.States(book))
+        {
+            Lens(s.Decl.Line, s.Wrong != null ? "✗ " + s.Wrong : (s.Holds ? "✓ the conditions hold" : $"✗ {s.Conditions.Count(c => !c.Holds):N0} of {s.Conditions.Count:N0} conditions not met") + (s.Objective == null ? "" : $" · {s.Decl.Objective} = {s.Objective}"));
+            if (s.Wrong == null) Lens(s.Decl.Line, "Solve", "soro.solve", uri, s.Decl.Name);
+            foreach (var c in s.Conditions) Lens(c.Condition.Line, (c.Holds ? "✓ " : "✗ ") + c.Says);
         }
         foreach (var c in book.Checks)
             Lens(c.Decl.Line, c.Failed == 0 && c.NotEvaluated == 0
@@ -1357,6 +1381,12 @@ public sealed partial class Server(JsonRpc rpc)
         ["area"] = "a line with what is under it filled: how much, along days or months",
         ["pie"] = "a pie: the parts of one whole (one column, a slice for each row)",
     };
+    static readonly (string Word, string For)[] SolveWords =
+    [
+        ("vary", "the values that may be changed: numbers written in the book (value NAME = 10)"),
+        ("maximize", "what is to be as large as it can be: a formula"), ("minimize", "what is to be as small as it can be: a formula"),
+        ("subject to", "the conditions, one a line under it: A <= B, A >= B, A = B"),
+    ];
     static readonly Dictionary<string, string> ChartLookSays = new()
     {
         ["standard"] = "as it comes: Soro's own, on the ground of the editor",
@@ -1377,6 +1407,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("view", "view NAME from TABLE"),
         ("chart", "chart/KIND NAME from TABLE: chart/bar, chart/line"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("book", "the title of the book"),
         ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
+        ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
         ("colors", "colors NAME: what the charts of the book are drawn in (standard, or a set of Kakiwari's: paper, ocean, night…)"),
         ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
     ];
@@ -1450,6 +1481,25 @@ public sealed partial class Server(JsonRpc rpc)
         var block = head < 0 ? [] : lines[head].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string kind = block.Length > 0 ? block[0] : "", name = block.Length > 1 ? block[1] : "";
         if (kind.StartsWith("chart/", StringComparison.Ordinal)) kind = "chart";        // (chart/bar, chart/line: a chart, of that kind)
+        // Under a solve: after `vary `, the values that are numbers written in the book; in what is made large or small and
+        // in a condition, what a formula at the margin is made of (it is asked of the book, as a `value` line is).
+        if (kind == "solve" && before.Length > 0 && char.IsWhiteSpace(before[0]))
+        {
+            string under = before.TrimStart();
+            int depth = before.Length - under.Length;
+            var varying = System.Text.RegularExpressions.Regex.Match(under, @"^vary\s+(.*)$");
+            if (varying.Success && depth <= 2)
+            {
+                var said = varying.Groups[1].Value.Split(',');
+                if (!said[^1].Trim().All(Lexer.IsNameChar)) return null;
+                var taken = said.SkipLast(1).Select(n => n.Trim()).ToHashSet();
+                return (book?.Decl.Values ?? []).Where(v => !taken.Contains(v.Name) && (v.Formula.Root is NumberLit || v.Formula.Root is UnaryExpr { Operand: NumberLit }))
+                    .Select((v, i) => (object)new { label = v.Name, kind = 21, detail = v.Formula.Text.Trim(), sortText = $"{i:D4}", insertText = v.Name }).ToList();
+            }
+            var formula = System.Text.RegularExpressions.Regex.Match(under, @"^(?:maximize|minimize|subject\s+to)\s+(.*)$");
+            if (formula.Success) before = "value _ = " + formula.Groups[1].Value;
+            else if (depth > 2) before = "value _ = " + under;
+        }
         var table = book?.FindTable(name);
         TableData? Source() => kind switch
         {
@@ -1762,6 +1812,7 @@ public sealed partial class Server(JsonRpc rpc)
                 ? Words(TopWords).Select((item, i) => TopWords[i].Word == "page"
                     ? Item("page", 15 /* a block to fill in */, TopWords[i].For, "page ${1:name}\n  ```md\n  # ${1:name}\n\n  " + quote + "$0\n  ```", order: i, pattern: true)
                     // (No table to draw yet: the word, and the kinds to choose from after its stroke.)
+                    : TopWords[i].Word == "solve" ? Item("solve", 15, TopWords[i].For, "solve ${1:name}\n  vary ${2:value}\n  maximize ${3:formula}\n  subject to\n    ${4:formula} <= ${5:limit}$0", order: i, pattern: true)
                     : TopWords[i].Word == "chart" ? drawn != null ? Item("chart", 15, TopWords[i].For, drawn, order: i, pattern: true) : Item("chart", 14, TopWords[i].For, "chart/", again: true, order: i)
                     : item).Append(Text()).ToList()
                 : null;
@@ -1772,7 +1823,7 @@ public sealed partial class Server(JsonRpc rpc)
         if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^(left|full)\s+\p{L}*$"))
             return new List<object> { Item("join", 14, "join TABLE on COLUMN", "join ", again: true) };
         if (typed.All(Lexer.IsNameChar))
-            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
+            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
                 .Concat(kind is "table" or "pivot" or "view" or "chart" or "page" ? [Text()] : []).ToList();
 
         // After `stripes `: the shades.

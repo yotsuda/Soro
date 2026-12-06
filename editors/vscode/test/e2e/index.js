@@ -868,6 +868,22 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openPreview');
     });
 
+    await step('a solve is solved from the editor: the values found are written into their lines, and Undo takes them back', async () => {
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-solve-'));
+        const text = 'value price = 100\nvalue sold = 50\nvalue profit = price * sold - 8000\n\nsolve even\n  vary price\n  subject to\n    profit = 0\n';
+        fs.writeFileSync(path.join(place, 'plan.soro'), text);
+        const doc = await vscode.workspace.openTextDocument(path.join(place, 'plan.soro'));
+        await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
+        await new Promise(resolve => setTimeout(resolve, 600));
+        const report = await vscode.commands.executeCommand('soro.solve', doc.uri.toString(), 'even');
+        assert.ok(/solve even: found/.test(report) && /price = 160 {3}\(was 100\)/.test(report), report);
+        assert.strictEqual(doc.getText().replace(/\r\n/g, '\n'), text.replace('value price = 100', 'value price = 160'));
+        await vscode.commands.executeCommand('undo');
+        assert.strictEqual(doc.getText().replace(/\r\n/g, '\n'), text);
+        await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    });
+
+
     await step('a chart in front is exported as a picture beside its book: PNG and SVG, standing by themselves', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-picture-'));
         fs.writeFileSync(path.join(place, 'items.csv'), 'id,price,cost\na,100,60\nb,200,150\nc,150,90\n');

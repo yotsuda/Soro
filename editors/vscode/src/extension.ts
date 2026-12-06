@@ -227,6 +227,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         }));
     }
 
+    // "Solve", over a `solve` block (its CodeLens) or from the palette: the values found are written into their lines, as
+    // one step Undo takes back, and what it came to is said (the best there is, found, none, no end…).
+    context.subscriptions.push(vscode.commands.registerCommand('soro.solve', async (uri?: string, name?: string) => {
+        const doc = uri ? vscode.workspace.textDocuments.find(one => one.uri.toString() === uri) : vscode.window.activeTextEditor?.document;
+        if (!doc || doc.languageId !== 'soro' || !client) { void vscode.window.showWarningMessage(t('Soro: there is no book in front to solve.')); return undefined; }
+        const answer = await client.sendRequest<{ ok: boolean; status: string; message: string; report: string; edits: { startLine: number; endLine: number; text: string }[] } | null>(
+            'soro/solve', { uri: doc.uri.toString(), ...(name ? { name } : {}) });
+        if (!answer) return undefined;
+        if (answer.edits.length > 0) {
+            const edit = new vscode.WorkspaceEdit();
+            for (const e of answer.edits) edit.replace(doc.uri, new vscode.Range(e.startLine, 0, e.endLine, 0), e.text);
+            if (!await vscode.workspace.applyEdit(edit)) { void vscode.window.showErrorMessage(t('Soro: the book could not be changed.')); return undefined; }
+        }
+        const said = `Soro: ${answer.status}: ${answer.message}`;
+        if (answer.ok) void vscode.window.showInformationMessage(said); else void vscode.window.showWarningMessage(said);
+        return answer.report;
+    }));
+
     // A kind pressed over a chart's first line (its CodeLens): the chart is of that kind.
     context.subscriptions.push(vscode.commands.registerCommand('soro.setChartKind', async (uri: string, line: number, kind: string) => {
         const doc = vscode.workspace.textDocuments.find(one => one.uri.toString() === uri);
