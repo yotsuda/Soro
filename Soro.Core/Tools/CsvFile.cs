@@ -166,8 +166,13 @@ public sealed partial class CsvFile
     /// grown since (a log that is written on at its end), what was found is kept and only the new
     /// end is gone over (<see cref="Extended"/>); else the file is gone over whole, as without it.
     /// </para>
-    public static CsvFile Open(string path, Encoding? encoding = null, char? separator = null, CsvFile? before = null)
+    /// <para>
+    /// <paramref name="head"/>: only the start of the file is gone over, this many bytes of it (see <see cref="Partial"/>).
+    /// <paramref name="progress"/> is told how far the going over has come, in bytes, now and then.
+    /// </para>
+    public static CsvFile Open(string path, Encoding? encoding = null, char? separator = null, CsvFile? before = null, long head = long.MaxValue, Action<long>? progress = null)
     {
+        bool cut = false;
         var file = new CsvFile(path, new FileInfo(path)) { _said = (encoding?.CodePage, separator) };
         using var stream = Read(path, 1);
         var buffer = new byte[1 << 22];
@@ -262,6 +267,16 @@ public sealed partial class CsvFile
                 }
             }
             at += read;
+            progress?.Invoke(at);
+            // Only the start was asked for: the records that end in it are all there is, for now.
+            if (at >= head && at < file._length) { cut = true; break; }
+        }
+        if (cut)
+        {
+            file._lineEnd = startLine;
+            file._starts.Add(start);
+            file.Partial = true;
+            return file;
         }
         file._lineEnd = at > start ? line + 1 : line;
         file.EndsOpen = at > start;
@@ -275,6 +290,12 @@ public sealed partial class CsvFile
         }
         return file;
     }
+
+    /// <summary>
+    /// Whether this is only the start of the file: the records that end within the bytes that were asked for. What is
+    /// shown while the whole file is still being gone over; it is not written from, and not kept.
+    /// </summary>
+    public bool Partial { get; private set; }
 
     /// <summary>Whether only the end of the file was gone over: the rest was kept from when it was gone over before.</summary>
     public bool Extended { get; private set; }

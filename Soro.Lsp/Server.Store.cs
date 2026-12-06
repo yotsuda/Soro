@@ -13,9 +13,54 @@ public sealed partial class Server
 {
     readonly ConcurrentDictionary<string, CsvStore> _stores = new();
 
-    // Something done with the store of a request, one thing at a time (a store is not for two threads at once).
-    object? WithStore(JsonElement p, Func<CsvStore, object?> act)
+    // A large file that is still being gone over: its start, which is shown meanwhile, and how far the going over has come.
+    sealed class Reading(CsvStore head, long length)
     {
+        public CsvStore Head => head;
+        public long Length => length;
+        public long Read;
+        public long Told;
+        public string Wait => $"The file is still being read ({Math.Min(Interlocked.Read(ref Read) * 100 / Math.Max(length, 1), 99)}%): its first {head.RowCount:N0} rows are shown. This can be done once all of it is read.";
+    }
+
+    readonly ConcurrentDictionary<string, Reading> _reading = new();
+
+    /// <summary>A file of this size or more is shown from its start while the rest of it is gone over.</summary>
+    public const long HeadFrom = 64L << 20;
+
+    // The whole file, gone over while its start is shown: when it is there it takes the start's place, and the editor is told.
+    void ReadWhole(string uri, string path, Reading reading)
+    {
+        CsvStore? store = null;
+        string? error = null;
+        try
+        {
+            store = CsvStore.Open(path, read: at =>
+            {
+                Interlocked.Exchange(ref reading.Read, at);
+                // How far it has come is told a few times a second, not for every piece read.
+                long now = Environment.TickCount64;
+                if (now - Interlocked.Read(ref reading.Told) < 250) return;
+                Interlocked.Exchange(ref reading.Told, now);
+                _ = rpc.NotifyWithParameterObjectAsync("soro/store/reading", new { uri, read = at, length = reading.Length, rows = reading.Head.RowCount });
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { error = e.Message; }
+
+        // (Closed meanwhile: nobody waits for it.)
+        if (!_reading.TryRemove(new KeyValuePair<string, Reading>(uri, reading))) { store?.Close(); return; }
+        lock (reading.Head) reading.Head.Close();
+        if (store != null) _stores[uri] = store;
+        _ = rpc.NotifyWithParameterObjectAsync("soro/store/read", new { uri, ok = store != null, message = error ?? "" });
+    }
+
+    // Something done with the store of a request, one thing at a time (a store is not for two threads at once).
+    // While a large file is still being gone over, only its start is there: what reads it (`whileRead`) is done with
+    // the start, and anything else is refused, said in the shape of the request's own answer (`busy`).
+    object? WithStore(JsonElement p, Func<CsvStore, object?> act, bool whileRead = false, Func<CsvStore, string, object?>? busy = null)
+    {
+        if (p.TryGetProperty("uri", out var asked) && _reading.TryGetValue(asked.GetString() ?? "", out var reading))
+            lock (reading.Head) return whileRead ? act(reading.Head) : (busy ?? ((head, wait) => Changed(head, false, wait)))(reading.Head, reading.Wait);
         if (!p.TryGetProperty("uri", out var uri) || !_stores.TryGetValue(uri.GetString() ?? "", out var store)) return null;
         try
         {
@@ -52,6 +97,8 @@ public sealed partial class Server
             editable = true,
             encoding = store.EncodingName,
             delimiter = store.Delimiter.ToString(),
+            // Only the start of a large file, shown while the rest is gone over (the editor is told when all of it is there).
+            reading = store.Partial,
             // For the reader to say otherwise: what can be chosen, and whether what is shown was found or said.
             encodingKey = store.EncodingName.ToLowerInvariant() is "utf-16" ? "utf-16le" : store.EncodingName.ToLowerInvariant(),
             encodings = CsvFile.Encodings,
@@ -82,7 +129,22 @@ public sealed partial class Server
         var backup = p.TryGetProperty("backup", out var b) && b.GetString() is { Length: > 0 } path ? path : null;
         try
         {
-            if (!_stores.TryGetValue(uri, out var store)) _stores[uri] = store = CsvStore.Open(PathOf(uri), backup);
+            if (_reading.TryGetValue(uri, out var already)) lock (already.Head) return StoreLayout(already.Head);
+            if (!_stores.TryGetValue(uri, out var store))
+            {
+                // A large file is shown from its start at once, and the whole of it is gone over meanwhile.
+                // (`headFrom`: the size from which it is done so, for the tests.)
+                string file = PathOf(uri);
+                long from = p.TryGetProperty("headFrom", out var given) && given.ValueKind == JsonValueKind.Number ? given.GetInt64() : HeadFrom;
+                if (backup == null && new FileInfo(file).Length >= from && CsvStore.OpenHead(file) is { } head)
+                {
+                    var reading = new Reading(head, new FileInfo(file).Length);
+                    _reading[uri] = reading;
+                    _ = Task.Run(() => ReadWhole(uri, file, reading));
+                    lock (head) return StoreLayout(head);
+                }
+                _stores[uri] = store = CsvStore.Open(file, backup);
+            }
             lock (store) return StoreLayout(store);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -92,11 +154,12 @@ public sealed partial class Server
     }
 
     [JsonRpcMethod("soro/store/layout")]
-    public object? StoreLayoutOf(JsonElement p) => WithStore(p, StoreLayout);
+    public object? StoreLayoutOf(JsonElement p) => WithStore(p, StoreLayout, whileRead: true);
 
     [JsonRpcMethod("soro/store/close")]
     public void StoreClose(JsonElement p)
     {
+        if (_reading.TryRemove(p.GetProperty("uri").GetString() ?? "", out var reading)) { lock (reading.Head) reading.Head.Close(); return; }
         if (!_stores.TryRemove(p.GetProperty("uri").GetString() ?? "", out var store)) return;
         lock (store) store.Close();
         // Closed, perhaps with changes let go: the books read the file on the disk again.
@@ -108,7 +171,7 @@ public sealed partial class Server
     {
         int from = p.GetProperty("from").GetInt32(), count = Math.Min(p.GetProperty("count").GetInt32(), 2000);
         return new { from, total = store.ShownCount, rows = store.Shown(from, count).Select(r => new { line = r.Line, cells = r.Cells }).ToArray() };
-    });
+    }, whileRead: true);
 
     const int MaxCopyRows = 200_000;
 
@@ -121,7 +184,7 @@ public sealed partial class Server
         if (r1 - r0 + 1 > MaxCopyRows)
             return new { text = (string?)null, error = (string?)$"{r1 - r0 + 1:N0} rows are too many to copy at once (the most is {MaxCopyRows:N0}). Nothing was copied." };
         return new { text = (string?)store.Copy(r0, c0, r1, c1), error = (string?)null };
-    });
+    }, whileRead: true);
 
     /// <summary>
     /// Shows only the rows whose columns hold what is asked: `filters` is a list of a column and a
@@ -178,7 +241,7 @@ public sealed partial class Server
         {
             return new { changed = Changed(store, false, e.Message), cells = 0, row = -1, column = -1 };
         }
-    });
+    }, busy: (head, wait) => new { changed = Changed(head, false, wait), cells = 0, row = -1, column = -1 });
 
     /// <summary>What a column holds, each value with how many rows have it, for a list to choose from; `complete` false when there are more than are told.</summary>
     [JsonRpcMethod("soro/store/values")]
@@ -186,7 +249,7 @@ public sealed partial class Server
     {
         var (values, complete) = store.Values(p.GetProperty("column").GetInt32(), 1000);
         return new { values = values.Select(v => new { value = v.Value, count = v.Count }).ToArray(), complete };
-    });
+    }, busy: (_, _) => new { values = Array.Empty<object>(), complete = false });
 
     /// <summary>The next cell that holds a text, after a cell or (`backward`) before it; `found` false when no cell holds it.</summary>
     [JsonRpcMethod("soro/store/find")]
@@ -202,7 +265,7 @@ public sealed partial class Server
         {
             return new { found = false, row = -1, column = -1, error = (string?)e.Message };
         }
-    });
+    }, busy: (_, wait) => new { found = false, row = -1, column = -1, error = (string?)wait });
 
     /// <summary>Gives a cell the value that was typed into it.</summary>
     [JsonRpcMethod("soro/store/set")]
@@ -286,7 +349,7 @@ public sealed partial class Server
         {
             return new { ok = false, message = e.Message, layout = (object?)null };
         }
-    });
+    }, busy: (_, wait) => new { ok = false, message = wait, layout = (object?)null });
 
     /// <summary>Reads the file again when it changed on the disk and nothing is changed here; `ok` says whether it was read again.</summary>
     [JsonRpcMethod("soro/store/reload")]
@@ -299,5 +362,5 @@ public sealed partial class Server
             row = store.RowAtLine(p.GetProperty("line").GetInt32()) is >= 0 and var row ? store.ShownOf(row) : -1,
             // The header has no row, but it is somewhere: at the top.
             header = p.GetProperty("line").GetInt32() is >= 0 and var line && line < store.HeaderLines,
-        });
+        }, whileRead: true);
 }

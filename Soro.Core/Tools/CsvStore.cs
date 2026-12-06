@@ -37,6 +37,9 @@ public sealed partial class CsvStore
     public string Path { get; private set; }
     public string EncodingName => _file.EncodingName;
 
+    /// <summary>Whether this is only the start of a large file, shown while the whole of it is still being gone over (see <see cref="OpenHead"/>).</summary>
+    public bool Partial => _file.Partial;
+
     /// <summary>The size of the file on the disk, in bytes.</summary>
     public long Size => _file.Length;
 
@@ -75,9 +78,9 @@ public sealed partial class CsvStore
     /// changes not saved; the text is the backup's, the file is still <paramref name="path"/>,
     /// and it counts as changed.
     /// </summary>
-    public static CsvStore Open(string path, string? backup = null)
+    public static CsvStore Open(string path, string? backup = null, Action<long>? read = null)
     {
-        if (backup == null) return new CsvStore(CsvFile.Open(path), System.IO.Path.GetFullPath(path));
+        if (backup == null) return new CsvStore(CsvFile.Open(path, progress: read), System.IO.Path.GetFullPath(path));
         // The backup is the editor's to delete when it likes; what is read from must stay, so it is a copy of our own.
         var kept = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"soro-restored-{Guid.NewGuid():N}.csv");
         File.Copy(backup, kept);
@@ -85,6 +88,17 @@ public sealed partial class CsvStore
     }
 
     string? _kept;
+
+    /// <summary>
+    /// The start of a large file, to be shown while the whole of it is still being gone over: the rows that end
+    /// within its first <paramref name="bytes"/>. Null when that holds no row (then there is nothing to show yet).
+    /// It is read from only: nothing is typed into it, and it is let go when the whole file is there.
+    /// </summary>
+    public static CsvStore? OpenHead(string path, long bytes = 1 << 22)
+    {
+        var file = CsvFile.Open(path, head: bytes);
+        return file.Partial && file.RecordCount >= 2 ? new CsvStore(file, System.IO.Path.GetFullPath(path)) : null;
+    }
 
     // The copy of a backup is not read from any more.
     void Forget()

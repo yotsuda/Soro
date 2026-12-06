@@ -838,6 +838,87 @@ public class LspTests
         Assert.Contains("book.soro: items.price", cell.GetProperty("message").GetString());
     }
 
+    // ---- a large CSV file, shown from its start while the rest is read ----
+
+    sealed class StoreClient
+    {
+        public BlockingCollection<JsonElement> Read { get; } = [];
+
+        [JsonRpcMethod("soro/store/reading")]
+        public void Reading(JsonElement p) { }
+
+        [JsonRpcMethod("soro/store/read")]
+        public void WasRead(JsonElement p) => Read.Add(p.Clone());
+    }
+
+    [Fact]
+    public async Task A_large_file_is_shown_from_its_start_at_once_and_whole_when_it_is_read()
+    {
+        // About 6 MB: more than the start that is gone over first (4 MB), so there is a rest to follow.
+        var dir = TestDirs.New();
+        var path = Path.Combine(dir, "big.csv");
+        const int rows = 120_000;
+        using (var w = new StreamWriter(path, false, new System.Text.UTF8Encoding(false)))
+        {
+            w.Write("id,name,note\n");
+            for (int i = 0; i < rows; i++) w.Write($"{i},name {i},\"a note, of row {i}, that is long enough\"\n");
+        }
+        var uri = UriOf(path);
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        var client = new StoreClient();
+        var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(client, new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+
+        // Opened: the answer is there before the file is gone over, with the rows its start holds.
+        var head = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri, headFrom = 1 });
+        Assert.True(head.GetProperty("reading").GetBoolean());
+        int shown = head.GetProperty("rows").GetInt32();
+        Assert.InRange(shown, 1000, rows - 1);
+        Assert.Equal(["id", "name", "note"], head.GetProperty("header").EnumerateArray().Select(h => h.GetString()));
+        var first = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri, from = 0, count = 2 });
+        Assert.Equal("name 0", first.GetProperty("rows")[0].GetProperty("cells")[1].GetString());
+
+        // When all of it is read, the editor is told, and the file is whole: every row, and a cell can be typed.
+        Assert.True(Take(client.Read).GetProperty("ok").GetBoolean());
+        var whole = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/layout", new { uri });
+        Assert.False(whole.GetProperty("reading").GetBoolean());
+        Assert.Equal(rows, whole.GetProperty("rows").GetInt32());
+        var last = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri, from = rows - 1, count = 1 });
+        Assert.Equal($"name {rows - 1}", last.GetProperty("rows")[0].GetProperty("cells")[1].GetString());
+        var typed = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/set", new { uri, row = rows - 1, column = 1, value = "typed" });
+        Assert.True(typed.GetProperty("ok").GetBoolean());
+        await rpc.NotifyWithParameterObjectAsync("soro/store/close", new { uri });
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public void While_a_large_file_is_read_its_start_is_a_file_of_the_rows_that_end_in_it()
+    {
+        var dir = TestDirs.New();
+        var path = Path.Combine(dir, "big.csv");
+        using (var w = new StreamWriter(path, false, new System.Text.UTF8Encoding(false)))
+        {
+            w.Write("id,text\n");
+            for (int i = 0; i < 200_000; i++) w.Write($"{i},\"two\nlines {i}\"\n");
+        }
+        var head = CsvStore.OpenHead(path)!;
+        var whole = CsvStore.Open(path);
+        Assert.True(head.Partial);
+        Assert.False(whole.Partial);
+        Assert.InRange(head.RowCount, 1000, whole.RowCount - 1);
+        // Its rows are the file's first rows, cell for cell and line for line; the row cut by the end of the start is not one of them.
+        int lastRow = head.RowCount - 1;
+        var (mine, theirs) = (head.Shown(lastRow, 1).Single(), whole.Shown(lastRow, 1).Single());
+        Assert.Equal((theirs.Line, string.Join("|", theirs.Cells)), (mine.Line, string.Join("|", mine.Cells)));
+        Assert.Equal($"two\nlines {lastRow}", mine.Cells[1]);
+        // A small file has no start apart from itself.
+        File.WriteAllText(Path.Combine(dir, "small.csv"), "a,b\n1,2\n");
+        Assert.Null(CsvStore.OpenHead(Path.Combine(dir, "small.csv")));
+    }
+
     // ---- a CSV file on its own ----
 
     sealed class SheetClient

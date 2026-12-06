@@ -90,6 +90,29 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         return document;
     }
 
+    /** A large file is still being read: how far it has come is said in its grids. */
+    reading(m: { uri: string; read: number; length: number; rows: number }): void {
+        const document = this.documents.get(m.uri);
+        if (!document) return;
+        const percent = Math.min(Math.floor(m.read * 100 / Math.max(m.length, 1)), 99);
+        for (const panel of document.panels)
+            panel.post({ type: 'say', bad: false, message: t('Reading the file ({0}%): its first {1} rows are shown, the rest follow.', percent, m.rows.toLocaleString()) });
+    }
+
+    /** A large file has been read to its end: its grids, which showed its start, show all of it (where they are, as they are). */
+    async read(m: { uri: string; ok: boolean; message: string }): Promise<void> {
+        const document = this.documents.get(m.uri);
+        if (!document) return;
+        if (!m.ok) {
+            for (const panel of document.panels) panel.post({ type: 'say', bad: true, message: m.message });
+            return;
+        }
+        const layout = await this.ask<{ rows: number; total: number; columns: number; header: string[] } | null>('layout', document);
+        if (!layout) return;
+        this.tell(document, { ok: true, message: '', rows: layout.rows, total: layout.total, columns: layout.columns, header: layout.header, changed: false });
+        for (const panel of document.panels) panel.post({ type: 'say', bad: false, message: t('All of the file is read: {0} rows.', layout.total.toLocaleString()) });
+    }
+
     // The page is told that the file changed: its size and header now, and to ask again for the rows in view.
     private tell(document: SheetDocument, answer: Answer, reset = false): void {
         // Columns came or went (or come back with an undo): their widths, and the filters by their places, are
@@ -125,10 +148,12 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         const handlers: GridHandlers = {
             key: () => document.uri.toString(),
             ready: async () => {
-                const layout = await this.ask<{ columns: number } | null>('layout', document);
+                const layout = await this.ask<{ columns: number; rows: number; reading?: boolean } | null>('layout', document);
                 if (layout) {
                     document.columns = layout.columns;
                     panel?.post({ type: 'layout', layout, words: words() });
+                    // A large file: its start is shown at once, and the rest is still being read.
+                    if (layout.reading) panel?.post({ type: 'say', bad: false, message: t('Reading the file: its first {0} rows are shown, the rest follow.', layout.rows.toLocaleString()) });
                 }
             },
             rows: (from, count) => this.ask('rows', document, { from, count }),
@@ -159,6 +184,8 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
             },
             sort: async (column, descending) => {
                 const answer = await this.ask<Answer | null>('sort', document, { column, descending });
+                // (Refused while a large file is still being read: said, and the rows stay as they are.)
+                if (answer && !answer.ok) return { message: answer.message, bad: true };
                 if (answer) this.tell(document, answer, true);
                 return undefined;
             },

@@ -23,7 +23,8 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
 
 - **Any size.** VS Code does not hand a file over 50 MB to an extension, so most CSV extensions
   cannot open one. Soro reads the file itself: it goes over it once to note where each record
-  starts, and reads only the rows in view.
+  starts, and reads only the rows in view. The first rows are on the screen at once, while the
+  rest of a large file is still being gone over.
 - **Editing.** Type into a cell (F2, a double click, or just start typing), Enter and Tab move
   on as in a spreadsheet. Select a block; copy, cut, paste, delete. A block copied from a
   spreadsheet is pasted as it is, and numbers and dates are written the way a CSV file holds
@@ -52,7 +53,8 @@ benchmark):
 
 | | |
 |---|---|
-| Open | about 1 s |
+| The first rows on the screen | under 10 ms |
+| Open (all of it gone over) | about 1 s |
 | Read the rows in view, anywhere in the file | 4–7 ms |
 | Type into a cell | 0.3 ms |
 | Paste 1,000 rows × 3 columns | 0.12 s |
