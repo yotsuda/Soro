@@ -132,7 +132,7 @@ and not a careful benchmark:
 | Type into a cell | 0.3 ms | 7 ms |
 | Paste 1,000 rows × 3 columns | 0.12 s | not measured |
 | Filter a column | 0.2–0.35 s | 0.45 s |
-| Sort by a column | 0.35–0.4 s | 5–9 s |
+| Sort by a column | 0.35–0.4 s | 0.7–4 s |
 | Save | about 2 s | not measured |
 | Memory held for the file | a few MB | about 145 MB |
 

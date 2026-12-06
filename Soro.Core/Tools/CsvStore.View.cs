@@ -17,6 +17,9 @@ public sealed partial class CsvStore
     ColumnFilter[] _filters = [];
     int[]? _view;       // the rows shown, when a filter is on
 
+    /// <summary>The rows shown, each by its place in the file, in the order they are shown; null when it is every row as in the file. (For the tests.)</summary>
+    internal IReadOnlyList<int>? ShownRows => _view;
+
     public bool IsFiltered => _view != null;
 
     /// <summary>How many rows are shown: all of them, or those the filter lets through.</summary>
@@ -84,9 +87,9 @@ public sealed partial class CsvStore
         if (_sort is not { } sort) return rows;
         rows ??= [.. Enumerable.Range(0, RowCount)];
 
-        // For each row: 0 a number, 1 text, 2 empty; turned round, text comes before the numbers. What a cell holds is
-        // read into these as the file is gone over: a number is kept as a number and its text is let go, and a text that
-        // many rows hold is kept once. (All the cells of a column as texts would be a gigabyte for ten million rows.)
+        // For each row: 0 a number, 1 text, 2 empty. What a cell holds is read into these as the file is gone over: a
+        // number is kept as a number and its text is let go, and a text that many rows hold is kept once. (All the cells
+        // of a column as texts would be a gigabyte for ten million rows.)
         var kind = new byte[RowCount];
         var number = new decimal[RowCount];
         var values = new string?[RowCount];
@@ -94,30 +97,166 @@ public sealed partial class CsvStore
             var parts = Parts();
             Parallel.For(0, parts.Count, i =>
             {
-                var sorter = new Sorter(sort.Column, parts[i].Record - 1, kind, number, values, sort.Descending);
+                var sorter = new Sorter(sort.Column, parts[i].Record - 1, kind, number, values);
                 parts[i].Read(text => Scan(text, parts[i].Record, [sorter], [], _file.Delimiter));
             });
         }
+
+        // The rows of each kind, in the file's order, are put in order by their own keys: a list of keys is sorted far
+        // faster than rows that are compared by looking each one up (ten million rows: seconds apart).
+        var counts = new int[3];
+        foreach (int row in rows) counts[kind[row]]++;
+        int[] numbered = new int[counts[0]], texts = new int[counts[1]], empty = new int[counts[2]];
+        var at = new int[3];
+        foreach (int row in rows) (kind[row] switch { 0 => numbered, 1 => texts, _ => empty })[at[kind[row]]++] = row;
+
         int turn = sort.Descending ? -1 : 1;
-        var text = StringComparer.OrdinalIgnoreCase;
-        // Array.Sort does not keep equal rows in order: the row itself is the last thing compared.
-        Array.Sort(rows, (a, b) =>
+        // (A sort does not keep equal rows in order: the row itself is the last thing compared.)
+        ParallelSort(numbered, (a, b) => turn * number[a].CompareTo(number[b]) is var by and not 0 ? by : a.CompareTo(b));
+
+        // Texts by their place among the different texts there are (upper and lower case alike), when those are few
+        // enough to put in order first; else by comparing them, row against row.
+        if (Ranks(values, texts) is { } ranks) SortByKeys(ranks, texts, sort.Descending);
+        else
         {
-            int by = kind[a].CompareTo(kind[b]);
-            if (by != 0) return by;
-            if (kind[a] != 2)
+            // Many different texts (codes, dates and times, names): compared row against row. Comparing two texts letter
+            // by letter, upper and lower case alike, is slow; so the first sixteen letters of each, when they are plain
+            // (ASCII), are packed into two numbers in the order the comparison gives, and the texts themselves are looked
+            // at only when those are equal or a text is not plain. (The order is the same either way.)
+            int count = texts.Length;
+            ulong[] high = new ulong[count], low = new ulong[count];
+            var plain = new bool[count];
+            Parallel.For(0, count, i =>
             {
-                bool numbers = kind[a] == (sort.Descending ? 1 : 0);
-                by = turn * (numbers ? number[a].CompareTo(number[b]) : text.Compare(values[a], values[b]));
-                if (by != 0) return by;
+                var text = values[texts[i]]!;
+                ulong h = 0, l = 0;
+                bool ascii = true;
+                for (int k = 0; k < 16; k++)
+                {
+                    char c = k < text.Length ? text[k] : '\0';
+                    if (c >= 128) { ascii = false; break; }
+                    if (c is >= 'a' and <= 'z') c = (char)(c - 32);
+                    if (k < 8) h = h << 8 | c; else l = l << 8 | c;
+                }
+                (high[i], low[i], plain[i]) = (h, l, ascii);
+            });
+            var compare = StringComparer.OrdinalIgnoreCase;
+            var places = new int[count];
+            for (int i = 0; i < count; i++) places[i] = i;
+            ParallelSort(places, (a, b) =>
+            {
+                int by;
+                if (plain[a] && plain[b] && (high[a] != high[b] || low[a] != low[b]))
+                    by = high[a] != high[b] ? high[a].CompareTo(high[b]) : low[a].CompareTo(low[b]);
+                else by = compare.Compare(values[texts[a]], values[texts[b]]);
+                return by != 0 ? turn * by : texts[a].CompareTo(texts[b]);
+            });
+            var sorted = new int[count];
+            for (int i = 0; i < count; i++) sorted[i] = texts[places[i]];
+            texts = sorted;
+        }
+
+        // Numbers, then text, and the empty cells last; turned round, text comes before the numbers, the empty still last.
+        return sort.Descending ? [.. texts, .. numbered, .. empty] : [.. numbered, .. texts, .. empty];
+    }
+
+    // Rows put in order by comparing them, on all the processors: the rows are cut into as many runs, each run is put
+    // in order by itself, and the runs are put together two by two; two long runs are put together in pieces, each by a
+    // processor of its own. (`compare` must never say two rows are equal.)
+    static void ParallelSort(int[] rows, Comparison<int> compare)
+    {
+        int n = rows.Length, runs = Math.Min(Environment.ProcessorCount, 32);
+        if (n < 100_000 || runs < 2) { Array.Sort(rows, compare); return; }
+        var bounds = new int[runs + 1];
+        for (int i = 0; i <= runs; i++) bounds[i] = (int)((long)n * i / runs);
+        Parallel.For(0, runs, i => rows.AsSpan(bounds[i], bounds[i + 1] - bounds[i]).Sort(compare));
+
+        static void Merge(int[] source, int[] target, int a, int endA, int b, int endB, int at, Comparison<int> compare)
+        {
+            while (a < endA && b < endB) target[at++] = compare(source[a], source[b]) <= 0 ? source[a++] : source[b++];
+            while (a < endA) target[at++] = source[a++];
+            while (b < endB) target[at++] = source[b++];
+        }
+
+        int[] from = rows, to = new int[n];
+        for (int width = 1; width < runs; width *= 2)
+        {
+            int[] source = from, target = to;
+            int step = width * 2, merges = (runs + step - 1) / step, pieces = Math.Max(runs / merges, 1);
+            Parallel.For(0, merges, k =>
+            {
+                int low = bounds[Math.Min(k * step, runs)], middle = bounds[Math.Min(k * step + width, runs)], high = bounds[Math.Min(k * step + step, runs)];
+                if (pieces < 2 || high - low < 200_000 || middle == low || middle == high) { Merge(source, target, low, middle, middle, high, low, compare); return; }
+                // The first run is cut into even pieces; each cut is where it falls in the second run: what lies before
+                // the two cuts is all that comes before, so the pieces are put together apart from one another.
+                int[] cutA = new int[pieces + 1], cutB = new int[pieces + 1];
+                (cutA[0], cutB[0], cutA[pieces], cutB[pieces]) = (low, middle, middle, high);
+                for (int i = 1; i < pieces; i++)
+                {
+                    int cut = cutA[i] = low + (int)((long)(middle - low) * i / pieces);
+                    int first = middle, last = high;
+                    while (first < last)
+                    {
+                        int half = first + (last - first) / 2;
+                        if (compare(source[half], source[cut]) < 0) first = half + 1; else last = half;
+                    }
+                    cutB[i] = first;
+                }
+                Parallel.For(0, pieces, i => Merge(source, target, cutA[i], cutA[i + 1], cutB[i], cutB[i + 1], cutA[i] + cutB[i] - middle, compare));
+            });
+            (from, to) = (to, from);
+        }
+        if (!ReferenceEquals(from, rows)) Array.Copy(from, rows, n);
+    }
+
+    // Rows put in the order of their keys; rows whose keys are equal stay in the file's order (they come in that order).
+    static void SortByKeys<TKey>(TKey[] keys, int[] rows, bool descending) where TKey : IComparable<TKey>
+    {
+        Array.Sort(keys, rows);
+        if (descending) { Array.Reverse(keys); Array.Reverse(rows); }
+        for (int i = 0; i < keys.Length;)
+        {
+            int j = i + 1;
+            while (j < keys.Length && keys[j].CompareTo(keys[i]) == 0) j++;
+            if (j - i > 1) Array.Sort(rows, i, j - i);
+            i = j;
+        }
+    }
+
+    // For each of some rows, the place of its text among the different texts of them all, in order (upper and lower
+    // case alike: the same place). Null when there are too many different texts for that to be worth it.
+    static int[]? Ranks(string?[] values, int[] rows)
+    {
+        const int Most = 4096;
+        // A text is looked up as the very object first: the file was gone over in parts that each keep a text once.
+        var known = new Dictionary<string, int>(ReferenceEqualityComparer.Instance);
+        var different = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var ids = new int[rows.Length];
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var text = values[rows[i]]!;
+            if (!known.TryGetValue(text, out int id))
+            {
+                if (!different.TryGetValue(text, out id))
+                {
+                    if (different.Count >= Most) return null;
+                    different[text] = id = different.Count;
+                }
+                if (known.Count < 1_000_000) known[text] = id;
             }
-            return a.CompareTo(b);
-        });
-        return rows;
+            ids[i] = id;
+        }
+        var ordered = different.Keys.ToArray();
+        var order = different.Values.ToArray();
+        Array.Sort(ordered, order, StringComparer.OrdinalIgnoreCase);
+        var rank = new int[order.Length];
+        for (int place = 0; place < order.Length; place++) rank[order[place]] = place;
+        for (int i = 0; i < ids.Length; i++) ids[i] = rank[ids[i]];
+        return ids;
     }
 
     // Not a test: notes what a column holds in each row, to sort by: whether it is a number, the number, or the text.
-    sealed class Sorter(int column, int row, byte[] kind, decimal[] number, string?[] values, bool descending) : Test(new ColumnFilter(column, ""))
+    sealed class Sorter(int column, int row, byte[] kind, decimal[] number, string?[] values) : Test(new ColumnFilter(column, ""))
     {
         // The texts seen so far, each once: a column of names or kinds holds the same few over and over.
         readonly Dictionary<string, string> _seen = new(StringComparer.Ordinal);
@@ -127,10 +266,10 @@ public sealed partial class CsvStore
         {
             var value = Value(field);
             if (value.Length == 0) kind[row] = 2;
-            else if (Number(value) is { } n) { kind[row] = descending ? (byte)1 : (byte)0; number[row] = n; }
+            else if (Number(value) is { } n) { kind[row] = 0; number[row] = n; }
             else
             {
-                kind[row] = descending ? (byte)0 : (byte)1;
+                kind[row] = 1;
                 var lookup = _seen.GetAlternateLookup<ReadOnlySpan<char>>();
                 if (!lookup.TryGetValue(value, out var text))
                 {

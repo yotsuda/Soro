@@ -267,4 +267,60 @@ public class CsvStoreShapeTests
         Assert.False(changed.IsChanged);
         Assert.Equal("name 4", changed.Shown(5, 1).Single().Cells[1]);      // (the row put in before it moved it down one)
     }
+
+    [Theory]
+    [InlineData(1, false)] [InlineData(1, true)]      // numbers, many alike
+    [InlineData(2, false)] [InlineData(2, true)]      // codes: plain letters, nearly all different
+    [InlineData(3, false)] [InlineData(3, true)]      // names: a few, over and over
+    [InlineData(4, false)] [InlineData(4, true)]      // numbers, texts and empty cells together
+    [InlineData(5, false)] [InlineData(5, true)]      // texts that are not plain, all different, upper and lower case
+    public void Many_rows_are_sorted_as_few_are(int column, bool descending)
+    {
+        // Enough rows for the sort to be shared out over the processors (it is, from a hundred thousand).
+        const int rows = 150_000;
+        var random = new Random(7);
+        string[] names = ["渡辺", "Sato", "sato", "高橋", "Abe", "abe ", "鈴木"];
+        var cells = new string[rows][];
+        var text = new System.Text.StringBuilder("id,amount,code,name,mixed,word\n");
+        for (int i = 0; i < rows; i++)
+        {
+            cells[i] =
+            [
+                i.ToString(),
+                (random.Next(5000) / 4m).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                $"P-{random.Next(1_000_000):000000}-{(char)('a' + random.Next(26))}{(char)('A' + random.Next(26))}",
+                names[random.Next(names.Length)],
+                random.Next(4) switch { 0 => "", 1 => random.Next(300).ToString(), 2 => $"x{random.Next(300)}", _ => $"X{random.Next(300)}" },
+                $"{(random.Next(2) == 0 ? "é" : "É")}{random.Next(100_000)}語{(random.Next(2) == 0 ? "a" : "A")}",
+            ];
+            text.Append(string.Join(',', cells[i])).Append('\n');
+        }
+        var path = Path.Combine(TestDirs.New(), "many.csv");
+        File.WriteAllText(path, text.ToString(), new System.Text.UTF8Encoding(false));
+
+        // As the sort is said to be: numbers by size, then texts by their letters (upper and lower case alike), and the
+        // empty cells last; turned round, texts come first and the empty stay last; rows that are alike stay in the file's order.
+        static int Kind(string cell) => cell.Trim().Length == 0 ? 2 : decimal.TryParse(cell, System.Globalization.NumberStyles.Float | System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture, out _) ? 0 : 1;
+        int turn = descending ? -1 : 1;
+        var expected = Enumerable.Range(0, rows).ToArray();
+        Array.Sort(expected, (a, b) =>
+        {
+            string x = cells[a][column].Trim(), y = cells[b][column].Trim();
+            int kx = Kind(x), ky = Kind(y);
+            int Place(int kind) => kind == 2 ? 2 : descending ? 1 - kind : kind;
+            int by = Place(kx).CompareTo(Place(ky));
+            if (by == 0 && kx == 0) by = turn * decimal.Parse(x, System.Globalization.CultureInfo.InvariantCulture).CompareTo(decimal.Parse(y, System.Globalization.CultureInfo.InvariantCulture));
+            if (by == 0 && kx == 1) by = turn * StringComparer.OrdinalIgnoreCase.Compare(x, y);
+            return by != 0 ? by : a.CompareTo(b);
+        });
+
+        var store = CsvStore.Open(path);
+        store.Sort(column, descending);
+        var got = store.ShownRows!;
+        Assert.Equal(rows, got.Count);
+        // (The rows shown are what the order says: the first of them is read, as the grid would.)
+        Assert.Equal(cells[expected[0]][column].Trim(), store.Shown(0, 1).Single().Cells[column].Trim());
+        int differs = Enumerable.Range(0, rows).FirstOrDefault(i => got[i] != expected[i], -1);
+        Assert.True(differs < 0, differs < 0 ? "" : $"place {differs}: row {got[differs]} ({cells[got[differs]][column]}) stands where row {expected[differs]} ({cells[expected[differs]][column]}) should");
+    }
 }
