@@ -1273,7 +1273,7 @@ public sealed partial class Server(JsonRpc rpc)
                     DateValue => [Item("yearMonth", 10 /* property */, "the date cut at its month: 2027-01 (to group rows by)", order: 0), Item("year", 10, "the year: 2027", order: 1),
                         Item("month", 10, "the month of the year: 1 to 12", order: 2), Item("day", 10, "the day of the month: 15", order: 3)],
                     MonthValue => [Item("year", 10, "the year: 2027", order: 0), Item("month", 10, "the month of the year: 1 to 12", order: 1)],
-                    SpanValue => [Item("seconds", 10, "all of it in seconds, a number: 1:30:00 is 5400", order: 0), Item("minutes", 10, "all of it in minutes: 1:30:00 is 90", order: 1),
+                    SpanValue => [Item("milliseconds", 10, "all of it in thousandths of a second: 0:00:01.500 is 1500", order: 4), Item("seconds", 10, "all of it in seconds, a number: 1:30:00 is 5400", order: 0), Item("minutes", 10, "all of it in minutes: 1:30:00 is 90", order: 1),
                         Item("hours", 10, "all of it in hours: 1:30:00 is 1.5", order: 2), Item("days", 10, "all of it in days: 36:00:00 is 1.5", order: 3)],
                     DateTimeValue => [Item("date", 10, "its day: 2027-01-31 (to group rows by day)", order: 0), Item("hour", 10, "the hour of the day: 0 to 23", order: 1),
                         Item("minute", 10, "the minute of the hour: 0 to 59", order: 2), Item("second", 10, "the second of the minute: 0 to 59", order: 3),

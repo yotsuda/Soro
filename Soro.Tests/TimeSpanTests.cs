@@ -63,6 +63,9 @@ public class TimeSpanTests
               col half = (ended - started) / 2
               col slow = ended - started > 10min and ended - started < 1.5h + 1s
               col back = -(ended - started)
+              col quick = ended - started < 1h and 0.5s + 0.5s = 1s
+              col thousandths = ended - started
+              col ms = thousandths.milliseconds
             """);
         NoErrors(wb);
         // A day and whole days is a day; with a part of a day it is a time.
@@ -73,6 +76,8 @@ public class TimeSpanTests
         Assert.Equal(["0:45:00", "0:07:45.250", "1d 14:00:00"], Column(wb, "half"));
         Assert.Equal(["true", "true", "false"], Column(wb, "slow"));
         Assert.Equal(["-1:30:00", "-0:15:30.500", "-3d 04:00:00"], Column(wb, "back"));
+        Assert.Equal(["false", "true", "false"], Column(wb, "quick"));
+        Assert.Equal(["5,400,000", "930,500", "273,600,000"], Column(wb, "ms"));
     }
 
     [Theory]
@@ -98,6 +103,7 @@ public class TimeSpanTests
     [InlineData("-0:00:07.25", "-0:00:07.250")]
     [InlineData("90s", "0:01:30")]
     [InlineData("1.5h", "1:30:00")]
+    [InlineData("0.25s", "0:00:00.250")]
     [InlineData("10:75", null)]
     [InlineData("ten", null)]
     public void It_is_read_as_it_is_shown_and_as_a_formula_writes_it(string text, string? shown) =>

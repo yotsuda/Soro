@@ -895,7 +895,7 @@ public sealed partial class Workbook
     public static string DateTimeText(DateTime t) => t.ToString(t.Millisecond == 0 ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
 
     // A length of time, as it is shown (1:30:00, 0:00:07.250, 3d 04:00:00, with - before it), as other programs write it
-    // (3.04:00:00), and as a formula writes it (90s, 10min, 1.5h, 3d). Two numbers with one colon are hours and minutes,
+    // (3.04:00:00), and as a formula writes it (90s, 10min, 1.5h, 3d; less than a second is 0.25s: `ms` stays a unit, as times measured are numbers in it). Two numbers with one colon are hours and minutes,
     // as in a spreadsheet.
     [GeneratedRegex(@"^(-)?(?:(\d+)(?:d\s*|\.))?(\d+):(\d{2})(?::(\d{2})(?:[.,](\d{1,7}))?)?$")]
     private static partial Regex SpanRx();

@@ -200,9 +200,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         for (; next < p.Segs.Count; next++)
         {
             // 所要.minutes: a length of time as a number. In Excel it is days, so its hours are 24 times it.
-            if (p.Segs[next] is NameSeg span && column?.Type.Kind != TypeKind.Ref && span.Name is "days" or "hours" or "minutes" or "seconds")
+            if (p.Segs[next] is NameSeg span && column?.Type.Kind != TypeKind.Ref && span.Name is "days" or "hours" or "minutes" or "seconds" or "milliseconds")
             {
-                text = span.Name switch { "days" => text, "hours" => $"({text}*24)", "minutes" => $"({text}*1440)", _ => $"({text}*86400)" };
+                text = span.Name switch { "days" => text, "hours" => $"({text}*24)", "minutes" => $"({text}*1440)", "seconds" => $"({text}*86400)", _ => $"({text}*86400000)" };
                 column = null;
                 continue;
             }

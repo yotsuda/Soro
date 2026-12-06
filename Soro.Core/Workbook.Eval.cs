@@ -268,8 +268,8 @@ public sealed partial class Workbook
             // A length of time as a number: all of it in days, hours, minutes or seconds (90s is 1.5 .minutes).
             if (v is SpanValue length)
             {
-                decimal? per = seg.Name switch { "days" => TimeSpan.TicksPerDay, "hours" => TimeSpan.TicksPerHour, "minutes" => TimeSpan.TicksPerMinute, "seconds" => TimeSpan.TicksPerSecond, _ => null };
-                if (per == null) return Err("DC209", $"a length of time has .days, .hours, .minutes and .seconds (each all of it, as a number: 90s is 1.5 minutes), not '.{seg.Name}'");
+                decimal? per = seg.Name switch { "days" => TimeSpan.TicksPerDay, "hours" => TimeSpan.TicksPerHour, "minutes" => TimeSpan.TicksPerMinute, "seconds" => TimeSpan.TicksPerSecond, "milliseconds" => TimeSpan.TicksPerMillisecond, _ => null };
+                if (per == null) return Err("DC209", $"a length of time has .days, .hours, .minutes, .seconds and .milliseconds (each all of it, as a number: 90s is 1.5 minutes), not '.{seg.Name}'");
                 v = new NumberValue(length.S.Ticks / per.Value, Unit.None);
                 continue;
             }
@@ -380,7 +380,7 @@ public sealed partial class Workbook
                 return Err("DC303", $"'{ctx.Formula.Slice(b)}' is out of the days and times that can be written");
             }
             return Err("DC303", $"'{b.Op}' cannot be done with {Kind(l)} and {Kind(r)} in '{ctx.Formula.Slice(b)}'"
-                + (l is SpanValue && r is NumberValue || l is NumberValue && r is SpanValue ? ": a length of time is written 90s, 10min, 1.5h or 3d, and its number is .seconds, .minutes, .hours or .days" : ""));
+                + (l is SpanValue && r is NumberValue || l is NumberValue && r is SpanValue ? ": a length of time is written 0.25s, 90s, 10min, 1.5h or 3d, and its number is .milliseconds, .seconds, .minutes, .hours or .days" : ""));
         }
 
         if (l is not NumberValue x || r is not NumberValue y)
