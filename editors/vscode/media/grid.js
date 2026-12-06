@@ -702,12 +702,40 @@
     const tableTexts = el('div', 'texts of-table');
     tableTexts.hidden = true;
     tabs.before(tableTexts);
+    // The line over the tabs is dragged, to give the title and the text of the book more of the frame, or less (down
+    // to its title; up to where the grid keeps a few rows). Pressed twice, they have the height they had by
+    // themselves. The height set stays while the preview is open.
+    const headSplit = el0('div', 'headsplit');
+    tabs.before(headSplit);
+    headSplit.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        headSplit.setPointerCapture(e.pointerId);
+        headSplit.classList.add('held');
+        const from = e.clientY, was = summary.getBoundingClientRect().height;
+        // (Room is left under it: the tabs, the header of the grid and a few rows, or a strip of a chart.)
+        const most = Math.max(30, window.innerHeight - summary.getBoundingClientRect().top - 190);
+        const move = m => {
+            summary.classList.add('sized');
+            summary.style.height = Math.max(30, Math.min(was + m.clientY - from, most)) + 'px';
+        };
+        const done = () => {
+            headSplit.classList.remove('held');
+            headSplit.removeEventListener('pointermove', move);
+            headSplit.removeEventListener('pointerup', done);
+            headSplit.removeEventListener('pointercancel', done);
+        };
+        headSplit.addEventListener('pointermove', move);
+        headSplit.addEventListener('pointerup', done);
+        headSplit.addEventListener('pointercancel', done);
+        e.preventDefault();
+    });
+    headSplit.addEventListener('dblclick', () => { summary.classList.remove('sized'); summary.style.height = ''; });
     function drawTexts() {
         const shown = !book ? null : page ? page.texts : chart ? chart.texts : (book.tables.find(t => t.name === table) || {}).texts;
         // (A page is its texts alone: they have the room the table would have.)
         tableTexts.classList.toggle('page', !!page);
         if (page) { if (tableTexts.previousElementSibling !== tabs) tabs.after(tableTexts); }
-        else if (tableTexts.nextElementSibling !== tabs) tabs.before(tableTexts);
+        else if (tableTexts.nextElementSibling !== headSplit) headSplit.before(tableTexts);
         tableTexts.hidden = !shown;
         // (The book is calculated again at every key: a text that is being read stays where it was scrolled to.)
         const scrolled = tableTexts.scrollTop;
@@ -746,6 +774,7 @@
             t.style.clipPath = by ? 'inset(' + by + 'px 0 0 0)' : '';
         });
         headFold.hidden = all === 0;
+        headSplit.hidden = headGone > 0;        // (folded away, or on the way: nothing to drag)
         headFold.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + (headFolded ? 'M3 4l5 5 5-5M3 9l5 5 5-5' : 'M3 12l5-5 5 5M3 7l5-5 5 5') + '"/></svg>';
         headFold.title = say(headFolded ? 'unfoldTexts' : 'foldTexts');
         headFold.setAttribute('aria-expanded', String(!headFolded));
