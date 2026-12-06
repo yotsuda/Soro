@@ -91,7 +91,7 @@ public class JsonRowsTests
     }
 
     [Fact]
-    public void The_time_of_a_line_is_a_day_and_a_time_with_parts_and_two_of_them_are_seconds_apart()
+    public void The_time_of_a_line_is_a_day_and_a_time_with_parts_and_between_two_of_them_lies_a_length_of_time()
     {
         var path = Write("run.log", Log);
         var book = """
@@ -118,11 +118,11 @@ public class JsonRowsTests
         Assert.Equal("10", Cell(0, "hour"));
         Assert.Equal("21", Cell(2, "second"));
         Assert.Equal("2026-11", Cell(2, "month"));
-        Assert.Equal("1.4184", Cell(1, "since"));
+        Assert.Equal("0:00:01.418", Cell(1, "since"));
         Assert.Equal(2, wb.FindTable("late")!.RowCount);
         Assert.Equal(3, wb.FindTable("thatDay")!.RowCount);
         var values = wb.Values.ToDictionary(v => v.Name, v => wb.Format(v.Value));
-        Assert.Equal("1.9067", values["took"]);
+        Assert.Equal("0:00:01.906", values["took"]);
         Assert.Equal("2026-11-07 10:24:21", values["last"]);
         // A part a day and a time has not, and one a date has not.
         Assert.Contains("DC209", new Workbook("table logs from run.log\n  col x = timeStamp.week\n", Path.GetDirectoryName(path)!).Diagnostics.Select(d => d.Code));
@@ -130,7 +130,7 @@ public class JsonRowsTests
 
     // (That Excel calculates the same from them was seen with Excel itself: tools/Check-Xlsx.ps1 samples/logs/logs.soro.)
     [Fact]
-    public void In_an_Excel_workbook_the_parts_are_Excels_and_the_seconds_between_two_times_are_its_days_times_86400()
+    public void In_an_Excel_workbook_the_parts_are_Excels_and_a_length_of_time_is_its_days()
     {
         var dir = AppContext.BaseDirectory;
         while (!Directory.Exists(Path.Combine(dir, "samples"))) dir = Path.GetDirectoryName(dir)!;
@@ -140,7 +140,8 @@ public class JsonRowsTests
         var sheets = string.Concat(zip.Entries.Where(e => e.FullName.StartsWith("xl/worksheets/")).Select(e => new StreamReader(e.Open()).ReadToEnd()));
         Assert.Contains("HOUR(logs[[#This Row],[timeStamp]])", sheets);
         Assert.Contains("INT(logs[[#This Row],[timeStamp]])", sheets);
-        Assert.Contains("ROUND((MAX(logs[timeStamp])-MIN(logs[timeStamp]))*86400,5)", sheets);
+        Assert.Contains("(MAX(logs[timeStamp])-MIN(logs[timeStamp]))", sheets);
+        Assert.Contains("[h]:mm:ss", string.Concat(zip.Entries.Where(e => e.FullName == "xl/styles.xml").Select(e => new StreamReader(e.Open()).ReadToEnd())));
     }
 
     [Fact]

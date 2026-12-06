@@ -4,7 +4,7 @@ book Robot log
 ```md
 # The run of 2026-11-07
 
-The robot wrote **{{ count(logs.level) }}** lines over **{{ took }}** seconds, and **{{ count(errors.level) }}** of them are errors:
+The robot wrote **{{ count(logs.level) }}** lines in **{{ took }}**, and **{{ count(errors.level) }}** of them are errors:
 
 {{ errors }}
 ```
@@ -12,7 +12,7 @@ The robot wrote **{{ count(logs.level) }}** lines over **{{ took }}** seconds, a
 table logs from 2026-11-07_Execution.log
   col day = timeStamp.date
   col hour = timeStamp.hour
-  // The seconds since the line before: where the robot waited.
+  // The time since the line before: where the robot waited.
   col waited = timeStamp - (prev(timeStamp) ?? timeStamp)
 
 table errors from logs
@@ -27,4 +27,4 @@ pivot byLevel from logs
 
 value took = max(logs.timeStamp) - min(logs.timeStamp)
 // The robot is not to stand still for ten minutes: here it did, before the last error.
-check max(logs.waited) < 600 warn
+check max(logs.waited) < 10min warn

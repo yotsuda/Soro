@@ -7,6 +7,7 @@ public sealed record NumberLit(decimal Value, Unit Unit, bool Percent, int Start
 public sealed record TextLit(string Value, int Start, int End) : Expr(Start, End);
 public sealed record DateLit(DateOnly Value, int Start, int End) : Expr(Start, End);
 public sealed record DateTimeLit(DateTime Value, int Start, int End) : Expr(Start, End);
+public sealed record SpanLit(TimeSpan Value, int Start, int End) : Expr(Start, End);
 public sealed record MonthLit(int Year, int Month, int Start, int End) : Expr(Start, End);
 public sealed record BoolLit(bool Value, int Start, int End) : Expr(Start, End);
 public sealed record EmptyLit(int Start, int End) : Expr(Start, End);

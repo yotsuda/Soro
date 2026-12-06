@@ -24,7 +24,9 @@ The first release, as a preview.
   such a file, filtered, sorted and searched as a CSV file is, and a book reads it (`table logs from run.log`).
 - `[book]` **A day and a time is a type** (`datetime`), found from the cells as a date is (`2027-01-31T10:24:19.09+09:00`,
   `2027-01-31 10:24`): its parts (`.date`, `.hour`, `.minute`, `.second`), compared with another and with a
-  date, and one less another is the seconds between them. `samples/logs` reads a robot's log with it.
+  date. What lies between two of them, or two dates, is a length of time (`timespan`: `1:30:00`), written
+  `90min`, `1.5h`, `3d` in a formula, compared, added up, and added to a day. `samples/logs` reads a robot's
+  log with them.
 - `[book]` **A book (`.soro`) beside the CSV files**: types and units for the columns, calculated
   columns, checks, values, and tables written in the book itself. What does not add up is said
   with the row and the reason.

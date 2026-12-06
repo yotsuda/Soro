@@ -106,7 +106,10 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Units are calculated**: 人日 × 円/人日 is 円, and 円 + 人日 is an error.
 - **Dates and times have parts**: a date has `.year`, `.month`, `.day` and `.yearMonth` (to group rows by month); a day
   and a time (`datetime`: `2027-01-31 10:24:19`, read as logs write it, `2027-01-31T10:24:19.09+09:00`) has those
-  and `.date`, `.hour`, `.minute`, `.second`. One time less another is the seconds between them.
+  and `.date`, `.hour`, `.minute`, `.second`.
+- **What lies between two days or two times is a length of time** (`timespan`): `ended - started` is `1:30:00`. It is
+  written `90min`, `1.5h`, `3d`, `45s` in a formula, compared (`took > 10min`), added to a day or a time
+  (`received + 3d`), added up and averaged, and its number is `.seconds`, `.minutes`, `.hours` or `.days`.
 - **Soro does not guess.** An empty cell is not zero; a lookup that finds nothing is an error,
   with the row; a name means one thing. A check that fails shows both sides and every value in it.
 - **A large file costs what the book uses of it.** A book that adds up one column of a 590 MB

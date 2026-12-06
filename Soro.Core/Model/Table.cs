@@ -2,7 +2,7 @@ using Soro.Syntax;
 
 namespace Soro;
 
-public enum TypeKind { Infer, Int, Number, Text, Date, Month, Bool, Percent, Unit, Ref, DateTime }
+public enum TypeKind { Infer, Int, Number, Text, Date, Month, Bool, Percent, Unit, Ref, DateTime, TimeSpan }
 
 /// <summary>The declared type of a column: a basic type, a unit, or a table whose rows it names.</summary>
 public sealed record ColType(TypeKind Kind, Unit? Unit = null, TableData? Table = null)

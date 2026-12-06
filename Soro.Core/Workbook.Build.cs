@@ -790,7 +790,7 @@ public sealed partial class Workbook
             all.AddRange(values.Where(v => v is not RowValue));
             values = all;
         }
-        else if (values.Count > 1 && values[0] is NumberValue or DateValue or DateTimeValue or MonthValue && values.All(v => Order(v, values[0]) != null))
+        else if (values.Count > 1 && values[0] is NumberValue or DateValue or DateTimeValue or SpanValue or MonthValue && values.All(v => Order(v, values[0]) != null))
         {
             values = [.. values.OrderBy(v => v, Comparer<Value>.Create((a, b) => Order(a, b) ?? 0))];
         }
@@ -848,13 +848,17 @@ public sealed partial class Workbook
             case "text": return new ColType(TypeKind.Text);
             case "date": return new ColType(TypeKind.Date);
             case "datetime": return new ColType(TypeKind.DateTime);
+            case "timespan": return new ColType(TypeKind.TimeSpan);
+            case "d" or "h" or "min" or "s":
+                Error("DC218", $"'{d.TypeText}' is how a length of time is written in a formula (10min, 1.5h, 3d, 90s), not a unit: for a column of them write `timespan`", d.Line, t.Name, d.Name);
+                return ColType.Infer;
             case "month": return new ColType(TypeKind.Month);
             case "bool": return new ColType(TypeKind.Bool);
             case "%": return new ColType(TypeKind.Percent);
         }
         if (_tables.TryGetValue(d.TypeText, out var table)) return new ColType(TypeKind.Ref, Table: table);
         if (Unit.TryParse(d.TypeText, out var unit)) return new ColType(TypeKind.Unit, Unit: unit);
-        Error("DC218", $"'{d.TypeText}' is not a type: write int, number, text, date, datetime, month, bool, %, a unit like 円 or 円/人日, or the name of a table", d.Line, t.Name, d.Name);
+        Error("DC218", $"'{d.TypeText}' is not a type: write int, number, text, date, datetime, timespan, month, bool, %, a unit like 円 or 円/人日, or the name of a table", d.Line, t.Name, d.Name);
         return ColType.Infer;
     }
 
@@ -889,6 +893,51 @@ public sealed partial class Workbook
 
     /// <summary>A day and a time as Soro writes them: 2027-01-31 10:24:19, with the parts of the second it has (to the thousandth).</summary>
     public static string DateTimeText(DateTime t) => t.ToString(t.Millisecond == 0 ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+
+    // A length of time, as it is shown (1:30:00, 0:00:07.250, 3d 04:00:00, with - before it), as other programs write it
+    // (3.04:00:00), and as a formula writes it (90s, 10min, 1.5h, 3d). Two numbers with one colon are hours and minutes,
+    // as in a spreadsheet.
+    [GeneratedRegex(@"^(-)?(?:(\d+)(?:d\s*|\.))?(\d+):(\d{2})(?::(\d{2})(?:[.,](\d{1,7}))?)?$")]
+    private static partial Regex SpanRx();
+
+    [GeneratedRegex(@"^(-)?(\d+(?:\.\d+)?)\s*(d|h|min|s)$")]
+    private static partial Regex SpanWordRx();
+
+    /// <summary>The seconds of the words a length of time is written with in a formula: 10min is 600.</summary>
+    public static decimal? SpanSeconds(string word) => word switch { "d" => 86400m, "h" => 3600m, "min" => 60m, "s" => 1m, _ => null };
+
+    internal static bool TrySpan(string s, out TimeSpan span)
+    {
+        span = default;
+        try
+        {
+            var w = SpanWordRx().Match(s);
+            if (w.Success)
+            {
+                span = TimeSpan.FromTicks((long)(decimal.Parse(w.Groups[2].Value, CultureInfo.InvariantCulture) * SpanSeconds(w.Groups[3].Value)!.Value * TimeSpan.TicksPerSecond));
+                if (w.Groups[1].Success) span = -span;
+                return true;
+            }
+            var m = SpanRx().Match(s);
+            if (!m.Success) return false;
+            long days = m.Groups[2].Success ? long.Parse(m.Groups[2].Value) : 0, hours = long.Parse(m.Groups[3].Value);
+            int minutes = int.Parse(m.Groups[4].Value), seconds = m.Groups[5].Success ? int.Parse(m.Groups[5].Value) : 0;
+            if (minutes > 59 || seconds > 59) return false;
+            long ticks = m.Groups[6].Success ? long.Parse(m.Groups[6].Value.PadRight(7, '0')) : 0;
+            span = TimeSpan.FromTicks(checked((((days * 24 + hours) * 60 + minutes) * 60 + seconds) * TimeSpan.TicksPerSecond + ticks));
+            if (m.Groups[1].Success) span = -span;
+            return true;
+        }
+        catch (Exception e) when (e is OverflowException or FormatException) { return false; }
+    }
+
+    /// <summary>A length of time as Soro writes it: 1:30:00, 0:00:07.250; from a day on, 3d 04:00:00.</summary>
+    public static string SpanText(TimeSpan span)
+    {
+        var s = span.Duration();
+        string parts = s.Milliseconds == 0 ? $"{s.Minutes:00}:{s.Seconds:00}" : $"{s.Minutes:00}:{s.Seconds:00}.{s.Milliseconds:000}";
+        return (span < TimeSpan.Zero ? "-" : "") + (s.Days > 0 ? $"{s.Days}d {s.Hours:00}:{parts}" : $"{s.Hours}:{parts}");
+    }
 
     internal static bool TryMonth(string s, out MonthValue month)
     {
@@ -937,6 +986,8 @@ public sealed partial class Workbook
             case TypeKind.DateTime:
                 // (A day alone is that day at its start.)
                 return TryDateTime(raw, out var at) ? new DateTimeValue(at) : TryDate(raw, out var day) ? new DateTimeValue(day.ToDateTime(TimeOnly.MinValue)) : Bad("a date and time like 2027-01-31 10:24:19");
+            case TypeKind.TimeSpan:
+                return TrySpan(raw, out var span) ? new SpanValue(span) : Bad("a length of time like 1:30:00, 3d 04:00:00 or 90s");
             case TypeKind.Month:
                 return TryMonth(raw, out var m) ? m : Bad("a month like 2027-01");
             case TypeKind.Bool:
@@ -978,6 +1029,7 @@ public sealed partial class Workbook
         NumberValue n => n.N.ToString("0.############################", CultureInfo.InvariantCulture),
         DateValue d => d.D.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         DateTimeValue t => DateTimeText(t.T),
+        SpanValue s => SpanText(s.S),
         MonthValue m => $"{m.Year:0000}-{m.Month:00}",
         BoolValue b => b.B ? "true" : "false",
         RowValue r => RowLabel(r.Table, r.Row),

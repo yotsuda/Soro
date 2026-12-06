@@ -38,6 +38,7 @@ public sealed partial class Workbook
         TextValue => "text",
         DateValue => "a date",
         DateTimeValue => "a date and time",
+        SpanValue => "a length of time",
         MonthValue => "a month",
         BoolValue => "true/false",
         RowValue r => $"a row of '{r.Table.Name}'",
@@ -131,6 +132,7 @@ public sealed partial class Workbook
             case TextLit t: return new TextValue(t.Value);
             case DateLit d: return new DateValue(d.Value);
             case DateTimeLit at: return new DateTimeValue(at.Value);
+            case SpanLit span: return new SpanValue(span.Value);
             case MonthLit m: return new MonthValue(m.Year, m.Month);
             case BoolLit b: return new BoolValue(b.Value);
             case EmptyLit: return EmptyValue.Instance;
@@ -148,6 +150,7 @@ public sealed partial class Workbook
                 if (v is ErrorValue) return v;
                 if (u.Op == "not") return v is BoolValue b ? new BoolValue(!b.B) : Err("DC303", $"'not' needs true/false, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
                 if (v is EmptyValue) return EmptyOperand(u.Operand, ctx);
+                if (v is SpanValue less) return new SpanValue(-less.S);
                 return v is NumberValue n ? n with { N = -n.N } : Err("DC303", $"'-' needs a number, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
             }
 
@@ -262,6 +265,14 @@ public sealed partial class Workbook
             if (v is EmptyValue) return v;
             // A part of a date: 日付.year, 日付.month (1 to 12), 日付.day, and 日付.yearMonth (the date cut at its month:
             // 2027-01). Of a month: its year and its month.
+            // A length of time as a number: all of it in days, hours, minutes or seconds (90s is 1.5 .minutes).
+            if (v is SpanValue length)
+            {
+                decimal? per = seg.Name switch { "days" => TimeSpan.TicksPerDay, "hours" => TimeSpan.TicksPerHour, "minutes" => TimeSpan.TicksPerMinute, "seconds" => TimeSpan.TicksPerSecond, _ => null };
+                if (per == null) return Err("DC209", $"a length of time has .days, .hours, .minutes and .seconds (each all of it, as a number: 90s is 1.5 minutes), not '.{seg.Name}'");
+                v = new NumberValue(length.S.Ticks / per.Value, Unit.None);
+                continue;
+            }
             if (v is DateValue or MonthValue or DateTimeValue)
             {
                 if (DatePart(v, seg.Name) is not { } part)
@@ -337,9 +348,40 @@ public sealed partial class Workbook
             return new BoolValue(b.Op switch { "<" => order < 0, "<=" => order <= 0, ">" => order > 0, _ => order >= 0 });
         }
 
-        // One time less another: the seconds between them (a day alone is that day at its start).
-        if (b.Op == "-" && (l is DateTimeValue || r is DateTimeValue) && Moment(l) is { } later && Moment(r) is { } earlier)
-            return new NumberValue((decimal)(later - earlier).Ticks / TimeSpan.TicksPerSecond, Unit.None);
+        // Days, times and the lengths of time between them.
+        if (l is DateValue or DateTimeValue or SpanValue || r is DateValue or DateTimeValue or SpanValue)
+        {
+            try
+            {
+                switch (l, r, b.Op)
+                {
+                    // One day or time less another is what lies between them.
+                    case (DateValue or DateTimeValue, DateValue or DateTimeValue, "-"):
+                        return new SpanValue(Moment(l)!.Value - Moment(r)!.Value);
+                    // A day and whole days is a day; with a part of a day, or from a time, it is a time.
+                    case (DateValue or DateTimeValue, SpanValue by, "+" or "-"):
+                        return Moved(l, b.Op == "+" ? by.S : -by.S);
+                    case (SpanValue by, DateValue or DateTimeValue, "+"):
+                        return Moved(r, by.S);
+                    case (SpanValue x1, SpanValue y1, "+"): return new SpanValue(x1.S + y1.S);
+                    case (SpanValue x1, SpanValue y1, "-"): return new SpanValue(x1.S - y1.S);
+                    case (SpanValue x1, SpanValue y1, "/"):
+                        if (y1.S == TimeSpan.Zero) return Err("DC304", $"'{ctx.Formula.Slice(b.Right)}' is no time at all, and nothing divides by zero");
+                        return new NumberValue((decimal)x1.S.Ticks / y1.S.Ticks, Unit.None);
+                    case (SpanValue x1, NumberValue { Unit: { IsNone: true } or { IsAny: true } } k, "*"): return new SpanValue(TimeSpan.FromTicks((long)(x1.S.Ticks * k.N)));
+                    case (NumberValue { Unit: { IsNone: true } or { IsAny: true } } k, SpanValue y1, "*"): return new SpanValue(TimeSpan.FromTicks((long)(y1.S.Ticks * k.N)));
+                    case (SpanValue x1, NumberValue { Unit: { IsNone: true } or { IsAny: true } } k, "/"):
+                        if (k.N == 0) return Err("DC304", $"'{ctx.Formula.Slice(b.Right)}' is zero, and nothing divides by zero");
+                        return new SpanValue(TimeSpan.FromTicks((long)(x1.S.Ticks / k.N)));
+                }
+            }
+            catch (Exception e) when (e is OverflowException or ArgumentOutOfRangeException)
+            {
+                return Err("DC303", $"'{ctx.Formula.Slice(b)}' is out of the days and times that can be written");
+            }
+            return Err("DC303", $"'{b.Op}' cannot be done with {Kind(l)} and {Kind(r)} in '{ctx.Formula.Slice(b)}'"
+                + (l is SpanValue && r is NumberValue || l is NumberValue && r is SpanValue ? ": a length of time is written 90s, 10min, 1.5h or 3d, and its number is .seconds, .minutes, .hours or .days" : ""));
+        }
 
         if (l is not NumberValue x || r is not NumberValue y)
             return Err("DC303", $"'{b.Op}' needs numbers, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)} and the right is {Kind(r)}");
@@ -369,6 +411,7 @@ public sealed partial class Workbook
             case (TextValue x, TextValue y): return x.S == y.S;
             case (DateValue x, DateValue y): return x.D == y.D;
             case (DateTimeValue or DateValue, DateTimeValue or DateValue): return Moment(a) == Moment(b);
+            case (SpanValue x, SpanValue y): return x.S == y.S;
             case (MonthValue x, MonthValue y): return x.Year == y.Year && x.Month == y.Month;
             case (BoolValue x, BoolValue y): return x.B == y.B;
             case (RowValue x, RowValue y): return x.Table == y.Table ? x.Row == y.Row : null;
@@ -379,6 +422,9 @@ public sealed partial class Workbook
         }
     }
 
+    static Value Moved(Value from, TimeSpan by) =>
+        from is DateValue d && by.Ticks % TimeSpan.TicksPerDay == 0 ? new DateValue(d.D.AddDays((int)(by.Ticks / TimeSpan.TicksPerDay))) : new DateTimeValue(Moment(from)!.Value + by);
+
     static DateTime? Moment(Value v) => v switch { DateTimeValue t => t.T, DateValue d => d.D.ToDateTime(TimeOnly.MinValue), _ => null };
 
     static int? Order(Value a, Value b) => (a, b) switch
@@ -388,6 +434,7 @@ public sealed partial class Workbook
         (DateValue x, DateValue y) => x.D.CompareTo(y.D),
         // (A time beside a day: the day is its start, so `時刻 >= 2027-01-31` is that day and after.)
         (DateTimeValue or DateValue, DateTimeValue or DateValue) => Moment(a)!.Value.CompareTo(Moment(b)!.Value),
+        (SpanValue x, SpanValue y) => x.S.CompareTo(y.S),
         (MonthValue x, MonthValue y) => (x.Year * 12 + x.Month).CompareTo(y.Year * 12 + y.Month),
         _ => null,
     };
@@ -739,6 +786,18 @@ public sealed partial class Workbook
                 if (name == "min" ? order < 0 : order > 0) best = v;
             }
             return best;
+        }
+
+        // Lengths of time are added up and averaged as numbers are.
+        if (values.Count > 0 && values.All(v => v is SpanValue) && name is "sum" or "cumsum" or "avg" or "median")
+        {
+            var ticks = values.Select(v => (decimal)((SpanValue)v).S.Ticks).Order().ToList();
+            return new SpanValue(TimeSpan.FromTicks((long)(name switch
+            {
+                "avg" => ticks.Sum() / ticks.Count,
+                "median" => ticks.Count % 2 == 1 ? ticks[ticks.Count / 2] : (ticks[ticks.Count / 2 - 1] + ticks[ticks.Count / 2]) / 2,
+                _ => ticks.Sum(),
+            })));
         }
 
         var numbers = new List<NumberValue>();

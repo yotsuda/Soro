@@ -363,10 +363,10 @@ public class WorkbookTests
     {
         var wb = Book("""
             table t
-              col hours : h
-              col rate : 円/h
+              col hours : hr
+              col rate : 円/hr
               col cost = hours * rate : 円
-              col wrong = hours * rate : h
+              col wrong = hours * rate : hr
               - 2, 1000
             """);
         Assert.Equal(["DC302"], Codes(wb));
@@ -388,7 +388,7 @@ public class WorkbookTests
             table work
               col role : rates
               col month : month
-              col hours : h
+              col hours : hr
               - dev, 2027-01, 2
               - dev, 2027-02, 3
               - ops, 2027-01, 1
@@ -398,7 +398,7 @@ public class WorkbookTests
               col wrongOrder = sum(work.hours by role where month = 2027-01)
             table plan
               key role, month
-              col planned : h
+              col planned : hr
               col done = sum(work.hours by role, month)
               - dev, 2027-02, 4
               - ops, 2027-02, 1
@@ -409,7 +409,7 @@ public class WorkbookTests
         Assert.Equal([5m, 1m, 0m], Enumerable.Range(0, 3).Select(r => Number(wb, "byRole", r, "hours")));
         Assert.Equal([2m, 1m, 0m], Enumerable.Range(0, 3).Select(r => Number(wb, "byRole", r, "january")));
         Assert.Equal([3m, 0m], Enumerable.Range(0, 2).Select(r => Number(wb, "plan", r, "done")));
-        Assert.Equal(new NumberValue(0, Unit.Of("h")), Cell(wb, "byRole", 2, "hours"));
+        Assert.Equal(new NumberValue(0, Unit.Of("hr")), Cell(wb, "byRole", 2, "hours"));
     }
 
     [Fact]

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Soro.Syntax;
 
-public enum Tok { Number, String, Date, Month, Name, Sym, End, DateTime }
+public enum Tok { Number, String, Date, Month, Name, Sym, End, DateTime, Span }
 
 public readonly record struct Token(
     Tok Kind, string Text, int Start, int End, decimal Number = 0, Unit? Unit = null, bool Percent = false);
@@ -124,6 +124,12 @@ public static partial class Lexer
             {
                 j++;
                 while (j < n && IsNameChar(s[j])) j++;
+            }
+            // A length of time: 90s, 10min, 1.5h, 3d (these four words are not units). Its number is its seconds.
+            if (!percent && Workbook.SpanSeconds(s[u..j]) is { } seconds)
+            {
+                tokens.Add(new Token(Tok.Span, s[i..j], i, j, value * seconds));
+                return j;
             }
             Unit.TryParse(s[u..j], out unit);
         }

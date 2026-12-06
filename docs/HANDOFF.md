@@ -93,7 +93,7 @@
 
 ## 2. 2026-12-06 の現在地と、次にすること
 
-テストは 303 個（`dotnet test`）、e2e は `tools/Test-Extension.ps1 -TimeoutSeconds 150`（大きなファイルの手順を足したので
+テストは 321 個（`dotnet test`）、e2e は `tools/Test-Extension.ps1 -TimeoutSeconds 150`（大きなファイルの手順を足したので
 110 秒では足りないことがある）。ローカルは origin より 80 コミットあまり進んでいる（push はユーザー）。
 
 ### この日に入れたもの（細部は DESIGN の該当の節）
@@ -116,7 +116,7 @@
   サーバーは要るときに起こす、`where`・`sort` に自分の計算列（3.13）、**文章**（` ```md `、3.21）、文章の中の引用
   `{{ … }}` と **`page`**（3.22）、文章の中のフェンスと Lily# の楽譜（3.23）、**JSON の行を表として読む**（3.24。
   読むだけ。`JsonRows` が一時フォルダに CSV として書き出す。グリッドは `soro.rows`、「グリッドで開く」）、
-  **日時の型 `datetime`**（3.25。部分 `.date`・`.hour` など、引き算は秒）。見本は `samples/logs`（Excel で照合済み）。
+  **日時の型 `datetime`**（3.25。部分 `.date`・`.hour` など）、**長さの型 `timespan`**（3.26。日付・日時の引き算。`10min`・`3d`）。見本は `samples/logs`（Excel で照合済み）。
 
 ### リリースを止めているもの
 

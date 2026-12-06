@@ -1158,7 +1158,7 @@ public sealed partial class Server(JsonRpc rpc)
         Value? Sample(TableData? of, Column c)
         {
             if (of == null || book == null) return null;
-            try { return Enumerable.Range(0, Math.Min(of.RowCount, 50)).Select(r => book.GetCell(of, r, c)).FirstOrDefault(v => v is NumberValue or TextValue or DateValue or DateTimeValue or MonthValue or BoolValue); }
+            try { return Enumerable.Range(0, Math.Min(of.RowCount, 50)).Select(r => book.GetCell(of, r, c)).FirstOrDefault(v => v is NumberValue or TextValue or DateValue or DateTimeValue or SpanValue or MonthValue or BoolValue); }
             catch (Exception e) when (e is InvalidOperationException or ArgumentException or KeyNotFoundException) { return null; }
         }
         string? About(TableData? of, Column c)
@@ -1273,6 +1273,8 @@ public sealed partial class Server(JsonRpc rpc)
                     DateValue => [Item("yearMonth", 10 /* property */, "the date cut at its month: 2027-01 (to group rows by)", order: 0), Item("year", 10, "the year: 2027", order: 1),
                         Item("month", 10, "the month of the year: 1 to 12", order: 2), Item("day", 10, "the day of the month: 15", order: 3)],
                     MonthValue => [Item("year", 10, "the year: 2027", order: 0), Item("month", 10, "the month of the year: 1 to 12", order: 1)],
+                    SpanValue => [Item("seconds", 10, "all of it in seconds, a number: 1:30:00 is 5400", order: 0), Item("minutes", 10, "all of it in minutes: 1:30:00 is 90", order: 1),
+                        Item("hours", 10, "all of it in hours: 1:30:00 is 1.5", order: 2), Item("days", 10, "all of it in days: 36:00:00 is 1.5", order: 3)],
                     DateTimeValue => [Item("date", 10, "its day: 2027-01-31 (to group rows by day)", order: 0), Item("hour", 10, "the hour of the day: 0 to 23", order: 1),
                         Item("minute", 10, "the minute of the hour: 0 to 59", order: 2), Item("second", 10, "the second of the minute: 0 to 59", order: 3),
                         Item("yearMonth", 10, "its day cut at its month: 2027-01", order: 4), Item("year", 10, "the year: 2027", order: 5),
@@ -1352,14 +1354,14 @@ public sealed partial class Server(JsonRpc rpc)
         {
             // The types there are, the units the book already uses, and the tables a column can name a row of.
             var units = (book?.Decl.Tables ?? []).SelectMany(t => t.Cols).Select(c => c.TypeText?.Trim()).OfType<string>()
-                .Where(u => u.Length > 0 && u is not ("int" or "number" or "text" or "date" or "datetime" or "month" or "bool" or "%") && book?.FindTable(u) == null).Distinct().ToList();
+                .Where(u => u.Length > 0 && u is not ("int" or "number" or "text" or "date" or "datetime" or "timespan" or "month" or "bool" or "%") && book?.FindTable(u) == null).Distinct().ToList();
             // (A unit is any name: 円 is offered in a book that has none yet, to show that one can be written.)
             var types = units.Select((u, i) => Item(u, 11 /* unit */, "a unit this book uses: amounts of it add up, and do not mix with another", order: i))
                 .Concat(units.Count == 0 ? [Item("円", 11, "a unit: any name can be one (円, USD, 個, kg). Amounts of it add up, and do not mix with another", order: 0)] : [])
                 .Concat(new (string Type, string For)[]
                 {
                     ("int", "a whole number: 12"), ("number", "a number, with decimals or not: 12.5"), ("%", "a ratio, shown in percent: 0.25 is 25%"),
-                    ("date", "a day: 2027-01-05"), ("datetime", "a day and a time: 2027-01-05 10:24:19"), ("month", "a month of a year: 2027-01"), ("text", "words, as they are"), ("bool", "true or false"),
+                    ("date", "a day: 2027-01-05"), ("datetime", "a day and a time: 2027-01-05 10:24:19"), ("timespan", "a length of time: 1:30:00 (in a formula 90min, 1.5h, 3d, 45s)"), ("month", "a month of a year: 2027-01"), ("text", "words, as they are"), ("bool", "true or false"),
                 }.Select((type, i) => Item(type.Type, 25 /* type */, type.For, order: 100 + i)))
                 .Concat((book?.Tables ?? []).Where(t => t.Name != name && !t.Decl.IsPivot).Select((t, i) => Item(t.Name, 7, "a row of this table", order: 200 + i)));
             // A unit is any name, so there is no list of them: a few are shown last, as examples of what can be written (money of

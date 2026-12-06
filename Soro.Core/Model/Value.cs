@@ -11,6 +11,9 @@ public sealed record MonthValue(int Year, int Month) : Value;
 
 /// <summary>A day and a time of it, as they are written: 2027-01-31 10:24:19. Where it was written (+09:00) is not kept.</summary>
 public sealed record DateTimeValue(DateTime T) : Value;
+
+/// <summary>A length of time: what lies between two days or two times. 1:30:00, 3d 04:00:00.</summary>
+public sealed record SpanValue(TimeSpan S) : Value;
 public sealed record BoolValue(bool B) : Value;
 
 /// <summary>An empty cell. It is not zero: arithmetic on it is an error until `??` gives it a value.</summary>
