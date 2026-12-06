@@ -307,7 +307,7 @@
     // The marks of the other tabs: a table (and a view, which is a table laid out) by a small grid, a page by lines of text.
     const TAB_MARKS = {
         table: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><rect x="1.5" y="2.5" width="13" height="11" rx="1"/><path d="M1.5 6.5h13M1.5 10h13M6.5 2.5v11"/></svg>',
-        page: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="2.5" width="13" height="3" rx="0.5"/><rect x="1.5" y="7.5" width="13" height="1.2"/><rect x="1.5" y="10.3" width="13" height="1.2"/><rect x="1.5" y="13.1" width="9" height="1.2"/></svg>',
+        page: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2 3.5h12M2 6.8h12M2 10.1h12M2 13.4h7"/></svg>',
     };
     function markOf(drawing) {
         const mark = el('span', 'mark');
