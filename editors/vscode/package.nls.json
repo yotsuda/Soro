@@ -4,7 +4,7 @@
   "editor.preview": "Soro Preview",
   "editor.rows": "Soro Grid (rows of JSON)",
   "command.openRows": "Open as a Grid",
-  "command.newBook": "Soro Book",
+  "command.newBook": "Soro Book…",
   "command.openPreview": "Open Preview to the Side",
   "command.openGrid": "Open Preview to the Side",
   "command.exportXlsx": "Export to Excel",

@@ -1007,15 +1007,25 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     });
 
-    await step('File > New File… has a book of Soro: one not yet saved, with the lines a book starts with', async () => {
+    await step('File > New File… has a book of Soro: made beside the file that is chosen for it, a CSV file or a log', async () => {
         const manifest = vscode.extensions.getExtension('yotsuda.soro').packageJSON;
         assert.deepStrictEqual(manifest.contributes.menus['file/newFile'], [{ command: 'soro.newBook', group: 'file' }]);
-        await vscode.commands.executeCommand('soro.newBook');
-        const editor = vscode.window.activeTextEditor;
-        assert.ok(editor && editor.document.isUntitled, 'a new book is a file not yet saved');
-        assert.strictEqual(editor.document.languageId, 'soro');
-        assert.match(editor.document.getText().replace(/\r\n/g, '\n'), /^book \S+\n\ntable \S+ from file\.csv\n  \n$/);
-        await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+        // (The file is chosen in a dialog; here it is handed over.) A CSV file: a pivot chosen from its columns.
+        const csvPath = path.join(dir, 'newbook.csv');
+        fs.writeFileSync(csvPath, 'id,kind,amount\n1,tool,300\n2,server,1200\n3,tool,150\n4,server,800\n');
+        const said = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(csvPath));
+        assert.ok(said && !said.bad, 'a book with a pivot must be made for a file with a column to group by');
+        const made = path.join(dir, 'newbook.soro');
+        await until('the new book beside the CSV file', () => fs.existsSync(made));
+        assert.match(fs.readFileSync(made, 'utf8').replace(/\r\n/g, '\n'), /\ntable \S+ from newbook\.csv\n[\s\S]*\npivot /);
+        assert.strictEqual(vscode.window.activeTextEditor.document.uri.fsPath.toLowerCase(), made.toLowerCase());
+        // A log of rows of JSON with nothing to group by: the book of the table alone, and it is said why there is no pivot.
+        const logPath = path.join(dir, 'newbook_Execution.log');
+        fs.writeFileSync(logPath, '10:00:00.0000 Info {"message":"one"}\n10:00:01.0000 Info {"message":"two"}\n');
+        const plain = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(logPath));
+        assert.ok(plain && plain.bad);
+        assert.strictEqual(fs.readFileSync(path.join(dir, 'newbook_Execution.soro'), 'utf8'), 'book newbook_Execution\n\ntable newbook_Execution from newbook_Execution.log\n');
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 
     await step('what the tests changed is put back, unsaved', async () => {

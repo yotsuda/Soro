@@ -7,7 +7,7 @@ import { LanguageClient, LanguageClientOptions, ServerOptions } from 'vscode-lan
 import { GridHandlers, GridPanel, Said, STRIPES, stripes, words } from './grid';
 import { SheetEditor } from './sheetEditor';
 import { addMcpToClaudeCode, offerMcpToChat, offerMcpToClaudeCode, removeMcpFromClaudeCode } from './mcp';
-import { openBookOf } from './pivot';
+import { addPivot, openBookOf } from './pivot';
 
 /** A change to a document: the text from one position to another becomes `text`. */
 interface Edit { startLine: number; startCharacter: number; endLine: number; endCharacter: number; text: string }
@@ -322,16 +322,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             catch (e) { void vscode.window.showErrorMessage(t('Soro: the preview could not be opened: {0}', e instanceof Error ? e.stack ?? e.message : String(e))); }
         }),
         vscode.commands.registerCommand('soro.openGrid', (given?: unknown) => openSheet(context, given)),
-        // File > New File…: a book not yet saved, with the lines a book starts with to be typed over (Tab goes from one
-        // to the next). The words and the files are offered as they are typed.
-        vscode.commands.registerCommand('soro.newBook', async () => {
-            const document = await vscode.workspace.openTextDocument({ language: 'soro', content: '' });
-            const editor = await vscode.window.showTextDocument(document);
-            const say = (english: string): string => t(english).replace(/[$}\\]/g, m => '\\' + m);
-            await editor.insertSnippet(new vscode.SnippetString(
-                `book \${1:${say('Title')}}\n\n`
-                + `table \${2:${say('data')}} from \${3:file.csv}\n`
-                + '  $0\n'));
+        // File > New File…: the file the book is to read is chosen, and a book is made beside it (it names the file by
+        // where it lies, so it has to lie somewhere): a pivot chosen from the file's columns, or, where none can be
+        // chosen, the table alone. It opens with its preview. A book that is there is never written over.
+        vscode.commands.registerCommand('soro.newBook', async (given?: unknown) => {
+            const picked = given instanceof vscode.Uri ? given : (await vscode.window.showOpenDialog({
+                title: t('Soro: the file the new book reads'),
+                openLabel: t('Make the Book'),
+                canSelectMany: false,
+                defaultUri: vscode.window.activeTextEditor?.document.uri.scheme === 'file'
+                    ? vscode.Uri.file(path.dirname(vscode.window.activeTextEditor.document.uri.fsPath)) : vscode.workspace.workspaceFolders?.[0]?.uri,
+                filters: { [t('CSV files and rows of JSON')]: ['csv', 'tsv', 'tab', 'jsonl', 'ndjson', 'json', 'log'], [t('All files')]: ['*'] },
+            }))?.[0];
+            if (!picked || !client) return undefined;
+            const said = await addPivot(client, picked);
+            if (!said?.bad) { if (said) vscode.window.setStatusBarMessage('Soro: ' + said.message, 6000); return said; }
+            // No pivot to choose (no column to group by, a file that cannot be read as a table): the book of the table alone,
+            // and what was said of the file.
+            const dir = path.dirname(picked.fsPath), base = path.basename(picked.fsPath, path.extname(picked.fsPath));
+            let target = path.join(dir, base + '.soro');
+            for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${base}-${n}.soro`);
+            const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
+            fs.writeFileSync(target, `book ${base.replace(/\s+/g, ' ')}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n`, 'utf8');
+            await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target), { preview: false });
+            await vscode.commands.executeCommand('soro.openPreview');
+            void vscode.window.showWarningMessage('Soro: ' + said.message);
+            return said;
         }),
         // The button that opens rows of JSON in the grid is shown on a file that holds them: not on every log.
         vscode.window.onDidChangeActiveTextEditor(editor => {
