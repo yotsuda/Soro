@@ -34,6 +34,7 @@
     "japanese"
   ],
   "activationEvents": [
+    "onStartupFinished",
     "onLanguage:soro",
     "onLanguage:csv",
     "onMcpCollection:soro.mcp",

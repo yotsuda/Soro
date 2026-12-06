@@ -306,7 +306,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         watcher, watcher.onDidChange(recalculate), watcher.onDidCreate(recalculate), watcher.onDidDelete(recalculate),
     );
 
-    await client.start();
+    // The extension starts with VS Code (to ask, once, about Claude Code: see offerMcpToClaudeCode), but its server is
+    // started only when there is something for it to do: a book or a CSV file open now, or opened later. (A grid, a
+    // preview and every command ask the server for something, and asking starts it.)
+    const ours = (document: vscode.TextDocument): boolean => document.languageId === 'soro' || isCsv(document);
+    const shown = (): boolean => vscode.workspace.textDocuments.some(ours) || vscode.window.tabGroups.all.some(group => group.tabs.some(tab =>
+        tab.input instanceof vscode.TabInputCustom && tab.input.viewType.startsWith('soro.') || tab.input instanceof vscode.TabInputWebview && tab.input.viewType.includes('soro')));
+    if (shown()) await client.start();
+    else {
+        const opened = vscode.workspace.onDidOpenTextDocument(document => {
+            if (!ours(document)) return;
+            opened.dispose();
+            void client!.start();
+        });
+        context.subscriptions.push(opened);
+    }
     return {
         handlers: () => ({ sheet: sheetHandlers, book: book?.handlers }),
         received: () => ({ sheet: sheet?.panel.received ?? [], book: book?.panel.received ?? [] }),
