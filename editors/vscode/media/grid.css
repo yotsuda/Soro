@@ -482,9 +482,11 @@ body:not([data-stripes="off"]) .row.alt .cell.k-computed, body:not([data-stripes
 #summary .checks { font-weight: 600; }
 #summary .open-data { margin-left: auto; padding: 1px 10px; border: 1px solid var(--line); border-radius: 3px; font: inherit; color: inherit; background: transparent; cursor: pointer; }
 /* The button that folds what stands over the tabs, and unfolds it: at the right end of the tabs, where it stays when they are scrolled sideways. */
-#tabs .fold { flex: none; position: sticky; right: 0; margin-left: auto; align-self: center; width: 22px; padding: 0; border: 1px solid transparent; border-radius: 3px; font: inherit; line-height: 1.4; color: var(--soft); background: var(--head); cursor: pointer; }
-#tabs .fold:hover { color: var(--vscode-editor-foreground); border-color: var(--line); }
-#tabs .fold:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+#tabs .fold { flex: none; position: sticky; right: 0; margin: 0 0 3px auto; align-self: center; display: flex; align-items: center; justify-content: center; width: 34px; height: 24px; padding: 0;
+    border: 1px solid var(--vscode-button-border, var(--line)); border-radius: 4px; color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground)); background: var(--vscode-button-secondaryBackground, var(--head)); cursor: pointer; }
+#tabs .fold svg { width: 16px; height: 16px; }
+#tabs .fold:hover { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+#tabs .fold:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 #summary .open-data:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 #summary .checks.ok { color: var(--ok); }
 #summary .checks.bad { color: var(--bad); }

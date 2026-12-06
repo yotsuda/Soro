@@ -723,10 +723,9 @@
     }
 
     // What stands over the tabs (the title of the book with its checks, what it gets wrong, its text, and the text of
-    // the table) goes up out of the frame as a page does: the wheel turned over it (when it has nothing more of its
-    // own to scroll by) slides it up, and the grid takes its room; turned back over the tabs, it brings it down again.
-    // A button at the right end of the tabs folds and unfolds it, for a reader without a wheel (and to see that
-    // something is folded away). Over the grid, the wheel scrolls rows as ever.
+    // the table) is folded away by a button at the right end of the tabs, and the grid takes its room; pressed again,
+    // it comes back. (The wheel did this too, turned over it: a reader scrolling came to fold it without meaning to,
+    // and the button was the handier of the two.)
     let headGone = 0, headFolded = false;
     const headFold = el('button', 'fold');
     headFold.type = 'button';
@@ -747,15 +746,13 @@
             t.style.clipPath = by ? 'inset(' + by + 'px 0 0 0)' : '';
         });
         headFold.hidden = all === 0;
-        headFold.textContent = headFolded ? '▾' : '▴';
+        headFold.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + (headFolded ? 'M3 4l5 5 5-5M3 9l5 5 5-5' : 'M3 12l5-5 5 5M3 7l5-5 5 5') + '"/></svg>';
         headFold.title = say(headFolded ? 'unfoldTexts' : 'foldTexts');
         headFold.setAttribute('aria-expanded', String(!headFolded));
     }
-    // They are slid as a page is scrolled: not at once to where a turn of the wheel takes them (one notch of a mouse is
-    // a hundred pixels, more than a short text is tall: it was there, then gone), but gliding there over a few frames.
+    // They glide there over a few frames, so that the eye sees where they went.
     let headTarget = null, headFrame = 0, headAt = 0;
     const headAll = () => headTexts().reduce((sum, t) => sum + t.getBoundingClientRect().height, 0);
-    const headTo = () => headTarget === null ? headGone : headTarget;       // where they are going, or are
     function glideHead(to) {
         headTarget = Math.max(0, Math.min(to, headAll()));
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { slideHead(headTarget); headTarget = null; return; }
@@ -773,29 +770,6 @@
         headFrame = requestAnimationFrame(step);
     }
 
-    // Whether something from where the wheel was turned up to `within` has more of its own to scroll that way.
-    function scrollsOn(from, within, down) {
-        for (let e = from; e && e.nodeType === 1; e = e.parentElement) {
-            if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)
-                && (down ? e.scrollTop + e.clientHeight < e.scrollHeight - 1 : e.scrollTop > 0)) return true;
-            if (e === within) break;
-        }
-        return false;
-    }
-    document.addEventListener('wheel', e => {
-        if (e.ctrlKey || e.shiftKey || !e.deltaY || !book || e.defaultPrevented) return;
-        const texts = headTexts();
-        if (texts.length === 0) return;
-        // Over the texts, the title, the tabs and the bars the grid is set by: down slides them out, up brings them
-        // back. Over the grid (its header too) nothing of this: a reader scrolling up through the rows comes to the
-        // first of them, and the texts are not to come down on that.
-        const over = [summary, tabs, topBar, fieldsBar, ...texts].find(part => part.contains(e.target));
-        if (!over) return;
-        if (e.deltaY > 0 ? headTo() >= headAll() - 0.5 : headTo() <= 0) return;
-        if (e.deltaY > 0 && scrollsOn(e.target, over, true)) return;
-        glideHead(headTo() + e.deltaY);
-        e.preventDefault();
-    }, { passive: false });
 
     // The tabs of a book: its tables, its charts and its pages, in the order they are written in it.
     function tabsOf() {
