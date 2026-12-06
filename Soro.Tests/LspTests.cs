@@ -508,6 +508,17 @@ public class LspTests
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
         Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "book", "page", "```md"], (await At("ta")).Labels);
+        // A backtick at the start of a line, at the margin or under a table: the fence of a text alone, to stand in place
+        // of what was typed. (The backtick itself asks for the list: the reader need not.)
+        foreach (var (typed, start) in new[] { ("`", 0), ("```", 0), ("  ``", 2) })
+        {
+            var (other, _, otherUri, _) = await Open("table items from items.csv\n  col price : 円\n" + typed);
+            var fence = (await other.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri = otherUri }, position = new { line = 2, character = typed.Length } })).EnumerateArray().Single();
+            other.Dispose();
+            Assert.Equal("```md", fence.GetProperty("label").GetString());
+            Assert.Equal("```md\n$0\n```", fence.GetProperty("textEdit").GetProperty("newText").GetString());
+            Assert.Equal((start, typed.Length), (fence.GetProperty("textEdit").GetProperty("range").GetProperty("start").GetProperty("character").GetInt32(), fence.GetProperty("textEdit").GetProperty("range").GetProperty("end").GetProperty("character").GetInt32()));
+        }
         // (Then the folders to go into, and the one above last: a file may lie under the book's folder or beside it.)
         Assert.Equal(["items.csv", "items", "byNote", "../"], (await At("table other from ")).Labels);
         Assert.Equal(["items", "byNote"], (await At("pivot p from ")).Labels);

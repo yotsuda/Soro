@@ -178,7 +178,7 @@ public sealed partial class Server(JsonRpc rpc)
             hoverProvider = true,
             definitionProvider = true,
             // After a blank (`col `, `show a, `) and a comma: the columns that can stand there.
-            completionProvider = new { triggerCharacters = new[] { " ", ",", "=", "(", ":", ".", "\"", "/" } },
+            completionProvider = new { triggerCharacters = new[] { " ", ",", "=", "(", ":", ".", "\"", "/", "`" } },
             // Inside the brackets of what a formula calls: what it is given.
             signatureHelpProvider = new { triggerCharacters = new[] { "(", "," } },
         },
@@ -1547,7 +1547,22 @@ public sealed partial class Server(JsonRpc rpc)
 
         // A text in Markdown: the fence that opens it, the place for the text, and the fence that closes it.
         object Text() => Item("```md", 15 /* a block to fill in */, "a text in Markdown: what the book, or the table, is about (shown over the tables, or over the table)", "```md\n$0\n```", place: '~', pattern: true);
-        if (before.Trim().Length > 0 && before.Trim().All(c => c == '`')) return new List<object> { Text() };
+        // A backtick typed at the start of a line (one, two or three): the fence is offered at once, and taken, it stands in
+        // place of what was typed (and of the backticks the editor may have put after the cursor to close them).
+        if (before.Trim().Length > 0 && before.Trim().All(c => c == '`'))
+        {
+            int first = before.Length - before.TrimStart().Length, last = character;
+            while (last < lines[at].Length && lines[at][last] == '`') last++;
+            return new List<object>
+            {
+                new
+                {
+                    label = "```md", kind = 15, detail = "a text in Markdown: what the book, or the table, is about (shown over the tables, or over the table)",
+                    filterText = "```md", sortText = "0000", insertTextFormat = 2, preselect = true,
+                    textEdit = new { range = new { start = new { line = at, character = first }, end = new { line = at, character = last } }, newText = "```md\n$0\n```" },
+                },
+            };
+        }
         // At the margin: the words a block starts with.
         if (before.Length > 0 && !char.IsWhiteSpace(before[0])) return before.All(Lexer.IsNameChar) ? Words(TopWords).Append(Text()).ToList() : null;
         // Under a block, at the start of the line: the words of that kind of block.

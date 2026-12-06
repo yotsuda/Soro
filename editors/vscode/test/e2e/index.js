@@ -898,6 +898,17 @@ async function run(clipboardWorks) {
         await type('col ');
         const columns = await until('the columns to be offered after `col `', async () => { const c = await offered(); return c.length > 0 && c; });
         assert.deepStrictEqual(columns.map(label), ['id', 'note']);
+        // A backtick at the start of a line: the fence of a text (```md … ```) is offered, to stand where the backtick is.
+        await type('id\n');
+        await type('`');
+        const fence = await until('the fence of a text to be offered', async () => {
+            end();
+            const list = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', typedDoc.uri, editor.selection.active, '`');
+            return list.items.find(i => label(i) === '```md');
+        });
+        assert.strictEqual(fence.insertText.value, '```md\n$0\n```');
+        const where = fence.range.replacing || fence.range;
+        assert.deepStrictEqual([where.start.character, where.end.character], [2, 3], 'the fence stands in place of the backtick that was typed');
         await vscode.commands.executeCommand('workbench.action.files.revert');
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
