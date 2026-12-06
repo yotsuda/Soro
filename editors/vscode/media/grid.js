@@ -751,6 +751,10 @@
         headSplit.setPointerCapture(e.pointerId);
         headSplit.classList.add('held');
         const from = e.clientY, was = summary.getBoundingClientRect().height;
+        // (From here on the height is the reader's: the frame is as tall as it was, and what stands in it is measured as
+        // it stands in a frame of a given height, without the empty line a text has under it when the frame fits it.)
+        summary.style.height = was + 'px';
+        summary.classList.add('sized');
         // (Room is left under it: the tabs, the header of the grid and a few rows, or a strip of a chart.)
         // And no further down than what stands in it is tall: room under the text of the book is of no use.
         const most = Math.max(30, Math.min(window.innerHeight - summary.getBoundingClientRect().top - 190, headTall()));
