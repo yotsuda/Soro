@@ -141,6 +141,10 @@ and not a careful benchmark:
 | Save | about 2 s | 1.3 s |
 | Memory held for the file | a few MB | about 145 MB |
 
+The file with more rows is not the slower one in every line: a paste, and reading the rows in view,
+cost by how long the rows are that they touch, and the rows of the wide file are four times as long
+(40 columns against 11).
+
 The memory held is for where the rows are: 9 bytes a row, whatever the rows hold. A sort or a
 filter takes more while it runs (up to a gigabyte for the long file) and gives it back after.
 
