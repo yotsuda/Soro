@@ -128,6 +128,60 @@ public sealed class PageDecl(string name, int line)
     public List<TextDecl> Texts { get; } = [];
 }
 
+/// <summary>A value given another formula: `売上 = 1200万円`, in a scenario or under a test's `given`.</summary>
+public sealed record ValueSet(string Name, string Formula, int Line)
+{
+    public static ValueSet Read(string text, int line)
+    {
+        int eq = text.IndexOf('=');
+        if (eq <= 0 || eq == text.Length - 1) throw new SyntaxException($"write a value and what it is here: NAME = NUMBER (this is: {text})");
+        string name = text[..eq].Trim(), formula = text[(eq + 1)..].Trim();
+        if (!Lexer.IsName(name)) throw new SyntaxException($"'{name}' is not the name of a value: write NAME = NUMBER");
+        ExprParser.Parse(formula);
+        return new ValueSet(name, formula, line);
+    }
+}
+
+/// <summary>
+/// `scenario NAME`: the book as it would be with other values, each a line `VALUE = FORMULA` under it. The book is
+/// not changed: the scenarios are calculated beside it and laid out side by side (the table `scenarios`: a row for
+/// each value that comes out otherwise in one of them, a column for the book as written and for each scenario).
+/// <code>
+/// scenario 楽観
+///   売上 = 1200万円
+///   原価率 = 55%
+/// </code>
+/// </summary>
+public sealed class ScenarioDecl(string name, int line)
+{
+    public string Name => name;
+    public int Line => line;
+    public List<ValueSet> Sets { get; } = [];
+}
+
+/// <summary>
+/// `test WORDS`: what the book must come to when its values are these. Where a `check` is about the data (it holds
+/// or not as the files are), a test is about the formulas: it holds whatever the book's own values are, and tells
+/// when a formula was changed into one that calculates something else.
+/// <code>
+/// test 通常の利益計算
+///   given
+///     売上 = 1000万円
+///     原価率 = 60%
+///   expect
+///     利益 = 200万円
+/// </code>
+/// </summary>
+public sealed class TestDecl(string title, int line)
+{
+    public string Title => title;
+    public int Line => line;
+    public List<ValueSet> Given { get; } = [];
+    public List<SolveCondition> Expect { get; } = [];
+    /// <summary>(For the parser: which of the two the lines further in belong to.)</summary>
+    public string? Part { get; set; }
+}
+
 /// <summary>
 /// `solve NAME`: values of the book to be found, so that conditions hold and, when one is said, something is as
 /// large or as small as it can be.
@@ -211,6 +265,8 @@ public sealed class BookDecl
     public List<ChartDecl> Charts { get; } = [];
     public List<PageDecl> Pages { get; } = [];
     public List<SolveDecl> Solves { get; } = [];
+    public List<ScenarioDecl> Scenarios { get; } = [];
+    public List<TestDecl> Tests { get; } = [];
 
     /// <summary>The texts written at the margin (` ```md ` fences), in order: the book's own, shown with every table.</summary>
     public List<TextDecl> Texts { get; } = [];

@@ -23,7 +23,7 @@
     },
     {
       "comment": "table NAME from FILE.csv | table NAME from TABLE | pivot NAME from TABLE",
-      "match": "^(table|pivot|view|chart(?:/[\\p{L}]+)?|page|solve)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?:\\s+(from)\\s+(\\S.*?))?\\s*(?=//|$)",
+      "match": "^(table|pivot|view|chart(?:/[\\p{L}]+)?|page|solve|scenario|test)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?:\\s+(from)\\s+(\\S.*?))?\\s*(?=//|$)",
       "captures": {
         "1": { "name": "keyword.control.soro" },
         "2": { "name": "entity.name.type.soro" },
@@ -48,7 +48,7 @@
       }
     },
     {
-      "match": "^\\s*(check|key|total|rows|cols|cell|across|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|by|x|y)\\b",
+      "match": "^\\s*(check|key|total|rows|cols|cell|across|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|given|expect|by|x|y)\\b",
       "captures": { "1": { "name": "keyword.control.soro" } }
     },
     {

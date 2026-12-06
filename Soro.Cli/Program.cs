@@ -64,4 +64,4 @@ if (at >= 0 && (at + 1 >= args.Length || !int.TryParse(args[at + 1], out rows) |
 }
 
 Console.Write(args.Contains("--json") ? BookModel.Build(book, rows).ToJson() : TextReport.Render(book, rows));
-return book.HasErrors ? 1 : 0;
+return Variants.All(book).Any(d => d.Severity == Severity.Error) ? 1 : 0;

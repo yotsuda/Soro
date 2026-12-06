@@ -85,6 +85,8 @@ At the left edge:
 | `{{ … }}` in a text | quotes the book: `{{ sum(明細.金額) }}` is the value, as the book shows it; `{{ 明細 }}` or `{{ 明細 where 金額 > 100万円 }}` is those rows as a table (the columns the table shows, or those named after a colon, in that order: `{{ 明細: 品目, 金額 where 金額 > 100万円 }}`; at most 20 rows, with how many more there are). The same questions as `soro query`. A column is written with its table (`明細.金額`). What cannot be answered is said in its place. Not inside backticks or a `~~~` block. The numbers of a text then follow the data: write `{{ … }}`, never a number copied from a table |
 | `page NAME` | a tab of the preview that is text alone: under it only ```` ```md ```` fences (and `note`). With `{{ … }}` it is a report of the book. The tabs stand in the order they are written in the book, and the first written is the first shown |
 | `solve NAME` | values to be found (`vary`), so that conditions hold (`subject to`) and something is as large or small as it can be (`maximize`, `minimize`); solved by soro_solve, not by calculating: section 7 |
+| `scenario NAME` | the book with other values (`VALUE = NUMBER` under it), laid out beside it in the table `scenarios`: section 8 |
+| `test WORDS` | what the book must come to with given values (`given`, `expect`): section 8 |
 | `hide A, B*` (under a table or a pivot) | columns it does not show (the shorter way when few are to be hidden); with `show`, taken from what `show` gives. They are still calculated with |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
@@ -223,7 +225,31 @@ solve 配分
   restate it, or fix one of the values), `wrong` (what to fix in the block).
 
 
-## 8. What Soro refuses to guess
+## 8. Scenarios and tests
+
+```
+scenario 楽観                    test 通常の利益計算
+  売上 = 1200万円                  given
+  原価率 = 55%                       売上 = 1000万円
+                                     原価率 = 60%
+                                   expect
+                                     利益 = 200万円
+```
+
+- `scenario NAME`: "what if these values were other ones". Under it `VALUE = NUMBER` (or a formula),
+  one a line, for values of the book. The book is not changed: every scenario is calculated beside
+  it, and `soro_readBook` shows the table `scenarios`: a row for each value that comes out otherwise
+  in one of them, a column for the book as written and one for each scenario. Write scenarios
+  instead of copying a model to change its inputs, and instead of changing the book to see.
+- `test WORDS`: "with these values the book must come to this". `given` with values under it,
+  `expect` with what must hold under it (`A = B`, `A <= B`, `A >= B`). A test that fails is an error
+  (SR420) at the line of what was expected. A `check` is about the data; a test is about the
+  formulas: it holds whatever the book's own values are. **When you write a model of several
+  formulas, write a test or two with numbers you worked out by hand**, and when you change a
+  formula later, the tests say whether it still calculates the same.
+
+
+## 9. What Soro refuses to guess
 
 - **An empty cell is not zero.** Arithmetic on it is an error (SR301), and so is an aggregate over
   cells some of which are empty (SR306). Say what you mean: `特価 ?? 0円`, `sum(金額 ?? 0円)`, or

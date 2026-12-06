@@ -164,6 +164,10 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   found, none, no end, not solvable). What is linear in the values is solved to the best, with
   whole numbers where a value says `: int`; one value that makes an equation hold is found when it
   is not. The preview shows how each solve stands, with a button that solves it.
+- **Scenarios and tests**: `scenario NAME` gives values of the book other numbers, and the scenarios
+  are laid out side by side with the book as written (the table `scenarios`: the values that come
+  out otherwise); `test WORDS` says with `given` and `expect` what the book must come to with given
+  values, and a test that fails is an error (and `soro check` ends with 1, for CI).
 - **Views and charts** are read off the tables: a table laid out across its months; its columns
   as bars (standing, lying or stacked), a line, an area or a pie, the kind said in the chart's first
   word (`chart/bar`) and turned in the preview, in the book's CodeLens, or by Ctrl+Shift+Up and Down.

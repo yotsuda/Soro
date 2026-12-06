@@ -135,6 +135,22 @@ public static class BookParser
                         default: throw new SyntaxException($"unknown keyword '{keyword}' under chart (x, y, by, colors, style, note)");
                     }
                 }
+                else if (current is ScenarioDecl scenario)
+                {
+                    scenario.Sets.Add(ValueSet.Read(body, line));
+                }
+                else if (current is TestDecl test)
+                {
+                    // `given` and `expect`, each with its lines further in (or one after it on the line).
+                    if (keyword is "given" or "expect" && indent <= 2)
+                    {
+                        test.Part = keyword;
+                        if (rest.Length > 0) { if (keyword == "given") test.Given.Add(ValueSet.Read(rest, line)); else test.Expect.Add(SolveCondition.Read(rest, line)); }
+                    }
+                    else if (indent > 2 && test.Part == "given") test.Given.Add(ValueSet.Read(body, line));
+                    else if (indent > 2 && test.Part == "expect") test.Expect.Add(SolveCondition.Read(body, line));
+                    else throw new SyntaxException("under a test: `given` (values, one a line under it: NAME = NUMBER) and `expect` (what must hold then, one a line under it: A = B)");
+                }
                 else if (current is SolveDecl solve)
                 {
                     // (Under `subject to`, further in: its conditions, one a line.)
@@ -240,6 +256,23 @@ public static class BookParser
                 book.Checks.Add(Check(rest, line));
                 return null;
 
+            case "scenario":
+            {
+                // scenario NAME: the book with other values, see ScenarioDecl.
+                var scenario = new ScenarioDecl(RequireName(rest), line);
+                book.Scenarios.Add(scenario);
+                return scenario;
+            }
+
+            case "test":
+            {
+                // test TITLE: what the book must come to with given values, see TestDecl. (Its title is words: it is not named elsewhere.)
+                if (rest.Length == 0) throw new SyntaxException("a test says what it tests: write `test WORDS`, and `given` and `expect` under it");
+                var test = new TestDecl(rest, line);
+                book.Tests.Add(test);
+                return test;
+            }
+
             case "solve":
             {
                 // solve NAME: values to find, see SolveDecl.
@@ -281,7 +314,7 @@ public static class BookParser
             }
 
             default:
-                throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: book, value, table, pivot, check, view, chart, page, solve, colors, style)");
+                throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: book, value, table, pivot, check, view, chart, page, solve, scenario, test, colors, style)");
         }
     }
 

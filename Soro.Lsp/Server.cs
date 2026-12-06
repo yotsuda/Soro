@@ -560,7 +560,7 @@ public sealed partial class Server(JsonRpc rpc)
             doc.Book = book;
 
             var lines = text.Replace("\r\n", "\n").Split('\n');
-            var diagnostics = book.Diagnostics.Select(d => new
+            var diagnostics = Variants.All(book).Select(d => new
             {
                 range = LineRange(lines, d.Line),
                 severity = d.Severity switch { Severity.Error => 1, Severity.Warning => 2, _ => 3 },
@@ -1255,6 +1255,20 @@ public sealed partial class Server(JsonRpc rpc)
             Lens(i + 1, $"{(what == "colors" ? "Colors" : "Style")}: {said.Groups[2].Value} · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseLook", uri, i, what,
                 ChartLooks.Of(what).Select(n => new { name = n, says = ChartLookSays.GetValueOrDefault(n, "") }).ToArray());
         }
+        // A scenario: how many values come out otherwise (pressed: the table they are laid out in). A test: whether it
+        // passes, and over each thing expected, both its sides.
+        if (Variants.Compared(book) is { } compared)
+            foreach (var sc in Variants.Scenarios(book))
+            {
+                int column = 2 + book.Decl.Scenarios.IndexOf(sc.Decl);
+                int differ = compared.Rows.Count(r => r[column] != r[1]);
+                Lens(sc.Decl.Line, sc.Wrong != null ? "✗ " + sc.Wrong : $"{Count(differ, "value")} come{(differ == 1 ? "s" : "")} out otherwise · show", sc.Wrong != null ? "" : "soro.showTable", uri, Variants.Table);
+            }
+        foreach (var t in Variants.Tests(book))
+        {
+            Lens(t.Decl.Line, t.Wrong != null ? "✗ " + t.Wrong : t.Passed ? "✓ passes" : $"✗ fails: {t.Expect.Count(c => !c.Holds):N0} of {t.Expect.Count:N0} not as expected");
+            foreach (var c in t.Expect) Lens(c.Condition.Line, (c.Holds ? "✓ " : "✗ ") + c.Says);
+        }
         // A solve: how it stands with the values written (its conditions hold or not, what its objective comes to), and
         // the command that solves it: the values found are written into their lines.
         foreach (var s in Solver.States(book))
@@ -1422,6 +1436,8 @@ public sealed partial class Server(JsonRpc rpc)
         ("chart", "chart/KIND NAME from TABLE: chart/bar, chart/line"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("book", "the title of the book"),
         ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
         ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
+        ("scenario", "scenario NAME: the book as it would be with other values (VALUE = NUMBER under it); the scenarios are laid out side by side"),
+        ("test", "test WORDS: what the book must come to with given values (`given` and `expect` under it)"),
         ("colors", "colors NAME: what the charts of the book are drawn in (standard, or a set of Kakiwari's: paper, ocean, night…)"),
         ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
     ];
@@ -1495,6 +1511,26 @@ public sealed partial class Server(JsonRpc rpc)
         var block = head < 0 ? [] : lines[head].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string kind = block.Length > 0 ? block[0] : "", name = block.Length > 1 ? block[1] : "";
         if (kind.StartsWith("chart/", StringComparison.Ordinal)) kind = "chart";        // (chart/bar, chart/line: a chart, of that kind)
+        // Under a scenario, and under a test's `given`: the values of the book, each to be given a number; after its `=`,
+        // and under a test's `expect`, what a formula at the margin is made of.
+        if (kind is "scenario" or "test" && before.Length > 0 && char.IsWhiteSpace(before[0]))
+        {
+            string under = before.TrimStart();
+            int depth = before.Length - under.Length;
+            string part = "given";
+            if (kind == "test")
+            {
+                part = "";
+                for (int i = at - 1; i > head && part.Length == 0; i--)
+                    if (lines[i].TrimStart() is var above && (above == "given" || above == "expect" || above.StartsWith("given ", StringComparison.Ordinal) || above.StartsWith("expect ", StringComparison.Ordinal)))
+                        part = above.StartsWith("given", StringComparison.Ordinal) ? "given" : "expect";
+                if (depth <= 2) part = "";
+            }
+            if (part == "given" && under.All(Lexer.IsNameChar))
+                return (book?.Decl.Values ?? []).Select((v, i) => (object)new { label = v.Name, kind = 21, detail = v.Formula.Text.Trim(), sortText = $"{i:D4}", insertText = v.Name + " = " }).ToList();
+            if (part == "given" && under.Contains('=')) before = "value _ = " + under[(under.IndexOf('=') + 1)..];
+            else if (part == "expect") before = "value _ = " + under;
+        }
         // Under a solve: after `vary `, the values that are numbers written in the book; in what is made large or small and
         // in a condition, what a formula at the margin is made of (it is asked of the book, as a `value` line is).
         if (kind == "solve" && before.Length > 0 && char.IsWhiteSpace(before[0]))
@@ -1826,6 +1862,8 @@ public sealed partial class Server(JsonRpc rpc)
                 ? Words(TopWords).Select((item, i) => TopWords[i].Word == "page"
                     ? Item("page", 15 /* a block to fill in */, TopWords[i].For, "page ${1:name}\n  ```md\n  # ${1:name}\n\n  " + quote + "$0\n  ```", order: i, pattern: true)
                     // (No table to draw yet: the word, and the kinds to choose from after its stroke.)
+                    : TopWords[i].Word == "scenario" ? Item("scenario", 15, TopWords[i].For, "scenario ${1:name}\n  ${2:value} = $0", order: i, pattern: true)
+                    : TopWords[i].Word == "test" ? Item("test", 15, TopWords[i].For, "test ${1:what it tests}\n  given\n    ${2:value} = ${3:number}\n  expect\n    ${4:value} = $0", order: i, pattern: true)
                     : TopWords[i].Word == "solve" ? Item("solve", 15, TopWords[i].For, "solve ${1:name}\n  vary ${2:value}\n  maximize ${3:formula}\n  subject to\n    ${4:formula} <= ${5:limit}$0", order: i, pattern: true)
                     : TopWords[i].Word == "chart" ? drawn != null ? Item("chart", 15, TopWords[i].For, drawn, order: i, pattern: true) : Item("chart", 14, TopWords[i].For, "chart/", again: true, order: i)
                     : item).Append(Text()).ToList()
@@ -1837,7 +1875,7 @@ public sealed partial class Server(JsonRpc rpc)
         if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^(left|full)\s+\p{L}*$"))
             return new List<object> { Item("join", 14, "join TABLE on COLUMN", "join ", again: true) };
         if (typed.All(Lexer.IsNameChar))
-            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
+            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "test" => Words([("given", "the values the test is made with, one a line under it: NAME = NUMBER"), ("expect", "what must hold then, one a line under it: A = B")]), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
                 .Concat(kind is "table" or "pivot" or "view" or "chart" or "page" ? [Text()] : []).ToList();
 
         // After `stripes `: the shades.

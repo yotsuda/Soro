@@ -63,8 +63,16 @@ public static class Solver
             if (value is NumberValue) objective = wb.Format(value);
             else wrong ??= $"`{d.Sense} {d.Objective}` is not a number: {Said(wb, value)}";
         }
+        var (conditions, unread) = Conditions(wb, d.Conditions);
+        return new SolveState(d, objective, conditions, wrong ?? unread);
+    }
+
+    /// <summary>How conditions stand with the values a book has (a solve's, a test's): each with both its sides. And the first that does not compare two numbers, when one does not.</summary>
+    public static (List<SolveConditionState> States, string? Wrong) Conditions(Workbook wb, IEnumerable<SolveCondition> all)
+    {
+        string? wrong = null;
         var conditions = new List<SolveConditionState>();
-        foreach (var c in d.Conditions)
+        foreach (var c in all)
         {
             var (left, right, apart) = (wb.Evaluate(c.Left), wb.Evaluate(c.Right), wb.Evaluate($"({c.Left}) - ({c.Right})"));
             if (apart is NumberValue n && left is NumberValue l && right is NumberValue r)
@@ -78,7 +86,7 @@ public static class Solver
                 wrong ??= $"the condition `{c.Text}` does not compare two numbers: {Said(wb, apart is ErrorValue ? apart : left is NumberValue ? right : left)}";
             }
         }
-        return new SolveState(d, objective, conditions, wrong);
+        return (conditions, wrong);
     }
 
     static string Said(Workbook wb, Value v) => v is ErrorValue e ? e.Message : $"it is {wb.Format(v)}";
@@ -136,7 +144,7 @@ public static class Solver
         value.Whole ? Written(Math.Round(number), value.Like, 15) : Written(number, value.Like, digits);
 
     // The line of a value with another number after its `=` (what stands after the formula, a note, stays).
-    static string Line(string line, string number)
+    internal static string Line(string line, string number)
     {
         int eq = line.IndexOf('=');
         int note = line.IndexOf("//", eq + 1, StringComparison.Ordinal);

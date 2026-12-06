@@ -1,0 +1,100 @@
+namespace Soro.Tests;
+
+/// <summary>The book with other values: scenarios laid out side by side, and tests held to.</summary>
+public class VariantsTests
+{
+    const string Model = """
+        value 売上 = 1000万円
+        value 原価率 = 60%
+        value 固定費 = 200万円
+        value 利益 = 売上 * (1 - 原価率) - 固定費
+
+        """;
+
+    [Fact]
+    public void Scenarios_are_the_book_with_other_values_laid_out_side_by_side()
+    {
+        var dir = TestDirs.New();
+        var wb = new Workbook(Model + "scenario 楽観\n  売上 = 1200万円\n  原価率 = 55%\n\nscenario 悲観\n  売上 = 800万円\n  原価率 = 70%\n", dir);
+        Assert.Empty(Variants.All(wb));
+        var compared = Variants.Compared(wb)!;
+        Assert.Equal(["value", "as written", "楽観", "悲観"], compared.Columns);
+        // The values that come out otherwise in one of them: those given, and what is calculated from them. Not 固定費.
+        Assert.Equal(["売上|10,000,000 円|12,000,000 円|8,000,000 円", "原価率|60%|55%|70%", "利益|2,000,000 円|3,400,000 円|400,000 円"], compared.Rows.Select(r => string.Join("|", r)));
+        // The book itself is as it was written.
+        Assert.Equal("2,000,000 円", wb.Format(wb.Values.First(v => v.Name == "利益").Value));
+        // In the report, and as a table of the preview.
+        Assert.Contains("scenarios: 2 beside the book as written, 3 values that differ", TextReport.Render(wb, 10));
+        var model = BookModel.Build(wb).Tables.Single(t => t.Name == Variants.Table);
+        Assert.True(model.View);
+        Assert.Equal(3, model.RowCount);
+        // A book without scenarios has no such table.
+        Assert.Null(Variants.Compared(new Workbook(Model, dir)));
+    }
+
+    [Fact]
+    public void A_scenario_may_give_a_value_a_formula_and_one_that_cannot_be_calculated_is_said()
+    {
+        var dir = TestDirs.New();
+        // A formula in place of a number: the fixed cost a tenth of the sales.
+        var formula = new Workbook(Model + "scenario 比例\n  固定費 = 売上 * 0.1\n", dir);
+        Assert.Equal("固定費|2,000,000 円|1,000,000 円", string.Join("|", Variants.Compared(formula)!.Rows[0]));
+        // A name that is no value; a value given twice; no value at all; and one with which the book does not calculate.
+        Assert.Contains(Variants.All(new Workbook(Model + "scenario x\n  人数 = 3\n", dir)), d => d.Code == "SR251" && d.Message.Contains("'人数' is not a value of the book"));
+        Assert.Contains(Variants.All(new Workbook(Model + "scenario x\n  売上 = 1円\n  売上 = 2円\n", dir)), d => d.Code == "SR251" && d.Message.Contains("given twice"));
+        Assert.Contains(Variants.All(new Workbook(Model + "scenario x\n", dir)), d => d.Code == "SR251" && d.Message.Contains("it gives no value"));
+        var units = new Workbook(Model + "scenario x\n  売上 = 3個\n", dir);
+        Assert.Contains(Variants.All(units), d => d.Code == "SR252" && d.Severity == Severity.Warning && d.Message.Contains("does not calculate"));
+        Assert.Contains("#SR", Variants.Compared(units)!.Rows.Single(r => r[0] == "利益")[2]);
+        // The name of the table is the scenarios' own.
+        Assert.Contains(Variants.All(new Workbook(Model + "table scenarios\n  col a\n  - 1\n\nscenario x\n  売上 = 1円\n", dir)), d => d.Code == "SR203");
+        // What is not written so is said by the line.
+        Assert.Contains(new Workbook(Model + "scenario x\n  売上 1200万円\n", dir).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("NAME = NUMBER"));
+    }
+
+    [Fact]
+    public void A_test_says_what_the_book_must_come_to_with_given_values_whatever_its_own_are()
+    {
+        var dir = TestDirs.New();
+        string tests = "test 通常の利益計算\n  given\n    売上 = 1000万円\n    原価率 = 60%\n  expect\n    利益 = 200万円\n\ntest 売上が無ければ固定費だけ損をする\n  given 売上 = 0円\n  expect 利益 = -200万円\n";
+        var wb = new Workbook(Model + tests, dir);
+        Assert.Equal([true, true], Variants.Tests(wb).Select(t => t.Passed));
+        Assert.Empty(Variants.All(wb));
+        Assert.Contains("tests: 2 of 2 pass", TextReport.Render(wb, 10));
+        // The book's own values are other ones now: the tests still pass (they are about the formulas).
+        var other = new Workbook(Model.Replace("value 売上 = 1000万円", "value 売上 = 5000万円") + tests, dir);
+        Assert.Equal([true, true], Variants.Tests(other).Select(t => t.Passed));
+        // A formula changed into one that calculates something else: the tests tell, at the line of what was expected.
+        var broken = new Workbook(Model.Replace("売上 * (1 - 原価率) - 固定費", "売上 * 原価率 - 固定費") + tests, dir);
+        Assert.Equal([false, true], Variants.Tests(broken).Select(t => t.Passed));
+        var said = Assert.Single(Variants.All(broken), d => d.Code == "SR420");
+        Assert.Equal((Severity.Error, Model.Split('\n').Length + 5), (said.Severity, said.Line));
+        Assert.Contains("expected `利益 = 200万円`, but it is 4,000,000 円 = 2,000,000 円", said.Message);
+        Assert.Contains("tests: 1 of 2 pass", TextReport.Render(broken, 10));
+    }
+
+    [Theory]
+    [InlineData("test 何も期待しない\n  given\n    売上 = 1円\n", "SR253", "it expects nothing")]
+    [InlineData("test 無い値\n  given\n    人数 = 1\n  expect\n    利益 = 0円\n", "SR253", "'人数' is not a value of the book")]
+    [InlineData("test 単位が違う\n  expect\n    利益 = 3個\n", "SR253", "does not compare two numbers")]
+    public void A_test_that_cannot_be_made_is_said(string test, string code, string says) =>
+        Assert.Contains(Variants.All(new Workbook(Model + test, TestDirs.New())), d => d.Code == code && d.Severity == Severity.Error && d.Message.Contains(says));
+
+    [Theory]
+    [InlineData("test\n", "a test says what it tests")]
+    [InlineData("test t\n  expect\n    利益\n", "a condition compares two things")]
+    [InlineData("test t\n  売上 = 1円\n", "under a test: `given`")]
+    public void A_test_that_is_not_written_so_is_said(string test, string says) =>
+        Assert.Contains(new Workbook(Model + test, TestDirs.New()).Diagnostics, d => d.Code == "SR110" && d.Message.Contains(says));
+
+    [Fact]
+    public void Scenarios_and_tests_go_through_what_the_book_calculates_from_its_files()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "work.csv"), "task,days\ndesign,10\nbuild,25\ntest,8\n");
+        string book = "value 単価 = 5万円\n\ntable work from work.csv\n  key task\n  col cost = days * 単価\n\nvalue 総額 = sum(work.cost)\n\nscenario 値上げ\n  単価 = 6万円\n\ntest 単価が 10 万円なら 430 万円\n  given 単価 = 10万円\n  expect 総額 = 430万円\n";
+        var wb = new Workbook(book, dir);
+        Assert.Equal("総額|2,150,000 円|2,580,000 円", string.Join("|", Variants.Compared(wb)!.Rows.Single(r => r[0] == "総額")));
+        Assert.True(Variants.Tests(wb).Single().Passed);
+    }
+}

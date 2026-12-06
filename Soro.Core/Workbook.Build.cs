@@ -34,6 +34,9 @@ public sealed partial class Workbook
 
     readonly BookSources _sources;
     readonly string _bookText;
+    /// <summary>The text the book was calculated from, and where its files were read from: to calculate it again with other values (a scenario, a test, a solve).</summary>
+    public string Text => _bookText;
+    public BookSources Sources => _sources;
 
     /// <summary>
     /// <paramref name="sources"/>: where the CSV files are read from. One kept from calculation to

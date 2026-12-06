@@ -73,7 +73,7 @@ public class CompletionAuditTests
     [InlineData("chart/bar c from byKind\n  y ", "all")]                                  // a bar is as long as a number
     [InlineData("chart/bar c from byKind\n  x ", "kind all")]
     // Too little before:
-    [InlineData("", "table pivot view chart value check book page solve colors style ```md")]              // an empty line at the margin
+    [InlineData("", "table pivot view chart value check book page solve scenario test colors style ```md")]              // an empty line at the margin
     [InlineData("value x ", "=")]
     [InlineData("chart/bar c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]
@@ -327,6 +327,41 @@ public class CompletionAuditTests
         Assert.Contains("profit", (await Offered(book + "solve more\n  maximize ")).Split(' '));
         Assert.Contains("twice", (await Offered(book + "solve more\n  subject to\n    ")).Split(' '));
         Assert.Contains("sum", (await Offered(book + "solve more\n  subject to\n    profit <= ")).Split(' '));
+    }
+
+    [Fact]
+    public async Task Scenarios_and_tests_are_shown_over_their_lines_and_completed_as_they_are_written()
+    {
+        string book = "value sales = 1000\nvalue rate = 0.6\nvalue profit = sales * (1 - rate) - 200\n\nscenario good\n  sales = 1200\n\ntest the profit\n  given\n    sales = 1000\n  expect\n    profit = 300\n";
+        Server.DataPause = TimeSpan.Zero;
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        using var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new Client(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+        var uri = UriOf(Path.Combine(Dir(), "book.soro"));
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+        var lenses = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } })).EnumerateArray()
+            .Select(lens => (Line: lens.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32(), Title: lens.GetProperty("command").GetProperty("title").GetString(), Command: lens.GetProperty("command").GetProperty("command").GetString())).ToList();
+        Assert.Contains((4, "2 values come out otherwise · show", "soro.showTable"), lenses);
+        Assert.Contains((7, "✗ fails: 1 of 1 not as expected", ""), lenses);
+        Assert.Contains((11, "✗ 200 = 300", ""), lenses);
+
+        async Task<string> Offered(string text)
+        {
+            var typed = text.Split('\n');
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text } } });
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = typed.Length - 1, character = typed[^1].Length } });
+            return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()));
+        }
+        // Under a scenario: the values of the book; after `=`, what a formula is made of. Under a test: its two words,
+        // the values under `given`, a formula under `expect`.
+        Assert.Equal("sales rate profit", await Offered(book + "scenario more\n  "));
+        Assert.Contains("sum", (await Offered(book + "scenario more\n  sales = ")).Split(' '));
+        Assert.Equal("given expect", await Offered(book + "test more\n  "));
+        Assert.Equal("sales rate profit", await Offered(book + "test more\n  given\n    "));
+        Assert.Contains("profit", (await Offered(book + "test more\n  given\n    sales = 1\n  expect\n    ")).Split(' '));
     }
 
     static string Dir()

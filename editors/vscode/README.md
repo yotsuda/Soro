@@ -155,6 +155,12 @@ best, with whole numbers where a value says `: int`; one value that makes an equ
 when it is not. The book shows how every solve stands with the values written, so a condition that
 data has broken since is seen.
 
+**Scenarios and tests** are the book with other values, without changing it. A `scenario` gives
+some values other numbers (`sales = 1200`), and the scenarios are laid out side by side with the
+book as written: one row for every value that comes out otherwise. A `test` says what the book must
+come to with given values (`given`, `expect`): where a `check` is about the data, a test is about
+the formulas, and tells when one was changed into one that calculates something else.
+
 ## The grid
 
 Opening a CSV file opens the grid. (The text is still there: *Open With… → Text Editor*.)

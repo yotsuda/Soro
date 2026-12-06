@@ -33,6 +33,13 @@ public static class TextReport
             sb.AppendLine($"view {v.Name}: {v.Rows.Count} rows from {v.Source}");
             Plain(sb, v.Columns, v.Right, [.. v.Rows.Take(maxRows)], v.Rows.Count);
         }
+        // The scenarios side by side: the values that come out otherwise in one of them.
+        if (Variants.Compared(wb) is { } compared)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"scenarios: {compared.Columns.Count - 2} beside the book as written, {compared.Rows.Count} values that differ");
+            Plain(sb, compared.Columns, compared.Right, [.. compared.Rows.Take(Math.Max(maxRows, 50))], compared.Rows.Count);
+        }
 
         foreach (var p in wb.Decl.Pages)
         {
@@ -80,10 +87,22 @@ public static class TextReport
     {
         var sb = new StringBuilder();
         sb.AppendLine($"checks: {wb.Checks.Count(c => c.Passed)} of {wb.Checks.Count} hold");
-        if (wb.Diagnostics.Count > 0)
+        // The tests: each with what it expected, and both sides of it.
+        var tests = Variants.Tests(wb);
+        if (tests.Count > 0)
+        {
+            sb.AppendLine($"tests: {tests.Count(t => t.Passed)} of {tests.Count} pass");
+            foreach (var t in tests)
+            {
+                sb.AppendLine($"  {(t.Passed ? "✓" : "✗")} {t.Decl.Title}{(t.Wrong == null ? "" : ": " + t.Wrong)}");
+                foreach (var c in t.Expect.Where(c => !c.Holds)) sb.AppendLine($"      expected {c.Condition.Text}, but it is {c.Says}");
+            }
+        }
+        var all = Variants.All(wb);
+        if (all.Count > 0)
         {
             sb.AppendLine();
-            foreach (var d in wb.Diagnostics) sb.AppendLine(d.ToString());
+            foreach (var d in all) sb.AppendLine(d.ToString());
         }
         return sb.ToString();
     }
