@@ -85,12 +85,12 @@ public sealed partial class Workbook
     void Build()
     {
         foreach (var v in Decl.Values)
-            if (!_values.TryAdd(v.Name, new ValueSlot(v))) Error("DC202", $"value '{v.Name}' is defined twice", v.Line);
+            if (!_values.TryAdd(v.Name, new ValueSlot(v))) Error("SR202", $"value '{v.Name}' is defined twice", v.Line);
 
         foreach (var d in Decl.Tables)
         {
-            if (_tables.ContainsKey(d.Name)) { Error("DC202", $"table '{d.Name}' is defined twice", d.Line); continue; }
-            if (_values.ContainsKey(d.Name)) Error("DC203", $"'{d.Name}' names both a value and a table; rename one", d.Line);
+            if (_tables.ContainsKey(d.Name)) { Error("SR202", $"table '{d.Name}' is defined twice", d.Line); continue; }
+            if (_values.ContainsKey(d.Name)) Error("SR203", $"'{d.Name}' names both a value and a table; rename one", d.Line);
             var t = new TableData(d);
             _tables[d.Name] = t;
             Tables.Add(t);
@@ -100,13 +100,13 @@ public sealed partial class Workbook
         foreach (var p in Decl.Pages)
             if (Decl.Pages.Any(other => other != p && other.Name == p.Name && other.Line < p.Line) || _tables.ContainsKey(p.Name) || _values.ContainsKey(p.Name)
                 || Decl.Views.Any(v => v.Name == p.Name) || Decl.Charts.Any(c => c.Name == p.Name))
-                Error("DC202", $"'{p.Name}' is defined twice: a page needs a name no table, view, chart, value or other page has", p.Line);
+                Error("SR202", $"'{p.Name}' is defined twice: a page needs a name no table, view, chart, value or other page has", p.Line);
 
         // Tables that read a file or hold their own rows first, then the ones made from another table.
         foreach (var t in Tables.Where(t => t.Decl.SourceTable == null))
         {
             if (t.Decl.Joins.Count > 0)
-                Error("DC240", $"a `join` is written in a table made from another: write `table NAME from {t.Name}`, and the `join` under it", t.Decl.Joins[0].Line, t.Name);
+                Error("SR240", $"a `join` is written in a table made from another: write `table NAME from {t.Name}`, and the `join` under it", t.Decl.Joins[0].Line, t.Name);
             if (t.Decl.SourceFile != null) LoadCsv(t); else LoadInline(t);
             ApplyDeclarations(t);
             PrepareCsv(t);
@@ -120,7 +120,7 @@ public sealed partial class Workbook
             {
                 if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source))
                 {
-                    Error("DC201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab, for rows of JSON with .jsonl, .ndjson, .json or .log, for columns at fixed places with .txt, .dat or .prn)", t.Decl.Line, t.Name);
+                    Error("SR201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab, for rows of JSON with .jsonl, .ndjson, .json or .log, for columns at fixed places with .txt, .dat or .prn)", t.Decl.Line, t.Name);
                 }
                 else if (!source.Built) continue;
                 // (A table joined is read while this one is made: it is made first.)
@@ -134,7 +134,7 @@ public sealed partial class Workbook
         }
         foreach (var t in Tables.Where(t => !t.Built))
         {
-            Error("DC215", $"table '{t.Name}' is made from '{t.Decl.SourceTable}', which is made from '{t.Name}'", t.Decl.Line, t.Name);
+            Error("SR215", $"table '{t.Name}' is made from '{t.Decl.SourceTable}', which is made from '{t.Name}'", t.Decl.Line, t.Name);
             t.Built = true;
         }
 
@@ -150,12 +150,12 @@ public sealed partial class Workbook
                 {
                     var pattern = new System.Text.RegularExpressions.Regex("^" + string.Join(".*", name.Split('*').Select(System.Text.RegularExpressions.Regex.Escape)) + "$");
                     some = [.. t.Columns.Where(c => pattern.IsMatch(c.Name))];
-                    if (some.Count == 0) Error("DC205", $"no column of '{t.Name}' has a name like '{name}' (columns: {ColumnNames(t)})", line, t.Name);
+                    if (some.Count == 0) Error("SR205", $"no column of '{t.Name}' has a name like '{name}' (columns: {ColumnNames(t)})", line, t.Name);
                 }
                 else
                 {
                     some = t.Decl.IsPivot && name == "cell" ? [.. t.Columns.Where(c => c.Kind == ColumnKind.Cell)] : t.Find(name) is { } one ? [one] : [];
-                    if (some.Count == 0) Error("DC205", $"'{t.Name}' has no column '{name}' to {what} (columns: {ColumnNames(t)})", line, t.Name);
+                    if (some.Count == 0) Error("SR205", $"'{t.Name}' has no column '{name}' to {what} (columns: {ColumnNames(t)})", line, t.Name);
                 }
                 return some;
             }
@@ -172,7 +172,7 @@ public sealed partial class Workbook
             var hidden = t.Decl.Hide.SelectMany(name => Meant(name, "hide", t.Decl.HideLine)).ToHashSet();
             if (hidden.Count > 0 && shown.All(hidden.Contains))
             {
-                Error("DC205", $"'{t.Name}' shows no column: every one of them is hidden", t.Decl.HideLine, t.Name);
+                Error("SR205", $"'{t.Name}' shows no column: every one of them is hidden", t.Decl.HideLine, t.Name);
                 continue;
             }
             shown.RemoveAll(hidden.Contains);
@@ -181,7 +181,7 @@ public sealed partial class Workbook
 
         foreach (var t in Tables)
             foreach (var c in t.Columns.Where(c => _values.ContainsKey(c.Name) || _tables.ContainsKey(c.Name)))
-                Error("DC203", $"'{c.Name}' names both a column of '{t.Name}' and a {(_values.ContainsKey(c.Name) ? "value" : "table")}; rename one so a formula cannot mean either",
+                Error("SR203", $"'{c.Name}' names both a column of '{t.Name}' and a {(_values.ContainsKey(c.Name) ? "value" : "table")}; rename one so a formula cannot mean either",
                     c.Decl?.Line ?? t.Decl.Line, t.Name, c.Name);
     }
 
@@ -358,7 +358,7 @@ public sealed partial class Workbook
         {
             if (fields.Length != names.Count)
             {
-                Error("DC220", $"this row has {fields.Length} fields, but '{t.Name}' takes {names.Count} ({string.Join(", ", names)})", line, t.Name);
+                Error("SR220", $"this row has {fields.Length} fields, but '{t.Name}' takes {names.Count} ({string.Join(", ", names)})", line, t.Name);
                 continue;
             }
             t.InlineLines.Add(line - 1);
@@ -377,12 +377,12 @@ public sealed partial class Workbook
     {
         t.Source = source;
         t.Origin = source.Name;
-        if (t.Decl.Rows.Count > 0) Error("DC220", $"'{t.Name}' takes its rows from '{source.Name}', so it cannot have rows of its own", t.Decl.Rows[0].Line, t.Name);
+        if (t.Decl.Rows.Count > 0) Error("SR220", $"'{t.Name}' takes its rows from '{source.Name}', so it cannot have rows of its own", t.Decl.Rows[0].Line, t.Name);
 
         if (t.Decl.IsPivot)
         {
             if (t.Decl.Sort.Count > 0)
-                Error("DC225", $"the rows of a pivot are in the order of the values of its `rows` columns: to put them in another, make a table from it (`table NAME from {t.Name}`, with `sort`)", t.Decl.SortLine, t.Name);
+                Error("SR225", $"the rows of a pivot are in the order of the values of its `rows` columns: to put them in another, make a table from it (`table NAME from {t.Name}`, with `sort`)", t.Decl.SortLine, t.Name);
             // `where` in a pivot: the rows of the source it is made of. They are a table between the two, without a name:
             // the same columns, the rows the condition holds for.
             if (t.Decl.Where != null)
@@ -439,14 +439,14 @@ public sealed partial class Workbook
             // (A table that cannot be joined stands as one without rows, so that the columns after it keep their places.)
             if (!_tables.TryGetValue(j.Table, out var right) || !right.Built || right.Decl.IsPivot && right.Groups == null)
             {
-                Error("DC201", right == null ? $"unknown table '{j.Table}' to join (tables: {string.Join(", ", _tables.Keys)})"
+                Error("SR201", right == null ? $"unknown table '{j.Table}' to join (tables: {string.Join(", ", _tables.Keys)})"
                     : $"'{j.Table}' cannot be joined to '{t.Name}': it is made from '{t.Name}'", j.Line, t.Name);
                 tables.Add(left);
                 for (int i = 0; i < rows.Count; i++) rows[i] = [.. rows[i], -1];
                 continue;
             }
             if (!aliases.Add(j.Alias))
-                Error("DC240", $"'{j.Alias}' is joined twice: give one of them another name (`join {j.Table} as NAME on …`), and read its columns as NAME.COLUMN", j.Line, t.Name);
+                Error("SR240", $"'{j.Alias}' is joined twice: give one of them another name (`join {j.Table} as NAME on …`), and read its columns as NAME.COLUMN", j.Line, t.Name);
 
             // What the rows are matched by: a column so far, and a column of the joined table.
             var on = new List<(List<(int Slot, Column Column)> Left, Column Right, bool Same)>();
@@ -456,8 +456,8 @@ public sealed partial class Workbook
                 int at = columns.FindIndex(c => c.Name == l);
                 if (at < 0) at = columns.FindIndex(c => c.Alias != null && $"{c.Alias}.{c.OfName}" == l);
                 var rc = right.Find(r);
-                if (at < 0) Error("DC205", $"'{left.Name}' has no column '{l}' to join on (columns: {string.Join(", ", columns.Select(c => c.Name))})", j.Line, t.Name);
-                if (rc == null) Error("DC205", $"'{right.Name}' has no column '{r}' to join on (columns: {ColumnNames(right)}){(same ? $"; when the names differ, write `on {l} = COLUMN_OF_{right.Name}`" : "")}", j.Line, t.Name);
+                if (at < 0) Error("SR205", $"'{left.Name}' has no column '{l}' to join on (columns: {string.Join(", ", columns.Select(c => c.Name))})", j.Line, t.Name);
+                if (rc == null) Error("SR205", $"'{right.Name}' has no column '{r}' to join on (columns: {ColumnNames(right)}){(same ? $"; when the names differ, write `on {l} = COLUMN_OF_{right.Name}`" : "")}", j.Line, t.Name);
                 if (at < 0 || rc == null) { bad = true; continue; }
                 on.Add((columns[at].Parts, rc, same));
             }
@@ -503,7 +503,7 @@ public sealed partial class Workbook
                     if (!taken[r]) { var alone = new int[slot + 1]; Array.Fill(alone, -1); alone[slot] = r; joined.Add(alone); }
             if (tooMany)
             {
-                Error("DC240", $"joining '{right.Name}' to '{t.Name}' makes more than {MaxJoinedRows:N0} rows: {(on.Count == 0 ? "without `on`, every row goes with every row" : "the `on` columns hold the same value in too many rows")}", j.Line, t.Name);
+                Error("SR240", $"joining '{right.Name}' to '{t.Name}' makes more than {MaxJoinedRows:N0} rows: {(on.Count == 0 ? "without `on`, every row goes with every row" : "the `on` columns hold the same value in too many rows")}", j.Line, t.Name);
                 joined.Clear();
             }
             rows = joined;
@@ -573,7 +573,7 @@ public sealed partial class Workbook
             if (Aggregate(column.Formula!.Root) is { } over)
             {
                 refused.Add(name);
-                Error("DC234", $"'{name}' is calculated over the rows of '{t.Name}' ({over}(…)), and `{by}` is what says which rows those are, and in what order: it cannot be used there. " +
+                Error("SR234", $"'{name}' is calculated over the rows of '{t.Name}' ({over}(…)), and `{by}` is what says which rows those are, and in what order: it cannot be used there. " +
                     $"Make a table from '{t.Name}' (`table NAME from {t.Name}`) and write the `{by}` in it", line, t.Name, name);
                 return;
             }
@@ -640,7 +640,7 @@ public sealed partial class Workbook
             if (v is BoolValue b) { if (b.B) rows.Add(r); continue; }
             if (said) continue;
             said = true;
-            Error("DC233", v is ErrorValue e
+            Error("SR233", v is ErrorValue e
                 ? $"`where {where.Text}` cannot be told for the row {Quote(RowLabel(source, r))} of '{source.Name}': {e.Message}"
                 : $"`where {where.Text}` must come to true or false for each row of '{source.Name}', but it is {Kind(v)}", t.Decl.WhereLine, t.Name);
         }
@@ -649,7 +649,7 @@ public sealed partial class Workbook
         foreach (var (name, descending) in sort)
         {
             if (source.Find(name) is { } c) keys.Add((c, descending));
-            else Error("DC205", $"'{source.Name}' has no column '{name}' to sort by (columns: {ColumnNames(source)})", t.Decl.SortLine, t.Name);
+            else Error("SR205", $"'{source.Name}' has no column '{name}' to sort by (columns: {ColumnNames(source)})", t.Decl.SortLine, t.Name);
         }
         return Sorted(source, rows, keys);
     }
@@ -735,7 +735,7 @@ public sealed partial class Workbook
             if (looked.Find(name) is not { } column) continue;
             var values = Enumerable.Range(0, looked.RowCount).Select(r => Read(looked, r, column)).ToList();
             looked.Totals[name] = values.OfType<ErrorValue>().FirstOrDefault() is { } error ? error
-                : values.Any(v => v is EmptyValue) ? Err("DC306", $"{values.Count(v => v is EmptyValue)} of the {values.Count} cells of '{name}' that are shown are empty, and an empty cell is not zero")
+                : values.Any(v => v is EmptyValue) ? Err("SR306", $"{values.Count(v => v is EmptyValue)} of the {values.Count} cells of '{name}' that are shown are empty, and an empty cell is not zero")
                 : Combine("sum", values, name);
         }
         return looked;
@@ -774,24 +774,24 @@ public sealed partial class Workbook
         var d = t.Decl;
         if (d.PivotRows.Count == 0)
         {
-            Error("DC225", $"pivot '{t.Name}' needs `rows`: the columns of '{source.Name}' whose values make its rows", d.Line, t.Name);
+            Error("SR225", $"pivot '{t.Name}' needs `rows`: the columns of '{source.Name}' whose values make its rows", d.Line, t.Name);
             return;
         }
         if (d.PivotCols != null && d.Cell == null)
         {
-            Error("DC225", "`cols` needs `cell`: what to calculate where a row and a column meet, like `cell sum(金額)`", d.Line, t.Name);
+            Error("SR225", "`cols` needs `cell`: what to calculate where a row and a column meet, like `cell sum(金額)`", d.Line, t.Name);
             return;
         }
         if (d.PivotCols == null && d.Cell != null)
         {
-            Error("DC225", $"`cell` needs `cols`: the column of '{source.Name}' whose values become columns. For one value per row, write `col NAME = …`", d.Cell.Line, t.Name);
+            Error("SR225", $"`cell` needs `cols`: the column of '{source.Name}' whose values become columns. For one value per row, write `col NAME = …`", d.Cell.Line, t.Name);
             return;
         }
 
         Column? Need(string name, string purpose)
         {
             var c = source.Find(name);
-            if (c == null) Error("DC205", $"'{source.Name}' has no column '{name}' to {purpose} (columns: {ColumnNames(source)})", d.Line, t.Name);
+            if (c == null) Error("SR205", $"'{source.Name}' has no column '{name}' to {purpose} (columns: {ColumnNames(source)})", d.Line, t.Name);
             return c;
         }
         var rowColumns = d.PivotRows.Select(n => Need(n, "make rows from")).ToList();
@@ -804,7 +804,7 @@ public sealed partial class Workbook
         // columns of a pivot in its preview, and the book and every preview stood still.)
         if (groups.Across is { } wide && wide.Values.Count > MaxPivotColumns)
         {
-            Error("DC224", $"pivot '{t.Name}' would have {wide.Values.Count:#,0} columns: '{d.PivotCols}' has that many different values, and the most that are spread into columns is {MaxPivotColumns:#,0}. Put it in `rows`, or spread a column of fewer values", d.Line, t.Name);
+            Error("SR224", $"pivot '{t.Name}' would have {wide.Values.Count:#,0} columns: '{d.PivotCols}' has that many different values, and the most that are spread into columns is {MaxPivotColumns:#,0}. Put it in `rows`, or spread a column of fewer values", d.Line, t.Name);
             return;
         }
         var sets = groups.Sets;
@@ -812,7 +812,7 @@ public sealed partial class Workbook
         foreach (var set in sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);
         if (count > MaxPivotRows)
         {
-            Error("DC224", $"pivot '{t.Name}' would have more than {MaxPivotRows:#,0} rows ({string.Join(" × ", sets.Select(s => s.Values.Count))}): every combination of {string.Join(", ", d.PivotRows)} gets a row", d.Line, t.Name);
+            Error("SR224", $"pivot '{t.Name}' would have more than {MaxPivotRows:#,0} rows ({string.Join(" × ", sets.Select(s => s.Values.Count))}): every combination of {string.Join(", ", d.PivotRows)} gets a row", d.Line, t.Name);
             return;
         }
 
@@ -848,7 +848,7 @@ public sealed partial class Workbook
             var name = across.Values[j] switch { EmptyValue => "(empty)", ErrorValue => "(error)", var v => KeyText(v) };
             if (t.Find(name) != null)
             {
-                Error("DC204", $"the value '{name}' of '{spread.Name}' would make a second column named '{name}' in '{t.Name}'", d.Cell!.Line, t.Name, name);
+                Error("SR204", $"the value '{name}' of '{spread.Name}' would make a second column named '{name}' in '{t.Name}'", d.Cell!.Line, t.Name, name);
                 continue;
             }
             t.Columns.Add(new Column(name, ColumnKind.Cell) { Type = type, Decl = d.Cell, CellIndex = j });
@@ -905,16 +905,16 @@ public sealed partial class Workbook
             var existing = t.Find(d.Name);
             if (d.Formula != null)
             {
-                if (existing != null) Error("DC204", $"'{t.Name}' already has a column '{d.Name}'; a formula needs a new name", d.Line, t.Name, d.Name);
+                if (existing != null) Error("SR204", $"'{t.Name}' already has a column '{d.Name}'; a formula needs a new name", d.Line, t.Name, d.Name);
                 else t.Columns.Add(new Column(d.Name, ColumnKind.Computed) { Type = type, Decl = d });
             }
             else if (existing == null)
             {
-                Error("DC205", $"'{t.Name}' has no column '{d.Name}' (columns: {ColumnNames(t)}); a new column needs a formula: col {d.Name} = …", d.Line, t.Name, d.Name);
+                Error("SR205", $"'{t.Name}' has no column '{d.Name}' (columns: {ColumnNames(t)}); a new column needs a formula: col {d.Name} = …", d.Line, t.Name, d.Name);
             }
             else if (existing.Kind != ColumnKind.Data || existing.Raw == null)
             {
-                if (d.TypeText != null) Error("DC204", $"'{d.Name}' comes from '{t.Source?.Name}'; give it its type there", d.Line, t.Name, d.Name);
+                if (d.TypeText != null) Error("SR204", $"'{d.Name}' comes from '{t.Source?.Name}'; give it its type there", d.Line, t.Name, d.Name);
                 existing.Decl ??= d;
             }
             else
@@ -927,7 +927,7 @@ public sealed partial class Workbook
         foreach (var name in t.Decl.Keys)
         {
             var c = t.Find(name);
-            if (c == null) Error("DC205", $"'{t.Name}' has no column '{name}' to be its key (columns: {ColumnNames(t)})", t.Decl.Line, t.Name);
+            if (c == null) Error("SR205", $"'{t.Name}' has no column '{name}' to be its key (columns: {ColumnNames(t)})", t.Decl.Line, t.Name);
             else t.Keys.Add(c);
         }
         Allocate(t);
@@ -947,7 +947,7 @@ public sealed partial class Workbook
             case "datetime": return new ColType(TypeKind.DateTime);
             case "timespan": return new ColType(TypeKind.TimeSpan);
             case "d" or "h" or "min" or "s":
-                Error("DC218", $"'{d.TypeText}' is how a length of time is written in a formula (10min, 1.5h, 3d, 90s), not a unit: for a column of them write `timespan`", d.Line, t.Name, d.Name);
+                Error("SR218", $"'{d.TypeText}' is how a length of time is written in a formula (10min, 1.5h, 3d, 90s), not a unit: for a column of them write `timespan`", d.Line, t.Name, d.Name);
                 return ColType.Infer;
             case "month": return new ColType(TypeKind.Month);
             case "bool": return new ColType(TypeKind.Bool);
@@ -955,7 +955,7 @@ public sealed partial class Workbook
         }
         if (_tables.TryGetValue(d.TypeText, out var table)) return new ColType(TypeKind.Ref, Table: table);
         if (Unit.TryParse(d.TypeText, out var unit)) return new ColType(TypeKind.Unit, Unit: unit);
-        Error("DC218", $"'{d.TypeText}' is not a type: write int, number, text, date, datetime, timespan, month, bool, %, a unit like 円 or 円/人日, or the name of a table", d.Line, t.Name, d.Name);
+        Error("SR218", $"'{d.TypeText}' is not a type: write int, number, text, date, datetime, timespan, month, bool, %, a unit like 円 or 円/人日, or the name of a table", d.Line, t.Name, d.Name);
         return ColType.Infer;
     }
 
@@ -1063,7 +1063,7 @@ public sealed partial class Workbook
         if (c.Type.Kind == TypeKind.Infer) c.Type = InferType(c.Raw!);
         var type = c.Type;
 
-        Value Bad(string what) => new ErrorValue("DC320", $"'{raw}' is not {what} (column '{c.Name}' is {type})");
+        Value Bad(string what) => new ErrorValue("SR320", $"'{raw}' is not {what} (column '{c.Name}' is {type})");
 
         switch (type.Kind)
         {
@@ -1092,9 +1092,9 @@ public sealed partial class Workbook
             case TypeKind.Ref:
             {
                 var target = type.Table!;
-                if (target.Keys.Count != 1) return new ErrorValue("DC211", $"'{target.Name}' needs exactly one key column to be the type of '{c.Name}'");
+                if (target.Keys.Count != 1) return new ErrorValue("SR211", $"'{target.Name}' needs exactly one key column to be the type of '{c.Name}'");
                 int row = FindRow(target, raw);
-                return row >= 0 ? new RowValue(target, row) : new ErrorValue("DC310", $"'{raw}' is not in '{target.Name}' (key '{target.Keys[0].Name}')");
+                return row >= 0 ? new RowValue(target, row) : new ErrorValue("SR310", $"'{raw}' is not in '{target.Name}' (key '{target.Keys[0].Name}')");
             }
             default:
                 return new TextValue(raw);
@@ -1113,7 +1113,7 @@ public sealed partial class Workbook
             {
                 var k = string.Join('\u001f', t.Keys.Select(c => KeyText(Read(t, r, c))));
                 if (!t.KeyIndex.TryAdd(k, r))
-                    Error("DC210", $"the key '{k.Replace("\u001f", ", ")}' appears more than once in '{t.Name}'", t.Decl.Line, t.Name);
+                    Error("SR210", $"the key '{k.Replace("\u001f", ", ")}' appears more than once in '{t.Name}'", t.Decl.Line, t.Name);
             }
         }
         return t.KeyIndex.GetValueOrDefault(key, -1);

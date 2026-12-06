@@ -35,7 +35,7 @@ public static class RowEditor
         if (t.Decl.ColumnNames != null) return (false, $"The columns of '{t.Name}' are named by the book (`names`), not by the first line of its file: its rows are changed in the file itself, or in the grid. Nothing was changed.");
         if (t.Files.Any(JsonRows.Is)) return (false, JsonRows.ReadOnly(t.Name));
 
-        var unreadable = wb.Diagnostics.Where(d => d.Table == t.Name && d.Code is "DC210" or "DC221" or "DC222" or "DC223").ToList();
+        var unreadable = wb.Diagnostics.Where(d => d.Table == t.Name && d.Code is "SR210" or "SR221" or "SR222" or "SR223").ToList();
         if (unreadable.Count > 0) return (false, $"'{t.Name}' does not load cleanly; this comes first:\n{string.Join("\n", unreadable)}");
         if (ops.Count == 0) return (false, "No changes were given.");
 
@@ -93,7 +93,7 @@ public static class RowEditor
         foreach (var doc in docs.Values) doc.Save();
 
         var after = new Workbook(bookText, baseDir);
-        var broken = after.Diagnostics.Where(d => d.Table == t.Name && d.Code is "DC210" or "DC223").ToList();
+        var broken = after.Diagnostics.Where(d => d.Table == t.Name && d.Code is "SR210" or "SR223").ToList();
         if (broken.Count > 0)
         {
             foreach (var (file, bytes) in before) File.WriteAllBytes(file, bytes);

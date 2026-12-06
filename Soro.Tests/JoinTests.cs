@@ -164,14 +164,14 @@ public class JoinTests
     }
 
     [Theory]
-    [InlineData("table lines from orders\n  join nobody on customer\n", "DC201", "unknown table 'nobody' to join")]
-    [InlineData("table lines from orders\n  join customers on who\n", "DC205", "'orders' has no column 'who' to join on")]
-    [InlineData("table lines from orders\n  join customers on item\n", "DC205", "'customers' has no column 'item' to join on")]
-    [InlineData("table lines from orders\n  join customers on customer\n  join customers on customer\n", "DC240", "'customers' is joined twice")]
-    [InlineData("table lines from orders\n  join customers customer\n", "DC110", "write: join TABLE on COLUMN")]
-    [InlineData("table lines from orders\n  left customers on customer\n", "DC110", "after `left` comes `join`")]
-    [InlineData("pivot p from orders\n  join customers on customer\n  rows item\n", "DC110", "make a table with the join")]
-    [InlineData("table more from orders.csv\n  join customers on customer\n", "DC240", "a `join` is written in a table made from another")]
+    [InlineData("table lines from orders\n  join nobody on customer\n", "SR201", "unknown table 'nobody' to join")]
+    [InlineData("table lines from orders\n  join customers on who\n", "SR205", "'orders' has no column 'who' to join on")]
+    [InlineData("table lines from orders\n  join customers on item\n", "SR205", "'customers' has no column 'item' to join on")]
+    [InlineData("table lines from orders\n  join customers on customer\n  join customers on customer\n", "SR240", "'customers' is joined twice")]
+    [InlineData("table lines from orders\n  join customers customer\n", "SR110", "write: join TABLE on COLUMN")]
+    [InlineData("table lines from orders\n  left customers on customer\n", "SR110", "after `left` comes `join`")]
+    [InlineData("pivot p from orders\n  join customers on customer\n  rows item\n", "SR110", "make a table with the join")]
+    [InlineData("table more from orders.csv\n  join customers on customer\n", "SR240", "a `join` is written in a table made from another")]
     public void What_cannot_be_joined_is_said(string more, string code, string says)
     {
         var (wb, _) = Calc(more);

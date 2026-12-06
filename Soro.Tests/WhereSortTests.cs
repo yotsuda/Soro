@@ -98,12 +98,12 @@ public class WhereSortTests
     }
 
     [Theory]
-    [InlineData("table some from all\n  where amount\n", "DC233", "must come to true or false")]
-    [InlineData("table some from all\n  where amount > 100\n", "DC233", "cannot be told for the row")]            // 円 against a bare number
-    [InlineData("table some from all\n  sort price\n", "DC205", "'all' has no column 'price' to sort by")]
-    [InlineData("table some from all\n  sort amount down\n", "DC110", "write: sort COLUMN, COLUMN desc")]
-    [InlineData("table some from all\n  where kind = \"tool\"\n  where amount > 1円\n", "DC110", "one `where`")]
-    [InlineData("pivot p from all\n  rows kind\n  col n = count()\n  sort n desc\n", "DC225", "make a table from it")]
+    [InlineData("table some from all\n  where amount\n", "SR233", "must come to true or false")]
+    [InlineData("table some from all\n  where amount > 100\n", "SR233", "cannot be told for the row")]            // 円 against a bare number
+    [InlineData("table some from all\n  sort price\n", "SR205", "'all' has no column 'price' to sort by")]
+    [InlineData("table some from all\n  sort amount down\n", "SR110", "write: sort COLUMN, COLUMN desc")]
+    [InlineData("table some from all\n  where kind = \"tool\"\n  where amount > 1円\n", "SR110", "one `where`")]
+    [InlineData("pivot p from all\n  rows kind\n  col n = count()\n  sort n desc\n", "SR225", "make a table from it")]
     public void What_cannot_be_done_is_said(string more, string code, string says)
     {
         var (wb, _) = Calc(more);
@@ -132,12 +132,12 @@ public class WhereSortTests
         Assert.Equal(["2,400 円", "3,800 円", "4,400 円", "4,500 円", "4,500 円"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(some, r, some.Find("run")!))));
 
         var (sorted, _) = Calc("table some from all\n  col run = cumsum(amount ?? 0円)\n  sort run desc\n");
-        Assert.Contains(sorted.Diagnostics, d => d.Code == "DC234" && d.Message.Contains("'run' is calculated over the rows of 'some' (cumsum(…))") && d.Message.Contains("`sort`"));
+        Assert.Contains(sorted.Diagnostics, d => d.Code == "SR234" && d.Message.Contains("'run' is calculated over the rows of 'some' (cumsum(…))") && d.Message.Contains("`sort`"));
         // The rows are all there, in the order they had: the `sort` that could not be is left out.
         Assert.Equal("a, b, c, d, e", string.Join(", ", Ids(sorted, "some")));
 
         var (chosen, _) = Calc("table some from all\n  col share = (amount ?? 0円) / sum(amount ?? 0円)\n  col small = share < 0.1\n  where small\n");
-        Assert.Contains(chosen.Diagnostics, d => d.Code == "DC234" && d.Message.Contains("'share' is calculated over the rows of 'some' (sum(…))") && d.Message.Contains("`where`"));
+        Assert.Contains(chosen.Diagnostics, d => d.Code == "SR234" && d.Message.Contains("'share' is calculated over the rows of 'some' (sum(…))") && d.Message.Contains("`where`"));
         Assert.Equal(5, chosen.FindTable("some")!.RowCount);
     }
 
@@ -179,10 +179,10 @@ public class WhereSortTests
         Assert.Equal(2, wb.FindTable("byMonth")!.RowCount);
 
         // What a date does not have, and what is no date, is said with what there is.
-        Assert.Contains(Calc("table parts from all\n  col q = day.quarter\n").Book.Diagnostics, d => d.Code == "DC209" && d.Message.Contains("a date has .year, .month (1 to 12), .day and .yearMonth (2027-01), not '.quarter'"));
-        Assert.Contains(Calc("table parts from all\n  col q = month.day\n").Book.Diagnostics, d => d.Code == "DC209" && d.Message.Contains("a month (2027-01) has .year and .month (1 to 12), not '.day'"));
-        Assert.Contains(Calc("table parts from all\n  col q = kind.year\n").Book.Diagnostics, d => d.Code == "DC209" && d.Message.Contains("needs a row of a table or a date before it"));
+        Assert.Contains(Calc("table parts from all\n  col q = day.quarter\n").Book.Diagnostics, d => d.Code == "SR209" && d.Message.Contains("a date has .year, .month (1 to 12), .day and .yearMonth (2027-01), not '.quarter'"));
+        Assert.Contains(Calc("table parts from all\n  col q = month.day\n").Book.Diagnostics, d => d.Code == "SR209" && d.Message.Contains("a month (2027-01) has .year and .month (1 to 12), not '.day'"));
+        Assert.Contains(Calc("table parts from all\n  col q = kind.year\n").Book.Diagnostics, d => d.Code == "SR209" && d.Message.Contains("needs a row of a table or a date before it"));
         // There are no functions for these: written, they are answered with how it is written.
-        Assert.Contains(Calc("table parts from all\n  col q = month(day)\n").Book.Diagnostics, d => d.Code == "DC216" && d.Message.Contains("is written after a point: day.month (1 to 12), or day.yearMonth (2027-01)"));
+        Assert.Contains(Calc("table parts from all\n  col q = month(day)\n").Book.Diagnostics, d => d.Code == "SR216" && d.Message.Contains("is written after a point: day.month (1 to 12), or day.yearMonth (2027-01)"));
     }
 }

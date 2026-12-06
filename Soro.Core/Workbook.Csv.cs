@@ -125,7 +125,7 @@ public sealed partial class Workbook
 
         if (files.Length == 0)
         {
-            Error("DC222", $"no file matches '{pattern}' (looked in {BaseDir})", t.Decl.Line, t.Name);
+            Error("SR222", $"no file matches '{pattern}' (looked in {BaseDir})", t.Decl.Line, t.Name);
             return;
         }
         t.Origin = string.Join(", ", files.Select(f => Path.GetRelativePath(BaseDir, f).Replace('\\', '/')));
@@ -146,9 +146,9 @@ public sealed partial class Workbook
                     ? _sources.Tree(file, outline: files.Length == 1, rows: FixedRows.Csv(file, widths, t.Decl.ColumnNames))
                     : _sources.Tree(file, outline: files.Length == 1, together: files);
             }
-            catch (InvalidDataException e) { Error("DC223", e.Message, t.Decl.Line, t.Name); continue; }
+            catch (InvalidDataException e) { Error("SR223", e.Message, t.Decl.Line, t.Name); continue; }
             var outlined = _sources.OutlineOf(tree);
-            if (tree.RecordCount == 0 || tree[0].IsBlank) { Error("DC223", $"'{name}' is empty, or starts with an empty line: its first line must name the columns", t.Decl.Line, t.Name); continue; }
+            if (tree.RecordCount == 0 || tree[0].IsBlank) { Error("SR223", $"'{name}' is empty, or starts with an empty line: its first line must name the columns", t.Decl.Line, t.Name); continue; }
 
             // `names A, B, C`: the book names the columns, and the first line of the file is a row as any other. (For a
             // text of columns at fixed places the names are written into what is made of it: there the first line is them.)
@@ -158,12 +158,12 @@ public sealed partial class Workbook
             if (header == null)
             {
                 var twice = head.GroupBy(h => h).FirstOrDefault(g => g.Count() > 1);
-                if (twice != null) { Error("DC223", $"'{name}' has two columns named '{twice.Key}'", t.Decl.Line, t.Name); return; }
+                if (twice != null) { Error("SR223", $"'{name}' has two columns named '{twice.Key}'", t.Decl.Line, t.Name); return; }
                 header = head;
             }
             else if (!header.SequenceEqual(head))
             {
-                Error("DC221", $"'{name}' has the columns ({string.Join(", ", head)}), but the files before it have ({string.Join(", ", header)})", t.Decl.Line, t.Name);
+                Error("SR221", $"'{name}' has the columns ({string.Join(", ", head)}), but the files before it have ({string.Join(", ", header)})", t.Decl.Line, t.Name);
                 continue;
             }
 
@@ -175,7 +175,7 @@ public sealed partial class Workbook
                 var chunk = tree.Chunks[c];
                 var cells = RowsOf(chunk, header.Length, header: c == 0 && !named);
                 foreach (int w in cells.Wide)
-                    Error("DC223", $"'{name}' line {tree.LineOf(firstRecord + w) + 1} has {chunk[w].FieldCount} fields, but there are {header.Length} columns", t.Decl.Line, t.Name);
+                    Error("SR223", $"'{name}' line {tree.LineOf(firstRecord + w) + 1} has {chunk[w].FieldCount} fields, but there are {header.Length} columns", t.Decl.Line, t.Name);
                 t.Segments.Add(new Segment(file, tree, chunk, firstRecord, cells, records.Count));
                 records.AddRange(cells.Rows);
                 if (outlined != null)

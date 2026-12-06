@@ -615,7 +615,7 @@
             list.append(item);
         }
         for (const f of book.findings) {
-            if (f.severity === 'info' || f.code === 'DC401' || f.code === 'DC402') continue;      // the checks are listed above
+            if (f.severity === 'info' || f.code === 'SR401' || f.code === 'SR402') continue;      // the checks are listed above
             const item = el('div', 'item ' + f.severity);
             item.append(el('span', 'code', f.code), el('span', 'message', f.message), el('span', 'where', say('line', f.line)));
             item.addEventListener('click', () => reveal(f.line));

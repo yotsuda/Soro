@@ -77,16 +77,16 @@ public class ShowTests
     }
 
     [Theory]
-    [InlineData("view 月別 from 月次\n  show 実績\n", "DC110", "needs `across")]
-    [InlineData("view 月別 from 月次\n  across 予算\n  show 実績\n", "DC230", "is not one of two or more key columns")]
-    [InlineData("view 月別 from 科目別\n  across 科目\n  show 実績計\n", "DC230", "is not one of two or more key columns")]
-    [InlineData("view 月別 from 月次\n  across 月\n  show 売上\n", "DC201", "unknown column '売上'")]
-    [InlineData("view 月別 from どこか\n  across 月\n  show 実績\n", "DC201", "unknown table 'どこか'")]
-    [InlineData("view 月次 from 月次\n  across 月\n  show 実績\n", "DC203", "used twice")]
-    [InlineData("chart 図 from 月次\n", "DC110", "needs `bar")]
-    [InlineData("chart 図 from 月次\n  line 実績, 予算\n  by 科目\n", "DC231", "draws one column")]
-    [InlineData("chart 図 from 月次\n  pie 実績\n", "DC110", "unknown keyword 'pie' under chart")]
-    [InlineData("view 月別 月次\n", "DC110", "write: view NAME from TABLE")]
+    [InlineData("view 月別 from 月次\n  show 実績\n", "SR110", "needs `across")]
+    [InlineData("view 月別 from 月次\n  across 予算\n  show 実績\n", "SR230", "is not one of two or more key columns")]
+    [InlineData("view 月別 from 科目別\n  across 科目\n  show 実績計\n", "SR230", "is not one of two or more key columns")]
+    [InlineData("view 月別 from 月次\n  across 月\n  show 売上\n", "SR201", "unknown column '売上'")]
+    [InlineData("view 月別 from どこか\n  across 月\n  show 実績\n", "SR201", "unknown table 'どこか'")]
+    [InlineData("view 月次 from 月次\n  across 月\n  show 実績\n", "SR203", "used twice")]
+    [InlineData("chart 図 from 月次\n", "SR110", "needs `bar")]
+    [InlineData("chart 図 from 月次\n  line 実績, 予算\n  by 科目\n", "SR231", "draws one column")]
+    [InlineData("chart 図 from 月次\n  pie 実績\n", "SR110", "unknown keyword 'pie' under chart")]
+    [InlineData("view 月別 月次\n", "SR110", "write: view NAME from TABLE")]
     public void What_cannot_be_shown_is_said_with_what_to_write(string more, string code, string says)
     {
         var wb = Calc(more);
@@ -99,7 +99,7 @@ public class ShowTests
     public void A_line_that_cannot_be_read_is_said_and_the_rest_of_the_chart_stands()
     {
         var wb = Calc("chart 図 from 月次\n  bar 実績\n  line 予算\n");
-        Assert.Contains(wb.Diagnostics, d => d.Code == "DC110" && d.Message.Contains("bars or lines, not both"));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("bars or lines, not both"));
         Assert.Equal("bar", Assert.Single(wb.Charts).Kind);
     }
 
@@ -109,7 +109,7 @@ public class ShowTests
         var rows = string.Concat(Enumerable.Range(0, 800).Select(i => $"  - k{i}, {i}\n"));
         var wb = new Workbook("table 多い\n  key 名前\n  col 数 : int\n" + rows + "\nchart 図 from 多い\n  bar 数\n", ".");
         Assert.Equal(Workbook.MostCategories, Assert.Single(wb.Charts).Categories.Count);
-        Assert.Contains(wb.Diagnostics, d => d.Code == "DC901" && d.Message.Contains("800"));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR901" && d.Message.Contains("800"));
     }
 
     [Theory]
@@ -125,7 +125,7 @@ public class ShowTests
     public void A_table_shows_the_columns_named_and_those_like_a_pattern(string line, string shown)
     {
         var wb = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  " + line + "\n"), ".");
-        Assert.DoesNotContain(wb.Diagnostics, d => d.Code is "DC205" or "DC110");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code is "SR205" or "SR110");
         Assert.Equal(shown, string.Join(", ", wb.FindTable("月次")!.Shown.Select(c => c.Name)));
         // Every column is still there to calculate with.
         Assert.Equal(5, wb.FindTable("月次")!.Columns.Count);
@@ -135,14 +135,14 @@ public class ShowTests
     public void A_pattern_that_no_column_is_like_is_said()
     {
         var wb = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  show 月, 売*\n"), ".");
-        Assert.Contains(wb.Diagnostics, d => d.Code == "DC205" && d.Message.Contains("no column of '月次' has a name like '売*'"));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR205" && d.Message.Contains("no column of '月次' has a name like '売*'"));
         Assert.Equal(["月"], wb.FindTable("月次")!.Shown.Select(c => c.Name));
         // To hide what is not there is a mistake too; to hide every column is to show none, which is not done.
         var hidden = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  hide 売上, 月\n"), ".");
-        Assert.Contains(hidden.Diagnostics, d => d.Code == "DC205" && d.Message.Contains("'月次' has no column '売上' to hide"));
+        Assert.Contains(hidden.Diagnostics, d => d.Code == "SR205" && d.Message.Contains("'月次' has no column '売上' to hide"));
         Assert.Equal(["科目", "予算", "実績", "差"], hidden.FindTable("月次")!.Shown.Select(c => c.Name));
         var none = new Workbook(Book.Replace("  col 差 = 実績 - 予算\n", "  col 差 = 実績 - 予算\n  hide *\n"), ".");
-        Assert.Contains(none.Diagnostics, d => d.Code == "DC205" && d.Message.Contains("shows no column"));
+        Assert.Contains(none.Diagnostics, d => d.Code == "SR205" && d.Message.Contains("shows no column"));
         Assert.Equal(5, none.FindTable("月次")!.Shown.Count);
     }
 }

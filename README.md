@@ -68,7 +68,7 @@ checks: 1 of 1 hold
 Take the price out of one row of the CSV file, and Soro does not treat it as zero:
 
 ```
-error DC301 line 5 (orders.amount): 'price' is empty, and an empty cell is not zero: write 'price ?? <value>' to say what it counts as [row '5']
+error SR301 line 5 (orders.amount): 'price' is empty, and an empty cell is not zero: write 'price ?? <value>' to say what it counts as [row '5']
 ```
 
 Ask how a number came about (`soro explain`, or hover the line):

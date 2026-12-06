@@ -125,7 +125,7 @@ public class JsonRowsTests
         Assert.Equal("0:00:01.906", values["took"]);
         Assert.Equal("2026-11-07 10:24:21", values["last"]);
         // A part a day and a time has not, and one a date has not.
-        Assert.Contains("DC209", new Workbook("table logs from run.log\n  col x = timeStamp.week\n", Path.GetDirectoryName(path)!).Diagnostics.Select(d => d.Code));
+        Assert.Contains("SR209", new Workbook("table logs from run.log\n  col x = timeStamp.week\n", Path.GetDirectoryName(path)!).Diagnostics.Select(d => d.Code));
     }
 
     // (That Excel calculates the same from them was seen with Excel itself: tools/Check-Xlsx.ps1 samples/logs/logs.soro.)

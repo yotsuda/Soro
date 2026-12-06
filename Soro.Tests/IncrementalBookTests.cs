@@ -139,11 +139,11 @@ public class IncrementalBookTests
         var price = new CsvSheet(desk.Tree).Locate(49, 2)!;              // an empty price near the top
         desk.Tree = desk.Tree.WithChange(price.StartLine, price.StartCharacter, price.EndLine, price.EndCharacter, "");
         var first = desk.Calculate();
-        Assert.Contains(first.Diagnostics, d => d.Code == "DC301");
+        Assert.Contains(first.Diagnostics, d => d.Code == "SR301");
 
         desk.Tree = desk.Tree.WithChange(2900, 0, 2900, 1, "x");         // an edit far away: the failed row is kept, not calculated
         var second = desk.Calculate();
-        Assert.Contains(second.Diagnostics, d => d.Code == "DC301");
+        Assert.Contains(second.Diagnostics, d => d.Code == "SR301");
         Same(second, desk.Fresh());
     }
 
@@ -243,8 +243,8 @@ public class IncrementalBookTests
         desk.Tree = desk.Tree.WithChange(kind.StartLine, kind.StartCharacter, kind.EndLine, kind.EndCharacter, "zz");     // a kind that is not one
 
         var after = desk.Calculate(Pivots);
-        Assert.Contains(after.Diagnostics, d => d.Code == "DC306");
-        Assert.Contains(after.Diagnostics, d => d.Code == "DC310");
+        Assert.Contains(after.Diagnostics, d => d.Code == "SR306");
+        Assert.Contains(after.Diagnostics, d => d.Code == "SR310");
         Assert.NotNull(after.FindTable("byMonth")!.Find("(error)"));
         Same(after, desk.Fresh(Pivots));
     }

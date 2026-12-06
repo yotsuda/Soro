@@ -83,7 +83,7 @@ public sealed partial class Workbook
     Value Read(TableData t, int row, Column c)
     {
         if (!IsAside(t, c) && c.Cells[row] == null && c.Busy[row])
-            return Err("DC305", $"'{t.Name}.{c.Name}' depends on itself");
+            return Err("SR305", $"'{t.Name}.{c.Name}' depends on itself");
         var v = GetCell(t, row, c);
         return v is ErrorValue e ? e with { Propagated = true } : v;
     }
@@ -92,7 +92,7 @@ public sealed partial class Workbook
     {
         if (slot.Value == null)
         {
-            if (slot.Busy) return Err("DC305", $"value '{slot.Decl.Name}' depends on itself");
+            if (slot.Busy) return Err("SR305", $"value '{slot.Decl.Name}' depends on itself");
             slot.Busy = true;
             slot.Value = Eval(slot.Decl.Formula.Root, new Ctx(null, 0, null, slot.Decl.Formula, null));
             slot.Busy = false;
@@ -112,13 +112,13 @@ public sealed partial class Workbook
         {
             case TypeKind.Percent:
                 return n.Unit.IsNone || n.Unit.IsAny ? n with { Percent = true }
-                    : Err("DC302", $"'{c.Name}' is declared %, but its formula gives {Kind(n)}");
+                    : Err("SR302", $"'{c.Name}' is declared %, but its formula gives {Kind(n)}");
             case TypeKind.Unit:
                 return Unit.Compatible(n.Unit, c.Type.Unit!) ? n with { Unit = c.Type.Unit! }
-                    : Err("DC302", $"'{c.Name}' is declared {c.Type.Unit}, but its formula gives {Kind(n)}");
+                    : Err("SR302", $"'{c.Name}' is declared {c.Type.Unit}, but its formula gives {Kind(n)}");
             case TypeKind.Int or TypeKind.Number:
                 return n.Unit.IsNone || n.Unit.IsAny ? n with { Unit = Unit.None }
-                    : Err("DC302", $"'{c.Name}' is declared {c.Type}, but its formula gives {Kind(n)}");
+                    : Err("SR302", $"'{c.Name}' is declared {c.Type}, but its formula gives {Kind(n)}");
             default:
                 return n;
         }
@@ -150,10 +150,10 @@ public sealed partial class Workbook
             {
                 var v = Eval(u.Operand, ctx);
                 if (v is ErrorValue) return v;
-                if (u.Op == "not") return v is BoolValue b ? new BoolValue(!b.B) : Err("DC303", $"'not' needs true/false, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
+                if (u.Op == "not") return v is BoolValue b ? new BoolValue(!b.B) : Err("SR303", $"'not' needs true/false, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
                 if (v is EmptyValue) return EmptyOperand(u.Operand, ctx);
                 if (v is SpanValue less) return new SpanValue(-less.S);
-                return v is NumberValue n ? n with { N = -n.N } : Err("DC303", $"'-' needs a number, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
+                return v is NumberValue n ? n with { N = -n.N } : Err("SR303", $"'-' needs a number, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
             }
 
             case BinaryExpr b: return EvalBinary(b, ctx);
@@ -165,7 +165,7 @@ public sealed partial class Workbook
                 return v;
             }
 
-            default: return Err("DC100", "this expression cannot be calculated");
+            default: return Err("SR100", "this expression cannot be calculated");
         }
     }
 
@@ -179,7 +179,7 @@ public sealed partial class Workbook
     static ErrorValue EmptyOperand(Expr e, Ctx ctx)
     {
         var text = ctx.Formula.Slice(e);
-        return Err("DC301", $"'{text}' is empty, and an empty cell is not zero: write '{text} ?? <value>' to say what it counts as");
+        return Err("SR301", $"'{text}' is empty, and an empty cell is not zero: write '{text} ?? <value>' to say what it counts as");
     }
 
     Value EvalPath(PathExpr p, Ctx ctx)
@@ -217,13 +217,13 @@ public sealed partial class Workbook
         else if (_tables.TryGetValue(head, out var table))
         {
             if (p.Segs.Count < 2)
-                return Err("DC206", $"'{head}' is a table: write {head}[key].column for one cell, or an aggregate like sum({head}.column)");
+                return Err("SR206", $"'{head}' is a table: write {head}[key].column for one cell, or an aggregate like sum({head}.column)");
 
             if (p.Segs[1] is IndexSeg index)
             {
-                if (table.Keys.Count == 0) return Err("DC211", $"'{head}' has no key, so its rows cannot be named: add `key` under table {head}");
+                if (table.Keys.Count == 0) return Err("SR211", $"'{head}' has no key, so its rows cannot be named: add `key` under table {head}");
                 if (index.Keys.Count != table.Keys.Count)
-                    return Err("DC211", $"'{head}' has {table.Keys.Count} key column(s) ({string.Join(", ", table.Keys.Select(k => k.Name))}), but {index.Keys.Count} were given");
+                    return Err("SR211", $"'{head}' has {table.Keys.Count} key column(s) ({string.Join(", ", table.Keys.Select(k => k.Name))}), but {index.Keys.Count} were given");
                 var parts = new List<string>();
                 foreach (var k in index.Keys)
                 {
@@ -232,18 +232,18 @@ public sealed partial class Workbook
                     parts.Add(KeyText(kv));
                 }
                 int row = FindRow(table, string.Join('\u001f', parts));
-                if (row < 0) return Err("DC310", $"'{string.Join(", ", parts)}' is not in '{head}' (key: {string.Join(", ", table.Keys.Select(k => k.Name))})");
+                if (row < 0) return Err("SR310", $"'{string.Join(", ", parts)}' is not in '{head}' (key: {string.Join(", ", table.Keys.Select(k => k.Name))})");
                 v = new RowValue(table, row);
             }
             else
             {
                 var name = ((NameSeg)p.Segs[1]).Name;
                 var col = table.Find(name);
-                if (col == null) return Err("DC201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table)})");
+                if (col == null) return Err("SR201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table)})");
                 Ctx? at = null;
                 for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
                 if (at == null)
-                    return Err("DC207", $"'{head}.{name}' is a whole column: put it in an aggregate like sum({head}.{name}), or name one row with {head}[key].{name}");
+                    return Err("SR207", $"'{head}.{name}' is a whole column: put it in an aggregate like sum({head}.{name}), or name one row with {head}[key].{name}");
                 v = Read(table, at.Row, col);
             }
             next = 2;
@@ -252,18 +252,18 @@ public sealed partial class Workbook
         {
             var source = ctx.Table?.Source;
             if (ctx.Table?.Groups != null && source?.Find(head) != null)
-                return Err("DC208", $"'{head}' is a column of '{source.Name}', and each row of '{ctx.Table.Name}' stands for several of its rows: use an aggregate like sum({head})");
+                return Err("SR208", $"'{head}' is a column of '{source.Name}', and each row of '{ctx.Table.Name}' stands for several of its rows: use an aggregate like sum({head})");
             var known = new List<string>();
             if (ctx.Table != null) known.Add($"columns of '{ctx.Table.Name}': {ColumnNames(ctx.Table)}");
             if (_values.Count > 0) known.Add($"values: {string.Join(", ", _values.Keys)}");
             known.Add($"tables: {string.Join(", ", _tables.Keys)}");
-            return Err("DC201", $"unknown name '{head}' ({string.Join("; ", known)})");
+            return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)})");
         }
 
         for (; next < p.Segs.Count; next++)
         {
             if (v is ErrorValue) return v;
-            if (p.Segs[next] is not NameSeg seg) return Err("DC209", "[ ] follows the name of a table");
+            if (p.Segs[next] is not NameSeg seg) return Err("SR209", "[ ] follows the name of a table");
             if (v is EmptyValue) return v;
             // A part of a date: 日付.year, 日付.month (1 to 12), 日付.day, and 日付.yearMonth (the date cut at its month:
             // 2027-01). Of a month: its year and its month.
@@ -271,14 +271,14 @@ public sealed partial class Workbook
             if (v is SpanValue length)
             {
                 decimal? per = seg.Name switch { "days" => TimeSpan.TicksPerDay, "hours" => TimeSpan.TicksPerHour, "minutes" => TimeSpan.TicksPerMinute, "seconds" => TimeSpan.TicksPerSecond, "milliseconds" => TimeSpan.TicksPerMillisecond, _ => null };
-                if (per == null) return Err("DC209", $"a length of time has .days, .hours, .minutes, .seconds and .milliseconds (each all of it, as a number: 90s is 1.5 minutes), not '.{seg.Name}'");
+                if (per == null) return Err("SR209", $"a length of time has .days, .hours, .minutes, .seconds and .milliseconds (each all of it, as a number: 90s is 1.5 minutes), not '.{seg.Name}'");
                 v = new NumberValue(length.S.Ticks / per.Value, Unit.None);
                 continue;
             }
             if (v is DateValue or MonthValue or DateTimeValue)
             {
                 if (DatePart(v, seg.Name) is not { } part)
-                    return Err("DC209", v is DateValue
+                    return Err("SR209", v is DateValue
                         ? $"a date has .year, .month (1 to 12), .day and .yearMonth (2027-01), not '.{seg.Name}'"
                         : v is DateTimeValue ? $"a date and time has .date, .hour, .minute, .second, and .year, .month, .day and .yearMonth of its date, not '.{seg.Name}'"
                         : $"a month (2027-01) has .year and .month (1 to 12), not '.{seg.Name}'");
@@ -286,9 +286,9 @@ public sealed partial class Workbook
                 continue;
             }
             if (v is not RowValue rv)
-                return Err("DC209", $"'.{seg.Name}' needs a row of a table or a date before it, but what stands there is {Kind(v)}; give the column a table as its type (col NAME : TABLE)");
+                return Err("SR209", $"'.{seg.Name}' needs a row of a table or a date before it, but what stands there is {Kind(v)}; give the column a table as its type (col NAME : TABLE)");
             var col = rv.Table.Find(seg.Name);
-            if (col == null) return Err("DC201", $"'{rv.Table.Name}' has no column '{seg.Name}' (columns: {ColumnNames(rv.Table)})");
+            if (col == null) return Err("SR201", $"'{rv.Table.Name}' has no column '{seg.Name}' (columns: {ColumnNames(rv.Table)})");
             v = Read(rv.Table, rv.Row, col);
         }
         return v;
@@ -324,10 +324,10 @@ public sealed partial class Workbook
 
         if (b.Op is "and" or "or")
         {
-            if (l is not BoolValue lb) return Err("DC303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Left)}' is {Kind(l)}");
+            if (l is not BoolValue lb) return Err("SR303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Left)}' is {Kind(l)}");
             if (lb.B == (b.Op == "or")) return lb;
             var rv = Eval(b.Right, ctx);
-            return rv is ErrorValue or BoolValue ? rv : Err("DC303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Right)}' is {Kind(rv)}");
+            return rv is ErrorValue or BoolValue ? rv : Err("SR303", $"'{b.Op}' needs true/false, but '{ctx.Formula.Slice(b.Right)}' is {Kind(rv)}");
         }
 
         var r = Eval(b.Right, ctx);
@@ -336,7 +336,7 @@ public sealed partial class Workbook
         if (b.Op is "=" or "!=")
         {
             var eq = Equal(l, r);
-            if (eq == null) return Err("DC303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'");
+            if (eq == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'");
             return new BoolValue(eq.Value == (b.Op == "="));
         }
 
@@ -346,7 +346,7 @@ public sealed partial class Workbook
         if (b.Op is "<" or "<=" or ">" or ">=")
         {
             var order = Order(l, r);
-            if (order == null) return Err("DC303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'");
+            if (order == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'");
             return new BoolValue(b.Op switch { "<" => order < 0, "<=" => order <= 0, ">" => order > 0, _ => order >= 0 });
         }
 
@@ -368,36 +368,36 @@ public sealed partial class Workbook
                     case (SpanValue x1, SpanValue y1, "+"): return new SpanValue(x1.S + y1.S);
                     case (SpanValue x1, SpanValue y1, "-"): return new SpanValue(x1.S - y1.S);
                     case (SpanValue x1, SpanValue y1, "/"):
-                        if (y1.S == TimeSpan.Zero) return Err("DC304", $"'{ctx.Formula.Slice(b.Right)}' is no time at all, and nothing divides by zero");
+                        if (y1.S == TimeSpan.Zero) return Err("SR304", $"'{ctx.Formula.Slice(b.Right)}' is no time at all, and nothing divides by zero");
                         return new NumberValue((decimal)x1.S.Ticks / y1.S.Ticks, Unit.None);
                     case (SpanValue x1, NumberValue { Unit: { IsNone: true } or { IsAny: true } } k, "*"): return new SpanValue(TimeSpan.FromTicks((long)(x1.S.Ticks * k.N)));
                     case (NumberValue { Unit: { IsNone: true } or { IsAny: true } } k, SpanValue y1, "*"): return new SpanValue(TimeSpan.FromTicks((long)(y1.S.Ticks * k.N)));
                     case (SpanValue x1, NumberValue { Unit: { IsNone: true } or { IsAny: true } } k, "/"):
-                        if (k.N == 0) return Err("DC304", $"'{ctx.Formula.Slice(b.Right)}' is zero, and nothing divides by zero");
+                        if (k.N == 0) return Err("SR304", $"'{ctx.Formula.Slice(b.Right)}' is zero, and nothing divides by zero");
                         return new SpanValue(TimeSpan.FromTicks((long)(x1.S.Ticks / k.N)));
                 }
             }
             catch (Exception e) when (e is OverflowException or ArgumentOutOfRangeException)
             {
-                return Err("DC303", $"'{ctx.Formula.Slice(b)}' is out of the days and times that can be written");
+                return Err("SR303", $"'{ctx.Formula.Slice(b)}' is out of the days and times that can be written");
             }
-            return Err("DC303", $"'{b.Op}' cannot be done with {Kind(l)} and {Kind(r)} in '{ctx.Formula.Slice(b)}'"
+            return Err("SR303", $"'{b.Op}' cannot be done with {Kind(l)} and {Kind(r)} in '{ctx.Formula.Slice(b)}'"
                 + (l is SpanValue && r is NumberValue || l is NumberValue && r is SpanValue ? ": a length of time is written 0.25s, 90s, 10min, 1.5h or 3d, and its number is .milliseconds, .seconds, .minutes, .hours or .days" : ""));
         }
 
         if (l is not NumberValue x || r is not NumberValue y)
-            return Err("DC303", $"'{b.Op}' needs numbers, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)} and the right is {Kind(r)}");
+            return Err("SR303", $"'{b.Op}' needs numbers, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)} and the right is {Kind(r)}");
 
         switch (b.Op)
         {
             case "+" or "-":
                 if (!Unit.Compatible(x.Unit, y.Unit))
-                    return Err("DC302", $"cannot {(b.Op == "+" ? "add" : "subtract")} {Kind(x)} and {Kind(y)} in '{ctx.Formula.Slice(b)}'");
+                    return Err("SR302", $"cannot {(b.Op == "+" ? "add" : "subtract")} {Kind(x)} and {Kind(y)} in '{ctx.Formula.Slice(b)}'");
                 return new NumberValue(b.Op == "+" ? x.N + y.N : x.N - y.N, Unit.Pick(x.Unit, y.Unit), x.Percent && y.Percent, x.Plain || y.Plain);   // 日付.year + 1 is a year too
             case "*":
                 return new NumberValue(x.N * y.N, x.Unit.Multiply(y.Unit));
             default:
-                if (y.N == 0) return Err("DC304", $"'{ctx.Formula.Slice(b.Right)}' is zero, and nothing divides by zero");
+                if (y.N == 0) return Err("SR304", $"'{ctx.Formula.Slice(b.Right)}' is zero, and nothing divides by zero");
                 return new NumberValue(x.N / y.N, x.Unit.Divide(y.Unit));
         }
     }
@@ -448,7 +448,7 @@ public sealed partial class Workbook
     Value Scalar(CallExpr c, Ctx ctx)
     {
         string Text(int i) => ctx.Formula.Slice(c.Args[i]);
-        ErrorValue Count(string usage) => Err("DC216", $"write {usage}");
+        ErrorValue Count(string usage) => Err("SR216", $"write {usage}");
 
         switch (c.Name)
         {
@@ -457,7 +457,7 @@ public sealed partial class Workbook
                 if (c.Args.Count != 3) return Count("if(CONDITION, THEN, ELSE)");
                 var cond = Eval(c.Args[0], ctx);
                 if (cond is ErrorValue) return cond;
-                if (cond is not BoolValue b) return Err("DC303", $"if needs true/false first, but '{Text(0)}' is {Kind(cond)}");
+                if (cond is not BoolValue b) return Err("SR303", $"if needs true/false first, but '{Text(0)}' is {Kind(cond)}");
                 return Eval(c.Args[b.B ? 1 : 2], ctx);
             }
             case "abs":
@@ -466,7 +466,7 @@ public sealed partial class Workbook
                 var v = Eval(c.Args[0], ctx);
                 if (v is ErrorValue) return v;
                 if (v is EmptyValue) return EmptyOperand(c.Args[0], ctx);
-                return v is NumberValue n ? n with { N = Math.Abs(n.N) } : Err("DC303", $"abs needs a number, but '{Text(0)}' is {Kind(v)}");
+                return v is NumberValue n ? n with { N = Math.Abs(n.N) } : Err("SR303", $"abs needs a number, but '{Text(0)}' is {Kind(v)}");
             }
             case "round":
             {
@@ -474,13 +474,13 @@ public sealed partial class Workbook
                 var v = Eval(c.Args[0], ctx);
                 if (v is ErrorValue) return v;
                 if (v is EmptyValue) return EmptyOperand(c.Args[0], ctx);
-                if (v is not NumberValue n) return Err("DC303", $"round needs a number, but '{Text(0)}' is {Kind(v)}");
+                if (v is not NumberValue n) return Err("SR303", $"round needs a number, but '{Text(0)}' is {Kind(v)}");
                 int digits = 0;
                 if (c.Args.Count == 2)
                 {
                     var d = Eval(c.Args[1], ctx);
                     if (d is ErrorValue) return d;
-                    if (d is not NumberValue { N: >= 0 and <= 20 } dn || dn.N != decimal.Truncate(dn.N)) return Err("DC303", "round takes a whole number of digits from 0 to 20");
+                    if (d is not NumberValue { N: >= 0 and <= 20 } dn || dn.N != decimal.Truncate(dn.N)) return Err("SR303", "round takes a whole number of digits from 0 to 20");
                     digits = (int)dn.N;
                 }
                 // Halves go away from zero, as on paper and in Excel.
@@ -490,10 +490,10 @@ public sealed partial class Workbook
             case "month" or "year" or "day":
             {
                 string of = c.Args.Count == 1 ? Text(0) : "DATE";
-                return Err("DC216", $"a date's {c.Name} is written after a point: {of}.{c.Name}" + (c.Name == "month" ? $" (1 to 12), or {of}.yearMonth (2027-01)" : ""));
+                return Err("SR216", $"a date's {c.Name} is written after a point: {of}.{c.Name}" + (c.Name == "month" ? $" (1 to 12), or {of}.yearMonth (2027-01)" : ""));
             }
             default:
-                return Err("DC216", $"unknown function '{c.Name}' (functions: {Functions})");
+                return Err("SR216", $"unknown function '{c.Name}' (functions: {Functions})");
         }
     }
 
@@ -515,10 +515,10 @@ public sealed partial class Workbook
         if (source != null) rows = new AllRows(source.RowCount);
         else if (!window && ctx.Pivot != null) { source = ctx.Table!.Source!; pivot = ctx.Pivot; rows = []; }
         else if (ctx.Table != null) { source = ctx.Table; rows = new AllRows(source.RowCount); }
-        else return Err("DC212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)");
+        else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)");
 
-        if (call.Arg == null && call.Name != "count") return Err("DC216", $"'{call.Name}' needs something to work on: {call.Name}(COLUMN)");
-        if (call.Sort != null && !window) return Err("DC214", "'sort' belongs to cumsum and prev, where the order of the rows matters");
+        if (call.Arg == null && call.Name != "count") return Err("SR216", $"'{call.Name}' needs something to work on: {call.Name}(COLUMN)");
+        if (call.Sort != null && !window) return Err("SR214", "'sort' belongs to cumsum and prev, where the order of the rows matters");
 
         // A plain column (金額, or 取引.金額 of the table being read) is read straight from its cells;
         // anything more is calculated on each row.
@@ -541,7 +541,7 @@ public sealed partial class Workbook
         foreach (var name in call.By)
         {
             var col = source.Find(name);
-            if (col == null) return Err("DC213", $"'{source.Name}' has no column '{name}' to match by (columns: {ColumnNames(source)})");
+            if (col == null) return Err("SR213", $"'{source.Name}' has no column '{name}' to match by (columns: {ColumnNames(source)})");
             var here = Eval(new PathExpr([new NameSeg(name)], 0, 0), ctx.Quiet());
             if (here is ErrorValue) return here;
             // Over a whole table, the rows that match are looked up, not searched for: each row of
@@ -553,7 +553,7 @@ public sealed partial class Workbook
                 var there = Read(source, r, col);
                 if (there is ErrorValue) return there;
                 var eq = Equal(there, here);
-                if (eq == null) return Err("DC303", $"cannot match by '{name}': it is {Kind(there)} in '{source.Name}' and {Kind(here)} here");
+                if (eq == null) return Err("SR303", $"cannot match by '{name}': it is {Kind(there)} in '{source.Name}' and {Kind(here)} here");
                 if (eq.Value) kept.Add(r);
             }
             rows = kept;
@@ -566,7 +566,7 @@ public sealed partial class Workbook
             {
                 var w = Eval(call.Where, ctx.Inner(source, r));
                 if (w is ErrorValue) return w;
-                if (w is not BoolValue wb) return Err("DC303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
+                if (w is not BoolValue wb) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
                 if (wb.B) kept.Add(r);
             }
             rows = kept;
@@ -577,7 +577,7 @@ public sealed partial class Workbook
             if (call.Sort != null)
             {
                 var col = source.Find(call.Sort);
-                if (col == null) return Err("DC213", $"'{source.Name}' has no column '{call.Sort}' to sort by (columns: {ColumnNames(source)})");
+                if (col == null) return Err("SR213", $"'{source.Name}' has no column '{call.Sort}' to sort by (columns: {ColumnNames(source)})");
                 bool bad = false;
                 rows = [.. rows.OrderBy(r => r, Comparer<int>.Create((p, q) =>
                 {
@@ -585,7 +585,7 @@ public sealed partial class Workbook
                     if (order == null) bad = true;
                     return order ?? 0;
                 }))];
-                if (bad) return Err("DC303", $"cannot sort by '{call.Sort}': its cells must all be numbers, dates, months or text, and none empty");
+                if (bad) return Err("SR303", $"cannot sort by '{call.Sort}': its cells must all be numbers, dates, months or text, and none empty");
             }
             int at = -1;
             for (int i = 0; i < rows.Count && at < 0; i++) if (rows[i] == ctx.Row) at = i;
@@ -693,7 +693,7 @@ public sealed partial class Workbook
 
         var text = ctx.Formula.Slice(call.Arg!);
         if (empties > 0)
-            return Err("DC306", $"{empties} of the {rows.Count} values of '{text}' are empty (the first is row {Quote(RowLabel(source, firstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} != empty' to leave them out");
+            return Err("SR306", $"{empties} of the {rows.Count} values of '{text}' are empty (the first is row {Quote(RowLabel(source, firstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} != empty' to leave them out");
 
         var result = Combine(call.Name, values, text);
 
@@ -784,7 +784,7 @@ public sealed partial class Workbook
             foreach (var v in values.Skip(1))
             {
                 var order = Order(v, best);
-                if (order == null) return Err("DC303", $"{name} cannot compare {Kind(v)} with {Kind(best)} in '{text}'");
+                if (order == null) return Err("SR303", $"{name} cannot compare {Kind(v)} with {Kind(best)} in '{text}'");
                 if (name == "min" ? order < 0 : order > 0) best = v;
             }
             return best;
@@ -805,9 +805,9 @@ public sealed partial class Workbook
         var numbers = new List<NumberValue>();
         foreach (var v in values)
         {
-            if (v is not NumberValue n) return Err("DC303", $"{name} needs numbers, but '{text}' is {Kind(v)}");
+            if (v is not NumberValue n) return Err("SR303", $"{name} needs numbers, but '{text}' is {Kind(v)}");
             if (numbers.Count > 0 && !Unit.Compatible(numbers[0].Unit, n.Unit))
-                return Err("DC302", $"{name} cannot mix {Kind(numbers[0])} and {Kind(n)} in '{text}'");
+                return Err("SR302", $"{name} cannot mix {Kind(numbers[0])} and {Kind(n)} in '{text}'");
             numbers.Add(n);
         }
 
@@ -826,7 +826,7 @@ public sealed partial class Workbook
             case "product":
                 // Units multiplied by one another say nothing (円 × 円 × 円): the product is a plain number.
                 try { return new NumberValue(numbers.Aggregate(1m, (all, n) => all * n.N), Unit.None); }
-                catch (OverflowException) { return Err("DC303", $"the product of '{text}' is too large a number"); }
+                catch (OverflowException) { return Err("SR303", $"the product of '{text}' is too large a number"); }
             case "stdev" or "stdevp" or "var" or "varp":
             {
                 // Of a sample (stdev, var: divided by one less than how many there are) or of all there is (stdevp, varp).
@@ -839,7 +839,7 @@ public sealed partial class Workbook
                     // A variance is in the unit squared, which is no unit anyone reads: a plain number. A deviation is in the unit.
                     return name is "var" or "varp" ? new NumberValue((decimal)variance, Unit.None) : new NumberValue((decimal)Math.Sqrt(variance), unit, percent);
                 }
-                catch (OverflowException) { return Err("DC303", $"the {name} of '{text}' is too large a number"); }
+                catch (OverflowException) { return Err("SR303", $"the {name} of '{text}' is too large a number"); }
             }
             default: // median
                 var sorted = numbers.Select(n => n.N).Order().ToList();

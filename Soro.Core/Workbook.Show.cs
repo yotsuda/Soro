@@ -47,21 +47,21 @@ public sealed partial class Workbook
     bool Named(string name, int line, HashSet<string> taken)
     {
         if (taken.Add(name) && !_values.ContainsKey(name)) return true;
-        Error("DC203", $"the name '{name}' is used twice: a table, a pivot, a view, a chart and a value each need a name of their own", line);
+        Error("SR203", $"the name '{name}' is used twice: a table, a pivot, a view, a chart and a value each need a name of their own", line);
         return false;
     }
 
     TableData? Source(string name, int line)
     {
         if (FindTable(name) is { } t) return t;
-        Error("DC201", $"unknown table '{name}' (tables: {string.Join(", ", _tables.Keys)})", line);
+        Error("SR201", $"unknown table '{name}' (tables: {string.Join(", ", _tables.Keys)})", line);
         return null;
     }
 
     Column? ColumnOf(TableData t, string name, int line)
     {
         if (t.Find(name) is { } c) return c;
-        Error("DC201", $"unknown column '{name}' in '{t.Name}' (columns: {string.Join(", ", t.Columns.Select(x => x.Name))})", line, t.Name);
+        Error("SR201", $"unknown column '{name}' in '{t.Name}' (columns: {string.Join(", ", t.Columns.Select(x => x.Name))})", line, t.Name);
         return null;
     }
 
@@ -84,7 +84,7 @@ public sealed partial class Workbook
     {
         if (d.Across == null || d.Show.Count == 0)
         {
-            Error("DC110", "a view needs `across COLUMN` and `show COLUMN, …` under it", d.Line);
+            Error("SR110", "a view needs `across COLUMN` and `show COLUMN, …` under it", d.Line);
             return null;
         }
         var across = ColumnOf(t, d.Across, d.Line);
@@ -93,7 +93,7 @@ public sealed partial class Workbook
         // What is left of the key names a row of the view; with the value across, it names one row of the table.
         if (!t.Keys.Contains(across) || t.Keys.Count < 2)
         {
-            Error("DC230", $"a view goes across a key column, and what is left of the key names its rows: '{d.Across}' is not {(t.Keys.Count == 0 ? $"that ('{t.Name}' has no key)" : $"one of two or more key columns of '{t.Name}' (key: {string.Join(", ", t.Keys.Select(k => k.Name))})")}", d.Line, t.Name);
+            Error("SR230", $"a view goes across a key column, and what is left of the key names its rows: '{d.Across}' is not {(t.Keys.Count == 0 ? $"that ('{t.Name}' has no key)" : $"one of two or more key columns of '{t.Name}' (key: {string.Join(", ", t.Keys.Select(k => k.Name))})")}", d.Line, t.Name);
             return null;
         }
 
@@ -147,7 +147,7 @@ public sealed partial class Workbook
     {
         if (d.Values.Count == 0)
         {
-            Error("DC110", "a chart needs `bar COLUMN, …` or `line COLUMN, …` under it", d.Line);
+            Error("SR110", "a chart needs `bar COLUMN, …` or `line COLUMN, …` under it", d.Line);
             return null;
         }
         var values = d.Values.Select(v => ColumnOf(t, v, d.Line)).ToList();
@@ -156,7 +156,7 @@ public sealed partial class Workbook
         if (values.Contains(null) || (d.By != null && by == null) || (d.X != null && x == null)) return null;
         if (by != null && values.Count > 1)
         {
-            Error("DC231", $"a chart split `by {d.By}` draws one column, a line or a set of bars for each value of '{d.By}': it has {values.Count} ({string.Join(", ", d.Values)})", d.Line, t.Name);
+            Error("SR231", $"a chart split `by {d.By}` draws one column, a line or a set of bars for each value of '{d.By}': it has {values.Count} ({string.Join(", ", d.Values)})", d.Line, t.Name);
             return null;
         }
 
@@ -165,7 +165,7 @@ public sealed partial class Workbook
         if (along.Count == 0) along = [.. t.Columns.Where(c => c != by && !values.Contains(c)).Take(1)];
         if (along.Count == 0)
         {
-            Error("DC232", $"the chart has nothing to put along the bottom: name a column with `x COLUMN`", d.Line, t.Name);
+            Error("SR232", $"the chart has nothing to put along the bottom: name a column with `x COLUMN`", d.Line, t.Name);
             return null;
         }
         string Label(int row) => string.Join(" / ", along.Select(c => Format(GetCell(t, row, c))));
@@ -204,5 +204,5 @@ public sealed partial class Workbook
     }
 
     void TooMany(ChartDecl d, int count) =>
-        Diagnostics.Add(new Diagnostic("DC901", Severity.Info, $"the chart '{d.Name}' has {count:N0} places along the bottom: the first {MostCategories} are drawn (a pivot makes fewer of them)", d.Line));
+        Diagnostics.Add(new Diagnostic("SR901", Severity.Info, $"the chart '{d.Name}' has {count:N0} places along the bottom: the first {MostCategories} are drawn (a pivot makes fewer of them)", d.Line));
 }

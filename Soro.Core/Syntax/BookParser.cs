@@ -41,7 +41,7 @@ public static class BookParser
                 }
                 catch (SyntaxException ex)
                 {
-                    diagnostics.Add(new Diagnostic("DC110", Severity.Error, ex.Message, line));
+                    diagnostics.Add(new Diagnostic("SR110", Severity.Error, ex.Message, line));
                 }
                 i = Math.Min(close, lines.Length - 1);
                 continue;
@@ -53,7 +53,7 @@ public static class BookParser
             while (indent < raw.Length && raw[indent] == ' ') indent++;
             if (raw[indent] is '\t' or '　')
             {
-                diagnostics.Add(new Diagnostic("DC101", Severity.Error, "indent with two half-width spaces, not a tab or a full-width space", line));
+                diagnostics.Add(new Diagnostic("SR101", Severity.Error, "indent with two half-width spaces, not a tab or a full-width space", line));
                 continue;
             }
 
@@ -143,7 +143,7 @@ public static class BookParser
             }
             catch (SyntaxException ex)
             {
-                diagnostics.Add(new Diagnostic("DC110", Severity.Error, ex.Message, line));
+                diagnostics.Add(new Diagnostic("SR110", Severity.Error, ex.Message, line));
             }
         }
         return book;

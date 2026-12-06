@@ -82,7 +82,7 @@ public class LspTests
         var (rpc, client, uri, _) = await Open();
 
         var d = Take(client.Diagnostics).GetProperty("diagnostics").EnumerateArray().Single();
-        Assert.Equal("DC401", d.GetProperty("code").GetString());
+        Assert.Equal("SR401", d.GetProperty("code").GetString());
         Assert.Equal(5, d.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
         Assert.Equal(2, d.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32());
 
@@ -316,7 +316,7 @@ public class LspTests
             [.. (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "p", from = 0, count = 10, level }))
                 .GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString())))];
         // (A combination no row has is a row all the same: its sums are 0, and its rate cannot be calculated.)
-        Assert.Equal(["tool|x|1,000 円|2,000 円|3,000 円|46.7%", "tool|y|3,000 円|0 円|3,000 円|20%", "server|x|500 円|0 円|500 円|100%", "server|y|0 円|0 円|0 円|#DC304"], await Rows(null));
+        Assert.Equal(["tool|x|1,000 円|2,000 円|3,000 円|46.7%", "tool|y|3,000 円|0 円|3,000 円|20%", "server|x|500 円|0 円|500 円|100%", "server|y|0 円|0 円|0 円|#SR304"], await Rows(null));
         // Over them, by kind alone: in the pivot's columns, the place of `owner` empty; the rate calculated again (not added up).
         Assert.Equal(["tool||4,000 円|2,000 円|6,000 円|33.3%", "server||500 円|0 円|500 円|100%"], await Rows(1));
         // There is nothing over the outermost column, and nothing at a level the pivot does not have.
@@ -842,11 +842,11 @@ public class LspTests
         static (int, int, int) Span(JsonElement d) => (d.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32(),
             d.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32(), d.GetProperty("range").GetProperty("end").GetProperty("character").GetInt32());
 
-        var wide = all.Single(d => d.GetProperty("code").GetString() == "DC150");
+        var wide = all.Single(d => d.GetProperty("code").GetString() == "SR150");
         Assert.Equal((3, 5, 11), Span(wide));                                // ",extra": the comma and the field too many
         Assert.Contains("4 fields, but the header names 3 columns", wide.GetProperty("message").GetString());
 
-        var cell = all.Single(d => d.GetProperty("code").GetString() == "DC320");
+        var cell = all.Single(d => d.GetProperty("code").GetString() == "SR320");
         Assert.Equal((2, 2, 5), Span(cell));                                 // "abc", on its own line
         Assert.Contains("'abc' is not a number", cell.GetProperty("message").GetString());
         Assert.Contains("book.soro: items.price", cell.GetProperty("message").GetString());

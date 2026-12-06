@@ -35,7 +35,7 @@ public static class BookWriter
 
         var full = Path.GetFullPath(path);
         var wb = new Workbook(result, Path.GetDirectoryName(full)!);
-        var blocking = wb.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("DC1") || d.Code.StartsWith("DC2"))).ToList();
+        var blocking = wb.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
         if (blocking.Count > 0)
             return (false, $"Not written: the book cannot be read as it stands. Fix these and propose it again.\n\n{string.Join("\n", blocking)}");
 

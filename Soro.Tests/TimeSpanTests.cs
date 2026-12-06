@@ -81,12 +81,12 @@ public class TimeSpanTests
     }
 
     [Theory]
-    [InlineData("  col x = ended - started > 60", "DC303")]                // a length of time is not a number: 60s, or .seconds > 60
-    [InlineData("  col x = (ended - started) + 5", "DC303")]
-    [InlineData("  col x = received + started", "DC303")]
-    [InlineData("  col y = ended - started\n  col x = y.minute", "DC209")]  // .minutes: all of it
-    [InlineData("  col x = (ended - started).minutes", "DC110")]            // a part follows a name: the difference is named first
-    [InlineData("  col x : min", "DC218")]                                  // not a unit any more
+    [InlineData("  col x = ended - started > 60", "SR303")]                // a length of time is not a number: 60s, or .seconds > 60
+    [InlineData("  col x = (ended - started) + 5", "SR303")]
+    [InlineData("  col x = received + started", "SR303")]
+    [InlineData("  col y = ended - started\n  col x = y.minute", "SR209")]  // .minutes: all of it
+    [InlineData("  col x = (ended - started).minutes", "SR110")]            // a part follows a name: the difference is named first
+    [InlineData("  col x : min", "SR218")]                                  // not a unit any more
     public void What_cannot_be_done_with_it_is_said(string line, string code)
     {
         var wb = Calc(line + "\n");

@@ -315,7 +315,7 @@ public sealed partial class Server(JsonRpc rpc)
         static object Range(RangeEdit p) => new { start = new { line = p.StartLine, character = p.StartCharacter }, end = new { line = p.EndLine, character = p.EndCharacter } };
         var diagnostics = new List<object>();
         foreach (var (place, message) in view.Problems())
-            diagnostics.Add(new { range = Range(place), severity = 2, code = "DC150", source = "soro", message });
+            diagnostics.Add(new { range = Range(place), severity = 2, code = "SR150", source = "soro", message });
 
         foreach (var doc in _documents.Values)
         {
@@ -551,7 +551,7 @@ public sealed partial class Server(JsonRpc rpc)
                     await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new
                     {
                         uri = doc.Uri, version = doc.Version,
-                        diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "DC190", source = "soro", message = said } },
+                        diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "SR190", source = "soro", message = said } },
                     });
                     await rpc.NotifyWithParameterObjectAsync("window/showMessage", new { type = 2, message = $"Soro: {Path.GetFileName(doc.Path)}: {said}" });
                     return;

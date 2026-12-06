@@ -285,12 +285,12 @@ async function run(clipboardWorks) {
         const edit = new vscode.WorkspaceEdit();
         edit.replace(csv.uri, new vscode.Range(csv.positionAt(at), csv.positionAt(at + 6)), 'lots');
         await vscode.workspace.applyEdit(edit);
-        const found = await until('the finding on the cell', () => vscode.languages.getDiagnostics(csv.uri).find(d => d.code === 'DC320'));
+        const found = await until('the finding on the cell', () => vscode.languages.getDiagnostics(csv.uri).find(d => d.code === 'SR320'));
         assert.strictEqual(csv.getText(found.range), 'lots');
         assert.match(found.message, /'lots' is not a number.*pl\.soro: 取引\.金額/);
         await vscode.window.showTextDocument(csv, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('undo');
-        await until('the finding gone', () => !vscode.languages.getDiagnostics(csv.uri).some(d => d.code === 'DC320'));
+        await until('the finding gone', () => !vscode.languages.getDiagnostics(csv.uri).some(d => d.code === 'SR320'));
     });
 
     await step('the book is written as an Excel workbook beside it', async () => {
@@ -332,7 +332,7 @@ async function run(clipboardWorks) {
         const edit = new vscode.WorkspaceEdit();
         edit.insert(bookDoc.uri, new vscode.Position(bookDoc.lineCount, 0), '\ncheck sum(取引.金額) < 0円\n');
         await vscode.workspace.applyEdit(edit);
-        const found = await until('the finding', () => vscode.languages.getDiagnostics(bookDoc.uri).find(d => d.code === 'DC401'));
+        const found = await until('the finding', () => vscode.languages.getDiagnostics(bookDoc.uri).find(d => d.code === 'SR401'));
         assert.match(bookDoc.lineAt(found.range.start.line).text, /^check sum/);
     });
 

@@ -126,7 +126,7 @@ public class ToolTests
         var (book, csv) = Items();
         var (written, message) = RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "1"), new RowOp("add", Values: new() { ["id"] = "a" })]);
         Assert.False(written);
-        Assert.Contains("DC210", message);
+        Assert.Contains("SR210", message);
         Assert.Equal(ItemsCsv, File.ReadAllText(csv));
     }
 
@@ -147,7 +147,7 @@ public class ToolTests
         var (book, _) = Items();
         var (written, message) = BookWriter.Propose(book, ItemsBook + "\n  col more = prise * 2\n  col x = (\n", null);
         Assert.False(written);
-        Assert.Contains("DC110", message);
+        Assert.Contains("SR110", message);
         Assert.Equal(ItemsBook, File.ReadAllText(book));
     }
 
@@ -157,7 +157,7 @@ public class ToolTests
         var (book, _) = Items();
         var (written, message) = BookWriter.Propose(book, ItemsBook + "\ncheck sum(items.price) <= 250円\n", null);
         Assert.True(written, message);
-        Assert.Contains("DC401", message);
+        Assert.Contains("SR401", message);
         Assert.Contains("sum(items.price) = 300 円", message);
     }
 
@@ -196,7 +196,7 @@ public class ToolTests
     {
         var text = BookTools.ReadBook(SamplePath("bench/bench.soro"));
         Assert.Contains("pivot 比較: 2 rows", text);
-        Assert.Contains("DC401", text);
+        Assert.Contains("SR401", text);
         Assert.Contains("```soro\n", text);
     }
 }

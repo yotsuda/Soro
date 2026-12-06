@@ -96,7 +96,7 @@ public class TextTests
     public void A_text_that_is_not_written_so_is_said_with_how_it_is_written(string book, string says)
     {
         var wb = Calc(book);
-        Assert.Contains(wb.Diagnostics, d => d.Code == "DC110" && d.Message.Contains(says));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains(says));
     }
 
     const string Report = """
@@ -148,7 +148,7 @@ public class TextTests
         Assert.Contains("As it is written: `{{ byKind }}`, and in a block:\n~~~\n{{ sum(items.amount) }}\n~~~", shown);
         // No rows, and what cannot be answered, are said in their place.
         Assert.Contains("*items: no rows*", shown);
-        Assert.Contains("⚠ `{{ sum(items.nothing) }}`: error DC201", shown);
+        Assert.Contains("⚠ `{{ sum(items.nothing) }}`: error SR201", shown);
         Assert.Contains("⚠ `{{ nobody where x }}`:", shown);
         Assert.Contains("⚠ `{{  }}`: nothing is asked", shown);
         Assert.DoesNotContain("\n\n\n", shown);
@@ -210,10 +210,10 @@ public class TextTests
     }
 
     [Theory]
-    [InlineData("page report\n  col x = 1\n", "DC110", "unknown keyword 'col' under page")]
-    [InlineData("page two words\n", "DC110", "is not a name")]
-    [InlineData("table report from data.csv\npage report\n", "DC202", "'report' is defined twice")]
-    [InlineData("page a\npage a\n", "DC202", "'a' is defined twice")]
+    [InlineData("page report\n  col x = 1\n", "SR110", "unknown keyword 'col' under page")]
+    [InlineData("page two words\n", "SR110", "is not a name")]
+    [InlineData("table report from data.csv\npage report\n", "SR202", "'report' is defined twice")]
+    [InlineData("page a\npage a\n", "SR202", "'a' is defined twice")]
     public void A_page_that_is_not_written_so_is_said(string book, string code, string says)
     {
         var wb = Calc(book);

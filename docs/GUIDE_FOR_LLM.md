@@ -77,7 +77,7 @@ At the left edge:
 | `table NAME` | a small table written in the book, with rows `- a, b` under it |
 | `table NAME from TABLE` | the same rows as another table, with more columns |
 | `show A, B*, *` (under a table or a pivot) | the columns it shows, in this order; without it, all. `*` stands for any letters (`B*`: names that start with B; `*` alone: all the others). The columns not shown are still calculated with |
-| `where CONDITION` (under `table B from A`, or a pivot) | only the rows of A the condition holds for; it is said of A's columns and of the columns B itself calculates for each row (`col 金額 = 数量 * 単価`, `where 金額 > 1万円`), a row at a time, and must come to true or false (`(amount ?? 0円) > 100円 and kind = "tool"`). Not of a column calculated over the rows (`cumsum`, `sum`…): which rows those are is what `where` says (DC234); make a table from B for that |
+| `where CONDITION` (under `table B from A`, or a pivot) | only the rows of A the condition holds for; it is said of A's columns and of the columns B itself calculates for each row (`col 金額 = 数量 * 単価`, `where 金額 > 1万円`), a row at a time, and must come to true or false (`(amount ?? 0円) > 100円 and kind = "tool"`). Not of a column calculated over the rows (`cumsum`, `sum`…): which rows those are is what `where` says (SR234); make a table from B for that |
 | `sort A, B desc` (under `table B from A`) | the order of the rows, by A's columns or by the columns B itself calculates for each row (not one calculated over the rows, as `where`); a pivot is sorted by a table made from it |
 | `join T on A`, `join T on A = B, …` (under `table NAME from TABLE`) | SQL's join: each row beside every row of T whose B equals its A (`on A`: the column has the same name in both, and is there once; no `on`: every row with every row). A row with no row of T is left out. `left join` keeps it, T's columns empty; `full join` also adds T's rows that no row took. T's columns stand after the table's own under their own names, or as `T.COLUMN` when the name is taken; a formula reads them by that name or as `T.COLUMN` (`col 金額 = 数量 * 商品.単価`). `join T as NAME on …` joins T under another name (needed to join it twice): `NAME.COLUMN`. Several `join` lines are done in order; `where`, `sort`, `col` and pivots made from the table see the joined rows. An empty cell equals nothing. For one value looked up per row, a column typed as a table (`col 役割 : 単価表`, then `役割.単価`) is simpler and keeps the rows |
 | `stripes blue` (under a table or a view) | the shade of every other row in its preview: gray, blue, green, orange, violet or off. Not under a pivot |
@@ -177,14 +177,14 @@ view 月別 from 月次          chart 累計の推移 from 月次      chart �
 
 ## 7. What Soro refuses to guess
 
-- **An empty cell is not zero.** Arithmetic on it is an error (DC301), and so is an aggregate over
-  cells some of which are empty (DC306). Say what you mean: `特価 ?? 0円`, `sum(金額 ?? 0円)`, or
+- **An empty cell is not zero.** Arithmetic on it is an error (SR301), and so is an aggregate over
+  cells some of which are empty (SR306). Say what you mean: `特価 ?? 0円`, `sum(金額 ?? 0円)`, or
   `sum(金額 where 金額 != empty)`. A sum over no rows at all is 0.
-- **A lookup that finds nothing is an error** (DC310), naming the row. There is no blank and no #N/A.
+- **A lookup that finds nothing is an error** (SR310), naming the row. There is no blank and no #N/A.
 - **There is no formula for one cell.** An exception is data: a column that is usually empty, and a
   formula that prefers it: `col 単価 = 特価 ?? 役割.単価`.
-- **One name, one meaning.** A column may not share its name with a `value` or a table (DC203).
+- **One name, one meaning.** A column may not share its name with a `value` or a table (SR203).
 - **A whole column is not a value.** `明細.金額` needs an aggregate around it, or a row: `明細["設計"].金額`.
 
 The same mistake on every row is reported once for the column, with the first row and a count.
-A cell that only read a failed cell shows `#DC…` and is not reported again: fix the first.
+A cell that only read a failed cell shows `#SR…` and is not reported again: fix the first.

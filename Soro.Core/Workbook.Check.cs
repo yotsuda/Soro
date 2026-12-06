@@ -79,13 +79,13 @@ public sealed partial class Workbook
         foreach (var name in names)
         {
             var c = t.Find(name);
-            if (c == null) { Error("DC205", $"'{t.Name}' has no column '{name}' to total (columns: {ColumnNames(t)})", t.Decl.Line, t.Name); continue; }
+            if (c == null) { Error("SR205", $"'{t.Name}' has no column '{name}' to total (columns: {ColumnNames(t)})", t.Decl.Line, t.Name); continue; }
 
             var values = Enumerable.Range(0, t.RowCount).Select(r => Read(t, r, c)).ToList();
             Value total;
             if (values.OfType<ErrorValue>().FirstOrDefault() is { } error) total = error;
             else if (values.Any(v => v is EmptyValue))
-                total = Err("DC306", $"{values.Count(v => v is EmptyValue)} of the {values.Count} cells of '{name}' are empty, and an empty cell is not zero: total a column that says what they count as (col NAME = {name} ?? <value>)");
+                total = Err("SR306", $"{values.Count(v => v is EmptyValue)} of the {values.Count} cells of '{name}' are empty, and an empty cell is not zero: total a column that says what they count as (col NAME = {name} ?? <value>)");
             else total = Combine("sum", values, name);
 
             t.Totals[name] = total;
@@ -123,7 +123,7 @@ public sealed partial class Workbook
                     break;
                 default:
                     notEvaluated++;
-                    error ??= Err("DC404", $"a check must come to true or false, but this is {Kind(v)}");
+                    error ??= Err("SR404", $"a check must come to true or false, but this is {Kind(v)}");
                     break;
             }
         }
@@ -133,13 +133,13 @@ public sealed partial class Workbook
         {
             var more = failed > details.Count ? $"; and {failed - details.Count} more" : "";
             var scope = t == null ? "" : $" for {failed} of {rows} rows";
-            Diagnostics.Add(new Diagnostic(check.Warn ? "DC402" : "DC401", check.Warn ? Severity.Warning : Severity.Error,
+            Diagnostics.Add(new Diagnostic(check.Warn ? "SR402" : "SR401", check.Warn ? Severity.Warning : Severity.Error,
                 $"check `{text}` does not hold{scope}: {string.Join("; ", details)}{more}", check.Line, t?.Name));
         }
         if (error != null)
             Error(error.Code, $"check `{text}`: {error.Message}{(errorRow.Length > 0 ? $" [row {Quote(errorRow)}]" : "")}", check.Line, t?.Name);
         else if (notEvaluated > 0)
-            Diagnostics.Add(new Diagnostic("DC403", Severity.Warning, $"check `{text}` could not be decided{(t == null ? "" : $" for {notEvaluated} of {rows} rows")} because of the errors it depends on", check.Line, t?.Name));
+            Diagnostics.Add(new Diagnostic("SR403", Severity.Warning, $"check `{text}` could not be decided{(t == null ? "" : $" for {notEvaluated} of {rows} rows")} because of the errors it depends on", check.Line, t?.Name));
 
         Checks.Add(new CheckResult(check, t?.Name, rows, failed, notEvaluated, failedRows));
     }

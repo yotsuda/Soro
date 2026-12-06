@@ -58,9 +58,9 @@ public class WorkbookTests
     public void Bench_reports_the_two_checks_that_do_not_hold()
     {
         var wb = Sample("bench/bench.soro");
-        Assert.Equal(["DC401", "DC402"], Codes(wb));
+        Assert.Equal(["SR401", "SR402"], Codes(wb));
         Assert.Equal(96.5m / 89m, Number(wb, "比較", 1, "比"));
-        Assert.Contains("一覧 (回数 = 4)", wb.Diagnostics.First(d => d.Code == "DC401").Message);
+        Assert.Contains("一覧 (回数 = 4)", wb.Diagnostics.First(d => d.Code == "SR401").Message);
         Assert.True(wb.HasErrors);
     }
 
@@ -106,7 +106,7 @@ public class WorkbookTests
               col c = a * 2
               - 100
             """);
-        Assert.Equal(["DC110"], Codes(wb));
+        Assert.Equal(["SR110"], Codes(wb));
         Assert.Equal(200, Number(wb, "t", 0, "c"));
     }
 
@@ -120,7 +120,7 @@ public class WorkbookTests
             tabel u
               col b = a * 2
             """);
-        Assert.Equal(["DC110"], Codes(wb));
+        Assert.Equal(["SR110"], Codes(wb));
         Assert.Null(wb.FindTable("t")!.Find("b"));
     }
 
@@ -138,7 +138,7 @@ public class WorkbookTests
               - 200, 3
             """);
         var d = Assert.Single(wb.Diagnostics);
-        Assert.Equal("DC302", d.Code);
+        Assert.Equal("SR302", d.Code);
         Assert.Contains("2 rows", d.Message);
     }
 
@@ -154,7 +154,7 @@ public class WorkbookTests
               - x, 100
               - y,
             """);
-        Assert.Equal(["DC301"], Codes(wb));
+        Assert.Equal(["SR301"], Codes(wb));
         Assert.Contains("'y'", wb.Diagnostics[0].Message);
         Assert.Equal(0, Number(wb, "t", 1, "lenient"));
     }
@@ -170,7 +170,7 @@ public class WorkbookTests
             value all = sum(t.a)
             value some = sum(t.a where a != empty)
             """);
-        Assert.Equal(["DC306"], Codes(wb));
+        Assert.Equal(["SR306"], Codes(wb));
         Assert.Equal(100, ((NumberValue)wb.Values.First(v => v.Name == "some").Value).N);
     }
 
@@ -188,7 +188,7 @@ public class WorkbookTests
               - dev
               - ops
             """);
-        Assert.Equal(["DC310"], Codes(wb));
+        Assert.Equal(["SR310"], Codes(wb));
         Assert.Equal(200, Number(wb, "work", 0, "cost"));
         Assert.IsType<ErrorValue>(Cell(wb, "work", 1, "cost"));
     }
@@ -203,7 +203,7 @@ public class WorkbookTests
               - x, 1
               - x, 2
             """);
-        Assert.Equal(["DC210"], Codes(wb));
+        Assert.Equal(["SR210"], Codes(wb));
     }
 
     [Fact]
@@ -216,7 +216,7 @@ public class WorkbookTests
               col b = a + n
               - 1
             """);
-        Assert.Contains("DC305", Codes(wb));
+        Assert.Contains("SR305", Codes(wb));
     }
 
     [Fact]
@@ -228,7 +228,7 @@ public class WorkbookTests
               col rate
               - 1
             """);
-        Assert.Equal(["DC203"], Codes(wb));
+        Assert.Equal(["SR203"], Codes(wb));
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public class WorkbookTests
               - 100
             """);
         var d = Assert.Single(wb.Diagnostics);
-        Assert.Equal("DC201", d.Code);
+        Assert.Equal("SR201", d.Code);
         Assert.Contains("columns of 't': price, total", d.Message);
     }
 
@@ -260,7 +260,7 @@ public class WorkbookTests
               col total = sum(amount)
               col wrong = amount
             """);
-        Assert.Equal(["DC208"], Codes(wb));
+        Assert.Equal(["SR208"], Codes(wb));
         Assert.Equal(150, Number(wb, "byShop", 0, "total"));
     }
 
@@ -345,7 +345,7 @@ public class WorkbookTests
               rows month
               cols kind
             """);
-        Assert.Equal(["DC225"], Codes(wb));
+        Assert.Equal(["SR225"], Codes(wb));
     }
 
     [Fact]
@@ -369,7 +369,7 @@ public class WorkbookTests
               col wrong = hours * rate : hr
               - 2, 1000
             """);
-        Assert.Equal(["DC302"], Codes(wb));
+        Assert.Equal(["SR302"], Codes(wb));
         Assert.Equal(new NumberValue(2000, Unit.Of("円")), Cell(wb, "t", 0, "cost"));
     }
 
@@ -425,7 +425,7 @@ public class WorkbookTests
               col s = sum(a.v by k)
               - x
             """);
-        Assert.Equal(["DC303"], Codes(wb));
+        Assert.Equal(["SR303"], Codes(wb));
     }
 
     [Fact]

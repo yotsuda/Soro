@@ -68,7 +68,7 @@ public class FixedRowsTests
         Assert.Equal(0, wb.RowPlace(wb.FindTable("sales")!, 0)!.Value.Line);
         // A line with more fields than there are names is said, with its line.
         var wide = new Workbook("table sales from sales.csv\n  names id, item\n", Path.GetDirectoryName(path)!);
-        Assert.Contains(wide.Diagnostics, d => d.Code == "DC223" && d.Message.Contains("line 1 has 3 fields, but there are 2 columns"));
+        Assert.Contains(wide.Diagnostics, d => d.Code == "SR223" && d.Message.Contains("line 1 has 3 fields, but there are 2 columns"));
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class FixedRowsTests
     public void Widths_that_are_not_written_so_are_said(string book, string says)
     {
         var wb = new Workbook(book, TestDirs.New());
-        Assert.Contains(wb.Diagnostics, d => d.Code == "DC110" && d.Message.Contains(says));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains(says));
     }
 
     [Theory]

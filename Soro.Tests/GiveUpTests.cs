@@ -82,7 +82,7 @@ public class GiveUpTests
             Assert.True(client.Said.TryTake(out var said, TimeSpan.FromSeconds(30)), "nothing was said of the book that took too long");
             Assert.Contains("was given up after", said.GetProperty("message").GetString());
             Assert.True(client.Diagnostics.TryTake(out var found, TimeSpan.FromSeconds(5)));
-            Assert.Equal("DC190", found.GetProperty("diagnostics")[0].GetProperty("code").GetString());
+            Assert.Equal("SR190", found.GetProperty("diagnostics")[0].GetProperty("code").GetString());
             Assert.Empty(client.Previews);
 
             // And the server goes on: another book is calculated.
