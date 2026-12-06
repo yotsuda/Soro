@@ -601,7 +601,7 @@ public class LspTests
 
         // After the name: `=` or `:`, each put in with a blank and opening the list after it. A column the file has gets a
         // type first; a name that is new can only be a formula, so `=` comes first.
-        Assert.Equal([(":", ": ", true), ("=", "= ", true)], await At("  col price "));
+        Assert.Equal([(":", ": ", true)], await At("  col price "));      // (a column the file has cannot be a formula too)
         Assert.Equal([("=", "= ", true), (":", ": ", true)], await At("  col more "));
         // In a pivot a column is always a formula.
         Assert.Equal([("=", "= ", true)], await At("  col total "));
@@ -726,7 +726,7 @@ public class LspTests
         Assert.Equal("desc", Labels(await At("  sort price ")));
         Assert.StartsWith("id | note", Labels(await At("  sort price desc, ")));
         // `total` of a pivot with cells: the cells too, and not the columns the values made.
-        Assert.Equal("cell | note", Labels(await At("  total ")));
+        Assert.Equal("cell", Labels(await At("  total ")));     // (nor the columns its rows are made of: they are names)
         // After the name of a block: `from`, and then what it can be made from.
         Assert.Equal("from ", Inserts(await At("table more ")));
 

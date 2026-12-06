@@ -1303,8 +1303,37 @@ public sealed partial class Server(JsonRpc rpc)
         if (at >= lines.Length) return null;
         var before = lines[at][..Math.Min(character, lines[at].Length)];
         var book = doc.Book;
-        // In a text (between ```md and ```), nothing is the book: nothing is offered.
-        if (InText(lines, at)) return null;
+        // In a text (between ```md and ```), nothing is the book: nothing is offered. But for what a text quotes of the book
+        // (`{{ … }}`): there a value, a table and what a formula calls are written, as after `value NAME =`.
+        bool quoting = false;
+        if (InText(lines, at))
+        {
+            int open = before.LastIndexOf("{{", StringComparison.Ordinal);
+            if (open < 0 || before.IndexOf("}}", open, StringComparison.Ordinal) >= 0) return null;
+            var asked = before[(open + 2)..].TrimStart();
+            // `{{ TABLE: ` the columns of that table; `{{ TABLE where ` what a condition on its rows is made of.
+            var of = System.Text.RegularExpressions.Regex.Match(asked, @"^([\p{L}_][\p{L}\p{N}_]*)\s*:\s*(.*)$");
+            if (of.Success && book?.FindTable(of.Groups[1].Value) is { } quoted && !of.Groups[2].Value.Contains(" where "))
+            {
+                var said = of.Groups[2].Value.Split(',');
+                if (!said[^1].Trim().All(Lexer.IsNameChar)) return null;
+                var taken = said.SkipLast(1).Select(n => n.Trim()).ToHashSet();
+                return quoted.Columns.Where(c => Lexer.IsName(c.Name) && !taken.Contains(c.Name)).Select((c, i) => (object)new { label = c.Name, kind = 5, sortText = $"{i:D4}", insertText = c.Name }).ToList();
+            }
+            // (The rest is read as a formula written at the margin.)
+            before = "value _ = " + asked;
+            quoting = true;
+        }
+        // After `//`, the line is a note to the reader: nothing of the book is written there.
+        if (!quoting)
+        {
+            bool inQuotes = false;
+            for (int i = 0; i + 1 < before.Length; i++)
+            {
+                if (before[i] == '"') inQuotes = !inQuotes;
+                else if (!inQuotes && before[i] == '/' && before[i + 1] == '/') return null;
+            }
+        }
 
         // The block the line is in: the line before it that starts at the margin.
         int head = at;
@@ -1351,13 +1380,15 @@ public sealed partial class Server(JsonRpc rpc)
             return new List<object> { Item("from", 14, "what it is made from", "from ", again: true) };
 
         // After `from `: the tables of the book, and for a table the CSV files beside it.
-        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|view|chart)\s+\S+\s+from\s+(\S*)$");
+        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|view|chart)\s+(?<own>\S+)\s+from\s+(\S*)$");
         if (from.Success)
         {
             // (What is typed so far may lead into a folder: `runs/`, `../data/`. The list is of that folder, and what is put in is the name alone.)
             var typedPath = from.Groups[2].Value.Replace('\\', '/');
             string into = typedPath.Contains('/') ? typedPath[..(typedPath.LastIndexOf('/') + 1)] : "";
-            var items = into.Length > 0 ? [] : (book?.Tables ?? []).Where(t => t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", order: 100 + i)).ToList();
+            // (Any table but the one this line names: the block the line is in is this line itself, not the one before it.)
+            var items = into.Length > 0 ? [] : (book?.Tables ?? []).Where(t => t.Name != from.Groups["own"].Value)
+                .Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", order: 100 + i)).ToList();
             if (from.Groups[1].Value == "table")
                 try
                 {
@@ -1411,13 +1442,16 @@ public sealed partial class Server(JsonRpc rpc)
         if (indented && named.Success && kind is "table" or "pivot")
         {
             bool there = kind == "table" && table?.Find(named.Groups[1].Value) is { Kind: not ColumnKind.Computed };
-            var next = new List<object>
-            {
-                Item("=", 24 /* operator */, "a formula: what the column is, calculated for each row", "= ", again: true, order: there ? 1 : 0),
-            };
+            // (A column the file has cannot be a formula too: only its type is said.)
+            var next = new List<object>();
+            if (!there) next.Add(Item("=", 24 /* operator */, "a formula: what the column is, calculated for each row", "= ", again: true, order: 0));
             if (kind == "table") next.Add(Item(":", 24, "its type: a unit (円), int, number, date, month, or a table it names a row of", ": ", again: true, order: there ? 0 : 1));
             return next;
         }
+
+        // `value NAME ` with nothing after: `=` comes next.
+        if (!indented && System.Text.RegularExpressions.Regex.IsMatch(line, @"^value\s+[\p{L}_][\p{L}\p{N}_]*\s+$"))
+            return new List<object> { Item("=", 24 /* operator */, "what the value is: a number with its unit (250円), or a formula", "= ", again: true) };
 
         // Where a formula is written: after `col NAME =`, `cell`, `check`, `where`, and at the margin `value NAME =` and `check`.
         var written = System.Text.RegularExpressions.Regex.Match(line, indented
@@ -1495,7 +1529,9 @@ public sealed partial class Server(JsonRpc rpc)
             var own = starts == "col" ? System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
             IEnumerable<object> Named(TableData? of, int from) =>
                 (of?.Columns ?? []).Where(c => (Lexer.IsName(c.Name) || c.Alias != null) && c.Name != own).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: from + i));
-            var values = (book?.Decl.Values ?? []).Select((v, i) => Item(v.Name, 21 /* constant */, v.Formula.Text, order: 600 + i));
+            // (Not the value the line itself says.)
+            var ownValue = starts == "value" ? System.Text.RegularExpressions.Regex.Match(line, @"^value\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
+            var values = (book?.Decl.Values ?? []).Where(v => v.Name != ownValue).Select((v, i) => Item(v.Name, 21 /* constant */, v.Formula.Text, order: 600 + i));
             // (Every table but the one the line is in; a line at the margin is in none.)
             var tables = (book?.Tables ?? []).Where(t => !indented || t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", t.Name + ".", again: true, order: 700 + i));
             var all = new List<object>(held);
@@ -1563,8 +1599,14 @@ public sealed partial class Server(JsonRpc rpc)
                 },
             };
         }
-        // At the margin: the words a block starts with.
-        if (before.Length > 0 && !char.IsWhiteSpace(before[0])) return before.All(Lexer.IsNameChar) ? Words(TopWords).Append(Text()).ToList() : null;
+        // At the margin (a word begun there, or nothing yet): the words a block starts with. `page` comes whole: its name
+        // to type, and under it the fence its text is written in (a page is nothing else).
+        if (before.Length == 0 || !char.IsWhiteSpace(before[0]))
+            return before.All(Lexer.IsNameChar)
+                ? Words(TopWords).Select((item, i) => TopWords[i].Word == "page"
+                    ? Item("page", 15 /* a block to fill in */, TopWords[i].For, "page ${1:name}\n  ```md\n  $0\n  ```", order: i, pattern: true)
+                    : item).Append(Text()).ToList()
+                : null;
         // Under a block, at the start of the line: the words of that kind of block.
         var typed = before.TrimStart();
         // (`left ` and `full `: `join` comes next.)
@@ -1610,14 +1652,18 @@ public sealed partial class Server(JsonRpc rpc)
                 .Concat(rest.Length == 0 ? [Item("name = …", 15 /* a line to fill in */, "a new column, calculated for each row", "${1:name} = $0", place: '~', pattern: true)] : []),
             // (Its own calculated columns too: a table is sorted by what it calculates for each row.)
             ("table", "sort") => Columns(table, listed),
+            // (What is added up is a number, or a length of time.)
+            ("table", "total") => Columns(table, listed, c => Sample(table, c) is NumberValue or SpanValue),
             ("table", _) => Columns(table, listed),
             ("pivot", "rows" or "cols") => Columns(source, listed),
             // A pivot's column is a new name and a formula over the rows: the sums of the table's numbers, and the count, to start from.
             ("pivot", "col") => rest.Length == 0 ? Sums(source) : [],
             // (`total cell`: the cells where a row and a column meet are added up too.)
             ("pivot", "total") => (table?.Decl.Cell != null && !listed.Contains("cell") ? new[] { Item("cell", 14, "the cells where a row and a column meet", place: ' ') } : [])
-                .Concat(Columns(table, listed, c => c.Kind != ColumnKind.Cell)),
+                .Concat(Columns(table, listed, c => c.Kind != ColumnKind.Cell && !table!.Keys.Contains(c))),
             ("pivot", _) => Columns(table, listed),
+            // (A bar and a line are as long as a number is.)
+            ("chart", "bar" or "line") => Columns(source, listed, c => Sample(source, c) is NumberValue),
             ("view" or "chart", _) => Columns(source, listed),
             _ => [],
         }).ToList();

@@ -1,0 +1,153 @@
+using System.Text;
+using System.Text.Json;
+using Nerdbank.Streams;
+using Soro.Lsp;
+using StreamJsonRpc;
+
+namespace Soro.Tests;
+
+/// <summary>
+/// What is offered at the cursor, place by place: for every kind of line of a book, what a reader may write there
+/// is offered, and nothing that cannot stand there. (Each place is a book with one line more, the cursor at its end.)
+/// </summary>
+[Collection("server settings")]
+public class CompletionAuditTests
+{
+    const string Items = "id,kind,price,bought\na,tool,100,2027-01-05\nb,server,200,2027-02-10\n";
+    const string Kinds = "kind,label\ntool,Tools\nserver,Servers\n";
+
+    const string Head = """
+        value limit = 250円
+        table kinds from kinds.csv
+          key kind
+        table items from items.csv
+          key id
+          col price : 円
+          col twice = price * 2
+        pivot byKind from items
+          rows kind
+          col all = sum(price)
+
+        """;
+
+    sealed class Client
+    {
+        [JsonRpcMethod("soro/preview")] public void Preview(JsonElement p) { }
+        [JsonRpcMethod("textDocument/publishDiagnostics")] public void Publish(JsonElement p) { }
+    }
+
+    static string UriOf(string path) => new Uri(path).AbsoluteUri.Replace(":", "%3A").Replace("file%3A", "file:");
+
+    // The labels offered at the end of a book that is `Head` and these lines, in their order.
+    internal static async Task<List<string>> Offered(string more)
+    {
+        Server.DataPause = TimeSpan.Zero;
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        using var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new Client(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), Items, new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "kinds.csv"), Kinds, new UTF8Encoding(false));
+        var text = Head + more;
+        var uri = UriOf(Path.Combine(dir, "book.soro"));
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text } });
+        var lines = text.Split('\n');
+        var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = lines.Length - 1, character = lines[^1].Length } });
+        if (answer.ValueKind != JsonValueKind.Array) return [];
+        return [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()!)];
+    }
+
+    // What the going through found, and was put right (2026-12-06): each place, and what is offered there now.
+    [Theory]
+    // Too much before:
+    [InlineData("table t from items\n  col x = price // ", "")]                         // after `//`, a note: nothing
+    [InlineData("value x = su", "!x")]                                                  // not the value the line itself says
+    [InlineData("table t from items\n  col price ", ":")]                               // a column the file has: its type, not a formula
+    [InlineData("table t from items\n  col x ", "= :")]
+    [InlineData("table t from items\n  total ", "price twice")]                         // what is added up is a number
+    [InlineData("pivot p from items\n  rows kind\n  col all = sum(price)\n  total ", "all")]        // not the columns the rows are made of
+    [InlineData("pivot p from items\n  rows kind\n  cols id\n  cell sum(price)\n  total ", "cell")]
+    [InlineData("chart c from byKind\n  bar ", "all")]                                  // a bar is as long as a number
+    [InlineData("chart c from byKind\n  x ", "kind all")]
+    // Too little before:
+    [InlineData("", "table pivot view chart value check book page ```md")]              // an empty line at the margin
+    [InlineData("value x ", "=")]
+    [InlineData("chart c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
+    [InlineData("view v from ", "kinds items byKind")]
+    [InlineData("pivot p from ", "kinds items byKind")]                                 // (a pivot of a pivot is a pivot too)
+    [InlineData("```md\nSome {{ items: id, ", "kind price bought twice")]               // what a text quotes of the book
+    [InlineData("```md\nSome {{ items.", "id kind price bought twice")]
+    [InlineData("```md\nDone {{ limit }} and ", "")]
+    [InlineData("```md\nwords ", "")]
+    public async Task What_the_audit_found_is_put_right(string place, string offered)
+    {
+        var labels = await Offered(place);
+        if (offered.StartsWith('!')) Assert.DoesNotContain(offered[1..], labels);
+        else Assert.Equal(offered, string.Join(" ", labels));
+    }
+
+    [Fact]
+    public async Task In_what_a_text_quotes_the_values_the_tables_and_what_a_formula_calls_are_offered()
+    {
+        var labels = await Offered("```md\nIn all {{ ");
+        Assert.Contains("sum", labels);
+        Assert.Contains("limit", labels);
+        Assert.Contains("items", labels);
+        // (Under a table too: what is quoted is asked of the book, not of the table's row.)
+        Assert.DoesNotContain("price", await Offered("table t from items\n  ```md\n  {{ "));
+    }
+
+    [Fact]
+    public async Task A_page_is_offered_whole_its_name_to_type_and_the_fence_of_its_text()
+    {
+        Server.DataPause = TimeSpan.Zero;
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        using var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new Client(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+        var uri = UriOf(Path.Combine(TestDirs.New(), "book.soro"));
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = "p" } });
+        var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = 0, character = 1 } });
+        var page = answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "page");
+        Assert.Equal("page ${1:name}\n  ```md\n  $0\n  ```", page.GetProperty("insertText").GetString());
+        Assert.Equal(2, page.GetProperty("insertTextFormat").GetInt32());
+    }
+
+    // Written out for a reader to go through (not a test of anything): `dotnet test --filter Audit_listing` with SORO_AUDIT set to a file.
+    [Fact]
+    public async Task Audit_listing()
+    {
+        var target = Environment.GetEnvironmentVariable("SORO_AUDIT");
+        if (string.IsNullOrEmpty(target)) return;
+        string[] places =
+        [
+            "", "t", "value ", "value x ", "value x = ", "value x = su", "value x = sum(", "value x = sum(items.", "value x = sum(items.price where ", "value x = limit + ",
+            "check ", "check sum(items.price) ", "book ", "page ", "page notes\n  ", "page notes\n  note ",
+            "table ", "table t ", "table t from ", "table t from items\n  ", "pivot ", "pivot p ", "pivot p from ", "view v ", "view v from ", "chart c from ",
+            "table t from items\n  col ", "table t from items\n  col price ", "table t from items\n  col price : ", "table t from items\n  col x ", "table t from items\n  col x = ",
+            "table t from items\n  col x = price * ", "table t from items\n  col x = bought.", "table t from items\n  col x = items.", "table t from items\n  col x = kind = \"",
+            "table t from items\n  col x = if(", "table t from items\n  col x = price : ",
+            "table t from items\n  key ", "table t from items\n  total ", "table t from items\n  check ", "table t from items\n  show ", "table t from items\n  show id, ", "table t from items\n  hide ",
+            "table t from items\n  where ", "table t from items\n  where kind = ", "table t from items\n  where kind = \"", "table t from items\n  sort ", "table t from items\n  sort price ",
+            "table t from items\n  join ", "table t from items\n  join kinds ", "table t from items\n  join kinds on ", "table t from items\n  left ", "table t from items\n  stripes ", "table t from items\n  note ",
+            "table t from items.csv\n  widths ", "table t from items.csv\n  names ", "table t\n  col a\n  - ",
+            "pivot p from items\n  ", "pivot p from items\n  rows ", "pivot p from items\n  rows kind, ", "pivot p from items\n  cols ", "pivot p from items\n  cell ", "pivot p from items\n  cell sum(",
+            "pivot p from items\n  rows kind\n  col x = ", "pivot p from items\n  rows kind\n  total ", "pivot p from items\n  where ", "pivot p from items\n  show ", "pivot p from items\n  rows kind\n  cols id\n  cell sum(price)\n  col all = sum(price)\n  total ", "pivot p from items\n  rows kind\n  col all = sum(price)\n  show ", "chart c from byKind\n  line ",
+            "view v from items\n  ", "view v from items\n  across ", "view v from items\n  show ", "chart c from byKind\n  ", "chart c from byKind\n  bar ", "chart c from byKind\n  by ", "chart c from byKind\n  x ",
+            "// a note ", "table t from items // ", "```md\n", "```md\nSome {{ ", "```md\nSome {{ items.", "```md\nSome {{ items: ", "```md\nSome {{ items: id, ", "```md\nDone {{ limit }} and ", "table t from items\n  ```md\n  {{ ", "```md\nwords\n```\n", "table t from items\n  ```md\n  ", "table t from items\n  col x = price // ",
+        ];
+        var sb = new StringBuilder();
+        foreach (var place in places)
+        {
+            var offered = await Offered(place);
+            sb.AppendLine($"[{place.Replace("\n", "⏎")}|]");
+            sb.AppendLine("    " + (offered.Count == 0 ? "(nothing)" : string.Join("  ", offered.Take(40)) + (offered.Count > 40 ? $"  … {offered.Count} in all" : "")));
+        }
+        File.WriteAllText(target, sb.ToString());
+    }
+}
