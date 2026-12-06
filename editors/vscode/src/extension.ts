@@ -217,6 +217,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         }));
     }
 
+    // A kind pressed over a chart's first line (its CodeLens): the chart is of that kind.
+    context.subscriptions.push(vscode.commands.registerCommand('soro.setChartKind', async (uri: string, line: number, kind: string) => {
+        const doc = vscode.workspace.textDocuments.find(one => one.uri.toString() === uri);
+        const was = doc && line < doc.lineCount ? /^chart\/(\p{L}*)/u.exec(doc.lineAt(line).text)?.[1] : undefined;
+        if (!doc || was === undefined || was === kind) return;
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(doc.uri, new vscode.Range(line, 6, line, 6 + was.length), kind);
+        await vscode.workspace.applyEdit(edit);
+    }));
+
     // The MCP server the extension carries: for Claude Code by a command, for VS Code's own chat by itself.
     context.subscriptions.push(vscode.commands.registerCommand('soro.addMcpServer', () => addMcpToClaudeCode(context)));
     context.subscriptions.push(vscode.commands.registerCommand('soro.removeMcpServer', () => removeMcpFromClaudeCode(context)));

@@ -1172,6 +1172,16 @@ public sealed partial class Server(JsonRpc rpc)
                     if (lines[i].TrimStart().StartsWith("widths ", StringComparison.Ordinal)) { Lens(i + 1, "Choose the columns…", "soro.chooseWidths", uri, i); break; }
             }
         }
+        // A chart: what it draws (pressed, its tab is shown), and the kinds it can be, the one it is marked: pressed,
+        // the chart is of that kind (the word in its first line is written over). So the kinds there are can be seen
+        // in the book itself, and chosen there.
+        foreach (var d in book.Decl.Charts)
+        {
+            if (book.Charts.FirstOrDefault(c => c.Name == d.Name) is { } drawn)
+                Lens(d.Line, $"{Count(drawn.Categories.Count, "place")} × {drawn.Series.Count:N0} series", "soro.showTable", uri, d.Name);
+            foreach (var kind in ChartDecl.Kinds)
+                Lens(d.Line, kind == d.Kind ? "● " + kind : kind, kind == d.Kind ? "" : "soro.setChartKind", uri, d.Line - 1, kind);
+        }
         foreach (var c in book.Checks)
             Lens(c.Decl.Line, c.Failed == 0 && c.NotEvaluated == 0
                 ? (c.Table == null ? "✓ holds" : $"✓ holds for {Count(c.Rows, "row")}")
