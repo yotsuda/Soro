@@ -80,14 +80,67 @@ public sealed partial class CsvStore
     /// </summary>
     public static CsvStore Open(string path, string? backup = null, Action<long>? read = null)
     {
+        // What a save that was cut off (the process was killed while it wrote) left beside the file: nobody's any more.
+        // (Not one a minute old or less: another window may be saving the file right now.)
+        try
+        {
+            var cut = System.IO.Path.GetFullPath(path) + ".soro-saving";
+            if (File.Exists(cut) && File.GetLastWriteTimeUtc(cut) < DateTime.UtcNow.AddMinutes(-1)) File.Delete(cut);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (backup == null) return new CsvStore(CsvFile.Open(path, progress: read), System.IO.Path.GetFullPath(path));
         // The backup is the editor's to delete when it likes; what is read from must stay, so it is a copy of our own.
-        var kept = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"soro-restored-{Guid.NewGuid():N}.csv");
+        // It is named after this process, so that one left behind (the process was killed) is known to be nobody's.
+        var kept = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"{KeptPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
         File.Copy(backup, kept);
+        lock (KeptNow) KeptNow.Add(kept);
         return new CsvStore(CsvFile.Open(kept), System.IO.Path.GetFullPath(path)) { _kept = kept, _savedAt = -1 };
     }
 
     string? _kept;
+
+    const string KeptPrefix = "soro-restored-";
+    static readonly HashSet<string> KeptNow = [];
+
+    // The copies this process still reads from are deleted when it ends, however it was not told to close them
+    // (the editor's window was closed). A process that is killed cannot: see SweepLeftovers.
+    static CsvStore() => AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+    {
+        string[] mine;
+        lock (KeptNow) mine = [.. KeptNow];
+        foreach (var file in mine) try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    };
+
+    /// <summary>
+    /// Deletes the copies of backups that processes which are no more left in the temp folder (each as large as the
+    /// file it was a copy of). Called when a server starts. A copy without a process in its name is of a version
+    /// before they were named so: deleted when it is a day old. Answers with how many were deleted.
+    /// </summary>
+    public static int SweepLeftovers()
+    {
+        int deleted = 0;
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(System.IO.Path.GetTempPath(), KeptPrefix + "*.csv"))
+            {
+                var parts = System.IO.Path.GetFileNameWithoutExtension(file)[KeptPrefix.Length..].Split('-');
+                bool gone;
+                if (parts.Length == 2 && int.TryParse(parts[0], out int process))
+                {
+                    if (process == Environment.ProcessId) continue;
+                    try { using var owner = System.Diagnostics.Process.GetProcessById(process); gone = owner.HasExited; }
+                    catch (ArgumentException) { gone = true; }
+                    catch (InvalidOperationException) { gone = true; }
+                }
+                // (By when it was made: a copy keeps the time its backup was written.)
+                else gone = File.GetCreationTimeUtc(file) < DateTime.UtcNow.AddDays(-1);
+                if (!gone) continue;
+                try { File.Delete(file); deleted++; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return deleted;
+    }
 
     /// <summary>
     /// The start of a large file, to be shown while the whole of it is still being gone over: the rows that end
@@ -104,7 +157,8 @@ public sealed partial class CsvStore
     void Forget()
     {
         if (_kept == null) return;
-        try { File.Delete(_kept); } catch (IOException) { /* it is in the temp folder */ }
+        try { File.Delete(_kept); } catch (IOException) { /* it is in the temp folder: swept when a server next starts */ }
+        lock (KeptNow) KeptNow.Remove(_kept);
         _kept = null;
     }
 
@@ -497,6 +551,8 @@ public sealed partial class CsvStore
 
     void Write(string target)
     {
+        // (Written beside the target and deleted below whatever happens; one left by a process that was killed while it
+        // saved is written over by the next save of the file.)
         var temp = target + ".soro-saving";
         var encoding = _file.Encoding;
         var lineBreak = encoding.GetBytes(LineBreak);

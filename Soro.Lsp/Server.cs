@@ -134,7 +134,15 @@ public sealed partial class Server(JsonRpc rpc)
     // ---- lifecycle ----
 
     [JsonRpcMethod("initialize")]
-    public object Initialize(JsonElement _) => new
+    public object Initialize(JsonElement _)
+    {
+        // What servers before this one left in the temp folder when they were killed (copies of unsaved files, each as
+        // large as its file) is deleted, aside from the start: it must not hold the editor up.
+        System.Threading.Tasks.Task.Run(CsvStore.SweepLeftovers);
+        return Capabilities;
+    }
+
+    static object Capabilities => new
     {
         capabilities = new
         {

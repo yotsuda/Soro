@@ -135,4 +135,56 @@ public class CsvStoreShapeTests
         Assert.True(store.InsertColumn(1, "k\tind").Ok);
         Assert.Equal("id\t\"k\tind\"\tname\n1\t\tapple\n\t\t\n", Now(store));      // the empty row had two cells, and has three
     }
+
+    [Fact]
+    public void What_a_killed_process_left_in_the_temp_folder_is_deleted_and_what_a_living_one_reads_is_not()
+    {
+        var temp = Path.GetTempPath();
+        string File_(string name, int daysOld = 0)
+        {
+            var path = Path.Combine(temp, name);
+            File.WriteAllText(path, "a,b\n1,2\n");
+            if (daysOld > 0) File.SetCreationTimeUtc(path, DateTime.UtcNow.AddDays(-daysOld));
+            return path;
+        }
+        var tag = Guid.NewGuid().ToString("N");
+        // A copy of a process that is no more (no process has this number); one of this process; and two named as
+        // versions before named them, one of them old.
+        var dead = File_($"soro-restored-2147483001-{tag}.csv");
+        var mine = File_($"soro-restored-{Environment.ProcessId}-{tag}.csv");
+        var oldName = File_($"soro-restored-{tag}a.csv", daysOld: 2);
+        var newName = File_($"soro-restored-{tag}b.csv");
+        try
+        {
+            Assert.True(CsvStore.SweepLeftovers() >= 2);
+            Assert.False(File.Exists(dead));
+            Assert.False(File.Exists(oldName));
+            Assert.True(File.Exists(mine));
+            Assert.True(File.Exists(newName));
+        }
+        finally
+        {
+            foreach (var file in new[] { dead, mine, oldName, newName }) File.Delete(file);
+        }
+
+        // A file restored from a backup reads from a copy named after this process, which is gone when the file is closed.
+        var dir = TestDirs.New();
+        var (data, backup) = (Path.Combine(dir, "data.csv"), Path.Combine(dir, "backup"));
+        File.WriteAllText(data, "a,b\n1,2\n");
+        File.WriteAllText(backup, "a,b\n1,3\n");
+        var before = Directory.GetFiles(temp, $"soro-restored-{Environment.ProcessId}-*.csv");
+        var store = CsvStore.Open(data, backup);
+        var copy = Assert.Single(Directory.GetFiles(temp, $"soro-restored-{Environment.ProcessId}-*.csv").Except(before));
+        Assert.Equal("3", store.Shown(0, 1).Single().Cells[1]);
+        store.Close();
+        Assert.False(File.Exists(copy));
+
+        // What a save that was cut off left beside a file is deleted when the file is next opened (not one just written).
+        File.WriteAllText(data + ".soro-saving", "half");
+        CsvStore.Open(data).Close();
+        Assert.True(File.Exists(data + ".soro-saving"));
+        File.SetLastWriteTimeUtc(data + ".soro-saving", DateTime.UtcNow.AddMinutes(-5));
+        CsvStore.Open(data).Close();
+        Assert.False(File.Exists(data + ".soro-saving"));
+    }
 }
