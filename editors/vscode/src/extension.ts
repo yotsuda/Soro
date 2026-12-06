@@ -385,6 +385,33 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         }),
         vscode.commands.registerCommand('soro.exportXlsx', (given?: unknown) => exportXlsx(given)),
         vscode.commands.registerCommand('soro.resetZoom', () => GridPanel.resetZoom()),
+        // The line over a table in a book's text: the table in the preview (opened beside the text when there is none).
+        vscode.commands.registerCommand('soro.showTable', async (uri: string, table: string) => {
+            let shown = [...previews].find(p => p.uri === uri);
+            if (!shown) {
+                await vscode.commands.executeCommand('soro.openPreview', vscode.Uri.parse(uri));
+                for (let i = 0; i < 40 && !shown; i++) { await new Promise(r => setTimeout(r, 50)); shown = [...previews].find(p => p.uri === uri); }
+                // (The page asks for the book when it is ready: the tab is asked for a moment after.)
+                await new Promise(r => setTimeout(r, 400));
+            }
+            shown?.panel.post({ type: 'show', table });
+        }),
+        // The line over `widths`: where the columns are is said again, on the page that asked the first time.
+        vscode.commands.registerCommand('soro.chooseWidths', async (uri: string, line: number, said?: ColumnsSaid) => {
+            const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(uri));
+            const from = /^table\s+\S+\s+from\s+(\S.*?)\s*(?:\/\/.*)?$/.exec([...Array(line).keys()].reverse().map(i => document.lineAt(i).text).find(text => /^table\s/.test(text)) ?? '');
+            const now = /^(\s*)widths\s+(.*)$/.exec(document.lineAt(line).text);
+            if (!from || !now || !client) return;
+            const file = vscode.Uri.file(path.resolve(path.dirname(document.uri.fsPath), from[1]));
+            const look = await client.sendRequest<{ lines: string[]; widths: number[] } | null>('soro/columnsAt', { uri: file.toString() }).then(a => a, () => null);
+            if (!look) return;
+            const before = now[2].split(',').map(part => Number(part.trim())).filter(n => n > 0);
+            const chosen = said ?? await askColumns(path.basename(file.fsPath), look.lines, before.length > 0 ? before : look.widths);
+            if (!chosen) return;
+            const edit = new vscode.WorkspaceEdit();
+            edit.replace(document.uri, document.lineAt(line).range, `${now[1]}widths ${chosen.widths.join(', ')}`);
+            await vscode.workspace.applyEdit(edit);
+        }),
         vscode.commands.registerCommand('soro.export', (given?: unknown, as?: 'xlsx' | 'csv', table?: string) => exportAs(given, as, table)),
         vscode.commands.registerCommand('soro.goToLine', goToLine),
         // Each grid follows the file of its kind being looked at.

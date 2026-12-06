@@ -148,6 +148,7 @@ public sealed partial class Server(JsonRpc rpc)
         {
             textDocumentSync = new { openClose = true, change = 2 /* what changed, not the whole text */, save = true },
             documentSymbolProvider = true,
+            codeLensProvider = new { resolveProvider = false },
             hoverProvider = true,
             definitionProvider = true,
             // After a blank (`col `, `show a, `) and a comma: the columns that can stand there.
@@ -317,6 +318,9 @@ public sealed partial class Server(JsonRpc rpc)
         await Task.Delay(DataPause);
         if (change != Volatile.Read(ref _dataChange)) return;
         foreach (var doc in _documents.Values) await Update(doc);
+        // What the lines over the tables say (how many rows, what a value came to) has changed with the data, not with the text.
+        try { await rpc.InvokeAsync("workspace/codeLens/refresh"); }
+        catch (Exception e) when (e is StreamJsonRpc.RemoteRpcException or StreamJsonRpc.ConnectionLostException or ObjectDisposedException or OperationCanceledException) { }
     }
 
     CsvSheet? SheetOf(JsonElement p) =>
@@ -1021,6 +1025,53 @@ public sealed partial class Server(JsonRpc rpc)
     }
 
     // ---- the editor ----
+
+    /// <summary>
+    /// The lines shown over the lines of a book: what a table holds (rows and columns; a press shows it in the preview),
+    /// what a value and a total came to, whether a check holds, and over `widths` a way to say the columns again.
+    /// </summary>
+    [JsonRpcMethod("textDocument/codeLens")]
+    public object CodeLens(JsonElement p)
+    {
+        if (!_documents.TryGetValue(p.GetProperty("textDocument").GetProperty("uri").GetString() ?? "", out var doc) || doc.Book is not { } book) return Array.Empty<object>();
+        var uri = doc.Uri;
+        var lenses = new List<object>();
+        void Lens(int line, string title, string command = "", params object[] arguments)
+        {
+            if (line < 1) return;
+            var at = new { line = line - 1, character = 0 };
+            lenses.Add(new { range = new { start = at, end = at }, command = new { title, command, arguments } });
+        }
+        static string Count(int n, string one) => $"{n:N0} {one}{(n == 1 ? "" : "s")}";
+
+        foreach (var v in book.Decl.Values)
+        {
+            var value = book.Values.FirstOrDefault(x => x.Name == v.Name).Value;
+            if (value != null) Lens(v.Line, value is ErrorValue e ? $"✗ {e.Code}" : "= " + book.Format(value));
+        }
+        foreach (var t in book.Tables)
+        {
+            Lens(t.Decl.Line, $"{Count(t.RowCount, "row")} × {Count(t.Shown.Count, "column")}", "soro.showTable", uri, t.Name);
+            // Each `total` line: what its columns come to.
+            foreach (var group in t.Decl.TotalLines.Where(l => l.Key != "cell").GroupBy(l => l.Value))
+            {
+                var parts = group.Where(l => t.Totals.ContainsKey(l.Key)).Select(l => $"{l.Key} = {book.Format(t.Totals[l.Key])}").ToList();
+                if (parts.Count > 0) Lens(group.Key, string.Join("   ", parts.Take(4)) + (parts.Count > 4 ? "   …" : ""));
+            }
+            if (t.Decl.Widths != null && t.Decl.SourceFile != null)
+            {
+                // (The line of `widths`: the first under the table that starts with the word.)
+                var lines = doc.Text.Split('\n');
+                for (int i = t.Decl.Line; i < lines.Length && (lines[i].Length == 0 || char.IsWhiteSpace(lines[i][0])); i++)
+                    if (lines[i].TrimStart().StartsWith("widths ", StringComparison.Ordinal)) { Lens(i + 1, "Choose the columns…", "soro.chooseWidths", uri, i); break; }
+            }
+        }
+        foreach (var c in book.Checks)
+            Lens(c.Decl.Line, c.Failed == 0 && c.NotEvaluated == 0
+                ? (c.Table == null ? "✓ holds" : $"✓ holds for {Count(c.Rows, "row")}")
+                : c.Table == null ? "✗ does not hold" : $"✗ does not hold for {c.Failed + c.NotEvaluated:N0} of {Count(c.Rows, "row")}");
+        return lenses;
+    }
 
     [JsonRpcMethod("textDocument/documentSymbol")]
     public object DocumentSymbol(JsonElement p)

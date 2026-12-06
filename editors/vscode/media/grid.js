@@ -343,6 +343,8 @@
         const m = event.data;
         if (m.type === 'kept') { keptWidths = m.widths || {}; return; }
         if (m.type === 'zoom') { zoomTo(m.zoom, -1, -1); return; }
+        // Asked for from the book's text (the line over a table there): its tab.
+        if (m.type === 'show') { for (const tab of tabs.children) if (tab.dataset.name === m.table) tab.click(); return; }
         if (m.type === 'stripes') { defaultStripes = m.value; shade(); return; }
         if (m.type === 'layout') {
             // A CSV file on its own.
@@ -739,6 +741,7 @@
                 const tab = el('button', 'tab' + (t.name === table ? ' on' : '') + (t.pivot ? ' pivot' : ''));
                 tab.append(el('span', 'name', t.name), el('span', 'rows', t.rowCount.toLocaleString()));
                 tab.title = [t.pivot ? 'pivot' : 'table', t.origin, t.note].filter(Boolean).join(' · ');
+                tab.dataset.name = t.name;
                 tab.addEventListener('click', () => { if (t.name !== table) useTable(t, false); });
                 tab.addEventListener('dblclick', () => reveal(t.line));
                 tabs.append(tab);
@@ -747,6 +750,7 @@
                 const tab = el('button', 'tab chart' + (c.name === table ? ' on' : ''));
                 tab.append(el('span', 'name', c.name));
                 tab.title = ['chart', c.source, c.note].filter(Boolean).join(' · ');
+                tab.dataset.name = c.name;
                 tab.addEventListener('click', () => { if (c.name !== table) useChart(c); });
                 tab.addEventListener('dblclick', () => reveal(c.line));
                 tabs.append(tab);
@@ -755,6 +759,7 @@
                 const tab = el('button', 'tab page' + (p.name === table ? ' on' : ''));
                 tab.append(el('span', 'name', p.name));
                 tab.title = ['page', p.note].filter(Boolean).join(' · ');
+                tab.dataset.name = p.name;
                 tab.addEventListener('click', () => { if (p.name !== table) usePage(p); });
                 tab.addEventListener('dblclick', () => reveal(p.line));
                 tabs.append(tab);

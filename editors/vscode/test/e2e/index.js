@@ -310,6 +310,24 @@ async function run(clipboardWorks) {
         assert.ok(text.split('\r\n').length > 2 && text.split('\r\n')[0].includes(','), 'a line of names and the rows');
     });
 
+    await step('over the lines of a book it is said what they come to: a table\'s rows, a value, whether a check holds', async () => {
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        const lenses = await until('the lines over the book', async () => {
+            const found = await vscode.commands.executeCommand('vscode.executeCodeLensProvider', bookDoc.uri);
+            return found && found.length > 0 ? found : null;
+        });
+        const titles = lenses.map(l => `${l.range.start.line + 1}: ${l.command.title}`);
+        console.log('LENSES ' + titles.join(' | '));
+        const text = bookDoc.getText().split(/\r?\n/);
+        // Over each table and pivot: how many rows and columns, and a press shows it in the preview.
+        const tables = lenses.filter(l => l.command.command === 'soro.showTable');
+        assert.ok(tables.length > 0 && tables.every(l => /^(table|pivot) /.test(text[l.range.start.line]) && /^[\d,]+ rows? × [\d,]+ columns?$/.test(l.command.title)), titles.join(' | '));
+        // Over a total what its columns come to; over a check whether it holds. (A value: in the server's own tests.)
+        assert.ok(lenses.some(l => /^\s*total /.test(text[l.range.start.line]) && / = /.test(l.command.title)), titles.join(' | '));
+        assert.ok(lenses.some(l => /^\s*check /.test(text[l.range.start.line]) && /^[✓✗] /.test(l.command.title)), titles.join(' | '));
+        await vscode.commands.executeCommand(tables[tables.length - 1].command.command, ...tables[tables.length - 1].command.arguments);
+    });
+
     await step('a mistake in the book shows on its line in the editor', async () => {
         const edit = new vscode.WorkspaceEdit();
         edit.insert(bookDoc.uri, new vscode.Position(bookDoc.lineCount, 0), '\ncheck sum(取引.金額) < 0円\n');

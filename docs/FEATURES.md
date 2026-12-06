@@ -115,6 +115,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **A large file costs what the book uses of it.** A book that adds up one column of a 590 MB
   file of forty calculates in about a second and 270 MB: the file is read in outline, and a
   column whole only when a formula, a key or a pivot names it.
+- **Over the lines of a book it is said what they come to** (CodeLens): over a table and a pivot how many rows and
+  columns (a press shows it in the preview), over a value and a total the result, over a check whether it holds
+  and for how many rows, over `widths` a way to say the columns again.
 - **File › New File… › Soro Book…** makes a book for a file you choose (a CSV or TSV file, a log or other rows of
   JSON, a text of columns at fixed places): beside the file, with a pivot chosen from its columns where one can be,
   and its preview open.

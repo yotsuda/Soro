@@ -46,6 +46,8 @@ The first release, as a preview.
   column.
 - `[book]` **One touch from a CSV file to a pivot**: the button at the top right of a grid opens
   the file's book, and makes one with a pivot when there is none.
+- `[editor]` **Over the lines of a book**: how many rows a table has, what a value and a total came to, whether a
+  check holds.
 - `[editor]` **Completion** says what can be written at the cursor (the words of a block, the
   columns with what they hold, the values of a column, what a function is given), with findings,
   hovers, an outline and Go to Definition.

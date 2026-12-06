@@ -1015,6 +1015,10 @@ public class LspTests
         Assert.Equal(["limit", "items"], symbols.Select(s => s.GetProperty("name").GetString()));
         Assert.Equal(["price", "twice"], symbols[1].GetProperty("children").EnumerateArray().Select(c => c.GetProperty("name").GetString()));
 
+        // Over the lines: what a value came to, a table's rows and columns (a press shows it), whether a check holds.
+        var lenses = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } })).EnumerateArray().Select(l => $"{l.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32()}: {l.GetProperty("command").GetProperty("title").GetString()} [{l.GetProperty("command").GetProperty("command").GetString()}]").ToList();
+        Assert.Equal("0: = 250 円 [] | 1: 2 rows × 4 columns [soro.showTable] | 5: ✗ does not hold for 1 of 2 rows []", string.Join(" | ", lenses));
+
         var hover = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/hover", new { textDocument = new { uri }, position = new { line = 4, character = 8 } });
         Assert.Contains("=> 200 円", hover.GetProperty("contents").GetProperty("value").GetString());
     }
