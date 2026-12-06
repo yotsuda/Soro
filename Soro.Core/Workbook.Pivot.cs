@@ -160,6 +160,7 @@ public sealed partial class Workbook
             {
                 for (int r = 0; r < _source.RowCount; r++)
                 {
+                    if ((r & 1023) == 0) _wb.Alive();
                     int g = 0;
                     for (int k = 0; k < _rowKeys; k++) g = g * Sets[k].Values.Count + Sets[k].Index[GroupKey(_wb.Read(_source, r, _keys[k]))];
                     Put(r, g, Across == null ? 0 : Across.Value.Index[GroupKey(_wb.Read(_source, r, _keys[_rowKeys]))]);

@@ -7,6 +7,7 @@ using StreamJsonRpc;
 
 namespace Soro.Tests;
 
+[Collection("server settings")]       // (with GiveUpTests, which sets for a moment how long a book may take: not at the same time as these)
 public class LspTests
 {
     sealed class Client

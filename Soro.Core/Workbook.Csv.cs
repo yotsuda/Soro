@@ -171,6 +171,7 @@ public sealed partial class Workbook
             int firstRecord = 0;
             for (int c = 0; c < tree.Chunks.Count; c++)
             {
+                _stop.ThrowIfCancellationRequested();
                 var chunk = tree.Chunks[c];
                 var cells = RowsOf(chunk, header.Length, header: c == 0 && !named);
                 foreach (int w in cells.Wide)

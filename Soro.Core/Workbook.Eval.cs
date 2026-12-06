@@ -58,6 +58,8 @@ public sealed partial class Workbook
         var v = c.Cells[row];
         if (v != null) return v;
 
+        // (A cell to work out: here it is seen that the book is not to be calculated any further.)
+        _stop.ThrowIfCancellationRequested();
         c.Busy[row] = true;
         try
         {

@@ -34,6 +34,9 @@ public sealed partial class Server(JsonRpc rpc)
         /// <summary>Where the book reads its CSV files, kept from calculation to calculation: an unchanged file is read once.</summary>
         public required BookSources Sources { get; init; }
 
+        /// <summary>The calculation of the book that is going on or was last asked for: given up when the book is to be calculated anew.</summary>
+        public CancellationTokenSource? Calculating { get; set; }
+
         /// <summary>How the reader looks at the book's tables in the preview: filtered and sorted, by table. Nothing of the book.</summary>
         public Dictionary<string, TableFilter> Views { get; } = [];
 
@@ -137,6 +140,12 @@ public sealed partial class Server(JsonRpc rpc)
     readonly ConcurrentDictionary<string, Document> _documents = new();
     readonly ConcurrentDictionary<string, Sheet> _sheets = new();
     readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>How long a book may take to calculate before it is given up, and said to have taken too long.</summary>
+    public static TimeSpan CalculationLimit = TimeSpan.FromSeconds(60);
+
+    /// <summary>How long the next message of the editor waits for a book that is being calculated (see Update).</summary>
+    public static TimeSpan Patience = TimeSpan.FromSeconds(1);
     int _dataChange;
 
     /// <summary>How long the data must rest before the books are calculated again, so a burst of typing is one calculation.</summary>
@@ -501,16 +510,53 @@ public sealed partial class Server(JsonRpc rpc)
 
     // Calculates the book as it stands and sends the findings and the preview. With a version, a
     // text that has been replaced meanwhile is skipped: only the newest is worth calculating.
+    // A book is calculated away from where the editor's messages are taken in, so that the next message is heard
+    // while it goes on: a text typed on meanwhile gives the calculation up (it is of a text that is no more), and one
+    // that goes on too long is given up and said to. Books are calculated one at a time; without this, one book
+    // that took minutes held up every other book and every preview, and typing changed nothing.
     async Task Update(Document doc, int? version = null)
     {
+        CancellationTokenSource mine;
+        lock (doc)
+        {
+            doc.Calculating?.Cancel();
+            mine = doc.Calculating = new CancellationTokenSource();
+        }
         await _gate.WaitAsync();
         try
         {
             if (version is { } v && v != doc.Version) return;
+            if (mine.IsCancellationRequested) return;       // asked for anew since: that one calculates it
             var text = doc.Text;
             // The CSV files open in the editor are read as they stand there, saved or not; the cells
             // calculated before from the parts of them that did not change are kept.
-            var book = new Workbook(text, doc.Dir, doc.Sources);
+            Workbook book;
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(mine.Token))
+            {
+                limit.CancelAfter(CalculationLimit);
+                try
+                {
+                    var calculating = Task.Run(() => new Workbook(text, doc.Dir, doc.Sources, limit.Token));
+                    // A book is nearly always calculated in a moment: that moment is waited out here, so that what the editor
+                    // asks next (the words to offer, a hover) is answered from the book as it now is, as before. Only a book
+                    // that takes longer lets the next message in while it goes on.
+                    Task.WaitAny([calculating], Patience);
+                    book = await calculating;
+                }
+                catch (OperationCanceledException)
+                {
+                    if (mine.IsCancellationRequested) return;
+                    // Too long: said on the book's first line and in a notice, and what was shown before stays.
+                    string said = $"Calculating this book was given up after {CalculationLimit.TotalSeconds:N0} seconds. Something in it makes very much: a pivot over a column of very many values, a join that pairs every row with every row, a file of very many rows read whole. Take the last change back, or make it smaller.";
+                    await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new
+                    {
+                        uri = doc.Uri, version = doc.Version,
+                        diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "DC190", source = "soro", message = said } },
+                    });
+                    await rpc.NotifyWithParameterObjectAsync("window/showMessage", new { type = 2, message = $"Soro: {Path.GetFileName(doc.Path)}: {said}" });
+                    return;
+                }
+            }
             doc.Book = book;
 
             var lines = text.Replace("\r\n", "\n").Split('\n');

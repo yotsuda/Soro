@@ -40,16 +40,28 @@ public sealed partial class Workbook
     /// calculation gives the files open in an editor as they stand there, saved or not, and lets a
     /// file that did not change be read once.
     /// </summary>
-    public Workbook(string text, string baseDir, BookSources? sources = null)
+    /// <para>
+    /// <paramref name="stop"/>: calculating is given up when it is asked to (OperationCanceledException): the text was
+    /// typed on meanwhile, or it has taken too long. It is looked at wherever a cell is worked out, so it is given up
+    /// within a moment. Once the book is calculated it is not looked at any more.
+    /// </para>
+    public Workbook(string text, string baseDir, BookSources? sources = null, CancellationToken stop = default)
     {
         _sources = sources ?? new BookSources();
         _bookText = text;
         BaseDir = baseDir;
+        _stop = stop;
         Decl = BookParser.Parse(text, Diagnostics);
         Build();
         Evaluate();
         Diagnostics.Sort((a, b) => a.Line.CompareTo(b.Line));
+        _stop = default;
     }
+
+    CancellationToken _stop;
+
+    // Looked at in the long loops that work no cell out: whether the book is still to be calculated.
+    internal void Alive() => _stop.ThrowIfCancellationRequested();
 
     public bool HasErrors => Diagnostics.Any(d => d.Severity == Severity.Error);
 
@@ -477,6 +489,7 @@ public sealed partial class Workbook
             bool tooMany = false;
             foreach (var row in rows)
             {
+                Alive();
                 var matches = every ?? (bad ? null : Key(on.Select(o => Cell(row, o.Left)), this) is { } key ? index.GetValueOrDefault(key) : null);
                 if (matches is { Count: > 0 })
                 {
@@ -830,6 +843,7 @@ public sealed partial class Workbook
         var type = ResolveType(d.Cell!, t);
         for (int j = 0; j < across.Values.Count; j++)
         {
+            _stop.ThrowIfCancellationRequested();
             // Rows whose value is empty or failed still count somewhere: in a column that says so.
             var name = across.Values[j] switch { EmptyValue => "(empty)", ErrorValue => "(error)", var v => KeyText(v) };
             if (t.Find(name) != null)
