@@ -1909,6 +1909,9 @@
         const atX = view.scrollLeft + px / zoom, atY = view.scrollTop + py / zoom;
         zoom = next;
         document.documentElement.style.setProperty('--zoom', String(zoom));
+        // (The texts over the tabs are made larger and smaller with the grid, and are as tall as that makes them: folded
+        // away, they stay away, by as much as they are tall now. Left as they were slid, a part of them came back into sight.)
+        slideHead(headGone);
         const after = view.getBoundingClientRect();
         view.scrollLeft = atX - (inside ? x - after.left : after.width / 2) / zoom;
         view.scrollTop = atY - (inside ? y - after.top : after.height / 2) / zoom;
