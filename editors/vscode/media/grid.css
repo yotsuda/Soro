@@ -604,14 +604,15 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 /* A line of room over a text and under it (the height of one of its lines): it is words among bars and grids, and is
    read as such when it does not touch them. */
 .texts { flex: none; max-height: 34vh; overflow: auto; padding: 1.5em 12px; border-bottom: 1px solid var(--vscode-panel-border, transparent); }
-#summary .texts { padding: 1.5em 0; border-bottom: none; max-height: 30vh; }
+/* (The text of the book does not scroll by itself: the frame it stands in does, with the title and what the book gets
+   wrong over it. Both scrolling made two bars, side by side.) */
+#summary .texts { padding: 1.5em 0; border-bottom: none; max-height: none; overflow: visible; }
 /* The line between what stands over the tabs and the tabs is dragged: the book's title and text get the height the
    reader gives them (and scroll as one, with one bar), and the grid the rest. */
 #headsplit { flex: none; height: 9px; margin: -5px 0 -4px; position: relative; z-index: 3; cursor: row-resize; touch-action: none; }
 #headsplit::after { content: ''; position: absolute; left: 0; right: 0; top: 3px; height: 3px; background: transparent; transition: background 0.1s 0.15s; }
 #headsplit:hover::after, #headsplit.held::after { background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder)); }
 #summary.sized { max-height: none; }
-#summary.sized .texts { max-height: none; overflow: visible; }
 /* The text of the book and, under it, the text of the table shown: one line of room between the two, half of it on
    each side of the line that parts them, on the one ground. */
 #summary:has(.texts):has(+ .texts.of-table:not([hidden]):not(.page)) { padding-bottom: 0; border-bottom-color: transparent; }
