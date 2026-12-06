@@ -131,19 +131,19 @@ and not a careful benchmark:
 
 | | 624 MB, 200 thousand rows | 1.6 GB, 16 million rows |
 |---|---|---|
-| The first rows on the screen | about 15 ms | 40 ms |
-| Open (all of it gone over) | about 0.9 s | 2.3 s |
-| Read the rows in view, anywhere in the file | under 1 ms | 4 ms |
-| Type into a cell | 0.1 ms | 7 ms |
-| Paste 1,000 rows × 3 columns | 0.1 s | 0.07 s |
-| Filter a column | 0.1 s | 0.45 s |
-| Sort by a column | 0.1 s | 0.7–4 s |
-| Save | 0.6 s | 1.3 s |
+| The first rows on the screen | about 15 ms | about 20 ms |
+| Open (all of it gone over) | about 0.9 s | 3 s |
+| Read the rows in view, anywhere in the file | under 1 ms | under 1 ms |
+| Type into a cell | 0.1 ms | 0.1 ms |
+| Paste 1,000 rows × 3 columns | 0.1 s | 0.08 s |
+| Filter a column | 0.1 s | 0.3 s |
+| Sort by a column | 0.1 s | 0.8–4.3 s |
+| Save | 0.6 s | 1.5 s |
 | Memory held for the file | about 2 MB | about 145 MB |
 
-A paste is the one line where the file with more rows is the faster: what a paste costs goes by
-how long the rows are that it writes, and the rows of the wide file are four times as long
-(40 columns against 11).
+Reading rows, typing and pasting take the same in both: they cost by the rows they touch, not by
+the size of the file. A sort of the long file takes under a second by a column of numbers and up
+to four by one of texts.
 
 The memory held is for where the rows are: 9 bytes a row, whatever the rows hold. A sort or a
 filter takes more while it runs (up to a gigabyte for the long file) and gives it back after.

@@ -10,7 +10,7 @@ The first release, as a preview.
 
 - `[grid]` **A CSV file opens as a spreadsheet**, whatever its size: the file is read where it
   lies, and its first rows are on the screen at once while the rest is gone over. Sixteen million
-  rows (1.6 GB, fifteen times what a sheet of Excel holds) open in two seconds and take 145 MB.
+  rows (1.6 GB, fifteen times what a sheet of Excel holds) open in three seconds and take 145 MB.
   Type into cells, paste a block copied from Excel, cut, delete; undo, redo and save are VS Code's
   own, a save says how far it has come, and what is not saved is kept as the changes alone.
 - `[grid]` **Filter** (conditions, the values of a column to tick, the number filters of a
