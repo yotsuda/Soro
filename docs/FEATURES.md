@@ -167,7 +167,10 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Scenarios and tests**: `scenario NAME` gives values of the book other numbers, and the scenarios
   are laid out side by side with the book as written (the table `scenarios`: the values that come
   out otherwise); `test WORDS` says with `given` and `expect` what the book must come to with given
-  values, and a test that fails is an error (and `soro check` ends with 1, for CI).
+  values, and a test that fails is an error (and `soro check` ends with 1, for CI). Both can give a
+  table its rows (`TABLE: COLUMN, COLUMN` and `- a, b` lines), so the formulas of columns are tested
+  on a few rows; and `soro explain` and `soro query` answer `--in NAME`, in the book as a scenario or
+  a test has it.
 - **Views and charts** are read off the tables: a table laid out across its months; its columns
   as bars (standing, lying or stacked), a line, an area or a pie, the kind said in the chart's first
   word (`chart/bar`) and turned in the preview, in the book's CodeLens, or by Ctrl+Shift+Up and Down.

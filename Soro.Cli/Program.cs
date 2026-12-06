@@ -7,6 +7,7 @@ const string usage = """
     soro check BOOK.soro [--rows N] [--json]   calculate the book: tables, checks, findings
     soro explain BOOK.soro CELL         how one cell got its value: 明細["設計"].金額
     soro query BOOK.soro QUERY          rows (明細 where 金額 > 100万円) or an expression (sum(明細.金額))
+                                        (both with --in NAME: in the book as a scenario or a test has it)
     soro inspect FILE.csv              what each column of a CSV file holds
     soro export BOOK.soro [OUT.xlsx]    an Excel workbook that calculates the same: formulas, not results
     soro solve BOOK.soro [NAME] [--dry]  solve a `solve` block: the values found are written into the book (--dry: shown only)
@@ -51,7 +52,17 @@ if (args[0] == "export")
 if (args[0] is "explain" or "query")
 {
     if (args.Length < 3) { Console.Error.WriteLine(usage); return 2; }
-    Console.WriteLine(args[0] == "explain" ? book.Explain(args[2]) : book.Query(args[2]));
+    // `--in NAME`: asked of the book as a scenario or a test has it.
+    int within = Array.IndexOf(args, "--in");
+    var asked = book;
+    if (within >= 0)
+    {
+        if (within + 1 >= args.Length) { Console.Error.WriteLine("--in takes the name of a scenario or the title of a test"); return 2; }
+        var (other, wrong) = Variants.BookOf(book, args[within + 1]);
+        if (other == null) { Console.Error.WriteLine(wrong); return 1; }
+        asked = other;
+    }
+    Console.WriteLine(args[0] == "explain" ? asked.Explain(args[2]) : asked.Query(args[2]));
     return 0;
 }
 

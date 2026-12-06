@@ -95,7 +95,18 @@ public static class TextReport
             foreach (var t in tests)
             {
                 sb.AppendLine($"  {(t.Passed ? "✓" : "✗")} {t.Decl.Title}{(t.Wrong == null ? "" : ": " + t.Wrong)}");
-                foreach (var c in t.Expect.Where(c => !c.Holds)) sb.AppendLine($"      expected {c.Condition.Text}, but it is {c.Says}");
+                foreach (var c in t.Expect.Where(c => !c.Holds))
+                {
+                    sb.AppendLine($"      expected {c.Condition.Text}, but it is {c.Says}");
+                    // How its left side came out, with the test's values: what to look at first.
+                    // (A value: by its own formula. Anything else: the names in it, each with what it is.)
+                    if (t.Book != null)
+                    {
+                        string left = c.Condition.Left.Trim();
+                        var steps = t.Book.Decl.Values.Any(v => v.Name == left) ? t.Book.Explain(left).Split('\n') : [.. t.Book.Query(left).Split('\n').Skip(1)];
+                        foreach (var step in steps) sb.AppendLine("        " + step.TrimEnd());
+                    }
+                }
             }
         }
         var all = Variants.All(wb);

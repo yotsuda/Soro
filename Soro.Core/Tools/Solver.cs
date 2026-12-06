@@ -82,8 +82,12 @@ public static class Solver
             }
             else
             {
-                conditions.Add(new SolveConditionState(c, null, false, Said(wb, apart is ErrorValue ? apart : left is NumberValue ? right : left)));
-                wrong ??= $"the condition `{c.Text}` does not compare two numbers: {Said(wb, apart is ErrorValue ? apart : left is NumberValue ? right : left)}";
+                // (Two numbers that cannot be taken from one another are of two units: said with both, not with the
+                // formula made here to compare them.)
+                string why = left is NumberValue && right is NumberValue ? $"its two sides are not of one unit: {wb.Format(left)} and {wb.Format(right)}"
+                    : Said(wb, left is ErrorValue || left is not NumberValue ? left : right is ErrorValue || right is not NumberValue ? right : apart);
+                conditions.Add(new SolveConditionState(c, null, false, why));
+                wrong ??= $"the condition `{c.Text}` does not compare two numbers: {why}";
             }
         }
         return (conditions, wrong);

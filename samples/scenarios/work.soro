@@ -1,0 +1,29 @@
+// 表の列の式を、数行のデータで確かめる。ディスクの work.csv は読むだけで、テストやシナリオでは書き換わらない。
+book 作業の見積もり
+
+value 単価 = 5万円/人日
+
+table work from work.csv
+  key task
+  col days : 人日
+  col cost = days * 単価
+  total days, cost
+
+value 総額 = sum(work.cost)
+
+// もし仕事が小さかったら。
+scenario 小さな仕事
+  work: task, days
+    - design, 2
+    - build, 3
+
+// 列の式（cost = days * 単価）と合計を、手で計算できる行で確かめる。
+test 20 人日なら 100 万円
+  given
+    単価 = 5万円/人日
+    work: task, days
+      - design, 5
+      - build, 10
+      - test, 5
+  expect
+    総額 = 100万円

@@ -9,6 +9,8 @@ public sealed record ScenarioState(ScenarioDecl Decl, Workbook? Book, string? Wr
 /// <summary>A test as it comes out: each thing expected with both its sides, and whether all hold.</summary>
 public sealed record TestState(TestDecl Decl, List<SolveConditionState> Expect, string? Wrong)
 {
+    /// <summary>The book as the test has it (null when it cannot be made): to ask it how a value came out.</summary>
+    public Workbook? Book { get; init; }
     public bool Passed => Wrong == null && Expect.Count > 0 && Expect.All(c => c.Holds);
 }
 
@@ -32,9 +34,60 @@ public static class Variants
     public const string Table = "scenarios";
 
     // The book with these values. The lines of the values are written anew; nothing else of the text is touched.
-    static (Workbook? Book, string? Wrong) With(Workbook wb, IReadOnlyList<ValueSet> sets)
+    /// <summary>
+    /// The book as a scenario (by its name) or a test (by its title) has it: to ask it what the book as written is
+    /// asked (how a cell got its value, a question). Null, and why, when there is none of that name or it cannot be made.
+    /// </summary>
+    public static (Workbook? Book, string? Wrong) BookOf(Workbook wb, string name)
+    {
+        if (Scenarios(wb).FirstOrDefault(s => s.Decl.Name == name) is { } scenario) return (scenario.Book, scenario.Wrong);
+        if (Tests(wb).FirstOrDefault(t => t.Decl.Title == name) is { } test) return (test.Book, test.Wrong);
+        var known = wb.Decl.Scenarios.Select(s => s.Name).Concat(wb.Decl.Tests.Select(t => t.Title)).ToList();
+        return (null, known.Count == 0 ? "the book has no scenario and no test" : $"the book has no scenario or test '{name}' (it has: {string.Join(", ", known)})");
+    }
+
+    // A field as a CSV file writes it.
+    static string Field(string text, char between) =>
+        text.Contains(between) || text.Contains('"') || text.Contains('\n') || text.Contains('\r') ? "\"" + text.Replace("\"", "\"\"") + "\"" : text;
+
+    static (Workbook? Book, string? Wrong) With(Workbook wb, IReadOnlyList<ValueSet> sets, IReadOnlyList<RowsSet>? tables = null)
     {
         var lines = wb.Text.Replace("\r\n", "\n").Split('\n');
+        // The rows a table is given: it has these and no others. Of a table that reads a CSV file, the file is taken to
+        // hold them (the file on the disk is not touched); of one written in the book, its `- ` lines are.
+        var files = new Dictionary<string, CsvTree>(StringComparer.OrdinalIgnoreCase);
+        foreach (var given in tables ?? [])
+        {
+            if (wb.FindTable(given.Table) is not { } table) return (null, $"'{given.Table}' is not a table of the book (rows are given as TABLE: COLUMN, COLUMN)");
+            if (table.Decl.IsPivot || table.Decl.SourceTable != null) return (null, $"'{given.Table}' is made from another table: give the rows to the table it is made from");
+            var own = table.Columns.Where(c => c.Kind == ColumnKind.Data).Select(c => c.Name).ToList();
+            if (given.Columns.FirstOrDefault(c => !own.Contains(c)) is { } unknown) return (null, $"'{given.Table}' has no column '{unknown}' to give rows by (its columns: {string.Join(", ", own)})");
+            if (given.Rows.FirstOrDefault(r => r.Fields.Length != given.Columns.Count) is { Fields: not null } odd)
+                return (null, $"a row of '{given.Table}' has {odd.Fields.Length} fields for {given.Columns.Count} columns ({string.Join(", ", given.Columns)}): line {odd.Line}");
+            // Each row in the order of the table's own columns; a column that is not named is empty.
+            var rows = given.Rows.Select(r => own.Select(c => given.Columns.IndexOf(c) is >= 0 and var at ? r.Fields[at] : "").ToArray()).ToList();
+            if (table.Decl.SourceFile is { } file)
+            {
+                if (file.Contains('*') || table.Decl.Widths != null || Path.GetExtension(file).ToLowerInvariant() is not (".csv" or ".tsv" or ".tab"))
+                    return (null, $"'{given.Table}' reads {file}: rows can be given to a table that reads one CSV file, or is written in the book");
+                char between = Path.GetExtension(file).ToLowerInvariant() == ".csv" ? ',' : '\t';
+                var text = new System.Text.StringBuilder();
+                // (A file whose book names its columns has no line of names.)
+                if (table.Decl.ColumnNames == null) text.Append(string.Join(between, own.Select(c => Field(c, between)))).Append('\n');
+                foreach (var row in rows) text.Append(string.Join(between, row.Select(f => Field(f, between)))).Append('\n');
+                files[Path.GetFullPath(Path.Combine(wb.BaseDir, file))] = CsvTree.Parse(text.ToString(), between);
+            }
+            else
+            {
+                string written = string.Join("\n", rows.Select(r => "  - " + string.Join(", ", r.Select(f => Field(f, ',')))));
+                foreach (var (_, at) in table.Decl.Rows) lines[at - 1] = "";
+                // (Put where its first row was; a table with no row yet: after its last line.)
+                int last = table.Decl.Line - 1;
+                while (last + 1 < lines.Length && lines[last + 1].Length > 0 && char.IsWhiteSpace(lines[last + 1][0])) last++;
+                int put = table.Decl.Rows.Count > 0 ? table.Decl.Rows[0].Line - 1 : last;
+                lines[put] = table.Decl.Rows.Count > 0 ? written : lines[put] + "\n" + written;
+            }
+        }
         var seen = new HashSet<string>();
         foreach (var set in sets)
         {
@@ -43,7 +96,8 @@ public static class Variants
             if (!seen.Add(set.Name)) return (null, $"'{set.Name}' is given twice");
             lines[value.Line - 1] = Solver.Line(lines[value.Line - 1], set.Formula);
         }
-        return (new Workbook(string.Join("\n", lines), wb.BaseDir, wb.Sources), null);
+        var sources = files.Count == 0 ? wb.Sources : new BookSources(path => files.GetValueOrDefault(path) ?? wb.Sources.Tree(path));
+        return (new Workbook(string.Join("\n", lines), wb.BaseDir, sources), null);
     }
 
     public static List<ScenarioState> Scenarios(Workbook wb)
@@ -51,8 +105,8 @@ public static class Variants
         var of = Kept.GetOrCreateValue(wb);
         return of.Scenarios ??= [.. wb.Decl.Scenarios.Select(d =>
         {
-            if (d.Sets.Count == 0) return new ScenarioState(d, null, "it gives no value: write VALUE = NUMBER under it");
-            var (book, wrong) = With(wb, d.Sets);
+            if (d.Sets.Count == 0 && d.Rows.Count == 0) return new ScenarioState(d, null, "it gives no value: write VALUE = NUMBER under it");
+            var (book, wrong) = With(wb, d.Sets, d.Rows);
             return new ScenarioState(d, book, wrong);
         })];
     }
@@ -63,10 +117,10 @@ public static class Variants
         return of.Tests ??= [.. wb.Decl.Tests.Select(d =>
         {
             if (d.Expect.Count == 0) return new TestState(d, [], "it expects nothing: write `expect`, and under it what must hold (A = B)");
-            var (book, wrong) = With(wb, d.Given);
+            var (book, wrong) = With(wb, d.Given, d.Rows);
             if (book == null) return new TestState(d, [], wrong);
             var (states, unread) = Solver.Conditions(book, d.Expect);
-            return new TestState(d, states, unread);
+            return new TestState(d, states, unread) { Book = book };
         })];
     }
 

@@ -74,10 +74,14 @@ public static class BookTools
     [Description("Shows how one cell got its value: its formula, the value of every name in it for that row, and the result. Name the cell as in a formula: 明細[\"設計\"].金額, 月次[2027-01, \"外注費\"].実績, or the name of a `value`.")]
     public static string Explain(
         [Description("The book's absolute path (.soro).")] string path,
-        [Description("The cell: TABLE[KEY].COLUMN, with text keys in double quotes.")] string cell)
+        [Description("The cell: TABLE[KEY].COLUMN, with text keys in double quotes.")] string cell,
+        [Description("Optional: the name of a scenario or the title of a test of the book. The cell is then explained as the book has it there (why a test failed, how a scenario came to its number).")] string? @in = null)
     {
         if (!File.Exists(path)) return $"No book at {path}.";
-        return Workbook.Load(path).Explain(cell);
+        var book = Workbook.Load(path);
+        if (@in is null) return book.Explain(cell);
+        var (other, wrong) = Variants.BookOf(book, @in);
+        return other == null ? wrong! : other.Explain(cell);
     }
 
     [McpServerTool(Name = "soro_query", ReadOnly = true, Idempotent = true)]
@@ -85,10 +89,14 @@ public static class BookTools
     public static string Query(
         [Description("The book's absolute path (.soro).")] string path,
         [Description("`TABLE`, `TABLE where CONDITION`, `TABLE: COLUMN, COLUMN [where CONDITION]`, or an expression.")] string query,
-        [Description("The most rows to list (default 50).")] int rows = 50)
+        [Description("The most rows to list (default 50).")] int rows = 50,
+        [Description("Optional: the name of a scenario or the title of a test of the book. The question is then asked of the book as it is there.")] string? @in = null)
     {
         if (!File.Exists(path)) return $"No book at {path}.";
-        return Workbook.Load(path).Query(query, Math.Max(rows, 1));
+        var book = Workbook.Load(path);
+        if (@in is null) return book.Query(query, Math.Max(rows, 1));
+        var (other, wrong) = Variants.BookOf(book, @in);
+        return other == null ? wrong! : other.Query(query, Math.Max(rows, 1));
     }
 
     [McpServerTool(Name = "soro_solve", Destructive = false)]

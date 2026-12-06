@@ -1526,8 +1526,20 @@ public sealed partial class Server(JsonRpc rpc)
                         part = above.StartsWith("given", StringComparison.Ordinal) ? "given" : "expect";
                 if (depth <= 2) part = "";
             }
+            // (And the tables that can be given rows: those that read a CSV file or are written in the book. After
+            // `TABLE: `, the columns its rows are given by.)
             if (part == "given" && under.All(Lexer.IsNameChar))
-                return (book?.Decl.Values ?? []).Select((v, i) => (object)new { label = v.Name, kind = 21, detail = v.Formula.Text.Trim(), sortText = $"{i:D4}", insertText = v.Name + " = " }).ToList();
+                return (book?.Decl.Values ?? []).Select((v, i) => (object)new { label = v.Name, kind = 21, detail = v.Formula.Text.Trim(), sortText = $"{i:D4}", insertText = v.Name + " = " })
+                    .Concat((book?.Tables ?? []).Where(t => !t.Decl.IsPivot && t.Decl.SourceTable == null).Select((t, i) => (object)new { label = t.Name + ":", kind = 7, detail = "rows of this table, one a line under it: - a, b", sortText = $"{500 + i:D4}", insertText = t.Name + ": " })).ToList();
+            var rowsOf = System.Text.RegularExpressions.Regex.Match(under, @"^([\p{L}_][\p{L}\p{N}_]*)\s*:\s*(.*)$");
+            if (part == "given" && rowsOf.Success && !under.Contains('=') && book?.FindTable(rowsOf.Groups[1].Value) is { } givenTable)
+            {
+                var listedColumns = rowsOf.Groups[2].Value.Split(',');
+                if (!listedColumns[^1].Trim().All(Lexer.IsNameChar)) return null;
+                var taken = listedColumns.SkipLast(1).Select(n => n.Trim()).ToHashSet();
+                return givenTable.Columns.Where(c => c.Kind == ColumnKind.Data && Lexer.IsName(c.Name) && !taken.Contains(c.Name)).Select((c, i) => (object)new { label = c.Name, kind = 5, sortText = $"{i:D4}", insertText = c.Name }).ToList();
+            }
+            if (part == "given" && under.StartsWith('-')) return null;
             if (part == "given" && under.Contains('=')) before = "value _ = " + under[(under.IndexOf('=') + 1)..];
             else if (part == "expect") before = "value _ = " + under;
         }

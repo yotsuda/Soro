@@ -241,6 +241,25 @@ scenario 楽観                    test 通常の利益計算
   it, and `soro_readBook` shows the table `scenarios`: a row for each value that comes out otherwise
   in one of them, a column for the book as written and one for each scenario. Write scenarios
   instead of copying a model to change its inputs, and instead of changing the book to see.
+- **Rows of a table can be given too**, in a scenario or under `given`: a line `TABLE: COLUMN, COLUMN`
+  and under it one row a line, `- a, b` (as a table written in the book has its rows). The table then
+  has these rows and no others; a column not named is empty. This is how the formulas of columns are
+  tested: give three rows, and say what the total must be. It works for a table that reads one CSV
+  file (the file is not touched) or is written in the book; give rows to the table another is made from.
+
+  ```
+  test 2 rows come to 100万円
+    given
+      単価 = 5万円/人日
+      work: task, days
+        - design, 10
+        - build, 10
+    expect
+      総額 = 100万円
+  ```
+- **Ask inside a scenario or a test**: `soro_explain` and `soro_query` take `in` (the scenario's name
+  or the test's title) and answer for the book as it is there. A failing test is reported with how
+  the left side of what it expected came out, so read that first.
 - `test WORDS`: "with these values the book must come to this". `given` with values under it,
   `expect` with what must hold under it (`A = B`, `A <= B`, `A >= B`). A test that fails is an error
   (SR420) at the line of what was expected. A `check` is about the data; a test is about the

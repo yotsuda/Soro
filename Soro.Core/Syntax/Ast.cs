@@ -143,6 +143,26 @@ public sealed record ValueSet(string Name, string Formula, int Line)
 }
 
 /// <summary>
+/// The rows a table is to have, in a scenario or under a test's `given`: `明細: 品目, 数量` and under it one row a
+/// line (`- 設計, 10`), as a table written in the book has its rows. The table then has these rows and no others;
+/// a column of it that is not named is empty in them.
+/// </summary>
+public sealed record RowsSet(string Table, List<string> Columns, int Line)
+{
+    public List<(string[] Fields, int Line)> Rows { get; } = [];
+
+    /// <summary>`TABLE: COLUMN, COLUMN`; null when the line is not of that form (a value, then: `NAME = NUMBER`).</summary>
+    public static RowsSet? Read(string text, int line)
+    {
+        int colon = text.IndexOf(':');
+        if (colon <= 0 || text.Contains('=') || !Lexer.IsName(text[..colon].Trim())) return null;
+        var columns = text[(colon + 1)..].Split(',').Select(c => c.Trim()).ToList();
+        if (columns.Any(c => !Lexer.IsName(c))) throw new SyntaxException($"write the table and the columns its rows are given by: TABLE: COLUMN, COLUMN (this is: {text})");
+        return new RowsSet(text[..colon].Trim(), columns, line);
+    }
+}
+
+/// <summary>
 /// `scenario NAME`: the book as it would be with other values, each a line `VALUE = FORMULA` under it. The book is
 /// not changed: the scenarios are calculated beside it and laid out side by side (the table `scenarios`: a row for
 /// each value that comes out otherwise in one of them, a column for the book as written and for each scenario).
@@ -157,6 +177,7 @@ public sealed class ScenarioDecl(string name, int line)
     public string Name => name;
     public int Line => line;
     public List<ValueSet> Sets { get; } = [];
+    public List<RowsSet> Rows { get; } = [];
 }
 
 /// <summary>
@@ -177,6 +198,7 @@ public sealed class TestDecl(string title, int line)
     public string Title => title;
     public int Line => line;
     public List<ValueSet> Given { get; } = [];
+    public List<RowsSet> Rows { get; } = [];
     public List<SolveCondition> Expect { get; } = [];
     /// <summary>(For the parser: which of the two the lines further in belong to.)</summary>
     public string? Part { get; set; }

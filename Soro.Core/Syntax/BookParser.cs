@@ -137,7 +137,7 @@ public static class BookParser
                 }
                 else if (current is ScenarioDecl scenario)
                 {
-                    scenario.Sets.Add(ValueSet.Read(body, line));
+                    Given(body, line, scenario.Sets, scenario.Rows);
                 }
                 else if (current is TestDecl test)
                 {
@@ -145,9 +145,9 @@ public static class BookParser
                     if (keyword is "given" or "expect" && indent <= 2)
                     {
                         test.Part = keyword;
-                        if (rest.Length > 0) { if (keyword == "given") test.Given.Add(ValueSet.Read(rest, line)); else test.Expect.Add(SolveCondition.Read(rest, line)); }
+                        if (rest.Length > 0) { if (keyword == "given") Given(rest, line, test.Given, test.Rows); else test.Expect.Add(SolveCondition.Read(rest, line)); }
                     }
-                    else if (indent > 2 && test.Part == "given") test.Given.Add(ValueSet.Read(body, line));
+                    else if (indent > 2 && test.Part == "given") Given(body, line, test.Given, test.Rows);
                     else if (indent > 2 && test.Part == "expect") test.Expect.Add(SolveCondition.Read(body, line));
                     else throw new SyntaxException("under a test: `given` (values, one a line under it: NAME = NUMBER) and `expect` (what must hold then, one a line under it: A = B)");
                 }
@@ -197,6 +197,20 @@ public static class BookParser
             }
         }
         return book;
+    }
+
+    // A line of what a scenario or a test is given: a value (`NAME = NUMBER`), the rows of a table (`TABLE: COLUMN, …`),
+    // or one of those rows (`- a, b`, under such a line).
+    static void Given(string body, int line, List<ValueSet> values, List<RowsSet> rows)
+    {
+        if (body == "-" || body.StartsWith("- ", StringComparison.Ordinal))
+        {
+            if (rows.Count == 0) throw new SyntaxException("a row (`- a, b`) stands under the table it is of: write `TABLE: COLUMN, COLUMN` first");
+            var parsed = Csv.Parse(body.Length > 1 ? body[2..] : "");
+            rows[^1].Rows.Add((parsed.Count == 0 ? [] : [.. parsed[0].Select(f => f.Trim())], line));
+        }
+        else if (RowsSet.Read(body, line) is { } table) rows.Add(table);
+        else values.Add(ValueSet.Read(body, line));
     }
 
     static object? Top(BookDecl book, string keyword, string rest, int line)
