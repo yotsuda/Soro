@@ -662,6 +662,7 @@
         }
         // The book's own texts (```md at the margin): what it is about, over every table.
         summary.replaceChildren(title, list, ...(book.texts ? [textsOf(book.texts)] : []));
+        fitHead();
         slideHead(headGone);
     }
 
@@ -751,7 +752,8 @@
         headSplit.classList.add('held');
         const from = e.clientY, was = summary.getBoundingClientRect().height;
         // (Room is left under it: the tabs, the header of the grid and a few rows, or a strip of a chart.)
-        const most = Math.max(30, window.innerHeight - summary.getBoundingClientRect().top - 190);
+        // And no further down than what stands in it is tall: room under the text of the book is of no use.
+        const most = Math.max(30, Math.min(window.innerHeight - summary.getBoundingClientRect().top - 190, headTall()));
         const move = m => {
             summary.classList.add('sized');
             summary.style.height = Math.max(30, Math.min(was + m.clientY - from, most)) + 'px';
@@ -769,6 +771,24 @@
         e.preventDefault();
     });
     headSplit.addEventListener('dblclick', () => { summary.classList.remove('sized'); summary.style.height = ''; placeMenu(); });
+    // How tall what stands over the tabs is, all of it (the title, what the book gets wrong, its text): the most the
+    // line is dragged down to. And when the book comes to less than the height that was given it (a text made shorter),
+    // the height is brought down to it.
+    function headTall() {
+        // (Asked of the frame itself, made as low as can be for the moment: it then says how much it holds.)
+        // (Without its bar to scroll by, which would take from its width and break its lines otherwise.)
+        const [was, scrolled] = [summary.style.height, summary.scrollTop];
+        summary.style.overflow = 'hidden';
+        summary.style.height = '0px';
+        const tall = summary.scrollHeight + summary.offsetHeight - summary.clientHeight;
+        summary.style.height = was;
+        summary.style.overflow = '';
+        summary.scrollTop = scrolled;
+        return Math.ceil(tall);
+    }
+    function fitHead() {
+        if (summary.classList.contains('sized') && parseFloat(summary.style.height) > headTall()) summary.style.height = headTall() + 'px';
+    }
     function drawTexts() {
         const shown = !book ? null : page ? page.texts : chart ? chart.texts : (book.tables.find(t => t.name === table) || {}).texts;
         // (A page is its texts alone: they have the room the table would have.)

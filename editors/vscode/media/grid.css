@@ -651,7 +651,7 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 #headsplit { flex: none; height: 9px; margin: -5px 0 -4px; position: relative; z-index: 3; cursor: row-resize; touch-action: none; }
 #headsplit::after { content: ''; position: absolute; left: 0; right: 0; top: 3px; height: 3px; background: transparent; transition: background 0.1s 0.15s; }
 #headsplit:hover::after, #headsplit.held::after { background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder)); }
-#summary.sized { max-height: none; }
+#summary.sized { max-height: none; box-sizing: border-box; }      /* (the height given it is that of all of it, its padding and its line too) */
 /* The text of the book and, under it, the text of the table shown: one line of room between the two, half of it on
    each side of the line that parts them, on the one ground. */
 #summary:has(.texts):has(+ .texts.of-table:not([hidden]):not(.page)) { padding-bottom: 0; border-bottom-color: transparent; }
