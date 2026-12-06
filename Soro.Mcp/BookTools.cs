@@ -80,10 +80,10 @@ public static class BookTools
     }
 
     [McpServerTool(Name = "soro_query", ReadOnly = true, Idempotent = true)]
-    [Description("Answers a question about a book without changing it. `TABLE` or `TABLE where CONDITION` lists rows (明細 where 金額 > 100万円). Anything else is an expression as in a `value` line, answered with the values it used: sum(明細.金額 where 役割 = \"実装\"), count(取引.金額 where 月 = 2027-01).")]
+    [Description("Answers a question about a book without changing it. `TABLE` or `TABLE where CONDITION` lists rows (明細 where 金額 > 100万円); `TABLE: COLUMN, COLUMN` with or without a condition lists those columns of them (明細: 品目, 金額 where 金額 > 100万円). Anything else is an expression as in a `value` line, answered with the values it used: sum(明細.金額 where 役割 = \"実装\"), count(取引.金額 where 月 = 2027-01).")]
     public static string Query(
         [Description("The book's absolute path (.soro).")] string path,
-        [Description("`TABLE`, `TABLE where CONDITION`, or an expression.")] string query,
+        [Description("`TABLE`, `TABLE where CONDITION`, `TABLE: COLUMN, COLUMN [where CONDITION]`, or an expression.")] string query,
         [Description("The most rows to list (default 50).")] int rows = 50)
     {
         if (!File.Exists(path)) return $"No book at {path}.";

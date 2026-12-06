@@ -6,20 +6,21 @@ namespace Soro;
 
 public sealed partial class Workbook
 {
-    [GeneratedRegex(@"^\s*([\p{L}_][\p{L}\p{Nd}_]*)\s*(?:\bwhere\s+(.+))?$")]
+    [GeneratedRegex(@"^\s*([\p{L}_][\p{L}\p{Nd}_]*)\s*(?::\s*([^:]*?))?\s*(?:\bwhere\s+(.+))?$")]
     private static partial Regex RowsQuery();
 
     /// <summary>
-    /// Answers a question without changing the book. `TABLE` or `TABLE where CONDITION` lists rows;
+    /// Answers a question without changing the book. `TABLE` or `TABLE where CONDITION` lists rows
+    /// (`TABLE: COLUMN, COLUMN` with or without a condition: those columns of them, in that order);
     /// anything else is an expression, as in a `value` line: `sum(明細.金額 where 役割 = "実装")`.
     /// </summary>
     public string Query(string text, int maxRows = 50)
     {
-        if (RowsOf(text, out var said) is var (t, rows))
+        if (RowsOf(text, out var said) is var (t, rows, only))
         {
             var sb = new StringBuilder();
             sb.AppendLine($"{t.Name}: {rows.Count} of {t.RowCount} rows");
-            if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false);
+            if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only);
             return sb.ToString().TrimEnd();
         }
         if (said != null) return said;
@@ -40,17 +41,35 @@ public sealed partial class Workbook
 
     // The rows a question lists (`TABLE`, `TABLE where CONDITION`); null when it is no question of rows, or cannot be
     // answered (then `said` is why).
-    (TableData Table, List<int> Rows)? RowsOf(string text, out string? said)
+    // `Columns`: the columns asked for after the table's name (`TABLE: A, B`), null when none were (then all of them).
+    (TableData Table, List<int> Rows, List<Column>? Columns)? RowsOf(string text, out string? said)
     {
         said = null;
         var m = RowsQuery().Match(text);
-        if (!m.Success || !_tables.TryGetValue(m.Groups[1].Value, out var t)) return null;
+        if (!m.Success) return null;
+        if (!_tables.TryGetValue(m.Groups[1].Value, out var t))
+        {
+            // (With columns after it, it can only be a table that was meant.)
+            if (m.Groups[2].Success) said = $"unknown table '{m.Groups[1].Value}' (tables: {string.Join(", ", _tables.Keys)})";
+            return null;
+        }
+        List<Column>? only = null;
+        if (m.Groups[2].Success)
+        {
+            only = [];
+            foreach (var name in m.Groups[2].Value.Split(',').Select(n => n.Trim()))
+            {
+                if (name.Length == 0) { said = $"a column is missing after `{t.Name}:`: write `{t.Name}: A, B`"; return null; }
+                if (t.Find(name) is not { } column) { said = $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)})"; return null; }
+                if (!only.Contains(column)) only.Add(column);
+            }
+        }
         var rows = new List<int>();
-        if (!m.Groups[2].Success) rows.AddRange(Enumerable.Range(0, t.RowCount));
+        if (!m.Groups[3].Success) rows.AddRange(Enumerable.Range(0, t.RowCount));
         else
         {
             Formula where;
-            try { where = ExprParser.Parse(m.Groups[2].Value); }
+            try { where = ExprParser.Parse(m.Groups[3].Value); }
             catch (SyntaxException ex) { said = $"cannot read the condition: {ex.Message}"; return null; }
             for (int r = 0; r < t.RowCount; r++)
             {
@@ -60,7 +79,7 @@ public sealed partial class Workbook
                 if (b.B) rows.Add(r);
             }
         }
-        return (t, rows);
+        return (t, rows, only);
     }
 
     // ---- what a text quotes of the book ----
@@ -70,8 +89,8 @@ public sealed partial class Workbook
 
     /// <summary>
     /// A text of the book (Markdown) with what it quotes put in: `{{ sum(明細.金額) }}` is the value, as the book shows
-    /// it; `{{ 明細 where 金額 > 100万円 }}` (or `{{ 明細 }}`) is those rows as a table, the columns the table shows, at
-    /// most <see cref="MaxQuotedRows"/> of them. What cannot be answered is said in its place. Not in code: between
+    /// it; `{{ 明細 where 金額 > 100万円 }}` (or `{{ 明細 }}`) is those rows as a table, the columns the table shows
+    /// (`{{ 明細: 品目, 金額 where … }}`: those columns, in that order), at most <see cref="MaxQuotedRows"/> rows of them. What cannot be answered is said in its place. Not in code: between
     /// backticks, and in a block between lines of ~~~, the braces stay as they are written.
     /// </summary>
     public string Embed(string markdown)
@@ -114,11 +133,11 @@ public sealed partial class Workbook
     {
         static string Plain(string text) => Regex.Replace(text.Replace('\n', ' ').Replace("\r", ""), @"[\\`*_\[\]<|]", @"\$0");
         string Failed(string why) => $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
-        if (question.Length == 0) return Failed("nothing is asked: write a table, a table with `where`, or an expression");
-        if (RowsOf(question, out var said) is var (t, rows))
+        if (question.Length == 0) return Failed("nothing is asked: write a table, a table with its columns (`TABLE: A, B`) or with `where`, or an expression");
+        if (RowsOf(question, out var said) is var (t, rows, only))
         {
             if (rows.Count == 0) return $"\n\n*{Plain(t.Name)}: no rows*\n\n";
-            var columns = t.Shown;
+            var columns = only ?? t.Shown;
             // Numbers stand at the right, as they do in the grid: told by the first cell of the column that holds something.
             bool Right(Column c) => rows.Take(50).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue;
             var table = new StringBuilder("\n\n");

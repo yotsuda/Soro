@@ -82,11 +82,13 @@ public static class TextReport
     }
 
     /// <summary>Some rows of a table as aligned columns; <paramref name="of"/> is how many rows they were taken from.</summary>
-    public static void Grid(StringBuilder sb, Workbook wb, TableData t, IReadOnlyList<int> rows, int of, bool totals)
+    public static void Grid(StringBuilder sb, Workbook wb, TableData t, IReadOnlyList<int> rows, int of, bool totals, IReadOnlyList<Column>? only = null)
     {
-        var lines = new List<string[]> { t.Columns.Select(c => c.Name).ToArray() };
+        // (only: those of its columns, in that order; else all of them.)
+        var columns = only ?? t.Columns;
+        var lines = new List<string[]> { columns.Select(c => c.Name).ToArray() };
         foreach (int r in rows)
-            lines.Add(t.Columns.Select(c => wb.Format(wb.GetCell(t, r, c))).ToArray());
+            lines.Add(columns.Select(c => wb.Format(wb.GetCell(t, r, c))).ToArray());
 
         string? more = of > rows.Count ? $"  … {of - rows.Count} more rows" : null;
         totals = totals && t.Totals.Count > 0;
@@ -94,12 +96,12 @@ public static class TextReport
         if (totals)
         {
             totalLine = lines.Count;
-            lines.Add(t.Columns.Select((c, i) => t.Totals.TryGetValue(c.Name, out var v) ? wb.Format(v) : i == 0 ? "total" : "").ToArray());
+            lines.Add(columns.Select((c, i) => t.Totals.TryGetValue(c.Name, out var v) ? wb.Format(v) : i == 0 ? "total" : "").ToArray());
         }
 
         // Numbers line up on the right, everything else on the left.
-        var right = t.Columns.Select(c => rows.Select(r => wb.GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue).ToArray();
-        var widths = Enumerable.Range(0, t.Columns.Count).Select(i => lines.Max(l => Width(l[i]))).ToArray();
+        var right = columns.Select(c => rows.Select(r => wb.GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue).ToArray();
+        var widths = Enumerable.Range(0, columns.Count).Select(i => lines.Max(l => Width(l[i]))).ToArray();
 
         for (int l = 0; l < lines.Count; l++)
         {

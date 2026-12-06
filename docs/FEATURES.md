@@ -156,7 +156,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Texts in Markdown**: between a line ```` ```md ```` and a line ```` ``` ````, at the margin for the book or indented
   under a table, a pivot, a view or a chart for that one. The preview shows the book's over every table, and a
   table's over it (headings, lists, tables, code, links; no pictures). A click on a text leads to where it is written.
-- **A text quotes the book**: `{{ sum(orders.amount) }}` in a text is the value, `{{ orders where amount > 1000USD }}`
+- **A text quotes the book**: `{{ sum(orders.amount) }}` in a text is the value, `{{ orders where amount > 1000USD }}` (or, of its columns, `{{ orders: id, amount where amount > 1000USD }}`)
   those rows as a table (twenty at most, and how many more there are). The numbers in the words follow the data.
 - **A page** (`page NAME`) is a tab of text alone: with what it quotes, a report of the book. The tabs of a preview
   stand in the order they are written in the book.

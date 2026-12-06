@@ -93,7 +93,7 @@
 
 ## 2. 2026-12-06 の現在地と、次にすること
 
-テストは 322 個（`dotnet test`）、e2e は `tools/Test-Extension.ps1 -TimeoutSeconds 150`（大きなファイルの手順を足したので
+テストは 323 個（`dotnet test`）、e2e は `tools/Test-Extension.ps1 -TimeoutSeconds 150`（大きなファイルの手順を足したので
 110 秒では足りないことがある）。ローカルは origin より 80 コミットあまり進んでいる（push はユーザー）。
 
 ### この日に入れたもの（細部は DESIGN の該当の節）
