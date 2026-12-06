@@ -144,7 +144,17 @@ public static class BookParser
                         solve.Subject = false;
                         switch (keyword)
                         {
-                            case "vary": solve.Vary.AddRange(Names(rest)); break;
+                            case "vary":
+                                // (`NAME : int`: a value that is a whole number.)
+                                foreach (var part in rest.Split(','))
+                                {
+                                    var said = part.Split(':');
+                                    if (said.Length > 2 || (said.Length == 2 && said[1].Trim() != "int")) throw new SyntaxException($"after a value that is varied, only `: int` may stand (a whole number): {part.Trim()}");
+                                    string varied = RequireColumn(said[0].Trim());
+                                    solve.Vary.Add(varied);
+                                    if (said.Length == 2) solve.Whole.Add(varied);
+                                }
+                                break;
                             case "maximize" or "minimize":
                                 if (solve.Sense != null) throw new SyntaxException("one thing is made as large or as small as it can be: write `maximize` or `minimize` once");
                                 if (rest.Length == 0) throw new SyntaxException($"write what is to be {(keyword == "maximize" ? "as large" : "as small")} as it can be: {keyword} FORMULA");

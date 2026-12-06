@@ -56,6 +56,8 @@ export interface GridHandlers {
     setPivot?(table: string, rows: string[], cols: string | null, fn: string | null, column: string | null): Promise<Said | undefined>;
     /** Writes into the book's lines what kind a chart is (bars, a line). */
     setChart?(chart: string, kind: string): Promise<Said | undefined>;
+    /** Solves a solve of the book: the values found are written into its lines. */
+    solve?(name: string): void;
     /** Writes into the book's lines the colors or the style of a chart (its own line, else the book's). */
     setLook?(chart: string, what: string, name: string | null, step: number): Promise<Said | undefined>;
     /** The rows of the source that stand behind a row of a pivot, to show under it. */
@@ -114,6 +116,7 @@ type FromPage =
     | { type: 'chartSet'; chart: string; kind: string }
     | { type: 'chartLook'; chart: string; what: string; name?: string; step?: number }
     | { type: 'chartImage'; id: number; data?: string }
+    | { type: 'solve'; name: string }
     | { type: 'detail'; row: number; table?: string };
 
 /**
@@ -317,6 +320,7 @@ export class GridPanel {
             // Made larger or smaller (Ctrl and the wheel): while it is, Ctrl+0 is the grid's (see resetZoom).
             case 'zoomed': this.zoomed = m.zoom !== 1; GridPanel.tellZoomed(); break;
             case 'chartImage': this.pictures.get(m.id)?.(m.data); this.pictures.delete(m.id); break;
+            case 'solve': this.handlers.solve?.(m.name); break;
             case 'openData': say(await this.handlers.openData?.()); break;
             // A link in a text of the book: opened by VS Code, and only one that leads to the web.
             case 'openLink': if (/^https?:\/\//i.test(m.url)) void vscode.env.openExternal(vscode.Uri.parse(m.url)); break;
@@ -395,6 +399,8 @@ export function words(): Record<string, string> {
         kindTurn: t('{0} (Ctrl+Shift+Up and Down: the kind before, the kind after)'),
         lookColors: t('Colors: what the charts of the book are drawn in (Ctrl+Shift+Left and Right: the set before, the set after)'),
         lookStyle: t('Style: the shapes the charts of the book are drawn with'),
+        solve: t('Solve'),
+        solveWhy: t('Find the values: they are written into the book (Undo takes them back).'),
         asChart: t('Chart'),
         asNumbers: t('Numbers'),
         asChartWhy: t('The chart, over the whole of the preview.'),

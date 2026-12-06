@@ -762,6 +762,7 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             if (!await vscode.workspace.applyEdit(edit)) return { message: t('The book could not be changed.'), bad: true };
             return undefined;
         },
+        solve: name => { void vscode.commands.executeCommand('soro.solve', of(), name); },
         // The colors or the style of a chart chosen in the preview: its line (the chart's own, else the book's) is written, or one is put at the head of the book.
         setLook: async (chart, what, name, step) => {
             const answer = await client!.sendRequest<{ ok: boolean; message: string; edits: { startLine: number; endLine: number; text: string }[] } | null>(

@@ -52,6 +52,8 @@
   "Soro: a picture is of a chart: show the chart in the preview first.": "Soro: 画像にできるのはグラフです。先にプレビューでグラフを表示してください。",
   "Soro: there is no book in front to solve.": "Soro: 解く本が前にありません。",
   "Soro: the book could not be changed.": "Soro: 本を書き換えられませんでした。",
+  "Solve": "解く",
+  "Find the values: they are written into the book (Undo takes them back).": "値を求めて、本に書き込みます（Undo で戻せます）。",
   "Chart": "グラフ",
   "Numbers": "数",
   "The chart, over the whole of the preview.": "グラフを、プレビューいっぱいに。",

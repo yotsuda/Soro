@@ -638,6 +638,28 @@
             item.addEventListener('click', () => reveal(f.line));
             list.append(item);
         }
+        // The solves: how each stands with the values written (its conditions, each with both its sides, and what its
+        // objective comes to), and the button that solves it: the values found are written into the book.
+        for (const s of book.solves || []) {
+            const item = el('div', 'item solve ' + (s.wrong ? 'error' : s.holds ? 'ok' : 'warning'));
+            item.append(el('span', 'mark', s.wrong ? '✗' : s.holds ? '✓' : '?'), el('span', 'code', 'solve ' + s.name));
+            if (s.objective) item.append(el('code', '', s.objective));
+            if (s.wrong) item.append(el('span', 'message', s.wrong));
+            for (const c of s.conditions) {
+                const one = el('span', 'cond' + (c.holds ? '' : ' not'), (c.holds ? '✓ ' : '✗ ') + c.text);
+                one.title = c.says;
+                item.append(one);
+            }
+            if (!s.wrong) {
+                const solve = el('button', 'solve-now', say('solve'));
+                solve.type = 'button';
+                solve.title = say('solveWhy');
+                solve.addEventListener('click', e => { e.stopPropagation(); vscode.postMessage({ type: 'solve', name: s.name }); });
+                item.append(solve);
+            }
+            item.addEventListener('click', () => reveal(s.line));
+            list.append(item);
+        }
         // The book's own texts (```md at the margin): what it is about, over every table.
         summary.replaceChildren(title, list, ...(book.texts ? [textsOf(book.texts)] : []));
         slideHead(headGone);

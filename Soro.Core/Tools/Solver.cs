@@ -19,7 +19,8 @@ public sealed record SolvedValue(string Name, int Line, string Was, string Now);
 /// What solving came to. <paramref name="Status"/>: `optimal` (nothing better there is), `found` (the conditions are
 /// met; none was to be made large or small), `as it was` (the book's values are the answer already), `infeasible`
 /// (no values meet the conditions), `unbounded` (it can be made as large as wished), `not linear` (Soro cannot
-/// solve this one), `wrong` (the block cannot be solved as written).
+/// solve this one), `stopped` (whole numbers were looked for, and none found before the search was given up),
+/// `wrong` (the block cannot be solved as written).
 /// </summary>
 public sealed record SolveResult(string Name, string Status, string Message, List<SolvedValue> Values, string? Text, SolveState? Before, SolveState? After)
 {
@@ -123,12 +124,16 @@ public static class Solver
     }
 
     /// <summary>The text of the book with other numbers in the lines of its values.</summary>
-    static string With(string[] lines, IReadOnlyList<(ValueDecl Decl, NumberLit Like)> varied, double[] x, int digits = 15)
+    static string With(string[] lines, IReadOnlyList<(ValueDecl Decl, NumberLit Like, bool Whole)> varied, double[] x, int digits = 15)
     {
         var changed = (string[])lines.Clone();
-        for (int i = 0; i < varied.Count; i++) changed[varied[i].Decl.Line - 1] = Line(lines[varied[i].Decl.Line - 1], Written(x[i], varied[i].Like, digits));
+        for (int i = 0; i < varied.Count; i++) changed[varied[i].Decl.Line - 1] = Line(lines[varied[i].Decl.Line - 1], Shown(varied[i], x[i], digits));
         return string.Join("\n", changed);
     }
+
+    // (A whole number is written whole, whatever the digits asked for.)
+    static string Shown((ValueDecl Decl, NumberLit Like, bool Whole) value, double number, int digits) =>
+        value.Whole ? Written(Math.Round(number), value.Like, 15) : Written(number, value.Like, digits);
 
     // The line of a value with another number after its `=` (what stands after the formula, a note, stays).
     static string Line(string line, string number)
@@ -195,12 +200,12 @@ public static class Solver
         var before = State(wb, d);
         if (before.Wrong != null) return Stop("wrong", before.Wrong, before);
 
-        var varied = new List<(ValueDecl Decl, NumberLit Like)>();
+        var varied = new List<(ValueDecl Decl, NumberLit Like, bool Whole)>();
         var x0 = new double[d.Vary.Count];
         for (int i = 0; i < d.Vary.Count; i++)
         {
             Varied(wb, d.Vary[i], out x0[i], out var like);
-            varied.Add((wb.Decl.Values.First(v => v.Name == d.Vary[i]), like!));
+            varied.Add((wb.Decl.Values.First(v => v.Name == d.Vary[i]), like!, d.Whole.Contains(d.Vary[i])));
         }
         int n = x0.Length, m = d.Conditions.Count;
 
@@ -234,7 +239,7 @@ public static class Solver
             }
             string solved = With(lines, varied, x, digits);
             var after = State(new Workbook(solved, baseDir, sources), d);
-            var values = varied.Select((v, i) => new SolvedValue(v.Decl.Name, v.Decl.Line, v.Decl.Formula.Text.Trim(), Written(x[i], v.Like, digits))).ToList();
+            var values = varied.Select((v, i) => new SolvedValue(v.Decl.Name, v.Decl.Line, v.Decl.Formula.Text.Trim(), Shown(v, x[i], digits))).ToList();
             // (What was found is said only when, written into the book, it holds there: the book is the judge.)
             if (!after.Holds) return new SolveResult(d.Name, "wrong", "the numbers found do not meet the conditions when the book is calculated with them: " + string.Join("; ", after.Conditions.Where(c => !c.Holds).Select(c => $"{c.Condition.Text} ({c.Says})")), values, null, before, after);
             bool same = values.All(v => v.Was == v.Now);
@@ -281,19 +286,50 @@ public static class Solver
             for (int j = 0; j < m; j++) rows.Add(([.. Enumerable.Range(0, n).Select(i => slope[j + 1, i])], d.Conditions[j].Op, -g0[j + 1]));
             double sign = d.Sense == "minimize" ? -1 : 1;
             var gain = d.Objective == null ? new double[n] : [.. Enumerable.Range(0, n).Select(i => sign * slope[0, i])];
+            // Whole numbers: the best without that is found first; where a value that must be whole is not, the search
+            // parts in two (it is at most the whole number under, or at least the one over) and goes on in each, leaving a
+            // part that cannot do better than what is found already. Stopped after many parts, it says so.
             var (status, move) = Simplex.Maximize(gain, rows);
+            bool proven = true;
+            if (status == "optimal" && varied.Any(v => v.Whole))
+            {
+                double Gain(double[] at) => Enumerable.Range(0, n).Sum(i => gain[i] * at[i]);
+                double[]? found = null;
+                var open = new Stack<List<(double[] A, string Op, double B)>>();
+                open.Push(rows);
+                int parts = 0;
+                while (open.Count > 0)
+                {
+                    if (++parts > 4000) { proven = false; break; }
+                    var part = open.Pop();
+                    var (standing, at) = Simplex.Maximize(gain, part);
+                    if (standing != "optimal" || (found != null && Gain(at!) <= Gain(found) + 1e-9 * Math.Max(1, Math.Abs(Gain(found))))) continue;
+                    int broken = Enumerable.Range(0, n).FirstOrDefault(i => varied[i].Whole && Math.Abs(x0[i] + at![i] - Math.Round(x0[i] + at[i])) > 1e-7, -1);
+                    if (broken < 0) { found = at; if (d.Objective == null) break; continue; }
+                    double value = x0[broken] + at![broken];
+                    var only = new double[n]; only[broken] = 1;
+                    // (The part with the whole number over is looked at first when more is better there, so that a good answer is found early.)
+                    var under = new List<(double[] A, string Op, double B)>(part) { (only, "<=", Math.Floor(value) - x0[broken]) };
+                    var over = new List<(double[] A, string Op, double B)>(part) { (only, ">=", Math.Ceiling(value) - x0[broken]) };
+                    if (gain[broken] >= 0) { open.Push(under); open.Push(over); } else { open.Push(over); open.Push(under); }
+                }
+                if (found == null) (status, move) = (proven ? "infeasible" : "stopped", null);
+                else move = found;
+            }
+            if (status == "stopped") return Stop("stopped", "no whole numbers that meet the conditions were found before the search was stopped: loosen a condition, or let a value be a number that is not whole", before);
             if (status == "infeasible") return Stop("infeasible", "no values meet all the conditions: " + string.Join(", ", d.Conditions.Select(c => c.Text)), before);
             if (status == "unbounded") return Stop("unbounded", $"`{d.Objective}` can be made as {(d.Sense == "minimize" ? "small" : "large")} as wished: a condition that holds it is missing. A value may be anything, less than nothing too, unless a condition says otherwise (how large and how small may {string.Join(", ", d.Vary)} be?)", before);
             var x = x0.Select((v, i) => v + move![i]).ToArray();
             bool one = d.Objective == null && n > d.Conditions.Count(c => c.Op == "=");
-            return Answer(d.Objective == null ? "found" : "optimal", x,
+            return Answer(d.Objective == null || !proven ? "found" : "optimal", x,
                 d.Objective == null ? "the conditions are met" + (one ? " (by these values among others: nothing was to be made large or small)" : "")
-                    : $"`{d.Objective}` is as {(d.Sense == "minimize" ? "small" : "large")} as it can be under the conditions");
+                    : !proven ? $"`{d.Objective}` is the {(d.Sense == "minimize" ? "smallest" : "largest")} found with whole numbers, but the search was stopped before every way was tried: a better one may be there"
+                    : $"`{d.Objective}` is as {(d.Sense == "minimize" ? "small" : "large")} as it can be under the conditions" + (varied.Any(v => v.Whole) ? " with whole numbers" : ""));
         }
 
         // Not linear. One value and one equation: the number that makes it hold, found by halving between two it lies between.
         var equations = Enumerable.Range(0, m).Where(j => d.Conditions[j].Op == "=").ToList();
-        if (n == 1 && d.Objective == null && equations.Count == 1)
+        if (n == 1 && d.Objective == null && equations.Count == 1 && !varied[0].Whole)
         {
             int j = equations[0] + 1;
             double? Apart(double v) => At([v])?[j];

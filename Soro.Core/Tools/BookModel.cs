@@ -9,6 +9,8 @@ namespace Soro;
 /// </summary>
 public sealed record BookModel(string? Title, List<ValueModel> Values, List<TableModel> Tables, List<CheckModel> Checks, List<FindingModel> Findings, List<ChartModel> Charts, List<TextModel>? Texts = null, List<PageModel>? Pages = null)
 {
+    public List<SolveModel>? Solves { get; init; }
+
     /// <param name="viewed">A table as a reader looks at it (filtered, sorted): shown in place of the table, under its name, with what was asked of it.</param>
     /// <param name="outlined">A pivot laid out as an outline as a reader has filtered it: shown as itself, without the rows that are left out.</param>
     public static BookModel Build(Workbook wb, int maxRows = 500, Func<TableData, (TableData Shown, TableFilter Filter)?>? viewed = null,
@@ -95,7 +97,13 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
         }
         var charts = wb.Charts.Select(c => new ChartModel(c.Name, c.Line, c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts)) { Colors = c.Colors, Style = c.Style }).ToList();
         return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts, TextsOf(wb, wb.Decl.Texts),
-            wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, p.Line, p.Note, TextsOf(wb, p.Texts) ?? []))]);
+            wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, p.Line, p.Note, TextsOf(wb, p.Texts) ?? []))])
+        {
+            // The solves, as the book stands: whether each one's conditions hold with the values written, and what its objective comes to.
+            Solves = wb.Decl.Solves.Count == 0 ? null : [.. Solver.States(wb).Select(s => new SolveModel(s.Decl.Name, s.Decl.Line, s.Wrong == null && s.Holds, s.Wrong,
+                s.Decl.Objective == null ? null : $"{s.Decl.Sense} {s.Decl.Objective}" + (s.Objective == null ? "" : $" = {s.Objective}"),
+                [.. s.Conditions.Select(c => new SolveConditionModel(c.Condition.Text, c.Condition.Line, c.Holds, c.Says))]))],
+        };
     }
 
     // (Shown: the text with what it quotes of the book put in, when it quotes something.)
@@ -130,6 +138,10 @@ public sealed record TableFilter(int Total, IReadOnlyList<ColumnFilter> Filters,
 /// A chart, as data to draw: <paramref name="Kind"/> is bar or line; <paramref name="X"/> names what is along
 /// the bottom, <paramref name="Categories"/> are its marks; each series has a number for each, or null.
 /// </summary>
+/// <summary>A `solve` as the book stands, for the preview: its conditions (each with both its sides), and whether they hold.</summary>
+public sealed record SolveModel(string Name, int Line, bool Holds, string? Wrong, string? Objective, List<SolveConditionModel> Conditions);
+public sealed record SolveConditionModel(string Text, int Line, bool Holds, string Says);
+
 public sealed record ChartModel(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit, List<TextModel>? Texts = null)
 {
     public string Colors { get; init; } = Soro.Syntax.ChartLooks.Standard;

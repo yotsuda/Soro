@@ -149,6 +149,8 @@ public sealed class SolveDecl(string name, int line)
     public int Line => line;
     /// <summary>The values that may be changed.</summary>
     public List<string> Vary { get; } = [];
+    /// <summary>Those of them that are whole numbers (`vary 人数 : int`): people, machines, days that are not shared.</summary>
+    public HashSet<string> Whole { get; } = [];
     /// <summary>`maximize` or `minimize`, with what; null when the conditions alone are to be met.</summary>
     public string? Sense { get; set; }
     public string? Objective { get; set; }

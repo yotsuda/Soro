@@ -207,6 +207,7 @@ solve 配分
 ```
 
 - `vary`: values that are numbers written in the book (`value NAME = 10人日`), not calculated ones.
+  `vary 人数 : int, 単価`: a value that must be a whole number (people, machines) says `: int`.
 - `maximize FORMULA` or `minimize FORMULA`: one of them, or neither (then values that meet the
   conditions are found: `subject to` with `利益 = 0円` is "what makes the profit nothing").
 - `subject to`: one condition a line under it, `A <= B`, `A >= B` or `A = B`, with units as anywhere.

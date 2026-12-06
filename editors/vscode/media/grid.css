@@ -526,6 +526,14 @@ body:not([data-stripes="off"]) .row.alt .cell.k-computed, body:not([data-stripes
 .value .eq { color: var(--soft); }
 .value.err .text { color: var(--bad); }
 #summary .list { margin-top: 4px; }
+/* A solve of the book: its conditions side by side, and the button that solves it. */
+#summary .item.solve { flex-wrap: wrap; gap: 4px 12px; }
+#summary .item.solve.ok { border-left-color: var(--ok); }
+#summary .item.solve .cond { color: var(--soft); white-space: nowrap; }
+#summary .item.solve .cond.not { color: var(--bad); }
+#summary .item.solve .solve-now { margin-left: auto; padding: 1px 12px; border: 1px solid var(--vscode-button-border, transparent); border-radius: 3px; font: inherit; cursor: pointer;
+    color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+#summary .item.solve .solve-now:hover { background: var(--vscode-button-hoverBackground); }
 #summary .list:empty { display: none; }
 .item { display: flex; gap: 8px; align-items: baseline; padding: 2px 8px; border-left: 3px solid var(--line); margin-top: 2px; cursor: pointer; }
 .item:hover { background: var(--head); }

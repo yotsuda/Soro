@@ -75,6 +75,27 @@ public class SolverTests
         Assert.Contains("value 利率 = 10%\n", rate.Text);
     }
 
+    [Fact]
+    public void Values_that_are_whole_numbers_are_found_whole()
+    {
+        var dir = TestDirs.New();
+        // Without `: int` the best is a = 3, b = 1.5 (21); with whole numbers it is a = 4, b = 0 (20): not the first rounded.
+        string book = "value a = 0\nvalue b = 0\n\nsolve s\n  vary a : int, b : int\n  maximize 5 * a + 4 * b\n  subject to\n    6 * a + 4 * b <= 24\n    a + 2 * b <= 6\n    a >= 0\n    b >= 0\n";
+        var loose = Solver.Solve(book.Replace(" : int", ""), dir);
+        Assert.Equal(("optimal", "3, 1.5"), (loose.Status, string.Join(", ", loose.Values.Select(v => v.Now))));
+        var whole = Solver.Solve(book, dir);
+        Assert.Equal(("optimal", "4, 0"), (whole.Status, string.Join(", ", whole.Values.Select(v => v.Now))));
+        Assert.Contains("with whole numbers", whole.Message);
+        // One whole, one not: the whole one is whole, the other takes what is left.
+        var mixed = Solver.Solve(book.Replace("a : int, b : int", "a, b : int"), dir);
+        Assert.Equal(("optimal", "3.33333, 1"), (mixed.Status, string.Join(", ", mixed.Values.Select(v => v.Now))));
+        // People: as few as do the work. And no whole number that meets an equation is said.
+        var people = Solver.Solve("value 人数 = 1人\nvalue 月数 = 20\n\nsolve 体制\n  vary 人数 : int\n  minimize 人数\n  subject to\n    人数 * 月数 >= 47人\n", dir);
+        Assert.Equal(("optimal", "3人"), (people.Status, people.Values.Single().Now));
+        Assert.Equal("infeasible", Solver.Solve("value a = 1\n\nsolve s\n  vary a : int\n  subject to\n    3 * a = 7\n", dir).Status);
+        Assert.Contains(new Workbook("value a = 1\n\nsolve s\n  vary a : number\n", dir).Diagnostics, f => f.Message.Contains("only `: int` may stand"));
+    }
+
     [Theory]
     [InlineData("value a = 1\n\nsolve s\n  vary a\n  subject to\n    a >= 10\n    a <= 5\n", "infeasible", "no values meet all the conditions")]
     [InlineData("value a = 1\n\nsolve s\n  vary a\n  maximize a\n  subject to\n    a >= 0\n", "unbounded", "can be made as large as wished")]
