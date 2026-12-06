@@ -528,7 +528,8 @@ body:not([data-stripes="off"]) .row.alt .cell.k-computed, body:not([data-stripes
 .tab:hover { color: var(--vscode-editor-foreground); }
 .tab.on { color: var(--vscode-editor-foreground); background: var(--vscode-editor-background); border-color: var(--line); font-weight: 600; margin-bottom: -1px; padding-bottom: 5px; }
 .tab .rows { font-size: 0.82em; font-weight: normal; color: var(--soft); }
-.tab.pivot .name::before { content: '⊞ '; font-weight: normal; color: var(--soft); }
+/* (Σ: a pivot is what a table comes to, added up. It was ⊞, which read as one more grid, or as the letter 田.) */
+.tab.pivot .name::before { content: 'Σ '; font-weight: normal; color: var(--soft); }
 
 #tip {
     position: fixed;
@@ -618,7 +619,7 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 #summary:has(.texts):has(+ .texts.of-table:not([hidden]):not(.page)) { padding-bottom: 0; border-bottom-color: transparent; }
 /* The name of the table over its text: small and soft, as the tab says it (a pivot with its mark). */
 .texts .whose { font-size: 0.85em; font-weight: 600; letter-spacing: 0.02em; color: var(--vscode-descriptionForeground); margin: 0 0 2px; }
-.texts .whose.pivot::before { content: "⊞ "; font-weight: normal; }
+.texts .whose.pivot::before { content: "Σ "; font-weight: normal; }
 /* (Less the room a paragraph has of its own, 4px at each end: the line between the two texts is one line in all.) */
 #summary:has(+ .texts.of-table:not([hidden]):not(.page)) .texts { padding-bottom: calc(0.75em - 4px); }
 #summary:has(.texts) + .texts.of-table:not(.page) { padding-top: calc(0.75em - 4px); }
