@@ -2,8 +2,8 @@
 
 **A CSV file of any size, as a spreadsheet in VS Code — and spreadsheets as code, for you and your AI.**
 
-Soro (揃, "aligned": rows and columns that line up, numbers that add up; and the first half of
-soroban, 算盤, the abacus) is a VS Code extension.
+Soro (揃, "aligned": rows and columns that line up, numbers that add up; the first half of
+soroban, 算盤, the abacus; and a solver, for what it can be asked to find) is a VS Code extension.
 
 **Open a CSV file and it is a spreadsheet.** Type into cells, paste a block copied from Excel,
 filter, sort, find and replace — on a file of several hundred megabytes as on a small one: five
@@ -11,8 +11,9 @@ million rows are sorted, filtered and saved in under a second each. The file is 
 lies, and only what you change is kept in memory.
 
 **Then say what the data means, in a text file beside it.** A *book* (`.soro`) gives the columns
-their types and units, adds calculated columns, joins tables, makes pivots, and states what must
-hold. Soro calculates, and says what does not add up — with the row and the reason. Because the
+their types and units, adds calculated columns, joins tables, makes pivots and charts, states what
+must hold, and asks for what is to be found. Soro calculates, and says what does not add up — with
+the row and the reason. Because the
 book is text, an AI can write it, and you can read the diff.
 
 > Soro is an early preview.
@@ -96,14 +97,63 @@ Japanese, which a book may be: names are any letters.)
   it — where a workbook's formulas are scattered over cells nobody sees at once.
 
 What a book can say: types and units, calculated columns, `where` and `sort`, `join`
-(`left join`, `full join`), `pivot` with rows that open to show what stands behind them, `view`
-and `chart`, checks, and tables written in the book itself. Its preview is a grid too: a cell
-typed there goes to its row of the CSV file, and a pivot is put together from lists over it.
+(`left join`, `full join`), `pivot` with rows that open to show what stands behind them, `view`,
+checks, tables written in the book itself, and texts in Markdown that quote its numbers
+(`{{ sum(orders.amount) }}`), on a page of their own or over a table. Its preview is a grid too: a
+cell typed there goes to its row of the CSV file, and a pivot is put together from lists over it.
 A book exports to **an Excel workbook of formulas** — tables, structured references, named
 cells — that calculates the same by itself.
 
+**Charts** are two lines: `chart/bar NAME from TABLE` and `y COLUMN, …`. The kind is part of the
+first word — `bar`, `barh`, `stack`, `line`, `area`, `pie` — and the lines under it are the same
+for every kind, so a chart is turned to another by one word (or by a button in the preview, or
+Ctrl+Shift+Up and Down). `colors` and `style` say what the charts are drawn in and with what shapes;
+the colors are the presets of Kakiwari (a slide language) by their names, so a chart
+and a slide can be of the same colors. A chart is exported as a picture, PNG or SVG.
+
 Everything, in detail: [docs/FEATURES.md](https://github.com/yotsuda/soro/blob/main/docs/FEATURES.md). The language:
 [docs/GUIDE_FOR_LLM.md](https://github.com/yotsuda/soro/blob/main/docs/GUIDE_FOR_LLM.md).
+
+## Finding values: solve
+
+A book can ask for numbers instead of being given them: what price breaks even, how to share out a
+budget.
+
+```
+value design = 10days
+value build = 20days
+value cost = design * 900USD/days + build * 700USD/days
+value profit = (design + build) * 1100USD/days - cost
+
+solve plan
+  vary design, build
+  maximize profit
+  subject to
+    cost <= 30000USD
+    design >= 10days
+    build >= 0days
+```
+
+Solved, the book says `value build = 30days`, and:
+
+```
+solve plan: optimal: `profit` is as large as it can be under the conditions
+  design = 10days
+  build = 30days   (was 20days)
+  maximize profit = 14,000 USD   (was 10,000 USD)
+  ✓ cost <= 30000USD   (30,000 USD <= 30,000 USD)
+  ✓ design >= 10days   (10 days >= 10 days)
+  ✓ build >= 0days   (30 days >= 0 days)
+```
+
+Calculating the book solves nothing: its values are numbers written in it, so it comes to the same
+every time. Solving is a command — **Solve** over the block in the editor or in the preview,
+`soro solve`, or the tool an AI calls — and it writes the numbers found into the `value` lines,
+with what they are: the best there is, values that meet the conditions, none that do, no end to it
+(a condition is missing), or not solvable by Soro. What is linear in the values is solved to the
+best, with whole numbers where a value says `: int`; one value that makes an equation hold is found
+when it is not. The book shows how every solve stands with the values written, so a condition that
+data has broken since is seen.
 
 ## The grid
 
@@ -158,7 +208,8 @@ catch the next mistake.
 
 Soro's **MCP server** comes inside the extension. With it an AI inspects a CSV file without
 reading it whole (what each column holds), writes a book and has it checked, asks how a cell got
-its value, queries, edits rows, and exports.
+its value, queries, edits rows, has a `solve` solved (and is told whether the answer is the best
+there is), and exports.
 
 - **VS Code's chat** (1.101 and later) is offered it as soon as the extension is installed.
 - **Claude Code**: where it is installed, Soro asks once whether to add the server to it; nothing is added
@@ -181,6 +232,9 @@ This is a preview.
 - Of a large CSV file (over 16 MB) a book reads only the columns it speaks of; the others are
   shown but not checked.
 - A unit is not converted into another: `USD` and `JPY` do not add up, and there are no rates.
+- `solve` finds the best there is only for what is linear in the values it varies; where they are
+  multiplied with one another it says so, and solves nothing (but one value that makes one equation
+  hold). Charts are bars, lines, areas and pies: no scatter plot, no histogram yet.
 - It was made and tried on Windows; macOS and Linux are built and tested by machines only.
 
 ## More
