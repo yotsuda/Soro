@@ -569,8 +569,10 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 #fields .label.cols::before { background: var(--cols-hue); }
 
 /* The texts of a book (```md): Markdown, as VS Code's own preview sets it, in the colors of the theme. */
-.texts { flex: none; max-height: 34vh; overflow: auto; padding: 2px 12px 6px; border-bottom: 1px solid var(--vscode-panel-border, transparent); }
-#summary .texts { padding: 4px 0 0; border-bottom: none; max-height: 30vh; }
+/* A line of room over a text and under it (the height of one of its lines): it is words among bars and grids, and is
+   read as such when it does not touch them. */
+.texts { flex: none; max-height: 34vh; overflow: auto; padding: 1.5em 12px; border-bottom: 1px solid var(--vscode-panel-border, transparent); }
+#summary .texts { padding: 1.5em 0; border-bottom: none; max-height: 30vh; }
 .texts .text { cursor: default; line-height: 1.5; color: var(--vscode-foreground); }
 .texts .text + .text { margin-top: 6px; }
 .texts h1, .texts h2, .texts h3, .texts h4, .texts h5, .texts h6 { margin: 6px 0 4px; font-weight: 600; line-height: 1.25; }
@@ -593,7 +595,7 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 
 /* A page: a tab that is text alone. Its texts have the room the table would have. */
 #view[hidden] { display: none; }
-.texts.of-table.page { max-height: none; flex: 1 1 auto; border-bottom: none; padding: 10px 16px 16px; }
+.texts.of-table.page { max-height: none; flex: 1 1 auto; border-bottom: none; padding: 1.5em 16px; }
 .texts.of-table.page .text { max-width: 60em; }
 
 /* A score Lily# drew for a ```lily# fence of a text: on its own line, never wider than the text. (Lily#'s own
