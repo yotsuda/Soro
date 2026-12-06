@@ -724,7 +724,7 @@
 
     // The texts over the tabs (the book's, and the table's) go up out of the frame as a page does: the wheel turned
     // over them (when they have nothing more of their own to scroll by) slides them up under the title of the book,
-    // and the grid takes their room; turned back there, or at the first row of the grid, it brings them down again.
+    // and the grid takes their room; turned back over the title or the tabs, it brings them down again.
     // The title stays (the checks are always in sight, and it is where the texts are brought back from): a button
     // in it folds and unfolds them, for a reader without a wheel. Over the grid, the wheel scrolls rows as ever.
     let headGone = 0, headFolded = false;
@@ -787,12 +787,13 @@
         if (e.ctrlKey || e.shiftKey || !e.deltaY || !book || e.defaultPrevented) return;
         const texts = headTexts();
         if (texts.length === 0) return;
-        const over = [summary, tabs, ...texts].find(part => part.contains(e.target));
-        if (over) {
-            // Over the texts, the title or the tabs: down slides them out, up brings them back.
-            if (e.deltaY > 0 ? headTo() >= headAll() - 0.5 : headTo() <= 0) return;
-            if (e.deltaY > 0 && scrollsOn(e.target, over, true)) return;
-        } else if (e.deltaY > 0 || headTo() <= 0 || scrollsOn(e.target, document.body, false)) return;
+        // Over the texts, the title, the tabs and the bars the grid is set by: down slides them out, up brings them
+        // back. Over the grid (its header too) nothing of this: a reader scrolling up through the rows comes to the
+        // first of them, and the texts are not to come down on that.
+        const over = [summary, tabs, topBar, fieldsBar, ...texts].find(part => part.contains(e.target));
+        if (!over) return;
+        if (e.deltaY > 0 ? headTo() >= headAll() - 0.5 : headTo() <= 0) return;
+        if (e.deltaY > 0 && scrollsOn(e.target, over, true)) return;
         glideHead(headTo() + e.deltaY);
         e.preventDefault();
     }, { passive: false });
