@@ -29,12 +29,12 @@
     // Over a CSV file's grid: what can be done with the file as a whole.
     const topBar = el0('div', 'bar');
     topBar.hidden = true;
-    document.getElementById('view').before(topBar);
+    document.getElementById('stage').before(topBar);
     // Over a pivot of a book: what it is made of (the columns down, the one across, what is calculated), each to be
     // chosen anew. What is chosen is written into the pivot's lines of the book: the book stays what says it.
     const fieldsBar = el0('div', 'fields');
     fieldsBar.hidden = true;
-    document.getElementById('view').before(fieldsBar);
+    document.getElementById('stage').before(fieldsBar);
 
     let fieldsShown = '';
     function drawFields(f) {
@@ -685,7 +685,7 @@
     // The texts of the table (or the chart) that is shown: over it, under the tabs.
     const tableTexts = el('div', 'texts of-table');
     tableTexts.hidden = true;
-    view.parentNode.insertBefore(tableTexts, view);
+    view.parentNode.before(tableTexts);
     function drawTexts() {
         const shown = !book ? null : page ? page.texts : chart ? chart.texts : (book.tables.find(t => t.name === table) || {}).texts;
         // (A page is its texts alone: they have the room the table would have.)
@@ -768,7 +768,7 @@
 
     const chartBox = el0('div', 'chart');
     chartBox.hidden = true;
-    view.before(chartBox);
+    view.parentNode.before(chartBox);
     const chartTip = el0('div', 'charttip');
     chartTip.hidden = true;
     document.body.append(chartTip);
@@ -1064,7 +1064,7 @@
             e.stopPropagation();                // not a click on the column's name: the selection stays
             if (e.detail === 2) { widen(c, fitting(c)); keep(c); return; }
             const from = e.clientX, before = widths[c];
-            const move = m => widen(c, before + m.clientX - from);
+            const move = m => widen(c, before + (m.clientX - from) / zoom);
             const up = () => {
                 window.removeEventListener('mousemove', move);
                 window.removeEventListener('mouseup', up);
@@ -1353,6 +1353,58 @@
 
     body.addEventListener('mouseleave', hideTip);
     window.addEventListener('mouseup', () => { dragging = false; });
+
+    // ---- nearer and farther, and moved by the hand ----
+
+    // Ctrl and the wheel: the grid (and the texts with it) larger or smaller, what is under the pointer staying under it.
+    // Ctrl+0: as it was. The menus and the notes are not part of it: they stay the size the editor's are.
+    let zoom = 1;
+    function zoomTo(next, x, y) {
+        next = Math.min(Math.max(next, 0.3), 4);
+        if (Math.abs(next - 1) < 0.04) next = 1;
+        if (next === zoom) return;
+        // What is under the pointer, in the places of what is scrolled (they are not made larger: the box is).
+        const box = view.getBoundingClientRect();
+        const inside = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+        const px = inside ? x - box.left : box.width / 2, py = inside ? y - box.top : box.height / 2;
+        const atX = view.scrollLeft + px / zoom, atY = view.scrollTop + py / zoom;
+        zoom = next;
+        document.documentElement.style.setProperty('--zoom', String(zoom));
+        const after = view.getBoundingClientRect();
+        view.scrollLeft = atX - (inside ? x - after.left : after.width / 2) / zoom;
+        view.scrollTop = atY - (inside ? y - after.top : after.height / 2) / zoom;
+        schedule();
+        showMessage(Math.round(zoom * 100) + '%', false);
+    }
+    window.addEventListener('wheel', e => {
+        if (!e.ctrlKey && !e.metaKey) return;
+        e.preventDefault();
+        zoomTo(zoom * Math.pow(1.1, e.deltaY < 0 ? 1 : -1), e.clientX, e.clientY);
+    }, { passive: false });
+    window.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && e.key === '0' && zoom !== 1) { zoomTo(1, -1, -1); e.preventDefault(); }
+    });
+
+    // Held and moved: the grid goes with the hand. With the wheel's button (the left one marks cells, as in any spreadsheet).
+    let held = null;
+    window.addEventListener('blur', () => { held = null; view.classList.remove('held'); });
+    view.addEventListener('mousedown', e => {
+        if (e.button !== 1) return;
+        held = { x: e.clientX, y: e.clientY, left: view.scrollLeft, top: view.scrollTop };
+        view.classList.add('held');
+        e.preventDefault();
+        e.stopPropagation();
+    }, true);
+    window.addEventListener('mousemove', e => {
+        if (!held) return;
+        view.scrollLeft = held.left - (e.clientX - held.x) / zoom;
+        view.scrollTop = held.top - (e.clientY - held.y) / zoom;
+    });
+    window.addEventListener('mouseup', () => {
+        if (!held) return;
+        held = null;
+        view.classList.remove('held');
+    });
 
 
     view.addEventListener('keydown', e => {

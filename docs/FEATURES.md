@@ -179,6 +179,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   table's, and the book says it (`stripes blue` under the table): the button writes that line.
   The setting `soro.stripes` is the shade of what says none. The two hues of a pivot
   are theme colors, `soro.pivotRows` and `soro.pivotColumns`.
+- **Nearer and farther**: Ctrl and the wheel make the grid of a preview (and of a CSV file) larger or smaller, what
+  is under the pointer staying under it; Ctrl+0 puts it back. Held by the wheel's button and moved, the grid goes
+  with the hand.
 - **Export…**, the button at the top right of a book (its text or its preview), asks what to write: the whole book as
   an Excel workbook of formulas, or one table as a CSV file of its values (the table shown in the preview). A table
   read from a log, from rows of JSON or from a text of columns at fixed places becomes a plain CSV file this way, a

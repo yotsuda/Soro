@@ -151,7 +151,7 @@ export class GridPanel {
 <body data-stripes="${stripes()}">
 <div id="summary" hidden></div>
 <div id="tabs" hidden></div>
-<div id="view" tabindex="0"><div id="head"></div><div id="body"></div><div id="foot" hidden></div></div>
+<div id="stage"><div id="view" tabindex="0"><div id="head"></div><div id="body"></div><div id="foot" hidden></div></div></div>
 <div id="tip" hidden></div>
 <div id="status"><span id="size"></span><span id="selection"></span><span id="message"></span></div>
 <script src="${js}"></script>

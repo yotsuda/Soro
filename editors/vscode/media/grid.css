@@ -26,7 +26,14 @@ body {
     user-select: none;
 }
 
-#view { flex: 1; overflow: auto; outline: none; position: relative; }
+/* The grid stands in a frame of the size that is left for it, and is made larger or smaller inside it (Ctrl and the
+   wheel): the frame stays, what is scrolled in it grows. The texts go with it; the menus do not. Held by the wheel's
+   button, the grid goes with the hand. */
+#stage { flex: 1; min-height: 0; min-width: 0; overflow: hidden; position: relative; }
+#stage:has(> #view[hidden]) { display: none; }
+#view { width: 100%; height: 100%; overflow: auto; outline: none; position: relative; zoom: var(--zoom, 1); }
+#view.held, #view.held * { cursor: grabbing !important; }
+.texts { zoom: var(--zoom, 1); }
 
 /* The header stays at the top and the row numbers at the left while the cells scroll under them. */
 #head { position: sticky; top: 0; z-index: 3; display: flex; height: var(--row); }
