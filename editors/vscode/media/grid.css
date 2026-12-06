@@ -329,6 +329,7 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 #chart.numbers .legend + .turn { margin-left: auto; }
 /* An area: what is under a line, filled lightly. A pie: its slices parted by the surface, and beside it every part with its number. */
 #chart .area { opacity: 0.18; stroke: none; }
+#chart .across { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }      /* (bars lying: more of them than the frame is tall are scrolled to) */
 #chart .pie { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 36px; padding: 10px 24px 14px; }
 #chart .pie svg { flex: none; }
 #chart .slice { stroke: var(--vscode-editor-background); stroke-width: 2; stroke-linejoin: round; }

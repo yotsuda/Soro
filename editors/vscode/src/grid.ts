@@ -368,6 +368,7 @@ export function words(): Record<string, string> {
         unfoldTexts: t('Show what is over the tabs again'),
         kind_bar: t('Bars'),
         kind_line: t('A line'),
+        kind_barh: t('Bars, lying'),
         kind_stack: t('Bars, stacked'),
         kind_area: t('An area'),
         kind_pie: t('A pie'),

@@ -1308,6 +1308,7 @@ public sealed partial class Server(JsonRpc rpc)
     static readonly Dictionary<string, string> ChartKindSays = new()
     {
         ["bar"] = "bars, side by side: to compare numbers",
+        ["barh"] = "bars lying, the names down the left: to compare numbers of things with long names, or of many",
         ["stack"] = "bars, one on another: the parts of each whole, and the wholes",
         ["line"] = "a line: how a number goes along days or months",
         ["area"] = "a line with what is under it filled: how much, along days or months",

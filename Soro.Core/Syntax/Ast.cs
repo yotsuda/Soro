@@ -174,7 +174,7 @@ public sealed class ChartDecl(string name, string source, int line)
     public int Line => line;
     /// <summary>The kinds of chart there are, in the order a reader turns through them: said in the chart's first line, `chart/bar`.</summary>
     /// (Those that draw alike stand together: bars side by side and stacked, a line and the area under it, then the pie.)
-    public static readonly string[] Kinds = ["bar", "stack", "line", "area", "pie"];
+    public static readonly string[] Kinds = ["bar", "barh", "stack", "line", "area", "pie"];
     public string Kind { get; set; } = "";
     public List<string> Values { get; } = [];
     public string? By { get; set; }

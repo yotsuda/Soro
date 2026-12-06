@@ -158,7 +158,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   before its name shows, under the row, the rows of the data it is made of; a double click on
   one of them shows it where it is written.
 - **Views and charts** are read off the tables: a table laid out across its months; its columns
-  as bars (side by side or stacked), a line, an area or a pie, the kind said in the chart's first
+  as bars (standing, lying or stacked), a line, an area or a pie, the kind said in the chart's first
   word (`chart/bar`) and turned in the preview, in the book's CodeLens, or by Ctrl+Shift+Up and Down. A chart is drawn over the whole of the preview, turned to its numbers by a switch at its head, and is
   numbers in the report an AI reads.
 - **Typing a book**: Enter after a `table` line starts the next line indented; the words a line

@@ -203,15 +203,15 @@ public class CompletionAuditTests
         var lenses = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } })).EnumerateArray()
             .Where(lens => lens.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == at)
             .Select(lens => (lens.GetProperty("command").GetProperty("title").GetString(), lens.GetProperty("command").GetProperty("command").GetString())).ToList();
-        Assert.Equal([("2 places × 1 series", "soro.showTable"), ("● bar", ""), ("stack", "soro.setChartKind"), ("line", "soro.setChartKind"), ("area", "soro.setChartKind"), ("pie", "soro.setChartKind")], lenses);
+        Assert.Equal([("2 places × 1 series", "soro.showTable"), ("● bar", ""), ("barh", "soro.setChartKind"), ("stack", "soro.setChartKind"), ("line", "soro.setChartKind"), ("area", "soro.setChartKind"), ("pie", "soro.setChartKind")], lenses);
         // By its line, a step on: the kind after; at the last, and before the first, nothing to write.
         async Task<string?> Step(int line, int step)
         {
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, line, step });
             return !answer.GetProperty("ok").GetBoolean() ? "refused" : answer.GetProperty("edits").GetArrayLength() == 0 ? null : answer.GetProperty("edits")[0].GetProperty("text").GetString();
         }
-        // (The order: bar, stack, line, area, pie. The second chart is a line.)
-        Assert.Equal("chart/stack first from byKind\n", await Step(at, 1));
+        // (The order: bar, barh, stack, line, area, pie. The second chart is a line.)
+        Assert.Equal("chart/barh first from byKind\n", await Step(at, 1));
         Assert.Null(await Step(at, -1));
         Assert.Equal("chart/area second from byKind\n", await Step(at + 3, 1));
         Assert.Equal("chart/pie second from byKind\n", await Step(at + 3, 9));

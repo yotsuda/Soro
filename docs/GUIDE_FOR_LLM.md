@@ -87,7 +87,7 @@ At the left edge:
 | `hide A, B*` (under a table or a pivot) | columns it does not show (the shorter way when few are to be hidden); with `show`, taken from what `show` gives. They are still calculated with |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
-| `chart/bar NAME from TABLE` (also `/stack`, `/line`, `/area`, `/pie`) | columns of a table drawn, with `y COLUMN, …` under it: section 6 |
+| `chart/bar NAME from TABLE` (also `/barh`, `/stack`, `/line`, `/area`, `/pie`) | columns of a table drawn, with `y COLUMN, …` under it: section 6 |
 | `check EXPRESSION` | must be true; end with ` warn` for a warning instead of an error |
 
 Under `table`:
@@ -169,7 +169,7 @@ view 月別 from 月次          chart/line 累計の推移 from 月次     char
   or more); each of its values becomes a group of columns, one for each column under `show`. The
   rows are what is left of the key. A pivot spreads one value; a view shows several side by side.
 - `chart/KIND NAME from TABLE`: the kind is part of the first word, one of `chart/bar` (bars side by
-  side), `chart/stack` (bars one on another: parts of each whole), `chart/line`, `chart/area` (a line
+  side), `chart/barh` (bars lying, the names down the left: for long names, or many), `chart/stack` (bars one on another: parts of each whole), `chart/line`, `chart/area` (a line
   with what is under it filled) and `chart/pie` (the parts of one whole: one `y` column, a slice for
   each row, no `by`; what is zero or less is left out), and
   the lines under it are the same for every kind: `y COLUMN, …` the numbers drawn (one mark for each

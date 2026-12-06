@@ -297,11 +297,12 @@
     // The marks of the charts in their tabs: one for each family of shapes, not for each kind of chart (at the size of a
     // tab few shapes can be told apart: bars lying or stacked are bars, an area is a line). A kind with no family of its
     // own is of the bars; a new family is one line in each of these.
-    const CHART_FAMILY = { bar: 'bar', stack: 'stack', line: 'line', area: 'area', pie: 'pie' };
-    const CHART_KINDS = ['bar', 'stack', 'line', 'area', 'pie'];        // every kind, in the order a reader turns through them (as the server has them)
+    const CHART_FAMILY = { bar: 'bar', barh: 'barh', stack: 'stack', line: 'line', area: 'area', pie: 'pie' };
+    const CHART_KINDS = ['bar', 'barh', 'stack', 'line', 'area', 'pie'];        // every kind, in the order a reader turns through them (as the server has them)
     const CHART_MARKS = {
         bar: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="9" width="3" height="5"/><rect x="6.5" y="5" width="3" height="9"/><rect x="11" y="2" width="3" height="12"/></svg>',
         line: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1.5 12l4-5.5 3.5 3 5.5-7" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><rect x="1" y="14" width="14" height="1" fill="currentColor" stroke="none"/></svg>',
+        barh: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="2" width="7" height="3"/><rect x="2" y="6.5" width="12" height="3"/><rect x="2" y="11" width="9" height="3"/></svg>',
         stack: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="10" width="3" height="4"/><rect x="2" y="7" width="3" height="2" opacity="0.55"/><rect x="6.5" y="8" width="3" height="6"/><rect x="6.5" y="3" width="3" height="4" opacity="0.55"/><rect x="11" y="9" width="3" height="5"/><rect x="11" y="5" width="3" height="3" opacity="0.55"/></svg>',
         area: '<svg viewBox="0 0 16 16"><path d="M1.5 14V11l4-4.5 3.5 3 5.5-6V14z" fill="currentColor" opacity="0.45"/><path d="M1.5 11l4-4.5 3.5 3 5.5-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>',
         pie: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 8V2a6 6 0 0 1 5.2 9z" fill="currentColor"/></svg>',
@@ -1040,6 +1041,7 @@
         const measure = document.createElement('canvas').getContext('2d');
         measure.font = getComputedStyle(chartBox).font;
         const wide = text => measure.measureText(text).width;
+        if (c.kind === 'barh') { drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height); return; }
         // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
         const ends = lined && series.length <= 4 ? series.map(s => {
             let last = n - 1;
@@ -1166,6 +1168,74 @@
         over.addEventListener('mouseleave', () => { chartTip.hidden = true; cross.setAttribute('visibility', 'hidden'); hover.setAttribute('visibility', 'hidden'); });
         root.append(over);
         chartBox.append(root);
+    }
+
+    // Bars lying: the names down the left (each whole on its own line, so that long names and many of them are read),
+    // the numbers along the bottom. Each bar as thick as it needs; more of them than the frame is tall are scrolled to.
+    function drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height) {
+        const n = c.categories.length, count = series.length;
+        const each = count === 1 ? 16 : Math.max(Math.min(12, 44 / count), 5), group = count * each + (count - 1) * 2;
+        const topGap = 10, bottom = 26;
+        let band = Math.max(group + 10, Math.min((height - topGap - bottom) / n, group + 28));
+        const total = Math.max(n * band + topGap + bottom, height);
+        if (total > height) width -= 14;        // (the bar to scroll by)
+        // The names: as wide as the widest, up to a third of the frame (a longer one is cut, and told whole to the pointer).
+        const left = Math.min(Math.max(...c.categories.map(wide)) + 16, width * 0.34);
+        const cut = name => {
+            if (wide(name) <= left - 12) return name;
+            let short = name;
+            while (short.length > 1 && wide(short + '…') > left - 12) short = short.slice(0, -1);
+            return short + '…';
+        };
+        const all = series.flatMap(s => s.values).filter(v => v !== null && v !== undefined);
+        const right = count === 1 && n <= 60 ? Math.max(...all.map(v => wide(tick(v))), 0) + 14 : 16;
+        const plotW = width - left - right, plotH = n * band;
+        const x = v => left + (v - low) / (high - low) * plotW, y = i => topGap + band * i;
+        const root = svg('svg', { width, height: total, role: 'img', 'aria-label': `${c.name}: ${c.kind}, ${series.map(s => s.name).join(', ')}` });
+        for (const v of ticks) {
+            root.append(svg('line', { x1: x(v), x2: x(v), y1: topGap, y2: topGap + plotH, class: v === 0 ? 'base' : 'grid' }));
+            root.append(svg('text', { x: x(v), y: topGap + plotH + 16, class: 'tick', 'text-anchor': 'middle' }, tick(v)));
+        }
+        const hover = svg('rect', { class: 'hover', x: 0, y: 0, width, height: band, visibility: 'hidden' });
+        root.append(hover);
+        c.categories.forEach((name, i) => {
+            const label = svg('text', { x: left - 8, y: y(i) + band / 2 + 4, class: 'tick', 'text-anchor': 'end' }, cut(name));
+            root.append(label);
+            series.forEach((s, k) => {
+                const v = s.values[i];
+                if (v === null || v === undefined || v === 0) return;
+                const y0 = y(i) + (band - group) / 2 + k * (each + 2), x0 = Math.min(x(0), x(v)), w = Math.abs(x(v) - x(0)), r = Math.min(4, each / 2, w);
+                // Square where it stands on the baseline, round where it ends.
+                const d = v > 0
+                    ? `M${x0},${y0}H${x0 + w - r}Q${x0 + w},${y0} ${x0 + w},${y0 + r}V${y0 + each - r}Q${x0 + w},${y0 + each} ${x0 + w - r},${y0 + each}H${x0}Z`
+                    : `M${x0 + w},${y0}H${x0 + r}Q${x0},${y0} ${x0},${y0 + r}V${y0 + each - r}Q${x0},${y0 + each} ${x0 + r},${y0 + each}H${x0 + w}Z`;
+                root.append(svg('path', { d, class: 'bar s' + (k + 1) }));
+                // One set of bars: the number at the end of each.
+                if (count === 1 && n <= 60) root.append(svg('text', { x: v > 0 ? x0 + w + 6 : x0 - 6, y: y0 + each / 2 + 4, class: 'label', 'text-anchor': v > 0 ? 'start' : 'end' }, tick(v)));
+            });
+        });
+        // Over the plot: the line the mouse is over, and what every series is there.
+        const over = svg('rect', { x: 0, y: topGap, width, height: plotH, fill: 'transparent' });
+        over.addEventListener('mousemove', e => {
+            const i = Math.min(Math.max(Math.floor((e.clientY - root.getBoundingClientRect().top - topGap) / band), 0), n - 1);
+            hover.setAttribute('y', y(i));
+            hover.setAttribute('visibility', 'visible');
+            chartTip.replaceChildren(el('div', 'at', c.categories[i]));
+            series.forEach((s, k) => {
+                const row = el('div', 'row'), v = s.values[i];
+                row.append(el('i', 's' + (k + 1)), el('span', 'name', s.name), el('span', 'value', v === null || v === undefined ? '—' : full(v)));
+                chartTip.append(row);
+            });
+            chartTip.hidden = false;
+            const page = document.documentElement;
+            chartTip.style.left = Math.min(e.clientX + 14, page.clientWidth - chartTip.offsetWidth - 8) + 'px';
+            chartTip.style.top = Math.min(e.clientY + 14, page.clientHeight - chartTip.offsetHeight - 8) + 'px';
+        });
+        over.addEventListener('mouseleave', () => { chartTip.hidden = true; hover.setAttribute('visibility', 'hidden'); });
+        root.append(over);
+        const box = el('div', 'across');
+        box.append(root);
+        chartBox.append(box);
     }
 
     // A pie: the parts of one whole, a slice for each row, from the top and round as the rows come. Beside it, every
