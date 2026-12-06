@@ -688,7 +688,9 @@
     // The texts of the table (or the chart) that is shown: over it, under the tabs.
     const tableTexts = el('div', 'texts of-table');
     tableTexts.hidden = true;
-    view.parentNode.before(tableTexts);
+    // Over what the grid is set by (the bar of filters, the bar of a pivot's fields): right under the tabs, where the
+    // text of the book stands over them, so that the words about a table are read before its settings.
+    topBar.before(tableTexts);
     function drawTexts() {
         const shown = !book ? null : page ? page.texts : chart ? chart.texts : (book.tables.find(t => t.name === table) || {}).texts;
         // (A page is its texts alone: they have the room the table would have.)
