@@ -471,11 +471,10 @@ body:not([data-stripes="off"]) .row.alt .cell.k-computed, body:not([data-stripes
 #summary .title > .name { font-size: 1.25em; font-weight: 600; }
 #summary .checks { font-weight: 600; }
 #summary .open-data { margin-left: auto; padding: 1px 10px; border: 1px solid var(--line); border-radius: 3px; font: inherit; color: inherit; background: transparent; cursor: pointer; }
-#summary.folded { padding-bottom: 6px !important; }      /* (the texts gone: the title has its own room again) */
-#summary .fold { flex: none; width: 22px; padding: 0; border: 1px solid transparent; border-radius: 3px; font: inherit; line-height: 1.4; color: var(--soft); background: transparent; cursor: pointer; }
-#summary .fold:hover { color: var(--vscode-editor-foreground); border-color: var(--line); }
-#summary .fold:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
-#summary .title:not(:has(.open-data)) .fold { margin-left: auto; }
+/* The button that folds what stands over the tabs, and unfolds it: at the right end of the tabs, where it stays when they are scrolled sideways. */
+#tabs .fold { flex: none; position: sticky; right: 0; margin-left: auto; align-self: center; width: 22px; padding: 0; border: 1px solid transparent; border-radius: 3px; font: inherit; line-height: 1.4; color: var(--soft); background: var(--head); cursor: pointer; }
+#tabs .fold:hover { color: var(--vscode-editor-foreground); border-color: var(--line); }
+#tabs .fold:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 #summary .open-data:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 #summary .checks.ok { color: var(--ok); }
 #summary .checks.bad { color: var(--bad); }

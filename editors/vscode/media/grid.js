@@ -622,7 +622,6 @@
             list.append(item);
         }
         // The book's own texts (```md at the margin): what it is about, over every table.
-        title.append(headFold);
         summary.replaceChildren(title, list, ...(book.texts ? [textsOf(book.texts)] : []));
         slideHead(headGone);
     }
@@ -722,17 +721,16 @@
         slideHead(headGone);
     }
 
-    // The texts over the tabs (the book's, and the table's) go up out of the frame as a page does: the wheel turned
-    // over them (when they have nothing more of their own to scroll by) slides them up under the title of the book,
-    // and the grid takes their room; turned back over the title or the tabs, it brings them down again.
-    // The title stays (the checks are always in sight, and it is where the texts are brought back from): a button
-    // in it folds and unfolds them, for a reader without a wheel. Over the grid, the wheel scrolls rows as ever.
+    // What stands over the tabs (the title of the book with its checks, what it gets wrong, its text, and the text of
+    // the table) goes up out of the frame as a page does: the wheel turned over it (when it has nothing more of its
+    // own to scroll by) slides it up, and the grid takes its room; turned back over the tabs, it brings it down again.
+    // A button at the right end of the tabs folds and unfolds it, for a reader without a wheel (and to see that
+    // something is folded away). Over the grid, the wheel scrolls rows as ever.
     let headGone = 0, headFolded = false;
     const headFold = el('button', 'fold');
     headFold.type = 'button';
     headFold.addEventListener('click', () => glideHead(headFolded ? 0 : Infinity));
-    // (What the book gets wrong, listed under its title, goes with them: it is read as they are, and then in the way.)
-    const headTexts = () => [summary.querySelector(':scope > .list:not(:empty)'), summary.querySelector(':scope > .texts'), tableTexts.hidden || page ? null : tableTexts].filter(Boolean);
+    const headTexts = () => [summary, tableTexts.hidden || page ? null : tableTexts].filter(Boolean);
     function slideHead(to) {
         const texts = headTexts(), tall = texts.map(t => t.getBoundingClientRect().height), all = tall.reduce((a, b) => a + b, 0);
         // (Folded away, they stay away when the book is calculated again or another tab has more of them.)
@@ -740,13 +738,13 @@
         headFolded = all > 0 && headGone >= all - 0.5;
         let left = headGone;
         texts.forEach((t, i) => {
-            const by = Math.min(left, tall[i]) / zoom;
-            left -= by * zoom;
+            // (The text of a table is drawn at the zoom of the grid; the title of the book is not.)
+            const scale = t === summary ? 1 : zoom, by = Math.min(left, tall[i]) / scale;
+            left -= by * scale;
             t.style.marginTop = '';
             if (by) t.style.marginTop = (parseFloat(getComputedStyle(t).marginTop) || 0) - by + 'px';
             t.style.clipPath = by ? 'inset(' + by + 'px 0 0 0)' : '';
         });
-        summary.classList.toggle('folded', headFolded);
         headFold.hidden = all === 0;
         headFold.textContent = headFolded ? '▾' : '▴';
         headFold.title = say(headFolded ? 'unfoldTexts' : 'foldTexts');
@@ -866,6 +864,7 @@
                 tabs.append(tab);
             }
         }
+        tabs.append(headFold);
     }
 
     // ---- a chart ----
