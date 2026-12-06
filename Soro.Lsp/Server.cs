@@ -1406,7 +1406,8 @@ public sealed partial class Server(JsonRpc rpc)
             // And a new one, calculated: its name is typed, then its formula.
             ("table", "col") => Columns(table, table?.Decl.Cols.Select(c => c.Name) ?? [], c => c.Kind != ColumnKind.Computed)
                 .Concat(rest.Length == 0 ? [Item("name = …", 15 /* a line to fill in */, "a new column, calculated for each row", "${1:name} = $0", place: '~', pattern: true)] : []),
-            ("table", "sort") => Columns(table?.Source ?? table, listed),
+            // (Its own calculated columns too: a table is sorted by what it calculates for each row.)
+            ("table", "sort") => Columns(table, listed),
             ("table", _) => Columns(table, listed),
             ("pivot", "rows" or "cols") => Columns(source, listed),
             // A pivot's column is a new name and a formula over the rows: the sums of the table's numbers, and the count, to start from.

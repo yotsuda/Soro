@@ -31,6 +31,7 @@ public sealed partial class Workbook
 
     void ReportCell(TableData t, int row, Column c, ErrorValue e)
     {
+        if (_scratch.Contains(t)) return;
         if (c.Raw is FieldColumn && DataErrors.Count < MaxDataErrors) DataErrors.Add((t, row, c, e));
         var key = (t.Name, c.Name, e.Code);
         if (_cellErrors.TryGetValue(key, out var seen)) seen.Count++;

@@ -110,6 +110,37 @@ public class WhereSortTests
         Assert.Contains(wb.Diagnostics, d => d.Code == code && d.Message.Contains(says));
     }
 
+    [Theory]
+    [InlineData("  col twice = (amount ?? 0円) * 2\n  sort twice desc", "b, e, a, d, c")]                        // sorted by what the table itself calculates
+    [InlineData("  col twice = (amount ?? 0円) * 2\n  where twice >= 600円", "a, b, e")]                         // and chosen by it
+    [InlineData("  col twice = (amount ?? 0円) * 2\n  col big = twice > 1000円\n  where big\n  sort twice", "e, b")]   // a column calculated from another
+    [InlineData("  col late = month = 2027-02\n  where late or kind = \"travel\"\n  sort late, id desc", "d, e, c")]  // with the source's own columns
+    public void The_rows_are_chosen_and_sorted_by_the_columns_the_table_calculates_too(string lines, string ids)
+    {
+        var (wb, _) = Calc("table some from all\n" + lines + "\n");
+        NoErrors(wb);
+        Assert.Equal(ids, string.Join(", ", Ids(wb, "some")));
+    }
+
+    [Fact]
+    public void A_column_calculated_over_the_rows_cannot_say_which_rows_they_are()
+    {
+        // What is calculated down the rows goes down the rows as they are sorted: sorted by itself, it would have no order to go down.
+        var (wb, _) = Calc("table some from all\n  col twice = (amount ?? 0円) * 2\n  col run = cumsum(twice)\n  sort twice desc\n");
+        NoErrors(wb);
+        var some = wb.FindTable("some")!;
+        Assert.Equal(["2,400 円", "3,800 円", "4,400 円", "4,500 円", "4,500 円"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(some, r, some.Find("run")!))));
+
+        var (sorted, _) = Calc("table some from all\n  col run = cumsum(amount ?? 0円)\n  sort run desc\n");
+        Assert.Contains(sorted.Diagnostics, d => d.Code == "DC234" && d.Message.Contains("'run' is calculated over the rows of 'some' (cumsum(…))") && d.Message.Contains("`sort`"));
+        // The rows are all there, in the order they had: the `sort` that could not be is left out.
+        Assert.Equal("a, b, c, d, e", string.Join(", ", Ids(sorted, "some")));
+
+        var (chosen, _) = Calc("table some from all\n  col share = (amount ?? 0円) / sum(amount ?? 0円)\n  col small = share < 0.1\n  where small\n");
+        Assert.Contains(chosen.Diagnostics, d => d.Code == "DC234" && d.Message.Contains("'share' is calculated over the rows of 'some' (sum(…))") && d.Message.Contains("`where`"));
+        Assert.Equal(5, chosen.FindTable("some")!.RowCount);
+    }
+
     [Fact]
     public void A_pivot_is_sorted_by_a_table_made_from_it()
     {

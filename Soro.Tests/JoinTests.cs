@@ -78,7 +78,7 @@ public class JoinTests
               col who = customers.name
               col what = items.name
               where customers.region = "east"
-              sort qty desc
+              sort amount desc
               show id, name, items.name, amount
             """);
         NoErrors(wb);

@@ -319,7 +319,11 @@ public sealed partial class Workbook
         if (t.Decl.Joins.Count > 0) t.Source = source = Join(t, source);
 
         // The same rows as the source (or those `where` keeps, in the order `sort` gives), with more columns.
-        if (t.Decl.Where != null || t.Decl.Sort.Count > 0) t.RowMap = Chosen(t, source, t.Decl.Where, t.Decl.Sort);
+        if (t.Decl.Where != null || t.Decl.Sort.Count > 0)
+        {
+            var (where, sort, among) = OwnColumns(t, source);
+            t.RowMap = Chosen(t, among, where, sort);
+        }
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
         foreach (var c in source.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
         if (t.Decl.Keys.Count == 0) t.Keys.AddRange(source.Keys.Select(k => t.Find(k.Name)!));
@@ -472,6 +476,75 @@ public sealed partial class Workbook
         }
         return row < 0 ? null : (t, row, c);
     }
+
+    // `where` and `sort` may speak of the columns the table itself calculates (`col 金額 = 数量 * 単価`, `sort 金額 desc`):
+    // each of those is calculated for every row of the source first, in a table without a name that has the source's
+    // rows and those columns, and the rows are chosen and put in order among them. Not a column that is calculated
+    // over the rows of the table (`cumsum`, `sum`…): which rows those are, and in what order, is what `where` and
+    // `sort` decide. Such a column is said, and left out of the `sort` (a `where` that needs it is not applied).
+    (Formula? Where, List<(string Name, bool Descending)> Sort, TableData Among) OwnColumns(TableData t, TableData source)
+    {
+        var own = t.Decl.Cols.Where(c => c.Formula != null && source.Find(c.Name) == null).GroupBy(c => c.Name).ToDictionary(g => g.Key, g => g.First());
+        var needed = new List<ColDecl>();
+        var refused = new HashSet<string>();
+        void Need(string name, string by, int line)
+        {
+            if (!own.TryGetValue(name, out var column) || needed.Contains(column) || refused.Contains(name)) return;
+            if (Aggregate(column.Formula!.Root) is { } over)
+            {
+                refused.Add(name);
+                Error("DC234", $"'{name}' is calculated over the rows of '{t.Name}' ({over}(…)), and `{by}` is what says which rows those are, and in what order: it cannot be used there. " +
+                    $"Make a table from '{t.Name}' (`table NAME from {t.Name}`) and write the `{by}` in it", line, t.Name, name);
+                return;
+            }
+            // (The columns it is calculated from first: they stand before it.)
+            foreach (var used in Names(column.Formula.Root)) Need(used, by, line);
+            if (!refused.Overlaps(Names(column.Formula.Root))) needed.Add(column); else refused.Add(name);
+        }
+        if (t.Decl.Where != null) foreach (var name in Names(t.Decl.Where.Root)) Need(name, "where", t.Decl.WhereLine);
+        foreach (var (name, _) in t.Decl.Sort) Need(name, "sort", t.Decl.SortLine);
+
+        var where = t.Decl.Where != null && refused.Overlaps(Names(t.Decl.Where.Root)) ? null : t.Decl.Where;
+        var sort = t.Decl.Sort.Where(s => !refused.Contains(s.Name)).ToList();
+        if (needed.Count == 0) return (where, sort, source);
+
+        var decl = new TableDecl(t.Name, t.Decl.Line) { SourceTable = source.Name };
+        decl.Cols.AddRange(needed);
+        var among = new TableData(decl) { Source = source, Origin = source.Name, RowCount = source.RowCount };
+        foreach (var c in source.Columns) among.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
+        // What is wrong with a column is said of the table itself, where the column is calculated again for the rows it has.
+        int before = Diagnostics.Count;
+        ApplyDeclarations(among);
+        if (Diagnostics.Count > before) Diagnostics.RemoveRange(before, Diagnostics.Count - before);
+        among.Built = true;
+        _scratch.Add(among);
+        return (where, sort, among);
+    }
+
+    // The tables without a name that `where` and `sort` were worked out in: the cells that failed in them are not reported
+    // (the table itself calculates the column again, and reports them).
+    readonly HashSet<TableData> _scratch = [];
+
+    // The names an expression starts its paths with: the columns, values and tables it reads.
+    static IEnumerable<string> Names(Expr e) => e switch
+    {
+        PathExpr p => new[] { ((NameSeg)p.Segs[0]).Name }.Concat(p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys.SelectMany(Names))),
+        UnaryExpr u => Names(u.Operand),
+        BinaryExpr b => Names(b.Left).Concat(Names(b.Right)),
+        CallExpr c => c.Args.SelectMany(Names).Concat(c.Arg == null ? [] : Names(c.Arg)).Concat(c.Where == null ? [] : Names(c.Where)).Concat(c.By).Concat(c.Sort == null ? [] : [c.Sort]),
+        _ => [],
+    };
+
+    // The first aggregate an expression calls (sum, cumsum, prev…), if it calls one.
+    static string? Aggregate(Expr e) => e switch
+    {
+        CallExpr { IsAggregate: true } c => c.Name,
+        CallExpr c => c.Args.Select(Aggregate).FirstOrDefault(a => a != null),
+        UnaryExpr u => Aggregate(u.Operand),
+        BinaryExpr b => Aggregate(b.Left) ?? Aggregate(b.Right),
+        PathExpr p => p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys).Select(Aggregate).FirstOrDefault(a => a != null),
+        _ => null,
+    };
 
     // The rows of a table that a table made from it takes, in its order: those the condition holds for (said of
     // the source's columns, a row at a time), put in the order of the columns sorted by. A condition that fails or

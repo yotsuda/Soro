@@ -20,6 +20,7 @@ table 注文明細 from 注文
   join 顧客 on 顧客ID
   join 商品 on 商品コード = コード
   col 金額 = 数量 * 単価
+  sort 金額 desc
   show 番号, 日付, 名前, 地域, 商品.名前, 数量, 金額
   total 数量, 金額
 
