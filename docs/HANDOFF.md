@@ -19,7 +19,7 @@
 試作 0.1。git のリポジトリは `C:\MyProj\Soro` にある（2026-12-05 に作った。ブランチは main。リモートは https://github.com/yotsuda/soro 、公開。push はユーザー）。README は英語で、ある。**ライセンスは Apache-2.0**（2026-12-05 ユーザー決定。マネタイズは期待しない）:
 `LICENSE`・`NOTICE`・`THIRD-PARTY-NOTICES.md` がある。依存を足したら THIRD-PARTY-NOTICES.md に書く。Lily#（GPL）のコードを写さない。
 
-- 名前は **Soro**（揃）、拡張子は `.soro`（2026-12-05 ユーザー決定）。その日の途中までは Daicho（台帳、`.dch`）だった: 「大腸」と
+- 名前は **Soro**（揃。そろばん（算盤）の「そろ」でもある: 2026-12-06 にユーザーが README に足した）、拡張子は `.soro`（2026-12-05 ユーザー決定）。その日の途中までは Daicho（台帳、`.dch`）だった: 「大腸」と
   同じ音であること、同名で分野の近い VS Code 拡張があったこと、当初より高機能になったことから改名した。古い名前はどこにも
   残していない（後方互換を入れない決まり）。候補と重なりの調べは: Masume・Kaname・Tabrix・Keisen・Tashika・Awase など。
   Soro は npm にだけ同名（放置された 1.0.0）があり、検索では Stellar の Soroban が混ざる。商標は調べていない

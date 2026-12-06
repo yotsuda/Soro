@@ -2,7 +2,8 @@
 
 **A CSV file of any size, as a spreadsheet in VS Code — and spreadsheets as code, for you and your AI.**
 
-Soro (揃, "aligned": rows and columns that line up, numbers that add up) is a VS Code extension.
+Soro (揃, "aligned": rows and columns that line up, numbers that add up; and the first half of
+soroban, 算盤, the abacus) is a VS Code extension.
 
 **Open a CSV file and it is a spreadsheet.** Type into cells, paste a block copied from Excel,
 filter, sort, find and replace — on a file of several hundred megabytes as on a small one: five
