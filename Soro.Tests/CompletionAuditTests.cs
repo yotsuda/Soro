@@ -114,8 +114,32 @@ public class CompletionAuditTests
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = "p" } });
         var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = 0, character = 1 } });
         var page = answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "page");
-        Assert.Equal("page ${1:name}\n  ```md\n  $0\n  ```", page.GetProperty("insertText").GetString());
+        // (Its text starts with its name, and a line that quotes the book: here a book of nothing, so a sum of two numbers.)
+        Assert.Equal("page ${1:name}\n  ```md\n  # ${1:name}\n\n  {{ ${2:1 + 2} }}$0\n  ```", page.GetProperty("insertText").GetString());
         Assert.Equal(2, page.GetProperty("insertTextFormat").GetInt32());
+    }
+
+    [Fact]
+    public async Task The_text_of_a_new_page_quotes_the_sum_of_a_column_of_the_book_and_what_it_puts_in_is_a_book_without_errors()
+    {
+        Server.DataPause = TimeSpan.Zero;
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        using var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new Client(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), Items, new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "kinds.csv"), Kinds, new UTF8Encoding(false));
+        var uri = UriOf(Path.Combine(dir, "book.soro"));
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = Head + "p" } });
+        var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = Head.Split('\n').Length - 1, character = 1 } });
+        var put = answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "page").GetProperty("insertText").GetString()!;
+        Assert.Equal("page ${1:name}\n  ```md\n  # ${1:name}\n\n  price: {{ ${2:sum(items.price)} }}$0\n  ```", put);
+        // As it stands when nothing is typed over it, it is a book that calculates.
+        var wb = new Workbook(Head + put.Replace("${1:name}", "name").Replace("${2:sum(items.price)}", "sum(items.price)").Replace("$0", "") + "\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
     }
 
     // Written out for a reader to go through (not a test of anything): `dotnet test --filter Audit_listing` with SORO_AUDIT set to a file.

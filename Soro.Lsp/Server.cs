@@ -1601,12 +1601,24 @@ public sealed partial class Server(JsonRpc rpc)
         }
         // At the margin (a word begun there, or nothing yet): the words a block starts with. `page` comes whole: its name
         // to type, and under it the fence its text is written in (a page is nothing else).
+        // (Its text comes with a line that quotes the book, so that a reader sees a text can: the sum of the first column
+        // of numbers the book has, else its first value, else a sum of two numbers. The formula is chosen, to write over.)
+        string Quote()
+        {
+            foreach (var t in (book?.Tables ?? []).OrderBy(t => t.Decl.IsPivot))
+                if (Lexer.IsName(t.Name) && t.Columns.FirstOrDefault(c => Lexer.IsName(c.Name) && Sample(t, c) is NumberValue { Percent: false }) is { } c)
+                    return $"{c.Name}: {{{{ ${{2:sum({t.Name}.{c.Name})}} }}}}";
+            return (book?.Decl.Values ?? []).FirstOrDefault() is { } v ? $"{v.Name}: {{{{ ${{2:{v.Name}}} }}}}" : "{{ ${2:1 + 2} }}";
+        }
         if (before.Length == 0 || !char.IsWhiteSpace(before[0]))
+        {
+            string quote = before.All(Lexer.IsNameChar) ? Quote() : "";
             return before.All(Lexer.IsNameChar)
                 ? Words(TopWords).Select((item, i) => TopWords[i].Word == "page"
-                    ? Item("page", 15 /* a block to fill in */, TopWords[i].For, "page ${1:name}\n  ```md\n  $0\n  ```", order: i, pattern: true)
+                    ? Item("page", 15 /* a block to fill in */, TopWords[i].For, "page ${1:name}\n  ```md\n  # ${1:name}\n\n  " + quote + "$0\n  ```", order: i, pattern: true)
                     : item).Append(Text()).ToList()
                 : null;
+        }
         // Under a block, at the start of the line: the words of that kind of block.
         var typed = before.TrimStart();
         // (`left ` and `full `: `join` comes next.)
