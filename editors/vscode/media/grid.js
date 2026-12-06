@@ -622,7 +622,9 @@
             list.append(item);
         }
         // The book's own texts (```md at the margin): what it is about, over every table.
+        title.append(headFold);
         summary.replaceChildren(title, list, ...(book.texts ? [textsOf(book.texts)] : []));
+        slideHead(headGone);
     }
 
     // ---- the texts of a book (```md): Markdown, made into HTML by the extension ----
@@ -717,7 +719,59 @@
             tableTexts.prepend(of);
         }
         tableTexts.scrollTop = scrolled;
+        slideHead(headGone);
     }
+
+    // The texts over the tabs (the book's, and the table's) go up out of the frame as a page does: the wheel turned
+    // over them (when they have nothing more of their own to scroll by) slides them up under the title of the book,
+    // and the grid takes their room; turned back there, or at the first row of the grid, it brings them down again.
+    // The title stays (the checks are always in sight, and it is where the texts are brought back from): a button
+    // in it folds and unfolds them, for a reader without a wheel. Over the grid, the wheel scrolls rows as ever.
+    let headGone = 0, headFolded = false;
+    const headFold = el('button', 'fold');
+    headFold.type = 'button';
+    headFold.addEventListener('click', () => slideHead(headFolded ? 0 : Infinity));
+    const headTexts = () => [summary.querySelector(':scope > .texts'), tableTexts.hidden || page ? null : tableTexts].filter(Boolean);
+    function slideHead(to) {
+        const texts = headTexts(), tall = texts.map(t => t.getBoundingClientRect().height), all = tall.reduce((a, b) => a + b, 0);
+        // (Folded away, they stay away when the book is calculated again or another tab has more of them.)
+        headGone = headFolded && to === headGone ? all : Math.max(0, Math.min(to, all));
+        headFolded = all > 0 && headGone >= all - 0.5;
+        let left = headGone;
+        texts.forEach((t, i) => {
+            const by = Math.min(left, tall[i]) / zoom;
+            left -= by * zoom;
+            t.style.marginTop = by ? -by + 'px' : '';
+            t.style.clipPath = by ? 'inset(' + by + 'px 0 0 0)' : '';
+        });
+        summary.classList.toggle('folded', headFolded);
+        headFold.hidden = all === 0;
+        headFold.textContent = headFolded ? '▾' : '▴';
+        headFold.title = say(headFolded ? 'unfoldTexts' : 'foldTexts');
+        headFold.setAttribute('aria-expanded', String(!headFolded));
+    }
+    // Whether something from where the wheel was turned up to `within` has more of its own to scroll that way.
+    function scrollsOn(from, within, down) {
+        for (let e = from; e && e.nodeType === 1; e = e.parentElement) {
+            if (e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY)
+                && (down ? e.scrollTop + e.clientHeight < e.scrollHeight - 1 : e.scrollTop > 0)) return true;
+            if (e === within) break;
+        }
+        return false;
+    }
+    document.addEventListener('wheel', e => {
+        if (e.ctrlKey || e.shiftKey || !e.deltaY || !book || e.defaultPrevented) return;
+        const texts = headTexts();
+        if (texts.length === 0) return;
+        const over = [summary, tabs, ...texts].find(part => part.contains(e.target));
+        if (over) {
+            // Over the texts, the title or the tabs: down slides them out, up brings them back.
+            if (e.deltaY > 0 ? headFolded : headGone <= 0) return;
+            if (e.deltaY > 0 && scrollsOn(e.target, over, true)) return;
+        } else if (e.deltaY > 0 || headGone <= 0 || scrollsOn(e.target, document.body, false)) return;
+        slideHead(headGone + e.deltaY);
+        e.preventDefault();
+    }, { passive: false });
 
     // The tabs of a book: its tables, its charts and its pages, in the order they are written in it.
     function tabsOf() {

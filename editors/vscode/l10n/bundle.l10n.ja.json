@@ -31,6 +31,8 @@
   "{0} of {1} rows × {2} columns": "{1} 行のうち {0} 行 × {2} 列",
   "Find": "検索",
   "Filter": "フィルタ",
+  "Hide the text (or turn the wheel over it)": "文章をたたむ（文章の上でホイールを回しても同じ）",
+  "Show the text": "文章を開く",
   "Chart": "グラフ",
   "Numbers": "数",
   "The chart, over the whole of the preview.": "グラフを、プレビューいっぱいに。",

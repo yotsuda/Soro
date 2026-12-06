@@ -360,6 +360,8 @@ export function words(): Record<string, string> {
         separator: t('Separator'),
         auto: t('Auto-detect'),
         chooseFormat: t('Click to say how the file is written, when the text is garbled or the columns are not split.'),
+        foldTexts: t('Hide the text (or turn the wheel over it)'),
+        unfoldTexts: t('Show the text'),
         asChart: t('Chart'),
         asNumbers: t('Numbers'),
         asChartWhy: t('The chart, over the whole of the preview.'),
