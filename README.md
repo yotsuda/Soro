@@ -129,8 +129,9 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
 
 How fast, on two files: one wide (624 MB, 200,000 rows × 40 columns) and one long (1.6 GB,
 16 million rows × 11 columns — fifteen times the rows a sheet of Excel holds). One desktop
-machine, the file already in the system's cache; measured by us in the server, not the screen,
-and not a careful benchmark:
+machine (24 logical processors), the files on an SSD and already in the system's cache; measured
+by us in the server, not the screen, and not a careful benchmark. On a hard disk, or for a file
+read for the first time, opening and saving take longer:
 
 | | 624 MB, 200 thousand rows | 1.6 GB, 16 million rows |
 |---|---|---|

@@ -43,8 +43,8 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
 - Column widths by dragging the line between two names (they are kept for the next time); the sum, average and count of a
   selection in the status line.
 
-How fast, on a file of 624 MB (200,000 rows × 40 columns; one desktop machine, not a careful
-benchmark):
+How fast, on a file of 624 MB (200,000 rows × 40 columns; one desktop machine with 24 logical
+processors, the file on an SSD and already in the system's cache; not a careful benchmark):
 
 | | |
 |---|---|
