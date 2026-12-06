@@ -71,7 +71,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             }).ToList();
 
             var totals = t.Totals.Count == 0 ? null : t.Shown.Select(c => t.Totals.TryGetValue(c.Name, out var v) ? wb.Format(v) : null).ToList();
-            tables.Add(new TableModel(t.Name, t.Decl.IsPivot, table.Origin, table.Decl.Line, table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: wb.Hollow(t), Filter: looked?.Filter, Stripes: table.Decl.Stripes,
+            tables.Add(new TableModel(t.Name, table.Decl.IsPivot, table.Origin, table.Decl.Line, table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: wb.Hollow(t), Filter: looked?.Filter, Stripes: table.Decl.Stripes,
                 // The line of the `total` that names each column shown (the first of them for a column it does not name: the row's own line).
                 TotalLines: totals == null ? null : [.. t.Shown.Select(c => table.Decl.TotalLines.GetValueOrDefault(c.Name,
                     c.Kind == ColumnKind.Cell && table.Decl.TotalLines.TryGetValue("cell", out int cells) ? cells : table.Decl.TotalLines.Values.DefaultIfEmpty(table.Decl.Line).Min()))],

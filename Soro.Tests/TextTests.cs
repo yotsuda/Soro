@@ -164,6 +164,21 @@ public class TextTests
         Assert.EndsWith("*… 20 more rows of 40*", quoted);
     }
 
+    // (A reader filtered a pivot by the column of its rows, and the preview no longer showed it as a pivot: its rows
+    // could not be opened, and the bar that says what it is made of was gone.)
+    [Fact]
+    public void A_pivot_that_is_filtered_in_its_preview_is_still_a_pivot_there()
+    {
+        var wb = Calc("table items from data.csv\n  col amount : 円\npivot byKind from items\n  rows kind\n  col total = sum(amount)\n");
+        var pivot = wb.FindTable("byKind")!;
+        var filter = new TableFilter(pivot.RowCount, [new ColumnFilter(0, "tool", null)], null, false);
+        var model = BookModel.Build(wb, viewed: t => t == pivot ? (wb.Viewed(pivot, filter.Filters), filter) : null).Tables.Single(t => t.Name == "byKind");
+        Assert.True(model.Pivot);
+        Assert.Equal(1, model.RowCount);
+        Assert.Equal("tool", model.Rows[0].Cells[0].Text);
+        Assert.Equal("key", model.Columns[0].Kind);
+    }
+
     [Fact]
     public void A_text_quotes_the_columns_it_names_of_a_table_in_that_order()
     {
