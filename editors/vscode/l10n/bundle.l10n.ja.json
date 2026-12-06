@@ -42,6 +42,8 @@
   "other ({0})": "その他（{0}）",
   "{0} rows of nothing or less are not drawn.": "0 以下の {0} 行は描いていません。",
   "{0} (Ctrl+Shift+Up and Down: the kind before, the kind after)": "{0}（Ctrl+Shift+↑ で前の種類、↓ で次の種類）",
+  "Colors: what the charts of the book are drawn in (Ctrl+Shift+Left and Right: the set before, the set after)": "色: 本のグラフの色（Ctrl+Shift+← で前のセット、→ で次のセット）",
+  "Style: the shapes the charts of the book are drawn with": "スタイル: 本のグラフの形",
   "Chart": "グラフ",
   "Numbers": "数",
   "The chart, over the whole of the preview.": "グラフを、プレビューいっぱいに。",

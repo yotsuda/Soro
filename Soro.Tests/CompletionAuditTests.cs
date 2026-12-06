@@ -73,7 +73,7 @@ public class CompletionAuditTests
     [InlineData("chart/bar c from byKind\n  y ", "all")]                                  // a bar is as long as a number
     [InlineData("chart/bar c from byKind\n  x ", "kind all")]
     // Too little before:
-    [InlineData("", "table pivot view chart value check book page ```md")]              // an empty line at the margin
+    [InlineData("", "table pivot view chart value check book page colors style ```md")]              // an empty line at the margin
     [InlineData("value x ", "=")]
     [InlineData("chart/bar c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]
@@ -217,6 +217,66 @@ public class CompletionAuditTests
         Assert.Equal("chart/pie second from byKind\n", await Step(at + 3, 9));
         Assert.Equal("chart/stack second from byKind\n", await Step(at + 3, -1));
         Assert.Equal("refused", await Step(at + 1, 1));
+    }
+
+    [Fact]
+    public async Task The_colors_and_the_style_of_charts_are_the_books_or_a_charts_own_and_are_written_where_they_are_said()
+    {
+        string book = "book Looks\ncolors ocean\n\n" + Head + "chart/bar first from byKind\n  y all\nchart/pie second from byKind\n  y all\n  style soft\n";
+        var dir = Dir();
+        var wb = new Workbook(book, dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        // A name there is not is said, and the chart is drawn as the book has it.
+        var odd = new Workbook(Head + "chart/bar c from byKind\n  y all\n  colors rainbow\n  style\n", dir);
+        Assert.Contains(odd.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("'rainbow' is not a set of colors"));
+        Assert.Contains(odd.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("`style` needs a name"));
+        Assert.Single(odd.Charts);
+        // The book's for a chart that says none; its own over the book's.
+        Assert.Equal(["ocean/standard", "ocean/soft"], wb.Charts.Select(c => $"{c.Colors}/{c.Style}"));
+        Assert.Equal("standard/standard", string.Join("", new Workbook(Head + "chart/bar c from byKind\n  y all\n", dir).Charts.Select(c => $"{c.Colors}/{c.Style}")));
+
+        Server.DataPause = TimeSpan.Zero;
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        using var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new Client(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+        var uri = UriOf(Path.Combine(dir, "book.soro"));
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+        async Task<string> Look(object ask)
+        {
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/look", ask);
+            if (!answer.GetProperty("ok").GetBoolean()) return "refused";
+            if (answer.GetProperty("edits").GetArrayLength() == 0) return "nothing";
+            var edit = answer.GetProperty("edits")[0];
+            return $"{edit.GetProperty("startLine").GetInt32()}-{edit.GetProperty("endLine").GetInt32()}: {edit.GetProperty("text").GetString()!.TrimEnd('\n')}";
+        }
+        int last = book.Split('\n').Length - 2;
+        // A chart that says no colors: the book's line is written. One that says its style: its own line.
+        Assert.Equal("1-2: colors paper", await Look(new { uri, chart = "first", what = "colors", name = "paper" }));
+        Assert.Equal($"{last}-{last + 1}:   style sharp", await Look(new { uri, chart = "second", what = "style", step = 1 }));
+        // The book says no style: one is put at its head, under its colors (nothing is replaced).
+        Assert.Equal("2-2: style soft", await Look(new { uri, chart = "first", what = "style", step = 1 }));
+        // By the line itself (the editor's key): the set after; ocean is the seventh of thirteen. The ends stay.
+        Assert.Equal("1-2: colors slate", await Look(new { uri, line = 1, what = "colors", step = 1 }));
+        Assert.Equal("1-2: colors standard", await Look(new { uri, line = 1, what = "colors", step = -99 }));
+        Assert.Equal("1-2: colors ink", await Look(new { uri, line = 1, what = "colors", step = 99 }));
+        Assert.Equal("nothing", await Look(new { uri, line = last, what = "style", name = "soft" }));
+        Assert.Equal("refused", await Look(new { uri, line = 0, what = "colors", step = 1 }));
+        Assert.Equal("refused", await Look(new { uri, chart = "first", what = "colors", name = "rainbow" }));
+        // What is offered after the words.
+        var lines = book.Split('\n');
+        async Task<string> Offered(string text)
+        {
+            var typed = text.Split('\n');
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text } } });
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = typed.Length - 1, character = typed[^1].Length } });
+            return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()));
+        }
+        Assert.Equal("standard soft sharp fine", await Offered(book + "style "));
+        Assert.StartsWith("standard paper field classic calm vivid ocean", await Offered(book + "chart/bar c from byKind\n  colors "));
+        Assert.Equal("x y by colors style note ```md", await Offered(book + "chart/bar c from byKind\n  "));
     }
 
     static string Dir()

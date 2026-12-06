@@ -895,6 +895,17 @@ async function run(clipboardWorks) {
             await press('soro.chartKindBefore');
             assert.strictEqual(head(), `chart/${kind} prices from items`);
         }
+        // On a `colors` line: the set after, the name alone written over; on a `style` line its own sets.
+        await editor.edit(edit => edit.insert(new vscode.Position(4, 0), '  colors standard\n  style soft\n'));
+        await new Promise(resolve => setTimeout(resolve, 400));
+        await press('soro.chartKindAfter', 4);
+        assert.strictEqual(doc.lineAt(4).text, '  colors paper');
+        await press('soro.chartKindBefore', 4);
+        await press('soro.chartKindBefore', 4);
+        assert.strictEqual(doc.lineAt(4).text, '  colors standard');
+        await press('soro.chartKindAfter', 5);
+        assert.strictEqual(doc.lineAt(5).text, '  style sharp');
+        await editor.edit(edit => edit.delete(new vscode.Range(4, 0, 6, 0)));
         // On another line nothing is turned.
         await press('soro.chartKindAfter', 3);
         assert.strictEqual(doc.getText().replace(/\r\n/g, '\n'), 'table items from items.csv\n  key id\nchart/bar prices from items\n  y price\n');

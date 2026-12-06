@@ -1056,6 +1056,49 @@ public sealed partial class Server(JsonRpc rpc)
         return new { ok = false, message = name == null ? "this line is not the first line of a chart (chart/KIND NAME from TABLE)" : $"the book has no chart '{name}' to change", edits = Array.Empty<object>() };
     }
 
+    /// <summary>
+    /// The edit of the book's text that gives charts other colors or another style (`what`: `colors` or `style`):
+    /// the set named (`name`), or the one `step` sets on from the one it is (staying at the first and the last).
+    /// `line` (from 0): that `colors` or `style` line itself. `chart`: the chart's own line when it has one, else the
+    /// book's; and when the book has none, one is written at its head (after `book`), for all its charts.
+    /// </summary>
+    [JsonRpcMethod("soro/chart/look")]
+    public object? ChartLook(JsonElement p)
+    {
+        if (Find(p) is not { } doc) return null;
+        string what = p.GetProperty("what").GetString() == "style" ? "style" : "colors";
+        string? chart = p.TryGetProperty("chart", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+        string? name = p.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+        int at = p.TryGetProperty("line", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetInt32() : -1;
+        int step = p.TryGetProperty("step", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt32() : 0;
+        var names = ChartLooks.Of(what);
+        if (name != null && !names.Contains(name)) return new { ok = false, message = $"'{name}' is not one of: {string.Join(", ", names)}", edits = Array.Empty<object>() };
+        var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
+        var said = new System.Text.RegularExpressions.Regex(@"^(\s*)" + what + @"(\s+)(\p{L}*)(.*)$");
+        object Write(int line, string indent, string was, string rest, bool insert = false)
+        {
+            string to = name ?? names[Math.Clamp(Math.Max(Array.IndexOf(names, was), 0) + step, 0, names.Length - 1)];
+            if (!insert && to == was) return new { ok = true, message = "", edits = Array.Empty<object>() };
+            return new { ok = true, message = "", edits = new object[] { new { startLine = line, endLine = insert ? line : line + 1, text = $"{indent}{what} {to}{rest}\n" } } };
+        }
+        if (chart == null)
+            return at >= 0 && at < lines.Length && said.Match(lines[at]) is { Success: true } here
+                ? Write(at, here.Groups[1].Value, here.Groups[3].Value, here.Groups[4].Value)
+                : new { ok = false, message = $"this line is not a `{what}` line", edits = Array.Empty<object>() };
+        // The chart's own line, under it.
+        int head = Array.FindIndex(lines, line => System.Text.RegularExpressions.Regex.IsMatch(line, @"^chart/\p{L}*\s+" + System.Text.RegularExpressions.Regex.Escape(chart) + @"(\s|$)"));
+        for (int i = head + 1; head >= 0 && i < lines.Length && (lines[i].Length == 0 || char.IsWhiteSpace(lines[i][0])); i++)
+            if (lines[i].Length > 0 && said.Match(lines[i]) is { Success: true } own) return Write(i, own.Groups[1].Value, own.Groups[3].Value, own.Groups[4].Value);
+        // The book's, at the margin; and none yet: written at the head of the book.
+        for (int i = 0; i < lines.Length; i++)
+            if (lines[i].Length > 0 && !char.IsWhiteSpace(lines[i][0]) && said.Match(lines[i]) is { Success: true } whole) return Write(i, "", whole.Groups[3].Value, whole.Groups[4].Value);
+        int title = Array.FindIndex(lines, line => line.StartsWith("book ", StringComparison.Ordinal) || line == "book");
+        // (After the title, and after what of the look is said there already, so that `colors` and `style` stand together.)
+        int put = title + 1;
+        while (put > 0 && put < lines.Length && System.Text.RegularExpressions.Regex.IsMatch(lines[put], @"^(colors|style)\s")) put++;
+        return Write(put, "", ChartLooks.Standard, "", insert: true);
+    }
+
     /// <summary>What a pivot of the book is made of, as its lines say it, and the columns it could be made of (see PivotEditor).</summary>
     [JsonRpcMethod("soro/pivot/fields")]
     public object? PivotFieldsOf(JsonElement p) =>
@@ -1314,12 +1357,28 @@ public sealed partial class Server(JsonRpc rpc)
         ["area"] = "a line with what is under it filled: how much, along days or months",
         ["pie"] = "a pie: the parts of one whole (one column, a slice for each row)",
     };
-    static readonly (string Word, string For)[] ChartWords = [("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"), ("note", "what the chart is")];
+    static readonly Dictionary<string, string> ChartLookSays = new()
+    {
+        ["standard"] = "as it comes: Soro's own, on the ground of the editor",
+        ["paper"] = "warm light: red, blue, green, yellow, orange", ["field"] = "cool light: green, blue, orange, red, yellow",
+        ["classic"] = "neutral light: blue, orange, green, red, yellow", ["calm"] = "soft light: blue, orange, green, red, teal",
+        ["vivid"] = "white, saturated: blue, orange, green, red, yellow", ["ocean"] = "cool light, sea and sand: blue, teal, yellow, orange, red",
+        ["slate"] = "quiet light, business: blue, teal, orange, green, red", ["dusk"] = "warm light, evening: pink, orange, yellow, blue, red",
+        ["sakura"] = "pale light, pastel: pink, blue, green, yellow, purple", ["ember"] = "dark, warm: orange, yellow, red, blue, green",
+        ["night"] = "dark, cool: blue, orange, green, red, yellow", ["ink"] = "dark: orange, blue, green, red, yellow",
+        ["soft"] = "round and thick: round bars, a smooth line, no lines across, a pie with a hole",
+        ["sharp"] = "square: square bars, square marks on a line",
+        ["fine"] = "thin and bare: thin bars, a thin line, no lines across",
+    };
+    static readonly (string Word, string For)[] ChartWords = [("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"),
+        ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
     static readonly (string Word, string For)[] TopWords =
     [
         ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("view", "view NAME from TABLE"),
         ("chart", "chart/KIND NAME from TABLE: chart/bar, chart/line"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("book", "the title of the book"),
         ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
+        ("colors", "colors NAME: what the charts of the book are drawn in (standard, or a set of Kakiwari's: paper, ocean, night…)"),
+        ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
     ];
     // What a formula calls: each with what it is given, and what it gives.
     static readonly (string Name, string For)[] Scalars =
@@ -1671,6 +1730,10 @@ public sealed partial class Server(JsonRpc rpc)
                     return $"{c.Name}: {{{{ ${{2:sum({t.Name}.{c.Name})}} }}}}";
             return (book?.Decl.Values ?? []).FirstOrDefault() is { } v ? $"{v.Name}: {{{{ ${{2:{v.Name}}} }}}}" : "{{ ${2:1 + 2} }}";
         }
+        // After `colors ` and `style ` (at the margin for the book, under a chart for that chart): the sets there are.
+        var look = System.Text.RegularExpressions.Regex.Match(before, @"^\s*(colors|style)\s+\p{L}*$");
+        if (look.Success && (!char.IsWhiteSpace(before[0]) || kind == "chart"))
+            return ChartLooks.Of(look.Groups[1].Value).Select((n, i) => Item(n, 20 /* an enum member */, ChartLookSays.GetValueOrDefault(n, ""), order: i)).ToList();
         // After `chart/`: the kinds of chart.
         if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^chart/\p{L}*$"))
             return ChartDecl.Kinds.Select((k, i) => Item(k, 20 /* an enum member */, ChartKindSays.GetValueOrDefault(k, k), k + " ", order: i)).ToList();

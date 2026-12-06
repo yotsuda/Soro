@@ -130,7 +130,9 @@ public static class BookParser
                             chart.X = RequireColumn(rest);
                             break;
                         case "note": chart.Note = rest; break;
-                        default: throw new SyntaxException($"unknown keyword '{keyword}' under chart (x, y, by, note)");
+                        case "colors": chart.Colors = ChartLooks.Named("colors", rest); break;
+                        case "style": chart.Style = ChartLooks.Named("style", rest); break;
+                        default: throw new SyntaxException($"unknown keyword '{keyword}' under chart (x, y, by, colors, style, note)");
                     }
                 }
                 else
@@ -153,6 +155,14 @@ public static class BookParser
             case "book":
                 book.Title = rest;
                 return book;
+
+            // What the charts of the book are drawn in, and how: each chart may say its own under it.
+            case "colors":
+                book.Colors = ChartLooks.Named("colors", rest);
+                return null;
+            case "style":
+                book.Style = ChartLooks.Named("style", rest);
+                return null;
 
             case "value":
             {

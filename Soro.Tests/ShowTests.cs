@@ -89,7 +89,7 @@ public class ShowTests
     [InlineData("chart/pie 図 from 月次\n  y 実績, 予算\n", "SR233", "a pie is of one column")]
     [InlineData("chart/pie 図 from 月次\n  y 実績\n  by 科目\n", "SR233", "and no `by`")]
     [InlineData("chart/line 図 from 月次\n  y 実績, 予算\n  by 科目\n", "SR231", "draws one column")]
-    [InlineData("chart/bar 図 from 月次\n  bar 実績\n", "SR110", "unknown keyword 'bar' under chart (x, y, by, note)")]
+    [InlineData("chart/bar 図 from 月次\n  bar 実績\n", "SR110", "unknown keyword 'bar' under chart (x, y, by, colors, style, note)")]
     [InlineData("view 月別 月次\n", "SR110", "write: view NAME from TABLE")]
     public void What_cannot_be_shown_is_said_with_what_to_write(string more, string code, string says)
     {

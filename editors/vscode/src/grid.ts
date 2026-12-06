@@ -56,6 +56,8 @@ export interface GridHandlers {
     setPivot?(table: string, rows: string[], cols: string | null, fn: string | null, column: string | null): Promise<Said | undefined>;
     /** Writes into the book's lines what kind a chart is (bars, a line). */
     setChart?(chart: string, kind: string): Promise<Said | undefined>;
+    /** Writes into the book's lines the colors or the style of a chart (its own line, else the book's). */
+    setLook?(chart: string, what: string, name: string | null, step: number): Promise<Said | undefined>;
     /** The rows of the source that stand behind a row of a pivot, to show under it. */
     detail?(row: number, table?: string): Promise<unknown>;
     /** Opens the CSV files the book reads, in another pane than the preview. */
@@ -110,6 +112,7 @@ type FromPage =
     | { type: 'fields'; table: string }
     | { type: 'pivotSet'; table: string; rows: string[]; cols: string | null; fn: string | null; column: string | null }
     | { type: 'chartSet'; chart: string; kind: string }
+    | { type: 'chartLook'; chart: string; what: string; name?: string; step?: number }
     | { type: 'detail'; row: number; table?: string };
 
 /**
@@ -306,6 +309,7 @@ export class GridPanel {
             case 'fields': this.post({ type: 'fields', table: m.table, fields: await this.handlers.fields?.(m.table) ?? null }); break;
             case 'pivotSet': say(await this.handlers.setPivot?.(m.table, m.rows, m.cols, m.fn, m.column)); break;
             case 'chartSet': say(await this.handlers.setChart?.(m.chart, m.kind)); break;
+            case 'chartLook': say(await this.handlers.setLook?.(m.chart, m.what, m.name ?? null, m.step ?? 0)); break;
             case 'detail': this.post({ type: 'detail', table: m.table, row: m.row, detail: await this.handlers.detail?.(m.row, m.table) ?? null }); break;
         }
     }
@@ -375,6 +379,8 @@ export function words(): Record<string, string> {
         pieOther: t('other ({0})'),
         pieLeftOut: t('{0} rows of nothing or less are not drawn.'),
         kindTurn: t('{0} (Ctrl+Shift+Up and Down: the kind before, the kind after)'),
+        lookColors: t('Colors: what the charts of the book are drawn in (Ctrl+Shift+Left and Right: the set before, the set after)'),
+        lookStyle: t('Style: the shapes the charts of the book are drawn with'),
         asChart: t('Chart'),
         asNumbers: t('Numbers'),
         asChartWhy: t('The chart, over the whole of the preview.'),

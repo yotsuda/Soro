@@ -23,7 +23,12 @@ public sealed record ChartSeries(string Name, double?[] Values);
 /// A `chart`: what is along the bottom (<paramref name="Categories"/>), and the numbers over it.
 /// <paramref name="Kind"/>: bar or line. <paramref name="Unit"/>: the unit of the numbers, when they have one.
 /// </summary>
-public sealed record Chart(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit);
+public sealed record Chart(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit)
+{
+    /// <summary>The colors it is drawn in and the shapes it is drawn with: its own, else the book's, else `standard`.</summary>
+    public string Colors { get; init; } = ChartLooks.Standard;
+    public string Style { get; init; } = ChartLooks.Standard;
+}
 
 // What a book shows besides its tables: views and charts. Both are read off tables that are
 // already calculated; neither calculates anything of its own, so neither can be wrong by itself.
@@ -207,7 +212,10 @@ public sealed partial class Workbook
         // The unit of the numbers drawn: that of the first of them (a calculated column has no declared type to ask).
         var first = Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, values[0]!)).OfType<NumberValue>().FirstOrDefault();
         var unit = first == null ? "" : first.Percent ? "%" : first.Unit.ToString();
-        return new Chart(d.Name, d.Line, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit);
+        return new Chart(d.Name, d.Line, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
+        {
+            Colors = d.Colors ?? Decl.Colors ?? ChartLooks.Standard, Style = d.Style ?? Decl.Style ?? ChartLooks.Standard,
+        };
     }
 
     void TooMany(ChartDecl d, int count) =>

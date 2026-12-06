@@ -176,6 +176,12 @@ view 月別 from 月次          chart/line 累計の推移 from 月次     char
   row of the table), `x COLUMN` what they are drawn along (left out: the key), `by COLUMN` one
   series for each value of that column, of one column drawn. Chart a pivot, not raw rows: at most
   500 places along the bottom are drawn.
+- `colors NAME` and `style NAME`, at the margin for every chart of the book or under one chart for
+  that chart: what the charts are drawn in, and with what shapes. Colors: `standard` (Soro's own,
+  on the ground of the editor) or a set of Kakiwari's by its name (`paper`, `field`, `classic`,
+  `calm`, `vivid`, `ocean`, `slate`, `dusk`, `sakura`, `ember`, `night`, `ink`: drawn on that
+  set's ground, five series at most). Styles: `standard`, `soft`, `sharp`, `fine`. Leave both out
+  unless the user asks for a look.
 - In what you read back (`soro_readBook`, `soro check`), a chart is its numbers as a small table:
   check them as you check any other.
 

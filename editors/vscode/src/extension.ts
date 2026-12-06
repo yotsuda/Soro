@@ -198,8 +198,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     // Ctrl+Shift+Up and Down on the first line of a chart (`chart/bar NAME from TABLE`): the kind before, the kind after,
     // in the order the server has them; at the first and at the last it stays. Only the kind is written over, so the
     // cursor stays on the line and the key can be pressed again.
+    // (And on a `colors` or a `style` line: the set before, the set after.)
     const onChartHead = (editor?: vscode.TextEditor): boolean =>
-        !!editor && editor.document.languageId === 'soro' && /^chart\/\p{L}*(\s|$)/u.test(editor.document.lineAt(editor.selection.active.line).text);
+        !!editor && editor.document.languageId === 'soro' && /^chart\/\p{L}*(\s|$)|^\s*(colors|style)(\s|$)/u.test(editor.document.lineAt(editor.selection.active.line).text);
     const tellChartHead = (editor?: vscode.TextEditor): void => { void vscode.commands.executeCommand('setContext', 'soro.onChartHead', onChartHead(editor)); };
     context.subscriptions.push(vscode.window.onDidChangeTextEditorSelection(event => tellChartHead(event.textEditor)), vscode.window.onDidChangeActiveTextEditor(tellChartHead));
     tellChartHead(vscode.window.activeTextEditor);
@@ -208,6 +209,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             const editor = vscode.window.activeTextEditor;
             if (!editor || !client || !onChartHead(editor)) return;
             const line = editor.selection.active.line;
+            const look = /^(\s*(colors|style)\s+)(\p{L}*)/u.exec(editor.document.lineAt(line).text);
+            if (look) {
+                // A `colors` or a `style` line: the name alone is written over.
+                const turned = await client.sendRequest<{ ok: boolean; edits: { text: string }[] } | null>(
+                    'soro/chart/look', { uri: editor.document.uri.toString(), line, what: look[2], step });
+                const next = turned?.ok && turned.edits.length > 0 ? /^\s*(?:colors|style)\s+(\p{L}*)/u.exec(turned.edits[0].text)?.[1] : undefined;
+                if (next !== undefined && next !== look[3]) await editor.edit(edit => edit.replace(new vscode.Range(line, look[1].length, line, look[1].length + look[3].length), next));
+                return;
+            }
             const answer = await client.sendRequest<{ ok: boolean; message: string; edits: { text: string }[] } | null>(
                 'soro/chart/set', { uri: editor.document.uri.toString(), line, step });
             const to = answer?.ok && answer.edits.length > 0 ? /^chart\/(\p{L}*)/u.exec(answer.edits[0].text)?.[1] : undefined;
@@ -726,6 +736,18 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
         setChart: async (chart, kind) => {
             const answer = await client!.sendRequest<{ ok: boolean; message: string; edits: { startLine: number; endLine: number; text: string }[] } | null>(
                 'soro/chart/set', { uri: of(), chart, kind });
+            if (!answer) return undefined;
+            if (!answer.ok) return { message: answer.message, bad: true };
+            const edit = new vscode.WorkspaceEdit();
+            const target = vscode.Uri.parse(of());
+            for (const e of answer.edits) edit.replace(target, new vscode.Range(e.startLine, 0, e.endLine, 0), e.text);
+            if (!await vscode.workspace.applyEdit(edit)) return { message: t('The book could not be changed.'), bad: true };
+            return undefined;
+        },
+        // The colors or the style of a chart chosen in the preview: its line (the chart's own, else the book's) is written, or one is put at the head of the book.
+        setLook: async (chart, what, name, step) => {
+            const answer = await client!.sendRequest<{ ok: boolean; message: string; edits: { startLine: number; endLine: number; text: string }[] } | null>(
+                'soro/chart/look', { uri: of(), chart, what, ...(name === null ? { step } : { name }) });
             if (!answer) return undefined;
             if (!answer.ok) return { message: answer.message, bad: true };
             const edit = new vscode.WorkspaceEdit();

@@ -329,6 +329,18 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 #chart.numbers .legend + .turn { margin-left: auto; }
 /* An area: what is under a line, filled lightly. A pie: its slices parted by the surface, and beside it every part with its number. */
 #chart .area { opacity: 0.18; stroke: none; }
+/* A chart in a set of colors of its own (Kakiwari's): on that set's ground, in its text color, whatever the editor's. */
+#chart.own-ground { background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); }
+#charttip.own-ground { background: var(--head); color: var(--vscode-editor-foreground); border-color: var(--line); }
+#chart rect.dot { stroke: var(--vscode-editor-background); stroke-width: 1.5; }
+#chart .slice.ring { fill: none; }
+#chart .slice.ring.s1 { stroke: var(--s1); }
+#chart .slice.ring.other { stroke: var(--soft); }
+#chart .label.whole { font-size: 1.5em; font-weight: 600; }
+/* The colors and the style of a chart, chosen at its head. */
+#chart select.look { flex: none; font: inherit; font-size: 0.92em; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; color: inherit; background: var(--vscode-editor-background); cursor: pointer; }
+#chart select.look:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+#chart .kinds + select.look { margin-left: 0; }
 #chart .across { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }      /* (bars lying: more of them than the frame is tall are scrolled to) */
 #chart .pie { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 36px; padding: 10px 24px 14px; }
 #chart .pie svg { flex: none; }

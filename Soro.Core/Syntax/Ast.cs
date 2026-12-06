@@ -128,10 +128,36 @@ public sealed class PageDecl(string name, int line)
     public List<TextDecl> Texts { get; } = [];
 }
 
+/// <summary>
+/// What a chart is drawn in (`colors NAME`) and how (`style NAME`): two things apart, any colors with any style, as
+/// Kakiwari has its colors apart from its theme. The colors are Kakiwari's presets by their names, so that a chart of a
+/// book and a slide of a deck are of the same colors; `standard` is Soro's own, drawn on the ground of the editor.
+/// </summary>
+public static class ChartLooks
+{
+    public const string Standard = "standard";
+    /// <summary>The sets of colors, in the order a reader turns through them (Kakiwari's order, after Soro's own).</summary>
+    public static readonly string[] Colors = [Standard, "paper", "field", "classic", "calm", "vivid", "ocean", "slate", "dusk", "sakura", "ember", "night", "ink"];
+    /// <summary>The shapes: as they come, round and thick, square, thin and bare.</summary>
+    public static readonly string[] Styles = [Standard, "soft", "sharp", "fine"];
+    public static string[] Of(string what) => what == "colors" ? Colors : Styles;
+
+    /// <summary>The name a `colors` or `style` line says, when it is one there is.</summary>
+    public static string Named(string what, string rest)
+    {
+        string name = rest.Trim();
+        if (!Of(what).Contains(name)) throw new SyntaxException($"{(name.Length == 0 ? $"`{what}` needs a name" : $"'{name}' is not a set of {(what == "colors" ? "colors" : "shapes")}")}: write `{what}` and one of {string.Join(", ", Of(what))}");
+        return name;
+    }
+}
+
 public sealed class BookDecl
 {
     public string? Title { get; set; }
     public string? Note { get; set; }
+    /// <summary>`colors NAME` and `style NAME` at the margin: for every chart of the book that does not say its own.</summary>
+    public string? Colors { get; set; }
+    public string? Style { get; set; }
     public List<ValueDecl> Values { get; } = [];
     public List<TableDecl> Tables { get; } = [];
     public List<CheckDecl> Checks { get; } = [];
@@ -176,6 +202,9 @@ public sealed class ChartDecl(string name, string source, int line)
     /// (Those that draw alike stand together: bars side by side and stacked, a line and the area under it, then the pie.)
     public static readonly string[] Kinds = ["bar", "barh", "stack", "line", "area", "pie"];
     public string Kind { get; set; } = "";
+    /// <summary>`colors NAME` and `style NAME` under the chart: its own, over the book's (see <see cref="ChartLooks"/>).</summary>
+    public string? Colors { get; set; }
+    public string? Style { get; set; }
     public List<string> Values { get; } = [];
     public string? By { get; set; }
     public string? X { get; set; }

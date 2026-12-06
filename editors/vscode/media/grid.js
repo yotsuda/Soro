@@ -902,6 +902,54 @@
     document.body.append(chartTip);
     const MOST_SERIES = 8;        // one hue each, in a fixed order; a ninth would be a hue made up
 
+    // What a chart is drawn in, and how: two things apart, any colors with any style (as Kakiwari has its colors apart
+    // from its theme). The colors are Kakiwari's presets, by their names and their values: each its ground, its text,
+    // and five for the series (its emphasis first), so that a chart here and a slide there are of the same colors. A
+    // chart in one of them is drawn on that ground, as a slide is, whatever the editor's; `standard` is Soro's own
+    // eight, on the editor's ground.
+    const CHART_COLORS = ['standard', 'paper', 'field', 'classic', 'calm', 'vivid', 'ocean', 'slate', 'dusk', 'sakura', 'ember', 'night', 'ink'];
+    const CHART_PALETTES = {
+        paper: ['#F5F2EA', '#1F1D1A', '#C0502A', '#3E6E9E', '#5F8A3E', '#E8B33F', '#E07B2E'],
+        field: ['#EEF1EC', '#16231C', '#2A7A5E', '#3B78A8', '#E08A35', '#C9503F', '#EBC43F'],
+        classic: ['#FAFAF8', '#1C1C1C', '#3976CB', '#F58C2B', '#3E9C54', '#E04A3F', '#F7C631'],
+        calm: ['#F4F3EF', '#2A2A28', '#597795', '#D9A06A', '#7BA582', '#C97570', '#6AAAA5'],
+        vivid: ['#FFFFFF', '#111418', '#2270F0', '#FF7A1A', '#19A84B', '#FF3B2F', '#FFD21F'],
+        ocean: ['#F1F5F8', '#102230', '#1F5F8B', '#2A9D8F', '#E9C46A', '#F4A261', '#E06548'],
+        slate: ['#F6F7F9', '#1B2430', '#2B4C7E', '#3E8E8A', '#D08C3E', '#6E8B3D', '#A8473F'],
+        dusk: ['#F7F1EC', '#2B1F24', '#8E3B66', '#E0742C', '#D9A93A', '#4A6FA5', '#C2453B'],
+        sakura: ['#FBF6F7', '#2E2328', '#B3446C', '#7FA7D9', '#9CC5A1', '#F2C46D', '#B79AD6'],
+        ember: ['#1A1412', '#F1E8E2', '#F28C38', '#F5C451', '#E25F4F', '#7FB3D5', '#9ACD7E'],
+        night: ['#0F1726', '#E6ECF5', '#4FC3F7', '#F7B955', '#7EE0B5', '#FF7A85', '#FFE066'],
+        ink: ['#15181D', '#ECE9E2', '#F0A43A', '#5B9BE6', '#5CC08A', '#EF6B5B', '#F2D04A'],
+    };
+    // The shapes: how round a bar ends and how thick it may be, how thick a line is and what marks its points, whether
+    // it curves, whether lines are drawn across, how deep an area is filled, how wide the hole of a pie is.
+    const CHART_STYLES = ['standard', 'soft', 'sharp', 'fine'];
+    const CHART_SHAPES = {
+        standard: { round: 4, bar: 24, line: 2, dots: 'round', curve: false, grid: true, area: 0.18, hole: 0 },
+        soft: { round: 99, bar: 34, line: 3, dots: 'none', curve: true, grid: false, area: 0.3, hole: 0.58 },
+        sharp: { round: 0, bar: 28, line: 2.5, dots: 'square', curve: false, grid: true, area: 0.34, hole: 0 },
+        fine: { round: 0, bar: 12, line: 1.5, dots: 'last', curve: false, grid: false, area: 0.12, hole: 0 },
+    };
+    const mostSeries = c => CHART_PALETTES[c.colors] ? 5 : MOST_SERIES;       // (a set of Kakiwari's has five)
+    const LOOK_VARS = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7', '--s8', '--soft', '--line', '--vscode-editor-background', '--vscode-editor-foreground', '--head'];
+    function applyLook(c) {
+        const set = CHART_PALETTES[c.colors];
+        for (const on of [chartBox, chartTip]) {
+            for (const name of LOOK_VARS) on.style.removeProperty(name);
+            on.classList.toggle('own-ground', !!set);
+            if (!set) continue;
+            const [ground, text] = set;
+            set.slice(2).forEach((hue, i) => on.style.setProperty('--s' + (i + 1), hue));
+            on.style.setProperty('--vscode-editor-background', ground);
+            on.style.setProperty('--vscode-editor-foreground', text);
+            // (As Kakiwari makes them from the two: what is said beside, and the rules.)
+            on.style.setProperty('--soft', `color-mix(in srgb, ${text} 62%, ${ground})`);
+            on.style.setProperty('--line', `color-mix(in srgb, ${text} 14%, ${ground})`);
+            on.style.setProperty('--head', `color-mix(in srgb, ${text} 6%, ${ground})`);
+        }
+    }
+
     function useChart(c) {
         chart = c;
         page = null;
@@ -974,7 +1022,9 @@
         };
         chartTip.hidden = true;
         chartBox.replaceChildren();
-        const series = c.series.slice(0, MOST_SERIES), n = c.categories.length;
+        const most = mostSeries(c), shape = CHART_SHAPES[c.style] || CHART_SHAPES.standard;
+        applyLook(c);
+        const series = c.series.slice(0, most), n = c.categories.length;
         const lined = c.kind === 'line' || c.kind === 'area', stacked = c.kind === 'stack';
 
         // The name, and what the numbers are of.
@@ -988,7 +1038,7 @@
                 key.append(el('i', 's' + (i + 1) + (lined ? ' line' : '')), s.name);
                 legend.append(key);
             });
-            if (c.series.length > MOST_SERIES) legend.append(el('span', 'more', `+${c.series.length - MOST_SERIES}`));
+            if (c.series.length > most) legend.append(el('span', 'more', `+${c.series.length - most}`));
             top.append(legend);
         }
         // The kinds a chart can be, each by its mark: pressed, the book's line is written anew (`bar` to `line`), and the
@@ -1005,6 +1055,20 @@
             kindsBar.append(one);
         }
         top.append(kindsBar);
+        // The colors and the style: chosen from the sets there are, and written into the book (the chart's own line when
+        // it has one, else the book's: every chart of the book is then of them).
+        for (const [what, names, now, why] of [['colors', CHART_COLORS, c.colors || 'standard', 'lookColors'], ['style', CHART_STYLES, c.style || 'standard', 'lookStyle']]) {
+            const choose = el('select', 'look ' + what);
+            choose.title = say(why);
+            for (const name of names) {
+                const one = el('option', '', name);
+                one.value = name;
+                one.selected = name === now;
+                choose.append(one);
+            }
+            choose.addEventListener('change', () => vscode.postMessage({ type: 'chartLook', chart: c.name, what, name: choose.value }));
+            top.append(choose);
+        }
         // Which of the two is shown, and the other to turn to.
         const numbersShown = chartBox.classList.contains('numbers');
         const turn = el('span', 'turn');
@@ -1065,7 +1129,7 @@
         const root = svg('svg', { width, height, role: 'img', 'aria-label': `${c.name}: ${c.kind}, ${series.map(s => s.name).join(', ')}` });
         // The grid and the axis: hairlines, a step off the surface.
         for (const v of ticks) {
-            root.append(svg('line', { x1: left, x2: left + plotW, y1: y(v), y2: y(v), class: v === 0 ? 'base' : 'grid' }));
+            if (v === 0 || shape.grid) root.append(svg('line', { x1: left, x2: left + plotW, y1: y(v), y2: y(v), class: v === 0 ? 'base' : 'grid' }));
             root.append(svg('text', { x: left - 8, y: y(v) + 4, class: 'tick', 'text-anchor': 'end' }, tick(v)));
         }
         // The names along the bottom: every one when they fit side by side, else every second, third…
@@ -1079,31 +1143,46 @@
         if (lined) {
             series.forEach((s, k) => {
                 // A line through the numbers that are there; where one is missing, the line stops and starts again.
-                let d = '', pen = false;
+                // (Straight from point to point, or, in a style of round shapes, a curve that leaves and arrives level.)
+                const to = (i, from) => {
+                    const px = x(i).toFixed(1), py = y(s.values[i]).toFixed(1);
+                    if (from < 0) return `M${px},${py}`;
+                    if (!shape.curve) return `L${px},${py}`;
+                    const mid = ((x(from) + x(i)) / 2).toFixed(1);
+                    return `C${mid},${y(s.values[from]).toFixed(1)} ${mid},${py} ${px},${py}`;
+                };
+                let d = '', pen = -1;
                 s.values.forEach((v, i) => {
-                    if (v === null || v === undefined) { pen = false; return; }
-                    d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
-                    pen = true;
+                    if (v === null || v === undefined) { pen = -1; return; }
+                    d += to(i, pen);
+                    pen = i;
                 });
                 // An area: what is under the line, filled lightly (the line still tells; the fill says "how much").
                 if (c.kind === 'area') {
                     let run = [];
                     const fill = () => {
-                        if (run.length > 0) root.append(svg('path', { class: 'area', style: `fill: var(--s${k + 1})`,
-                            d: `M${x(run[0]).toFixed(1)},${y(0).toFixed(1)}` + run.map(i => `L${x(i).toFixed(1)},${y(s.values[i]).toFixed(1)}`).join('') + `L${x(run[run.length - 1]).toFixed(1)},${y(0).toFixed(1)}Z` }));
+                        if (run.length > 0) root.append(svg('path', { class: 'area', style: `fill: var(--s${k + 1}); opacity: ${shape.area}`,
+                            d: `M${x(run[0]).toFixed(1)},${y(0).toFixed(1)}L${x(run[0]).toFixed(1)},${y(s.values[run[0]]).toFixed(1)}` + run.slice(1).map((i, at) => to(i, run[at])).join('') + `L${x(run[run.length - 1]).toFixed(1)},${y(0).toFixed(1)}Z` }));
                         run = [];
                     };
                     s.values.forEach((v, i) => { if (v === null || v === undefined) fill(); else run.push(i); });
                     fill();
                 }
-                root.append(svg('path', { d, class: 'line s' + (k + 1) }));
-                if (n <= 40) s.values.forEach((v, i) => { if (v !== null && v !== undefined) root.append(svg('circle', { cx: x(i), cy: y(v), r: 4, class: 'dot s' + (k + 1) })); });
+                root.append(svg('path', { d, class: 'line s' + (k + 1), style: `stroke-width: ${shape.line}` }));
+                // The points: round, square, the last alone, or none (as the style has them).
+                const lastThere = s.values.reduce((last, v, i) => v === null || v === undefined ? last : i, -1);
+                if (n <= 40 && shape.dots !== 'none') s.values.forEach((v, i) => {
+                    if (v === null || v === undefined || (shape.dots === 'last' && i !== lastThere)) return;
+                    root.append(shape.dots === 'square'
+                        ? svg('rect', { x: x(i) - 3.6, y: y(v) - 3.6, width: 7.2, height: 7.2, class: 'dot s' + (k + 1) })
+                        : svg('circle', { cx: x(i), cy: y(v), r: shape.dots === 'last' ? 3.2 : 4, class: 'dot s' + (k + 1) }));
+                });
                 if (labelEnds) root.append(svg('text', { x: x(n - 1) + 10, y: y(s.values[n - 1]) + 4, class: 'label' }, s.name));
             });
         } else if (stacked) {
             // Bars stacked: the parts of each whole one on another (what is above zero upward, what is under it downward),
             // a gap of the surface between them; round where the whole ends.
-            const each = Math.max(Math.min(40, band * 0.6), 1);
+            const each = Math.max(Math.min(shape.bar * 1.7, band * 0.6), 1);
             c.categories.forEach((_, i) => {
                 let up = 0, down = 0;
                 const parts = series.map((s, k) => ({ k, v: s.values[i] })).filter(p => p.v);
@@ -1112,7 +1191,7 @@
                     const from = p.v > 0 ? up : down, to = from + p.v;
                     if (p.v > 0) up = to; else down = to;
                     const x0 = x(i) - each / 2, top = Math.min(y(from), y(to)), h = Math.max(Math.abs(y(to) - y(from)) - (from === 0 ? 0 : 2), 0.5);
-                    const y0 = p.v > 0 ? top : top + (from === 0 ? 0 : 2), r = p === lastUp || p === lastDown ? Math.min(4, each / 2, h) : 0;
+                    const y0 = p.v > 0 ? top : top + (from === 0 ? 0 : 2), r = p === lastUp || p === lastDown ? Math.min(shape.round, each / 2, h) : 0;
                     const d = p.v > 0
                         ? `M${x0},${y0 + h}V${y0 + r}Q${x0},${y0} ${x0 + r},${y0}H${x0 + each - r}Q${x0 + each},${y0} ${x0 + each},${y0 + r}V${y0 + h}Z`
                         : `M${x0},${y0}V${y0 + h - r}Q${x0},${y0 + h} ${x0 + r},${y0 + h}H${x0 + each - r}Q${x0 + each},${y0 + h} ${x0 + each},${y0 + h - r}V${y0}Z`;
@@ -1123,10 +1202,10 @@
             });
         } else {
             // Bars: thin, with air between the groups; a gap of the surface between neighbors; round at the end that tells.
-            const count = series.length, each = Math.max(Math.min(24, (band * 0.8 - (count - 1) * 2) / count), 1), group = count * each + (count - 1) * 2;
+            const count = series.length, each = Math.max(Math.min(shape.bar, (band * 0.8 - (count - 1) * 2) / count), 1), group = count * each + (count - 1) * 2;
             series.forEach((s, k) => s.values.forEach((v, i) => {
                 if (v === null || v === undefined || v === 0) return;
-                const x0 = x(i) - group / 2 + k * (each + 2), y0 = y(Math.max(v, 0)), h = Math.abs(y(v) - y(0)), r = Math.min(4, each / 2, h);
+                const x0 = x(i) - group / 2 + k * (each + 2), y0 = y(Math.max(v, 0)), h = Math.abs(y(v) - y(0)), r = Math.min(shape.round, each / 2, h);
                 // Square where it stands on the baseline, round where it ends.
                 const d = v > 0
                     ? `M${x0},${y0 + h}V${y0 + r}Q${x0},${y0} ${x0 + r},${y0}H${x0 + each - r}Q${x0 + each},${y0} ${x0 + each},${y0 + r}V${y0 + h}Z`
@@ -1174,7 +1253,8 @@
     // the numbers along the bottom. Each bar as thick as it needs; more of them than the frame is tall are scrolled to.
     function drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height) {
         const n = c.categories.length, count = series.length;
-        const each = count === 1 ? 16 : Math.max(Math.min(12, 44 / count), 5), group = count * each + (count - 1) * 2;
+        const shape = CHART_SHAPES[c.style] || CHART_SHAPES.standard, thick = shape.bar / 24;
+        const each = (count === 1 ? 16 : Math.max(Math.min(12, 44 / count), 5)) * thick, group = count * each + (count - 1) * 2;
         const topGap = 10, bottom = 26;
         let band = Math.max(group + 10, Math.min((height - topGap - bottom) / n, group + 28));
         const total = Math.max(n * band + topGap + bottom, height);
@@ -1193,7 +1273,7 @@
         const x = v => left + (v - low) / (high - low) * plotW, y = i => topGap + band * i;
         const root = svg('svg', { width, height: total, role: 'img', 'aria-label': `${c.name}: ${c.kind}, ${series.map(s => s.name).join(', ')}` });
         for (const v of ticks) {
-            root.append(svg('line', { x1: x(v), x2: x(v), y1: topGap, y2: topGap + plotH, class: v === 0 ? 'base' : 'grid' }));
+            if (v === 0 || shape.grid) root.append(svg('line', { x1: x(v), x2: x(v), y1: topGap, y2: topGap + plotH, class: v === 0 ? 'base' : 'grid' }));
             root.append(svg('text', { x: x(v), y: topGap + plotH + 16, class: 'tick', 'text-anchor': 'middle' }, tick(v)));
         }
         const hover = svg('rect', { class: 'hover', x: 0, y: 0, width, height: band, visibility: 'hidden' });
@@ -1204,7 +1284,7 @@
             series.forEach((s, k) => {
                 const v = s.values[i];
                 if (v === null || v === undefined || v === 0) return;
-                const y0 = y(i) + (band - group) / 2 + k * (each + 2), x0 = Math.min(x(0), x(v)), w = Math.abs(x(v) - x(0)), r = Math.min(4, each / 2, w);
+                const y0 = y(i) + (band - group) / 2 + k * (each + 2), x0 = Math.min(x(0), x(v)), w = Math.abs(x(v) - x(0)), r = Math.min(shape.round, each / 2, w);
                 // Square where it stands on the baseline, round where it ends.
                 const d = v > 0
                     ? `M${x0},${y0}H${x0 + w - r}Q${x0 + w},${y0} ${x0 + w},${y0 + r}V${y0 + each - r}Q${x0 + w},${y0 + each} ${x0 + w - r},${y0 + each}H${x0}Z`
@@ -1245,8 +1325,9 @@
         const values = c.series[0] ? c.series[0].values : [];
         let parts = c.categories.map((name, i) => ({ name, value: values[i] })).filter(p => typeof p.value === 'number' && p.value > 0);
         const left = c.categories.length - parts.length;
-        if (parts.length > MOST_SERIES) {
-            const kept = new Set([...parts].sort((a, b) => b.value - a.value).slice(0, MOST_SERIES - 1));
+        const most = mostSeries(c), hole = (CHART_SHAPES[c.style] || CHART_SHAPES.standard).hole;
+        if (parts.length > most) {
+            const kept = new Set([...parts].sort((a, b) => b.value - a.value).slice(0, most - 1));
             const rest = parts.filter(p => !kept.has(p));
             parts = parts.filter(p => kept.has(p)).concat({ name: say('pieOther', rest.length), value: rest.reduce((sum, p) => sum + p.value, 0), other: true });
         }
@@ -1261,11 +1342,15 @@
         parts.forEach((p, k) => {
             const from = turned / total * 2 * Math.PI, to = (turned + p.value) / total * 2 * Math.PI;
             turned += p.value;
-            const at = angle => `${(size / 2 + r * Math.sin(angle)).toFixed(2)},${(size / 2 - r * Math.cos(angle)).toFixed(2)}`;
+            const at = (angle, reach = r) => `${(size / 2 + reach * Math.sin(angle)).toFixed(2)},${(size / 2 - reach * Math.cos(angle)).toFixed(2)}`;
+            const big = to - from > Math.PI ? 1 : 0, inner = r * hole;
             const kind = p.other ? 'other' : 's' + (k + 1);
+            // (A style with a hole: a ring, what the whole comes to written in the middle of it.)
             const slice = parts.length === 1
-                ? svg('circle', { cx: size / 2, cy: size / 2, r, class: 'slice bar ' + kind })
-                : svg('path', { d: `M${size / 2},${size / 2}L${at(from)}A${r},${r} 0 ${to - from > Math.PI ? 1 : 0} 1 ${at(to)}Z`, class: 'slice bar ' + kind });
+                ? svg('circle', hole ? { cx: size / 2, cy: size / 2, r: (r + inner) / 2, class: 'slice ring ' + kind, style: `stroke-width: ${r - inner}` } : { cx: size / 2, cy: size / 2, r, class: 'slice bar ' + kind })
+                : svg('path', { d: hole
+                    ? `M${at(from)}A${r},${r} 0 ${big} 1 ${at(to)}L${at(to, inner)}A${inner},${inner} 0 ${big} 0 ${at(from, inner)}Z`
+                    : `M${size / 2},${size / 2}L${at(from)}A${r},${r} 0 ${big} 1 ${at(to)}Z`, class: 'slice bar ' + kind });
             const row = [el('i', kind), el('span', 'name', p.name), el('span', 'amount', full(p.value)), el('span', 'share', share(p.value))];
             const tell = on => { slice.classList.toggle('told', on); for (const cell of row) cell.classList.toggle('told', on); };
             slice.addEventListener('mousemove', e => {
@@ -1284,6 +1369,7 @@
             root.append(slice);
             list.append(...row);
         });
+        if (hole) root.append(svg('text', { x: size / 2, y: size / 2 + 6, class: 'label whole', 'text-anchor': 'middle' }, total.toLocaleString(undefined, { maximumFractionDigits: 4 })));
         list.append(el('i', 'none'), el('span', 'name sum', 'Σ'), el('span', 'amount sum', full(total)), el('span', 'share', '100%'));
         const side = el('div', 'side');
         side.append(list);
@@ -1728,6 +1814,12 @@
         if ((e.ctrlKey || e.metaKey) && e.key === '0' && zoom !== 1) { zoomTo(1, -1, -1); e.preventDefault(); }
         // Ctrl+Shift+Up and Down, on a chart: the kind before, the kind after. At the first and at the last it stays
         // (the order has two ends, so that a reader knows where in it the chart is).
+        // Ctrl+Shift+Left and Right, on a chart: the colors before, the colors after (the book's line is written).
+        if (chart && !chartBox.classList.contains('numbers') && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+            vscode.postMessage({ type: 'chartLook', chart: chart.name, what: 'colors', step: e.key === 'ArrowRight' ? 1 : -1 });
+            e.preventDefault();
+            e.stopPropagation();
+        }
         if (chart && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
             const at = Math.max(CHART_KINDS.indexOf(chart.kind), 0), to = CHART_KINDS[Math.max(0, Math.min(at + (e.key === 'ArrowDown' ? 1 : -1), CHART_KINDS.length - 1))];
             if (to !== chart.kind) vscode.postMessage({ type: 'chartSet', chart: chart.name, kind: to });

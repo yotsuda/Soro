@@ -93,7 +93,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             var rows = v.Rows.Take(maxRows).Select(r => new RowModel(string.Join(", ", r.Take(v.KeyColumns)), [.. r.Select(text => new CellModel(text, null))], null, null, null)).ToList();
             tables.Add(new TableModel(v.Name, false, v.Source, v.Line, v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true, Stripes: v.Stripes, Texts: TextsOf(wb, wb.Decl.Views.FirstOrDefault(d => d.Name == v.Name)?.Texts)));
         }
-        var charts = wb.Charts.Select(c => new ChartModel(c.Name, c.Line, c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts))).ToList();
+        var charts = wb.Charts.Select(c => new ChartModel(c.Name, c.Line, c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts)) { Colors = c.Colors, Style = c.Style }).ToList();
         return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts, TextsOf(wb, wb.Decl.Texts),
             wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, p.Line, p.Note, TextsOf(wb, p.Texts) ?? []))]);
     }
@@ -130,7 +130,11 @@ public sealed record TableFilter(int Total, IReadOnlyList<ColumnFilter> Filters,
 /// A chart, as data to draw: <paramref name="Kind"/> is bar or line; <paramref name="X"/> names what is along
 /// the bottom, <paramref name="Categories"/> are its marks; each series has a number for each, or null.
 /// </summary>
-public sealed record ChartModel(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit, List<TextModel>? Texts = null);
+public sealed record ChartModel(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit, List<TextModel>? Texts = null)
+{
+    public string Colors { get; init; } = Soro.Syntax.ChartLooks.Standard;
+    public string Style { get; init; } = Soro.Syntax.ChartLooks.Standard;
+}
 
 /// <summary>A text of the book or of a table, as it is written (Markdown), with the line of the fence that opens it. <see cref="Html"/>: as a screen draws it, when someone has made that of it.</summary>
 /// <param name="Shown">The text with what it quotes of the book (`{{ … }}`) put in; null when it quotes nothing.</param>
