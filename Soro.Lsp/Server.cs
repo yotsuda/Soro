@@ -1582,7 +1582,16 @@ public sealed partial class Server(JsonRpc rpc)
         }
 
         // A text in Markdown: the fence that opens it, the place for the text, and the fence that closes it.
-        object Text() => Item("```md", 15 /* a block to fill in */, "a text in Markdown: what the book, or the table, is about (shown over the tables, or over the table)", "```md\n$0\n```", place: '~', pattern: true);
+        object Text() => Item("```md", 15 /* a block to fill in */, "a text in Markdown: what the book, or the table, is about (shown over the tables, or over the table)", Fence(), place: '~', pattern: true);
+        // (Begun as a page's is: a heading to write over (under a block, its name), an empty line as Markdown wants one
+        // after a heading, and a line that quotes the book: under a table, a column of that table. The editor puts every
+        // line as far in as the first, so none is indented here.)
+        string Fence()
+        {
+            bool under = before.Length > 0 && char.IsWhiteSpace(before[0]);
+            string title = under && Lexer.IsName(name) ? name : "Title";
+            return "```md\n# ${1:" + title + "}\n\n" + Quote(under ? table : null) + "$0\n```";
+        }
         // A backtick typed at the start of a line (one, two or three): the fence is offered at once, and taken, it stands in
         // place of what was typed (and of the backticks the editor may have put after the cursor to close them).
         if (before.Trim().Length > 0 && before.Trim().All(c => c == '`'))
@@ -1595,7 +1604,7 @@ public sealed partial class Server(JsonRpc rpc)
                 {
                     label = "```md", kind = 15, detail = "a text in Markdown: what the book, or the table, is about (shown over the tables, or over the table)",
                     filterText = "```md", sortText = "0000", insertTextFormat = 2, preselect = true,
-                    textEdit = new { range = new { start = new { line = at, character = first }, end = new { line = at, character = last } }, newText = "```md\n$0\n```" },
+                    textEdit = new { range = new { start = new { line = at, character = first }, end = new { line = at, character = last } }, newText = Fence() },
                 },
             };
         }
@@ -1603,9 +1612,9 @@ public sealed partial class Server(JsonRpc rpc)
         // to type, and under it the fence its text is written in (a page is nothing else).
         // (Its text comes with a line that quotes the book, so that a reader sees a text can: the sum of the first column
         // of numbers the book has, else its first value, else a sum of two numbers. The formula is chosen, to write over.)
-        string Quote()
+        string Quote(TableData? first = null)
         {
-            foreach (var t in (book?.Tables ?? []).OrderBy(t => t.Decl.IsPivot))
+            foreach (var t in (book?.Tables ?? []).OrderBy(t => t != first).ThenBy(t => t.Decl.IsPivot))
                 if (Lexer.IsName(t.Name) && t.Columns.FirstOrDefault(c => Lexer.IsName(c.Name) && Sample(t, c) is NumberValue { Percent: false }) is { } c)
                     return $"{c.Name}: {{{{ ${{2:sum({t.Name}.{c.Name})}} }}}}";
             return (book?.Decl.Values ?? []).FirstOrDefault() is { } v ? $"{v.Name}: {{{{ ${{2:{v.Name}}} }}}}" : "{{ ${2:1 + 2} }}";

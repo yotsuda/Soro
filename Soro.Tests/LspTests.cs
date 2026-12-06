@@ -516,7 +516,7 @@ public class LspTests
             var fence = (await other.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri = otherUri }, position = new { line = 2, character = typed.Length } })).EnumerateArray().Single();
             other.Dispose();
             Assert.Equal("```md", fence.GetProperty("label").GetString());
-            Assert.Equal("```md\n$0\n```", fence.GetProperty("textEdit").GetProperty("newText").GetString());
+            Assert.StartsWith("```md\n# ${1:", fence.GetProperty("textEdit").GetProperty("newText").GetString());   // (its text begun: a heading, and a line that quotes the book)
             Assert.Equal((start, typed.Length), (fence.GetProperty("textEdit").GetProperty("range").GetProperty("start").GetProperty("character").GetInt32(), fence.GetProperty("textEdit").GetProperty("range").GetProperty("end").GetProperty("character").GetInt32()));
         }
         // (Then the folders to go into, and the one above last: a file may lie under the book's folder or beside it.)

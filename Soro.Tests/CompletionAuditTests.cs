@@ -119,6 +119,36 @@ public class CompletionAuditTests
         Assert.Equal(2, page.GetProperty("insertTextFormat").GetInt32());
     }
 
+    [Theory]
+    [InlineData("", "", "```md\n# ${1:Title}\n\nprice: {{ ${2:sum(items.price)} }}$0\n```")]
+    // (Under a block: its name, and a column of its own. The editor puts every line as far in as the first.)
+    [InlineData("pivot p from items\n  rows kind\n  col most = max(price)\n", "  ", "```md\n# ${1:p}\n\nmost: {{ ${2:sum(p.most)} }}$0\n```")]
+    [InlineData("table t from kinds\n", "  `", "```md\n# ${1:t}\n\nprice: {{ ${2:sum(items.price)} }}$0\n```")]     // (a table of no numbers: the book's first)
+    public async Task The_text_a_fence_is_put_in_with_starts_as_a_pages_does(string block, string typed, string put)
+    {
+        Server.DataPause = TimeSpan.Zero;
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        using var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new Client(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), Items, new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "kinds.csv"), Kinds, new UTF8Encoding(false));
+        var uri = UriOf(Path.Combine(dir, "book.soro"));
+        var lines = (Head + block + typed).Split('\n');
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = Head + block + typed } });
+        var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = lines.Length - 1, character = lines[^1].Length } });
+        var fence = answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "```md");
+        Assert.Equal(put, fence.TryGetProperty("textEdit", out var edit) ? edit.GetProperty("newText").GetString() : fence.GetProperty("insertText").GetString());
+        // As it stands, the book calculates.
+        var text = put.Replace("$0", "");
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"\$\{\d:([^}]*)\}", "$1");
+        var wb = new Workbook(Head + block + (typed.StartsWith(' ') ? "  " + text.Replace("\n", "\n  ") : text) + "\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+    }
+
     [Fact]
     public async Task The_text_of_a_new_page_quotes_the_sum_of_a_column_of_the_book_and_what_it_puts_in_is_a_book_without_errors()
     {

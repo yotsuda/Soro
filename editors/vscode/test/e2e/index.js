@@ -906,7 +906,8 @@ async function run(clipboardWorks) {
             const list = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', typedDoc.uri, editor.selection.active, '`');
             return list.items.find(i => label(i) === '```md');
         });
-        assert.strictEqual(fence.insertText.value, '```md\n$0\n```');
+        // (Its text begun: the name of the table as a heading, and a line that quotes the book.)
+        assert.match(fence.insertText.value, /^```md\n# \$\{1:[^}]+\}\n\n.*\{\{ \$\{2:[^}]+\} \}\}\$0\n```$/);
         const where = fence.range.replacing || fence.range;
         assert.deepStrictEqual([where.start.character, where.end.character], [2, 3], 'the fence stands in place of the backtick that was typed');
         await vscode.commands.executeCommand('workbench.action.files.revert');
