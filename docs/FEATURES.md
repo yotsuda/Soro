@@ -31,6 +31,15 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
 - **Encodings and separators are found from the file**: UTF-8, UTF-16, Shift_JIS, EUC-JP,
   GB18030, Big5, EUC-KR, Windows-1252; comma, tab, semicolon, bar. When the guess is wrong,
   click it in the status line and say what the file is.
+- **Rows of JSON are read as a table**: a file whose lines each hold one object (`.jsonl`, `.ndjson`, `.log`;
+  what stands before the first `{` of a line is left out, as the time and the level of a UiPath robot's log),
+  or a `.json` file of one array of objects. Each object is a row; its keys are the columns, in the order they
+  first come (`activityInfo_name` for a key inside an object; an array as its JSON; a line with no object in a
+  column `_line`). **Open as a Grid** (the file's right-click menu, or the button at the top right of a `.log`
+  or `.jsonl` open as text) shows it; it is filtered, sorted, searched, copied and exported, and nothing is
+  typed into it: Soro does not write to such a file. A book reads it as it reads a CSV file
+  (`table logs from run.log`). The file is set out as CSV in the temp folder first, which takes a moment for a
+  large one (about three seconds for 280 MB).
 - Column widths by dragging the line between two names (they are kept for the next time); the sum, average and count of a
   selection in the status line.
 

@@ -160,7 +160,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         for (const [folder, watch] of outside) if (!wanted.has(folder)) { watch.dispose(); outside.delete(folder); }
         for (const folder of wanted) {
             if (outside.has(folder)) continue;
-            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '*.{csv,tsv,tab}'));
+            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '*.{csv,tsv,tab,jsonl,ndjson,json,log}'));
             outside.set(folder, vscode.Disposable.from(watch, watch.onDidChange(recalculate), watch.onDidCreate(recalculate), watch.onDidDelete(recalculate)));
         }
     };
@@ -188,7 +188,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                 if (document.languageId === 'soro') void client?.sendRequest('soro/refreshPreview', { uri: document.uri.toString() });
         }, 200);
     };
-    const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,tsv,tab}');
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,tsv,tab,jsonl,ndjson,json,log}');
 
     // The words: Japanese on a Japanese system, even while VS Code itself is in English (see l10n.ts).
     loadWords(context);
@@ -286,7 +286,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             const dir = path.dirname(document.uri.fsPath);
             for (let line = 0; line < document.lineCount; line++) {
                 const text = document.lineAt(line).text;
-                const found = /^table\s+\S+\s+from\s+(\S.*?\.(?:csv|tsv|tab))\s*(?:\/\/.*)?$/i.exec(text);
+                const found = /^table\s+\S+\s+from\s+(\S.*?\.(?:csv|tsv|tab|jsonl|ndjson|json|log))\s*(?:\/\/.*)?$/i.exec(text);
                 if (!found || found[1].includes('*')) continue;
                 const file = path.resolve(dir, found[1]);
                 if (!fs.existsSync(file)) continue;
@@ -303,6 +303,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     sheetEditor = new SheetEditor(context, () => client!, () => clipboard);
     context.subscriptions.push(vscode.window.registerCustomEditorProvider(SheetEditor.viewType, sheetEditor,
         { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: true }));
+    // Rows of JSON (a log, JSON Lines) open in the same grid, to be read: when asked for, since such a file is as
+    // often read as text (`Open as a Grid`, or VS Code's `Open With…`).
+    context.subscriptions.push(vscode.window.registerCustomEditorProvider(ROWS, sheetEditor,
+        { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: true }));
 
     // The preview of a book is an editor of its file that only reads it: a panel for each time VS Code opens one
     // (beside the text, split off another preview, with the window when it comes back).
@@ -318,6 +322,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             catch (e) { void vscode.window.showErrorMessage(t('Soro: the preview could not be opened: {0}', e instanceof Error ? e.stack ?? e.message : String(e))); }
         }),
         vscode.commands.registerCommand('soro.openGrid', (given?: unknown) => openSheet(context, given)),
+        vscode.commands.registerCommand('soro.openRows', (given?: unknown) => {
+            const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+            const uri = given instanceof vscode.Uri ? given
+                : vscode.window.activeTextEditor?.document.uri ?? (input instanceof vscode.TabInputText ? input.uri : undefined);
+            if (uri) void vscode.commands.executeCommand('vscode.openWith', uri, ROWS);
+        }),
         vscode.commands.registerCommand('soro.exportXlsx', (given?: unknown) => exportXlsx(given)),
         vscode.commands.registerCommand('soro.goToLine', goToLine),
         // Each grid follows the file of its kind being looked at.
@@ -543,6 +553,7 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
 }
 
 const PREVIEW = 'soro.preview';
+const ROWS = 'soro.rows';
 
 /** A preview of a book in a panel VS Code made for it (opened, split off another, or brought back with the window). */
 function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPanel: vscode.WebviewPanel): void {

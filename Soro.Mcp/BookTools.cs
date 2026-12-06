@@ -44,7 +44,7 @@ public static class BookTools
 
     [McpServerTool(Name = "soro_inspectCsv", ReadOnly = true, Idempotent = true)]
     [Description("Describes a CSV file without returning its rows: for each column its kind (number, date, month, text), how many cells are empty, its range or its values, and the cells that do not fit; then a start for the `table` that reads it. Use it before writing a table, instead of reading the file.")]
-    public static string InspectCsv([Description("The CSV file's absolute path.")] string path) => Inspector.Describe(path);
+    public static string InspectCsv([Description("The CSV file's absolute path (or a file of rows of JSON: .jsonl, .ndjson, .json, .log).")] string path) => Inspector.Describe(path);
 
     [McpServerTool(Name = "soro_readBook", ReadOnly = true, Idempotent = true)]
     [Description("Calculates a book and returns it: every value, each table and pivot with its first rows and totals, how the checks came out, every finding with its line, and the source text to copy `old` from for soro_proposeBook.")]

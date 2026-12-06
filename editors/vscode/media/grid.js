@@ -357,12 +357,15 @@
             opened.clear();
             summary.hidden = tabs.hidden = true;
             ({ rows, columns, header, widths, numbers } = m.layout);
-            editable = filterable = !!m.layout.editable;
+            editable = !!m.layout.editable;
+            // (Rows of JSON are read and not typed into: filtered and sorted all the same.)
+            filterable = editable || !!m.layout.filterable;
             fileRows = m.layout.total ?? rows;
             format = editable && m.layout.encoding ? m.layout : null;
             formatText.textContent = format ? `${format.encoding.toUpperCase()} · ${say(SIGNS[format.delimiter] || 'comma')}` : '';
             formatText.title = format ? say('chooseFormat') : '';
             formatText.className = format ? 'format' : '';
+            if (!format && m.layout.readOnly) { formatText.textContent = say('readOnly'); formatText.title = say('readOnlyWhy'); }
             // (The book of a CSV file is opened from the editor's title, where the other buttons are: nothing over the grid.)
             if (format) { topBar.hidden = true; topBar.replaceChildren(); }
             filterTexts = [];

@@ -19,6 +19,9 @@ The first release, as a preview.
   million rows in one to four seconds.
 - `[grid]` **Encodings and separators are found from the file** (UTF-8, UTF-16, Shift_JIS, EUC-JP,
   GB18030, Big5, EUC-KR, Windows-1252; comma, tab, semicolon, bar), and a save keeps them.
+- `[grid]` **Logs and other rows of JSON open as a table**, to be read: lines that each hold one object
+  (JSON Lines, the log of a UiPath robot) or a `.json` file of one array of objects. **Open as a Grid** shows
+  such a file, filtered, sorted and searched as a CSV file is, and a book reads it (`table logs from run.log`).
 - `[book]` **A book (`.soro`) beside the CSV files**: types and units for the columns, calculated
   columns, checks, values, and tables written in the book itself. What does not add up is said
   with the row and the reason.

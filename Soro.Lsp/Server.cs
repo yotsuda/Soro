@@ -138,7 +138,7 @@ public sealed partial class Server(JsonRpc rpc)
     {
         // What servers before this one left in the temp folder when they were killed (copies of unsaved files, each as
         // large as its file) is deleted, aside from the start: it must not hold the editor up.
-        System.Threading.Tasks.Task.Run(CsvStore.SweepLeftovers);
+        System.Threading.Tasks.Task.Run(() => CsvStore.SweepLeftovers() + JsonRows.SweepLeftovers());
         return Capabilities;
     }
 
@@ -542,7 +542,7 @@ public sealed partial class Server(JsonRpc rpc)
             var advice = PivotAdvisor.For(path, p.TryGetProperty("japanese", out var j) && j.ValueKind == JsonValueKind.True);
             return new { book = advice.Book, message = advice.Message };
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException or InvalidDataException) { return null; }
     }
 
     /// <summary>The CSV files a book reads, to open them beside it.</summary>
@@ -1188,7 +1188,7 @@ public sealed partial class Server(JsonRpc rpc)
                 try
                 {
                     var folder = Path.GetFullPath(Path.Combine(doc.Dir, into));
-                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i)));
+                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab" or ".jsonl" or ".ndjson" or ".log").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i)));
                     // The folders in it, to go into (not the hidden ones), and the one above it, last: a book mostly reads what lies beside it or under it.
                     items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
                         .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the files in it", again: true, order: 300 + i)));

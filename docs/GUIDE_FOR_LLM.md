@@ -72,6 +72,7 @@ At the left edge:
 | `book TITLE` | the book; `note TEXT` under it says what it is for |
 | `value NAME = EXPRESSION` | one value: a rate, a budget, a version to compare |
 | `table NAME from FILE.csv` | reads a CSV file (`.tsv` and `.tab` too; the encoding and the sign between fields are found from the file); `runs/*.csv` reads several with the same header |
+| `table NAME from FILE.log` | reads rows of JSON (`.jsonl`, `.ndjson`, `.log`: one object on each line, what stands before its `{` left out; `.json`: one array of objects). Each object is a row, its keys the columns; a key inside an object is `outer_inner`. Read only: `soro_editRows` does not write to it |
 | `table NAME` | a small table written in the book, with rows `- a, b` under it |
 | `table NAME from TABLE` | the same rows as another table, with more columns |
 | `show A, B*, *` (under a table or a pivot) | the columns it shows, in this order; without it, all. `*` stands for any letters (`B*`: names that start with B; `*` alone: all the others). The columns not shown are still calculated with |

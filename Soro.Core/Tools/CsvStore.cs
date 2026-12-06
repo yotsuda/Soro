@@ -94,6 +94,8 @@ public sealed partial class CsvStore
             if (File.Exists(cut) && File.GetLastWriteTimeUtc(cut) < DateTime.UtcNow.AddMinutes(-1)) File.Delete(cut);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        // Rows of JSON: read from the CSV made of them, and only read.
+        if (JsonRows.Is(path)) return new CsvStore(CsvFile.Open(JsonRows.Csv(path), progress: read), System.IO.Path.GetFullPath(path)) { ReadOnly = true };
         if (backup == null) return new CsvStore(CsvFile.Open(path, progress: read), System.IO.Path.GetFullPath(path));
         // A backup that holds only what was changed (see SaveChanges): the file is read where it lies, and the changes are put on it.
         if (IsChanges(backup)) return OpenChanges(path, backup);
@@ -106,6 +108,9 @@ public sealed partial class CsvStore
     }
 
     string? _kept;
+
+    /// <summary>Whether the file is only read: rows of JSON (see <see cref="JsonRows"/>). Nothing is typed into it and it is not saved.</summary>
+    public bool ReadOnly { get; private init; }
 
     const string KeptPrefix = "soro-restored-";
     static readonly HashSet<string> KeptNow = [];
@@ -157,6 +162,7 @@ public sealed partial class CsvStore
     /// </summary>
     public static CsvStore? OpenHead(string path, long bytes = 1 << 22)
     {
+        if (JsonRows.Is(path)) return null;      // (rows of JSON are set out whole before any is shown)
         var file = CsvFile.Open(path, head: bytes);
         return file.Partial && file.RecordCount >= 2 ? new CsvStore(file, System.IO.Path.GetFullPath(path)) : null;
     }
@@ -197,7 +203,7 @@ public sealed partial class CsvStore
     /// <summary>Lets go of every change: the file as it is on the disk.</summary>
     public void Revert()
     {
-        _file = Read(Path);
+        _file = Read(JsonRows.Data(Path));
         Reset();
         Forget();
     }
@@ -209,6 +215,13 @@ public sealed partial class CsvStore
     /// </summary>
     public bool Reload()
     {
+        if (ReadOnly)
+        {
+            if (!File.Exists(Path) || JsonRows.IsCurrent(Path, _file.Path)) return false;
+            _file = CsvFile.Open(JsonRows.Csv(Path));
+            Reset();
+            return true;
+        }
         if (IsChanged || _kept != null || _file.IsCurrent() || !File.Exists(Path)) return false;
         // A file that has only grown is not gone over again from its start: what was found of it is kept.
         _file = CsvFile.Open(Path, _saidEncoding, _saidDelimiter, _file);

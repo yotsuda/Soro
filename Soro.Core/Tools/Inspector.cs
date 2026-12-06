@@ -14,7 +14,9 @@ public static class Inspector
     public static string Describe(string path)
     {
         if (!File.Exists(path)) return $"No file at {path}.";
-        var rows = Csv.Parse(File.ReadAllText(path));
+        List<string[]> rows;
+        try { rows = Csv.Parse(File.ReadAllText(JsonRows.Data(path))); }
+        catch (InvalidDataException e) { return e.Message; }
         var name = Path.GetFileName(path);
         if (rows.Count == 0) return $"{name} is empty: its first line must name the columns.";
 

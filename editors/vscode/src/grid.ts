@@ -344,6 +344,8 @@ export function words(): Record<string, string> {
         separator: t('Separator'),
         auto: t('Auto-detect'),
         chooseFormat: t('Click to say how the file is written, when the text is garbled or the columns are not split.'),
+        readOnly: t('JSON · read only'),
+        readOnlyWhy: t('The rows of a file of JSON are shown as a table, to be read: filtered, sorted and searched, with nothing typed into them.'),
         comma: t('comma-separated'),
         tab: t('tab-separated'),
         semicolon: t('semicolon-separated'),

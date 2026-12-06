@@ -156,7 +156,8 @@ public class CsvStoreShapeTests
         var newName = File_($"soro-restored-{tag}b.csv");
         try
         {
-            Assert.True(CsvStore.SweepLeftovers() >= 2);
+            // (How many it deleted is not asked: a server started by another test sweeps too, and may have come first.)
+            CsvStore.SweepLeftovers();
             Assert.False(File.Exists(dead));
             Assert.False(File.Exists(oldName));
             Assert.True(File.Exists(mine));

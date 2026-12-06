@@ -118,6 +118,10 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
   the one column it needs.
 - **Encodings and separators are found from the file**: UTF-8, UTF-16, Shift_JIS, EUC-JP, GB18030,
   Big5, EUC-KR, Windows-1252; comma, tab, semicolon, bar.
+- **Logs and other rows of JSON open as a table too**, to be read: a file of lines that each hold one
+  object (JSON Lines; the log of a UiPath robot, where a time stands before each object), or a
+  `.json` file of one array of objects. Each object is a row and its keys are the columns. Right-click
+  the file and choose **Open as a Grid**; filter, sort and search it, or read it from a book.
 
 How fast, on two files: one wide (619 MB, 200,000 rows × 40 columns) and one long (1.6 GB,
 16 million rows × 11 columns — fifteen times the rows a sheet of Excel holds). One desktop

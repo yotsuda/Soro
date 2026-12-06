@@ -84,11 +84,13 @@ public sealed partial class Server
     // Something done with the store of a request, one thing at a time (a store is not for two threads at once).
     // While a large file is still being gone over, only its start is there: what reads it (`whileRead`) is done with
     // the start, and anything else is refused, said in the shape of the request's own answer (`busy`).
-    object? WithStore(JsonElement p, Func<CsvStore, object?> act, bool whileRead = false, Func<CsvStore, string, object?>? busy = null)
+    object? WithStore(JsonElement p, Func<CsvStore, object?> act, bool whileRead = false, Func<CsvStore, string, object?>? busy = null, bool writes = false)
     {
         if (p.TryGetProperty("uri", out var asked) && _reading.TryGetValue(asked.GetString() ?? "", out var reading))
             lock (reading.Head) return whileRead ? act(reading.Head) : (busy ?? ((head, wait) => Changed(head, false, wait)))(reading.Head, reading.Wait);
         if (!p.TryGetProperty("uri", out var uri) || !_stores.TryGetValue(uri.GetString() ?? "", out var store)) return null;
+        // Rows of JSON are only read: what would write to them is refused, in the shape of the request's own answer.
+        if (writes && store.ReadOnly) lock (store) return (busy ?? ((s, why) => Changed(s, false, why)))(store, JsonRows.ReadOnlyFile);
         try
         {
             int before;
@@ -103,7 +105,7 @@ public sealed partial class Server
             _ = DataChanged();
             return answer;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             return new { ok = false, message = e.Message };
         }
@@ -122,7 +124,10 @@ public sealed partial class Server
             header = Wide(first.Header, ""),
             widths = Wide(first.ColumnWidths(), 8),
             numbers = Wide(first.ColumnTypes().Select(t => t.Kind == TypeKind.Number), false),
-            editable = true,
+            // Rows of JSON are read and not written: filtered, sorted and searched, with nothing typed.
+            editable = !store.ReadOnly,
+            filterable = true,
+            readOnly = store.ReadOnly,
             encoding = store.EncodingName,
             delimiter = store.Delimiter.ToString(),
             // Only the start of a large file, shown while the rest is gone over (the editor is told when all of it is there).
@@ -177,7 +182,7 @@ public sealed partial class Server
             }
             lock (store) return StoreLayout(store);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             return new { error = e.Message };
         }
@@ -271,7 +276,7 @@ public sealed partial class Server
         {
             return new { changed = Changed(store, false, e.Message), cells = 0, row = -1, column = -1 };
         }
-    }, busy: (head, wait) => new { changed = Changed(head, false, wait), cells = 0, row = -1, column = -1 });
+    }, busy: (head, wait) => new { changed = Changed(head, false, wait), cells = 0, row = -1, column = -1 }, writes: true);
 
     /// <summary>What a column holds, each value with how many rows have it, for a list to choose from; `complete` false when there are more than are told.</summary>
     [JsonRpcMethod("soro/store/values")]
@@ -300,19 +305,19 @@ public sealed partial class Server
     /// <summary>Gives a cell the value that was typed into it.</summary>
     [JsonRpcMethod("soro/store/set")]
     public object? StoreSet(JsonElement p) => WithStore(p, store =>
-        Changed(store, store.SetCell(p.GetProperty("row").GetInt32(), p.GetProperty("column").GetInt32(), p.GetProperty("value").GetString() ?? "")));
+        Changed(store, store.SetCell(p.GetProperty("row").GetInt32(), p.GetProperty("column").GetInt32(), p.GetProperty("value").GetString() ?? "")), writes: true);
 
     [JsonRpcMethod("soro/store/paste")]
     public object? StorePaste(JsonElement p) => WithStore(p, store =>
         Changed(store, store.Paste(p.GetProperty("row").GetInt32(), p.GetProperty("column").GetInt32(), p.GetProperty("text").GetString() ?? "",
-            p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32())));
+            p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32())), writes: true);
 
     [JsonRpcMethod("soro/store/clear")]
     public object? StoreClear(JsonElement p) => WithStore(p, store =>
     {
         var (r0, c0, r1, c1) = Block(p);
         return Changed(store, store.Clear(r0, c0, r1, c1));
-    });
+    }, writes: true);
 
     /// <summary>
     /// The shape of the table: `what` is insertRows (`row`, `count`), deleteRows (`firstRow`,
@@ -336,7 +341,7 @@ public sealed partial class Server
             var other => SheetChange.Refuse($"'{other}' is not a change of shape."),
         };
         return Changed(store, change);
-    });
+    }, writes: true);
 
     [JsonRpcMethod("soro/store/undo")]
     public object? StoreUndo(JsonElement p) => WithStore(p, store => Changed(store, store.Undo(), ""));
@@ -349,6 +354,8 @@ public sealed partial class Server
     public object? StoreSave(JsonElement p) => WithStore(p, store =>
     {
         var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : null;
+        // (Rows of JSON are not saved; a copy of them, as CSV, can be written.)
+        if (store.ReadOnly && !(path != null && p.TryGetProperty("copy", out var asCopy) && asCopy.GetBoolean())) return Changed(store, false, JsonRows.ReadOnlyFile);
         // What the editor keeps of unsaved changes, a moment after each: for a large file only the changes (written whole,
         // it would be the whole file again for every cell typed).
         if (path != null && p.TryGetProperty("backup", out var backup) && backup.GetBoolean() && store.Size >= HeadFrom) store.SaveChanges(path);
@@ -394,7 +401,7 @@ public sealed partial class Server
         {
             return new { ok = false, message = e.Message, layout = (object?)null };
         }
-    }, busy: (_, wait) => new { ok = false, message = wait, layout = (object?)null });
+    }, busy: (_, wait) => new { ok = false, message = wait, layout = (object?)null }, writes: true);
 
     /// <summary>Reads the file again when it changed on the disk and nothing is changed here; `ok` says whether it was read again.</summary>
     [JsonRpcMethod("soro/store/reload")]

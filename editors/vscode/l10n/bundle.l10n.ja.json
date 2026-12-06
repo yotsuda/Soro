@@ -84,6 +84,8 @@
   "Separator": "区切り文字",
   "Auto-detect": "自動判定",
   "Click to say how the file is written, when the text is garbled or the columns are not split.": "文字化けしているとき、列が分かれないときは、ここを押して文字コードと区切り文字を選びます。",
+  "JSON · read only": "JSON · 読み取り専用",
+  "The rows of a file of JSON are shown as a table, to be read: filtered, sorted and searched, with nothing typed into them.": "JSON のファイルの行を、読むための表として見せています。絞り込み・並べ替え・検索はできますが、入力はできません。",
   "Sort Smallest to Largest (A to Z)": "昇順で並べ替え",
   "Sort Largest to Smallest (Z to A)": "降順で並べ替え",
   "Clear Sort (the order of the file)": "並べ替えを解除（ファイルの順）",

@@ -31,6 +31,7 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
     {
         if (open?.Invoke(path) is { } tree) return tree;
         var info = new FileInfo(path);
+        // (Rows of JSON are read from the CSV made of them, which is about as large.)
         outline &= info.Length > OutlineOver;
         if (_disk.TryGetValue(path, out var kept) && kept.Written == info.LastWriteTimeUtc && kept.Length == info.Length && (OutlineOf(kept.Tree) != null) == outline) return kept.Tree;
         // As the grid reads it: its encoding and the sign between its fields are found from the file.
@@ -38,11 +39,11 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         if (outline)
         {
             // A file that has only grown since it was read: what was read of it (its columns too) is kept.
-            var file = CsvFile.Open(path, before: kept.Tree == null ? null : OutlineOf(kept.Tree));
+            var file = JsonRows.Is(path) ? CsvFile.Open(JsonRows.Csv(path)) : CsvFile.Open(path, before: kept.Tree == null ? null : OutlineOf(kept.Tree));
             read = file.Outline();
             _outlines.Add(read, file);
         }
-        else read = CsvFile.ReadTree(path);
+        else read = CsvFile.ReadTree(JsonRows.Data(path));
         _disk[path] = (info.LastWriteTimeUtc, info.Length, read);
         return read;
     }
@@ -50,7 +51,7 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
     /// <summary>The text of a file as it is written (of an outlined file too: read from the disk for this).</summary>
     public string Text(string path)
     {
-        if (_disk.TryGetValue(path, out var kept) && OutlineOf(kept.Tree) != null) return CsvFile.ReadTree(path).Text;
+        if (_disk.TryGetValue(path, out var kept) && OutlineOf(kept.Tree) != null) return CsvFile.ReadTree(JsonRows.Data(path)).Text;
         return Tree(path).Text;
     }
 }
@@ -128,7 +129,9 @@ public sealed partial class Workbook
         {
             var name = Path.GetFileName(file);
             // One large file is read in outline: its columns as they are asked for. (Several files together are read whole.)
-            var tree = _sources.Tree(file, outline: files.Length == 1);
+            CsvTree tree;
+            try { tree = _sources.Tree(file, outline: files.Length == 1); }
+            catch (InvalidDataException e) { Error("DC223", e.Message, t.Decl.Line, t.Name); continue; }
             var outlined = _sources.OutlineOf(tree);
             if (tree.RecordCount == 0 || tree[0].IsBlank) { Error("DC223", $"'{name}' is empty, or starts with an empty line: its first line must name the columns", t.Decl.Line, t.Name); continue; }
 

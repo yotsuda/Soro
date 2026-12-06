@@ -1,0 +1,106 @@
+using System.Text;
+
+namespace Soro.Tests;
+
+/// <summary>A file of JSON read as a table: each object a row, its keys the columns. Read, and not written.</summary>
+public class JsonRowsTests
+{
+    // The log of a robot of UiPath: the time and the level, then an object, on each line.
+    const string Log =
+        "10:24:19.0937 Info {\"message\":\"Main execution started\",\"level\":\"Information\",\"timeStamp\":\"2026-11-07T10:24:19.0937+09:00\",\"processName\":\"Invoices\",\"jobId\":\"a1\"}\n" +
+        "10:24:20.5121 Info {\"message\":\"Read 12 rows, 3 skipped\",\"level\":\"Information\",\"timeStamp\":\"2026-11-07T10:24:20.5121+09:00\",\"processName\":\"Invoices\",\"jobId\":\"a1\",\"rows\":12,\"activityInfo\":{\"name\":\"Read Range\",\"ok\":true}}\n" +
+        "\n" +
+        "10:24:21.0004 Error {\"message\":\"Could not find \\\"Save\\\"\\nat Main.xaml\",\"level\":\"Error\",\"timeStamp\":\"2026-11-07T10:24:21.0004+09:00\",\"processName\":\"Invoices\",\"jobId\":\"a1\",\"tags\":[\"ui\",1],\"note\":null}\n" +
+        "the robot stopped here\n";
+
+    static string Write(string name, string text)
+    {
+        var path = Path.Combine(TestDirs.New(), name);
+        File.WriteAllText(path, text, new UTF8Encoding(false));
+        return path;
+    }
+
+    static List<string> Rows(CsvStore store) => [.. store.Shown(0, 100).Select(r => string.Join("|", r.Cells))];
+
+    static string Header(CsvStore store) => string.Join(" ", store.Rows(0, 0).Sheet.Header);
+
+    [Fact]
+    public void Each_object_is_a_row_and_its_keys_are_the_columns()
+    {
+        var store = CsvStore.Open(Write("2026-11-07_Execution.log", Log));
+        Assert.True(store.ReadOnly);
+        // The columns in the order they first come; a key inside an object is named with both; a line with no object has a column of its own.
+        Assert.Equal("message level timeStamp processName jobId rows activityInfo_name activityInfo_ok tags note _line", Header(store));
+        Assert.Equal(4, store.RowCount);
+        var rows = Rows(store);
+        Assert.Equal("Main execution started|Information|2026-11-07T10:24:19.0937+09:00|Invoices|a1||||||", rows[0]);
+        Assert.Equal("Read 12 rows, 3 skipped|Information|2026-11-07T10:24:20.5121+09:00|Invoices|a1|12|Read Range|true|||", rows[1]);
+        Assert.Equal("Could not find \"Save\"\nat Main.xaml|Error|2026-11-07T10:24:21.0004+09:00|Invoices|a1||||[\"ui\",1]||", rows[2]);
+        Assert.Equal("||||||||||the robot stopped here", rows[3]);
+        store.Close();
+    }
+
+    [Fact]
+    public void The_rows_are_filtered_and_sorted_as_those_of_a_CSV_file()
+    {
+        var store = CsvStore.Open(Write("run.jsonl", Log));
+        store.Filter([new ColumnFilter(1, "Error", null)]);
+        Assert.Equal(1, store.ShownCount);
+        store.Filter([]);
+        store.Sort(0, false);
+        Assert.StartsWith("Could not find", store.Shown(0, 1)[0].Cells[0]);
+    }
+
+    [Fact]
+    public void A_file_that_was_written_on_is_read_again()
+    {
+        var path = Write("run.log", Log);
+        var store = CsvStore.Open(path);
+        Assert.False(store.Reload());
+        File.AppendAllText(path, "10:25:00.0000 Info {\"message\":\"done\",\"level\":\"Information\",\"seconds\":41.5}\n");
+        Assert.True(store.Reload());
+        Assert.Equal(5, store.RowCount);
+        Assert.EndsWith("seconds", Header(store));
+        Assert.Equal("41.5", store.Shown(4, 1)[0].Cells[^1]);
+    }
+
+    [Fact]
+    public void An_array_of_objects_in_a_json_file_is_rows_too()
+    {
+        var store = CsvStore.Open(Write("people.json", "﻿ [\n  {\"name\": \"Aoki\", \"age\": 41, \"first name\": \"Rin\"},\n  {\"name\": \"Baba\", \"address\": {\"city\": \"Kobe\"}}\n]\n"));
+        Assert.Equal("name age first_name address_city", Header(store));
+        Assert.Equal(["Aoki|41|Rin|", "Baba|||Kobe"], Rows(store));
+    }
+
+    [Fact]
+    public void A_file_with_no_object_in_it_is_not_a_table()
+    {
+        var e = Assert.Throws<InvalidDataException>(() => CsvStore.Open(Write("plain.log", "started\nstopped\n")));
+        Assert.Contains("holds no rows of JSON", e.Message);
+        Assert.Contains("holds no rows of JSON", Inspector.Describe(Write("other.log", "nothing here\n")));
+    }
+
+    [Fact]
+    public void A_book_reads_it_as_it_reads_a_CSV_file_and_does_not_write_to_it()
+    {
+        var path = Write("run.log", Log);
+        var book = """
+            table logs from run.log
+              col rows : int
+            table errors from logs
+              where level = "Error"
+
+            value read = sum(logs.rows ?? 0)
+            """;
+        var wb = new Workbook(book, Path.GetDirectoryName(path)!);
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
+        Assert.Equal(4, wb.FindTable("logs")!.RowCount);
+        Assert.Equal(1, wb.FindTable("errors")!.RowCount);
+        Assert.Contains("12", TextReport.Render(wb));
+
+        var (written, message) = RowEditor.Apply(book, Path.GetDirectoryName(path)!, "logs", [new RowOp("delete", "1")]);
+        Assert.False(written);
+        Assert.Contains("file of JSON", message);
+        Assert.Equal(Log, File.ReadAllText(path));
+    }
+}

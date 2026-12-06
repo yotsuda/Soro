@@ -242,6 +242,7 @@ public static partial class GridEditor
                     return GridChange.Refuse($"There is no row of '{JoinedFrom(column) ?? data.Name}' behind this cell of '{t.Name}' (the join found none): add the row there. Nothing was changed.");
                 var (file, line, _) = wb.Locate(t, row, column);
                 if (file == null) return GridChange.Refuse($"The rows of '{home.Name}' are written in the book, not in a CSV file: change them there.");
+                if (JsonRows.Is(file)) return GridChange.Refuse(JsonRows.ReadOnly(home.Name));
                 if (!lines.TryGetValue((file, line), out var fields)) lines[(file, line)] = fields = [];
                 fields[home.Columns.Where(c => c.Raw != null).ToList().IndexOf(origin)] = value;
             }
@@ -252,6 +253,7 @@ public static partial class GridEditor
             else
             {
                 if (!added.TryGetValue(row, out var cells)) added[row] = cells = [.. Enumerable.Repeat("", header.Count)];
+                if (data.Files.Any(JsonRows.Is)) return GridChange.Refuse(JsonRows.ReadOnly(data.Name));
                 cells[field] = value;
             }
         }

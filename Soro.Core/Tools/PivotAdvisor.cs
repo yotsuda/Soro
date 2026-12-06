@@ -33,7 +33,7 @@ public static class PivotAdvisor
 
     public static PivotAdvice For(string path, bool japanese = false)
     {
-        var file = CsvFile.Open(path);
+        var file = CsvFile.Open(JsonRows.Data(path));
         var (sheet, _) = file.Rows(0, Sample);
         var header = sheet.Header.Select(h => h.Trim()).ToList();
         var rows = sheet.Window(0, Sample).Select(r => r.Cells).ToList();

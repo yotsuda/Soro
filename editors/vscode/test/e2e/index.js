@@ -482,6 +482,35 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     });
 
+    await step('a log of rows of JSON opens in the grid when asked to: read, filtered, and not typed into', async () => {
+        const logPath = path.join(dir, '2026-11-07_Execution.log');
+        const text = '10:24:19.0937 Info {"message":"started","level":"Information","jobId":"a1"}\n'
+            + '10:24:21.0004 Error {"message":"no button, \\"Save\\"","level":"Error","jobId":"a1","activityInfo":{"name":"Click"}}\n';
+        fs.writeFileSync(logPath, text);
+        const uri = vscode.Uri.file(logPath);
+        await vscode.commands.executeCommand('soro.openRows', uri);
+        const grid = await until('the grid of the log', () => api.editor(uri.toString()));
+        const tab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs)
+            .find(t => t.input instanceof vscode.TabInputCustom && t.input.uri.toString() === uri.toString());
+        assert.strictEqual(tab().input.viewType, 'soro.rows');
+        const cells = async () => (await grid.rows(0, 10)).rows.map(r => r.cells.join('|'));
+        assert.deepStrictEqual(await cells(), ['started|Information|a1|', 'no button, "Save"|Error|a1|Click']);
+        const shown = await grid.filter([{ column: 1, text: 'Error' }]);
+        assert.ok(shown && !shown.bad, 'the rows of a log must be filtered as those of a CSV file');
+        assert.deepStrictEqual(await cells(), ['no button, "Save"|Error|a1|Click']);
+        await grid.filter([]);
+        // Nothing is typed into it: said, the file is as it was, and the editor has nothing to save.
+        const typed = await grid.set(0, 0, 'changed');
+        assert.ok(typed && typed.bad, 'a cell of a log must not be typed into');
+        assert.ok(!tab().isDirty, 'a log that was not changed has nothing to save');
+        assert.strictEqual(fs.readFileSync(logPath, 'utf8'), text);
+        // Written on by the robot, it is read again.
+        fs.appendFileSync(logPath, '10:25:00.0000 Info {"message":"done","level":"Information","jobId":"a1","seconds":41.5}\n');
+        await until('the new line of the log in the grid', async () => (await cells()).length === 3);
+        assert.strictEqual((await cells())[2], 'done|Information|a1||41.5');
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    });
+
     // A file of 64 MB or more is shown from its start while the rest is read. Typed into and saved once it is read, it
     // is the same file but for the cell: byte for byte, with its own line breaks. (A reader typed a name into the first
     // row of a file of 1.6 GB, and the saved file was not as long as it should have been: this is that, in small.)

@@ -79,6 +79,12 @@
         "icon": "$(open-preview)"
       },
       {
+        "command": "soro.openRows",
+        "title": "%command.openRows%",
+        "category": "Soro",
+        "icon": "$(table)"
+      },
+      {
         "command": "soro.exportXlsx",
         "title": "%command.exportXlsx%",
         "category": "Soro",
@@ -145,10 +151,41 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "soro.rows",
+        "displayName": "%editor.rows%",
+        "selector": [
+          {
+            "filenamePattern": "*.jsonl"
+          },
+          {
+            "filenamePattern": "*.ndjson"
+          },
+          {
+            "filenamePattern": "*.json"
+          },
+          {
+            "filenamePattern": "*.log"
+          }
+        ],
+        "priority": "option"
       }
     ],
     "menus": {
+      "explorer/context": [
+        {
+          "command": "soro.openRows",
+          "when": "resourceExtname == .jsonl || resourceExtname == .ndjson || resourceExtname == .json || resourceExtname == .log",
+          "group": "navigation@9"
+        }
+      ],
       "editor/title": [
+        {
+          "command": "soro.openRows",
+          "when": "(resourceExtname == .jsonl || resourceExtname == .ndjson || resourceExtname == .log) && activeCustomEditorId != 'soro.rows'",
+          "group": "navigation"
+        },
         {
           "command": "soro.openPreview",
           "when": "editorLangId == soro",
@@ -161,12 +198,12 @@
         },
         {
           "command": "soro.openBook",
-          "when": "activeCustomEditorId == 'soro.sheet'",
+          "when": "activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows'",
           "group": "navigation"
         },
         {
           "command": "soro.exportXlsx",
-          "when": "editorLangId == soro || activeCustomEditorId == 'soro.sheet'",
+          "when": "editorLangId == soro || activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows'",
           "group": "navigation"
         },
         {
@@ -176,19 +213,23 @@
         },
         {
           "command": "soro.chooseStripes",
-          "when": "activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.preview' || activeWebviewPanelId == 'soro.grid'",
+          "when": "(activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows') || activeCustomEditorId == 'soro.preview' || activeWebviewPanelId == 'soro.grid'",
           "group": "navigation@9"
         },
         {
           "command": "soro.addMcpServer",
-          "when": "editorLangId == soro || activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.preview'",
+          "when": "editorLangId == soro || (activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows') || activeCustomEditorId == 'soro.preview'",
           "group": "soro@9"
         }
       ],
       "commandPalette": [
         {
+          "command": "soro.openRows",
+          "when": "(resourceExtname == .jsonl || resourceExtname == .ndjson || resourceExtname == .json || resourceExtname == .log) && activeCustomEditorId != 'soro.rows'"
+        },
+        {
           "command": "soro.goToLine",
-          "when": "activeWebviewPanelId == 'soro.grid' || activeCustomEditorId == 'soro.sheet' || soro.sheetFromDisk"
+          "when": "activeWebviewPanelId == 'soro.grid' || activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows' || soro.sheetFromDisk"
         },
         {
           "command": "soro.openGrid",
@@ -196,7 +237,7 @@
         },
         {
           "command": "soro.openBook",
-          "when": "activeCustomEditorId == 'soro.sheet'"
+          "when": "activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows'"
         }
       ]
     },
@@ -205,7 +246,7 @@
         "command": "soro.openBook",
         "key": "ctrl+k v",
         "mac": "cmd+k v",
-        "when": "activeCustomEditorId == 'soro.sheet'"
+        "when": "activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows'"
       },
       {
         "command": "soro.openPreview",
@@ -235,7 +276,7 @@
         "command": "soro.goToLine",
         "key": "ctrl+g",
         "mac": "ctrl+g",
-        "when": "activeCustomEditorId == 'soro.sheet'"
+        "when": "activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows'"
       }
     ],
     "icons": {
