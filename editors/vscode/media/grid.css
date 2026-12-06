@@ -605,6 +605,10 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
    read as such when it does not touch them. */
 .texts { flex: none; max-height: 34vh; overflow: auto; padding: 1.5em 12px; border-bottom: 1px solid var(--vscode-panel-border, transparent); }
 #summary .texts { padding: 1.5em 0; border-bottom: none; max-height: 30vh; }
+/* No bar to scroll by beside the texts over the tabs (the book's, and a table's): a bar there, beside a few lines, is taken
+   for the grid's. A text longer than its room is still scrolled, by the wheel. (A page is its text alone: it keeps its bar.) */
+#summary, .texts:not(.page) { scrollbar-width: none; }
+#summary::-webkit-scrollbar, .texts:not(.page)::-webkit-scrollbar { display: none; }
 /* The text of the book and, under it, the text of the table shown: one line of room between the two, half of it on
    each side of the line that parts them, on the one ground. */
 #summary:has(.texts):has(+ .texts.of-table:not([hidden]):not(.page)) { padding-bottom: 0; border-bottom-color: transparent; }
