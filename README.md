@@ -127,25 +127,25 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
   `.json` file of one array of objects. Each object is a row and its keys are the columns. Right-click
   the file and choose **Open as a Grid**; filter, sort and search it, or read it from a book.
 
-How fast, on two files: one wide (619 MB, 200,000 rows × 40 columns) and one long (1.6 GB,
+How fast, on two files: one wide (624 MB, 200,000 rows × 40 columns) and one long (1.6 GB,
 16 million rows × 11 columns — fifteen times the rows a sheet of Excel holds). One desktop
 machine, the file already in the system's cache; measured by us in the server, not the screen,
 and not a careful benchmark:
 
-| | 619 MB, 200 thousand rows | 1.6 GB, 16 million rows |
+| | 624 MB, 200 thousand rows | 1.6 GB, 16 million rows |
 |---|---|---|
-| The first rows on the screen | under 10 ms | 40 ms |
-| Open (all of it gone over) | about 1 s | 2.3 s |
-| Read the rows in view, anywhere in the file | 4–7 ms | 4 ms |
-| Type into a cell | 0.3 ms | 7 ms |
-| Paste 1,000 rows × 3 columns | 0.12 s | 0.07 s |
-| Filter a column | 0.2–0.35 s | 0.45 s |
-| Sort by a column | 0.35–0.4 s | 0.7–4 s |
-| Save | about 2 s | 1.3 s |
-| Memory held for the file | a few MB | about 145 MB |
+| The first rows on the screen | about 15 ms | 40 ms |
+| Open (all of it gone over) | about 0.9 s | 2.3 s |
+| Read the rows in view, anywhere in the file | under 1 ms | 4 ms |
+| Type into a cell | 0.1 ms | 7 ms |
+| Paste 1,000 rows × 3 columns | 0.1 s | 0.07 s |
+| Filter a column | 0.1 s | 0.45 s |
+| Sort by a column | 0.1 s | 0.7–4 s |
+| Save | 0.6 s | 1.3 s |
+| Memory held for the file | about 2 MB | about 145 MB |
 
-The file with more rows is not the slower one in every line: a paste, and reading the rows in view,
-cost by how long the rows are that they touch, and the rows of the wide file are four times as long
+A paste is the one line where the file with more rows is the faster: what a paste costs goes by
+how long the rows are that it writes, and the rows of the wide file are four times as long
 (40 columns against 11).
 
 The memory held is for where the rows are: 9 bytes a row, whatever the rows hold. A sort or a

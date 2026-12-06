@@ -43,21 +43,21 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
 - Column widths by dragging the line between two names (they are kept for the next time); the sum, average and count of a
   selection in the status line.
 
-How fast, on a file of 619 MB (200,000 rows × 40 columns; one desktop machine, not a careful
+How fast, on a file of 624 MB (200,000 rows × 40 columns; one desktop machine, not a careful
 benchmark):
 
 | | |
 |---|---|
-| The first rows on the screen | under 10 ms |
-| Open (all of it gone over) | about 1 s |
-| Read the rows in view, anywhere in the file | 4–7 ms |
-| Type into a cell | 0.3 ms |
-| Paste 1,000 rows × 3 columns | 0.12 s |
-| Filter a column | 0.2–0.35 s |
-| Sort by a column | 0.35–0.4 s |
-| Find a text that is only in the last row | about 1 s |
-| Save | about 2 s |
-| Memory held for the file | a few MB (9 bytes a row: 145 MB for 16 million rows) |
+| The first rows on the screen | about 15 ms |
+| Open (all of it gone over) | about 0.9 s |
+| Read the rows in view, anywhere in the file | under 1 ms |
+| Type into a cell | 0.1 ms |
+| Paste 1,000 rows × 3 columns | 0.1 s |
+| Filter a column | 0.1 s |
+| Sort by a column | 0.1 s |
+| Find a text that is only in the last row | 0.9 s |
+| Save | 0.6 s |
+| Memory held for the file | about 2 MB (9 bytes a row: 145 MB for 16 million rows) |
 
 It is fast because it does only the work that is in view: the file is not loaded, not parsed
 ahead, and a change is a note beside the file, not a rewrite of it. A filter or a sort does look
