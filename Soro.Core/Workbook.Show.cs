@@ -147,7 +147,7 @@ public sealed partial class Workbook
     {
         if (d.Values.Count == 0)
         {
-            Error("SR110", "a chart needs `bar COLUMN, …` or `line COLUMN, …` under it", d.Line);
+            Error("SR110", "a chart needs `y COLUMN, …` under it: the numbers it draws", d.Line);
             return null;
         }
         var values = d.Values.Select(v => ColumnOf(t, v, d.Line)).ToList();

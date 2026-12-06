@@ -48,7 +48,7 @@ public class ShowTests
     [Fact]
     public void A_chart_is_columns_of_a_table_over_its_rows_or_split_by_a_column()
     {
-        var wb = Calc("chart 科目ごと from 科目別\n  bar 実績計, 予算計\n\nchart 推移 from 月次\n  line 実績\n  by 科目\n");
+        var wb = Calc("chart/bar 科目ごと from 科目別\n  y 実績計, 予算計\n\nchart/line 推移 from 月次\n  y 実績\n  by 科目\n");
         Assert.Equal(2, wb.Charts.Count);
 
         // Over the rows: the key along the bottom, a series for each column.
@@ -83,9 +83,11 @@ public class ShowTests
     [InlineData("view 月別 from 月次\n  across 月\n  show 売上\n", "SR201", "unknown column '売上'")]
     [InlineData("view 月別 from どこか\n  across 月\n  show 実績\n", "SR201", "unknown table 'どこか'")]
     [InlineData("view 月次 from 月次\n  across 月\n  show 実績\n", "SR203", "used twice")]
-    [InlineData("chart 図 from 月次\n", "SR110", "needs `bar")]
-    [InlineData("chart 図 from 月次\n  line 実績, 予算\n  by 科目\n", "SR231", "draws one column")]
-    [InlineData("chart 図 from 月次\n  pie 実績\n", "SR110", "unknown keyword 'pie' under chart")]
+    [InlineData("chart/bar 図 from 月次\n", "SR110", "needs `y COLUMN")]
+    [InlineData("chart 図 from 月次\n  y 実績\n", "SR110", "a chart says what kind it is")]
+    [InlineData("chart/pie 図 from 月次\n  y 実績\n", "SR110", "'pie' is not a kind of chart")]
+    [InlineData("chart/line 図 from 月次\n  y 実績, 予算\n  by 科目\n", "SR231", "draws one column")]
+    [InlineData("chart/bar 図 from 月次\n  bar 実績\n", "SR110", "unknown keyword 'bar' under chart (x, y, by, note)")]
     [InlineData("view 月別 月次\n", "SR110", "write: view NAME from TABLE")]
     public void What_cannot_be_shown_is_said_with_what_to_write(string more, string code, string says)
     {
@@ -98,8 +100,8 @@ public class ShowTests
     [Fact]
     public void A_line_that_cannot_be_read_is_said_and_the_rest_of_the_chart_stands()
     {
-        var wb = Calc("chart 図 from 月次\n  bar 実績\n  line 予算\n");
-        Assert.Contains(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("bars or lines, not both"));
+        var wb = Calc("chart/bar 図 from 月次\n  y 実績\n  size 予算\n");
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("unknown keyword 'size'"));
         Assert.Equal("bar", Assert.Single(wb.Charts).Kind);
     }
 
@@ -107,7 +109,7 @@ public class ShowTests
     public void A_chart_of_more_rows_than_can_be_told_apart_draws_the_first_and_says_so()
     {
         var rows = string.Concat(Enumerable.Range(0, 800).Select(i => $"  - k{i}, {i}\n"));
-        var wb = new Workbook("table 多い\n  key 名前\n  col 数 : int\n" + rows + "\nchart 図 from 多い\n  bar 数\n", ".");
+        var wb = new Workbook("table 多い\n  key 名前\n  col 数 : int\n" + rows + "\nchart/bar 図 from 多い\n  y 数\n", ".");
         Assert.Equal(Workbook.MostCategories, Assert.Single(wb.Charts).Categories.Count);
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR901" && d.Message.Contains("800"));
     }

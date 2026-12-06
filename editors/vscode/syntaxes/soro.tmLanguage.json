@@ -23,7 +23,7 @@
     },
     {
       "comment": "table NAME from FILE.csv | table NAME from TABLE | pivot NAME from TABLE",
-      "match": "^(table|pivot|view|chart|page)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?:\\s+(from)\\s+(\\S.*?))?\\s*(?=//|$)",
+      "match": "^(table|pivot|view|chart(?:/[\\p{L}]+)?|page)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?:\\s+(from)\\s+(\\S.*?))?\\s*(?=//|$)",
       "captures": {
         "1": { "name": "keyword.control.soro" },
         "2": { "name": "entity.name.type.soro" },
@@ -48,7 +48,7 @@
       }
     },
     {
-      "match": "^\\s*(check|key|total|rows|cols|cell|across|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|names|stripes|bar|line|by|x)\\b",
+      "match": "^\\s*(check|key|total|rows|cols|cell|across|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|names|stripes|by|x|y)\\b",
       "captures": { "1": { "name": "keyword.control.soro" } }
     },
     {

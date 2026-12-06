@@ -70,12 +70,12 @@ public class CompletionAuditTests
     [InlineData("table t from items\n  total ", "price twice")]                         // what is added up is a number
     [InlineData("pivot p from items\n  rows kind\n  col all = sum(price)\n  total ", "all")]        // not the columns the rows are made of
     [InlineData("pivot p from items\n  rows kind\n  cols id\n  cell sum(price)\n  total ", "cell")]
-    [InlineData("chart c from byKind\n  bar ", "all")]                                  // a bar is as long as a number
-    [InlineData("chart c from byKind\n  x ", "kind all")]
+    [InlineData("chart/bar c from byKind\n  y ", "all")]                                  // a bar is as long as a number
+    [InlineData("chart/bar c from byKind\n  x ", "kind all")]
     // Too little before:
     [InlineData("", "table pivot view chart value check book page ```md")]              // an empty line at the margin
     [InlineData("value x ", "=")]
-    [InlineData("chart c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
+    [InlineData("chart/bar c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]
     [InlineData("pivot p from ", "kinds items byKind")]                                 // (a pivot of a pivot is a pivot too)
     [InlineData("```md\nSome {{ items: id, ", "kind price bought twice")]               // what a text quotes of the book
@@ -151,9 +151,9 @@ public class CompletionAuditTests
 
     [Theory]
     // The pivot nearest above, its first column of numbers, as bars.
-    [InlineData("", "chart ${1:name} from ${2:byKind}\n  bar ${3:all}$0")]
+    [InlineData("", "chart/bar ${1:name} from ${2:byKind}\n  y ${3:all}$0")]
     // Rows that go along months: a line.
-    [InlineData("table dated from items\n  col month = bought.yearMonth\npivot byMonth from dated\n  rows month\n  col spent = sum(price)\n", "chart ${1:name} from ${2:byMonth}\n  line ${3:spent}$0")]
+    [InlineData("table dated from items\n  col month = bought.yearMonth\npivot byMonth from dated\n  rows month\n  col spent = sum(price)\n", "chart/line ${1:name} from ${2:byMonth}\n  y ${3:spent}$0")]
     public async Task A_chart_is_offered_as_one_worth_drawing(string more, string put)
     {
         Assert.Equal(put, await Put(Head + more + "c", "chart"));
@@ -170,15 +170,15 @@ public class CompletionAuditTests
         var dir = Dir();
         File.WriteAllText(Path.Combine(dir, "sold.csv"), "qty,price,item\n3,100,pen\n5,250,ink\n");
         string book = "table sold from sold.csv\n";
-        Assert.Equal("chart ${1:name} from ${2:sold}\n  bar ${3:qty}\n  x ${4:item}$0", await Put(book + "c", "chart", dir));
-        var wb = new Workbook(book + "chart name from sold\n  bar qty\n  x item\n", dir);
+        Assert.Equal("chart/bar ${1:name} from ${2:sold}\n  x ${4:item}\n  y ${3:qty}$0", await Put(book + "c", "chart", dir));
+        var wb = new Workbook(book + "chart/bar name from sold\n  x item\n  y qty\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(["pen", "ink"], wb.Charts.Single().Categories);
-        Assert.Equal("chart ", await Put("c", "chart"));
+        Assert.Equal("chart/", await Put("c", "chart"));
     }
 
     [Fact]
-    public async Task A_chart_is_turned_to_another_kind_by_the_word_of_its_line()
+    public async Task A_chart_is_turned_to_another_kind_by_the_kind_its_first_line_says()
     {
         Server.DataPause = TimeSpan.Zero;
         var (a, b) = FullDuplexStream.CreatePair();
@@ -188,15 +188,15 @@ public class CompletionAuditTests
         rpc.StartListening();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
         var uri = UriOf(Path.Combine(Dir(), "book.soro"));
-        string text = Head + "chart first from byKind\n  note what it is\n  bar all\nchart second from byKind\n  line all\n  x kind\n";
+        string text = Head + "chart/bar first from byKind\n  note what it is\n  y all\nchart/line second from byKind\n  y all\n  x kind\n";
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text } });
         int at = Head.Split('\n').Length - 1;
         var turned = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "first", kind = "line" });
         Assert.True(turned.GetProperty("ok").GetBoolean());
         var edit = turned.GetProperty("edits")[0];
-        Assert.Equal((at + 2, at + 3, "  line all\n"), (edit.GetProperty("startLine").GetInt32(), edit.GetProperty("endLine").GetInt32(), edit.GetProperty("text").GetString()));
+        Assert.Equal((at, at + 1, "chart/line first from byKind\n"), (edit.GetProperty("startLine").GetInt32(), edit.GetProperty("endLine").GetInt32(), edit.GetProperty("text").GetString()));
         // The other chart's line is its own; the kind it is already is nothing to write; a kind there is not is said.
-        Assert.Equal(at + 4, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "bar" })).GetProperty("edits")[0].GetProperty("startLine").GetInt32());
+        Assert.Equal(at + 3, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "bar" })).GetProperty("edits")[0].GetProperty("startLine").GetInt32());
         Assert.Equal(0, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "line" })).GetProperty("edits").GetArrayLength());
         Assert.False((await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "pie" })).GetProperty("ok").GetBoolean());
     }
@@ -259,7 +259,7 @@ public class CompletionAuditTests
         [
             "", "t", "value ", "value x ", "value x = ", "value x = su", "value x = sum(", "value x = sum(items.", "value x = sum(items.price where ", "value x = limit + ",
             "check ", "check sum(items.price) ", "book ", "page ", "page notes\n  ", "page notes\n  note ",
-            "table ", "table t ", "table t from ", "table t from items\n  ", "pivot ", "pivot p ", "pivot p from ", "view v ", "view v from ", "chart c from ",
+            "table ", "table t ", "table t from ", "table t from items\n  ", "pivot ", "pivot p ", "pivot p from ", "view v ", "view v from ", "chart/bar c from ",
             "table t from items\n  col ", "table t from items\n  col price ", "table t from items\n  col price : ", "table t from items\n  col x ", "table t from items\n  col x = ",
             "table t from items\n  col x = price * ", "table t from items\n  col x = bought.", "table t from items\n  col x = items.", "table t from items\n  col x = kind = \"",
             "table t from items\n  col x = if(", "table t from items\n  col x = price : ",
@@ -268,8 +268,8 @@ public class CompletionAuditTests
             "table t from items\n  join ", "table t from items\n  join kinds ", "table t from items\n  join kinds on ", "table t from items\n  left ", "table t from items\n  stripes ", "table t from items\n  note ",
             "table t from items.csv\n  widths ", "table t from items.csv\n  names ", "table t\n  col a\n  - ",
             "pivot p from items\n  ", "pivot p from items\n  rows ", "pivot p from items\n  rows kind, ", "pivot p from items\n  cols ", "pivot p from items\n  cell ", "pivot p from items\n  cell sum(",
-            "pivot p from items\n  rows kind\n  col x = ", "pivot p from items\n  rows kind\n  total ", "pivot p from items\n  where ", "pivot p from items\n  show ", "pivot p from items\n  rows kind\n  cols id\n  cell sum(price)\n  col all = sum(price)\n  total ", "pivot p from items\n  rows kind\n  col all = sum(price)\n  show ", "chart c from byKind\n  line ",
-            "view v from items\n  ", "view v from items\n  across ", "view v from items\n  show ", "chart c from byKind\n  ", "chart c from byKind\n  bar ", "chart c from byKind\n  by ", "chart c from byKind\n  x ",
+            "pivot p from items\n  rows kind\n  col x = ", "pivot p from items\n  rows kind\n  total ", "pivot p from items\n  where ", "pivot p from items\n  show ", "pivot p from items\n  rows kind\n  cols id\n  cell sum(price)\n  col all = sum(price)\n  total ", "pivot p from items\n  rows kind\n  col all = sum(price)\n  show ", "chart/line c from byKind\n  y ",
+            "view v from items\n  ", "view v from items\n  across ", "view v from items\n  show ", "chart/bar c from byKind\n  ", "chart/bar c from byKind\n  y ", "chart/line c from byKind\n  y ", "chart/", "chart/l", "chart/bar c ", "chart/bar c from byKind\n  by ", "chart/bar c from byKind\n  x ",
             "// a note ", "table t from items // ", "```md\n", "```md\nSome {{ ", "```md\nSome {{ items.", "```md\nSome {{ items: ", "```md\nSome {{ items: id, ", "```md\nDone {{ limit }} and ", "table t from items\n  ```md\n  {{ ", "```md\nwords\n```\n", "table t from items\n  ```md\n  ", "table t from items\n  col x = price // ",
         ];
         var sb = new StringBuilder();

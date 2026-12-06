@@ -20,6 +20,6 @@ view 月別 from 月次
   across 月
   show 実績, 予算
 
-chart 累計の推移 from 月次
-  line 累計
+chart/line 累計の推移 from 月次
+  y 累計
   by 科目

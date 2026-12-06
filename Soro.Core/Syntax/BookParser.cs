@@ -119,11 +119,8 @@ public static class BookParser
                 {
                     switch (keyword)
                     {
-                        case "bar" or "line":
-                            if (chart.Kind.Length > 0 && chart.Kind != keyword) throw new SyntaxException("a chart is bars or lines, not both: write two charts");
-                            chart.Kind = keyword;
-                            chart.Values.AddRange(Names(rest));
-                            break;
+                        // (The same lines under every kind of chart: what it is drawn of, along what, split by what.)
+                        case "y": chart.Values.AddRange(Names(rest)); break;
                         case "by":
                             if (chart.By != null) throw new SyntaxException("a chart is split by one column: write `by` once, with one name");
                             chart.By = RequireColumn(rest);
@@ -133,7 +130,7 @@ public static class BookParser
                             chart.X = RequireColumn(rest);
                             break;
                         case "note": chart.Note = rest; break;
-                        default: throw new SyntaxException($"unknown keyword '{keyword}' under chart (bar, line, by, x, note)");
+                        default: throw new SyntaxException($"unknown keyword '{keyword}' under chart (x, y, by, note)");
                     }
                 }
                 else
@@ -206,17 +203,26 @@ public static class BookParser
                 return page;
             }
 
-            case "view" or "chart":
+            case "view":
             {
                 var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException($"write: {keyword} NAME from TABLE, and under it {(keyword == "view" ? "`across COLUMN` and `show COLUMN, …`" : "`bar COLUMN, …` or `line COLUMN, …`")}");
-                if (keyword == "view")
-                {
-                    var view = new ViewDecl(RequireName(parts[0]), RequireName(parts[2]), line);
-                    book.Views.Add(view);
-                    return view;
-                }
-                var chart = new ChartDecl(RequireName(parts[0]), RequireName(parts[2]), line);
+                if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException("write: view NAME from TABLE, and under it `across COLUMN` and `show COLUMN, …`");
+                var view = new ViewDecl(RequireName(parts[0]), RequireName(parts[2]), line);
+                book.Views.Add(view);
+                return view;
+            }
+
+            // chart/KIND NAME from TABLE: the kind is said with the word, so that a reader sees at once what is drawn,
+            // and the lines under it are the same for every kind (x, y, by).
+            case { } said when said == "chart" || said.StartsWith("chart/", StringComparison.Ordinal):
+            {
+                string kinds = string.Join(", ", ChartDecl.Kinds.Select(k => "chart/" + k));
+                string kind = said.Length > 6 ? said[6..] : "";
+                if (kind.Length == 0) throw new SyntaxException($"a chart says what kind it is: write {ChartDecl.Kinds.Select(k => "chart/" + k).First()} NAME from TABLE (the kinds: {kinds})");
+                if (!ChartDecl.Kinds.Contains(kind)) throw new SyntaxException($"'{kind}' is not a kind of chart: write one of {kinds}");
+                var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException($"write: chart/{kind} NAME from TABLE, and under it `y COLUMN, …` (the numbers it draws)");
+                var chart = new ChartDecl(RequireName(parts[0]), RequireName(parts[2]), line) { Kind = kind };
                 book.Charts.Add(chart);
                 return chart;
             }

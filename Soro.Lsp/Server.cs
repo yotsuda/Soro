@@ -1026,29 +1026,26 @@ public sealed partial class Server(JsonRpc rpc)
     }
 
     /// <summary>
-    /// The edit of the book's text that makes a chart of another kind (`bar`, `line`): the word its line of columns
-    /// starts with. Lines from `startLine` (from 0) up to `endLine`, not with it, are replaced by `text`.
+    /// The edit of the book's text that makes a chart of another kind: the kind said in its first line
+    /// (`chart/bar NAME` to `chart/line NAME`). Lines from `startLine` (from 0) up to `endLine`, not with it, are replaced by `text`.
     /// </summary>
     [JsonRpcMethod("soro/chart/set")]
     public object? ChartSet(JsonElement p)
     {
-        if (Find(p) is not { Book: { } book } doc) return null;
+        if (Find(p) is not { } doc) return null;
         string name = p.GetProperty("chart").GetString() ?? "", kind = p.GetProperty("kind").GetString() ?? "";
-        if (!ChartKinds.Contains(kind)) return new { ok = false, message = $"a chart is one of: {string.Join(", ", ChartKinds)}", edits = Array.Empty<object>() };
+        if (!ChartDecl.Kinds.Contains(kind)) return new { ok = false, message = $"'{kind}' is not a kind of chart: one of {string.Join(", ", ChartDecl.Kinds)}", edits = Array.Empty<object>() };
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         // The chart's own line, by its name (a book being typed may not be the one that was calculated).
-        int head = Array.FindIndex(lines, l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^chart\s+" + System.Text.RegularExpressions.Regex.Escape(name) + @"(\s|$)"));
-        for (int i = head + 1; head >= 0 && i < lines.Length && (lines[i].Length == 0 || char.IsWhiteSpace(lines[i][0])); i++)
+        for (int i = 0; i < lines.Length; i++)
         {
-            var said = System.Text.RegularExpressions.Regex.Match(lines[i], @"^(\s+)(" + string.Join("|", ChartKinds) + @")(\s.*)?$");
+            var said = System.Text.RegularExpressions.Regex.Match(lines[i], @"^chart/(\p{L}*)(\s+" + System.Text.RegularExpressions.Regex.Escape(name) + @"(?:\s.*)?)$");
             if (!said.Success) continue;
-            if (said.Groups[2].Value == kind) return new { ok = true, message = "", edits = Array.Empty<object>() };
-            return new { ok = true, message = "", edits = new object[] { new { startLine = i, endLine = i + 1, text = said.Groups[1].Value + kind + said.Groups[3].Value + "\n" } } };
+            if (said.Groups[1].Value == kind) return new { ok = true, message = "", edits = Array.Empty<object>() };
+            return new { ok = true, message = "", edits = new object[] { new { startLine = i, endLine = i + 1, text = "chart/" + kind + said.Groups[2].Value + "\n" } } };
         }
-        return new { ok = false, message = $"the chart '{name}' has no line of columns (`bar COLUMN` or `line COLUMN`) to change", edits = Array.Empty<object>() };
+        return new { ok = false, message = $"the book has no chart '{name}' to change", edits = Array.Empty<object>() };
     }
-    /// <summary>The kinds of chart, in the order a reader turns through them.</summary>
-    public static readonly string[] ChartKinds = ["bar", "line"];
 
     /// <summary>What a pivot of the book is made of, as its lines say it, and the columns it could be made of (see PivotEditor).</summary>
     [JsonRpcMethod("soro/pivot/fields")]
@@ -1289,11 +1286,11 @@ public sealed partial class Server(JsonRpc rpc)
     ];
     static readonly (string Word, string For)[] ViewWords = [("across", "the key column whose values go across"), ("show", "the columns under each of them"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"), ("note", "what the view is")];
-    static readonly (string Word, string For)[] ChartWords = [("bar", "columns drawn as bars"), ("line", "columns drawn as lines"), ("by", "a series for each value of this column"), ("x", "the column along the bottom"), ("note", "what the chart is")];
+    static readonly (string Word, string For)[] ChartWords = [("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"), ("note", "what the chart is")];
     static readonly (string Word, string For)[] TopWords =
     [
         ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("view", "view NAME from TABLE"),
-        ("chart", "chart NAME from TABLE"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("book", "the title of the book"),
+        ("chart", "chart/KIND NAME from TABLE: chart/bar, chart/line"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("book", "the title of the book"),
         ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
     ];
     // What a formula calls: each with what it is given, and what it gives.
@@ -1312,7 +1309,7 @@ public sealed partial class Server(JsonRpc rpc)
     ];
 
     // The words after which the names of columns come: when one is chosen from the list, the list of columns opens.
-    static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "cols", "across", "by", "x", "bar", "line"];
+    static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "cols", "across", "by", "x", "y"];
 
     /// <summary>
     /// What can be written at the cursor: at the start of a line, the words a line starts with there; after a
@@ -1365,6 +1362,7 @@ public sealed partial class Server(JsonRpc rpc)
         while (head >= 0 && (head == at || lines[head].Length == 0 || char.IsWhiteSpace(lines[head][0]) || lines[head].StartsWith("//", StringComparison.Ordinal))) head--;
         var block = head < 0 ? [] : lines[head].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string kind = block.Length > 0 ? block[0] : "", name = block.Length > 1 ? block[1] : "";
+        if (kind.StartsWith("chart/", StringComparison.Ordinal)) kind = "chart";        // (chart/bar, chart/line: a chart, of that kind)
         var table = book?.FindTable(name);
         TableData? Source() => kind switch
         {
@@ -1401,11 +1399,11 @@ public sealed partial class Server(JsonRpc rpc)
             (of?.Columns ?? []).Where(c => !taken.Contains(c.Name) && (Lexer.IsName(c.Name) || c.Alias != null) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
 
         // After the name of a block: `from`.
-        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|view|chart/\p{L}+)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
             return new List<object> { Item("from", 14, "what it is made from", "from ", again: true) };
 
         // After `from `: the tables of the book, and for a table the CSV files beside it.
-        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|view|chart)\s+(?<own>\S+)\s+from\s+(\S*)$");
+        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|view|chart/\p{L}+)\s+(?<own>\S+)\s+from\s+(\S*)$");
         if (from.Success)
         {
             // (What is typed so far may lead into a folder: `runs/`, `../data/`. The list is of that folder, and what is put in is the name alone.)
@@ -1645,6 +1643,9 @@ public sealed partial class Server(JsonRpc rpc)
                     return $"{c.Name}: {{{{ ${{2:sum({t.Name}.{c.Name})}} }}}}";
             return (book?.Decl.Values ?? []).FirstOrDefault() is { } v ? $"{v.Name}: {{{{ ${{2:{v.Name}}} }}}}" : "{{ ${2:1 + 2} }}";
         }
+        // After `chart/`: the kinds of chart.
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^chart/\p{L}*$"))
+            return ChartDecl.Kinds.Select((k, i) => Item(k, 20 /* an enum member */, k == "bar" ? "bars" : k == "line" ? "a line" : k, k + " ", order: i)).ToList();
         if (before.Length == 0 || !char.IsWhiteSpace(before[0]))
         {
             string quote = before.All(Lexer.IsNameChar) ? Quote() : "";
@@ -1662,14 +1663,15 @@ public sealed partial class Server(JsonRpc rpc)
                 // with `x` when it is not the one the chart would take by itself, the first).
                 var along = of.Keys.FirstOrDefault() ?? of.Columns.FirstOrDefault(c => Lexer.IsName(c.Name) && Sample(of, c) is not (NumberValue or null));
                 bool days = along != null && Sample(of, along) is DateValue or MonthValue or DateTimeValue;
-                string x = of.Keys.Count == 0 && along != null && along != of.Columns.First(c => c != value) ? $"\n  x ${{4:{along.Name}}}" : "";
-                return $"chart ${{1:name}} from ${{2:{of.Name}}}\n  {(days ? "line" : "bar")} ${{3:{value.Name}}}{x}$0";
+                string x = of.Keys.Count == 0 && along != null && along != of.Columns.First(c => c != value) ? $"\n  x ${{4:{along.Name}}}" : "";      // (x stands over y, as it is read)
+                return $"chart/{(days ? "line" : "bar")} ${{1:name}} from ${{2:{of.Name}}}{x}\n  y ${{3:{value.Name}}}$0";
             }
             string? drawn = before.All(Lexer.IsNameChar) ? Drawn() : null;
             return before.All(Lexer.IsNameChar)
                 ? Words(TopWords).Select((item, i) => TopWords[i].Word == "page"
                     ? Item("page", 15 /* a block to fill in */, TopWords[i].For, "page ${1:name}\n  ```md\n  # ${1:name}\n\n  " + quote + "$0\n  ```", order: i, pattern: true)
-                    : TopWords[i].Word == "chart" && drawn != null ? Item("chart", 15, TopWords[i].For, drawn, order: i, pattern: true)
+                    // (No table to draw yet: the word, and the kinds to choose from after its stroke.)
+                    : TopWords[i].Word == "chart" ? drawn != null ? Item("chart", 15, TopWords[i].For, drawn, order: i, pattern: true) : Item("chart", 14, TopWords[i].For, "chart/", again: true, order: i)
                     : item).Append(Text()).ToList()
                 : null;
         }
@@ -1729,7 +1731,7 @@ public sealed partial class Server(JsonRpc rpc)
                 .Concat(Columns(table, listed, c => c.Kind != ColumnKind.Cell && !table!.Keys.Contains(c))),
             ("pivot", _) => Columns(table, listed),
             // (A bar and a line are as long as a number is.)
-            ("chart", "bar" or "line") => Columns(source, listed, c => Sample(source, c) is NumberValue),
+            ("chart", "y") => Columns(source, listed, c => Sample(source, c) is NumberValue),
             ("view" or "chart", _) => Columns(source, listed),
             _ => [],
         }).ToList();

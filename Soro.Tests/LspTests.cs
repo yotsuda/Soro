@@ -232,8 +232,8 @@ public class LspTests
               across month
               show amount
 
-            chart drawn from m
-              line amount
+            chart/line drawn from m
+              y amount
               by kind
             """;
         var (rpc, _, uri, _) = await Open(book);

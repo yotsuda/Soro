@@ -47,8 +47,8 @@ public class TextTests
           The same, sideways.
           ```
 
-        chart bars from byKind
-          bar total
+        chart/bar bars from byKind
+          y total
           ```md
           As bars.
           ```

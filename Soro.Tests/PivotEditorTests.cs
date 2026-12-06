@@ -218,9 +218,9 @@ public class PivotEditorTests
         Assert.Equal(book, Apply(book, "data", null));
 
         // A view has stripes as a table has: the line is written under the view, and its preview is given the shade.
-        const string viewed = "table m\n  key month, kind\n  col amount : int\n  - 2027-01, a, 1\n  - 2027-02, a, 2\n\nview wide from m\n  across month\n  show amount\n\nchart drawn from m\n  bar amount\n";
+        const string viewed = "table m\n  key month, kind\n  col amount : int\n  - 2027-01, a, 1\n  - 2027-02, a, 2\n\nview wide from m\n  across month\n  show amount\n\nchart/bar drawn from m\n  y amount\n";
         var violet = Apply(viewed, "wide", "violet");
-        Assert.Contains("view wide from m\n  across month\n  show amount\n  stripes violet\n\nchart drawn", violet);
+        Assert.Contains("view wide from m\n  across month\n  show amount\n  stripes violet\n\nchart/bar drawn", violet);
         Assert.Equal(viewed, Apply(violet, "wide", null));
         Assert.Contains("is not a table or a view", StripesEditor.Set(new Workbook(viewed, dir), viewed, "drawn", "blue").Message);
         Assert.Contains(new Workbook(viewed.Replace("  show amount\n", "  show amount\n  stripes pink\n"), dir).Diagnostics, d => d.Message.Contains("'pink' is not a shade of stripes"));
