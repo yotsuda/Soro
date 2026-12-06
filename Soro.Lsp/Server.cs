@@ -914,7 +914,11 @@ public sealed partial class Server(JsonRpc rpc)
     [JsonRpcMethod("soro/table/detail")]
     public object? TableDetail(JsonElement p)
     {
-        if (TableOf(p) is not var (book, t, _) || book.Behind(t, p.GetProperty("row").GetInt32()) is not var (kept, behind)) return null;
+        // (The row is counted among the rows the reader sees: with a filter or a sort on the pivot, it is another row of
+        // the pivot itself, and it is that one whose rows stand behind it. Asked of the rows as looked at, a pivot that
+        // was filtered opened nothing.)
+        if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } t
+            || book.Behind(t, TableRow(doc, book, t, p.GetProperty("row").GetInt32())) is not var (kept, behind)) return null;
         // A pivot with `where` is made of a table without a name (the rows the condition keeps): the rows are shown as
         // rows of the table that has the name, which is where they can be gone to.
         var source = kept;

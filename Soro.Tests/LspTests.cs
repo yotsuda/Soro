@@ -280,6 +280,15 @@ public class LspTests
         // A table that is not a pivot has nothing behind its rows; nor has a row the pivot does not have.
         Assert.Equal(JsonValueKind.Null, (await Detail("m", 0)).ValueKind);
         Assert.Equal(JsonValueKind.Null, (await Detail("byKind", 5)).ValueKind);
+        // The pivot filtered by the column its rows are made of: the one row left is the first the reader sees, and it
+        // opens to the rows of its own kind (server), not to those of the row that was first before. Sorted the other
+        // way too: the first row seen is the last of the pivot.
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/filter", new { uri, table = "byKind", filters = new object[] { new { column = 0, text = "", values = new[] { "server" } } } });
+        Assert.Equal(["b|300 円|600 円"], (await Detail("byKind", 0)).GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
+        Assert.Equal(JsonValueKind.Null, (await Detail("byKind", 1)).ValueKind);
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/filter", new { uri, table = "byKind", filters = Array.Empty<object>() });
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/sort", new { uri, table = "byKind", column = 1, descending = false });
+        Assert.Equal(["b|300 円|600 円"], (await Detail("byKind", 0)).GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
         rpc.Dispose();
     }
 
