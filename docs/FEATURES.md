@@ -1,0 +1,162 @@
+# What Soro does, in detail
+
+The whole of what the grid and the book do. [README](../README.md) has the short of it;
+[GUIDE_FOR_LLM.md](GUIDE_FOR_LLM.md) is the language itself, as an AI is given it.
+
+## The grid
+
+Opening a CSV file opens the grid. (The text is still there: *Open With… → Text Editor*.)
+
+- **Any size.** VS Code does not hand a file over 50 MB to an extension, so most CSV extensions
+  cannot open one. Soro reads the file itself: it goes over it once to note where each record
+  starts, and reads only the rows in view. The first rows are on the screen at once, while the
+  rest of a large file is still being gone over.
+- **Editing.** Type into a cell (F2, a double click, or just start typing), Enter and Tab move
+  on as in a spreadsheet. Select a block; copy, cut, paste, delete. A block copied from a
+  spreadsheet is pasted as it is, and numbers and dates are written the way a CSV file holds
+  them (`¥1,200` becomes `1200`).
+- **Undo, redo and save are VS Code's own**: Ctrl+Z, Ctrl+S, Save As, the dot on the tab.
+  Nothing is written to the file until you save, and a save keeps the file's encoding, its
+  separator and its line breaks.
+- **Filter**, from the button beside each column's name: a condition (`error`, `>=500`,
+  `=x`, `!=x`, `>=10 & <20`, `/^ERR\d+/`, `top 10`, `>avg`), the values of the column to tick,
+  and the number filters of a spreadsheet (Equals, Between, Top 10, Above Average, Custom
+  Filter…). Several columns at once. Ctrl+Shift+L shows a box under every name.
+- **Sort** by a column. It is the view that is put in order; the file keeps its own order and
+  its line numbers.
+- **Find** (Ctrl+F) and **replace** (Ctrl+H) in every cell, with regular expressions if you like.
+  **Go to line** (Ctrl+G).
+- **Rows and columns** are put in, taken out and renamed from the menu of the right mouse
+  button. Under a filter, "delete rows" takes out the rows the filter shows.
+- **Encodings and separators are found from the file**: UTF-8, UTF-16, Shift_JIS, EUC-JP,
+  GB18030, Big5, EUC-KR, Windows-1252; comma, tab, semicolon, bar. When the guess is wrong,
+  click it in the status line and say what the file is.
+- Column widths by dragging the line between two names (they are kept for the next time); the sum, average and count of a
+  selection in the status line.
+
+How fast, on a file of 619 MB (200,000 rows × 40 columns; one desktop machine, not a careful
+benchmark):
+
+| | |
+|---|---|
+| The first rows on the screen | under 10 ms |
+| Open (all of it gone over) | about 1 s |
+| Read the rows in view, anywhere in the file | 4–7 ms |
+| Type into a cell | 0.3 ms |
+| Paste 1,000 rows × 3 columns | 0.12 s |
+| Filter a column | 0.2–0.35 s |
+| Sort by a column | 0.35–0.4 s |
+| Find a text that is only in the last row | about 1 s |
+| Save | about 2 s |
+| Memory held for the file | a few MB |
+
+It is fast because it does only the work that is in view: the file is not loaded, not parsed
+ahead, and a change is a note beside the file, not a rewrite of it. A filter or a sort does look
+at every row, so it reads the one column it needs, on all the processors, without building
+anything.
+
+## The book
+
+A book sits beside CSV files. The CSV files stay plain data that any tool reads; the book says
+what the data means and what must hold.
+
+```
+book 保守見積
+  note 2027 年度の保守契約
+
+value 税率 = 10%
+value 予算 = 450万円
+
+table 単価表
+  key 役割
+  col 単価 : 円/人日
+  - 設計, 80000
+  - 実装, 70000
+  - 試験, 60000
+
+table 明細 from items.csv
+  key 品目
+  col 役割 : 単価表
+  col 工数 : 人日
+  col 特価 : 円/人日
+  col 単価 = 特価 ?? 役割.単価
+  col 金額 = 工数 * 単価
+  total 工数, 金額
+
+pivot 役割別 from 明細
+  rows 役割
+  col 金額 = sum(金額)
+  col 割合 = 金額 / sum(明細.金額) : %
+
+check 明細["設計"].金額 = 96万円
+check sum(明細.金額) * (1 + 税率) <= 予算
+```
+
+- Formulas are written with the names of columns, not with cell addresses, and once for the
+  whole column.
+- **Units are calculated**: 人日 × 円/人日 is 円, and 円 + 人日 is an error.
+- **Soro does not guess.** An empty cell is not zero; a lookup that finds nothing is an error,
+  with the row; a name means one thing. A check that fails shows both sides and every value in it.
+- **A large file costs what the book uses of it.** A book that adds up one column of a 590 MB
+  file of forty calculates in about a second and 270 MB: the file is read in outline, and a
+  column whole only when a formula, a key or a pivot names it.
+- **Open the Book**, the button in the title of a CSV file's grid, opens the book beside the file
+  that reads it, with its preview. With none, it makes one, with one pivot chosen from what the
+  file's columns hold (a column of few names down, the months of a date across, the amounts
+  summed): a start to change, not a file to write from nothing.
+- **`show 日付, 金*, *`** under a table says which of its columns are shown, and in what order
+  (`*` stands for any letters), and **`hide 原価, *コード`** which are not;
+  the others are still there to calculate with (and are hidden columns in the Excel workbook).
+- **`where`** and **`sort`** under a table made from another take some of its rows, in an order
+  (`table 今年 from 売上` / `where 日付.year = 2027` / `sort 金額 desc`); a cell typed in such a
+  table still goes to its row of the file.
+- **`join`** under a table made from another puts each of its rows beside the rows of a third that
+  go with it, as SQL does (`table 注文明細 from 注文` / `join 顧客 on 顧客ID` /
+  `join 商品 on 商品コード = コード`; `left join` and `full join` keep the rows that have none).
+  The joined columns are columns of the table like any other, read in a formula by their name or
+  as `商品.単価`; a cell typed in it goes to the file of the table it came from.
+- **A table of a book is filtered and sorted in its preview** as a CSV file's grid is (the mark
+  at the right of a column's name, or Ctrl+Shift+L): a way of looking at it, which changes nothing
+  of the book. What is to stay is written in the book, with `where` and `sort`.
+- **A pivot is put together otherwise from its preview**: over it, lists to choose the columns
+  down its rows, the column across and what is calculated (the eleven a spreadsheet's pivot
+  offers: sum, count, average, max, min, product, count of numbers, and the deviations and
+  variances of a sample and of all there is). What is chosen is written into the pivot's `rows`, `cols` and `cell` lines, as one step
+  Undo takes back: the book stays what says the pivot.
+- **A pivot is an outline**: with two or more columns under `rows`, the rows of one value of
+  the outer column stand under a row for that value, which is what the pivot comes to for all of
+  them (a ratio is calculated again, not added up), and they fold away. **A row opens**: the mark
+  before its name shows, under the row, the rows of the data it is made of; a double click on
+  one of them shows it where it is written.
+- **Views and charts** are read off the tables: a table laid out across its months, bars and
+  lines of its columns. A chart is drawn in the preview with its numbers under it, and is
+  numbers in the report an AI reads.
+- **Typing a book**: Enter after a `table` line starts the next line indented; the words a line
+  can start with are offered (`col`, `key`, `show`…), and once `col` is in, the columns of the
+  file that have no line yet; after `from`, the CSV files beside the book and its tables.
+  A column in a list says what it holds (`円, e.g. 1,200 円`); after a column and `=`, the values
+  it holds are offered (`where kind = ` → `"tool"`, `"server"`); where a new name is typed, a line
+  to fill in (`name = sum(amount)`); inside the brackets of a function, what it is given.
+- **A click in the preview leads to the book**: on a cell or a column's name, the text goes to the
+  line that says the column; on the total row, to its `total` line. A double click goes to where
+  the cell itself is written (its field of the CSV file, or its formula).
+- **Every other row is shaded** in a table and a CSV file's grid (not in a pivot, whose bands
+  are its groups). The shade is chosen with the button at the top right of a grid (**Row Stripes…**: gray, blue,
+  green, orange, violet, or none) for that grid alone: each CSV file's grid keeps a shade of its own. In a book the shade is the
+  table's, and the book says it (`stripes blue` under the table): the button writes that line.
+  The setting `soro.stripes` is the shade of what says none. The two hues of a pivot
+  are theme colors, `soro.pivotRows` and `soro.pivotColumns`.
+- **Export to Excel** from a CSV file's grid too: the file as one sheet beside it, numbers and dates
+  as such. After an export, the notice offers to open the workbook or to show it in its folder.
+- **A grid and a preview are editors like any other**: Split Editor makes a second pane on the same
+  file, and a preview comes back with the window. Each book has a preview of its own.
+- **Go to Definition** (F12) leads from a name in a book to the line it is written on: a table, a
+  value, a column.
+- A cell can be asked how it got its value (`soro explain`), and a book exports to **an Excel
+  workbook of formulas** — tables, structured references, named cells — that calculates the same
+  by itself.
+
+Why a language: an AI that writes a spreadsheet cannot see what its formulas come to. A book
+is text it can read and write whole, the engine tells it what is wrong and where, and the
+checks stay in the file to catch the next mistake.
+

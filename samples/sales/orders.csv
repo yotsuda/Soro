@@ -1,0 +1,8 @@
+id,date,region,product,qty,price
+1,2027-01-08,East,Notebook,120,4.50
+2,2027-01-15,West,Desk,3,310
+3,2027-01-20,East,Pen,400,1.20
+4,2027-02-02,North,Notebook,250,4.50
+5,2027-02-09,West,Pen,120,1.20
+6,2027-02-15,East,Desk,2,310
+7,2027-02-21,North,Desk,5,295

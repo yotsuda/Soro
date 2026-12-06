@@ -1,73 +1,152 @@
 # Soro CSV Spreadsheet
 
-A CSV file of any size, as a spreadsheet in VS Code — and a spreadsheet language an AI can write.
+**A CSV file of any size, as a spreadsheet in VS Code — and spreadsheets as code, for you and your AI.**
 
-Soro (揃, "aligned": rows and columns that line up, numbers that add up) is in two layers.
+Soro (揃, "aligned": rows and columns that line up, numbers that add up) is a VS Code extension.
 
-## The grid: a CSV file as a spreadsheet
+**Open a CSV file and it is a spreadsheet.** Type into cells, paste a block copied from Excel,
+filter, sort, find and replace — on a file of several hundred megabytes as on a small one. The
+file is read where it lies, and only what you change is kept in memory.
 
-Open a `.csv` or `.tsv` file and it opens as a grid. (The text is still there: *Open With… →
-Text Editor*.)
+**Then say what the data means, in a text file beside it.** A *book* (`.soro`) gives the columns
+their types and units, adds calculated columns, joins tables, makes pivots, and states what must
+hold. Soro calculates, and says what does not add up — with the row and the reason. Because the
+book is text, an AI can write it, and you can read the diff.
 
-- **Any size.** The file is read where it lies, and only what you change is kept in memory: a
-  file of several hundred megabytes opens in about a second and edits like a small one.
-- **Editing as in a spreadsheet.** Type into a cell, paste a block copied from Excel, cut,
-  delete. Undo, redo and save are VS Code's own; a save keeps the file's encoding, its separator
-  and its line breaks.
-- **Filter, sort, find and replace**, go to a line, put rows and columns in and take them out.
+> Soro is an early preview.
+
+## From a CSV file to a checked pivot
+
+`orders.csv`:
+
+```
+id,date,region,product,qty,price
+1,2027-01-08,East,Notebook,120,4.50
+2,2027-01-15,West,Desk,3,310
+…
+```
+
+Press **Σ** at the top right of its grid and Soro writes a first book for you, with a pivot
+chosen from what the columns hold. Or write one — this is `sales.soro`, beside the file:
+
+```
+table orders from orders.csv
+  key id
+  col qty : int
+  col price : USD
+  col amount = qty * price
+  col month = date.yearMonth
+  total qty, amount
+
+pivot byRegion from orders
+  rows region
+  cols month
+  cell sum(amount)
+  col total = sum(amount)
+  total cell, total
+
+check sum(byRegion.total) = sum(orders.amount)
+```
+
+What it comes to (as `soro check` prints it; the preview beside the text shows the same as grids,
+calculated again as you type):
+
+```
+pivot byRegion: 3 rows from orders, key region
+  region    2027-01    2027-02      total
+  East    1,020 USD    620 USD  1,640 USD
+  West      930 USD    144 USD  1,074 USD
+  North       0 USD  2,600 USD  2,600 USD
+  total   1,950 USD  3,364 USD  5,314 USD
+
+checks: 1 of 1 hold
+```
+
+Take the price out of one row of the CSV file, and Soro does not treat it as zero:
+
+```
+error DC301 line 5 (orders.amount): 'price' is empty, and an empty cell is not zero: write 'price ?? <value>' to say what it counts as [row '5']
+```
+
+Ask how a number came about (`soro explain`, or hover the line):
+
+```
+byRegion["East"].total = sum(amount)   (line 13)
+  sum(amount) = 1,640 USD
+  => 1,640 USD
+```
+
+(The whole of it is in [`samples/sales`](https://github.com/yotsuda/soro/tree/main/samples/sales); the other samples are written in
+Japanese, which a book may be: names are any letters.)
+
+## Why spreadsheets as code
+
+- **Names, not cell addresses.** A formula is written once for a column, with the names of
+  columns: `amount = qty * price`.
+- **Units are part of the numbers.** `人日 × 円/人日` is `円`; `USD + JPY` is an error, not a sum.
+- **Nothing is guessed.** An empty cell is not zero; a lookup that finds nothing is an error with
+  its row; a name means one thing.
+- **Checks stay in the file.** `check` lines say what must hold, and are held to every time the
+  data changes.
+- **The data stays plain.** The CSV files are as any tool reads and writes them; the book is a
+  second, small file that says what they mean.
+- **It is text.** It goes into git, it is reviewed as a diff, and an AI reads and writes all of
+  it — where a workbook's formulas are scattered over cells nobody sees at once.
+
+What a book can say: types and units, calculated columns, `where` and `sort`, `join`
+(`left join`, `full join`), `pivot` with rows that open to show what stands behind them, `view`
+and `chart`, checks, and tables written in the book itself. Its preview is a grid too: a cell
+typed there goes to its row of the CSV file, and a pivot is put together from lists over it.
+A book exports to **an Excel workbook of formulas** — tables, structured references, named
+cells — that calculates the same by itself.
+
+Everything, in detail: [docs/FEATURES.md](https://github.com/yotsuda/soro/blob/main/docs/FEATURES.md). The language:
+[docs/GUIDE_FOR_LLM.md](https://github.com/yotsuda/soro/blob/main/docs/GUIDE_FOR_LLM.md).
+
+## The grid
+
+Opening a CSV file opens the grid. (The text is still there: *Open With… → Text Editor*.)
+
+- **Any size.** VS Code does not hand a file over 50 MB to an extension, so most CSV extensions
+  cannot open one. Soro reads the file itself, and not into memory: it notes where each record
+  starts and reads the rows in view. The first rows are on the screen at once, while the rest of
+  a large file is still being gone over.
+- **Editing as in a spreadsheet**: type, paste a block, cut, delete, put rows and columns in and
+  take them out. Undo, redo and save are VS Code's own, and a save keeps the file's encoding, its
+  separator and its line breaks.
+- **Filter, sort, find and replace** look at every row without loading the file: a filter reads
+  the one column it needs.
 - **Encodings and separators are found from the file**: UTF-8, UTF-16, Shift_JIS, EUC-JP, GB18030,
   Big5, EUC-KR, Windows-1252; comma, tab, semicolon, bar.
 
-## The book: types, formulas, pivots and checks beside the data
+How fast, on one file of 619 MB (200,000 rows × 40 columns), on one desktop machine with the
+file already in the system's cache. Measured by us, not a careful benchmark, and not yet on
+files of many millions of rows:
 
-A book is a plain text file (`.soro`) beside the CSV files. It says what the columns are and what
-is calculated from them; Soro calculates, and says what does not add up — with the row and the
-reason.
+| | |
+|---|---|
+| The first rows on the screen | under 10 ms |
+| Open (all of it gone over) | about 1 s |
+| Read the rows in view, anywhere in the file | 4–7 ms |
+| Type into a cell | 0.3 ms |
+| Paste 1,000 rows × 3 columns | 0.12 s |
+| Filter a column | 0.2–0.35 s |
+| Sort by a column | 0.35–0.4 s |
+| Save | about 2 s |
+| Memory held for the file | a few MB |
 
-```soro
-table 注文 from orders.csv
-  key 番号
-  col 数量 : int
+## With an AI
 
-table 商品 from products.csv
-  key コード
-  col 単価 : 円
+An AI that writes a spreadsheet cannot see what its formulas come to. A book is text it can read
+and write whole; the engine tells it what is wrong and where; and the checks stay in the file to
+catch the next mistake.
 
-table 明細 from 注文
-  join 商品 on 商品コード = コード
-  col 金額 = 数量 * 単価
-  col 月 = 日付.yearMonth
-  total 金額
+Soro's **MCP server** comes inside the extension. With it an AI inspects a CSV file without
+reading it whole (what each column holds), writes a book and has it checked, asks how a cell got
+its value, queries, edits rows, and exports.
 
-pivot 月別 from 明細
-  rows 名前
-  cols 月
-  cell sum(金額)
-  col 計 = sum(金額)
-  total cell, 計
-
-check sum(月別.計) = sum(明細.金額)
-```
-
-- **From a CSV file to a pivot in one touch**: the Σ button at the top right of a grid opens the
-  file's book with its preview, and makes one with a pivot when there is none.
-- **The preview is a grid too.** A cell typed in it goes to its row of the CSV file; a pivot is
-  put together from lists over it; a click leads to the line of the book that says the column.
-- **Tables made from tables**: `where`, `sort`, `join`, `pivot`, and `view` and `chart` to show
-  them.
-- **Units are part of the numbers**: `円` and `人日` do not add up by mistake, and an empty cell
-  is not zero until the formula says what it counts as.
-- **Export to Excel**: a workbook of formulas — tables, structured references, named cells —
-  that calculates the same by itself.
-
-## Let an AI write it
-
-A book is text an AI can read and write whole; the engine tells it what is wrong and where, and
-the checks stay in the file to catch the next mistake.
-
-- In **VS Code's chat**, Soro's MCP server is offered as a tool as soon as the extension is
-  installed (VS Code 1.101 or later).
-- For **Claude Code**, run the command **Soro: Add the MCP Server to Claude Code**.
+- **VS Code's chat** (1.101 and later) is offered it as soon as the extension is installed.
+- **Claude Code**: run **Soro: Add the MCP Server to Claude Code** from the Command Palette.
 
 ## Requirements
 
@@ -84,10 +163,12 @@ This is a preview.
   and sorts have no such limit).
 - Of a large CSV file (over 16 MB) a book reads only the columns it speaks of; the others are
   shown but not checked.
+- A unit is not converted into another: `USD` and `JPY` do not add up, and there are no rates.
 - It was made and tried on Windows; macOS and Linux are built and tested by machines only.
 
 ## More
 
+- [Everything the grid and the book do](https://github.com/yotsuda/soro/blob/main/docs/FEATURES.md)
 - [How to write a book](https://github.com/yotsuda/soro/blob/main/docs/GUIDE_FOR_LLM.md) — the whole language (the guide an AI is given)
 - [Samples](https://github.com/yotsuda/soro/tree/main/samples)
 - [Issues](https://github.com/yotsuda/soro/issues)

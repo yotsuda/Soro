@@ -1,0 +1,16 @@
+table orders from orders.csv
+  key id
+  col qty : int
+  col price : USD
+  col amount = qty * price
+  col month = date.yearMonth
+  total qty, amount
+
+pivot byRegion from orders
+  rows region
+  cols month
+  cell sum(amount)
+  col total = sum(amount)
+  total cell, total
+
+check sum(byRegion.total) = sum(orders.amount)
