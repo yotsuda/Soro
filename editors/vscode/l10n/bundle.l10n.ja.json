@@ -35,7 +35,7 @@
   "Show what is over the tabs again": "タブより上をまた出す",
   "Bars": "棒",
   "A line": "折れ線",
-  "{0} (Ctrl+Shift+Up or Down turns to the next kind of chart)": "{0}（Ctrl+Shift+↑/↓ で、次の種類のグラフに）",
+  "{0} (Ctrl+Shift+Up and Down: the kind before, the kind after)": "{0}（Ctrl+Shift+↑ で前の種類、↓ で次の種類）",
   "Chart": "グラフ",
   "Numbers": "数",
   "The chart, over the whole of the preview.": "グラフを、プレビューいっぱいに。",

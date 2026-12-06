@@ -195,6 +195,28 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     loadWords(context);
     context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(change => { if (change.affectsConfiguration('soro.language')) loadWords(context); }));
 
+    // Ctrl+Shift+Up and Down on the first line of a chart (`chart/bar NAME from TABLE`): the kind before, the kind after,
+    // in the order the server has them; at the first and at the last it stays. Only the kind is written over, so the
+    // cursor stays on the line and the key can be pressed again.
+    const onChartHead = (editor?: vscode.TextEditor): boolean =>
+        !!editor && editor.document.languageId === 'soro' && /^chart\/\p{L}*(\s|$)/u.test(editor.document.lineAt(editor.selection.active.line).text);
+    const tellChartHead = (editor?: vscode.TextEditor): void => { void vscode.commands.executeCommand('setContext', 'soro.onChartHead', onChartHead(editor)); };
+    context.subscriptions.push(vscode.window.onDidChangeTextEditorSelection(event => tellChartHead(event.textEditor)), vscode.window.onDidChangeActiveTextEditor(tellChartHead));
+    tellChartHead(vscode.window.activeTextEditor);
+    for (const [command, step] of [['soro.chartKindBefore', -1], ['soro.chartKindAfter', 1]] as const) {
+        context.subscriptions.push(vscode.commands.registerCommand(command, async () => {
+            const editor = vscode.window.activeTextEditor;
+            if (!editor || !client || !onChartHead(editor)) return;
+            const line = editor.selection.active.line;
+            const answer = await client.sendRequest<{ ok: boolean; message: string; edits: { text: string }[] } | null>(
+                'soro/chart/set', { uri: editor.document.uri.toString(), line, step });
+            const to = answer?.ok && answer.edits.length > 0 ? /^chart\/(\p{L}*)/u.exec(answer.edits[0].text)?.[1] : undefined;
+            const was = /^chart\/(\p{L}*)/u.exec(editor.document.lineAt(line).text)?.[1];
+            if (to === undefined || was === undefined || to === was) return;
+            await editor.edit(edit => edit.replace(new vscode.Range(line, 6, line, 6 + was.length), to));
+        }));
+    }
+
     // The MCP server the extension carries: for Claude Code by a command, for VS Code's own chat by itself.
     context.subscriptions.push(vscode.commands.registerCommand('soro.addMcpServer', () => addMcpToClaudeCode(context)));
     context.subscriptions.push(vscode.commands.registerCommand('soro.removeMcpServer', () => removeMcpFromClaudeCode(context)));

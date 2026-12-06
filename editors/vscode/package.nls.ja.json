@@ -10,6 +10,8 @@
   "command.exportXlsx": "Excel に書き出す",
   "command.export": "書き出す…",
   "command.resetZoom": "グリッドの拡大・縮小を元に戻す",
+  "command.chartKindBefore": "グラフ: 前の種類に",
+  "command.chartKindAfter": "グラフ: 次の種類に",
   "command.goToLine": "グリッドとエディタで行へ移動...",
   "command.addMcpServer": "Claude Code に MCP サーバーを追加する",
   "command.removeMcpServer": "Claude Code から MCP サーバーを外す",

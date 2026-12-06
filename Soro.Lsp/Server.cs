@@ -1027,24 +1027,33 @@ public sealed partial class Server(JsonRpc rpc)
 
     /// <summary>
     /// The edit of the book's text that makes a chart of another kind: the kind said in its first line
-    /// (`chart/bar NAME` to `chart/line NAME`). Lines from `startLine` (from 0) up to `endLine`, not with it, are replaced by `text`.
+    /// (`chart/bar NAME` to `chart/line NAME`). The chart is named (`chart`), or is the one whose first line is
+    /// `line` (from 0); its kind is given (`kind`), or is `step` kinds on from the one it is, in the order of the
+    /// kinds: at the first and at the last it stays (the order has two ends, so that a reader knows where it is).
+    /// Lines from `startLine` (from 0) up to `endLine`, not with it, are replaced by `text`.
     /// </summary>
     [JsonRpcMethod("soro/chart/set")]
     public object? ChartSet(JsonElement p)
     {
         if (Find(p) is not { } doc) return null;
-        string name = p.GetProperty("chart").GetString() ?? "", kind = p.GetProperty("kind").GetString() ?? "";
-        if (!ChartDecl.Kinds.Contains(kind)) return new { ok = false, message = $"'{kind}' is not a kind of chart: one of {string.Join(", ", ChartDecl.Kinds)}", edits = Array.Empty<object>() };
+        string? name = p.TryGetProperty("chart", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+        string? kind = p.TryGetProperty("kind", out var k) && k.ValueKind == JsonValueKind.String ? k.GetString() : null;
+        int at = p.TryGetProperty("line", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetInt32() : -1;
+        int step = p.TryGetProperty("step", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt32() : 0;
+        if (kind != null && !ChartDecl.Kinds.Contains(kind)) return new { ok = false, message = $"'{kind}' is not a kind of chart: one of {string.Join(", ", ChartDecl.Kinds)}", edits = Array.Empty<object>() };
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         // The chart's own line, by its name (a book being typed may not be the one that was calculated).
         for (int i = 0; i < lines.Length; i++)
         {
-            var said = System.Text.RegularExpressions.Regex.Match(lines[i], @"^chart/(\p{L}*)(\s+" + System.Text.RegularExpressions.Regex.Escape(name) + @"(?:\s.*)?)$");
+            if (name == null && i != at) continue;
+            var said = System.Text.RegularExpressions.Regex.Match(lines[i], @"^chart/(\p{L}*)(" + (name == null ? "" : @"\s+" + System.Text.RegularExpressions.Regex.Escape(name)) + @"(?:\s.*)?)$");
             if (!said.Success) continue;
-            if (said.Groups[1].Value == kind) return new { ok = true, message = "", edits = Array.Empty<object>() };
-            return new { ok = true, message = "", edits = new object[] { new { startLine = i, endLine = i + 1, text = "chart/" + kind + said.Groups[2].Value + "\n" } } };
+            // (A kind that is none, being typed: the first.)
+            string to = kind ?? ChartDecl.Kinds[Math.Clamp(Math.Max(Array.IndexOf(ChartDecl.Kinds, said.Groups[1].Value), step > 0 ? -1 : 0) + step, 0, ChartDecl.Kinds.Length - 1)];
+            if (said.Groups[1].Value == to) return new { ok = true, message = "", edits = Array.Empty<object>() };
+            return new { ok = true, message = "", edits = new object[] { new { startLine = i, endLine = i + 1, text = "chart/" + to + said.Groups[2].Value + "\n" } } };
         }
-        return new { ok = false, message = $"the book has no chart '{name}' to change", edits = Array.Empty<object>() };
+        return new { ok = false, message = name == null ? "this line is not the first line of a chart (chart/KIND NAME from TABLE)" : $"the book has no chart '{name}' to change", edits = Array.Empty<object>() };
     }
 
     /// <summary>What a pivot of the book is made of, as its lines say it, and the columns it could be made of (see PivotEditor).</summary>

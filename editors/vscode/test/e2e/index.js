@@ -868,6 +868,35 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openPreview');
     });
 
+    await step('typed in a book: on the first line of a chart, the kind is turned to the one before and the one after, and stays at the ends', async () => {
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-kind-'));
+        fs.writeFileSync(path.join(place, 'items.csv'), 'id,price\na,100\nb,200\n');
+        fs.writeFileSync(path.join(place, 'kinds.soro'), 'table items from items.csv\n  key id\nchart/bar prices from items\n  y price\n');
+        const doc = await vscode.workspace.openTextDocument(path.join(place, 'kinds.soro'));
+        const editor = await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
+        const head = () => doc.lineAt(2).text;
+        const press = async (command, line = 2) => {
+            editor.selection = new vscode.Selection(line, 8, line, 8);
+            await vscode.commands.executeCommand(command);
+            await new Promise(resolve => setTimeout(resolve, 300));
+        };
+        await press('soro.chartKindAfter');
+        assert.strictEqual(head(), 'chart/line prices from items');
+        assert.strictEqual(editor.selection.active.line, 2, 'the cursor stays on the line, to press again');
+        // The last kind: it stays. And back; the first stays too.
+        await press('soro.chartKindAfter');
+        assert.strictEqual(head(), 'chart/line prices from items');
+        await press('soro.chartKindBefore');
+        assert.strictEqual(head(), 'chart/bar prices from items');
+        await press('soro.chartKindBefore');
+        assert.strictEqual(head(), 'chart/bar prices from items');
+        // On another line nothing is turned.
+        await press('soro.chartKindAfter', 3);
+        assert.strictEqual(doc.getText().replace(/\r\n/g, '\n'), 'table items from items.csv\n  key id\nchart/bar prices from items\n  y price\n');
+        await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    });
+
+
     await step('typed in a book: Enter after a table and after a column starts the next line indented, and the words and the columns are offered', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-type-'));
         fs.writeFileSync(path.join(place, 'items.csv'), 'id,price,note\na,100,x\nb,200,y\n');

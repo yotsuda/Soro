@@ -199,6 +199,17 @@ public class CompletionAuditTests
         Assert.Equal(at + 3, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "bar" })).GetProperty("edits")[0].GetProperty("startLine").GetInt32());
         Assert.Equal(0, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "line" })).GetProperty("edits").GetArrayLength());
         Assert.False((await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "pie" })).GetProperty("ok").GetBoolean());
+        // By its line, a step on: the kind after; at the last, and before the first, nothing to write.
+        async Task<string?> Step(int line, int step)
+        {
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, line, step });
+            return !answer.GetProperty("ok").GetBoolean() ? "refused" : answer.GetProperty("edits").GetArrayLength() == 0 ? null : answer.GetProperty("edits")[0].GetProperty("text").GetString();
+        }
+        Assert.Equal("chart/line first from byKind\n", await Step(at, 1));
+        Assert.Null(await Step(at, -1));
+        Assert.Null(await Step(at + 3, 1));
+        Assert.Equal("chart/bar second from byKind\n", await Step(at + 3, -1));
+        Assert.Equal("refused", await Step(at + 1, 1));
     }
 
     static string Dir()

@@ -100,6 +100,16 @@
         "category": "Soro"
       },
       {
+        "command": "soro.chartKindBefore",
+        "title": "%command.chartKindBefore%",
+        "category": "Soro"
+      },
+      {
+        "command": "soro.chartKindAfter",
+        "title": "%command.chartKindAfter%",
+        "category": "Soro"
+      },
+      {
         "command": "soro.export",
         "title": "%command.export%",
         "category": "Soro",
@@ -245,6 +255,14 @@
       ],
       "commandPalette": [
         {
+          "command": "soro.chartKindBefore",
+          "when": "soro.onChartHead"
+        },
+        {
+          "command": "soro.chartKindAfter",
+          "when": "soro.onChartHead"
+        },
+        {
           "command": "soro.openRows",
           "when": "(resourceExtname == .jsonl || resourceExtname == .ndjson || resourceExtname == .json || resourceExtname == .log) && activeCustomEditorId != 'soro.rows'"
         },
@@ -263,6 +281,18 @@
       ]
     },
     "keybindings": [
+      {
+        "command": "soro.chartKindBefore",
+        "key": "ctrl+shift+up",
+        "mac": "cmd+shift+up",
+        "when": "editorTextFocus && soro.onChartHead"
+      },
+      {
+        "command": "soro.chartKindAfter",
+        "key": "ctrl+shift+down",
+        "mac": "cmd+shift+down",
+        "when": "editorTextFocus && soro.onChartHead"
+      },
       {
         "command": "soro.resetZoom",
         "key": "ctrl+0",

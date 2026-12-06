@@ -1512,9 +1512,10 @@
     }, { passive: false });
     window.addEventListener('keydown', e => {
         if ((e.ctrlKey || e.metaKey) && e.key === '0' && zoom !== 1) { zoomTo(1, -1, -1); e.preventDefault(); }
-        // Ctrl+Shift+Up and Down, on a chart: the kind before, the kind after (round and round).
+        // Ctrl+Shift+Up and Down, on a chart: the kind before, the kind after. At the first and at the last it stays
+        // (the order has two ends, so that a reader knows where in it the chart is).
         if (chart && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-            const at = Math.max(CHART_KINDS.indexOf(chart.kind), 0), to = CHART_KINDS[(at + (e.key === 'ArrowDown' ? 1 : CHART_KINDS.length - 1)) % CHART_KINDS.length];
+            const at = Math.max(CHART_KINDS.indexOf(chart.kind), 0), to = CHART_KINDS[Math.max(0, Math.min(at + (e.key === 'ArrowDown' ? 1 : -1), CHART_KINDS.length - 1))];
             if (to !== chart.kind) vscode.postMessage({ type: 'chartSet', chart: chart.name, kind: to });
             e.preventDefault();
             e.stopPropagation();

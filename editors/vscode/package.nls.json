@@ -10,6 +10,8 @@
   "command.exportXlsx": "Export to Excel",
   "command.export": "Export…",
   "command.resetZoom": "Reset the Zoom of the Grid",
+  "command.chartKindBefore": "Chart: the Kind Before",
+  "command.chartKindAfter": "Chart: the Kind After",
   "command.goToLine": "Go to Line in the Grid and the Editor...",
   "command.addMcpServer": "Add the MCP Server to Claude Code",
   "command.removeMcpServer": "Remove the MCP Server from Claude Code",

@@ -368,7 +368,7 @@ export function words(): Record<string, string> {
         unfoldTexts: t('Show what is over the tabs again'),
         kind_bar: t('Bars'),
         kind_line: t('A line'),
-        kindTurn: t('{0} (Ctrl+Shift+Up or Down turns to the next kind of chart)'),
+        kindTurn: t('{0} (Ctrl+Shift+Up and Down: the kind before, the kind after)'),
         asChart: t('Chart'),
         asNumbers: t('Numbers'),
         asChartWhy: t('The chart, over the whole of the preview.'),
