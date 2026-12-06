@@ -180,6 +180,23 @@ public class TextTests
     }
 
     [Fact]
+    public void The_totals_of_a_table_that_is_filtered_are_of_the_rows_that_are_shown()
+    {
+        var wb = Calc("table items from data.csv\n  col amount : 円\n  total amount\npivot byKind from items\n  rows kind\n  col total = sum(amount)\n  total total\n");
+        var items = wb.FindTable("items")!;
+        Assert.Equal("1,500 円", wb.Format(items.Totals["amount"]));
+        Assert.Equal("1,200 円", wb.Format(wb.Viewed(items, [new ColumnFilter(1, "server", null)]).Totals["amount"]));
+        // Sorted only, every row is shown: the same total. No row: nothing to add up, which is zero.
+        Assert.Equal("1,500 円", wb.Format(wb.Viewed(items, [], 2, true).Totals["amount"]));
+        Assert.Equal("0", wb.Format(wb.Viewed(items, [new ColumnFilter(1, "nothing", null)]).Totals["amount"]));
+        // Of a pivot too, and the screen is given it.
+        var pivot = wb.FindTable("byKind")!;
+        var filter = new TableFilter(pivot.RowCount, [new ColumnFilter(0, "tool", null)], null, false);
+        var model = BookModel.Build(wb, viewed: t => t == pivot ? (wb.Viewed(pivot, filter.Filters), filter) : null).Tables.Single(t => t.Name == "byKind");
+        Assert.Equal([null, "300 円"], model.Totals);
+    }
+
+    [Fact]
     public void A_text_quotes_the_columns_it_names_of_a_table_in_that_order()
     {
         var wb = Calc("table items from data.csv\n  col amount : 円\n  col double = amount * 2\n");

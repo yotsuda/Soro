@@ -653,7 +653,18 @@ public sealed partial class Workbook
 
         var shown = wanted.Count == 0 ? [.. Enumerable.Range(0, t.RowCount)] : Passing(wanted, whole: false);
         var keys = sortColumn is { } c && c >= 0 && c < columns.Count ? new List<(Column, bool)> { (columns[c], descending) } : [];
-        return Taking(t, Sorted(t, shown, keys));
+        var looked = Taking(t, Sorted(t, shown, keys));
+        // The totals of the rows that are shown: what the row at the bottom says is of what stands over it. (The cells
+        // are calculated already: this adds them up.)
+        foreach (var name in t.Totals.Keys)
+        {
+            if (looked.Find(name) is not { } column) continue;
+            var values = Enumerable.Range(0, looked.RowCount).Select(r => Read(looked, r, column)).ToList();
+            looked.Totals[name] = values.OfType<ErrorValue>().FirstOrDefault() is { } error ? error
+                : values.Any(v => v is EmptyValue) ? Err("DC306", $"{values.Count(v => v is EmptyValue)} of the {values.Count} cells of '{name}' that are shown are empty, and an empty cell is not zero")
+                : Combine("sum", values, name);
+        }
+        return looked;
     }
 
     /// <summary>
