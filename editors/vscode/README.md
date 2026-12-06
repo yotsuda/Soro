@@ -119,21 +119,25 @@ Opening a CSV file opens the grid. (The text is still there: *Open With… → T
 - **Encodings and separators are found from the file**: UTF-8, UTF-16, Shift_JIS, EUC-JP, GB18030,
   Big5, EUC-KR, Windows-1252; comma, tab, semicolon, bar.
 
-How fast, on one file of 619 MB (200,000 rows × 40 columns), on one desktop machine with the
-file already in the system's cache. Measured by us, not a careful benchmark, and not yet on
-files of many millions of rows:
+How fast, on two files: one wide (619 MB, 200,000 rows × 40 columns) and one long (1.6 GB,
+16 million rows × 11 columns — fifteen times the rows a sheet of Excel holds). One desktop
+machine, the file already in the system's cache; measured by us in the server, not the screen,
+and not a careful benchmark:
 
-| | |
-|---|---|
-| The first rows on the screen | under 10 ms |
-| Open (all of it gone over) | about 1 s |
-| Read the rows in view, anywhere in the file | 4–7 ms |
-| Type into a cell | 0.3 ms |
-| Paste 1,000 rows × 3 columns | 0.12 s |
-| Filter a column | 0.2–0.35 s |
-| Sort by a column | 0.35–0.4 s |
-| Save | about 2 s |
-| Memory held for the file | a few MB |
+| | 619 MB, 200 thousand rows | 1.6 GB, 16 million rows |
+|---|---|---|
+| The first rows on the screen | under 10 ms | 40 ms |
+| Open (all of it gone over) | about 1 s | 2.3 s |
+| Read the rows in view, anywhere in the file | 4–7 ms | 4 ms |
+| Type into a cell | 0.3 ms | 7 ms |
+| Paste 1,000 rows × 3 columns | 0.12 s | not measured |
+| Filter a column | 0.2–0.35 s | 0.45 s |
+| Sort by a column | 0.35–0.4 s | 5–9 s |
+| Save | about 2 s | not measured |
+| Memory held for the file | a few MB | about 145 MB |
+
+The memory held is for where the rows are: 9 bytes a row, whatever the rows hold. A sort or a
+filter takes more while it runs (up to a gigabyte for the long file) and gives it back after.
 
 ## With an AI
 

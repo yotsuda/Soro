@@ -52,6 +52,33 @@ public sealed partial class Server
         lock (reading.Head) reading.Head.Close();
         if (store != null) _stores[uri] = store;
         _ = rpc.NotifyWithParameterObjectAsync("soro/store/read", new { uri, ok = store != null, message = error ?? "" });
+        SettleLater();
+    }
+
+    // Going over a large file (a sort, a filter, the values of a column, a search) takes memory for a moment: hundreds
+    // of megabytes for ten million rows. The runtime keeps what it took for the next time, and on a machine with much
+    // memory it keeps gigabytes. So when much was taken, it is given back to the system a moment after: said once the
+    // work has stopped, since giving back holds everything up for a tenth of a second or two.
+    long _settledAt = GC.GetTotalAllocatedBytes();
+    int _settling;
+
+    void SettleLater()
+    {
+        if (GC.GetTotalAllocatedBytes() - Interlocked.Read(ref _settledAt) < 512L << 20) return;
+        if (Interlocked.Exchange(ref _settling, 1) == 1) return;
+        _ = Task.Delay(TimeSpan.FromSeconds(2)).ContinueWith(_ =>
+        {
+            try
+            {
+                System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _settledAt, GC.GetTotalAllocatedBytes());
+                Interlocked.Exchange(ref _settling, 0);
+            }
+        }, TaskScheduler.Default);
     }
 
     // Something done with the store of a request, one thing at a time (a store is not for two threads at once).
@@ -80,6 +107,7 @@ public sealed partial class Server
         {
             return new { ok = false, message = e.Message };
         }
+        finally { SettleLater(); }
     }
 
     static object StoreLayout(CsvStore store)

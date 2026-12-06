@@ -84,15 +84,19 @@ public sealed partial class CsvStore
         if (_sort is not { } sort) return rows;
         rows ??= [.. Enumerable.Range(0, RowCount)];
 
-        var values = ValuesOf(sort.Column);
-        // For each row: 0 a number, 1 text, 2 empty; turned round, text comes before the numbers.
-        var kind = new byte[values.Length];
-        var number = new decimal[values.Length];
-        for (int i = 0; i < values.Length; i++)
+        // For each row: 0 a number, 1 text, 2 empty; turned round, text comes before the numbers. What a cell holds is
+        // read into these as the file is gone over: a number is kept as a number and its text is let go, and a text that
+        // many rows hold is kept once. (All the cells of a column as texts would be a gigabyte for ten million rows.)
+        var kind = new byte[RowCount];
+        var number = new decimal[RowCount];
+        var values = new string?[RowCount];
         {
-            if (values[i].Length == 0) kind[i] = 2;
-            else if (Number(values[i]) is { } n) { kind[i] = sort.Descending ? (byte)1 : (byte)0; number[i] = n; }
-            else kind[i] = sort.Descending ? (byte)0 : (byte)1;
+            var parts = Parts();
+            Parallel.For(0, parts.Count, i =>
+            {
+                var sorter = new Sorter(sort.Column, parts[i].Record - 1, kind, number, values, sort.Descending);
+                parts[i].Read(text => Scan(text, parts[i].Record, [sorter], [], _file.Delimiter));
+            });
         }
         int turn = sort.Descending ? -1 : 1;
         var text = StringComparer.OrdinalIgnoreCase;
@@ -110,6 +114,34 @@ public sealed partial class CsvStore
             return a.CompareTo(b);
         });
         return rows;
+    }
+
+    // Not a test: notes what a column holds in each row, to sort by: whether it is a number, the number, or the text.
+    sealed class Sorter(int column, int row, byte[] kind, decimal[] number, string?[] values, bool descending) : Test(new ColumnFilter(column, ""))
+    {
+        // The texts seen so far, each once: a column of names or kinds holds the same few over and over.
+        readonly Dictionary<string, string> _seen = new(StringComparer.Ordinal);
+        const int MostSeen = 100_000;
+
+        public override bool Holds(ReadOnlySpan<char> field)
+        {
+            var value = Value(field);
+            if (value.Length == 0) kind[row] = 2;
+            else if (Number(value) is { } n) { kind[row] = descending ? (byte)1 : (byte)0; number[row] = n; }
+            else
+            {
+                kind[row] = descending ? (byte)0 : (byte)1;
+                var lookup = _seen.GetAlternateLookup<ReadOnlySpan<char>>();
+                if (!lookup.TryGetValue(value, out var text))
+                {
+                    text = value.ToString();
+                    if (_seen.Count < MostSeen) _seen[text] = text;
+                }
+                values[row] = text;
+            }
+            row++;
+            return true;
+        }
     }
 
     // Not a test: keeps what a column holds, row after row.

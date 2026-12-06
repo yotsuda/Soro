@@ -48,7 +48,7 @@ benchmark):
 | Sort by a column | 0.35–0.4 s |
 | Find a text that is only in the last row | about 1 s |
 | Save | about 2 s |
-| Memory held for the file | a few MB |
+| Memory held for the file | a few MB (9 bytes a row: 145 MB for 16 million rows) |
 
 It is fast because it does only the work that is in view: the file is not loaded, not parsed
 ahead, and a change is a note beside the file, not a rewrite of it. A filter or a sort does look

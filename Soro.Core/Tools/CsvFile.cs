@@ -17,7 +17,24 @@ namespace Soro;
 public sealed partial class CsvFile
 {
     readonly List<long> _starts = [];    // where each record starts, and after the last, where the records end
-    readonly List<int> _lines = [];      // the line (from 0) each record starts on
+    readonly List<int> _lines = [];      // the line (from 0) each record starts on; empty when _plain
+    // Every record is one line (no cell has a line break in it), as in nearly every file: then a record's line is its
+    // place, and the lines are not kept (4 bytes a row).
+    bool _plain;
+
+    // When the file has been gone over: what was noted of it is kept in no more room than it takes.
+    void Pack()
+    {
+        int records = _starts.Count - 1;
+        if (records > 0 && _lines.Count == records && _lines[^1] == records - 1)
+        {
+            _plain = true;
+            _lines.Clear();
+        }
+        _lines.TrimExcess();
+        _starts.TrimExcess();
+        _fields.TrimExcess();
+    }
     readonly List<byte> _fields = [];    // how many fields each record has (255: see _manyFields; 0: a blank line)
     readonly Dictionary<int, int> _manyFields = [];
     readonly long _length;
@@ -201,7 +218,7 @@ public sealed partial class CsvFile
             // after it, it may have been written on.
             int kept = before.RecordCount - 1;
             file._starts.AddRange(before._starts.Take(kept));
-            file._lines.AddRange(before._lines.Take(kept));
+            file._lines.AddRange(Enumerable.Range(0, kept).Select(before.LineOf));
             file._fields.AddRange(before._fields.Take(kept));
             foreach (var (record, fields) in before._manyFields) if (record < kept) file._manyFields[record] = fields;
             file.ColumnCount = before.ColumnCount;
@@ -210,7 +227,7 @@ public sealed partial class CsvFile
             if (file._encoding is UnicodeEncoding) { step = 2; low = file._encoding.CodePage == 1200 ? 0 : 1; }
             page = file._encoding.CodePage;
             at = start = before._starts[kept];
-            line = startLine = before._lines[kept];
+            line = startLine = before.LineOf(kept);
             stream.Position = at;
             first = false;
             file.Extended = true;
@@ -276,6 +293,7 @@ public sealed partial class CsvFile
             file._lineEnd = startLine;
             file._starts.Add(start);
             file.Partial = true;
+            file.Pack();
             return file;
         }
         file._lineEnd = at > start ? line + 1 : line;
@@ -288,6 +306,7 @@ public sealed partial class CsvFile
             file._print = Print(stream, at);
             if (!file.IsCurrent()) file._print = null;
         }
+        file.Pack();
         return file;
     }
 
@@ -347,7 +366,7 @@ public sealed partial class CsvFile
     public int RowAtLine(int line)
     {
         if (line < 0 || line >= _lineEnd) return -1;
-        int at = _lines.BinarySearch(line);
+        int at = _plain ? (line < RecordCount ? line : ~RecordCount) : _lines.BinarySearch(line);
         return (at < 0 ? ~at - 1 : at) - 1;     // not found: the record that starts before the line, whose quoted field runs over it
     }
 
@@ -357,7 +376,7 @@ public sealed partial class CsvFile
     internal bool EndsOpen { get; private set; }
 
     /// <summary>The line (from 0) a record starts on; for the count of records, the line after the last.</summary>
-    internal int LineOf(int record) => record < RecordCount ? _lines[record] : _lineEnd;
+    internal int LineOf(int record) => record >= RecordCount ? _lineEnd : _plain ? record : _lines[record];
 
     /// <summary>The bytes of some records (and, from 0 with <paramref name="mark"/>, the mark before them), as they are in the file.</summary>
     internal void CopyTo(Stream target, int fromRecord, int toRecord, bool mark = false)
@@ -415,7 +434,7 @@ public sealed partial class CsvFile
         from = Math.Clamp(from, 0, RowCount);
         count = Math.Clamp(count, 0, RowCount - from);
         var sheet = new CsvSheet(CsvTree.Parse(count > 0 ? Head + Text(from + 1, from + 1 + count) : Head, Delimiter));
-        int headLines = RecordCount > 1 ? _lines[1] : 1;
-        return (sheet, (count > 0 ? _lines[from + 1] : headLines) - headLines);
+        int headLines = RecordCount > 1 ? LineOf(1) : 1;
+        return (sheet, (count > 0 ? LineOf(from + 1) : headLines) - headLines);
     }
 }
