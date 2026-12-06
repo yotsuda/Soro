@@ -701,6 +701,12 @@
         // (The book is calculated again at every key: a text that is being read stays where it was scrolled to.)
         const scrolled = tableTexts.scrollTop;
         tableTexts.replaceChildren(...(shown ? [...textsOf(shown).children] : []));
+        // Whose words they are: the name of the table (as its tab has it) stands over them, small. No line parts them
+        // from the text of the book: the name says where the one ends and the other begins.
+        if (shown && !page) {
+            const of = el('div', 'whose' + (chart ? '' : (book.tables.find(t => t.name === table) || {}).pivot ? ' pivot' : ''), table || '');
+            tableTexts.prepend(of);
+        }
         tableTexts.scrollTop = scrolled;
     }
 
