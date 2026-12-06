@@ -73,7 +73,7 @@ public class CompletionAuditTests
     [InlineData("chart/bar c from byKind\n  y ", "all")]                                  // a bar is as long as a number
     [InlineData("chart/bar c from byKind\n  x ", "kind all")]
     // Too little before:
-    [InlineData("", "table pivot view chart value check book page solve scenario test colors style ```md")]              // an empty line at the margin
+    [InlineData("", "table pivot view chart value check book page solve scenario test colors style readonly ```md")]              // an empty line at the margin
     [InlineData("value x ", "=")]
     [InlineData("chart/bar c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]

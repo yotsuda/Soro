@@ -327,6 +327,15 @@
     }
 
     // What the page asks of the extension; for a book, about the table it shows.
+    // Whether a cell of this column is typed here: in the grid of a file, every one; in a table of a book, a cell of
+    // its data, unless the table is read only (`readonly`), calculated (a pivot) or of a file that is only read.
+    function typed(c) {
+        if (editable) return true;
+        if (!book || table === null || kinds[c] !== 'data') return false;
+        const shown = (book.tables || []).find(t => t.name === table);
+        return !!shown && !!shown.typed;
+    }
+
     function send(type, payload) {
         // With rows opened under a pivot's rows, the rows of the page are not those of the table: what is sent is the table's.
         if (vis && payload && type !== 'rows') {
@@ -481,6 +490,13 @@
         } else if (m.type === 'explained') {
             if (m.id === tipId && m.text) showTip(m.text);
         } else if (m.type === 'say') {
+            // What was typed into a cell of a book's table and not taken (a table that is read only, a row in a file
+            // that is only read): the cell shows what it held again.
+            if (m.bad && lastTyped && book) {
+                const data = cache.get(lastTyped.r);
+                if (data && data.cells[lastTyped.c] === lastTyped.value) { data.cells[lastTyped.c] = lastTyped.before; draw(); }
+            }
+            lastTyped = null;
             showMessage(m.message, m.bad);
         }
     });
@@ -1881,7 +1897,7 @@
         if (e.detail === 1 && at.c >= 0 && !e.shiftKey) point(at.c);
         if (e.detail === 2 && at.c >= 0) {
             clearTimeout(pointing);
-            if (editable) type(at.r, at.c); else send('jump', { row: at.r, column: at.c });
+            if (typed(at.c)) type(at.r, at.c); else send('jump', { row: at.r, column: at.c });
             e.preventDefault();
             return;
         }
@@ -2024,19 +2040,19 @@
             send('paste', { row: b.r0, column: b.c0, rows: b.r1 - b.r0 + 1, columns: b.c1 - b.c0 + 1 });
         } else if (key === 'Delete' || key === 'Backspace') {
             send('clear', { block: block() });
-        } else if (editable && key === 'Enter') {
+        } else if (typed(selection.c1) && key === 'Enter') {
             // As in a spreadsheet: Enter goes to the cell below (Shift: above) and types nothing. F2 is the key that opens a cell.
             const next = clamp({ r0: 0, c0: 0, r1: selection.r1 + (e.shiftKey ? -1 : 1), c1: selection.c1 });
             select(next.r1, next.c1, next.r1, next.c1);
             bringIntoView(next.r1, next.c1);
         } else if (key === 'Enter' || key === 'F2') {
-            if (editable) type(selection.r1, selection.c1); else send('jump', { row: selection.r1, column: selection.c1 });
+            if (typed(selection.c1)) type(selection.r1, selection.c1); else send('jump', { row: selection.r1, column: selection.c1 });
         } else if (key === 'Escape') {
             select(selection.r1, selection.c1, selection.r1, selection.c1);
         } else {
             // A letter, a digit, or the first key of an input method: typing starts, in place of what the cell held.
             // The key is not held back: it goes into the box, which has the keys by then.
-            if (editable && !command && !e.altKey && (e.key.length === 1 || e.key === 'Process')) type(selection.r1, selection.c1, '');
+            if (typed(selection.c1) && !command && !e.altKey && (e.key.length === 1 || e.key === 'Process')) type(selection.r1, selection.c1, '');
             return;
         }
         e.preventDefault();
@@ -2653,6 +2669,8 @@
     // ---- typing into a cell ----
 
     // Opens a box over a cell to type its value in: with what the cell holds, or with `start` in its place.
+    let lastTyped = null;             // the cell typed last, with what it held: put back when the value is not taken
+
     function type(r, c, start) {
         const data = cache.get(r);
         if (!data || typing) return;
@@ -2707,6 +2725,7 @@
         if (keep && typed && value !== before) {
             const data = cache.get(r);
             if (data) { while (data.cells.length <= c) data.cells.push(''); data.cells[c] = value; }     // shown at once; the file's answer follows
+            lastTyped = { r, c, value, before };
             send('set', { row: r, column: c, value });
         }
         const next = clamp({ r0: 0, c0: 0, r1: r + down, c1: c + right });

@@ -106,6 +106,8 @@ public sealed class TableDecl(string name, int line)
 
     /// <summary>`stripes blue`: the shade of every other row of the table in its preview (one of <see cref="Shades"/>); null: as the reader's setting says.</summary>
     public string? Stripes { get; set; }
+    /// <summary>`readonly`: the cells of the table are not changed from the preview of the book (its file is changed as a file, or not at all).</summary>
+    public bool ReadOnly { get; set; }
     public static readonly IReadOnlyList<string> Shades = ["gray", "blue", "green", "orange", "violet", "off"];
 
     /// <summary>`hide A, B`: columns that are not shown. They are still there to calculate with.</summary>
@@ -274,6 +276,8 @@ public static class ChartLooks
 
 public sealed class BookDecl
 {
+    /// <summary>`readonly` at the margin: no table of the book is changed from its preview.</summary>
+    public bool ReadOnly { get; set; }
     public string? Title { get; set; }
     public string? Note { get; set; }
     /// <summary>`colors NAME` and `style NAME` at the margin: for every chart of the book that does not say its own.</summary>

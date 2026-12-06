@@ -225,6 +225,10 @@ public static class BookParser
             case "colors":
                 book.Colors = ChartLooks.Named("colors", rest);
                 return null;
+            case "readonly":
+                if (rest.Length > 0) throw new SyntaxException("`readonly` stands alone: at the margin for every table of the book, under a table for that one");
+                book.ReadOnly = true;
+                return null;
             case "style":
                 book.Style = ChartLooks.Named("style", rest);
                 return null;
@@ -335,7 +339,7 @@ public static class BookParser
     static ColDecl? Child(TableDecl table, string keyword, string rest, int line, int indent, ColDecl? lastCol)
     {
         const string pivotWords = "rows, cols, cell, col, total, check, note";
-        const string tableWords = "key, col, total, check, note, names, widths, or a row starting with '- '";
+        const string tableWords = "key, col, total, check, note, names, widths, readonly, or a row starting with '- '";
         if (table.IsPivot && keyword is "key" or "-")
             throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
         if (!table.IsPivot && keyword is "rows" or "cols" or "cell")
@@ -447,6 +451,12 @@ public static class BookParser
                 if (table.IsPivot) throw new SyntaxException("a pivot has no stripes: its bands are its groups");
                 if (!TableDecl.Shades.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a shade of stripes: write one of {string.Join(", ", TableDecl.Shades)}");
                 table.Stripes = rest.Trim();
+                return null;
+
+            case "readonly":
+                if (table.IsPivot) throw new SyntaxException("a pivot is calculated: nothing is typed into it, with or without `readonly`");
+                if (rest.Length > 0) throw new SyntaxException("`readonly` stands alone: at the margin for every table of the book, under a table for that one");
+                table.ReadOnly = true;
                 return null;
 
             case "hide":

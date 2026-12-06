@@ -493,7 +493,7 @@ public class LspTests
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
         // and then asks for the list again: the columns come without another key.
         var (words, items) = await At("  co");
-        Assert.Equal(["col", "key", "check", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "widths", "names", "note", "```md"], words);
+        Assert.Equal(["col", "key", "check", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "widths", "names", "note", "```md"], words);
         var col = items.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "col");
         Assert.Equal("col ", col.GetProperty("insertText").GetString());
         Assert.Equal("editor.action.triggerSuggest", col.GetProperty("command").GetProperty("command").GetString());
@@ -516,7 +516,7 @@ public class LspTests
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
-        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "book", "page", "solve", "scenario", "test", "colors", "style", "```md"], (await At("ta")).Labels);
+        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "```md"], (await At("ta")).Labels);
         // A backtick at the start of a line, at the margin or under a table: the fence of a text alone, to stand in place
         // of what was typed. (The backtick itself asks for the list: the reader need not.)
         foreach (var (typed, start) in new[] { ("`", 0), ("```", 0), ("  ``", 2) })

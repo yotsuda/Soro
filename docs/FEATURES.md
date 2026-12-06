@@ -144,6 +144,13 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   `join 商品 on 商品コード = コード`; `left join` and `full join` keep the rows that have none).
   The joined columns are columns of the table like any other, read in a formula by their name or
   as `商品.単価`; a cell typed in it goes to the file of the table it came from.
+- **The data of a book is typed in its preview**: a cell of a table's data is opened by a letter, F2
+  or a double click, as in the grid of a file, and what is typed is written into the CSV file the cell
+  is kept in (for a row written in the book: into that line of the book), as the column reads it
+  (`1,200 円` as `1200`); the calculated columns beside it follow. Filtered or sorted, the cell is
+  found by its row. A calculated cell is not typed: the same keys lead to its formula. `readonly`
+  under a table (at the margin: for the whole book) keeps its cells from being typed, pasted or
+  emptied there.
 - **A table of a book is filtered and sorted in its preview** as a CSV file's grid is (the mark
   at the right of a column's name, or Ctrl+Shift+L): a way of looking at it, which changes nothing
   of the book. What is to stay is written in the book, with `where` and `sort`.

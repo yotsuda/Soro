@@ -757,6 +757,8 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
         paste: async (row, column, rows, columns, table) =>
             change('soro/table/paste', { uri: of(), table, row, column, text: await clipboard.readText(), rows, columns }),
         clear: (block, table) => change('soro/table/clear', { uri: of(), table, ...block }),
+        // A cell of a table's data typed in the preview: written into its CSV file (or its line of the book).
+        set: (row, column, value, table) => change('soro/table/set', { uri: of(), table, row, column, value }),
         detail: (row, table) => client!.sendRequest('soro/table/detail', { uri: of(), table, row }),
         // A pivot put together otherwise from the preview: the book's lines are written anew, as one step Undo takes back.
         fields: table => client!.sendRequest('soro/pivot/fields', { uri: of(), table }),

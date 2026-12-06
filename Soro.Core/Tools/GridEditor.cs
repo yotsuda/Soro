@@ -205,6 +205,63 @@ public static partial class GridEditor
         return built.Ok ? built with { Message = "" } : built;
     }
 
+    // ---- one cell typed ----
+
+    /// <summary>Why a table is not changed from the preview, when the book says so (`readonly`); null: it may be.</summary>
+    public static string? ReadOnly(Workbook wb, TableData t) =>
+        t.Decl.ReadOnly ? $"'{t.Name}' is read only: the book says `readonly` under it. Take the line away to change its cells here."
+        : wb.Decl.ReadOnly ? "The book is read only: it says `readonly`. Take the line away to change the cells of its tables here."
+        : null;
+
+    /// <summary>Whether the cells of a table's data are typed in the preview: not a pivot, not read only, not a file that is only read.</summary>
+    public static bool Typed(Workbook wb, TableData t)
+    {
+        if (t.Decl.IsPivot) return false;
+        for (var held = t; held != null; held = held.Source)
+            if (ReadOnly(wb, held) != null || held.Decl.Widths != null || held.Files.Any(JsonRows.Is)) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// The value typed into one cell of a table, as the reader looks at it (filtered or sorted too: the cell is found by
+    /// its row). A cell of the data is written where it is kept: in its CSV file, or, for a row written in the book, on
+    /// that row's line of the book (<paramref name="bookPath"/>, <paramref name="bookText"/>). What is typed is
+    /// written as the column reads it (1,200 円 as 1200).
+    /// </summary>
+    public static GridChange Set(Workbook wb, string bookPath, string bookText, TableData t, int row, string columnName, string value)
+    {
+        if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: it is calculated. Change the table it is made from ('{t.Source?.Name}').");
+        if (t.Find(columnName) is not { } column || row < 0 || row >= t.RowCount) return GridChange.Refuse("The cell is not in the table any more.");
+        if (!IsData(column)) return GridChange.Refuse($"'{column.Name}' is calculated: its formula is in the book.");
+        string written = Normalize(value, TypeOf(wb, t, column));
+        if (wb.Home(t, row, column) is var (home, homeRow, origin) && home.Decl.SourceFile == null && home.Source == null && homeRow < home.Decl.Rows.Count)
+        {
+            // A row written in the book: `  - a, b, c`. The field is written where it stands, the blanks before it kept.
+            if (ReadOnly(wb, home) is { } why) return GridChange.Refuse(why);
+            int line = home.Decl.Rows[homeRow].Line - 1;
+            var lines = bookText.Replace("\r\n", "\n").Split('\n');
+            if (line >= lines.Length) return GridChange.Refuse("The row is not in the book any more.");
+            string text = lines[line];
+            int dash = text.IndexOf('-');
+            int from = dash + 1;
+            string rest = text[from..];
+            int field = home.Columns.Where(c => c.Raw != null).ToList().IndexOf(origin);
+            int count = Csv.Parse(rest) is [var parsed, ..] ? parsed.Length : 0;
+            if (field < 0) return GridChange.Refuse("The cell is not in the table any more.");
+            if (field < count)
+            {
+                var (start, end) = Csv.FieldSpan(rest, field);
+                while (start < end && rest[start] == ' ') start++;
+                return new GridChange(true, "", [new LineEdit(bookPath, line, from + start, from + end, Quote(written))]);
+            }
+            var tail = new StringBuilder();
+            for (int f = count; f <= field; f++) tail.Append(f == 0 ? " " : ", ").Append(f == field ? Quote(written) : "");
+            return new GridChange(true, "", [new LineEdit(bookPath, line, text.Length, text.Length, tail.ToString())]);
+        }
+        var built = Build(wb, t, new Dictionary<(int Row, Column Column), string> { [(row, column)] = written });
+        return built.Ok ? built with { Message = "" } : built;
+    }
+
     // ---- from cells to edits ----
 
     static Column Origin(Column c) => c.Kind == ColumnKind.Linked && c.LinkedTo != null ? Origin(c.LinkedTo) : c;
@@ -225,6 +282,7 @@ public static partial class GridEditor
         var data = t;
         bool joins = false;
         while (data.Source != null) { joins |= data.Decl.Joins.Count > 0; data = data.Source; }
+        for (var held = t; held != null; held = held.Source) if (ReadOnly(wb, held) is { } why) return GridChange.Refuse(why);
         if (data.Decl.SourceFile == null && !joins)
             return GridChange.Refuse($"The rows of '{data.Name}' are written in the book, not in a CSV file: change them there.");
         var header = data.Columns.Where(c => c.Raw != null).ToList();
@@ -240,6 +298,7 @@ public static partial class GridEditor
                 // The cell is written where its table keeps it: with a `join`, in the file of the table the column came from.
                 if (wb.Home(t, row, column) is not var (home, _, origin))
                     return GridChange.Refuse($"There is no row of '{JoinedFrom(column) ?? data.Name}' behind this cell of '{t.Name}' (the join found none): add the row there. Nothing was changed.");
+                if (ReadOnly(wb, home) is { } held) return GridChange.Refuse(held);
                 var (file, line, _) = wb.Locate(t, row, column);
                 if (file == null) return GridChange.Refuse($"The rows of '{home.Name}' are written in the book, not in a CSV file: change them there.");
                 if (home.Decl.Widths != null) return GridChange.Refuse(FixedRows.ReadOnly(home.Name));

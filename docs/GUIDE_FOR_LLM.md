@@ -87,6 +87,7 @@ At the left edge:
 | `solve NAME` | values to be found (`vary`), so that conditions hold (`subject to`) and something is as large or small as it can be (`maximize`, `minimize`); solved by soro_solve, not by calculating: section 7 |
 | `scenario NAME` | the book with other values (`VALUE = NUMBER` under it), laid out beside it in the table `scenarios`: section 8 |
 | `test WORDS` | what the book must come to with given values (`given`, `expect`): section 8 |
+| `readonly` (under a table; at the margin for the whole book) | the reader does not change its cells from the preview (a person types into the cells of the data there; write it for data that must stay as it is) |
 | `hide A, B*` (under a table or a pivot) | columns it does not show (the shorter way when few are to be hidden); with `show`, taken from what `show` gives. They are still calculated with |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |

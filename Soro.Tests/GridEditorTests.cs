@@ -100,4 +100,96 @@ public class GridEditorTests
         Assert.False(change.Ok);
         Assert.Empty(change.Edits);
     }
+
+    // ---- one cell typed in the preview ----
+
+    const string Typed = """
+        table items from items.csv
+          key id
+          col qty : int
+          col price : 円
+          col amount = qty * price
+
+        table rates
+          key grade
+          col rate : 円
+          - a, 50000
+          - b, 70000
+
+        pivot byId from items
+          rows id
+          col all = sum(amount)
+        """;
+
+    static string AfterSet(Workbook wb, GridChange change, string csv) => After(wb, change, csv).Replace("\r\n", "\n");
+
+    static (Workbook Book, string Csv, string Path) OpenTyped(string book = Typed)
+    {
+        var dir = TestDirs.New();
+        var csv = Path.Combine(dir, "items.csv");
+        File.WriteAllText(csv, ItemsCsv);
+        return (new Workbook(book, dir), csv, Path.Combine(dir, "book.soro"));
+    }
+
+    [Fact]
+    public void A_cell_typed_in_the_preview_is_written_into_its_file_as_the_column_reads_it()
+    {
+        var (wb, csv, path) = OpenTyped();
+        var items = wb.FindTable("items")!;
+        // What is typed as the book shows it (200 円, 1,200) is written as the file keeps it.
+        Assert.Equal("id,qty,price,when\na,1,100,2027-01-05\nb,2,1200,2027-01-06\n", AfterSet(wb, GridEditor.Set(wb, path, Typed, items, 1, "price", "1,200 円"), csv));
+        // A cell with a comma is quoted; one emptied is empty.
+        Assert.Equal("id,qty,price,when\n\"x, y\",1,100,2027-01-05\nb,2,200,2027-01-06\n", AfterSet(wb, GridEditor.Set(wb, path, Typed, items, 0, "id", "x, y"), csv));
+        Assert.Equal("id,qty,price,when\na,,100,2027-01-05\nb,2,200,2027-01-06\n", AfterSet(wb, GridEditor.Set(wb, path, Typed, items, 0, "qty", ""), csv));
+        // Filtered and sorted, the cell is found by its row: the last row first here.
+        var sorted = wb.Viewed(items, [], 1, true);
+        Assert.Equal("id,qty,price,when\na,1,100,2027-01-05\nb,9,200,2027-01-06\n", AfterSet(wb, GridEditor.Set(wb, path, Typed, sorted, 0, "qty", "9"), csv));
+        var only = wb.Viewed(items, [new ColumnFilter(0, "b", null)]);
+        Assert.Equal("id,qty,price,when\na,1,100,2027-01-05\nb,2,55,2027-01-06\n", AfterSet(wb, GridEditor.Set(wb, path, Typed, only, 0, "price", "55"), csv));
+        Assert.True(BookModel.Build(wb).Tables.Single(t => t.Name == "items").Typed);
+    }
+
+    [Fact]
+    public void A_cell_of_a_row_written_in_the_book_is_written_on_its_line_of_the_book()
+    {
+        var (wb, _, path) = OpenTyped();
+        var change = GridEditor.Set(wb, path, Typed, wb.FindTable("rates")!, 1, "rate", "80,000 円");
+        var edit = Assert.Single(change.Edits);
+        Assert.Equal(path, edit.File);
+        var lines = Typed.Replace("\r\n", "\n").Split('\n');
+        Assert.Equal("  - b, 70000", lines[edit.Line]);
+        Assert.Equal("  - b, 80000", lines[edit.Line][..edit.Start] + edit.Text + lines[edit.Line][edit.End..]);
+        var first = Assert.Single(GridEditor.Set(wb, path, Typed, wb.FindTable("rates")!, 0, "grade", "s").Edits);
+        Assert.Equal("  - s, 50000", lines[first.Line][..first.Start] + first.Text + lines[first.Line][first.End..]);
+    }
+
+    [Fact]
+    public void What_is_calculated_or_read_only_is_not_typed()
+    {
+        var (wb, _, path) = OpenTyped();
+        Assert.Contains("'amount' is calculated", GridEditor.Set(wb, path, Typed, wb.FindTable("items")!, 0, "amount", "1").Message);
+        Assert.Contains("is a pivot", GridEditor.Set(wb, path, Typed, wb.FindTable("byId")!, 0, "id", "x").Message);
+        Assert.False(BookModel.Build(wb).Tables.Single(t => t.Name == "byId").Typed);
+
+        // `readonly` under a table: that one, by typing, pasting and emptying. At the margin: every table of the book.
+        string one = Typed.Replace("  col amount = qty * price", "  col amount = qty * price\n  readonly");
+        var (held, _, heldPath) = OpenTyped(one);
+        Assert.Empty(held.Diagnostics);
+        var refused = GridEditor.Set(held, heldPath, one, held.FindTable("items")!, 0, "qty", "5");
+        Assert.False(refused.Ok);
+        Assert.Contains("'items' is read only: the book says `readonly` under it", refused.Message);
+        Assert.Contains("read only", GridEditor.Clear(held, "items", 0, 0, ["qty"]).Message);
+        Assert.Contains("read only", GridEditor.Paste(held, one, "items", 0, "qty", "7").Message);
+        Assert.True(GridEditor.Set(held, heldPath, one, held.FindTable("rates")!, 0, "rate", "1").Ok);
+        Assert.Equal([false, true], BookModel.Build(held).Tables.Where(t => t.Name is "items" or "rates").Select(t => t.Typed));
+
+        string all = "readonly\n" + Typed;
+        var (book, _, bookPath) = OpenTyped(all);
+        Assert.Empty(book.Diagnostics);
+        Assert.Contains("The book is read only", GridEditor.Set(book, bookPath, all, book.FindTable("rates")!, 0, "rate", "1").Message);
+        Assert.Contains("The book is read only", GridEditor.Set(book, bookPath, all, book.FindTable("items")!, 0, "qty", "1").Message);
+        // (Said of a pivot, and with something after it, the word is refused by the line.)
+        Assert.Contains(new Workbook(Typed + "\n  readonly\n", TestDirs.New()).Diagnostics, d => d.Message.Contains("a pivot is calculated"));
+        Assert.Contains(new Workbook("readonly yes\n" + Typed, TestDirs.New()).Diagnostics, d => d.Message.Contains("`readonly` stands alone"));
+    }
 }

@@ -29,7 +29,7 @@ export interface GridHandlers {
     paste(row: number, column: number, rows: number, columns: number, table?: string): Promise<Said | undefined>;
     clear(block: Block, table?: string): Promise<Said | undefined>;
     /** Gives a cell the value typed into it: only where the grid is the editor of the file. */
-    set?(row: number, column: number, value: string): Promise<Said | undefined>;
+    set?(row: number, column: number, value: string, table?: string): Promise<Said | undefined>;
     /** Changes the table's shape: insertRows, deleteRows, insertColumn, deleteColumns or renameColumn, with what each needs. */
     shape?(what: string, more: Record<string, unknown>): Promise<Said | undefined>;
     /** Reads the file again in an encoding and with a sign between fields that the reader says (null: found from the file). */
@@ -96,7 +96,7 @@ type FromPage =
     | { type: 'copy'; block: Block; cut: boolean; table?: string }
     | { type: 'paste'; row: number; column: number; rows: number; columns: number; table?: string }
     | { type: 'clear'; block: Block; table?: string }
-    | { type: 'set'; row: number; column: number; value: string }
+    | { type: 'set'; row: number; column: number; value: string; table?: string }
     | { type: 'filter'; filters: ColumnFilter[]; table?: string }
     | { type: 'values'; id: number; column: number; table?: string }
     | { type: 'sort'; column: number | null; descending: boolean; table?: string }
@@ -305,7 +305,7 @@ export class GridPanel {
             case 'copy': say(await this.handlers.copy(m.block, m.cut, m.table)); break;
             case 'paste': say(await this.handlers.paste(m.row, m.column, m.rows, m.columns, m.table)); break;
             case 'clear': say(await this.handlers.clear(m.block, m.table)); break;
-            case 'set': say(await this.handlers.set?.(m.row, m.column, m.value)); break;
+            case 'set': say(await this.handlers.set?.(m.row, m.column, m.value, m.table)); break;
             case 'readAs': say(await this.handlers.readAs?.(m.encoding, m.delimiter)); break;
             case 'shape': { const { type: _, what, ...more } = m; say(await this.handlers.shape?.(what, more)); break; }
             case 'filter': say(await this.handlers.filter?.(m.filters, m.table)); break;

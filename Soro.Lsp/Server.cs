@@ -1020,6 +1020,19 @@ public sealed partial class Server(JsonRpc rpc)
             p.GetProperty("text").GetString() ?? "", p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32()));
     }
 
+    /// <summary>
+    /// The edit that writes what was typed into one cell of a table in the preview: into the CSV file the cell is kept
+    /// in, or the line of the book for a row written there. The table is the one the reader looks at (filtered, sorted).
+    /// </summary>
+    [JsonRpcMethod("soro/table/set")]
+    public object? TableSet(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, doc)) return null;
+        int column = p.GetProperty("column").GetInt32();
+        if (column < 0 || column >= t.Shown.Count) return null;
+        return Answer(GridEditor.Set(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("row").GetInt32(), t.Shown[column].Name, p.GetProperty("value").GetString() ?? ""));
+    }
+
     /// <summary>The edit of the book's text that gives a table its `stripes` line (`shade` null: takes the line away). See StripesEditor.</summary>
     [JsonRpcMethod("soro/table/stripes")]
     public object? TableStripes(JsonElement p)
@@ -1387,6 +1400,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("left join", "as join, and a row that has none is kept, with the joined columns empty"),
         ("full join", "as left join, and the rows of TABLE that no row took are added"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
+        ("readonly", "the cells of the table are not changed from the preview of the book"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
         ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
         ("note", "what the table is"),
@@ -1440,6 +1454,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("test", "test WORDS: what the book must come to with given values (`given` and `expect` under it)"),
         ("colors", "colors NAME: what the charts of the book are drawn in (standard, or a set of Kakiwari's: paper, ocean, night…)"),
         ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
+        ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
     ];
     // What a formula calls: each with what it is given, and what it gives.
     static readonly (string Name, string For)[] Scalars =
