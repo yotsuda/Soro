@@ -685,16 +685,18 @@
         return box;
     }
 
-    // The texts of the table (or the chart) that is shown: over it, under the tabs.
+    // The texts of the table (or the chart) that is shown: right over the tabs, under the text of the book, so that
+    // the words stand together and the tabs lie on what they turn (the bars the grid is set by, and the grid). The
+    // text of a page is the page itself: it stands where a table would, under the tabs.
     const tableTexts = el('div', 'texts of-table');
     tableTexts.hidden = true;
-    // Over what the grid is set by (the bar of filters, the bar of a pivot's fields): right under the tabs, where the
-    // text of the book stands over them, so that the words about a table are read before its settings.
-    topBar.before(tableTexts);
+    tabs.before(tableTexts);
     function drawTexts() {
         const shown = !book ? null : page ? page.texts : chart ? chart.texts : (book.tables.find(t => t.name === table) || {}).texts;
         // (A page is its texts alone: they have the room the table would have.)
         tableTexts.classList.toggle('page', !!page);
+        if (page) { if (tableTexts.previousElementSibling !== tabs) tabs.after(tableTexts); }
+        else if (tableTexts.nextElementSibling !== tabs) tabs.before(tableTexts);
         tableTexts.hidden = !shown;
         // (The book is calculated again at every key: a text that is being read stays where it was scrolled to.)
         const scrolled = tableTexts.scrollTop;
