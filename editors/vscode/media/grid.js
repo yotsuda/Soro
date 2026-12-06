@@ -342,6 +342,7 @@
     window.addEventListener('message', event => {
         const m = event.data;
         if (m.type === 'kept') { keptWidths = m.widths || {}; return; }
+        if (m.type === 'zoom') { zoomTo(m.zoom, -1, -1); return; }
         if (m.type === 'stripes') { defaultStripes = m.value; shade(); return; }
         if (m.type === 'layout') {
             // A CSV file on its own.
@@ -1377,6 +1378,7 @@
         view.scrollTop = atY - (inside ? y - after.top : after.height / 2) / zoom;
         schedule();
         showMessage(Math.round(zoom * 100) + '%', false);
+        vscode.postMessage({ type: 'zoomed', zoom });
     }
     window.addEventListener('wheel', e => {
         if (!e.ctrlKey && !e.metaKey) return;

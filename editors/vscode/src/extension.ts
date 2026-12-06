@@ -384,6 +384,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             if (uri) void vscode.commands.executeCommand('vscode.openWith', uri, ROWS);
         }),
         vscode.commands.registerCommand('soro.exportXlsx', (given?: unknown) => exportXlsx(given)),
+        vscode.commands.registerCommand('soro.resetZoom', () => GridPanel.resetZoom()),
         vscode.commands.registerCommand('soro.export', (given?: unknown, as?: 'xlsx' | 'csv', table?: string) => exportAs(given, as, table)),
         vscode.commands.registerCommand('soro.goToLine', goToLine),
         // Each grid follows the file of its kind being looked at.

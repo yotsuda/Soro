@@ -102,6 +102,7 @@ type FromPage =
     | { type: 'explain'; id: number; row: number; column: number; table: string }
     | { type: 'reveal'; line: number; quiet?: boolean }
     | { type: 'tab'; table: string }
+    | { type: 'zoomed'; zoom: number }
     | { type: 'openData' }
     | { type: 'openLink'; url: string }
     | { type: 'fields'; table: string }
@@ -160,7 +161,7 @@ export class GridPanel {
 
         view.onDidReceiveMessage((message: FromPage) => void this.receive(message));
         GridPanel.open.add(this);
-        this.panel.onDidChangeViewState(change => { if (change.webviewPanel.active) handlers.front?.(); });
+        this.panel.onDidChangeViewState(change => { if (change.webviewPanel.active) handlers.front?.(); GridPanel.tellZoomed(); });
         this.panel.onDidDispose(() => { GridPanel.open.delete(this); handlers.closed(); });
     }
 
@@ -222,6 +223,19 @@ export class GridPanel {
         return this.panel.viewColumn;
     }
 
+    private zoomed = false;
+
+    // Ctrl+0 is VS Code's own key (it goes to the side bar), so the grid takes it only while it is not at its own size:
+    // whether the grid in front is, is told to the key's condition.
+    static tellZoomed(): void {
+        void vscode.commands.executeCommand('setContext', 'soro.gridZoomed', [...GridPanel.open].some(one => one.panel.active && one.zoomed));
+    }
+
+    /** The grid in front as large as it is by itself. */
+    static resetZoom(): void {
+        for (const one of GridPanel.open) if (one.panel.active) one.post({ type: 'zoom', zoom: 1 });
+    }
+
     get active(): boolean {
         return this.panel.active;
     }
@@ -281,6 +295,8 @@ export class GridPanel {
             case 'explain': this.post({ type: 'explained', id: m.id, text: await this.handlers.explain(m.row, m.column, m.table) }); break;
             case 'reveal': await this.handlers.reveal(m.line, m.quiet); break;
             case 'tab': this.handlers.tab(m.table); break;
+            // Made larger or smaller (Ctrl and the wheel): while it is, Ctrl+0 is the grid's (see resetZoom).
+            case 'zoomed': this.zoomed = m.zoom !== 1; GridPanel.tellZoomed(); break;
             case 'openData': say(await this.handlers.openData?.()); break;
             // A link in a text of the book: opened by VS Code, and only one that leads to the web.
             case 'openLink': if (/^https?:\/\//i.test(m.url)) void vscode.env.openExternal(vscode.Uri.parse(m.url)); break;

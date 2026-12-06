@@ -95,6 +95,11 @@
         "icon": "$(soro-export)"
       },
       {
+        "command": "soro.resetZoom",
+        "title": "%command.resetZoom%",
+        "category": "Soro"
+      },
+      {
         "command": "soro.export",
         "title": "%command.export%",
         "category": "Soro",
@@ -258,6 +263,12 @@
       ]
     },
     "keybindings": [
+      {
+        "command": "soro.resetZoom",
+        "key": "ctrl+0",
+        "mac": "cmd+0",
+        "when": "soro.gridZoomed"
+      },
       {
         "command": "soro.openBook",
         "key": "ctrl+k v",
