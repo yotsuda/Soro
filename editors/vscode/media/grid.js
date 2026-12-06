@@ -833,7 +833,6 @@
         for (let page = 0; page <= Math.floor(rows / PAGE); page++) asked.add(page);
         widths = header.map((name, i) => pixels(Math.max(letters(name), ...c.categories.slice(0, 50).map((_, r) => letters(cache.get(r).cells[i])))));
         chartBox.hidden = false;
-        slideChart(0);
         drawTabs();
         layout();
         drawChart();
@@ -841,35 +840,31 @@
 
     new ResizeObserver(() => { if (chart) drawChart(); }).observe(chartBox);
 
-    // The chart and the numbers under it scroll as one page: scrolling down, the chart goes up out of the frame first
-    // (and the grid takes its room), then the rows scroll; scrolling up at the first row brings it back. The grid keeps
-    // its own scrolling (its rows are drawn as they come into sight), so the chart is slid by hand: what the grid was
-    // scrolled by is taken back from it and given to the chart, as long as some of the chart is left to see.
-    let chartGone = 0;
-    function slideChart(to) {
-        chartGone = Math.max(0, Math.min(to, chartBox.offsetHeight));
-        chartBox.style.marginTop = chartGone ? -chartGone + 'px' : '';
-        chartBox.style.clipPath = chartGone ? 'inset(' + chartGone + 'px 0 0 0)' : '';
-    }
-    view.addEventListener('scroll', () => {
-        if (!chart || chartBox.hidden || view.scrollTop <= 0 || chartGone >= chartBox.offsetHeight) return;
-        const by = Math.min(view.scrollTop * zoom, chartBox.offsetHeight - chartGone);
-        slideChart(chartGone + by);
-        view.scrollTop -= by / zoom;
+    // The line between the chart and the numbers under it is dragged, to give the one or the other more of the frame
+    // (down to a strip of the chart, or of the grid); pressed twice, it goes back to where it was. The height set is
+    // kept for every chart of the book, as long as the preview is open.
+    const chartSplit = el0('div', 'chartsplit');
+    chartBox.after(chartSplit);
+    chartSplit.addEventListener('pointerdown', e => {
+        if (e.button !== 0) return;
+        chartSplit.setPointerCapture(e.pointerId);
+        chartSplit.classList.add('held');
+        const from = e.clientY, was = chartBox.offsetHeight;
+        // (Room is left for the grid: its header and a row or two.)
+        const most = was + view.parentNode.offsetHeight - 90;
+        const move = m => { chartBox.style.height = Math.max(90, Math.min(was + m.clientY - from, most)) + 'px'; };
+        const done = () => {
+            chartSplit.classList.remove('held');
+            chartSplit.removeEventListener('pointermove', move);
+            chartSplit.removeEventListener('pointerup', done);
+            chartSplit.removeEventListener('pointercancel', done);
+        };
+        chartSplit.addEventListener('pointermove', move);
+        chartSplit.addEventListener('pointerup', done);
+        chartSplit.addEventListener('pointercancel', done);
+        e.preventDefault();
     });
-    // (Up at the first row, the grid has nothing to scroll by: the wheel is read. Over the chart itself too.)
-    view.parentNode.addEventListener('wheel', e => {
-        if (!chart || e.ctrlKey || e.shiftKey || e.deltaY >= 0 || chartGone <= 0 || view.scrollTop > 0) return;
-        slideChart(chartGone + e.deltaY);
-        e.preventDefault();
-    }, { passive: false });
-    chartBox.addEventListener('wheel', e => {
-        if (e.ctrlKey || e.shiftKey || !e.deltaY) return;
-        const left = chartBox.offsetHeight - chartGone;
-        if (e.deltaY > 0 && e.deltaY > left) view.scrollTop += (e.deltaY - left) / zoom;
-        slideChart(chartGone + e.deltaY);
-        e.preventDefault();
-    }, { passive: false });
+    chartSplit.addEventListener('dblclick', () => { chartBox.style.height = ''; });
 
     // Steps of 1, 2 or 5 times a power of ten that cover the numbers, about five of them.
     function ticksOver(low, high) {

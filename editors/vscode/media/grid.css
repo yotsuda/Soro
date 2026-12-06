@@ -320,6 +320,12 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 }
 
 #chart { flex: none; height: 46vh; min-height: 160px; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); overflow: hidden; }
+/* The line between the chart and its numbers: dragged up and down (a wider strip than the line itself takes the pointer). */
+#chartsplit { flex: none; height: 9px; margin: -5px 0 -4px; position: relative; z-index: 3; cursor: row-resize; touch-action: none; }
+#chartsplit::after { content: ''; position: absolute; left: 0; right: 0; top: 3px; height: 3px; background: transparent; transition: background 0.1s 0.15s; }
+#chartsplit:hover::after, #chartsplit.held::after { background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder)); }
+#chart[hidden] + #chartsplit { display: none; }
+#chart { min-height: 90px; }
 #chart .top { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 8px 14px 2px; }
 #chart .top .name { font-weight: 600; font-size: 1.1em; }
 #chart .top .about { color: var(--soft); }
