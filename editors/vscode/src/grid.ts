@@ -113,6 +113,7 @@ type FromPage =
     | { type: 'pivotSet'; table: string; rows: string[]; cols: string | null; fn: string | null; column: string | null }
     | { type: 'chartSet'; chart: string; kind: string }
     | { type: 'chartLook'; chart: string; what: string; name?: string; step?: number }
+    | { type: 'chartImage'; id: number; data?: string }
     | { type: 'detail'; row: number; table?: string };
 
 /**
@@ -152,7 +153,7 @@ export class GridPanel {
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.cspSource} 'unsafe-inline'; script-src ${view.cspSource}; font-src ${view.cspSource};">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.cspSource} 'unsafe-inline'; script-src ${view.cspSource}; font-src ${view.cspSource}; img-src data:;">
 <link rel="stylesheet" href="${css}">${scores.map(style => `\n<link rel="stylesheet" href="${view.asWebviewUri(style)}">`).join('')}
 </head>
 <body data-stripes="${stripes()}">
@@ -250,6 +251,18 @@ export class GridPanel {
         this.panel.title = text;
     }
 
+    /** The chart the page shows, as a picture: SVG (its text), or PNG (base64). Undefined when it shows none, or does not answer. */
+    picture(as: 'svg' | 'png'): Promise<string | undefined> {
+        return new Promise(resolve => {
+            const id = ++this.pictureAsked;
+            const late = setTimeout(() => { this.pictures.delete(id); resolve(undefined); }, 8000);
+            this.pictures.set(id, data => { clearTimeout(late); resolve(data); });
+            this.post({ type: 'chartImage', id, as });
+        });
+    }
+    private pictures = new Map<number, (data?: string) => void>();
+    private pictureAsked = 0;
+
     post(message: unknown): void {
         void this.panel.webview.postMessage(message);
     }
@@ -303,6 +316,7 @@ export class GridPanel {
             case 'tab': this.handlers.tab(m.table); break;
             // Made larger or smaller (Ctrl and the wheel): while it is, Ctrl+0 is the grid's (see resetZoom).
             case 'zoomed': this.zoomed = m.zoom !== 1; GridPanel.tellZoomed(); break;
+            case 'chartImage': this.pictures.get(m.id)?.(m.data); this.pictures.delete(m.id); break;
             case 'openData': say(await this.handlers.openData?.()); break;
             // A link in a text of the book: opened by VS Code, and only one that leads to the web.
             case 'openLink': if (/^https?:\/\//i.test(m.url)) void vscode.env.openExternal(vscode.Uri.parse(m.url)); break;

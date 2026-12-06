@@ -370,6 +370,7 @@
         if (m.type === 'zoom') { zoomTo(m.zoom, -1, -1); return; }
         // Asked for from the book's text (the line over a table there): its tab.
         if (m.type === 'show') { for (const tab of tabs.children) if (tab.dataset.name === m.table) tab.click(); return; }
+        if (m.type === 'chartImage') { chartPicture(m.as).then(data => vscode.postMessage({ type: 'chartImage', id: m.id, data }), () => vscode.postMessage({ type: 'chartImage', id: m.id })); return; }
         if (m.type === 'stripes') { defaultStripes = m.value; shade(); return; }
         if (m.type === 'layout') {
             // A CSV file on its own.
@@ -1316,6 +1317,94 @@
         const box = el('div', 'across');
         box.append(root);
         chartBox.append(box);
+    }
+
+    // The chart as a picture that stands by itself, to paste into a slide or a document: its name, what its colors
+    // name, and what is drawn, on its ground, every color and size written into it (the page's style sheet does not go
+    // with it). As SVG (its text), or as PNG (base64), twice as fine as it is on the screen.
+    async function chartPicture(as) {
+        if (!chart || chartBox.hidden) return undefined;
+        const was = chartBox.classList.contains('numbers');
+        if (was) { chartBox.classList.remove('numbers'); drawChart(); }
+        try {
+            const c = chart, NS = 'http://www.w3.org/2000/svg';
+            const drawn = chartBox.querySelector(':scope > svg, .across > svg, .pie > svg');
+            if (!drawn) return undefined;
+            const node = (tag, attrs, text) => {
+                const made = document.createElementNS(NS, tag);
+                for (const key in attrs) made.setAttribute(key, attrs[key]);
+                if (text !== undefined) made.textContent = text;
+                return made;
+            };
+            const look = getComputedStyle(chartBox), font = look.fontFamily, size = parseFloat(look.fontSize) || 13;
+            const ink = look.color, soft = getComputedStyle(chartBox.querySelector('.about') || chartBox).color;
+            // (Soro's own colors are drawn on the editor's ground: the picture takes that ground with it.)
+            const ground = chartBox.classList.contains('own-ground') ? look.backgroundColor : getComputedStyle(document.body).backgroundColor;
+            const measure = document.createElement('canvas').getContext('2d');
+            const wide = (said, weight = 400, px = size) => { measure.font = `${weight} ${px}px ${font}`; return measure.measureText(said).width; };
+
+            // What is drawn, with what the style sheet gave each mark written on the mark itself.
+            const body = drawn.cloneNode(true), from = [drawn, ...drawn.querySelectorAll('*')], to = [body, ...body.querySelectorAll('*')];
+            from.forEach((one, i) => {
+                const copy = to[i];
+                if (one === drawn) return;
+                const style = getComputedStyle(one);
+                if (one.getAttribute('visibility') === 'hidden' || one.getAttribute('fill') === 'transparent') { copy.remove(); return; }
+                copy.removeAttribute('class');
+                copy.removeAttribute('style');
+                for (const [name, value] of [['fill', style.fill], ['stroke', style.stroke], ['stroke-width', style.strokeWidth], ['opacity', style.opacity], ['stroke-linejoin', style.strokeLinejoin], ['stroke-linecap', style.strokeLinecap]])
+                    if (value && !(name === 'opacity' && value === '1') && !(name.startsWith('stroke-') && style.stroke === 'none')) copy.setAttribute(name, value);
+                if (one.tagName === 'text') { copy.setAttribute('font-family', font); copy.setAttribute('font-size', style.fontSize); if (style.fontWeight !== '400') copy.setAttribute('font-weight', style.fontWeight); }
+            });
+            const bodyW = drawn.width.baseVal.value, bodyH = drawn.height.baseVal.value;
+
+            // Over it: the name, what the numbers are of, and (two series or more) what each color names.
+            const pad = 16, about = [c.unit, c.note].filter(Boolean).join(' · ');
+            const keys = c.kind === 'pie' ? [] : [...chartBox.querySelectorAll('.legend .key')].map(key => ({ name: key.textContent, color: getComputedStyle(key.querySelector('i')).backgroundColor, line: key.querySelector('i').classList.contains('line') }));
+            const head = keys.length > 0 ? 62 : 40;
+            // Beside a pie: every part with its number and its share (they are a list on the page, and letters here).
+            const rows = c.kind === 'pie' ? [...chartBox.querySelectorAll('.pie .list > i')].map(mark => {
+                const cells = [mark.nextElementSibling, mark.nextElementSibling.nextElementSibling, mark.nextElementSibling.nextElementSibling.nextElementSibling];
+                return { color: mark.classList.contains('none') ? null : getComputedStyle(mark).backgroundColor, cells: cells.map(cell => cell.textContent), sum: cells[0].classList.contains('sum') };
+            }) : [];
+            const columns = [0, 1, 2].map(i => Math.max(0, ...rows.map(row => wide(row.cells[i], row.sum ? 600 : 400))));
+            const listW = rows.length > 0 ? 18 + columns[0] + 18 + columns[1] + 14 + columns[2] : 0;
+            const width = Math.max(c.kind === 'pie' ? pad + bodyW + 32 + listW + pad : chartBox.clientWidth, pad * 2 + wide(c.name, 600, size * 1.15) + 12 + wide(about));
+            const height = head + Math.max(bodyH, rows.length * 22) + pad;
+            const root = node('svg', { xmlns: NS, width, height, viewBox: `0 0 ${width} ${height}`, 'font-family': font, 'font-size': size });
+            root.append(node('rect', { width, height, fill: ground }));
+            root.append(node('text', { x: pad, y: 26, fill: ink, 'font-weight': 600, 'font-size': size * 1.15 }, c.name));
+            if (about) root.append(node('text', { x: pad + wide(c.name, 600, size * 1.15) + 12, y: 26, fill: soft }, about));
+            let at = pad;
+            for (const key of keys) {
+                root.append(key.line ? node('rect', { x: at, y: 45, width: 14, height: 2, rx: 1, fill: key.color }) : node('rect', { x: at, y: 41, width: 10, height: 10, rx: 2, fill: key.color }));
+                root.append(node('text', { x: at + (key.line ? 20 : 16), y: 50, fill: soft }, key.name));
+                at += (key.line ? 20 : 16) + wide(key.name) + 18;
+            }
+            body.setAttribute('x', c.kind === 'pie' ? pad : 0);
+            body.setAttribute('y', head);
+            root.append(body);
+            rows.forEach((row, i) => {
+                const x0 = pad + bodyW + 32, y0 = head + Math.max((bodyH - rows.length * 22) / 2, 0) + i * 22 + 15, weight = row.sum ? 600 : 400;
+                if (row.sum) root.append(node('rect', { x: x0 + 18, y: y0 - 17, width: listW - 18, height: 1, fill: soft, opacity: 0.4 }));
+                if (row.color) root.append(node('rect', { x: x0, y: y0 - 9, width: 10, height: 10, rx: 2, fill: row.color }));
+                root.append(node('text', { x: x0 + 18, y: y0, fill: ink, 'font-weight': weight }, row.cells[0]));
+                root.append(node('text', { x: x0 + 18 + columns[0] + 18 + columns[1], y: y0, fill: ink, 'font-weight': weight, 'text-anchor': 'end' }, row.cells[1]));
+                root.append(node('text', { x: x0 + listW, y: y0, fill: soft, 'text-anchor': 'end' }, row.cells[2]));
+            });
+            const svgText = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(root);
+            if (as !== 'png') return svgText;
+            // The same picture on a canvas, two dots for each one of the screen.
+            const image = new Image();
+            await new Promise((done, failed) => { image.onload = done; image.onerror = failed; image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText); });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(width * 2);
+            canvas.height = Math.round(height * 2);
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL('image/png').split(',')[1];
+        } finally {
+            if (was) { chartBox.classList.add('numbers'); drawChart(); }
+        }
     }
 
     // A pie: the parts of one whole, a slice for each row, from the top and round as the rows come. Beside it, every

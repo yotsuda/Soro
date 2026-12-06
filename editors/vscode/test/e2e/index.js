@@ -868,6 +868,36 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openPreview');
     });
 
+    await step('a chart in front is exported as a picture beside its book: PNG and SVG, standing by themselves', async () => {
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-picture-'));
+        fs.writeFileSync(path.join(place, 'items.csv'), 'id,price,cost\na,100,60\nb,200,150\nc,150,90\n');
+        fs.writeFileSync(path.join(place, 'shown.soro'), 'table items from items.csv\n  key id\nchart/bar prices from items\n  y price, cost\n  colors ocean\nchart/pie shares from items\n  y price\n');
+        const uri = vscode.Uri.file(path.join(place, 'shown.soro'));
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview', uri);
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        for (const [chart, mustHave] of [['prices', ['prices', 'price', 'cost']], ['shares', ['shares', '33.3%', 'Σ']]]) {
+            await vscode.commands.executeCommand('soro.showTable', uri.toString(), chart);
+            await new Promise(resolve => setTimeout(resolve, 900));
+            const svg = await vscode.commands.executeCommand('soro.export', undefined, 'svg');
+            assert.strictEqual(svg.toLowerCase(), path.join(place, `shown.${chart}.svg`).toLowerCase());
+            const text = fs.readFileSync(svg, 'utf8');
+            assert.ok(text.startsWith('<?xml') && text.includes('<svg') && !text.includes('class='), 'a picture that needs no style sheet');
+            assert.ok(!text.includes('var(--'), 'every color written out');
+            for (const word of mustHave) assert.ok(text.includes(word), `the picture says "${word}"`);
+            const png = await vscode.commands.executeCommand('soro.export', undefined, 'png');
+            const bytes = fs.readFileSync(png);
+            assert.deepStrictEqual([...bytes.subarray(0, 8)], [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], 'a PNG file');
+            assert.ok(bytes.length > 3000, `a picture with something in it (${bytes.length} bytes)`);
+            // (To look at what was made: SORO_E2E_KEEP names a folder the pictures are copied to.)
+            if (process.env.SORO_E2E_KEEP) for (const made of [svg, png]) fs.copyFileSync(made, path.join(process.env.SORO_E2E_KEEP, path.basename(made)));
+            // (Its ground is the set's own, whatever the editor's: ocean's is light.)
+            if (chart === 'prices') assert.ok(/fill="rgb\(241, 245, 248\)"/.test(text), 'on the ground of its colors');
+        }
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    });
+
+
     await step('typed in a book: on the first line of a chart, the kind is turned to the one before and the one after, and stays at the ends', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-kind-'));
         fs.writeFileSync(path.join(place, 'items.csv'), 'id,price\na,100\nb,200\n');

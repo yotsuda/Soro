@@ -454,7 +454,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             edit.replace(document.uri, document.lineAt(line).range, `${now[1]}widths ${chosen.widths.join(', ')}`);
             await vscode.workspace.applyEdit(edit);
         }),
-        vscode.commands.registerCommand('soro.export', (given?: unknown, as?: 'xlsx' | 'csv', table?: string) => exportAs(given, as, table)),
+        vscode.commands.registerCommand('soro.export', (given?: unknown, as?: 'xlsx' | 'csv' | 'png' | 'svg', table?: string) => exportAs(given, as, table)),
         vscode.commands.registerCommand('soro.goToLine', goToLine),
         // Each grid follows the file of its kind being looked at.
         vscode.window.onDidChangeActiveTextEditor(editor => {
@@ -871,9 +871,9 @@ async function exportXlsx(given?: unknown): Promise<string | undefined> {
 }
 
 /** The book in front: the one whose preview is the active tab (with the table shown there), else the one whose text is. */
-function bookInFront(): { uri: string; table?: string } | undefined {
+function bookInFront(): { uri: string; table?: string; panel?: GridPanel } | undefined {
     const preview = [...previews].find(p => p.panel.active);
-    if (preview) return { uri: preview.uri, table: preview.table };
+    if (preview) return { uri: preview.uri, table: preview.table, panel: preview.panel };
     const editor = vscode.window.activeTextEditor;
     return editor?.document.languageId === 'soro' ? { uri: editor.document.uri.toString() } : undefined;
 }
@@ -884,7 +884,23 @@ function bookInFront(): { uri: string; table?: string } | undefined {
  * rows of JSON: an Excel workbook, or a CSV file of the rows. Of a CSV file's grid: an Excel workbook, without asking.
  * `as` and `table` say it without asking (for the tests). Answers with the path of what was written.
  */
-async function exportAs(given?: unknown, as?: 'xlsx' | 'csv', table?: string): Promise<string | undefined> {
+/** Writes the chart a preview shows as a picture beside the book (`BOOK.CHART.png`), and answers with its path. */
+async function writePicture(panel: GridPanel, uri: string, chart: string, as: 'png' | 'svg'): Promise<string | undefined> {
+    const data = await panel.picture(as);
+    if (!data) { void vscode.window.showErrorMessage(t('Soro: the picture was not made: the chart is not shown, or the preview did not answer.')); return undefined; }
+    const book = vscode.Uri.parse(uri).fsPath;
+    // (What cannot be in a file's name is left out of the chart's.)
+    const target = book.replace(/\.[^.\\/]+$/, '') + '.' + chart.replace(/[\\/:*?"<>|\s]+/g, '-') + '.' + as;
+    try {
+        fs.writeFileSync(target, as === 'png' ? Buffer.from(data, 'base64') : data);
+    } catch (e) {
+        void vscode.window.showErrorMessage(t('Soro: the file was not written. {0}', String(e)));
+        return undefined;
+    }
+    return target;
+}
+
+async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'png' | 'svg', table?: string): Promise<string | undefined> {
     const said = (written: string, rows?: number): string => {
         const open = t('Open');
         const reveal = t(process.platform === 'win32' ? 'Reveal in File Explorer' : process.platform === 'darwin' ? 'Reveal in Finder' : 'Open Containing Folder');
@@ -895,13 +911,32 @@ async function exportAs(given?: unknown, as?: 'xlsx' | 'csv', table?: string): P
         return written;
     };
     const choose = async (csvLabel: string, csvDetail: string): Promise<'xlsx' | 'csv' | undefined> => {
-        if (as) return as;
+        if (as === 'xlsx' || as === 'csv') return as;
         const xlsx = { label: '$(soro-export) ' + t('Excel workbook (.xlsx)'), detail: t('The whole of it, calculated in Excel as it is here.'), id: 'xlsx' as const };
         const csv = { label: '$(table) ' + csvLabel, detail: csvDetail, id: 'csv' as const };
         return (await vscode.window.showQuickPick([xlsx, csv], { placeHolder: t('Soro: export as') }))?.id;
     };
 
-    const shown = given instanceof vscode.Uri ? undefined : bookInFront();
+    const front = given instanceof vscode.Uri ? undefined : bookInFront();
+    // (Asked for a picture with the book's text in front: the chart its preview shows.)
+    const beside = front && !front.panel && (as === 'png' || as === 'svg') ? [...previews].find(p => p.uri === front.uri) : undefined;
+    const shown = beside ? { uri: beside.uri, table: beside.table, panel: beside.panel } : front;
+    // A chart in front, in the preview: its picture first (what a chart is exported for), then the book as ever.
+    const charts = (shown ? latest.get(shown.uri)?.book as { charts?: { name: string }[] } | undefined : undefined)?.charts ?? [];
+    if (shown?.panel && shown.table && charts.some(c => c.name === shown.table) && as !== 'xlsx' && as !== 'csv') {
+        const pictures = [
+            { label: '$(file-media) ' + t('PNG image of the chart {0}', shown.table), detail: t('As it is drawn here, twice as fine: to paste into a slide or a document.'), id: 'png' as const },
+            { label: '$(file-media) ' + t('SVG image of the chart {0}', shown.table), detail: t('As it is drawn here, in lines and letters: sharp at any size, and to be edited.'), id: 'svg' as const },
+            { label: '$(soro-export) ' + t('Excel workbook (.xlsx)'), detail: t('The whole of it, calculated in Excel as it is here.'), id: 'xlsx' as const },
+        ];
+        const picked = as ?? (await vscode.window.showQuickPick(pictures, { placeHolder: t('Soro: export as') }))?.id;
+        if (!picked) return undefined;
+        if (picked === 'xlsx') return exportXlsx();
+        const written = await writePicture(shown.panel, shown.uri, shown.table, picked);
+        return written ? said(written) : undefined;
+    }
+    // (A picture is of a chart: asked for with none shown, nothing is written, and it is said.)
+    if (as === 'png' || as === 'svg') { void vscode.window.showWarningMessage(t('Soro: a picture is of a chart: show the chart in the preview first.')); return undefined; }
     if (shown) {
         const kind = await choose(shown.table ? t('CSV file of the table {0}', shown.table) : t('CSV file of one table…'), t('Its rows as values: what a calculated column came to, a log or a text of columns as plain CSV.'));
         if (!kind) return undefined;
