@@ -5,8 +5,9 @@
 Soro (揃, "aligned": rows and columns that line up, numbers that add up) is a VS Code extension.
 
 **Open a CSV file and it is a spreadsheet.** Type into cells, paste a block copied from Excel,
-filter, sort, find and replace — on a file of several hundred megabytes as on a small one. The
-file is read where it lies, and only what you change is kept in memory.
+filter, sort, find and replace — on a file of several hundred megabytes as on a small one: five
+million rows are sorted, filtered and saved in under a second each. The file is read where it
+lies, and only what you change is kept in memory.
 
 **Then say what the data means, in a text file beside it.** A *book* (`.soro`) gives the columns
 their types and units, adds calculated columns, joins tables, makes pivots, and states what must
@@ -107,7 +108,7 @@ Everything, in detail: [docs/FEATURES.md](https://github.com/yotsuda/soro/blob/m
 
 Opening a CSV file opens the grid. (The text is still there: *Open With… → Text Editor*.)
 
-- **Any size.** VS Code does not hand a file over 50 MB to an extension, so most CSV extensions
+- **Any size.** VS Code does not hand a file over 50 MB to an extension, so many CSV extensions
   cannot open one. Soro reads the file itself, and not into memory: it notes where each record
   starts and reads the rows in view. The first rows are on the screen at once, while the rest of
   a large file is still being gone over.
