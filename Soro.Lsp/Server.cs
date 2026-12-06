@@ -1046,20 +1046,26 @@ public sealed partial class Server(JsonRpc rpc)
 
     /// <summary>
     /// What a column of a table is made from its preview: renamed (`rename`, with `text`), given a type (`type`, with
-    /// `text`; empty: none) or hidden (`hide`). See GridEditor.Rename, SetType and Hide.
+    /// `text`; empty: none), hidden (`hide`), shown again (`show`, `text` its name), deleted (`delete`) or moved one
+    /// place (`left`, `right`). See GridEditor.Rename, SetType, Hide, Unhide, DeleteColumn and Move.
     /// </summary>
     [JsonRpcMethod("soro/table/column")]
     public object? TableColumn(JsonElement p)
     {
         if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } t) return null;
         int column = p.GetProperty("column").GetInt32();
-        if (column < 0 || column >= t.Shown.Count) return null;
-        string name = t.Shown[column].Name, text = p.TryGetProperty("text", out var typed) ? typed.GetString() ?? "" : "", path = PathOf(doc.Uri);
-        return Answer((p.GetProperty("what").GetString() ?? "") switch
+        string what = p.GetProperty("what").GetString() ?? "";
+        if (what != "show" && (column < 0 || column >= t.Shown.Count)) return null;
+        string name = what == "show" ? "" : t.Shown[column].Name, text = p.TryGetProperty("text", out var typed) ? typed.GetString() ?? "" : "", path = PathOf(doc.Uri);
+        return Answer(what switch
         {
             "rename" => GridEditor.Rename(book, path, doc.Text, t, name, text),
             "type" => GridEditor.SetType(book, path, doc.Text, t, name, text),
             "hide" => GridEditor.Hide(book, path, doc.Text, t, name),
+            "show" => GridEditor.Unhide(book, path, doc.Text, t, text),
+            "delete" => GridEditor.DeleteColumn(book, path, doc.Text, t, name),
+            "left" => GridEditor.Move(book, path, doc.Text, t, name, -1),
+            "right" => GridEditor.Move(book, path, doc.Text, t, name, 1),
             _ => GridChange.Refuse(""),
         });
     }

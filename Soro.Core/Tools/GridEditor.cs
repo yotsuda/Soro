@@ -437,40 +437,11 @@ public static partial class GridEditor
         return new GridChange(true, "", []) { Cuts = cuts };
     }
 
-    /// <summary>
-    /// A column renamed from the preview: in the first line of its CSV file (a column of the data), and in the book
-    /// wherever the book names it: under its table and under every table, pivot, view and chart made from it, and
-    /// after a dot behind the name of one of those (`明細.金額`). Texts (```md), notes and what stands in quotes are
-    /// left; so is a table that only joins this one.
-    /// </summary>
-    public static GridChange Rename(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string name)
+    // Where the book names a column of a table: under the table and under what is made from it, after a dot behind
+    // their names, in the rows a scenario or a test gives it. Each a line (from 0) and where the name stands on it.
+    static List<(int Line, int Start, int End)> Mentions(Workbook wb, string bookText, TableData t, Column column)
     {
-        name = name.Trim();
-        if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
-        if (name.Length == 0 || name == column.Name) return GridChange.Refuse("");
-        if (t.Decl.IsPivot || column.Kind == ColumnKind.Linked)
-            return GridChange.Refuse($"'{column.Name}' is a column of '{(t.Source ?? t).Name}': rename it there.");
-        if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' cannot be the name of a column the book names: letters and digits, no blanks.");
-        if (t.Find(name) != null) return GridChange.Refuse($"'{t.Name}' has a column '{name}' already.");
-        if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
-
-        var edits = new List<LineEdit>();
-        if (IsData(column) && t.Decl.SourceFile != null)
-        {
-            if (t.Files.Count != 1) return GridChange.Refuse($"'{t.Name}' reads {t.Files.Count} files: rename the column in the files.");
-            if (t.Decl.Widths != null) return GridChange.Refuse(FixedRows.ReadOnly(t.Name));
-            if (JsonRows.Is(t.Files[0])) return GridChange.Refuse(JsonRows.ReadOnly(t.Name));
-            if (t.Decl.ColumnNames == null)
-            {
-                string head = wb.ReadFile(t.Files[0]).Replace("\r\n", "\n").Split('\n')[0];
-                char between = Path.GetExtension(t.Files[0]).ToLowerInvariant() is ".tsv" or ".tab" ? '\t' : ',';
-                int field = t.Columns.Where(c => c.Raw != null).ToList().IndexOf(column);
-                if (between != ',' || field < 0 || head.Count(ch => ch == '"') % 2 != 0) return GridChange.Refuse($"The first line of {Path.GetFileName(t.Files[0])} is not one this can rename a column in: rename it in the file.");
-                var (start, end) = Csv.FieldSpan(head, field);
-                edits.Add(new LineEdit(t.Files[0], 0, start, end, Quote(name)));
-            }
-        }
-
+        var found = new List<(int Line, int Start, int End)>();
         // The tables made from this one, and from those: what they name by this name is this column.
         var d = wb.Decl;
         var made = new HashSet<string> { t.Name };
@@ -534,10 +505,167 @@ public static partial class GridEditor
                 // (The word and the name at the head of a block are not columns: `table qty from …`.)
                 bool head = margin && line[..start].Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 1;
                 bool mine = dotted ? of != null && made.Contains(of) : (own && !head) || gives;
-                if (mine) edits.Add(new LineEdit(bookPath, i, start, end, name));
+                if (mine) found.Add((i, start, end));
             }
         }
+        return found;
+    }
+
+    /// <summary>
+    /// A column renamed from the preview: in the first line of its CSV file (a column of the data), and in the book
+    /// wherever the book names it: under its table and under every table, pivot, view and chart made from it, and
+    /// after a dot behind the name of one of those (`明細.金額`). Texts (```md), notes and what stands in quotes are
+    /// left; so is a table that only joins this one.
+    /// </summary>
+    public static GridChange Rename(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string name)
+    {
+        name = name.Trim();
+        if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
+        if (name.Length == 0 || name == column.Name) return GridChange.Refuse("");
+        if (t.Decl.IsPivot || column.Kind == ColumnKind.Linked)
+            return GridChange.Refuse($"'{column.Name}' is a column of '{(t.Source ?? t).Name}': rename it there.");
+        if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' cannot be the name of a column the book names: letters and digits, no blanks.");
+        if (t.Find(name) != null) return GridChange.Refuse($"'{t.Name}' has a column '{name}' already.");
+        if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
+
+        var edits = new List<LineEdit>();
+        if (IsData(column) && t.Decl.SourceFile != null)
+        {
+            if (t.Files.Count != 1) return GridChange.Refuse($"'{t.Name}' reads {t.Files.Count} files: rename the column in the files.");
+            if (t.Decl.Widths != null) return GridChange.Refuse(FixedRows.ReadOnly(t.Name));
+            if (JsonRows.Is(t.Files[0])) return GridChange.Refuse(JsonRows.ReadOnly(t.Name));
+            if (t.Decl.ColumnNames == null)
+            {
+                string head = wb.ReadFile(t.Files[0]).Replace("\r\n", "\n").Split('\n')[0];
+                char between = Path.GetExtension(t.Files[0]).ToLowerInvariant() is ".tsv" or ".tab" ? '\t' : ',';
+                int field = t.Columns.Where(c => c.Raw != null).ToList().IndexOf(column);
+                if (between != ',' || field < 0 || head.Count(ch => ch == '"') % 2 != 0) return GridChange.Refuse($"The first line of {Path.GetFileName(t.Files[0])} is not one this can rename a column in: rename it in the file.");
+                var (start, end) = Csv.FieldSpan(head, field);
+                edits.Add(new LineEdit(t.Files[0], 0, start, end, Quote(name)));
+            }
+        }
+
+        edits.AddRange(Mentions(wb, bookText, t, column).Select(m => new LineEdit(bookPath, m.Line, m.Start, m.End, name)));
         return new GridChange(true, "", edits);
+    }
+
+    /// <summary>The most lines of a file a column is deleted from here: past it, the file is changed as a file (its own grid).</summary>
+    public const int DeleteColumnLines = 200_000;
+
+    /// <summary>
+    /// A column deleted from the preview. A column of the data: its field is taken out of every line of the CSV file
+    /// (for a table written in the book: out of every row's line), with its `col` line. A calculated column: its `col`
+    /// line. Refused while the book still names the column somewhere: deleting it would leave those lines wrong.
+    /// </summary>
+    public static GridChange DeleteColumn(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
+    {
+        if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
+        if (t.Decl.IsPivot || column.Kind == ColumnKind.Linked) return GridChange.Refuse($"'{column.Name}' is a column of '{(t.Source ?? t).Name}': delete it there (here it can be hidden).");
+        if (t.Keys.Contains(column)) return GridChange.Refuse($"'{column.Name}' is the key of '{t.Name}': its rows are named by it.");
+        if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
+        var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        int own = column.Decl is { } decl && decl.Line > t.Decl.Line ? decl.Line - 1 : -1;
+        // (Its place among the columns shown or hidden is no use of it: it is taken out of those lines with it.)
+        int showAt = t.Decl.ShowLine - 1, hideAt = t.Decl.HideLine - 1;
+        var used = Mentions(wb, bookText, t, column).Where(m => m.Line != own && m.Line != showAt && m.Line != hideAt).Select(m => m.Line + 1).Distinct().ToList();
+        if (used.Count > 0)
+            return GridChange.Refuse($"'{column.Name}' is used in the book (line {string.Join(", ", used.Take(5))}{(used.Count > 5 ? ", …" : "")}): take it out of there first. Nothing was deleted.");
+
+        var cuts = new List<LineCut>();
+        var edits = new List<LineEdit>();
+        if (own >= 0) cuts.Add(new LineCut(bookPath, own, own));
+        foreach (var (at, word, names) in new[] { (showAt, "show", t.Decl.Show), (hideAt, "hide", t.Decl.Hide) })
+        {
+            if (at < 0 || !names.Contains(column.Name)) continue;
+            var left = names.Where(n => n != column.Name).ToList();
+            if (left.Count == 0) cuts.Add(new LineCut(bookPath, at, at));
+            else edits.Add(new LineEdit(bookPath, at, lines[at].IndexOf(word, StringComparison.Ordinal) + 4, lines[at].Length, " " + string.Join(", ", left)));
+        }
+        if (!IsData(column)) return new GridChange(true, "", edits) { Cuts = cuts };
+
+        // The field, with the comma before it (after it, for the first), on every line that has it.
+        int field = t.Columns.Where(c => c.Raw != null).ToList().IndexOf(column);
+        string? Without(string file, int line, string text, int from, char between)
+        {
+            if (text.Count(ch => ch == '"') % 2 != 0) return $"Line {line + 1} of {Path.GetFileName(file)} holds a cell that runs over several lines: delete the column in the file itself.";
+            string rest = text[from..];
+            int count = Csv.Parse(rest) is [var parsed, ..] ? parsed.Length : 0;
+            if (field >= count || rest.Trim().Length == 0) return null;
+            var (start, end) = Csv.FieldSpan(rest, field);
+            while (field == 0 && start < end && rest[start] == ' ') start++;      // (the blank after the `-` of a row in the book stays)
+            if (field > 0) start = rest.LastIndexOf(between, start - 1 < 0 ? 0 : start - 1) is >= 0 and var comma ? comma : start;
+            else if (count > 1) { end = rest.IndexOf(between, end) is >= 0 and var comma ? comma + 1 : end; while (end < rest.Length && rest[end] == ' ') end++; }
+            edits.Add(new LineEdit(file, line, from + start, from + end, ""));
+            return null;
+        }
+        if (t.Decl.SourceFile == null)
+        {
+            foreach (var (_, at) in t.Decl.Rows)
+            {
+                int dash = lines[at - 1].IndexOf('-');
+                if (Without(bookPath, at - 1, lines[at - 1], dash + 1, ',') is { } why) return GridChange.Refuse(why);
+            }
+            return new GridChange(true, "", edits) { Cuts = cuts };
+        }
+        if (t.Files.Count != 1) return GridChange.Refuse($"'{t.Name}' reads {t.Files.Count} files: delete the column in the files.");
+        if (t.Decl.Widths != null) return GridChange.Refuse(FixedRows.ReadOnly(t.Name));
+        if (JsonRows.Is(t.Files[0])) return GridChange.Refuse(JsonRows.ReadOnly(t.Name));
+        if (t.Decl.ColumnNames != null) return GridChange.Refuse($"The book names the columns of '{t.Name}' (`names`): take the name out there, and the column out of the file.");
+        char sign = Path.GetExtension(t.Files[0]).ToLowerInvariant() is ".tsv" or ".tab" ? '\t' : ',';
+        if (sign != ',') return GridChange.Refuse($"{Path.GetFileName(t.Files[0])} is not a file of commas: delete the column in the file itself.");
+        var all = wb.ReadFile(t.Files[0]).Replace("\r\n", "\n").Split('\n');
+        if (all.Length > DeleteColumnLines) return GridChange.Refuse($"{Path.GetFileName(t.Files[0])} has {all.Length:N0} lines: delete the column in the file's own grid (Open the Data).");
+        for (int i = 0; i < all.Length; i++)
+            if (Without(t.Files[0], i, all[i], 0, ',') is { } why) return GridChange.Refuse(why);
+        return new GridChange(true, "", edits) { Cuts = cuts };
+    }
+
+    /// <summary>
+    /// A column moved one place to the left or the right among those the table shows, from the preview: the table's
+    /// `show` line says the columns in their new order (the file is as it was: the order is the book's).
+    /// </summary>
+    public static GridChange Move(Workbook wb, string bookPath, string bookText, TableData t, string columnName, int by)
+    {
+        if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: its columns are in the order of what it is made of.");
+        var shown = t.Shown.Select(c => c.Name).ToList();
+        int at = shown.IndexOf(columnName), to = at + Math.Sign(by);
+        if (at < 0) return GridChange.Refuse("The column is not in the table any more.");
+        if (to < 0 || to >= shown.Count) return GridChange.Refuse("");
+        if (shown.FirstOrDefault(n => !Lexer.IsName(n)) is { } odd) return GridChange.Refuse($"'{odd}' cannot be named in the book (letters and digits, no blanks): the order of the columns cannot be said with it.");
+        (shown[at], shown[to]) = (shown[to], shown[at]);
+        var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        string says = "show " + string.Join(", ", shown);
+        if (t.Decl.ShowLine > 0)
+        {
+            string line = lines[t.Decl.ShowLine - 1];
+            return new GridChange(true, "", [new LineEdit(bookPath, t.Decl.ShowLine - 1, line.Length - line.TrimStart().Length, line.Length, says)]);
+        }
+        int after = ColumnsEnd(lines, t);
+        return new GridChange(true, "", [new LineEdit(bookPath, after, lines[after].Length, lines[after].Length, "\n  " + says)]);
+    }
+
+    /// <summary>The columns of a table that it does not show: each can be shown again from the preview.</summary>
+    public static List<string> Hidden(TableData t) => [.. t.Columns.Where(c => !t.Shown.Contains(c)).Select(c => c.Name)];
+
+    /// <summary>A hidden column shown again, from the preview: taken out of the table's `hide` line (added to its `show` line, when it has one).</summary>
+    public static GridChange Unhide(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
+    {
+        if (t.Find(columnName) is not { } column || t.Shown.Contains(column)) return GridChange.Refuse("");
+        var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        if (t.Decl.Show.Count > 0 && t.Decl.ShowLine > 0)
+        {
+            string line = lines[t.Decl.ShowLine - 1];
+            return new GridChange(true, "", [new LineEdit(bookPath, t.Decl.ShowLine - 1, line.TrimEnd().Length, line.Length, ", " + column.Name)]);
+        }
+        if (t.Decl.HideLine > 0 && t.Decl.Hide.Contains(column.Name))
+        {
+            var left = t.Decl.Hide.Where(n => n != column.Name).ToList();
+            if (left.Count == 0) return new GridChange(true, "", []) { Cuts = [new LineCut(bookPath, t.Decl.HideLine - 1, t.Decl.HideLine - 1)] };
+            string line = lines[t.Decl.HideLine - 1];
+            int at = line.IndexOf("hide", StringComparison.Ordinal) + 4;
+            return new GridChange(true, "", [new LineEdit(bookPath, t.Decl.HideLine - 1, at, line.Length, " " + string.Join(", ", left))]);
+        }
+        return GridChange.Refuse($"'{t.Name}' hides '{column.Name}' by a pattern: change its `hide` or `show` line in the book.");
     }
 
     /// <summary>

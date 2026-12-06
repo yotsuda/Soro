@@ -382,4 +382,80 @@ public class GridEditorTests
         var (book, _, bookPath) = OpenTyped(held);
         Assert.Contains("read only", GridEditor.DeleteRows(book, bookPath, held, book.FindTable("items")!, 0, 0).Message);
     }
+
+    // ---- a column deleted, moved, shown again ----
+
+    static string Cut(string text, IEnumerable<LineCut> cuts)
+    {
+        var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
+        foreach (var c in cuts.OrderByDescending(c => c.First)) lines.RemoveRange(c.First, c.Last - c.First + 1);
+        return string.Join("\n", lines);
+    }
+
+    [Fact]
+    public void A_column_is_deleted_from_its_file_and_the_book_when_the_book_does_not_use_it()
+    {
+        var (wb, csv, path) = OpenTyped(Shaped);
+        var items = wb.FindTable("items")!;
+        // A column the book names somewhere is not deleted: said with the lines.
+        var used = GridEditor.DeleteColumn(wb, path, Shaped, items, "qty");
+        Assert.False(used.Ok);
+        Assert.Contains("'qty' is used in the book (line 5, 7, 10, 11, 15, …)", used.Message);
+        Assert.Contains("is the key", GridEditor.DeleteColumn(wb, path, Shaped, items, "id").Message);
+        Assert.Contains("delete it there", GridEditor.DeleteColumn(wb, path, Shaped, wb.FindTable("big")!, "price").Message);
+        // One it does not: out of every line of the file (the last field, with the comma before it).
+        var gone = GridEditor.DeleteColumn(wb, path, Shaped, items, "when");
+        Assert.True(gone.Ok, gone.Message);
+        Assert.Equal("id,qty,price\na,1,100\nb,2,200\n", GridEditor.Apply(wb, gone.Edits)[csv].Replace("\r\n", "\n"));
+        Assert.Empty(gone.Cuts);
+
+        // With its `col` line, when it has one; a field in the middle; the first field of rows written in the book.
+        string book = "table items from items.csv\n  col price : 円\n\ntable rates\n  col grade\n  col rate : 円\n  col since\n  - a, 50000, 2027\n  - b, 70000\n";
+        var (other, otherCsv, otherPath) = OpenTyped(book);
+        var price = GridEditor.DeleteColumn(other, otherPath, book, other.FindTable("items")!, "price");
+        Assert.Equal("id,qty,when\na,1,2027-01-05\nb,2,2027-01-06\n", GridEditor.Apply(other, price.Edits)[otherCsv].Replace("\r\n", "\n"));
+        Assert.Equal("table items from items.csv\n\ntable rates", Cut(book, price.Cuts)[..39]);
+        var grade = GridEditor.DeleteColumn(other, otherPath, book, other.FindTable("rates")!, "grade");
+        Assert.Contains("  col rate : 円\n  col since\n  - 50000, 2027\n  - 70000\n", Cut(AppliedAll(book, grade.Edits), grade.Cuts));
+        var rate = GridEditor.DeleteColumn(other, otherPath, book, other.FindTable("rates")!, "rate");
+        Assert.Contains("  col grade\n  col since\n  - a, 2027\n  - b\n", Cut(AppliedAll(book, rate.Edits), rate.Cuts));
+        // A calculated column: its line of the book.
+        string made = "table items from items.csv\n  col amount = qty * price\n";
+        var (third, _, thirdPath) = OpenTyped(made);
+        var amount = GridEditor.DeleteColumn(third, thirdPath, made, third.FindTable("items")!, "amount");
+        Assert.Empty(amount.Edits);
+        // Its place in a `show` or a `hide` line is no use of it: it is taken out of there with it.
+        string listed = "table items from items.csv\n  col amount = qty * price\n  show id, when, amount\n";
+        var (fourth, fourthCsv, fourthPath) = OpenTyped(listed);
+        var when = GridEditor.DeleteColumn(fourth, fourthPath, listed, fourth.FindTable("items")!, "when");
+        Assert.True(when.Ok, when.Message);
+        Assert.Contains("  show id, amount\n", AppliedAll(listed, when.Edits.Where(e => e.File == fourthPath)));
+        Assert.StartsWith("id,qty,price", GridEditor.Apply(fourth, [.. when.Edits.Where(e => e.File == fourthCsv)])[fourthCsv]);
+        Assert.Equal("table items from items.csv\n", Cut(made, amount.Cuts));
+    }
+
+    [Fact]
+    public void A_column_is_moved_by_the_show_line_and_a_hidden_one_is_shown_again()
+    {
+        var (wb, _, path) = OpenTyped(Shaped);
+        var items = wb.FindTable("items")!;
+        // One place to the right: the order is the book's, said by a `show` line.
+        string moved = AppliedAll(Shaped, GridEditor.Move(wb, path, Shaped, items, "qty", 1).Edits).Replace("\r\n", "\n");
+        Assert.Contains("  col amount = qty * price\n  show id, price, qty, when, amount\n", moved);
+        var (again, _, againPath) = OpenTyped(moved);
+        Assert.Equal(["id", "price", "qty", "when", "amount"], again.FindTable("items")!.Shown.Select(c => c.Name));
+        // Again: the line is written anew. At an end, nothing.
+        Assert.Contains("  show price, id, qty, when, amount\n", AppliedAll(moved, GridEditor.Move(again, againPath, moved, again.FindTable("items")!, "id", 1).Edits).Replace("\r\n", "\n"));
+        Assert.Empty(GridEditor.Move(wb, path, Shaped, items, "id", -1).Edits);
+
+        // Hidden columns are told to the preview, and each is shown again: out of the `hide` line (the line, with the last).
+        string hides = Shaped.Replace("  total amount", "  hide when, price\n  total amount");
+        var (hidden, _, hiddenPath) = OpenTyped(hides);
+        Assert.Equal(["price", "when"], BookModel.Build(hidden).Tables.Single(t => t.Name == "items").Hidden);
+        string one = AppliedAll(hides, GridEditor.Unhide(hidden, hiddenPath, hides, hidden.FindTable("items")!, "when").Edits).Replace("\r\n", "\n");
+        Assert.Contains("  hide price\n", one);
+        var (last, _, lastPath) = OpenTyped(one);
+        Assert.Equal(Shaped.Replace("\r\n", "\n"), Cut(one, GridEditor.Unhide(last, lastPath, one, last.FindTable("items")!, "price").Cuts));
+        Assert.Null(BookModel.Build(wb).Tables.Single(t => t.Name == "items").Hidden);
+    }
 }

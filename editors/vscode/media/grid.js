@@ -2577,7 +2577,14 @@
             select(0, c, rows - 1, c);
             if (shown.typed && kinds[c] !== 'key') items.push([say('renameColumn'), () => askText(say('renameColumn'), say('columnName'), header[c] || '', text => send('column', { what: 'rename', column: c, text }))]);
             if (shown.typed && kinds[c] === 'data') items.push([say('columnType'), () => askText(say('columnType'), say('columnTypeAbout'), types[c] || '', text => send('column', { what: 'type', column: c, text }))]);
+            // Its place among the columns shown (the book's `show` line says the order; the file is as it was).
+            if (!shown.pivot && c > 0) items.push([say('moveLeft'), () => send('column', { what: 'left', column: c })]);
+            if (!shown.pivot && c < columns - 1) items.push([say('moveRight'), () => send('column', { what: 'right', column: c })]);
+            if (items.length > 0) items.push(null);
             items.push([say('hideColumn'), () => send('column', { what: 'hide', column: c })]);
+            for (const hidden of (shown.hidden || []).slice(0, 12)) items.push([say('showColumn', hidden), () => send('column', { what: 'show', column: -1, text: hidden })]);
+            // Deleted: out of every line of its file (a calculated one: its line of the book). Not while the book uses it.
+            if (shown.typed && kinds[c] !== 'key') items.push(null, [say('deleteColumn'), () => send('column', { what: 'delete', column: c })]);
         } else {
             if (!shown.typed || vis || isNewRow(at.r)) return;
             const b = selection && bounds(selection);
