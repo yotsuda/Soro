@@ -315,7 +315,7 @@ public sealed partial class Server(JsonRpc rpc)
         static object Range(RangeEdit p) => new { start = new { line = p.StartLine, character = p.StartCharacter }, end = new { line = p.EndLine, character = p.EndCharacter } };
         var diagnostics = new List<object>();
         foreach (var (place, message) in view.Problems())
-            diagnostics.Add(new { range = Range(place), severity = 2, code = "SR150", source = "soro", message });
+            diagnostics.Add(new { range = Range(place), severity = 2, code = "SR150", source = "Soro", message });
 
         foreach (var doc in _documents.Values)
         {
@@ -329,7 +329,7 @@ public sealed partial class Server(JsonRpc rpc)
                 if (record < 1 || view.Locate(record - 1, field) is not { } place) continue;
                 diagnostics.Add(new
                 {
-                    range = Range(place), severity = 1, code = error.Code, source = "soro",
+                    range = Range(place), severity = 1, code = error.Code, source = "Soro",
                     message = $"{error.Message} ({Path.GetFileName(doc.Path)}: {table.Name}.{column.Name})",
                 });
             }
@@ -551,7 +551,7 @@ public sealed partial class Server(JsonRpc rpc)
                     await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new
                     {
                         uri = doc.Uri, version = doc.Version,
-                        diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "SR190", source = "soro", message = said } },
+                        diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "SR190", source = "Soro", message = said } },
                     });
                     await rpc.NotifyWithParameterObjectAsync("window/showMessage", new { type = 2, message = $"Soro: {Path.GetFileName(doc.Path)}: {said}" });
                     return;
@@ -565,7 +565,7 @@ public sealed partial class Server(JsonRpc rpc)
                 range = LineRange(lines, d.Line),
                 severity = d.Severity switch { Severity.Error => 1, Severity.Warning => 2, _ => 3 },
                 code = d.Code,
-                source = "soro",
+                source = "Soro",
                 message = d.Table == null ? d.Message : $"{d.Message} ({(d.Column == null ? d.Table : $"{d.Table}.{d.Column}")})",
             }).ToArray();
             await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri = doc.Uri, version = doc.Version, diagnostics });
