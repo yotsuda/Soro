@@ -803,21 +803,28 @@ public sealed partial class Server(JsonRpc rpc)
         behind = [.. behind.Select(named)];
         const int most = 200;
         var rows = new List<object>();
-        var right = new bool[source.Shown.Count];
-        var seen = new bool[source.Shown.Count];
+        // The columns the pivot's rows are made of are not shown: every row under a row holds, in each of them, what the
+        // row says already. (The column spread across is: the rows under a row are of all its values. And when the
+        // table shows nothing else, they are all there is to show.)
+        var grouped = t.Decl.PivotRows.ToHashSet();
+        int[] columns = [.. Enumerable.Range(0, source.Shown.Count).Where(c => !grouped.Contains(source.Shown[c].Name))];
+        if (columns.Length == 0) columns = [.. Enumerable.Range(0, source.Shown.Count)];
+        var right = new bool[columns.Length];
+        var seen = new bool[columns.Length];
         foreach (int r in behind.Take(most))
         {
-            var cells = new string[source.Shown.Count];
+            var cells = new string[columns.Length];
             for (int c = 0; c < cells.Length; c++)
             {
-                var v = book.GetCell(source, r, source.Shown[c]);
+                var v = book.GetCell(source, r, source.Shown[columns[c]]);
                 cells[c] = book.Format(v);
                 // Numbers line up on the right: told by the first cell of the column that holds something.
                 if (!seen[c] && v is not EmptyValue) { seen[c] = true; right[c] = v is NumberValue; }
             }
             rows.Add(new { row = r, line = book.RowPlace(source, r) is { } place ? place.Line + 1 : r + 1, cells });
         }
-        return new { source = source.Name, header = source.Shown.Select(c => c.Name).ToArray(), right, total = behind.Count, rows };
+        // (`columns`: which of the columns the table shows each is, for a cell to be gone to where it is written.)
+        return new { source = source.Name, header = columns.Select(c => source.Shown[c].Name).ToArray(), columns, right, total = behind.Count, rows };
     }
 
     /// <summary>A block of a table as text for the clipboard: numbers without their units and commas, so another program takes them as numbers.</summary>

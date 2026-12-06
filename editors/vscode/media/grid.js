@@ -259,7 +259,8 @@
         else if (source) source.cells.forEach((text, c) => {
             const node = part(text, c);
             node.dataset.source = source.row;
-            node.dataset.sc = c;
+            // (Which of the columns its table shows: the columns the pivot's rows are made of are left out here.)
+            node.dataset.sc = d.columns ? d.columns[c] : c;
             node.dataset.table = d.source;
             inset.append(node);
         });

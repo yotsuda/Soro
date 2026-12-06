@@ -635,8 +635,10 @@ async function run(clipboardWorks) {
         const pivotName = (await shown.rows(0, 1, 'summary')) ? 'summary' : '集計';
         const behind = await shown.detail(0, pivotName);
         assert.ok(behind && behind.rows.length > 0 && behind.rows.length === behind.total, JSON.stringify(behind).slice(0, 300));
-        assert.deepStrictEqual(behind.header.slice(0, 3), ['date', 'kind', 'amount']);
-        assert.ok(behind.rows.every(r => r.cells[1] === answer.rows[0].cells[0]), 'the rows behind a row are of its kind');
+        // (Without the column the pivot's rows are made of: every row under a row holds what the row says.)
+        assert.deepStrictEqual(behind.header.slice(0, 2), ['date', 'amount']);
+        assert.ok(!behind.header.includes('kind'), JSON.stringify(behind.header));
+        assert.deepStrictEqual(behind.columns.slice(0, 2), [0, 2], 'each column tells which of the file\'s it is');
         // Pressed again: the book that is there is opened, as it is. No other is made: the books do not pile up.
         fs.writeFileSync(bookPath, made + '// mine\n');
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');

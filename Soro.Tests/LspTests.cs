@@ -267,13 +267,15 @@ public class LspTests
         async Task<JsonElement> Detail(string table, int row) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/detail", new { uri, table, row });
         var tool = await Detail("byKind", 0);
         Assert.Equal("m", tool.GetProperty("source").GetString());
-        Assert.Equal(["id", "kind", "amount", "twice"], tool.GetProperty("header").EnumerateArray().Select(h => h.GetString()));
-        Assert.Equal([false, false, true, true], tool.GetProperty("right").EnumerateArray().Select(r => r.GetBoolean()));
+        // (Without `kind`, which the pivot's rows are made of: every row under a row holds what the row says. Each column tells which of the table's it is.)
+        Assert.Equal(["id", "amount", "twice"], tool.GetProperty("header").EnumerateArray().Select(h => h.GetString()));
+        Assert.Equal([0, 2, 3], tool.GetProperty("columns").EnumerateArray().Select(c => c.GetInt32()));
+        Assert.Equal([false, true, true], tool.GetProperty("right").EnumerateArray().Select(r => r.GetBoolean()));
         Assert.Equal(2, tool.GetProperty("total").GetInt32());
         // The rows of the table that are of the kind, each with where it is in its table (to be shown there) and its line.
-        Assert.Equal(["a|tool|1,200 円|2,400 円", "c|tool|1,500 円|3,000 円"], tool.GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
+        Assert.Equal(["a|1,200 円|2,400 円", "c|1,500 円|3,000 円"], tool.GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
         Assert.Equal([0, 2], tool.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("row").GetInt32()));
-        Assert.Equal(["b|server|300 円|600 円"], (await Detail("byKind", 1)).GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
+        Assert.Equal(["b|300 円|600 円"], (await Detail("byKind", 1)).GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
         // A table that is not a pivot has nothing behind its rows; nor has a row the pivot does not have.
         Assert.Equal(JsonValueKind.Null, (await Detail("m", 0)).ValueKind);
         Assert.Equal(JsonValueKind.Null, (await Detail("byKind", 5)).ValueKind);
