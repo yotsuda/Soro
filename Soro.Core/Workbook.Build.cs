@@ -108,7 +108,7 @@ public sealed partial class Workbook
             {
                 if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source))
                 {
-                    Error("DC201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab, or for rows of JSON with .jsonl, .ndjson, .json or .log)", t.Decl.Line, t.Name);
+                    Error("DC201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab, for rows of JSON with .jsonl, .ndjson, .json or .log, for columns at fixed places with .txt, .dat or .prn)", t.Decl.Line, t.Name);
                 }
                 else if (!source.Built) continue;
                 // (A table joined is read while this one is made: it is made first.)

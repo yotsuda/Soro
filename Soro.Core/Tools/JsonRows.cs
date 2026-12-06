@@ -26,6 +26,15 @@ public static class JsonRows
     /// <summary>The file a table is read from: the file itself, or for rows of JSON the CSV made of them.</summary>
     public static string Data(string path) => Is(path) ? Csv(path) : path;
 
+    /// <summary>Whether a line of text holds an object of JSON (after what may stand before it, as in a log).</summary>
+    public static bool HoldsObject(string line)
+    {
+        int open = line.IndexOf('{');
+        if (open < 0) return false;
+        try { using var read = JsonDocument.Parse(line.AsMemory(open)); return read.RootElement.ValueKind == JsonValueKind.Object; }
+        catch (JsonException) { return false; }
+    }
+
     /// <summary>What is said when something would write to a file of JSON.</summary>
     public static string ReadOnly(string table) => $"The rows of '{table}' are read from a file of JSON, which Soro reads and does not write. Nothing was changed.";
 

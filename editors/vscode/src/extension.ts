@@ -8,6 +8,7 @@ import { GridHandlers, GridPanel, Said, STRIPES, stripes, words } from './grid';
 import { SheetEditor } from './sheetEditor';
 import { addMcpToClaudeCode, offerMcpToChat, offerMcpToClaudeCode, removeMcpFromClaudeCode } from './mcp';
 import { addPivot, openBookOf } from './pivot';
+import { askColumns, ColumnsSaid } from './fixedWidth';
 
 /** A change to a document: the text from one position to another becomes `text`. */
 interface Edit { startLine: number; startCharacter: number; endLine: number; endCharacter: number; text: string }
@@ -160,7 +161,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         for (const [folder, watch] of outside) if (!wanted.has(folder)) { watch.dispose(); outside.delete(folder); }
         for (const folder of wanted) {
             if (outside.has(folder)) continue;
-            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '*.{csv,tsv,tab,jsonl,ndjson,json,log}'));
+            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn}'));
             outside.set(folder, vscode.Disposable.from(watch, watch.onDidChange(recalculate), watch.onDidCreate(recalculate), watch.onDidDelete(recalculate)));
         }
     };
@@ -188,7 +189,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                 if (document.languageId === 'soro') void client?.sendRequest('soro/refreshPreview', { uri: document.uri.toString() });
         }, 200);
     };
-    const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,tsv,tab,jsonl,ndjson,json,log}');
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn}');
 
     // The words: Japanese on a Japanese system, even while VS Code itself is in English (see l10n.ts).
     loadWords(context);
@@ -286,7 +287,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             const dir = path.dirname(document.uri.fsPath);
             for (let line = 0; line < document.lineCount; line++) {
                 const text = document.lineAt(line).text;
-                const found = /^table\s+\S+\s+from\s+(\S.*?\.(?:csv|tsv|tab|jsonl|ndjson|json|log))\s*(?:\/\/.*)?$/i.exec(text);
+                const found = /^table\s+\S+\s+from\s+(\S.*?\.(?:csv|tsv|tab|jsonl|ndjson|json|log|txt|dat|prn))\s*(?:\/\/.*)?$/i.exec(text);
                 if (!found || found[1].includes('*')) continue;
                 const file = path.resolve(dir, found[1]);
                 if (!fs.existsSync(file)) continue;
@@ -325,16 +326,34 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         // File > New File…: the file the book is to read is chosen, and a book is made beside it (it names the file by
         // where it lies, so it has to lie somewhere): a pivot chosen from the file's columns, or, where none can be
         // chosen, the table alone. It opens with its preview. A book that is there is never written over.
-        vscode.commands.registerCommand('soro.newBook', async (given?: unknown) => {
+        vscode.commands.registerCommand('soro.newBook', async (given?: unknown, columns?: ColumnsSaid) => {
             const picked = given instanceof vscode.Uri ? given : (await vscode.window.showOpenDialog({
                 title: t('Soro: the file the new book reads'),
                 openLabel: t('Make the Book'),
                 canSelectMany: false,
                 defaultUri: vscode.window.activeTextEditor?.document.uri.scheme === 'file'
                     ? vscode.Uri.file(path.dirname(vscode.window.activeTextEditor.document.uri.fsPath)) : vscode.workspace.workspaceFolders?.[0]?.uri,
-                filters: { [t('CSV files and rows of JSON')]: ['csv', 'tsv', 'tab', 'jsonl', 'ndjson', 'json', 'log'], [t('All files')]: ['*'] },
+                filters: { [t('CSV files, logs and text in columns')]: ['csv', 'tsv', 'tab', 'jsonl', 'ndjson', 'json', 'log', 'txt', 'dat', 'prn'], [t('All files')]: ['*'] },
             }))?.[0];
             if (!picked || !client) return undefined;
+            // A file with no commas or tabs between its fields: its columns stand at fixed places, and the reader says where
+            // (as a spreadsheet asks when it opens such a text). The book says the widths, and reads the file by them.
+            if (!/\.(jsonl|ndjson|json)$/i.test(picked.fsPath)) {
+                const look = await client.sendRequest<{ fixed: boolean; lines: string[]; widths: number[] } | null>('soro/columnsAt', { uri: picked.toString() }).then(a => a, () => null);
+                if (look?.fixed) {
+                    const chosen = columns ?? await askColumns(path.basename(picked.fsPath), look.lines, look.widths);
+                    if (!chosen) return undefined;
+                    const dir = path.dirname(picked.fsPath), base = path.basename(picked.fsPath, path.extname(picked.fsPath));
+                    let target = path.join(dir, base + '.soro');
+                    for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${base}-${n}.soro`);
+                    const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
+                    const names = chosen.header ? '' : `  names ${chosen.widths.map((_, i) => 'c' + (i + 1)).join(', ')}\n`;
+                    fs.writeFileSync(target, `book ${base.replace(/\s+/g, ' ')}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n  widths ${chosen.widths.join(', ')}\n${names}`, 'utf8');
+                    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target), { preview: false });
+                    await vscode.commands.executeCommand('soro.openPreview');
+                    return { message: '', bad: false };
+                }
+            }
             const said = await addPivot(client, picked);
             if (!said?.bad) { if (said) vscode.window.setStatusBarMessage('Soro: ' + said.message, 6000); return said; }
             // No pivot to choose (no column to group by, a file that cannot be read as a table): the book of the table alone,

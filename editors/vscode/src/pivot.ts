@@ -35,7 +35,7 @@ export function booksOf(csv: vscode.Uri): string[] {
         let text: string;
         try { text = fs.readFileSync(path.join(dir, file), 'utf8'); } catch { continue; }
         for (const line of text.split(/\r?\n/)) {
-            const from = /^table\s+\S+\s+from\s+(\S.*?\.(?:csv|tsv|tab|jsonl|ndjson|json|log))\s*(?:\/\/.*)?$/i.exec(line);
+            const from = /^table\s+\S+\s+from\s+(\S.*?\.(?:csv|tsv|tab|jsonl|ndjson|json|log|txt|dat|prn))\s*(?:\/\/.*)?$/i.exec(line);
             if (!from) continue;
             // Only a file of this folder is looked for: a path that leads elsewhere names another file.
             const said = from[1].replace(/^\.[\\/]/, '').toLowerCase();

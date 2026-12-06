@@ -79,8 +79,9 @@ byRegion["East"].total = sum(amount)   (line 13)
   => 1,640 USD
 ```
 
-(The whole of it is in [`samples/sales`](samples/sales), and a robot's log read as a table in
-[`samples/logs`](samples/logs); the other samples are written in Japanese, which a book may be:
+(The whole of it is in [`samples/sales`](samples/sales), a robot's log read as a table in
+[`samples/logs`](samples/logs), and a report of columns at fixed places in
+[`samples/fixed`](samples/fixed); the other samples are written in Japanese, which a book may be:
 names are any letters.)
 
 ## Why spreadsheets as code

@@ -116,7 +116,13 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   file of forty calculates in about a second and 270 MB: the file is read in outline, and a
   column whole only when a formula, a key or a pivot names it.
 - **File › New File… › Soro Book…** makes a book for a file you choose (a CSV or TSV file, a log or other rows of
-  JSON): beside the file, with a pivot chosen from its columns where one can be, and its preview open.
+  JSON, a text of columns at fixed places): beside the file, with a pivot chosen from its columns where one can be,
+  and its preview open.
+- **A text whose columns stand at fixed places** (a report of an older system; no commas, no tabs) is read as a
+  table: when such a file is chosen for a new book, Soro shows its first lines with a line down them where each
+  column starts (its own guess to begin with), and a click puts a line in or takes one away, as a spreadsheet
+  asks. The book says the widths (`widths 8, 22, 6`), a kanji taking two places, and reads the file by them.
+  Read only.
 - **Open the Book**, the button in the title of a CSV file's grid, opens the book beside the file
   that reads it, with its preview. With none, it makes one, with one pivot chosen from what the
   file's columns hold (a column of few names down, the months of a date across, the amounts

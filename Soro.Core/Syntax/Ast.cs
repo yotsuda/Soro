@@ -83,6 +83,12 @@ public sealed class TableDecl(string name, int line)
     /// <summary>The line of the `total` that names each column (in a pivot, "cell" for the columns its `cols` makes).</summary>
     public Dictionary<string, int> TotalLines { get; } = [];
 
+    /// <summary>`widths 8, 12, 20`: the file is one of columns at fixed places, each this wide (see FixedRows). Null: it is not.</summary>
+    public List<int>? Widths { get; set; }
+
+    /// <summary>`names A, B, C`: the names of the columns of such a file, when its first line is not them.</summary>
+    public List<string>? ColumnNames { get; set; }
+
     /// <summary>`show A, B`: the columns shown, in this order (none: all of them). The others are still there to calculate with.</summary>
     public List<string> Show { get; } = [];
     public int ShowLine { get; set; }

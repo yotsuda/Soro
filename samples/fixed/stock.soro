@@ -1,0 +1,17 @@
+// 在庫の一覧（列の位置が決まっている文字のファイル）を、表として読む。
+book 在庫
+
+table 在庫 from stock.txt
+  widths 8, 22, 6, 8, 10, 12
+  key 品番
+  col 数量 : 個
+  col 単価 : 円/個
+  col 金額 = 数量 * 単価
+  total 金額
+  check 数量 > 0個 warn
+
+pivot 倉庫別 from 在庫
+  rows 倉庫
+  col 品目 = count()
+  col 金額計 = sum(金額)
+  total 品目, 金額計

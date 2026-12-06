@@ -31,6 +31,7 @@ public static class RowEditor
         if (t == null) return (false, $"No table '{tableName}' in the book (tables: {string.Join(", ", wb.Tables.Select(x => x.Name))}).");
         if (t.Source != null) return (false, $"'{t.Name}' is made from '{t.Source.Name}': change the rows there.");
         if (t.Decl.SourceFile == null) return (false, $"The rows of '{t.Name}' are written in the book: change them there.");
+        if (t.Decl.Widths != null) return (false, FixedRows.ReadOnly(t.Name));
         if (t.Files.Any(JsonRows.Is)) return (false, JsonRows.ReadOnly(t.Name));
 
         var unreadable = wb.Diagnostics.Where(d => d.Table == t.Name && d.Code is "DC210" or "DC221" or "DC222" or "DC223").ToList();

@@ -176,8 +176,9 @@ public static class BookParser
                     if (!tail.StartsWith("from ")) throw new SyntaxException("write: table NAME, table NAME from FILE.csv, or table NAME from TABLE");
                     var source = tail[5..].Trim();
                     // A file by its ending: .csv, or .tsv and .tab (tabs between the fields), or rows of JSON (.jsonl, .ndjson,
-                    // .json, .log: see JsonRows). Anything else names a table.
-                    if (new[] { ".csv", ".tsv", ".tab" }.Concat(JsonRows.Endings).Any(end => source.EndsWith(end, StringComparison.OrdinalIgnoreCase))) table.SourceFile = source;
+                    // .json, .log: see JsonRows), or columns at fixed places (.txt, .dat, .prn, or any of these with `widths`
+                    // under the table: see FixedRows). Anything else names a table.
+                    if (new[] { ".csv", ".tsv", ".tab", ".txt", ".dat", ".prn" }.Concat(JsonRows.Endings).Any(end => source.EndsWith(end, StringComparison.OrdinalIgnoreCase))) table.SourceFile = source;
                     else table.SourceTable = RequireName(source);
                 }
                 book.Tables.Add(table);
@@ -228,7 +229,7 @@ public static class BookParser
     static ColDecl? Child(TableDecl table, string keyword, string rest, int line, int indent, ColDecl? lastCol)
     {
         const string pivotWords = "rows, cols, cell, col, total, check, note";
-        const string tableWords = "key, col, total, check, note, or a row starting with '- '";
+        const string tableWords = "key, col, total, check, note, widths, or a row starting with '- '";
         if (table.IsPivot && keyword is "key" or "-")
             throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
         if (!table.IsPivot && keyword is "rows" or "cols" or "cell")
@@ -252,6 +253,28 @@ public static class BookParser
 
             case "key":
                 table.Keys.AddRange(Names(rest));
+                return null;
+
+            case "widths":
+            {
+                // widths 8, 12, 20: a file of columns at fixed places, each this wide (the last takes what is left of the line).
+                const string how = "write: widths 8, 12, 20 (how wide each column of the file is, in places of the line; a kanji takes two)";
+                if (table.SourceFile == null) throw new SyntaxException("`widths` says where the columns of a file are: it stands under `table NAME from FILE`");
+                if (table.Widths != null) throw new SyntaxException("`widths` is said once for a table");
+                var widths = new List<int>();
+                foreach (var part in rest.Split(','))
+                {
+                    if (!int.TryParse(part.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int width) || width <= 0) throw new SyntaxException(how);
+                    widths.Add(width);
+                }
+                table.Widths = widths;
+                return null;
+            }
+
+            case "names":
+                if (table.SourceFile == null) throw new SyntaxException("`names` names the columns of a file of columns at fixed places: it stands under `table NAME from FILE`, with `widths`");
+                if (table.ColumnNames != null) throw new SyntaxException("`names` is said once for a table");
+                table.ColumnNames = [.. Names(rest)];
                 return null;
 
             case "col":

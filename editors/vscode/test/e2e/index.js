@@ -1025,6 +1025,17 @@ async function run(clipboardWorks) {
         const plain = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(logPath));
         assert.ok(plain && plain.bad);
         assert.strictEqual(fs.readFileSync(path.join(dir, 'newbook_Execution.soro'), 'utf8'), 'book newbook_Execution\n\ntable newbook_Execution from newbook_Execution.log\n');
+        // A text of columns at fixed places (no commas, no tabs): the reader says where the columns are (here it is handed
+        // over, as the page that asks would say it), and the book says the widths and reads the file by them.
+        const fixedPath = path.join(dir, 'stock.txt');
+        fs.writeFileSync(fixedPath, '品番    品名            数量\n------  --------------  ----\nA-1001  ボールペン 黒   1200\nB-2001  コピー用紙 A4     85\n');
+        const cut = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(fixedPath), { widths: [8, 16, 4], header: true });
+        assert.ok(cut && !cut.bad);
+        assert.strictEqual(fs.readFileSync(path.join(dir, 'stock.soro'), 'utf8'), 'book stock\n\ntable stock from stock.txt\n  widths 8, 16, 4\n');
+        const stockUri = vscode.Uri.file(path.join(dir, 'stock.soro')).toString();
+        const shown = await until('the preview of the book of the text', () => api.preview(stockUri));
+        const rows = await until('the rows of the text', async () => { const answer = await shown.rows(0, 10, 'stock'); return answer && answer.rows.length === 2 ? answer.rows : null; });
+        assert.deepStrictEqual(rows.map(r => r.cells.join('|')), ['A-1001|ボールペン 黒|1,200', 'B-2001|コピー用紙 A4|85']);
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 

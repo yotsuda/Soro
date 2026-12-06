@@ -30,11 +30,12 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
     /// as an outline (see <see cref="OutlineOf"/>).
     /// </summary>
     /// <para><paramref name="together"/>: the files it is read with as one table (rows of JSON then have the columns of them all: see <see cref="JsonRows.Csv"/>).</para>
-    public CsvTree Tree(string path, bool outline = false, IReadOnlyList<string>? together = null)
+    /// <para><paramref name="rows"/>: the CSV made of the file by the one who asks (columns at fixed places: see <see cref="FixedRows"/>).</para>
+    public CsvTree Tree(string path, bool outline = false, IReadOnlyList<string>? together = null, string? rows = null)
     {
         // Rows of JSON are read from the CSV made of them (about as large as the file), and always from the disk: a
         // grid of the file has nothing the disk has not, and it has the file's own columns, not those of all the files.
-        string? data = JsonRows.Is(path) ? JsonRows.Csv(path, together) : null;
+        string? data = rows ?? (JsonRows.Is(path) ? JsonRows.Csv(path, together) : null);
         if (data == null && open?.Invoke(path) is { } tree) return tree;
         var info = new FileInfo(path);
         outline &= info.Length > OutlineOver;
@@ -138,7 +139,13 @@ public sealed partial class Workbook
             var name = Path.GetFileName(file);
             // One large file is read in outline: its columns as they are asked for. (Several files together are read whole.)
             CsvTree tree;
-            try { tree = _sources.Tree(file, outline: files.Length == 1, together: files); }
+            try
+            {
+                // Columns at fixed places (`widths`): the file is cut there, whatever its name ends with.
+                tree = t.Decl.Widths is { } widths
+                    ? _sources.Tree(file, outline: files.Length == 1, rows: FixedRows.Csv(file, widths, t.Decl.ColumnNames))
+                    : _sources.Tree(file, outline: files.Length == 1, together: files);
+            }
             catch (InvalidDataException e) { Error("DC223", e.Message, t.Decl.Line, t.Name); continue; }
             var outlined = _sources.OutlineOf(tree);
             if (tree.RecordCount == 0 || tree[0].IsBlank) { Error("DC223", $"'{name}' is empty, or starts with an empty line: its first line must name the columns", t.Decl.Line, t.Name); continue; }
@@ -180,7 +187,7 @@ public sealed partial class Workbook
 
         t.Records = [.. records];
         t.RowCount = records.Count;
-        if (files.Length == 1 && _sources.OutlineOf(_sources.Tree(files[0], outline: true)) is { } large)
+        if (files.Length == 1 && _sources.OutlineOf(t.Decl.Widths is { } cut ? _sources.Tree(files[0], outline: true, rows: FixedRows.Csv(files[0], cut, t.Decl.ColumnNames)) : _sources.Tree(files[0], outline: true)) is { } large)
         {
             t.Outlined = large;
             t.RecordOf = [.. places];

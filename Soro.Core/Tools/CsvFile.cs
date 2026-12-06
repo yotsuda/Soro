@@ -97,6 +97,9 @@ public sealed partial class CsvFile
     /// when it reads as UTF-8, and else the system's own encoding. The second: the bytes the mark takes.
     /// In all of them a comma, a quote and a line break are what they look like, so records are found the same way.
     /// </summary>
+    /// <summary>The encoding of a text, found from its start as a CSV file's is.</summary>
+    internal static Encoding EncodingOfText(ReadOnlySpan<byte> head) => Detect(head).Item1;
+
     static (Encoding, int Skip) Detect(ReadOnlySpan<byte> head)
     {
         if (head.Length >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF) return (Encoding.UTF8, 3);

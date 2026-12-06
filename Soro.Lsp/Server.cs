@@ -545,6 +545,25 @@ public sealed partial class Server(JsonRpc rpc)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException or InvalidDataException) { return null; }
     }
 
+    /// <summary>
+    /// For a file a book is to be made for: whether it looks like one of columns at fixed places (no commas or tabs
+    /// between its fields), its first lines, and the widths Soro would choose, for the reader to say where the columns are.
+    /// </summary>
+    [JsonRpcMethod("soro/columnsAt")]
+    public object? ColumnsAt(JsonElement p)
+    {
+        try
+        {
+            var path = Path.GetFullPath(PathOf(p.GetProperty("uri").GetString()!));
+            if (!File.Exists(path)) return null;
+            var (isFixed, lines, widths) = FixedRows.Guess(path);
+            // (A log of rows of JSON has no commas either, when its objects have one key: it is not cut into columns.)
+            if (isFixed && JsonRows.Is(path) && lines.Length > 0 && JsonRows.HoldsObject(lines[0])) isFixed = false;
+            return new { @fixed = isFixed, lines, widths };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException) { return null; }
+    }
+
     /// <summary>The CSV files a book reads, to open them beside it.</summary>
     [JsonRpcMethod("soro/book/files")]
     public object? BookFiles(JsonElement p) =>
@@ -1079,6 +1098,8 @@ public sealed partial class Server(JsonRpc rpc)
         ("left join", "as join, and a row that has none is kept, with the joined columns empty"),
         ("full join", "as left join, and the rows of TABLE that no row took are added"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
+        ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
+        ("names", "with widths: the names of the columns, when the first line of the file is not them"),
         ("note", "what the table is"),
     ];
     static readonly (string Word, string For)[] PivotWords =
@@ -1188,7 +1209,7 @@ public sealed partial class Server(JsonRpc rpc)
                 try
                 {
                     var folder = Path.GetFullPath(Path.Combine(doc.Dir, into));
-                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab" or ".jsonl" or ".ndjson" or ".log").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i)));
+                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab" or ".jsonl" or ".ndjson" or ".log" or ".txt" or ".dat" or ".prn").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i)));
                     // The folders in it, to go into (not the hidden ones), and the one above it, last: a book mostly reads what lies beside it or under it.
                     items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
                         .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the files in it", again: true, order: 300 + i)));

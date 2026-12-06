@@ -1,0 +1,101 @@
+using System.Text;
+
+namespace Soro.Tests;
+
+/// <summary>A file whose columns stand at fixed places, read as a table by the widths its book says.</summary>
+public class FixedRowsTests
+{
+    // (As a report prints it: names, a line that rules them off, numbers at the right; a kanji takes two places.)
+    const string Stock =
+        "品番    品名                  倉庫      数量      単価  入庫日\r\n" +
+        "------  --------------------  ----  ------  --------  ----------\r\n" +
+        "A-1001  ボールペン 黒         東京      1200        80  2026-11-04\r\n" +
+        "\r\n" +
+        "B-2001  コピー用紙 A4 500枚   東京        85       420  2026-11-15\r\n" +
+        "C-3001  トナー, K             福岡        12      9800  2026-10-28\r\n";
+
+    static string Write(string name, string text, Encoding? encoding = null)
+    {
+        var path = Path.Combine(TestDirs.New(), name);
+        File.WriteAllText(path, text, encoding ?? new UTF8Encoding(false));
+        return path;
+    }
+
+    static List<string> Rows(Workbook wb, string table)
+    {
+        var t = wb.FindTable(table)!;
+        return [.. Enumerable.Range(0, t.RowCount).Select(r => string.Join("|", t.Columns.Select(c => wb.Format(wb.GetCell(t, r, c)))))];
+    }
+
+    static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
+
+    [Fact]
+    public void A_line_is_cut_where_the_book_says_and_the_first_line_names_the_columns()
+    {
+        var path = Write("stock.txt", Stock);
+        var wb = new Workbook("table stock from stock.txt\n  widths 8, 22, 6, 8, 10, 12\n  key 品番\n  col 金額 = 数量 * 単価\n", Path.GetDirectoryName(path)!);
+        NoErrors(wb);
+        Assert.Equal("品番 品名 倉庫 数量 単価 入庫日 金額", string.Join(" ", wb.FindTable("stock")!.Columns.Select(c => c.Name)));
+        // The blanks around a cell are not part of it; an empty line and the line that rules the names off are no rows;
+        // numbers and dates are found as in a CSV file; a comma in a cell is the cell's.
+        Assert.Equal(["A-1001|ボールペン 黒|東京|1,200|80|2026-11-04|96,000", "B-2001|コピー用紙 A4 500枚|東京|85|420|2026-11-15|35,700", "C-3001|トナー, K|福岡|12|9,800|2026-10-28|117,600"], Rows(wb, "stock"));
+        // Nothing is written to such a file.
+        var (written, message) = RowEditor.Apply("table stock from stock.txt\n  widths 8, 22, 6, 8, 10, 12\n  key 品番\n", Path.GetDirectoryName(path)!, "stock", [new RowOp("delete", "A-1001")]);
+        Assert.False(written);
+        Assert.Contains("columns at fixed places", message);
+        Assert.Equal(Stock, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void The_columns_are_named_by_the_book_when_the_file_does_not_name_them_and_the_last_takes_what_is_left()
+    {
+        var path = Write("codes.dat", "0001TOKYO     open since 1998\n0002OSAKA     closed\n");
+        var wb = new Workbook("table shops from codes.dat\n  widths 4, 10, 4\n  names code, city, note\n  col code : text\n", Path.GetDirectoryName(path)!);
+        NoErrors(wb);
+        Assert.Equal(["0001|TOKYO|open since 1998", "0002|OSAKA|closed"], Rows(wb, "shops"));
+    }
+
+    [Fact]
+    public void A_file_in_Shift_JIS_is_read_as_one_in_UTF_8_is()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var path = Write("stock.txt", Stock, Encoding.GetEncoding(932));
+        var wb = new Workbook("table stock from stock.txt\n  widths 8, 22, 6, 8, 10, 12\n", Path.GetDirectoryName(path)!);
+        NoErrors(wb);
+        Assert.StartsWith("A-1001|ボールペン 黒|東京|", Rows(wb, "stock")[0]);
+    }
+
+    [Fact]
+    public void The_widths_are_found_from_where_blanks_end_in_every_line()
+    {
+        var (isFixed, lines, widths) = FixedRows.Guess(Write("stock.txt", Stock));
+        Assert.True(isFixed);
+        Assert.Equal(5, lines.Length);
+        Assert.Equal([8, 22, 6, 8, 10, 12], widths);         // (from the line that rules the names off, piece by piece)
+        // Without such a line: a column starts where, in every line, blanks end.
+        var plain = FixedRows.Guess(Write("plain.txt", "id    name        qty\n1     apple        12\n20    pear          3\n300   fig         140\n"));
+        Assert.True(plain.Fixed);
+        Assert.Equal([6, 12, 3], plain.Widths);
+        // A file with commas between its fields is not one of columns at fixed places.
+        Assert.False(FixedRows.Guess(Write("data.csv", "id,name\n1,apple\n2,pear\n")).Fixed);
+    }
+
+    [Theory]
+    [InlineData("table t\n  widths 4, 5\n", "under `table NAME from FILE`")]
+    [InlineData("table t from a.txt\n  widths 4, x\n", "write: widths 8, 12, 20")]
+    [InlineData("table t from a.txt\n  widths 4, 0\n", "write: widths 8, 12, 20")]
+    [InlineData("table t from a.txt\n  widths 4\n  widths 5\n", "once")]
+    public void Widths_that_are_not_written_so_are_said(string book, string says)
+    {
+        var wb = new Workbook(book, TestDirs.New());
+        Assert.Contains(wb.Diagnostics, d => d.Code == "DC110" && d.Message.Contains(says));
+    }
+
+    [Theory]
+    [InlineData("AB漢字CD", "AB|漢字|CD")]
+    [InlineData("AB漢", "AB|漢|")]
+    [InlineData("A", "A||")]
+    [InlineData("AB 漢字CDEF", "AB|漢字|CDEF")]     // a wide letter across the end of a column belongs to the column it starts in
+    public void A_wide_letter_takes_two_places(string line, string cut) =>
+        Assert.Equal(cut, string.Join("|", FixedRows.Cut(line, [2, 4, 2])));
+}
