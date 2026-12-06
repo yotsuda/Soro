@@ -499,7 +499,7 @@ body:not([data-stripes="off"]) .row.alt .cell.k-computed, body:not([data-stripes
 }
 #fields select:focus { outline: 1px solid var(--accent); }
 #fields .formula { font-family: var(--vscode-editor-font-family, monospace); color: var(--soft); }
-#tabs { flex: none; display: flex; gap: 2px; padding: 4px 8px 0; overflow-x: auto; border-bottom: 1px solid var(--line); background: var(--head); }
+#tabs { flex: none; display: flex; gap: 2px; padding: 4px 8px 0; overflow-x: auto; overflow-y: hidden; /* (sideways only: with `auto` alone, a bar to scroll down by stood at its right end) */ border-bottom: 1px solid var(--line); background: var(--head); }
 .tab { flex: none; display: flex; gap: 8px; align-items: baseline; padding: 3px 12px 4px; border: 1px solid transparent; border-bottom: none; border-radius: 5px 5px 0 0; color: var(--soft); background: none; font: inherit; cursor: pointer; }
 .tab:hover { color: var(--vscode-editor-foreground); }
 .tab.on { color: var(--vscode-editor-foreground); background: var(--vscode-editor-background); border-color: var(--line); font-weight: 600; margin-bottom: -1px; padding-bottom: 5px; }
