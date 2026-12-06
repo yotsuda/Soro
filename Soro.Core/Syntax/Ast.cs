@@ -111,6 +111,15 @@ public sealed class TableDecl(string name, int line)
     public List<TextDecl> Texts { get; } = [];
 }
 
+/// <summary>`page NAME`: a tab of the preview that is text alone, the texts written under it (` ```md ` fences).</summary>
+public sealed class PageDecl(string name, int line)
+{
+    public string Name => name;
+    public int Line => line;
+    public string? Note { get; set; }
+    public List<TextDecl> Texts { get; } = [];
+}
+
 public sealed class BookDecl
 {
     public string? Title { get; set; }
@@ -121,6 +130,7 @@ public sealed class BookDecl
 
     public List<ViewDecl> Views { get; } = [];
     public List<ChartDecl> Charts { get; } = [];
+    public List<PageDecl> Pages { get; } = [];
 
     /// <summary>The texts written at the margin (` ```md ` fences), in order: the book's own, shown with every table.</summary>
     public List<TextDecl> Texts { get; } = [];

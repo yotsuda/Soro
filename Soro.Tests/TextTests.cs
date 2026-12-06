@@ -97,4 +97,80 @@ public class TextTests
         var wb = Calc(book);
         Assert.Contains(wb.Diagnostics, d => d.Code == "DC110" && d.Message.Contains(says));
     }
+
+    const string Report = """
+        page report
+          note what it came to
+          ```md
+          # Costs
+          **{{ count(items.id) }}** purchases, {{ sum(items.amount) }} in all.
+
+          {{ items where amount > 500円 }}
+
+          {{ byKind }}
+
+          As it is written: `{{ byKind }}`, and in a block:
+          ~~~
+          {{ sum(items.amount) }}
+          ~~~
+          Nothing: {{ items where amount > 9999円 }}
+          Wrong: {{ sum(items.nothing) }} and {{ nobody where x }} and {{ }}
+          ```
+
+        table items from data.csv
+          key id
+          col amount : 円
+          show id, amount
+
+        pivot byKind from items
+          rows kind
+          col total = sum(amount)
+        """;
+
+    [Fact]
+    public void A_page_is_text_alone_and_a_text_quotes_values_and_rows_of_the_book()
+    {
+        var wb = Calc(Report);
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
+        var page = Assert.Single(wb.Decl.Pages);
+        Assert.Equal(("report", 1, "what it came to"), (page.Name, page.Line, page.Note));
+
+        var model = BookModel.Build(wb).Pages!.Single();
+        var text = model.Texts.Single();
+        // As written, and as shown: a value where it was asked for, rows as a table of the columns their table shows
+        // (numbers at the right), a table whole; what stands in code is left as it is written.
+        Assert.Contains("{{ count(items.id) }}", text.Text);
+        var shown = text.Shown!;
+        Assert.Contains("**2** purchases, 1,500 円 in all.", shown);
+        Assert.Contains("\n\n| id | amount |\n|---|---:|\n| b | 1,200 円 |\n\n", shown);
+        Assert.Contains("\n\n| kind | total |\n|---|---:|\n| tool | 300 円 |\n| server | 1,200 円 |\n\n", shown);
+        Assert.Contains("As it is written: `{{ byKind }}`, and in a block:\n~~~\n{{ sum(items.amount) }}\n~~~", shown);
+        // No rows, and what cannot be answered, are said in their place.
+        Assert.Contains("*items: no rows*", shown);
+        Assert.Contains("⚠ `{{ sum(items.nothing) }}`: error DC201", shown);
+        Assert.Contains("⚠ `{{ nobody where x }}`:", shown);
+        Assert.Contains("⚠ `{{  }}`: nothing is asked", shown);
+        Assert.DoesNotContain("\n\n\n", shown);
+        // The report prints the page with what it quotes put in.
+        Assert.Contains("page report\n  | # Costs\n  | **2** purchases, 1,500 円 in all.", TextReport.Render(wb).Replace("\r\n", "\n"));
+
+        // More rows than a text shows: the first of them, and how many more there are.
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "data.csv"), "id,n\n" + string.Concat(Enumerable.Range(0, 50).Select(i => $"r{i},{i}\n")));
+        var many = new Workbook("table rows from data.csv\n```md\n{{ rows where n >= 10 }}\n```\n", dir);
+        var quoted = many.Embed(many.Decl.Texts.Single().Text);
+        Assert.Equal(Workbook.MaxQuotedRows, quoted.Split('\n').Count(l => l.StartsWith("| r")));
+        Assert.EndsWith("*… 20 more rows of 40*", quoted);
+    }
+
+    [Theory]
+    [InlineData("page report\n  col x = 1\n", "DC110", "unknown keyword 'col' under page")]
+    [InlineData("page two words\n", "DC110", "is not a name")]
+    [InlineData("table report from data.csv\npage report\n", "DC202", "'report' is defined twice")]
+    [InlineData("page a\npage a\n", "DC202", "'a' is defined twice")]
+    public void A_page_that_is_not_written_so_is_said(string book, string code, string says)
+    {
+        var wb = Calc(book);
+        Assert.Contains(wb.Diagnostics, d => d.Code == code && d.Message.Contains(says));
+    }
 }

@@ -67,9 +67,22 @@
             .replace(/\*([^*]+)\*/g, '<em>$1</em>').replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" data-href="$2">$1</a>');
         const out = [];
         let list = false, para = [];
-        const flush = () => { if (para.length) { out.push('<p>' + para.map(inline).join('\n') + '</p>'); para = []; } if (list) { out.push('</ul>'); list = false; } };
+        let rowsOf = [];
+        const cells = line => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim());
+        const flush = () => {
+            if (para.length) { out.push('<p>' + para.map(inline).join('\n') + '</p>'); para = []; }
+            if (list) { out.push('</ul>'); list = false; }
+            if (rowsOf.length >= 2) {
+                const align = cells(rowsOf[1]).map(c => c.endsWith(':') ? ' style="text-align:right"' : '');
+                out.push('<table><thead><tr>' + cells(rowsOf[0]).map((c, i) => `<th${align[i] || ''}>${inline(c)}</th>`).join('') + '</tr></thead><tbody>'
+                    + rowsOf.slice(2).map(r => '<tr>' + cells(r).map((c, i) => `<td${align[i] || ''}>${inline(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table>');
+            }
+            rowsOf = [];
+        };
         for (const line of text.split('\n')) {
             const heading = /^(#{1,6})\s+(.*)$/.exec(line), item = /^\s*[-*]\s+(.*)$/.exec(line);
+            if (line.trim().startsWith('|')) { if (para.length || list) flush(); rowsOf.push(line); continue; }
+            if (rowsOf.length) flush();
             if (heading) { flush(); out.push(`<h${heading[1].length} class="code-line" data-line="0">${inline(heading[2])}</h${heading[1].length}>`); }
             else if (item) { if (para.length) flush(); if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(item[1]) + '</li>'); }
             else if (line.trim() === '') flush();
@@ -78,7 +91,7 @@
         flush();
         return '<span id="markdown-mermaid" aria-hidden="true" data-config="{}"></span>\n<script>window.__ran = true<\/script>' + out.join('\n');
     }
-    const withHtml = holder => { for (const text of (holder && holder.texts) || []) text.html = html(text.text); };
+    const withHtml = holder => { for (const text of (holder && holder.texts) || []) text.html = html(text.shown || text.text); };
 
     window.acquireVsCodeApi = () => ({
         postMessage(m) {
@@ -99,6 +112,7 @@
         withHtml(book);
         book.tables.forEach(withHtml);
         (book.charts || []).forEach(withHtml);
+        (book.pages || []).forEach(withHtml);
         const script = document.createElement('script');
         script.src = '../media/grid.js';
         script.onload = () => window.postMessage({ type: 'book', book });

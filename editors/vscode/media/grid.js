@@ -269,6 +269,7 @@
         return row;
     }
     let chart = null;                 // the chart shown, when the tab is one
+    let page = null;                  // the page shown (a tab of text alone), when the tab is one
     // The shade of every other row: the one the table says for itself in a book (`stripes blue`), else the grid's.
     let defaultStripes = document.body.dataset.stripes || 'gray', tableStripes = null;
     const shade = () => { document.body.dataset.stripes = tableStripes || defaultStripes; };
@@ -493,11 +494,19 @@
         // The table that was shown stays shown, where it was scrolled to, when the book still has it.
         const kept = book.tables.find(t => t.name === table);
         const drawn = (book.charts || []).find(c => c.name === table);
-        if (drawn && !kept) useChart(drawn); else useTable(kept || book.tables[0], !!kept);
+        const read = (book.pages || []).find(p => p.name === table);
+        // (Nothing shown yet: what is written first in the book, a page before the tables if it stands before them.)
+        const first = tabsOf()[0];
+        if (read && !kept) usePage(read);
+        else if (drawn && !kept) useChart(drawn);
+        else if (!kept && first && first.page) usePage(first.page);
+        else useTable(kept || book.tables[0], !!kept);
     }
 
     function useTable(t, same) {
         chart = null;
+        page = null;
+        view.hidden = false;
         chartBox.hidden = true;
         if (!t) {
             table = '';
@@ -660,31 +669,77 @@
     tableTexts.hidden = true;
     view.parentNode.insertBefore(tableTexts, view);
     function drawTexts() {
-        const shown = !book ? null : chart ? chart.texts : (book.tables.find(t => t.name === table) || {}).texts;
+        const shown = !book ? null : page ? page.texts : chart ? chart.texts : (book.tables.find(t => t.name === table) || {}).texts;
+        // (A page is its texts alone: they have the room the table would have.)
+        tableTexts.classList.toggle('page', !!page);
         tableTexts.hidden = !shown;
+        // (The book is calculated again at every key: a text that is being read stays where it was scrolled to.)
+        const scrolled = tableTexts.scrollTop;
         tableTexts.replaceChildren(...(shown ? [...textsOf(shown).children] : []));
+        tableTexts.scrollTop = scrolled;
+    }
+
+    // The tabs of a book: its tables, its charts and its pages, in the order they are written in it.
+    function tabsOf() {
+        if (!book) return [];
+        return [...book.tables.map(t => ({ line: t.line, table: t })), ...(book.charts || []).map(c => ({ line: c.line, chart: c })), ...(book.pages || []).map(p => ({ line: p.line, page: p }))]
+            .sort((a, b) => a.line - b.line);
+    }
+
+    // A page: a tab that is text alone. No grid under it.
+    function usePage(p) {
+        page = p;
+        chart = null;
+        chartBox.hidden = true;
+        view.hidden = true;
+        view.classList.remove('pivot');
+        fieldsBar.hidden = true;
+        filterBar.hidden = true;
+        filterable = false;
+        levels = vis = whereOf = null;
+        canOpen = false;
+        opened.clear();
+        if (p.name !== table) vscode.postMessage({ type: 'tab', table: p.name });
+        table = p.name;
+        rows = columns = 0;
+        header = widths = numbers = kinds = types = lines = formulas = [];
+        totals = null;
+        fresh();
+        drawTabs();
+        layout();
     }
 
     function drawTabs() {
         drawTexts();
-        tabs.hidden = !book || book.tables.length + (book.charts || []).length === 0;
+        const all = tabsOf();
+        tabs.hidden = all.length === 0;
         tabs.replaceChildren();
-        if (!book) return;
-        for (const t of book.tables) {
-            const tab = el('button', 'tab' + (t.name === table ? ' on' : '') + (t.pivot ? ' pivot' : ''));
-            tab.append(el('span', 'name', t.name), el('span', 'rows', t.rowCount.toLocaleString()));
-            tab.title = [t.pivot ? 'pivot' : 'table', t.origin, t.note].filter(Boolean).join(' · ');
-            tab.addEventListener('click', () => { if (t.name !== table) useTable(t, false); });
-            tab.addEventListener('dblclick', () => reveal(t.line));
-            tabs.append(tab);
-        }
-        for (const c of book.charts || []) {
-            const tab = el('button', 'tab chart' + (c.name === table ? ' on' : ''));
-            tab.append(el('span', 'name', c.name));
-            tab.title = ['chart', c.source, c.note].filter(Boolean).join(' · ');
-            tab.addEventListener('click', () => { if (c.name !== table) useChart(c); });
-            tab.addEventListener('dblclick', () => reveal(c.line));
-            tabs.append(tab);
+        for (const one of all) {
+            if (one.table) {
+                const t = one.table;
+                const tab = el('button', 'tab' + (t.name === table ? ' on' : '') + (t.pivot ? ' pivot' : ''));
+                tab.append(el('span', 'name', t.name), el('span', 'rows', t.rowCount.toLocaleString()));
+                tab.title = [t.pivot ? 'pivot' : 'table', t.origin, t.note].filter(Boolean).join(' · ');
+                tab.addEventListener('click', () => { if (t.name !== table) useTable(t, false); });
+                tab.addEventListener('dblclick', () => reveal(t.line));
+                tabs.append(tab);
+            } else if (one.chart) {
+                const c = one.chart;
+                const tab = el('button', 'tab chart' + (c.name === table ? ' on' : ''));
+                tab.append(el('span', 'name', c.name));
+                tab.title = ['chart', c.source, c.note].filter(Boolean).join(' · ');
+                tab.addEventListener('click', () => { if (c.name !== table) useChart(c); });
+                tab.addEventListener('dblclick', () => reveal(c.line));
+                tabs.append(tab);
+            } else {
+                const p = one.page;
+                const tab = el('button', 'tab page' + (p.name === table ? ' on' : ''));
+                tab.append(el('span', 'name', p.name));
+                tab.title = ['page', p.note].filter(Boolean).join(' · ');
+                tab.addEventListener('click', () => { if (p.name !== table) usePage(p); });
+                tab.addEventListener('dblclick', () => reveal(p.line));
+                tabs.append(tab);
+            }
         }
     }
 
@@ -703,6 +758,8 @@
 
     function useChart(c) {
         chart = c;
+        page = null;
+        view.hidden = false;
         tableStripes = null;
         shade();
         view.classList.remove('pivot');

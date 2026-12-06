@@ -7,7 +7,7 @@ namespace Soro;
 /// A calculated book as plain data, for a screen to draw: the preview in the editor gets this, and
 /// `soro check --json` prints it. Everything is already text, formatted as the report shows it.
 /// </summary>
-public sealed record BookModel(string? Title, List<ValueModel> Values, List<TableModel> Tables, List<CheckModel> Checks, List<FindingModel> Findings, List<ChartModel> Charts, List<TextModel>? Texts = null)
+public sealed record BookModel(string? Title, List<ValueModel> Values, List<TableModel> Tables, List<CheckModel> Checks, List<FindingModel> Findings, List<ChartModel> Charts, List<TextModel>? Texts = null, List<PageModel>? Pages = null)
 {
     /// <param name="viewed">A table as a reader looks at it (filtered, sorted): shown in place of the table, under its name, with what was asked of it.</param>
     public static BookModel Build(Workbook wb, int maxRows = 500, Func<TableData, (TableData Shown, TableFilter Filter)?>? viewed = null)
@@ -75,7 +75,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
                 // The line of the `total` that names each column shown (the first of them for a column it does not name: the row's own line).
                 TotalLines: totals == null ? null : [.. t.Shown.Select(c => table.Decl.TotalLines.GetValueOrDefault(c.Name,
                     c.Kind == ColumnKind.Cell && table.Decl.TotalLines.TryGetValue("cell", out int cells) ? cells : table.Decl.TotalLines.Values.DefaultIfEmpty(table.Decl.Line).Min()))],
-                Texts: TextsOf(table.Decl.Texts)));
+                Texts: TextsOf(wb, table.Decl.Texts)));
         }
 
         var checks = wb.Checks.Select(c => new CheckModel(c.Decl.Line, c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated)).ToList();
@@ -87,13 +87,16 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             var columns = v.Columns.Select((name, i) => new ColumnModel(name, i < v.KeyColumns ? "key" : "cell", null, v.Line, v.Right[i], null, null)).ToList();
             var widths = v.Columns.Select((name, i) => Math.Max(TextReport.Width(name), v.Rows.Take(50).Select(r => TextReport.Width(r[i])).DefaultIfEmpty(0).Max())).ToList();
             var rows = v.Rows.Take(maxRows).Select(r => new RowModel(string.Join(", ", r.Take(v.KeyColumns)), [.. r.Select(text => new CellModel(text, null))], null, null, null)).ToList();
-            tables.Add(new TableModel(v.Name, false, v.Source, v.Line, v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true, Stripes: v.Stripes, Texts: TextsOf(wb.Decl.Views.FirstOrDefault(d => d.Name == v.Name)?.Texts)));
+            tables.Add(new TableModel(v.Name, false, v.Source, v.Line, v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true, Stripes: v.Stripes, Texts: TextsOf(wb, wb.Decl.Views.FirstOrDefault(d => d.Name == v.Name)?.Texts)));
         }
-        var charts = wb.Charts.Select(c => new ChartModel(c.Name, c.Line, c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts))).ToList();
-        return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts, TextsOf(wb.Decl.Texts));
+        var charts = wb.Charts.Select(c => new ChartModel(c.Name, c.Line, c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts))).ToList();
+        return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts, TextsOf(wb, wb.Decl.Texts),
+            wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, p.Line, p.Note, TextsOf(wb, p.Texts) ?? []))]);
     }
 
-    static List<TextModel>? TextsOf(List<Syntax.TextDecl>? texts) => texts is { Count: > 0 } ? [.. texts.Select(t => new TextModel(t.Text, t.Line))] : null;
+    // (Shown: the text with what it quotes of the book put in, when it quotes something.)
+    static List<TextModel>? TextsOf(Workbook wb, List<Syntax.TextDecl>? texts) =>
+        texts is { Count: > 0 } ? [.. texts.Select(t => new TextModel(t.Text, t.Line, wb.Embed(t.Text) is var shown && shown != t.Text ? shown : null))] : null;
 
     static readonly JsonSerializerOptions Json = new()
     {
@@ -126,7 +129,11 @@ public sealed record TableFilter(int Total, IReadOnlyList<ColumnFilter> Filters,
 public sealed record ChartModel(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit, List<TextModel>? Texts = null);
 
 /// <summary>A text of the book or of a table, as it is written (Markdown), with the line of the fence that opens it. <see cref="Html"/>: as a screen draws it, when someone has made that of it.</summary>
-public sealed record TextModel(string Text, int Line, string? Html = null);
+/// <param name="Shown">The text with what it quotes of the book (`{{ … }}`) put in; null when it quotes nothing.</param>
+public sealed record TextModel(string Text, int Line, string? Shown = null, string? Html = null);
+
+/// <summary>A page: a tab of the preview that is text alone.</summary>
+public sealed record PageModel(string Name, int Line, string? Note, List<TextModel> Texts);
 
 /// <summary><paramref name="Kind"/>: data, key (a pivot's rows), computed, or cell (a pivot's spread column). <paramref name="Right"/>: numbers, to line up on the right.</summary>
 public sealed record ColumnModel(string Name, string Kind, string? Type, int Line, bool Right, string? Formula, string? Note);

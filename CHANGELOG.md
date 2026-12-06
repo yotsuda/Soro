@@ -26,7 +26,9 @@ The first release, as a preview.
   `full join`), and `pivot` with rows, a column spread across, totals, and rows that open to show
   what stands behind them. `view` lays a table out across a key; `chart` draws bars and lines.
 - `[book]` **Texts in Markdown** (between ` ```md ` and ` ``` `) say what a book and each of its tables are
-  about, and are shown with them in the preview: the notes of an analysis beside its numbers.
+  about, and are shown with them in the preview: the notes of an analysis beside its numbers. A text
+  quotes the book: `{{ sum(orders.amount) }}` is the value, `{{ orders where amount > 1000USD }}` those
+  rows as a table, and they follow the data. `page NAME` is a tab of text alone: a report.
 - `[book]` **The preview is a grid too**: a cell typed in it goes to its row of the CSV file; a
   pivot is put together from lists over it; a click leads to the line of the book that says the
   column.

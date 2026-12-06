@@ -506,7 +506,7 @@ public class LspTests
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
-        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "book", "```md"], (await At("ta")).Labels);
+        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "book", "page", "```md"], (await At("ta")).Labels);
         // (Then the folders to go into, and the one above last: a file may lie under the book's folder or beside it.)
         Assert.Equal(["items.csv", "items", "byNote", "../"], (await At("table other from ")).Labels);
         Assert.Equal(["items", "byNote"], (await At("pivot p from ")).Labels);

@@ -84,6 +84,12 @@ public sealed partial class Workbook
             Tables.Add(t);
         }
 
+        // A page is a tab beside the tables: its name is its own.
+        foreach (var p in Decl.Pages)
+            if (Decl.Pages.Any(other => other != p && other.Name == p.Name && other.Line < p.Line) || _tables.ContainsKey(p.Name) || _values.ContainsKey(p.Name)
+                || Decl.Views.Any(v => v.Name == p.Name) || Decl.Charts.Any(c => c.Name == p.Name))
+                Error("DC202", $"'{p.Name}' is defined twice: a page needs a name no table, view, chart, value or other page has", p.Line);
+
         // Tables that read a file or hold their own rows first, then the ones made from another table.
         foreach (var t in Tables.Where(t => t.Decl.SourceTable == null))
         {

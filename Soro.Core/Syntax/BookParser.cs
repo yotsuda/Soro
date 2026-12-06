@@ -32,8 +32,9 @@ public static class BookParser
                     else if (current is TableDecl under) under.Texts.Add(written);
                     else if (current is ViewDecl viewUnder) viewUnder.Texts.Add(written);
                     else if (current is ChartDecl chartUnder) chartUnder.Texts.Add(written);
+                    else if (current is PageDecl pageUnder) pageUnder.Texts.Add(written);
                     else if (current is BookDecl) book.Texts.Add(written);
-                    else if (current != Unread) throw new SyntaxException("this text is indented, but the line above takes nothing under it: write it at the margin for the book, or under a table, a pivot, a view or a chart");
+                    else if (current != Unread) throw new SyntaxException("this text is indented, but the line above takes nothing under it: write it at the margin for the book, or under a table, a pivot, a view, a chart or a page");
                 }
                 catch (SyntaxException ex)
                 {
@@ -88,6 +89,11 @@ public static class BookParser
                 else if (current is TableDecl table)
                 {
                     lastCol = Child(table, keyword, rest, line, indent, lastCol);
+                }
+                else if (current is PageDecl page)
+                {
+                    if (keyword != "note") throw new SyntaxException($"unknown keyword '{keyword}' under page: a page is text, written between a line ```md and a line ``` (and `note`)");
+                    page.Note = rest;
                 }
                 else if (current is ViewDecl view)
                 {
@@ -187,6 +193,14 @@ public static class BookParser
                 book.Checks.Add(Check(rest, line));
                 return null;
 
+            case "page":
+            {
+                // page NAME: a tab of text alone.
+                var page = new PageDecl(RequireName(rest), line);
+                book.Pages.Add(page);
+                return page;
+            }
+
             case "view" or "chart":
             {
                 var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -203,7 +217,7 @@ public static class BookParser
             }
 
             default:
-                throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: book, value, table, pivot, check, view, chart)");
+                throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: book, value, table, pivot, check, view, chart, page)");
         }
     }
 

@@ -19,7 +19,7 @@ interface SheetChanged { uri: string; version: number; rows: number; columns: nu
 interface BookMessage { uri: string; version: number; book: unknown }
 
 /** A text of a book as the server sends it, and as the page is given it: with the HTML made of its Markdown. */
-interface BookText { text: string; line: number; html?: string }
+interface BookText { text: string; line: number; shown?: string | null; html?: string }
 
 // The HTML of each text that was made, by the text: a book is sent again at every key, and its texts are mostly the same.
 const textHtml = new Map<string, string>();
@@ -29,14 +29,17 @@ function setTexts(book: unknown): string[] {
     const missing = new Set<string>();
     const of = (holder: unknown): void => {
         for (const text of (holder as { texts?: BookText[] | null } | null)?.texts ?? []) {
-            const html = textHtml.get(text.text);
-            if (html === undefined) missing.add(text.text); else text.html = html;
+            // (What is set is the text with what it quotes of the book put in: other numbers, another HTML.)
+            const written = text.shown ?? text.text;
+            const html = textHtml.get(written);
+            if (html === undefined) missing.add(written); else text.html = html;
         }
     };
-    const whole = book as { tables?: unknown[]; charts?: unknown[] } | null;
+    const whole = book as { tables?: unknown[]; charts?: unknown[]; pages?: unknown[] | null } | null;
     of(whole);
     for (const table of whole?.tables ?? []) of(table);
     for (const chart of whole?.charts ?? []) of(chart);
+    for (const page of whole?.pages ?? []) of(page);
     if (textHtml.size > 2000) textHtml.clear();
     return [...missing];
 }

@@ -1095,6 +1095,7 @@ public sealed partial class Server(JsonRpc rpc)
     [
         ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("view", "view NAME from TABLE"),
         ("chart", "chart NAME from TABLE"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("book", "the title of the book"),
+        ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
     ];
     // What a formula calls: each with what it is given, and what it gives.
     static readonly (string Name, string For)[] Scalars =
@@ -1375,8 +1376,8 @@ public sealed partial class Server(JsonRpc rpc)
         if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^(left|full)\s+\p{L}*$"))
             return new List<object> { Item("join", 14, "join TABLE on COLUMN", "join ", again: true) };
         if (typed.All(Lexer.IsNameChar))
-            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), _ => (IEnumerable<object>)[] })
-                .Concat(kind is "table" or "pivot" or "view" or "chart" ? [Text()] : []).ToList();
+            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
+                .Concat(kind is "table" or "pivot" or "view" or "chart" or "page" ? [Text()] : []).ToList();
 
         // After `stripes `: the shades.
         if (kind is "table" or "view" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^stripes\s+\p{L}*$"))
