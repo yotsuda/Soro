@@ -754,10 +754,10 @@
     // the table) is folded away by a button at the right end of the tabs, and the grid takes its room; pressed again,
     // it comes back. (The wheel did this too, turned over it: a reader scrolling came to fold it without meaning to,
     // and the button was the handier of the two.)
-    let headGone = 0, headFolded = false;
+    let headGone = 0, headFolded = false, headMarked = false, headTarget = null;        // (headTarget: where they are gliding to, or null at rest)
     const headFold = el('button', 'fold');
     headFold.type = 'button';
-    headFold.addEventListener('click', () => glideHead(headFolded ? 0 : Infinity));
+    headFold.addEventListener('click', () => glideHead(headMarked ? 0 : Infinity));
     const headTexts = () => [summary, tableTexts.hidden || page ? null : tableTexts].filter(Boolean);
     function slideHead(to) {
         const texts = headTexts(), tall = texts.map(t => t.getBoundingClientRect().height), all = tall.reduce((a, b) => a + b, 0);
@@ -775,16 +775,19 @@
         });
         headFold.hidden = all === 0;
         headSplit.hidden = headGone > 0;        // (folded away, or on the way: nothing to drag)
-        headFold.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + (headFolded ? 'M3 3l5 5 5-5M3 8l5 5 5-5' : 'M3 13l5-5 5 5M3 8l5-5 5 5')      /* (each from 3 to 13: in the middle of the 16) */ + '"/></svg>';
-        headFold.title = say(headFolded ? 'unfoldTexts' : 'foldTexts');
-        headFold.setAttribute('aria-expanded', String(!headFolded));
+        // The mark turns when they have come to rest, not when they set out: folded or unfolded, it says what is, and
+        // the eye follows the slide first. (It turned at once on the way back, before anything had moved.)
+        if (headTarget === null) headMarked = headFolded;
+        headFold.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + (headMarked ? 'M3 3l5 5 5-5M3 8l5 5 5-5' : 'M3 13l5-5 5 5M3 8l5-5 5 5')      /* (each from 3 to 13: in the middle of the 16) */ + '"/></svg>';
+        headFold.title = say(headMarked ? 'unfoldTexts' : 'foldTexts');
+        headFold.setAttribute('aria-expanded', String(!headMarked));
     }
     // They glide there over a few frames, so that the eye sees where they went.
-    let headTarget = null, headFrame = 0, headAt = 0;
+    let headFrame = 0, headAt = 0;
     const headAll = () => headTexts().reduce((sum, t) => sum + t.getBoundingClientRect().height, 0);
     function glideHead(to) {
         headTarget = Math.max(0, Math.min(to, headAll()));
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { slideHead(headTarget); headTarget = null; return; }
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { const to = headTarget; headTarget = null; slideHead(to); return; }
         if (headFrame) return;
         headAt = performance.now();
         const step = now => {
@@ -792,7 +795,7 @@
             if (headTarget === null) return;
             const left = headTarget - headGone, part = 1 - Math.exp(-Math.max(now - headAt, 1) / 55);
             headAt = now;
-            if (Math.abs(left) < 0.75) { slideHead(headTarget); headTarget = null; return; }
+            if (Math.abs(left) < 0.75) { const to = headTarget; headTarget = null; slideHead(to); return; }
             slideHead(headGone + left * part);
             headFrame = requestAnimationFrame(step);
         };
