@@ -297,11 +297,14 @@
     // The marks of the charts in their tabs: one for each family of shapes, not for each kind of chart (at the size of a
     // tab few shapes can be told apart: bars lying or stacked are bars, an area is a line). A kind with no family of its
     // own is of the bars; a new family is one line in each of these.
-    const CHART_FAMILY = { bar: 'bar', line: 'line' };
-    const CHART_KINDS = ['bar', 'line'];        // every kind, in the order a reader turns through them (as the server has them)
+    const CHART_FAMILY = { bar: 'bar', stack: 'stack', line: 'line', area: 'area', pie: 'pie' };
+    const CHART_KINDS = ['bar', 'stack', 'line', 'area', 'pie'];        // every kind, in the order a reader turns through them (as the server has them)
     const CHART_MARKS = {
         bar: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="9" width="3" height="5"/><rect x="6.5" y="5" width="3" height="9"/><rect x="11" y="2" width="3" height="12"/></svg>',
         line: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1.5 12l4-5.5 3.5 3 5.5-7" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><rect x="1" y="14" width="14" height="1" fill="currentColor" stroke="none"/></svg>',
+        stack: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="10" width="3" height="4"/><rect x="2" y="7" width="3" height="2" opacity="0.55"/><rect x="6.5" y="8" width="3" height="6"/><rect x="6.5" y="3" width="3" height="4" opacity="0.55"/><rect x="11" y="9" width="3" height="5"/><rect x="11" y="5" width="3" height="3" opacity="0.55"/></svg>',
+        area: '<svg viewBox="0 0 16 16"><path d="M1.5 14V11l4-4.5 3.5 3 5.5-6V14z" fill="currentColor" opacity="0.45"/><path d="M1.5 11l4-4.5 3.5 3 5.5-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+        pie: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 8V2a6 6 0 0 1 5.2 9z" fill="currentColor"/></svg>',
     };
 
     // The marks of the other tabs: a table (and a view, which is a table laid out) by a small grid, a page by lines of text.
@@ -971,6 +974,7 @@
         chartTip.hidden = true;
         chartBox.replaceChildren();
         const series = c.series.slice(0, MOST_SERIES), n = c.categories.length;
+        const lined = c.kind === 'line' || c.kind === 'area', stacked = c.kind === 'stack';
 
         // The name, and what the numbers are of.
         const top = el('div', 'top');
@@ -980,7 +984,7 @@
             const legend = el('span', 'legend');
             series.forEach((s, i) => {
                 const key = el('span', 'key');
-                key.append(el('i', 's' + (i + 1) + (c.kind === 'line' ? ' line' : '')), s.name);
+                key.append(el('i', 's' + (i + 1) + (lined ? ' line' : '')), s.name);
                 legend.append(key);
             });
             if (c.series.length > MOST_SERIES) legend.append(el('span', 'more', `+${c.series.length - MOST_SERIES}`));
@@ -1016,11 +1020,17 @@
         if (numbersShown) return;
         const width = chartBox.clientWidth, height = chartBox.clientHeight - top.offsetHeight;
         if (width < 120 || height < 80 || n === 0) return;
+        if (c.kind === 'pie') { drawPie(c, svg, width, height); return; }
 
         const all = series.flatMap(s => s.values).filter(v => v !== null && v !== undefined);
         let low = Math.min(0, ...all), high = Math.max(0, ...all);
         // Bars stand on zero. Lines need not: when they are all far from it, the axis starts near them.
+        // (An area is how much: it stands on zero as bars do. Bars stacked reach as high as their parts come to.)
         if (c.kind === 'line' && all.length > 0 && Math.min(...all) > 0 && Math.min(...all) > Math.max(...all) * 0.6) low = Math.min(...all);
+        if (stacked) {
+            const sums = sign => c.categories.map((_, i) => series.reduce((sum, s) => sum + (sign * (s.values[i] || 0) > 0 ? s.values[i] : 0), 0));
+            [low, high] = [Math.min(0, ...sums(-1)), Math.max(0, ...sums(1))];
+        }
         const ticks = ticksOver(low, high);
         [low, high] = [ticks[0], ticks[ticks.length - 1]];
         const compact = Math.max(Math.abs(low), Math.abs(high)) >= 10000;
@@ -1031,7 +1041,7 @@
         measure.font = getComputedStyle(chartBox).font;
         const wide = text => measure.measureText(text).width;
         // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
-        const ends = c.kind === 'line' && series.length <= 4 ? series.map(s => {
+        const ends = lined && series.length <= 4 ? series.map(s => {
             let last = n - 1;
             while (last >= 0 && (s.values[last] === null || s.values[last] === undefined)) last--;
             return last;
@@ -1048,7 +1058,7 @@
         if (labelEnds) right = Math.max(...series.map(s => wide(s.name))) + 18;
         const plotW = width - left - right, band = plotW / n;
         // Bars stand in the middle of their share of the width; the points of a line go from edge to edge.
-        const x = c.kind === 'line' ? i => left + 12 + (n === 1 ? (plotW - 24) / 2 : (plotW - 24) * i / (n - 1)) : i => left + band * (i + 0.5);
+        const x = lined ? i => left + 12 + (n === 1 ? (plotW - 24) / 2 : (plotW - 24) * i / (n - 1)) : i => left + band * (i + 0.5);
 
         const root = svg('svg', { width, height, role: 'img', 'aria-label': `${c.name}: ${c.kind}, ${series.map(s => s.name).join(', ')}` });
         // The grid and the axis: hairlines, a step off the surface.
@@ -1057,14 +1067,14 @@
             root.append(svg('text', { x: left - 8, y: y(v) + 4, class: 'tick', 'text-anchor': 'end' }, tick(v)));
         }
         // The names along the bottom: every one when they fit side by side, else every second, third…
-        const widest = Math.max(...c.categories.map(wide)), every = Math.max(Math.ceil((widest + 10) / (c.kind === 'line' && n > 1 ? (plotW - 24) / (n - 1) : band)), 1);
+        const widest = Math.max(...c.categories.map(wide)), every = Math.max(Math.ceil((widest + 10) / (lined && n > 1 ? (plotW - 24) / (n - 1) : band)), 1);
         c.categories.forEach((name, i) => {
             if (i % every === 0) root.append(svg('text', { x: x(i), y: height - 8, class: 'tick', 'text-anchor': 'middle' }, name));
         });
 
         const hover = svg('rect', { class: 'hover', x: 0, y: topGap, width: 0, height: plotH, visibility: 'hidden' });
         root.append(hover);
-        if (c.kind === 'line') {
+        if (lined) {
             series.forEach((s, k) => {
                 // A line through the numbers that are there; where one is missing, the line stops and starts again.
                 let d = '', pen = false;
@@ -1073,9 +1083,41 @@
                     d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
                     pen = true;
                 });
+                // An area: what is under the line, filled lightly (the line still tells; the fill says "how much").
+                if (c.kind === 'area') {
+                    let run = [];
+                    const fill = () => {
+                        if (run.length > 0) root.append(svg('path', { class: 'area', style: `fill: var(--s${k + 1})`,
+                            d: `M${x(run[0]).toFixed(1)},${y(0).toFixed(1)}` + run.map(i => `L${x(i).toFixed(1)},${y(s.values[i]).toFixed(1)}`).join('') + `L${x(run[run.length - 1]).toFixed(1)},${y(0).toFixed(1)}Z` }));
+                        run = [];
+                    };
+                    s.values.forEach((v, i) => { if (v === null || v === undefined) fill(); else run.push(i); });
+                    fill();
+                }
                 root.append(svg('path', { d, class: 'line s' + (k + 1) }));
                 if (n <= 40) s.values.forEach((v, i) => { if (v !== null && v !== undefined) root.append(svg('circle', { cx: x(i), cy: y(v), r: 4, class: 'dot s' + (k + 1) })); });
                 if (labelEnds) root.append(svg('text', { x: x(n - 1) + 10, y: y(s.values[n - 1]) + 4, class: 'label' }, s.name));
+            });
+        } else if (stacked) {
+            // Bars stacked: the parts of each whole one on another (what is above zero upward, what is under it downward),
+            // a gap of the surface between them; round where the whole ends.
+            const each = Math.max(Math.min(40, band * 0.6), 1);
+            c.categories.forEach((_, i) => {
+                let up = 0, down = 0;
+                const parts = series.map((s, k) => ({ k, v: s.values[i] })).filter(p => p.v);
+                const lastUp = parts.filter(p => p.v > 0).pop(), lastDown = parts.filter(p => p.v < 0).pop();
+                for (const p of parts) {
+                    const from = p.v > 0 ? up : down, to = from + p.v;
+                    if (p.v > 0) up = to; else down = to;
+                    const x0 = x(i) - each / 2, top = Math.min(y(from), y(to)), h = Math.max(Math.abs(y(to) - y(from)) - (from === 0 ? 0 : 2), 0.5);
+                    const y0 = p.v > 0 ? top : top + (from === 0 ? 0 : 2), r = p === lastUp || p === lastDown ? Math.min(4, each / 2, h) : 0;
+                    const d = p.v > 0
+                        ? `M${x0},${y0 + h}V${y0 + r}Q${x0},${y0} ${x0 + r},${y0}H${x0 + each - r}Q${x0 + each},${y0} ${x0 + each},${y0 + r}V${y0 + h}Z`
+                        : `M${x0},${y0}V${y0 + h - r}Q${x0},${y0 + h} ${x0 + r},${y0 + h}H${x0 + each - r}Q${x0 + each},${y0 + h} ${x0 + each},${y0 + h - r}V${y0}Z`;
+                    root.append(svg('path', { d, class: 'bar s' + (p.k + 1) }));
+                }
+                // Few of them: what each whole comes to, over it.
+                if (n <= 12 && up > 0 && band >= wide(tick(up)) + 6) root.append(svg('text', { x: x(i), y: y(up) - 5, class: 'label', 'text-anchor': 'middle' }, tick(up)));
             });
         } else {
             // Bars: thin, with air between the groups; a gap of the surface between neighbors; round at the end that tells.
@@ -1101,16 +1143,21 @@
         over.addEventListener('mousemove', e => {
             const box = root.getBoundingClientRect();
             const at = e.clientX - box.left;
-            const i = Math.min(Math.max(c.kind === 'line' && n > 1 ? Math.round((at - left - 12) / ((plotW - 24) / (n - 1))) : Math.floor((at - left) / band), 0), n - 1);
-            if (c.kind === 'line') { cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible'); }
+            const i = Math.min(Math.max(lined && n > 1 ? Math.round((at - left - 12) / ((plotW - 24) / (n - 1))) : Math.floor((at - left) / band), 0), n - 1);
+            if (lined) { cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible'); }
             else { hover.setAttribute('x', left + band * i); hover.setAttribute('width', band); hover.setAttribute('visibility', 'visible'); }
             chartTip.replaceChildren(el('div', 'at', c.categories[i]));
             series.forEach((s, k) => {
                 const row = el('div', 'row');
                 const v = s.values[i];
-                row.append(el('i', 's' + (k + 1) + (c.kind === 'line' ? ' line' : '')), el('span', 'name', s.name), el('span', 'value', v === null || v === undefined ? '—' : full(v)));
+                row.append(el('i', 's' + (k + 1) + (lined ? ' line' : '')), el('span', 'name', s.name), el('span', 'value', v === null || v === undefined ? '—' : full(v)));
                 chartTip.append(row);
             });
+            if (stacked && series.length > 1) {
+                const row = el('div', 'row sum');
+                row.append(el('i', ''), el('span', 'name', 'Σ'), el('span', 'value', full(series.reduce((sum, s) => sum + (s.values[i] || 0), 0))));
+                chartTip.append(row);
+            }
             chartTip.hidden = false;
             const page = document.documentElement;
             chartTip.style.left = Math.min(e.clientX + 14, page.clientWidth - chartTip.offsetWidth - 8) + 'px';
@@ -1119,6 +1166,60 @@
         over.addEventListener('mouseleave', () => { chartTip.hidden = true; cross.setAttribute('visibility', 'hidden'); hover.setAttribute('visibility', 'hidden'); });
         root.append(over);
         chartBox.append(root);
+    }
+
+    // A pie: the parts of one whole, a slice for each row, from the top and round as the rows come. Beside it, every
+    // part with its number and its share (the slices alone tell no numbers). More parts than there are hues: the
+    // smallest are one slice, "other", in gray. What is nothing or less is no part of a whole, and is left out.
+    function drawPie(c, svg, width, height) {
+        const values = c.series[0] ? c.series[0].values : [];
+        let parts = c.categories.map((name, i) => ({ name, value: values[i] })).filter(p => typeof p.value === 'number' && p.value > 0);
+        const left = c.categories.length - parts.length;
+        if (parts.length > MOST_SERIES) {
+            const kept = new Set([...parts].sort((a, b) => b.value - a.value).slice(0, MOST_SERIES - 1));
+            const rest = parts.filter(p => !kept.has(p));
+            parts = parts.filter(p => kept.has(p)).concat({ name: say('pieOther', rest.length), value: rest.reduce((sum, p) => sum + p.value, 0), other: true });
+        }
+        const total = parts.reduce((sum, p) => sum + p.value, 0);
+        const full = v => v.toLocaleString(undefined, { maximumFractionDigits: 4 }) + (c.unit ? ' ' + c.unit : '');
+        const share = v => (v / total * 100).toLocaleString(undefined, { maximumFractionDigits: 1 }) + '%';
+        const box = el('div', 'pie');
+        const size = Math.max(Math.min(height - 24, width * 0.5, 420), 60), r = size / 2 - 2;
+        const root = svg('svg', { width: size, height: size, role: 'img', 'aria-label': `${c.name}: pie, ${parts.map(p => `${p.name} ${share(p.value)}`).join(', ')}` });
+        const list = el('div', 'list');
+        let turned = 0;
+        parts.forEach((p, k) => {
+            const from = turned / total * 2 * Math.PI, to = (turned + p.value) / total * 2 * Math.PI;
+            turned += p.value;
+            const at = angle => `${(size / 2 + r * Math.sin(angle)).toFixed(2)},${(size / 2 - r * Math.cos(angle)).toFixed(2)}`;
+            const kind = p.other ? 'other' : 's' + (k + 1);
+            const slice = parts.length === 1
+                ? svg('circle', { cx: size / 2, cy: size / 2, r, class: 'slice bar ' + kind })
+                : svg('path', { d: `M${size / 2},${size / 2}L${at(from)}A${r},${r} 0 ${to - from > Math.PI ? 1 : 0} 1 ${at(to)}Z`, class: 'slice bar ' + kind });
+            const row = [el('i', kind), el('span', 'name', p.name), el('span', 'amount', full(p.value)), el('span', 'share', share(p.value))];
+            const tell = on => { slice.classList.toggle('told', on); for (const cell of row) cell.classList.toggle('told', on); };
+            slice.addEventListener('mousemove', e => {
+                tell(true);
+                chartTip.replaceChildren(el('div', 'at', p.name));
+                const line = el('div', 'row');
+                line.append(el('i', kind), el('span', 'name', share(p.value)), el('span', 'value', full(p.value)));
+                chartTip.append(line);
+                chartTip.hidden = false;
+                const page = document.documentElement;
+                chartTip.style.left = Math.min(e.clientX + 14, page.clientWidth - chartTip.offsetWidth - 8) + 'px';
+                chartTip.style.top = Math.min(e.clientY + 14, page.clientHeight - chartTip.offsetHeight - 8) + 'px';
+            });
+            slice.addEventListener('mouseleave', () => { tell(false); chartTip.hidden = true; });
+            for (const cell of row) { cell.addEventListener('mouseenter', () => tell(true)); cell.addEventListener('mouseleave', () => tell(false)); }
+            root.append(slice);
+            list.append(...row);
+        });
+        list.append(el('i', 'none'), el('span', 'name sum', 'Σ'), el('span', 'amount sum', full(total)), el('span', 'share', '100%'));
+        const side = el('div', 'side');
+        side.append(list);
+        if (left > 0) side.append(el('div', 'left-out', say('pieLeftOut', left)));
+        box.append(root, side);
+        chartBox.append(box);
     }
 
     // ---- layout ----

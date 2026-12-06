@@ -198,22 +198,24 @@ public class CompletionAuditTests
         // The other chart's line is its own; the kind it is already is nothing to write; a kind there is not is said.
         Assert.Equal(at + 3, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "bar" })).GetProperty("edits")[0].GetProperty("startLine").GetInt32());
         Assert.Equal(0, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "line" })).GetProperty("edits").GetArrayLength());
-        Assert.False((await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "pie" })).GetProperty("ok").GetBoolean());
+        Assert.False((await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "donut" })).GetProperty("ok").GetBoolean());
         // Over a chart's first line: what it draws, and the kinds it can be (the one it is, marked and not to press).
         var lenses = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } })).EnumerateArray()
             .Where(lens => lens.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() == at)
             .Select(lens => (lens.GetProperty("command").GetProperty("title").GetString(), lens.GetProperty("command").GetProperty("command").GetString())).ToList();
-        Assert.Equal([("2 places × 1 series", "soro.showTable"), ("● bar", ""), ("line", "soro.setChartKind")], lenses);
+        Assert.Equal([("2 places × 1 series", "soro.showTable"), ("● bar", ""), ("stack", "soro.setChartKind"), ("line", "soro.setChartKind"), ("area", "soro.setChartKind"), ("pie", "soro.setChartKind")], lenses);
         // By its line, a step on: the kind after; at the last, and before the first, nothing to write.
         async Task<string?> Step(int line, int step)
         {
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, line, step });
             return !answer.GetProperty("ok").GetBoolean() ? "refused" : answer.GetProperty("edits").GetArrayLength() == 0 ? null : answer.GetProperty("edits")[0].GetProperty("text").GetString();
         }
-        Assert.Equal("chart/line first from byKind\n", await Step(at, 1));
+        // (The order: bar, stack, line, area, pie. The second chart is a line.)
+        Assert.Equal("chart/stack first from byKind\n", await Step(at, 1));
         Assert.Null(await Step(at, -1));
-        Assert.Null(await Step(at + 3, 1));
-        Assert.Equal("chart/bar second from byKind\n", await Step(at + 3, -1));
+        Assert.Equal("chart/area second from byKind\n", await Step(at + 3, 1));
+        Assert.Equal("chart/pie second from byKind\n", await Step(at + 3, 9));
+        Assert.Equal("chart/stack second from byKind\n", await Step(at + 3, -1));
         Assert.Equal("refused", await Step(at + 1, 1));
     }
 

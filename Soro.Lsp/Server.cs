@@ -1305,6 +1305,14 @@ public sealed partial class Server(JsonRpc rpc)
     ];
     static readonly (string Word, string For)[] ViewWords = [("across", "the key column whose values go across"), ("show", "the columns under each of them"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"), ("note", "what the view is")];
+    static readonly Dictionary<string, string> ChartKindSays = new()
+    {
+        ["bar"] = "bars, side by side: to compare numbers",
+        ["stack"] = "bars, one on another: the parts of each whole, and the wholes",
+        ["line"] = "a line: how a number goes along days or months",
+        ["area"] = "a line with what is under it filled: how much, along days or months",
+        ["pie"] = "a pie: the parts of one whole (one column, a slice for each row)",
+    };
     static readonly (string Word, string For)[] ChartWords = [("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"), ("note", "what the chart is")];
     static readonly (string Word, string For)[] TopWords =
     [
@@ -1664,7 +1672,7 @@ public sealed partial class Server(JsonRpc rpc)
         }
         // After `chart/`: the kinds of chart.
         if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^chart/\p{L}*$"))
-            return ChartDecl.Kinds.Select((k, i) => Item(k, 20 /* an enum member */, k == "bar" ? "bars" : k == "line" ? "a line" : k, k + " ", order: i)).ToList();
+            return ChartDecl.Kinds.Select((k, i) => Item(k, 20 /* an enum member */, ChartKindSays.GetValueOrDefault(k, k), k + " ", order: i)).ToList();
         if (before.Length == 0 || !char.IsWhiteSpace(before[0]))
         {
             string quote = before.All(Lexer.IsNameChar) ? Quote() : "";

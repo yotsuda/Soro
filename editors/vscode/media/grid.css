@@ -327,6 +327,23 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 #chart.numbers .top { padding-bottom: 8px; }
 #chart.numbers .legend { display: none; }      /* (the colors are of the bars: over the numbers they name nothing) */
 #chart.numbers .legend + .turn { margin-left: auto; }
+/* An area: what is under a line, filled lightly. A pie: its slices parted by the surface, and beside it every part with its number. */
+#chart .area { opacity: 0.18; stroke: none; }
+#chart .pie { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 36px; padding: 10px 24px 14px; }
+#chart .pie svg { flex: none; }
+#chart .slice { stroke: var(--vscode-editor-background); stroke-width: 2; stroke-linejoin: round; }
+#chart .slice.other, #chart i.other, #charttip i.other { fill: var(--soft); background: var(--soft); }
+#chart .slice.told { opacity: 0.82; }
+#chart .pie .side { min-width: 0; max-height: 100%; overflow: auto; }
+#chart .pie .list { display: grid; grid-template-columns: auto minmax(0, auto) auto auto; gap: 5px 12px; align-items: center; }
+#chart .pie .list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chart .pie .list .amount, #chart .pie .list .share { text-align: right; font-variant-numeric: tabular-nums; }
+#chart .pie .list .share { color: var(--soft); }
+#chart .pie .list .told { color: var(--vscode-editor-foreground); font-weight: 600; }
+#chart .pie .list .sum { border-top: 1px solid var(--line); padding-top: 4px; }
+#chart .pie .list i.none { visibility: hidden; }
+#chart .pie .left-out { margin-top: 10px; color: var(--soft); font-size: 0.92em; }
+#charttip .row.sum { border-top: 1px solid var(--line); margin-top: 2px; padding-top: 2px; }
 #chart .kinds { display: inline-flex; flex: none; margin-left: auto; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; align-self: center; }
 #chart .legend + .kinds { margin-left: 0; }
 #chart .kinds + .turn { margin-left: 0; }

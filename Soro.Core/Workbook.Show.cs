@@ -160,6 +160,13 @@ public sealed partial class Workbook
             return null;
         }
 
+        // A pie is the parts of one whole: one column, a slice for each row.
+        if (d.Kind == "pie" && (values.Count > 1 || by != null))
+        {
+            Error("SR233", $"a pie is of one column, a slice for each row: write one `y COLUMN`, and no `by`{(values.Count > 1 ? $" (it has {values.Count}: {string.Join(", ", d.Values)}; `chart/stack` draws several as parts of a bar)" : " (`chart/stack` draws what is split by a column)")}", d.Line, t.Name);
+            return null;
+        }
+
         // Along the bottom: the column named, else what the key says a row is (without the column the chart is split by).
         var along = x != null ? [x] : t.Keys.Where(k => k != by).ToList();
         if (along.Count == 0) along = [.. t.Columns.Where(c => c != by && !values.Contains(c)).Take(1)];

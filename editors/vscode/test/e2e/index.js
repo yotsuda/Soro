@@ -880,16 +880,21 @@ async function run(clipboardWorks) {
             await vscode.commands.executeCommand(command);
             await new Promise(resolve => setTimeout(resolve, 300));
         };
+        // The kinds in their order: bar, stack, line, area, pie.
         await press('soro.chartKindAfter');
-        assert.strictEqual(head(), 'chart/line prices from items');
+        assert.strictEqual(head(), 'chart/stack prices from items');
         assert.strictEqual(editor.selection.active.line, 2, 'the cursor stays on the line, to press again');
+        for (const kind of ['line', 'area', 'pie']) {
+            await press('soro.chartKindAfter');
+            assert.strictEqual(head(), `chart/${kind} prices from items`);
+        }
         // The last kind: it stays. And back; the first stays too.
         await press('soro.chartKindAfter');
-        assert.strictEqual(head(), 'chart/line prices from items');
-        await press('soro.chartKindBefore');
-        assert.strictEqual(head(), 'chart/bar prices from items');
-        await press('soro.chartKindBefore');
-        assert.strictEqual(head(), 'chart/bar prices from items');
+        assert.strictEqual(head(), 'chart/pie prices from items');
+        for (const kind of ['area', 'line', 'stack', 'bar', 'bar']) {
+            await press('soro.chartKindBefore');
+            assert.strictEqual(head(), `chart/${kind} prices from items`);
+        }
         // On another line nothing is turned.
         await press('soro.chartKindAfter', 3);
         assert.strictEqual(doc.getText().replace(/\r\n/g, '\n'), 'table items from items.csv\n  key id\nchart/bar prices from items\n  y price\n');
