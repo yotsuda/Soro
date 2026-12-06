@@ -9,11 +9,14 @@ to the GitHub Release as it is.
 The first release, as a preview.
 
 - `[grid]` **A CSV file opens as a spreadsheet**, whatever its size: the file is read where it
-  lies, so several hundred megabytes open in about a second. Type into cells, paste a block
-  copied from Excel, cut, delete; undo, redo and save are VS Code's own.
+  lies, and its first rows are on the screen at once while the rest is gone over. Sixteen million
+  rows (1.6 GB, fifteen times what a sheet of Excel holds) open in two seconds and take 145 MB.
+  Type into cells, paste a block copied from Excel, cut, delete; undo, redo and save are VS Code's
+  own, a save says how far it has come, and what is not saved is kept as the changes alone.
 - `[grid]` **Filter** (conditions, the values of a column to tick, the number filters of a
   spreadsheet), **sort**, **find and replace** with regular expressions, **go to line**; rows and
-  columns put in, taken out and renamed.
+  columns put in, taken out and renamed. A sort is shared out over the processors: sixteen
+  million rows in one to four seconds.
 - `[grid]` **Encodings and separators are found from the file** (UTF-8, UTF-16, Shift_JIS, EUC-JP,
   GB18030, Big5, EUC-KR, Windows-1252; comma, tab, semicolon, bar), and a save keeps them.
 - `[book]` **A book (`.soro`) beside the CSV files**: types and units for the columns, calculated
@@ -34,6 +37,7 @@ The first release, as a preview.
   cells — that calculates the same by itself; a CSV file exports as one sheet.
 - `[ai]` **An MCP server** comes inside the extension: an AI inspects a CSV file without reading
   it, writes and checks a book, asks how a cell got its value, queries, edits rows and exports.
-  VS Code's chat is offered it at once; **Soro: Add the MCP Server to Claude Code** registers it
-  with Claude Code.
+  VS Code's chat is offered it at once. Where Claude Code is installed, Soro asks once whether to
+  add the server to it (nothing is added without your saying so); **Soro: Add the MCP Server to
+  Claude Code** and **Soro: Remove the MCP Server from Claude Code** do it at any time.
 - `[cli]` **`soro`** on the command line: `check`, `explain`, `query`, `inspect`, `export`.
