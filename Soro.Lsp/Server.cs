@@ -846,7 +846,7 @@ public sealed partial class Server(JsonRpc rpc)
     public object? TableRows(JsonElement p)
     {
         // A view: its rows are text already.
-        if (Find(p) is { Book: { } shown } && shown.Views.FirstOrDefault(v => v.Name == (p.GetProperty("table").GetString() ?? "")) is { } view)
+        if (Find(p) is { Book: { } shown } && Variants.Views(shown).FirstOrDefault(v => v.Name == (p.GetProperty("table").GetString() ?? "")) is { } view)
         {
             int start = Math.Clamp(p.GetProperty("from").GetInt32(), 0, view.Rows.Count);
             int some = Math.Clamp(p.GetProperty("count").GetInt32(), 0, Math.Min(2000, view.Rows.Count - start));
@@ -963,7 +963,7 @@ public sealed partial class Server(JsonRpc rpc)
         // A view and a chart are read only, and what they show can be copied: as a spreadsheet takes it (numbers plain).
         if (Find(p) is { Book: { } shown } && p.TryGetProperty("table", out var named) && named.GetString() is { } name)
         {
-            var cells = shown.Views.FirstOrDefault(v => v.Name == name)?.Plain
+            var cells = Variants.Views(shown).FirstOrDefault(v => v.Name == name)?.Plain
                 ?? shown.Charts.Where(c => c.Name == name).Select(c => c.Categories.Select((category, i) =>
                     c.Series.Select(s => s.Values[i]?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? "").Prepend(category).ToArray()).ToList()).FirstOrDefault();
             if (cells != null)

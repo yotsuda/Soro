@@ -144,8 +144,13 @@ public static class Variants
             cells.AddRange(others.Select(o => o == null ? "✗" : o.GetValueOrDefault(value.Name, "")));
             if (cells.Skip(2).Any(c => c != cells[1])) rows.Add([.. cells]);
         }
-        return new ViewTable(Table, scenarios[0].Decl.Line, "", null, names, [.. names.Select((_, i) => i > 0)], 1, rows);
+        var table = new ViewTable(Table, scenarios[0].Decl.Line, "", null, names, [.. names.Select((_, i) => i > 0)], 1, rows);
+        table.Plain.AddRange(rows);
+        return table;
     }
+
+    /// <summary>Every table of text a book shows: its views, and its scenarios side by side when it has some.</summary>
+    public static IEnumerable<ViewTable> Views(Workbook wb) => Compared(wb) is { } compared ? wb.Views.Append(compared) : wb.Views;
 
     static string Shown(Workbook wb, Value v) => v is ErrorValue e ? "#" + e.Code : wb.Format(v);
 

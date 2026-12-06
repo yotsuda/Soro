@@ -89,7 +89,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             d.Severity switch { Severity.Error => "error", Severity.Warning => "warning", _ => "info" }, d.Code, d.Message, d.Line, d.Table, d.Column)).ToList();
         // A view is a table to the screen: its cells are text, and nothing in it is typed or calculated there.
         // (The scenarios side by side are shown as one more: a tab of the preview.)
-        foreach (var v in Variants.Compared(wb) is { } compared ? wb.Views.Append(compared) : wb.Views)
+        foreach (var v in Variants.Views(wb))
         {
             var columns = v.Columns.Select((name, i) => new ColumnModel(name, i < v.KeyColumns ? "key" : "cell", null, v.Line, v.Right[i], null, null)).ToList();
             var widths = v.Columns.Select((name, i) => Math.Max(TextReport.Width(name), v.Rows.Take(50).Select(r => TextReport.Width(r[i])).DefaultIfEmpty(0).Max())).ToList();

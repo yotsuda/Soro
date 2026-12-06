@@ -347,6 +347,9 @@ public class CompletionAuditTests
         Assert.Contains((4, "2 values come out otherwise · show", "soro.showTable"), lenses);
         Assert.Contains((7, "✗ fails: 1 of 1 not as expected", ""), lenses);
         Assert.Contains((11, "✗ 200 = 300", ""), lenses);
+        // The rows of the scenarios are handed to the preview as those of a view are.
+        var shownRows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "scenarios", from = 0, count = 10 })).GetProperty("rows");
+        Assert.Equal(["sales|1,000|1,200", "profit|200|280"], shownRows.EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
 
         async Task<string> Offered(string text)
         {
