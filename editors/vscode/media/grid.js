@@ -1231,7 +1231,13 @@
             for (let c = drawnFrom; c <= drawnTo; c++) {
                 const cell = drawnCell(row, c);
                 if (!cell) break;
-                cell.classList.toggle('sel', inRows && c >= rect.c0 && c <= rect.c1);
+                const inside = inRows && c >= rect.c0 && c <= rect.c1;
+                cell.classList.toggle('sel', inside);
+                // The edges of what is marked, for the line drawn round it.
+                cell.classList.toggle('et', inside && r === rect.r0);
+                cell.classList.toggle('eb', inside && r === rect.r1);
+                cell.classList.toggle('el', inside && c === rect.c0);
+                cell.classList.toggle('er', inside && c === rect.c1);
                 cell.classList.toggle('act', !!selection && r === selection.r1 && c === selection.c1);
             }
         }
