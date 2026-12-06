@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Soro.Syntax;
 
-public enum Tok { Number, String, Date, Month, Name, Sym, End }
+public enum Tok { Number, String, Date, Month, Name, Sym, End, DateTime }
 
 public readonly record struct Token(
     Tok Kind, string Text, int Start, int End, decimal Number = 0, Unit? Unit = null, bool Percent = false);
@@ -18,6 +18,10 @@ public static partial class Lexer
 
     [GeneratedRegex(@"\G(\d{4})-(\d{2})-(\d{2})(?!\d)")]
     private static partial Regex DateRx();
+
+    // A day and a time: 2027-01-31T10:24, 2027-01-31T10:24:19 (the T between them, so that it is one word of a formula).
+    [GeneratedRegex(@"\G\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?![\d:.])")]
+    private static partial Regex DateTimeRx();
 
     [GeneratedRegex(@"\G(\d{4})-(\d{2})(?![\d-])")]
     private static partial Regex MonthRx();
@@ -68,6 +72,13 @@ public static partial class Lexer
     static int Number(string s, int i, List<Token> tokens)
     {
         int n = s.Length;
+
+        var at = DateTimeRx().Match(s, i);
+        if (at.Success && Workbook.TryDateTime(at.Value, out _))
+        {
+            tokens.Add(new Token(Tok.DateTime, at.Value, i, i + at.Length));
+            return i + at.Length;
+        }
 
         var m = DateRx().Match(s, i);
         if (m.Success && DateOnly.TryParseExact(m.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))

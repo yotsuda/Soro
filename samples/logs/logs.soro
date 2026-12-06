@@ -1,0 +1,30 @@
+// The log of a robot (lines of JSON, as UiPath writes them) read as a table: what went wrong, when, and how long it took.
+book Robot log
+
+```md
+# The run of 2026-11-07
+
+The robot wrote **{{ count(logs.level) }}** lines over **{{ took }}** seconds, and **{{ count(errors.level) }}** of them are errors:
+
+{{ errors }}
+```
+
+table logs from 2026-11-07_Execution.log
+  col day = timeStamp.date
+  col hour = timeStamp.hour
+  // The seconds since the line before: where the robot waited.
+  col waited = timeStamp - (prev(timeStamp) ?? timeStamp)
+
+table errors from logs
+  where level = "Error"
+
+pivot byLevel from logs
+  rows level
+  cols hour
+  cell count()
+  col lines = count()
+  total cell, lines
+
+value took = max(logs.timeStamp) - min(logs.timeStamp)
+// The robot is not to stand still for ten minutes: here it did, before the last error.
+check max(logs.waited) < 600 warn

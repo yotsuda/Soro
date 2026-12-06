@@ -8,6 +8,9 @@ public sealed record NumberValue(decimal N, Unit Unit, bool Percent = false, boo
 public sealed record TextValue(string S) : Value;
 public sealed record DateValue(DateOnly D) : Value;
 public sealed record MonthValue(int Year, int Month) : Value;
+
+/// <summary>A day and a time of it, as they are written: 2027-01-31 10:24:19. Where it was written (+09:00) is not kept.</summary>
+public sealed record DateTimeValue(DateTime T) : Value;
 public sealed record BoolValue(bool B) : Value;
 
 /// <summary>An empty cell. It is not zero: arithmetic on it is an error until `??` gives it a value.</summary>

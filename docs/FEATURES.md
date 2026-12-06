@@ -104,6 +104,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - Formulas are written with the names of columns, not with cell addresses, and once for the
   whole column.
 - **Units are calculated**: 人日 × 円/人日 is 円, and 円 + 人日 is an error.
+- **Dates and times have parts**: a date has `.year`, `.month`, `.day` and `.yearMonth` (to group rows by month); a day
+  and a time (`datetime`: `2027-01-31 10:24:19`, read as logs write it, `2027-01-31T10:24:19.09+09:00`) has those
+  and `.date`, `.hour`, `.minute`, `.second`. One time less another is the seconds between them.
 - **Soro does not guess.** An empty cell is not zero; a lookup that finds nothing is an error,
   with the row; a name means one thing. A check that fails shows both sides and every value in it.
 - **A large file costs what the book uses of it.** A book that adds up one column of a 590 MB

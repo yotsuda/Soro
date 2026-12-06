@@ -22,6 +22,9 @@ The first release, as a preview.
 - `[grid]` **Logs and other rows of JSON open as a table**, to be read: lines that each hold one object
   (JSON Lines, the log of a UiPath robot) or a `.json` file of one array of objects. **Open as a Grid** shows
   such a file, filtered, sorted and searched as a CSV file is, and a book reads it (`table logs from run.log`).
+- `[book]` **A day and a time is a type** (`datetime`), found from the cells as a date is (`2027-01-31T10:24:19.09+09:00`,
+  `2027-01-31 10:24`): its parts (`.date`, `.hour`, `.minute`, `.second`), compared with another and with a
+  date, and one less another is the seconds between them. `samples/logs` reads a robot's log with it.
 - `[book]` **A book (`.soro`) beside the CSV files**: types and units for the columns, calculated
   columns, checks, values, and tables written in the book itself. What does not add up is said
   with the row and the reason.

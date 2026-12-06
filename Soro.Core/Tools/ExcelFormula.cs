@@ -70,11 +70,42 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         TextValue t => Text(t.S),
         MonthValue m => Text($"{m.Year:0000}-{m.Month:00}"),
         DateValue d => $"DATE({d.D.Year},{d.D.Month},{d.D.Day})",
+        DateTimeValue t => Moment(t.T),
         BoolValue b => b.B ? "TRUE" : "FALSE",
         RowValue r => Text(wb.KeyText(r)),
         EmptyValue => "\"\"",
         _ => throw No("a failed cell cannot be written in a formula"),
     };
+
+    static string Moment(DateTime t) =>
+        $"(DATE({t.Year},{t.Month},{t.Day})+TIME({t.Hour},{t.Minute},{t.Second}){(t.Millisecond == 0 ? "" : "+" + Number(t.Millisecond / 86_400_000m))})";
+
+    // Whether an expression is a day and a time, as far as it can be told from how it is written: a column or a value
+    // that holds one, the least or the greatest of such, one written out. (For `-`, which is then seconds.)
+    bool IsMoment(Expr e, Scope s)
+    {
+        bool Holds(TableData t, Column c) => c.Type.Kind == TypeKind.DateTime
+            || c.Type.Kind is TypeKind.Infer && Enumerable.Range(0, Math.Min(t.RowCount, 50)).Any(r => wb.GetCell(t, r, c) is DateTimeValue);
+        switch (e)
+        {
+            case DateTimeLit: return true;
+            case BinaryExpr { Op: "??" } b: return IsMoment(b.Left, s);
+            case CallExpr { Name: "if", Args.Count: 3 } c: return IsMoment(c.Args[1], s) || IsMoment(c.Args[2], s);
+            case CallExpr { Name: "min" or "max" or "prev" } c: return (c.Arg ?? c.Args.FirstOrDefault()) is { } of && IsMoment(of, s);
+            case PathExpr { Segs: [NameSeg one] }:
+                for (var scope = s; scope != null; scope = scope.Outer)
+                    if (scope.Table?.Find(one.Name) is { } c) return Holds(scope.Table, c);
+                // (In an aggregate the column may be of a table named there: any table's column of that name tells.)
+                return wb.Values.Any(v => v.Name == one.Name && v.Value is DateTimeValue)
+                    || wb.Tables.Any(t => t.Find(one.Name) is { } c && Holds(t, c));
+            case PathExpr { Segs: [NameSeg head, NameSeg name] }:
+                if (wb.FindTable(head.Name) is { } table) return table.Find(name.Name) is { } c && Holds(table, c);
+                for (var scope = s; scope != null; scope = scope.Outer)
+                    if (scope.Table?.Columns.FirstOrDefault(x => x.Alias == head.Name && x.OfName == name.Name) is { } joined) return Holds(scope.Table, joined);
+                return false;
+            default: return false;
+        }
+    }
 
     string Expr(Expr e, Scope s)
     {
@@ -83,6 +114,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             case NumberLit n: return Number(n.Value);
             case TextLit t: return Text(t.Value);
             case DateLit d: return $"DATE({d.Value.Year},{d.Value.Month},{d.Value.Day})";
+            case DateTimeLit at: return Moment(at.Value);
             case MonthLit m: return Text($"{m.Year:0000}-{m.Month:00}");
             case BoolLit b: return b.Value ? "TRUE" : "FALSE";
             case EmptyLit: return "\"\"";
@@ -99,6 +131,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     "and" => s.Array ? $"(({l})*({r})>0)" : $"AND({l},{r})",
                     "or" => s.Array ? $"(({l})+({r})>0)" : $"OR({l},{r})",
                     "!=" => $"({l}<>{r})",
+                    // One time less another is the seconds between them (in Excel, days: a day has 86,400).
+                    "-" when IsMoment(b.Left, s) || IsMoment(b.Right, s) => $"ROUND(({l}-{r})*86400,5)",
                     _ => $"({l}{b.Op}{r})",
                 };
             }
@@ -195,7 +229,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 // (The year of a month is read from its text; of a date, from the date.)
                 text = monthText || column?.Type.Kind == TypeKind.Month
                     ? part.Name switch { "year" => $"VALUE(LEFT({text},4))", "month" => $"VALUE(RIGHT({text},2))", _ => throw No($"a month has .year and .month, not .{part.Name}") }
-                    : part.Name switch { "yearMonth" => $"TEXT({text},\"yyyy-mm\")", "year" => $"YEAR({text})", "month" => $"MONTH({text})", _ => $"DAY({text})" };
+                    : part.Name switch
+                    {
+                        "yearMonth" => $"TEXT({text},\"yyyy-mm\")", "year" => $"YEAR({text})", "month" => $"MONTH({text})", "day" => $"DAY({text})",
+                        "date" => $"INT({text})", "hour" => $"HOUR({text})", "minute" => $"MINUTE({text})", _ => $"SECOND({text})",
+                    };
                 // What a part is, for a part of it: 日付.yearMonth.year.
                 monthText = part.Name == "yearMonth";
                 column = null;

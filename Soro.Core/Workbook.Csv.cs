@@ -67,12 +67,13 @@ public sealed partial class Workbook
 {
     /// <summary>What a cell of a CSV file reads as. A column nobody typed takes the one kind all its cells are, else text.</summary>
     [Flags]
-    internal enum RawKind { Number = 1, Date = 2, Month = 4, Bool = 8, Text = 16 }
+    internal enum RawKind { Number = 1, Date = 2, Month = 4, Bool = 8, Text = 16, DateTime = 32 }
 
     internal static RawKind KindOfRaw(string text) =>
         TryNumber(text, out _) && !(text.Length > 1 && text[0] == '0' && char.IsAsciiDigit(text[1])) ? RawKind.Number
         : TryDate(text, out _) ? RawKind.Date
         : TryMonth(text, out _) ? RawKind.Month
+        : TryDateTime(text, out _) ? RawKind.DateTime
         : text is "true" or "false" ? RawKind.Bool
         : RawKind.Text;
 
@@ -244,6 +245,7 @@ public sealed partial class Workbook
                 RawKind.Number => TypeKind.Number,
                 RawKind.Date => TypeKind.Date,
                 RawKind.Month => TypeKind.Month,
+                RawKind.DateTime => TypeKind.DateTime,
                 RawKind.Bool => TypeKind.Bool,
                 _ => TypeKind.Text,
             });

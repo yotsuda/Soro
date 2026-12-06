@@ -790,7 +790,7 @@ public sealed partial class Workbook
             all.AddRange(values.Where(v => v is not RowValue));
             values = all;
         }
-        else if (values.Count > 1 && values[0] is NumberValue or DateValue or MonthValue && values.All(v => Order(v, values[0]) != null))
+        else if (values.Count > 1 && values[0] is NumberValue or DateValue or DateTimeValue or MonthValue && values.All(v => Order(v, values[0]) != null))
         {
             values = [.. values.OrderBy(v => v, Comparer<Value>.Create((a, b) => Order(a, b) ?? 0))];
         }
@@ -847,13 +847,14 @@ public sealed partial class Workbook
             case "number": return new ColType(TypeKind.Number);
             case "text": return new ColType(TypeKind.Text);
             case "date": return new ColType(TypeKind.Date);
+            case "datetime": return new ColType(TypeKind.DateTime);
             case "month": return new ColType(TypeKind.Month);
             case "bool": return new ColType(TypeKind.Bool);
             case "%": return new ColType(TypeKind.Percent);
         }
         if (_tables.TryGetValue(d.TypeText, out var table)) return new ColType(TypeKind.Ref, Table: table);
         if (Unit.TryParse(d.TypeText, out var unit)) return new ColType(TypeKind.Unit, Unit: unit);
-        Error("DC218", $"'{d.TypeText}' is not a type: write int, number, text, date, month, bool, %, a unit like 円 or 円/人日, or the name of a table", d.Line, t.Name, d.Name);
+        Error("DC218", $"'{d.TypeText}' is not a type: write int, number, text, date, datetime, month, bool, %, a unit like 円 or 円/人日, or the name of a table", d.Line, t.Name, d.Name);
         return ColType.Infer;
     }
 
@@ -867,6 +868,27 @@ public sealed partial class Workbook
 
     internal static bool TryNumber(string s, out decimal n) => decimal.TryParse(s, Numeric, CultureInfo.InvariantCulture, out n);
     internal static bool TryDate(string s, out DateOnly d) => DateOnly.TryParseExact(s, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
+
+    // A day and a time as logs and systems write them (ISO 8601): 2027-01-31T10:24:19.0937+09:00, 2027-01-31 10:24,
+    // 2027/1/31 10:24:19. The time is taken as it is written: what follows it (Z, +09:00) says where it was written, and
+    // is left out, so that a log reads as the clock of its machine showed.
+    [GeneratedRegex(@"^(\d{4}[-/]\d{1,2}[-/]\d{1,2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)?$")]
+    private static partial Regex DateTimeRx();
+
+    internal static bool TryDateTime(string s, out DateTime t)
+    {
+        t = default;
+        var m = DateTimeRx().Match(s);
+        if (!m.Success || !TryDate(m.Groups[1].Value, out var day)) return false;
+        int hour = int.Parse(m.Groups[2].Value), minute = int.Parse(m.Groups[3].Value), second = m.Groups[4].Success ? int.Parse(m.Groups[4].Value) : 0;
+        if (hour > 23 || minute > 59 || second > 59) return false;
+        long ticks = m.Groups[5].Success ? long.Parse(m.Groups[5].Value.PadRight(7, '0')[..7]) : 0;
+        t = day.ToDateTime(new TimeOnly(hour, minute, second)).AddTicks(ticks);
+        return true;
+    }
+
+    /// <summary>A day and a time as Soro writes them: 2027-01-31 10:24:19, with the parts of the second it has (to the thousandth).</summary>
+    public static string DateTimeText(DateTime t) => t.ToString(t.Millisecond == 0 ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
 
     internal static bool TryMonth(string s, out MonthValue month)
     {
@@ -883,6 +905,7 @@ public sealed partial class Workbook
         static bool IsCode(string s) => s.Length > 1 && s[0] == '0' && char.IsAsciiDigit(s[1]);
         if (filled.All(s => TryNumber(s, out _) && !IsCode(s))) return new ColType(TypeKind.Number);
         if (filled.All(s => TryDate(s, out _))) return new ColType(TypeKind.Date);
+        if (filled.All(s => TryDateTime(s, out _))) return new ColType(TypeKind.DateTime);
         if (filled.All(s => TryMonth(s, out _))) return new ColType(TypeKind.Month);
         if (filled.All(s => s is "true" or "false")) return new ColType(TypeKind.Bool);
         return new ColType(TypeKind.Text);
@@ -911,6 +934,9 @@ public sealed partial class Workbook
                 return TryNumber(raw, out var q) ? new NumberValue(q, Unit.None, true) : Bad("a percentage");
             case TypeKind.Date:
                 return TryDate(raw, out var d) ? new DateValue(d) : Bad("a date like 2027-01-31");
+            case TypeKind.DateTime:
+                // (A day alone is that day at its start.)
+                return TryDateTime(raw, out var at) ? new DateTimeValue(at) : TryDate(raw, out var day) ? new DateTimeValue(day.ToDateTime(TimeOnly.MinValue)) : Bad("a date and time like 2027-01-31 10:24:19");
             case TypeKind.Month:
                 return TryMonth(raw, out var m) ? m : Bad("a month like 2027-01");
             case TypeKind.Bool:
@@ -951,6 +977,7 @@ public sealed partial class Workbook
         TextValue t => t.S,
         NumberValue n => n.N.ToString("0.############################", CultureInfo.InvariantCulture),
         DateValue d => d.D.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        DateTimeValue t => DateTimeText(t.T),
         MonthValue m => $"{m.Year:0000}-{m.Month:00}",
         BoolValue b => b.B ? "true" : "false",
         RowValue r => RowLabel(r.Table, r.Row),

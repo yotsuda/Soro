@@ -67,7 +67,7 @@ public static class Inspector
                 bool whole = numbers.All(n => n == decimal.Truncate(n));
                 sb.AppendLine($"  {(whole ? "whole numbers" : "numbers")} from {numbers.Min():#,0.####} to {numbers.Max():#,0.####}");
             }
-            else if (main is "date" or "month")
+            else if (main is "date" or "month" or "datetime")
             {
                 sb.AppendLine($"  from {filled.Min(x => x.Text)} to {filled.Max(x => x.Text)}");
             }
@@ -87,7 +87,7 @@ public static class Inspector
             if (Lexer.IsName(header[c]))
             {
                 if (main == "number") skeleton.Add($"  col {header[c]} : <unit, or int / number>");
-                else if (main is "date" or "month") skeleton.Add($"  col {header[c]} : {main}");
+                else if (main is "date" or "month" or "datetime") skeleton.Add($"  col {header[c]} : {main}");
             }
         }
 
@@ -103,6 +103,7 @@ public static class Inspector
         Workbook.TryNumber(text, out _) && !(text.Length > 1 && text[0] == '0' && char.IsAsciiDigit(text[1])) ? "number"
         : Workbook.TryDate(text, out _) ? "date"
         : Workbook.TryMonth(text, out _) ? "month"
+        : Workbook.TryDateTime(text, out _) ? "datetime"
         : text is "true" or "false" ? "true/false"
         : "text";
 

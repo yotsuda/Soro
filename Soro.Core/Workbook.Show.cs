@@ -76,7 +76,7 @@ public sealed partial class Workbook
         }
         var all = seen.Select(s => (s.Key, s.Value)).ToList();
         if (all.All(a => a.Value is NumberValue)) return [.. all.OrderBy(a => ((NumberValue)a.Value).N)];
-        if (all.All(a => a.Value is DateValue or MonthValue)) return [.. all.OrderBy(a => a.Key, StringComparer.Ordinal)];
+        if (all.All(a => a.Value is DateValue or DateTimeValue or MonthValue)) return [.. all.OrderBy(a => a.Key, StringComparer.Ordinal)];
         return all;
     }
 

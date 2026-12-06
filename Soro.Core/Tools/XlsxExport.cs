@@ -178,6 +178,7 @@ public static partial class XlsxExport
         NumberValue { Plain: true } => whole ? "0" : null,
         NumberValue => whole ? "#,##0" : null,
         DateValue => "yyyy-mm-dd",
+        DateTimeValue => "yyyy-mm-dd hh:mm:ss",
         _ => null,
     };
 
@@ -238,6 +239,8 @@ public static partial class XlsxExport
             {
                 NumberValue n => ((string?)null, n.N.ToString(CultureInfo.InvariantCulture)),
                 DateValue d => (null, (d.D.DayNumber - new DateOnly(1899, 12, 30).DayNumber).ToString(CultureInfo.InvariantCulture)),
+                // (A day and a time: the day number, and the part of the day that has gone by.)
+                DateTimeValue t => (null, (t.T - new DateTime(1899, 12, 30)).TotalDays.ToString("R", CultureInfo.InvariantCulture)),
                 BoolValue b => ("b", b.B ? "1" : "0"),
                 EmptyValue or ErrorValue => (null, (string?)null),
                 _ => ("inlineStr", wb.KeyText(v)),

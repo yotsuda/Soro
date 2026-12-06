@@ -103,7 +103,7 @@ Under `table`:
 
 ## 4. Types and expressions
 
-Types: `int`, `number`, `text`, `date`, `month`, `bool`, `%`, a unit (`円`, `人日`, `円/人日`, `ms`:
+Types: `int`, `number`, `text`, `date`, `datetime` (`2027-01-31 10:24:19`, as a log writes it: `2027-01-31T10:24:19.09+09:00`), `month`, `bool`, `%`, a unit (`円`, `人日`, `円/人日`, `ms`:
 any name), or the name of a table with one key column (the cell then names a row of it). A column
 without a type takes the narrowest one all its cells fit.
 
@@ -117,6 +117,7 @@ without a type takes the narrowest one all its cells fit.
   to a column of the row it names).
 - Functions: `if(c, a, b)`, `round(n, digits)`, `abs(n)`.
 - Parts of a date, after a point: `日付.year` (2027), `日付.month` (1 to 12), `日付.day`; of a month, `月.year` and `月.month`. `日付.yearMonth` is the date cut at its month (`2027-01`): group rows by it, not by `.month`, which puts January of two years together. There is no `month(…)` or `year(…)`.
+- Parts of a date and time (`datetime`): `時刻.date` (its day: group rows by it), `時刻.hour` (0 to 23), `時刻.minute`, `時刻.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`). It is compared with another and with a date (`時刻 >= 2027-01-31`, `時刻 < 2027-01-31T10:30`), and one less another is the seconds between them, a plain number (`終了 - 開始`, `max(logs.timeStamp) - min(logs.timeStamp)`). Where it was written (`Z`, `+09:00`) is left out: the time is as it stands in the file.
 - Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), written `sum(EXPRESSION where CONDITION by COLUMN, …)`:
   - `sum(取引.金額)`: a column with its table's name runs over every row of that table;
   - `sum(金額)`: in a pivot, the rows behind this row; elsewhere, every row of this table;

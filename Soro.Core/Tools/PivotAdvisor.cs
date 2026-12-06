@@ -75,7 +75,7 @@ public static class PivotAdvisor
         bool Names(Seen s) => s != measure && (s.Kind is "text" or "true/false" || s.Kind == "number" && s.Whole && !Numbers(s))
             && s.Distinct >= 2 && s.Distinct <= 50 && s.Distinct * 2 <= s.Filled;
         var names = seen.Where(Names).OrderByDescending(s => s.Distinct).ToList();
-        var date = seen.FirstOrDefault(s => s.Kind == "date") ?? seen.FirstOrDefault(s => s.Kind == "month");
+        var date = seen.FirstOrDefault(s => s.Kind == "date") ?? seen.FirstOrDefault(s => s.Kind == "month") ?? seen.FirstOrDefault(s => s.Kind == "datetime");
 
         var taken = new HashSet<string>(header, StringComparer.Ordinal);
         string Fresh(string name)
@@ -87,7 +87,8 @@ public static class PivotAdvisor
         string table = Fresh(Say("data", "データ")), pivot = Fresh(Say("summary", "集計")), total = Fresh(Say("total", "計"));
 
         // The months of a date go across (a date itself would make a column for every day); a column of months is used as it is.
-        string? month = date == null ? null : date.Kind == "month" ? date.Name : Fresh(Say("month", "月"));
+        // (Of a day and a time, as a log has: its days.)
+        string? month = date == null ? null : date.Kind == "month" ? date.Name : date.Kind == "datetime" ? Fresh(Say("day", "日")) : Fresh(Say("month", "月"));
         var down = names.FirstOrDefault();
         // Across: the months, when there is a date; else a second column of names, of few enough values to be columns.
         string? across = down != null && month != null ? month : down != null ? names.Skip(1).LastOrDefault(s => s.Distinct <= 12)?.Name : null;
@@ -111,7 +112,7 @@ public static class PivotAdvisor
         sb.AppendLine($"book {System.IO.Path.GetFileNameWithoutExtension(path).Replace('\n', ' ')}");
         sb.AppendLine();
         sb.AppendLine($"table {table} from {csv}");
-        if (date != null && date.Kind == "date") sb.AppendLine($"  col {month} = {date.Name}.yearMonth");
+        if (date != null && date.Kind != "month") sb.AppendLine($"  col {month} = {date.Name}.{(date.Kind == "datetime" ? "date" : "yearMonth")}");
         sb.AppendLine();
         sb.AppendLine($"pivot {pivot} from {table}");
         sb.AppendLine($"  rows {rowsBy}");

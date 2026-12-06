@@ -120,6 +120,9 @@ public sealed class ExprParser
             case Tok.Date:
                 _pos++;
                 return new DateLit(DateOnly.ParseExact(t.Text, "yyyy-MM-dd", CultureInfo.InvariantCulture), t.Start, t.End);
+            case Tok.DateTime:
+                _pos++;
+                return new DateTimeLit(Workbook.TryDateTime(t.Text, out var moment) ? moment : default, t.Start, t.End);
             case Tok.Month:
                 _pos++;
                 return new MonthLit(int.Parse(t.Text[..4]), int.Parse(t.Text[5..]), t.Start, t.End);

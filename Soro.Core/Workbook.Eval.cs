@@ -37,6 +37,7 @@ public sealed partial class Workbook
         NumberValue => "a plain number",
         TextValue => "text",
         DateValue => "a date",
+        DateTimeValue => "a date and time",
         MonthValue => "a month",
         BoolValue => "true/false",
         RowValue r => $"a row of '{r.Table.Name}'",
@@ -129,6 +130,7 @@ public sealed partial class Workbook
             case NumberLit n: return new NumberValue(n.Value, n.Unit, n.Percent);
             case TextLit t: return new TextValue(t.Value);
             case DateLit d: return new DateValue(d.Value);
+            case DateTimeLit at: return new DateTimeValue(at.Value);
             case MonthLit m: return new MonthValue(m.Year, m.Month);
             case BoolLit b: return new BoolValue(b.Value);
             case EmptyLit: return EmptyValue.Instance;
@@ -260,11 +262,12 @@ public sealed partial class Workbook
             if (v is EmptyValue) return v;
             // A part of a date: 日付.year, 日付.month (1 to 12), 日付.day, and 日付.yearMonth (the date cut at its month:
             // 2027-01). Of a month: its year and its month.
-            if (v is DateValue or MonthValue)
+            if (v is DateValue or MonthValue or DateTimeValue)
             {
                 if (DatePart(v, seg.Name) is not { } part)
                     return Err("DC209", v is DateValue
                         ? $"a date has .year, .month (1 to 12), .day and .yearMonth (2027-01), not '.{seg.Name}'"
+                        : v is DateTimeValue ? $"a date and time has .date, .hour, .minute, .second, and .year, .month, .day and .yearMonth of its date, not '.{seg.Name}'"
                         : $"a month (2027-01) has .year and .month (1 to 12), not '.{seg.Name}'");
                 v = part;
                 continue;
@@ -279,7 +282,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>The parts a date and a month have, by the name written after the point.</summary>
-    public static readonly IReadOnlyList<string> DateParts = ["yearMonth", "year", "month", "day"];
+    public static readonly IReadOnlyList<string> DateParts = ["yearMonth", "year", "month", "day", "date", "hour", "minute", "second"];
 
     // .year, .month and .day are the numbers every language gives (month: 1 to 12). .yearMonth is the date cut at its
     // month (2027-01): what rows are grouped by, since a month alone would put January of two years in one group.
@@ -289,6 +292,11 @@ public sealed partial class Workbook
         (DateValue d, "year") => new NumberValue(d.D.Year, Unit.None, Plain: true),
         (DateValue d, "month") => new NumberValue(d.D.Month, Unit.None, Plain: true),
         (DateValue d, "day") => new NumberValue(d.D.Day, Unit.None, Plain: true),
+        (DateTimeValue t, "date") => new DateValue(DateOnly.FromDateTime(t.T)),
+        (DateTimeValue t, "hour") => new NumberValue(t.T.Hour, Unit.None, Plain: true),
+        (DateTimeValue t, "minute") => new NumberValue(t.T.Minute, Unit.None, Plain: true),
+        (DateTimeValue t, "second") => new NumberValue(t.T.Second, Unit.None, Plain: true),
+        (DateTimeValue t, _) => DatePart(new DateValue(DateOnly.FromDateTime(t.T)), name),
         (MonthValue m, "year") => new NumberValue(m.Year, Unit.None, Plain: true),
         (MonthValue m, "month") => new NumberValue(m.Month, Unit.None, Plain: true),
         _ => null,
@@ -329,6 +337,10 @@ public sealed partial class Workbook
             return new BoolValue(b.Op switch { "<" => order < 0, "<=" => order <= 0, ">" => order > 0, _ => order >= 0 });
         }
 
+        // One time less another: the seconds between them (a day alone is that day at its start).
+        if (b.Op == "-" && (l is DateTimeValue || r is DateTimeValue) && Moment(l) is { } later && Moment(r) is { } earlier)
+            return new NumberValue((decimal)(later - earlier).Ticks / TimeSpan.TicksPerSecond, Unit.None);
+
         if (l is not NumberValue x || r is not NumberValue y)
             return Err("DC303", $"'{b.Op}' needs numbers, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)} and the right is {Kind(r)}");
 
@@ -356,6 +368,7 @@ public sealed partial class Workbook
             case (NumberValue x, NumberValue y): return Unit.Compatible(x.Unit, y.Unit) ? x.N == y.N : null;
             case (TextValue x, TextValue y): return x.S == y.S;
             case (DateValue x, DateValue y): return x.D == y.D;
+            case (DateTimeValue or DateValue, DateTimeValue or DateValue): return Moment(a) == Moment(b);
             case (MonthValue x, MonthValue y): return x.Year == y.Year && x.Month == y.Month;
             case (BoolValue x, BoolValue y): return x.B == y.B;
             case (RowValue x, RowValue y): return x.Table == y.Table ? x.Row == y.Row : null;
@@ -366,11 +379,15 @@ public sealed partial class Workbook
         }
     }
 
+    static DateTime? Moment(Value v) => v switch { DateTimeValue t => t.T, DateValue d => d.D.ToDateTime(TimeOnly.MinValue), _ => null };
+
     static int? Order(Value a, Value b) => (a, b) switch
     {
         (NumberValue x, NumberValue y) => Unit.Compatible(x.Unit, y.Unit) ? x.N.CompareTo(y.N) : null,
         (TextValue x, TextValue y) => string.CompareOrdinal(x.S, y.S),
         (DateValue x, DateValue y) => x.D.CompareTo(y.D),
+        // (A time beside a day: the day is its start, so `時刻 >= 2027-01-31` is that day and after.)
+        (DateTimeValue or DateValue, DateTimeValue or DateValue) => Moment(a)!.Value.CompareTo(Moment(b)!.Value),
         (MonthValue x, MonthValue y) => (x.Year * 12 + x.Month).CompareTo(y.Year * 12 + y.Month),
         _ => null,
     };
