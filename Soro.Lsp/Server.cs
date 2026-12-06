@@ -1033,6 +1033,24 @@ public sealed partial class Server(JsonRpc rpc)
         return Answer(GridEditor.Set(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("row").GetInt32(), t.Shown[column].Name, p.GetProperty("value").GetString() ?? ""));
     }
 
+    /// <summary>The edits that add a column to a table, by what was typed over the place for a new one in the preview. See GridEditor.AddColumn.</summary>
+    [JsonRpcMethod("soro/table/addColumn")]
+    public object? TableAddColumn(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } t) return null;
+        return Answer(GridEditor.AddColumn(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("text").GetString() ?? ""));
+    }
+
+    /// <summary>The edit that adds a table to the book, by its name, and the CSV file to make for it (`create`; null: it is there). See GridEditor.NewTable.</summary>
+    [JsonRpcMethod("soro/table/new")]
+    public object? TableNew(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc) return null;
+        var (change, create) = GridEditor.NewTable(book, PathOf(doc.Uri), doc.Text, p.GetProperty("name").GetString() ?? "");
+        var answer = Answer(change);
+        return new { ok = change.Ok, message = change.Message, files = ((dynamic)answer).files, create = create == null ? null : new Uri(create).AbsoluteUri };
+    }
+
     /// <summary>The edit of the book's text that gives a table its `stripes` line (`shade` null: takes the line away). See StripesEditor.</summary>
     [JsonRpcMethod("soro/table/stripes")]
     public object? TableStripes(JsonElement p)

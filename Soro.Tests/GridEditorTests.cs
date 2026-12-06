@@ -192,4 +192,76 @@ public class GridEditorTests
         Assert.Contains(new Workbook(Typed + "\n  readonly\n", TestDirs.New()).Diagnostics, d => d.Message.Contains("a pivot is calculated"));
         Assert.Contains(new Workbook("readonly yes\n" + Typed, TestDirs.New()).Diagnostics, d => d.Message.Contains("`readonly` stands alone"));
     }
+
+    // ---- a table begun in the preview: its name, its columns, its rows ----
+
+    static string Applied(string text, LineEdit e)
+    {
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+        lines[e.Line] = lines[e.Line][..e.Start] + e.Text + lines[e.Line][e.End..];
+        return string.Join("\n", lines);
+    }
+
+    [Fact]
+    public void A_table_is_begun_by_its_name_its_columns_and_its_rows_as_in_a_spreadsheet()
+    {
+        var dir = TestDirs.New();
+        string path = Path.Combine(dir, "book.soro"), csv = Path.Combine(dir, "prices.csv");
+        string book = "book b\n";
+        // Its name: a line of the book, and an empty file beside it.
+        var (made, create) = GridEditor.NewTable(new Workbook(book, dir), path, book, "prices");
+        Assert.Equal(csv, create);
+        book = Applied(book, Assert.Single(made.Edits));
+        Assert.Equal("book b\n\ntable prices from prices.csv\n", book);
+        File.WriteAllText(csv, "");
+        var wb = new Workbook(book, dir);
+        // (An empty file is a table not begun: said, and no error.)
+        Assert.Equal(("SR226", Severity.Warning), (wb.Diagnostics.Single().Code, wb.Diagnostics.Single().Severity));
+        Assert.True(BookModel.Build(wb).Tables.Single().Typed);
+
+        // Its columns: names typed, written into the first line of the file.
+        File.WriteAllText(csv, GridEditor.Apply(wb, GridEditor.AddColumn(wb, path, book, wb.FindTable("prices")!, "item").Edits)[csv]);
+        wb = new Workbook(book, dir);
+        File.WriteAllText(csv, GridEditor.Apply(wb, GridEditor.AddColumn(wb, path, book, wb.FindTable("prices")!, "unit price").Edits)[csv]);
+        Assert.Equal("item,unit price", File.ReadAllText(csv).TrimEnd());
+        wb = new Workbook(book, dir);
+        Assert.Equal(["item", "unit price"], wb.FindTable("prices")!.Columns.Select(c => c.Name));
+
+        // Its rows: a cell typed under the last row.
+        File.WriteAllText(csv, GridEditor.Apply(wb, GridEditor.Set(wb, path, book, wb.FindTable("prices")!, 0, "item", "tea").Edits)[csv]);
+        wb = new Workbook(book, dir);
+        File.WriteAllText(csv, GridEditor.Apply(wb, GridEditor.Set(wb, path, book, wb.FindTable("prices")!, 0, "unit price", "1200").Edits)[csv]);
+        wb = new Workbook(book, dir);
+        File.WriteAllText(csv, GridEditor.Apply(wb, GridEditor.Set(wb, path, book, wb.FindTable("prices")!, 1, "item", "milk").Edits)[csv]);
+        Assert.Equal("item,unit price\ntea,1200\nmilk,", File.ReadAllText(csv).Replace("\r\n", "\n").TrimEnd('\n'));
+
+        // A calculated column: NAME = FORMULA, a line of the book.
+        wb = new Workbook(book, dir);
+        book = Applied(book, Assert.Single(GridEditor.AddColumn(wb, path, book, wb.FindTable("prices")!, "double = item").Edits));
+        Assert.Equal("book b\n\ntable prices from prices.csv\n  col double = item\n", book);
+
+        // What cannot be: a name that is taken, a name that is none, a file there already (it is read, not made).
+        wb = new Workbook(book, dir);
+        Assert.Contains("has a column 'item' already", GridEditor.AddColumn(wb, path, book, wb.FindTable("prices")!, "item").Message);
+        Assert.Contains("has a 'prices' already", GridEditor.NewTable(wb, path, book, "prices").Change.Message);
+        Assert.Contains("cannot be the name of a table", GridEditor.NewTable(wb, path, book, "my table").Change.Message);
+        File.WriteAllText(Path.Combine(dir, "other.csv"), "a\n1\n");
+        Assert.Null(GridEditor.NewTable(wb, path, book, "other").Create);
+    }
+
+    [Fact]
+    public void A_table_written_in_the_book_takes_a_column_and_a_row_as_lines_of_the_book()
+    {
+        var (wb, _, path) = OpenTyped();
+        string book = Applied(Typed, Assert.Single(GridEditor.AddColumn(wb, path, Typed, wb.FindTable("rates")!, "since").Edits));
+        Assert.Contains("  col rate : 円\n  col since\n  - a, 50000\n", book.Replace("\r\n", "\n"));
+        string more = Applied(Typed, Assert.Single(GridEditor.Set(wb, path, Typed, wb.FindTable("rates")!, 2, "rate", "90,000 円").Edits));
+        Assert.Contains("  - b, 70000\n  - , 90000\n", more.Replace("\r\n", "\n"));
+        // A data column is added where the data is; a table made from another takes a calculated one.
+        string made = Typed + "\n\ntable big from items\n  where qty > 1\n";
+        var (other, _, otherPath) = OpenTyped(made);
+        Assert.Contains("is made from 'items'", GridEditor.AddColumn(other, otherPath, made, other.FindTable("big")!, "x").Message);
+        Assert.True(GridEditor.AddColumn(other, otherPath, made, other.FindTable("big")!, "twice = qty * 2").Ok);
+        Assert.Contains("is a pivot", GridEditor.AddColumn(other, otherPath, made, other.FindTable("byId")!, "x").Message);
+    }
 }

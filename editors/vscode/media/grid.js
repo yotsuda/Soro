@@ -165,7 +165,7 @@
     let whereOf = null;               // where each row of the table is on the page (when hidden: the row that hides it)
 
     function rebuild() {
-        if (!levels && opened.size === 0) { vis = whereOf = null; rows = tableRows; return; }
+        if (!levels && opened.size === 0) { vis = whereOf = null; rows = tableRows + (grows() ? 1 : 0); return; }
         if (!levels) hollow = null;
         const g = [], d = [], l = [], p = [];
         whereOf = new Int32Array(tableRows);
@@ -335,6 +335,13 @@
         const shown = (book.tables || []).find(t => t.name === table);
         return !!shown && !!shown.typed;
     }
+
+    // The table of the book that is shown, when one is.
+    function shownTable() { return book && table !== null ? (book.tables || []).find(t => t.name === table) || null : null; }
+    // Whether a row is shown under the last, to type a new one into: a table whose cells are typed, with all its rows
+    // in their own order (a new row of a filtered table might not be among those shown).
+    function grows() { const t = shownTable(); return !!t && !!t.typed && !t.filter && t.columns.length > 0; }
+    function isNewRow(r) { return !vis && r === tableRows && grows(); }
 
     function send(type, payload) {
         // With rows opened under a pivot's rows, the rows of the page are not those of the table: what is sent is the table's.
@@ -916,7 +923,7 @@
     function drawTabs() {
         drawTexts();
         const all = tabsOf();
-        tabs.hidden = all.length === 0;
+        tabs.hidden = all.length === 0 && !book;
         tabs.replaceChildren();
         for (const one of all) {
             if (one.table) {
@@ -950,6 +957,13 @@
                 tab.addEventListener('dblclick', () => reveal(p.line));
                 tabs.append(tab);
             }
+        }
+        // After the last tab: a new table, by its name (a CSV file beside the book, read by a line of the book).
+        if (book) {
+            const add = el('button', 'tab-add', '+');
+            add.title = say('newTable');
+            add.addEventListener('click', () => askText(say('newTable'), say('newTableAbout'), '', name => { if (name.trim()) vscode.postMessage({ type: 'newTable', name }); }));
+            tabs.append(add);
         }
         tabs.append(headFold);
     }
@@ -1550,9 +1564,11 @@
         head.style.width = foot.style.width = filterBar.style.width = width + 'px';
         // The rows shown under a pivot's row have the source's columns: they may reach further than the pivot's own.
         body.style.width = Math.max(width, ...[...opened.values()].map(d => gutter + INSET + d.widths.reduce((a, b) => a + b, 0))) + 'px';
-        sizeText.textContent = columns === 0 ? '' : filterable && !vis && rows !== fileRows
-            ? say('shown', rows.toLocaleString(), fileRows.toLocaleString(), columns.toLocaleString())
-            : say('size', (vis ? tableRows : rows).toLocaleString(), columns.toLocaleString());
+        // (The row under the last, to type a new one into, is no row of the table yet.)
+        const held = rows - (isNewRow(tableRows) ? 1 : 0);
+        sizeText.textContent = columns === 0 ? '' : filterable && !vis && held !== fileRows
+            ? say('shown', held.toLocaleString(), fileRows.toLocaleString(), columns.toLocaleString())
+            : say('size', (vis ? tableRows : held).toLocaleString(), columns.toLocaleString());
     }
 
     function layout() {
@@ -1594,6 +1610,20 @@
             cell.append(grip(c));
             if (c > 0) { const left = grip(c - 1); left.classList.add('left'); cell.append(left); }
             head.append(cell);
+        }
+
+        // After the last column of a table whose cells are typed: the place for a new column. What is typed there
+        // is its name, or NAME = FORMULA.
+        const shown = shownTable();
+        if (shown && shown.typed && !shown.filter) {
+            const add = el('div', 'cell add', '+');
+            add.title = say('addColumn');
+            add.addEventListener('mousedown', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                askText(say('addColumn'), say('addColumnAbout'), '', text => { if (text.trim()) send('addColumn', { text }); });
+            });
+            head.append(add);
         }
 
         buildFilters();
@@ -1745,7 +1775,8 @@
             row.style.top = topOf(r) + 'px';
             row.dataset.r = r;
 
-            const number = el('div', 'num-cell', data && !node ? String(data.line) : '');
+            const number = el('div', 'num-cell', data && !node ? String(data.line) : isNewRow(r) ? '+' : '');
+            if (isNewRow(r)) { row.classList.add('new'); number.title = say('newRow'); }
             number.style.width = gutter + 'px';
             number.dataset.r = r;
             row.append(number);
@@ -2672,7 +2703,7 @@
     let lastTyped = null;             // the cell typed last, with what it held: put back when the value is not taken
 
     function type(r, c, start) {
-        const data = cache.get(r);
+        const data = cache.get(r) || (isNewRow(r) ? { cells: [] } : null);
         if (!data || typing) return;
         select(r, c, r, c);
         bringIntoView(r, c);

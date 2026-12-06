@@ -231,9 +231,20 @@ public static partial class GridEditor
     public static GridChange Set(Workbook wb, string bookPath, string bookText, TableData t, int row, string columnName, string value)
     {
         if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: it is calculated. Change the table it is made from ('{t.Source?.Name}').");
-        if (t.Find(columnName) is not { } column || row < 0 || row >= t.RowCount) return GridChange.Refuse("The cell is not in the table any more.");
+        if (t.Find(columnName) is not { } column || row < 0 || row > t.RowCount) return GridChange.Refuse("The cell is not in the table any more.");
         if (!IsData(column)) return GridChange.Refuse($"'{column.Name}' is calculated: its formula is in the book.");
         string written = Normalize(value, TypeOf(wb, t, column));
+        // The row under the last: a new row, with this one cell. Of a table written in the book, a new `- ` line.
+        if (row == t.RowCount && t.Decl.SourceFile == null && t.Source == null)
+        {
+            if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
+            var own = t.Columns.Where(c => c.Raw != null).ToList();
+            var all = bookText.Replace("\r\n", "\n").Split('\n');
+            int after = Under(all, t);
+            string indent = t.Decl.Rows.Count > 0 && t.Decl.Rows[^1].Line - 1 < all.Length ? all[t.Decl.Rows[^1].Line - 1][..all[t.Decl.Rows[^1].Line - 1].IndexOf('-')] : "  ";
+            string line = indent + "- " + string.Join(", ", own.Select(c => ReferenceEquals(c, Origin(column)) ? Quote(written) : "")).TrimEnd();
+            return new GridChange(true, "", [new LineEdit(bookPath, after, all[after].Length, all[after].Length, "\n" + line)]);
+        }
         if (wb.Home(t, row, column) is var (home, homeRow, origin) && home.Decl.SourceFile == null && home.Source == null && homeRow < home.Decl.Rows.Count)
         {
             // A row written in the book: `  - a, b, c`. The field is written where it stands, the blanks before it kept.
@@ -260,6 +271,83 @@ public static partial class GridEditor
         }
         var built = Build(wb, t, new Dictionary<(int Row, Column Column), string> { [(row, column)] = written });
         return built.Ok ? built with { Message = "" } : built;
+    }
+
+    // ---- a column, a table: what a spreadsheet makes by typing a name ----
+
+    // The last line of a table's block in the book (from 0): the lines under its head that are set in from the margin.
+    static int Under(string[] lines, TableData t)
+    {
+        int last = t.Decl.Line - 1;
+        for (int i = last + 1; i < lines.Length && (lines[i].Length == 0 || char.IsWhiteSpace(lines[i][0])); i++)
+            if (lines[i].Trim().Length > 0) last = i;
+        return last;
+    }
+
+    /// <summary>
+    /// A column added to a table from its preview, by what was typed over the place for a new one. A name: a column
+    /// of the data, written into the first line of the table's CSV file (for a table written in the book: a `col`
+    /// line). `NAME = FORMULA`: a calculated column, a `col` line of the book.
+    /// </summary>
+    public static GridChange AddColumn(Workbook wb, string bookPath, string bookText, TableData t, string typed)
+    {
+        typed = typed.Trim();
+        if (typed.Length == 0) return GridChange.Refuse("");
+        if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: what it calculates is chosen over it, or written in the book.");
+        if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
+        int eq = typed.IndexOf('=');
+        string name = (eq < 0 ? typed : typed[..eq]).Trim();
+        if (t.Find(name) != null) return GridChange.Refuse($"'{t.Name}' has a column '{name}' already.");
+        var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        // Under the last line that says a column of the table (its head, when none does).
+        // (A table that says none: over its first row when it is written in the book, else under its last line.)
+        var said = t.Columns.Where(c => c.Decl != null && c.Decl.Line > t.Decl.Line).Select(c => c.Decl!.Line - 1).ToList();
+        int after = said.Count > 0 ? said.Max() : t.Decl.Rows.Count > 0 ? t.Decl.Rows[0].Line - 2 : Under(lines, t);
+        LineEdit Col(string says) => new(bookPath, after, lines[after].Length, lines[after].Length, "\n  " + says);
+
+        if (eq >= 0)
+        {
+            string formula = typed[(eq + 1)..].Trim();
+            if (!Lexer.IsName(name) || formula.Length == 0) return GridChange.Refuse("A calculated column is typed as NAME = FORMULA (金額 = 数量 * 単価).");
+            return new GridChange(true, "", [Col($"col {name} = {formula}")]);
+        }
+        if (t.Source != null) return GridChange.Refuse($"'{t.Name}' is made from '{t.Source.Name}': a column of the data is added there. Here, type NAME = FORMULA for a calculated one.");
+        if (t.Decl.SourceFile == null)
+        {
+            if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' cannot be the name of a column of a table written in the book: letters and digits, no blanks.");
+            return new GridChange(true, "", [Col($"col {name}")]);
+        }
+        if (t.Files.Count != 1) return GridChange.Refuse($"'{t.Name}' reads {t.Files.Count} files: add the column in the files.");
+        if (t.Decl.Widths != null) return GridChange.Refuse(FixedRows.ReadOnly(t.Name));
+        if (JsonRows.Is(t.Files[0])) return GridChange.Refuse(JsonRows.ReadOnly(t.Name));
+        if (t.Decl.ColumnNames != null) return GridChange.Refuse($"The book names the columns of '{t.Name}' (`names`): add the name there.");
+        var file = wb.ReadFile(t.Files[0]).Replace("\r\n", "\n").Split('\n');
+        char between = Path.GetExtension(t.Files[0]).ToLowerInvariant() is ".tsv" or ".tab" ? '\t' : ',';
+        var edits = new List<LineEdit> { new(t.Files[0], 0, file[0].Length, file[0].Length, (file[0].Length == 0 ? "" : between.ToString()) + Quote(name)) };
+        // A table that says which columns it shows (`show a, b`) shows the new one too.
+        if (t.Decl.Show.Count > 0 && t.Decl.ShowLine > 0 && Lexer.IsName(name))
+            edits.Add(new LineEdit(bookPath, t.Decl.ShowLine - 1, lines[t.Decl.ShowLine - 1].TrimEnd().Length, lines[t.Decl.ShowLine - 1].Length, ", " + name));
+        return new GridChange(true, "", edits);
+    }
+
+    /// <summary>
+    /// A table made from the preview of a book, by its name: a line of the book that reads `NAME.csv` beside it. The
+    /// file is made empty when it is not there (<c>Create</c>): its columns are then typed into the table.
+    /// </summary>
+    public static (GridChange Change, string? Create) NewTable(Workbook wb, string bookPath, string bookText, string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return (GridChange.Refuse(""), null);
+        if (!Lexer.IsName(name)) return (GridChange.Refuse($"'{name}' cannot be the name of a table: letters and digits, no blanks (it is written in formulas)."), null);
+        var d = wb.Decl;
+        if (wb.FindTable(name) != null || d.Views.Any(v => v.Name == name) || d.Charts.Any(c => c.Name == name) || d.Pages.Any(p => p.Name == name) || d.Values.Any(v => v.Name == name))
+            return (GridChange.Refuse($"The book has a '{name}' already."), null);
+        string file = Path.Combine(wb.BaseDir, name + ".csv");
+        var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        int last = lines.Length - 1;
+        while (last > 0 && lines[last].Trim().Length == 0) last--;
+        string says = (lines[last].Trim().Length == 0 ? "" : "\n\n") + $"table {name} from {name}.csv";
+        return (new GridChange(true, "", [new LineEdit(bookPath, last, lines[last].Length, lines[last].Length, says)]), File.Exists(file) ? null : file);
     }
 
     // ---- from cells to edits ----

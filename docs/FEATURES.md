@@ -151,6 +151,11 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   found by its row. A calculated cell is not typed: the same keys lead to its formula. `readonly`
   under a table (at the margin: for the whole book) keeps its cells from being typed, pasted or
   emptied there.
+- **A table is begun in the preview, as a sheet is in a spreadsheet**: the + after the tabs asks
+  for a name, makes an empty CSV file of that name beside the book and writes the line that reads it;
+  the + beside the columns asks for a column's name (written into the first line of the file), or
+  `NAME = FORMULA` for a calculated column (a `col` line of the book); and the row under the last is
+  typed into to add a row. A table written in the book takes its column and its row as lines of the book.
 - **A table of a book is filtered and sorted in its preview** as a CSV file's grid is (the mark
   at the right of a column's name, or Ctrl+Shift+L): a way of looking at it, which changes nothing
   of the book. What is to stay is written in the book, with `where` and `sort`.

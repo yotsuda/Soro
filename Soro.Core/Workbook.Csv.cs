@@ -131,6 +131,7 @@ public sealed partial class Workbook
         t.Origin = string.Join(", ", files.Select(f => Path.GetRelativePath(BaseDir, f).Replace('\\', '/')));
         t.Files.AddRange(files);
 
+        bool named0 = t.Decl.ColumnNames != null || t.Decl.Widths != null;
         string[]? header = null;
         var records = new List<GreenRecord>();
         var places = new List<int>();
@@ -148,6 +149,13 @@ public sealed partial class Workbook
             }
             catch (InvalidDataException e) { Error("SR223", e.Message, t.Decl.Line, t.Name); continue; }
             var outlined = _sources.OutlineOf(tree);
+            // A file with nothing in it at all is a table not begun yet (one made from the preview, by its name): it has
+            // no columns, which is said, and is no error. Its first line is typed there.
+            if (tree.RecordCount == 0 && files.Length == 1 && !named0)
+            {
+                Diagnostics.Add(new Diagnostic("SR226", Severity.Warning, $"'{name}' is empty: the table has no columns yet. Name them in its first line (in the preview: the + beside the columns)", t.Decl.Line, t.Name));
+                continue;
+            }
             if (tree.RecordCount == 0 || tree[0].IsBlank) { Error("SR223", $"'{name}' is empty, or starts with an empty line: its first line must name the columns", t.Decl.Line, t.Name); continue; }
 
             // `names A, B, C`: the book names the columns, and the first line of the file is a row as any other. (For a

@@ -759,6 +759,19 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
         clear: (block, table) => change('soro/table/clear', { uri: of(), table, ...block }),
         // A cell of a table's data typed in the preview: written into its CSV file (or its line of the book).
         set: (row, column, value, table) => change('soro/table/set', { uri: of(), table, row, column, value }),
+        addColumn: (text, table) => change('soro/table/addColumn', { uri: of(), table, text }),
+        // A table begun from the preview: its CSV file is made (empty) beside the book, the book's line is written, and its tab comes to the front.
+        newTable: async name => {
+            const answer = await client!.sendRequest<(Change & { create?: string | null }) | null>('soro/table/new', { uri: of(), name });
+            if (!answer) return undefined;
+            if (!answer.ok) return answer.message ? { message: answer.message, bad: true } : undefined;
+            const edit = new vscode.WorkspaceEdit();
+            if (answer.create) edit.createFile(vscode.Uri.parse(answer.create), { ignoreIfExists: true });
+            for (const file of answer.files ?? []) for (const e of file.edits) edit.replace(vscode.Uri.parse(file.uri), new vscode.Range(e.startLine, e.startCharacter, e.endLine, e.endCharacter), e.text);
+            if (!await vscode.workspace.applyEdit(edit)) return { message: t('The book could not be changed.'), bad: true };
+            void vscode.commands.executeCommand('soro.showTable', of(), name.trim());
+            return undefined;
+        },
         detail: (row, table) => client!.sendRequest('soro/table/detail', { uri: of(), table, row }),
         // A pivot put together otherwise from the preview: the book's lines are written anew, as one step Undo takes back.
         fields: table => client!.sendRequest('soro/pivot/fields', { uri: of(), table }),

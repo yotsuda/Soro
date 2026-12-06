@@ -695,3 +695,10 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 .texts .lys-fence { margin: 6px 0; overflow: auto; }
 .texts .lys-fence svg { display: block; max-width: 100%; height: auto; }
 .texts .lys-fence-note { font-style: italic; color: var(--vscode-descriptionForeground); }
+
+/* A table begun in the preview: the + after the tabs, the + beside the columns, the row under the last. */
+.tab-add { flex: none; align-self: center; margin-left: 4px; padding: 0 8px 2px; border: 1px solid transparent; border-radius: 4px; color: var(--soft); background: none; font: inherit; font-size: 1.15em; line-height: 1.2; cursor: pointer; }
+.tab-add:hover { color: var(--vscode-editor-foreground); border-color: var(--line); }
+#head .cell.add { width: 34px; text-align: center; color: var(--soft); cursor: pointer; font-size: 1.1em; }
+#head .cell.add:hover { color: var(--vscode-editor-foreground); }
+.row.new .num-cell { color: var(--soft); }
