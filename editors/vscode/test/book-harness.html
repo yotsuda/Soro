@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<!--
+  The preview of a book outside VS Code: the same media/grid.js and grid.css, a stand-in for the editor's theme and
+  for the extension, and a book as `soro check BOOK.soro --json` prints it.
+
+    soro check BOOK.soro --json > test/data/book.json
+    node test/serve.js      then open http://localhost:8765/test/book-harness.html?book=data/book.json
+    ...&dark                the dark theme
+
+  The texts of the book (```md) are given the page as HTML, which in VS Code the extension has made by VS Code's own
+  Markdown: here a text is set as HTML by a few rules of this page (headings, lists, bold, code, links), enough to see
+  how it stands. What the page sends is shown in the title of the window.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Soro book harness</title>
+<style>
+    :root {
+        --vscode-font-family: "Segoe UI", "Yu Gothic UI", sans-serif;
+        --vscode-font-size: 13px;
+        --vscode-foreground: #1f1f1f;
+        --vscode-editor-background: #ffffff;
+        --vscode-editor-foreground: #1f1f1f;
+        --vscode-editorWidget-border: #d0d0d0;
+        --vscode-panel-border: #d0d0d0;
+        --vscode-descriptionForeground: #6b6b6b;
+        --vscode-editorError-foreground: #c72e2e;
+        --vscode-editorWarning-foreground: #a66f00;
+        --vscode-testing-iconPassed: #2e7d32;
+        --vscode-editor-font-family: Consolas, "Cascadia Mono", monospace;
+        --vscode-focusBorder: #005fb8;
+        --vscode-textLink-foreground: #005fb8;
+    }
+    :root.dark {
+        --vscode-foreground: #cccccc;
+        --vscode-editor-background: #1f1f1f;
+        --vscode-editor-foreground: #cccccc;
+        --vscode-editorWidget-border: #454545;
+        --vscode-panel-border: #454545;
+        --vscode-descriptionForeground: #9d9d9d;
+        --vscode-editorError-foreground: #f85149;
+        --vscode-editorWarning-foreground: #cca700;
+        --vscode-testing-iconPassed: #73c991;
+        --vscode-focusBorder: #0078d4;
+        --vscode-textLink-foreground: #4daafc;
+    }
+</style>
+<link rel="stylesheet" href="../media/grid.css">
+</head>
+<body>
+<div id="summary" hidden></div>
+<div id="tabs" hidden></div>
+<div id="view" tabindex="0"><div id="head"></div><div id="body"></div><div id="foot" hidden></div></div>
+<div id="tip" hidden></div>
+<div id="status"><span id="size"></span><span id="selection"></span><span id="message"></span></div>
+<script>
+    const query = new URLSearchParams(location.search);
+    if (query.has('dark')) { document.documentElement.classList.add('dark'); addEventListener('DOMContentLoaded', () => document.body.classList.add('vscode-dark')); }
+    let book = null;
+    const sent = [];
+
+    // Markdown as HTML, roughly: what VS Code's own Markdown does for the extension.
+    function html(text) {
+        const escape = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        const inline = s => escape(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*([^*]+)\*/g, '<em>$1</em>').replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" data-href="$2">$1</a>');
+        const out = [];
+        let list = false, para = [];
+        const flush = () => { if (para.length) { out.push('<p>' + para.map(inline).join('\n') + '</p>'); para = []; } if (list) { out.push('</ul>'); list = false; } };
+        for (const line of text.split('\n')) {
+            const heading = /^(#{1,6})\s+(.*)$/.exec(line), item = /^\s*[-*]\s+(.*)$/.exec(line);
+            if (heading) { flush(); out.push(`<h${heading[1].length} class="code-line" data-line="0">${inline(heading[2])}</h${heading[1].length}>`); }
+            else if (item) { if (para.length) flush(); if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(item[1]) + '</li>'); }
+            else if (line.trim() === '') flush();
+            else { if (list) flush(); para.push(line); }
+        }
+        flush();
+        return '<span id="markdown-mermaid" aria-hidden="true" data-config="{}"></span>\n<script>window.__ran = true<\/script>' + out.join('\n');
+    }
+    const withHtml = holder => { for (const text of (holder && holder.texts) || []) text.html = html(text.text); };
+
+    window.acquireVsCodeApi = () => ({
+        postMessage(m) {
+            sent.push(m.type);
+            document.title = sent.slice(-8).join(' ');
+            if (m.type === 'rows') {
+                const t = book.tables.find(one => one.name === m.table) || book.tables[0];
+                const rows = t.rows.slice(m.from, m.from + m.count).map((r, i) => ({ line: (r.line ?? m.from + i) + 1, cells: r.cells.map(c => c.text), errors: null, state: null }));
+                setTimeout(() => window.postMessage({ type: 'rows', answer: { from: m.from, total: t.rowCount, table: t.name, rows } }), 20);
+            }
+        },
+        getState: () => undefined,
+        setState: () => undefined,
+    });
+
+    fetch(query.get('book') || 'data/book.json').then(r => r.json()).then(read => {
+        book = read;
+        withHtml(book);
+        book.tables.forEach(withHtml);
+        (book.charts || []).forEach(withHtml);
+        const script = document.createElement('script');
+        script.src = '../media/grid.js';
+        script.onload = () => window.postMessage({ type: 'book', book });
+        document.body.append(script);
+    });
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@ namespace Soro;
 /// A calculated book as plain data, for a screen to draw: the preview in the editor gets this, and
 /// `soro check --json` prints it. Everything is already text, formatted as the report shows it.
 /// </summary>
-public sealed record BookModel(string? Title, List<ValueModel> Values, List<TableModel> Tables, List<CheckModel> Checks, List<FindingModel> Findings, List<ChartModel> Charts)
+public sealed record BookModel(string? Title, List<ValueModel> Values, List<TableModel> Tables, List<CheckModel> Checks, List<FindingModel> Findings, List<ChartModel> Charts, List<TextModel>? Texts = null)
 {
     /// <param name="viewed">A table as a reader looks at it (filtered, sorted): shown in place of the table, under its name, with what was asked of it.</param>
     public static BookModel Build(Workbook wb, int maxRows = 500, Func<TableData, (TableData Shown, TableFilter Filter)?>? viewed = null)
@@ -74,7 +74,8 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             tables.Add(new TableModel(t.Name, t.Decl.IsPivot, table.Origin, table.Decl.Line, table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: wb.Hollow(t), Filter: looked?.Filter, Stripes: table.Decl.Stripes,
                 // The line of the `total` that names each column shown (the first of them for a column it does not name: the row's own line).
                 TotalLines: totals == null ? null : [.. t.Shown.Select(c => table.Decl.TotalLines.GetValueOrDefault(c.Name,
-                    c.Kind == ColumnKind.Cell && table.Decl.TotalLines.TryGetValue("cell", out int cells) ? cells : table.Decl.TotalLines.Values.DefaultIfEmpty(table.Decl.Line).Min()))]));
+                    c.Kind == ColumnKind.Cell && table.Decl.TotalLines.TryGetValue("cell", out int cells) ? cells : table.Decl.TotalLines.Values.DefaultIfEmpty(table.Decl.Line).Min()))],
+                Texts: TextsOf(table.Decl.Texts)));
         }
 
         var checks = wb.Checks.Select(c => new CheckModel(c.Decl.Line, c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated)).ToList();
@@ -86,11 +87,13 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             var columns = v.Columns.Select((name, i) => new ColumnModel(name, i < v.KeyColumns ? "key" : "cell", null, v.Line, v.Right[i], null, null)).ToList();
             var widths = v.Columns.Select((name, i) => Math.Max(TextReport.Width(name), v.Rows.Take(50).Select(r => TextReport.Width(r[i])).DefaultIfEmpty(0).Max())).ToList();
             var rows = v.Rows.Take(maxRows).Select(r => new RowModel(string.Join(", ", r.Take(v.KeyColumns)), [.. r.Select(text => new CellModel(text, null))], null, null, null)).ToList();
-            tables.Add(new TableModel(v.Name, false, v.Source, v.Line, v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true, Stripes: v.Stripes));
+            tables.Add(new TableModel(v.Name, false, v.Source, v.Line, v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true, Stripes: v.Stripes, Texts: TextsOf(wb.Decl.Views.FirstOrDefault(d => d.Name == v.Name)?.Texts)));
         }
-        var charts = wb.Charts.Select(c => new ChartModel(c.Name, c.Line, c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit)).ToList();
-        return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts);
+        var charts = wb.Charts.Select(c => new ChartModel(c.Name, c.Line, c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts))).ToList();
+        return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts, TextsOf(wb.Decl.Texts));
     }
+
+    static List<TextModel>? TextsOf(List<Syntax.TextDecl>? texts) => texts is { Count: > 0 } ? [.. texts.Select(t => new TextModel(t.Text, t.Line))] : null;
 
     static readonly JsonSerializerOptions Json = new()
     {
@@ -108,7 +111,7 @@ public sealed record ValueModel(string Name, string Text, string Formula, int Li
 /// <summary><paramref name="Files"/>: the CSV files its rows come from (full paths); a row names one by its position here.</summary>
 public sealed record TableModel(
     string Name, bool Pivot, string Origin, int Line, string? Note, List<string> Files,
-    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null, TableFilter? Filter = null, string? Stripes = null, int[]? TotalLines = null);
+    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null, TableFilter? Filter = null, string? Stripes = null, int[]? TotalLines = null, List<TextModel>? Texts = null);
 
 /// <summary>
 /// What a reader asked of a table in its preview: the filters (each of a column, by its place among those shown)
@@ -120,7 +123,10 @@ public sealed record TableFilter(int Total, IReadOnlyList<ColumnFilter> Filters,
 /// A chart, as data to draw: <paramref name="Kind"/> is bar or line; <paramref name="X"/> names what is along
 /// the bottom, <paramref name="Categories"/> are its marks; each series has a number for each, or null.
 /// </summary>
-public sealed record ChartModel(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit);
+public sealed record ChartModel(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit, List<TextModel>? Texts = null);
+
+/// <summary>A text of the book or of a table, as it is written (Markdown), with the line of the fence that opens it. <see cref="Html"/>: as a screen draws it, when someone has made that of it.</summary>
+public sealed record TextModel(string Text, int Line, string? Html = null);
 
 /// <summary><paramref name="Kind"/>: data, key (a pivot's rows), computed, or cell (a pivot's spread column). <paramref name="Right"/>: numbers, to line up on the right.</summary>
 public sealed record ColumnModel(string Name, string Kind, string? Type, int Line, bool Right, string? Formula, string? Note);

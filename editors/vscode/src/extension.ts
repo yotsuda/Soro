@@ -18,6 +18,29 @@ interface SheetChanged { uri: string; version: number; rows: number; columns: nu
 /** The calculated book as the server sends it (Soro.Core's BookModel, without rows: the grid asks for those). */
 interface BookMessage { uri: string; version: number; book: unknown }
 
+/** A text of a book as the server sends it, and as the page is given it: with the HTML made of its Markdown. */
+interface BookText { text: string; line: number; html?: string }
+
+// The HTML of each text that was made, by the text: a book is sent again at every key, and its texts are mostly the same.
+const textHtml = new Map<string, string>();
+
+/** Puts the HTML that is known into the texts of a book (its own, its tables', its charts'); answers with the texts whose HTML is not known yet. */
+function setTexts(book: unknown): string[] {
+    const missing = new Set<string>();
+    const of = (holder: unknown): void => {
+        for (const text of (holder as { texts?: BookText[] | null } | null)?.texts ?? []) {
+            const html = textHtml.get(text.text);
+            if (html === undefined) missing.add(text.text); else text.html = html;
+        }
+    };
+    const whole = book as { tables?: unknown[]; charts?: unknown[] } | null;
+    of(whole);
+    for (const table of whole?.tables ?? []) of(table);
+    for (const chart of whole?.charts ?? []) of(chart);
+    if (textHtml.size > 2000) textHtml.clear();
+    return [...missing];
+}
+
 let client: LanguageClient | undefined;
 
 /** The grid of a CSV file on its own, and the file it shows. */
@@ -54,6 +77,8 @@ export interface Api {
     useClipboard(other: Clipboard): void;
     /** What the page of a CSV file's own editor (the grid it opens in) asks of the extension. */
     editor(uri: string): GridHandlers | undefined;
+    /** A book as its previews were last given it (with the HTML of its texts, once that is made), by the book's URI. */
+    shown(uri: string): unknown;
     /** The preview of a book that is open, by the book's URI. */
     preview(uri: string): GridHandlers | undefined;
 }
@@ -87,7 +112,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
 
     client.onNotification('soro/preview', (message: BookMessage) => {
         latest.set(message.uri, message);
-        for (const one of previews) if (one.uri === message.uri) one.panel.post({ type: 'book', book: message.book, words: words() });
+        const show = (): void => { for (const one of previews) if (one.uri === message.uri) one.panel.post({ type: 'book', book: message.book, words: words() }); };
+        // The texts of the book (```md) are Markdown: VS Code's own Markdown makes HTML of them. What was made before is
+        // put in at once; a text that is new is shown as it is written for the moment it takes, and then again as HTML.
+        const fresh = setTexts(message.book);
+        show();
+        if (fresh.length > 0) {
+            void Promise.all(fresh.map(async text => {
+                try { textHtml.set(text, await vscode.commands.executeCommand<string>('markdown.api.render', text)); } catch { /* no Markdown here: it stays as written */ }
+            })).then(() => { if (latest.get(message.uri) === message && setTexts(message.book).length < fresh.length) show(); });
+        }
         void filesOf(message.uri);
     });
 
@@ -326,6 +360,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         received: () => ({ sheet: sheet?.panel.received ?? [], book: book?.panel.received ?? [] }),
         useClipboard: other => { clipboard = other; },
         editor: uri => sheetEditor?.handlersOf(uri),
+        shown: uri => latest.get(uri)?.book,
         preview: uri => [...previews].find(one => one.uri === uri)?.handlers,
     };
 }

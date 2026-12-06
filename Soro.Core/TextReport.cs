@@ -9,6 +9,7 @@ public static class TextReport
     {
         var sb = new StringBuilder();
         if (wb.Decl.Title != null) sb.AppendLine($"book {wb.Decl.Title}");
+        Texts(sb, wb.Decl.Texts);
 
         var values = wb.Values.ToList();
         if (values.Count > 0)
@@ -22,6 +23,7 @@ public static class TextReport
             sb.AppendLine();
             var key = t.Keys.Count > 0 ? $", key {string.Join(", ", t.Keys.Select(k => k.Name))}" : "";
             sb.AppendLine($"{(t.Decl.IsPivot ? "pivot" : "table")} {t.Name}: {t.RowCount} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}");
+            Texts(sb, t.Decl.Texts);
             if (t.Columns.Count > 0) Grid(sb, wb, t, [.. Enumerable.Range(0, Math.Min(t.RowCount, maxRows))], t.RowCount, totals: true);
         }
 
@@ -109,6 +111,13 @@ public static class TextReport
     }
 
     /// <summary>Columns a string takes in a terminal: kana, kanji and full-width forms take two.</summary>
+    // The texts written with the book or a table (Markdown), as they are written: what the tables are about, in words.
+    static void Texts(StringBuilder sb, List<Syntax.TextDecl> texts)
+    {
+        foreach (var text in texts)
+            foreach (var line in text.Text.Split('\n')) sb.AppendLine(line.Length == 0 ? "  |" : $"  | {line}");
+    }
+
     public static int Width(string s)
     {
         int width = 0;

@@ -25,6 +25,8 @@ The first release, as a preview.
 - `[book]` **Tables made from tables**: `where` and `sort`, `join` (with `left join` and
   `full join`), and `pivot` with rows, a column spread across, totals, and rows that open to show
   what stands behind them. `view` lays a table out across a key; `chart` draws bars and lines.
+- `[book]` **Texts in Markdown** (between ` ```md ` and ` ``` `) say what a book and each of its tables are
+  about, and are shown with them in the preview: the notes of an analysis beside its numbers.
 - `[book]` **The preview is a grid too**: a cell typed in it goes to its row of the CSV file; a
   pivot is put together from lists over it; a click leads to the line of the book that says the
   column.

@@ -550,3 +550,26 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 #fields .label.rows::before, #fields .label.cols::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; }
 #fields .label.rows::before { background: var(--rows-hue); }
 #fields .label.cols::before { background: var(--cols-hue); }
+
+/* The texts of a book (```md): Markdown, as VS Code's own preview sets it, in the colors of the theme. */
+.texts { flex: none; max-height: 34vh; overflow: auto; padding: 2px 12px 6px; border-bottom: 1px solid var(--vscode-panel-border, transparent); }
+#summary .texts { padding: 4px 0 0; border-bottom: none; max-height: 30vh; }
+.texts .text { cursor: default; line-height: 1.5; color: var(--vscode-foreground); }
+.texts .text + .text { margin-top: 6px; }
+.texts h1, .texts h2, .texts h3, .texts h4, .texts h5, .texts h6 { margin: 6px 0 4px; font-weight: 600; line-height: 1.25; }
+.texts h1 { font-size: 1.35em; }
+.texts h2 { font-size: 1.2em; }
+.texts h3, .texts h4, .texts h5, .texts h6 { font-size: 1.05em; }
+.texts p, .texts ul, .texts ol, .texts blockquote, .texts pre, .texts table { margin: 4px 0; }
+.texts ul, .texts ol { padding-left: 22px; }
+.texts li > p { margin: 0; }
+.texts code { font-family: var(--vscode-editor-font-family, monospace); font-size: 0.95em; background: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.15)); padding: 0 3px; border-radius: 3px; }
+.texts pre { background: var(--vscode-textCodeBlock-background, rgba(127, 127, 127, 0.15)); padding: 6px 8px; border-radius: 3px; overflow: auto; white-space: pre; }
+.texts pre code { background: none; padding: 0; }
+.texts blockquote { border-left: 3px solid var(--vscode-textBlockQuote-border, rgba(127, 127, 127, 0.4)); padding-left: 10px; color: var(--vscode-descriptionForeground); }
+.texts a { color: var(--vscode-textLink-foreground); cursor: pointer; }
+.texts a:hover { color: var(--vscode-textLink-activeForeground); }
+.texts table { border-collapse: collapse; }
+.texts th, .texts td { border: 1px solid var(--vscode-panel-border, rgba(127, 127, 127, 0.35)); padding: 2px 8px; }
+.texts hr { border: none; border-top: 1px solid var(--vscode-panel-border, rgba(127, 127, 127, 0.35)); margin: 6px 0; }
+.texts input[type="checkbox"] { margin: 0 4px 0 0; vertical-align: middle; }

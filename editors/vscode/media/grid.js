@@ -597,10 +597,76 @@
             item.addEventListener('click', () => reveal(f.line));
             list.append(item);
         }
-        summary.replaceChildren(title, list);
+        // The book's own texts (```md at the margin): what it is about, over every table.
+        summary.replaceChildren(title, list, ...(book.texts ? [textsOf(book.texts)] : []));
+    }
+
+    // ---- the texts of a book (```md): Markdown, made into HTML by the extension ----
+
+    // What a text may be made of. The HTML comes from VS Code's own Markdown, but the text is anyone's: what is not a
+    // part of plain Markdown (a script, a frame, a form, a picture from elsewhere, a handler on an element) is taken out.
+    const TEXT_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'STRONG', 'EM', 'B', 'I', 'CODE', 'PRE', 'BLOCKQUOTE',
+        'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'A', 'HR', 'BR', 'DEL', 'S', 'SPAN', 'DIV', 'INPUT', 'SUP', 'SUB']);
+    function cleaned(html) {
+        const holder = document.createElement('template');
+        holder.innerHTML = html;
+        const walk = node => {
+            for (const child of [...node.children]) {
+                // (What is no part of a text goes with what is in it; a word in a tag that is merely unknown stays, as words.)
+                if (['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'FORM', 'BUTTON', 'TEXTAREA', 'SELECT', 'IMG', 'VIDEO', 'AUDIO', 'LINK', 'META'].includes(child.tagName.toUpperCase())
+                    || child.tagName === 'INPUT' && child.getAttribute('type') !== 'checkbox') {
+                    child.remove();
+                    continue;
+                }
+                if (!TEXT_TAGS.has(child.tagName)) {
+                    child.replaceWith(document.createTextNode(child.textContent));
+                    continue;
+                }
+                for (const attribute of [...child.attributes]) {
+                    const keep = child.tagName === 'A' && attribute.name === 'href' && /^https?:\/\//i.test(attribute.value)
+                        || child.tagName === 'INPUT' && ['type', 'checked'].includes(attribute.name)
+                        || child.tagName === 'OL' && attribute.name === 'start'
+                        || (child.tagName === 'TH' || child.tagName === 'TD') && attribute.name === 'style' && /^text-align:\s*(left|right|center);?$/.test(attribute.value);
+                    if (!keep) child.removeAttribute(attribute.name);
+                }
+                if (child.tagName === 'INPUT') child.disabled = true;
+                walk(child);
+            }
+        };
+        walk(holder.content);
+        return holder.content;
+    }
+
+    // Texts as they are shown: each leads, clicked, to the line of the book it is written on; a link in it is opened
+    // by VS Code (outside this page).
+    function textsOf(texts) {
+        const box = el('div', 'texts');
+        for (const text of texts) {
+            const one = el('div', 'text');
+            if (text.html) one.append(cleaned(text.html)); else one.append(el('pre', '', text.text));
+            one.addEventListener('click', e => {
+                const link = e.target.closest ? e.target.closest('a[href]') : null;
+                e.preventDefault();
+                if (link) vscode.postMessage({ type: 'openLink', url: link.getAttribute('href') });
+                else if (!String(window.getSelection())) vscode.postMessage({ type: 'reveal', line: text.line, quiet: true });
+            });
+            box.append(one);
+        }
+        return box;
+    }
+
+    // The texts of the table (or the chart) that is shown: over it, under the tabs.
+    const tableTexts = el('div', 'texts of-table');
+    tableTexts.hidden = true;
+    view.parentNode.insertBefore(tableTexts, view);
+    function drawTexts() {
+        const shown = !book ? null : chart ? chart.texts : (book.tables.find(t => t.name === table) || {}).texts;
+        tableTexts.hidden = !shown;
+        tableTexts.replaceChildren(...(shown ? [...textsOf(shown).children] : []));
     }
 
     function drawTabs() {
+        drawTexts();
         tabs.hidden = !book || book.tables.length + (book.charts || []).length === 0;
         tabs.replaceChildren();
         if (!book) return;

@@ -138,6 +138,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   A column in a list says what it holds (`円, e.g. 1,200 円`); after a column and `=`, the values
   it holds are offered (`where kind = ` → `"tool"`, `"server"`); where a new name is typed, a line
   to fill in (`name = sum(amount)`); inside the brackets of a function, what it is given.
+- **Texts in Markdown**: between a line ```` ```md ```` and a line ```` ``` ````, at the margin for the book or indented
+  under a table, a pivot, a view or a chart for that one. The preview shows the book's over every table, and a
+  table's over it (headings, lists, tables, code, links; no pictures). A click on a text leads to where it is written.
 - **A click in the preview leads to the book**: on a cell or a column's name, the text goes to the
   line that says the column; on the total row, to its `total` line. A double click goes to where
   the cell itself is written (its field of the CSV file, or its formula).

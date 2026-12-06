@@ -18,6 +18,30 @@ public static class BookParser
         for (int i = 0; i < lines.Length; i++)
         {
             int line = i + 1;
+            // A text: the lines from one that starts with ```md to one that starts with ```. Nothing between them is
+            // read as the book (a `//` there is two slashes). At the margin it is the book's; indented, the block's it is under.
+            if (lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal))
+            {
+                int fence = lines[i].Length - lines[i].TrimStart().Length;
+                int close = i + 1;
+                while (close < lines.Length && !lines[close].TrimStart().StartsWith("```", StringComparison.Ordinal)) close++;
+                try
+                {
+                    var written = Fence(lines, i, close, fence);
+                    if (fence == 0) { book.Texts.Add(written); current = null; lastCol = null; }
+                    else if (current is TableDecl under) under.Texts.Add(written);
+                    else if (current is ViewDecl viewUnder) viewUnder.Texts.Add(written);
+                    else if (current is ChartDecl chartUnder) chartUnder.Texts.Add(written);
+                    else if (current is BookDecl) book.Texts.Add(written);
+                    else if (current != Unread) throw new SyntaxException("this text is indented, but the line above takes nothing under it: write it at the margin for the book, or under a table, a pivot, a view or a chart");
+                }
+                catch (SyntaxException ex)
+                {
+                    diagnostics.Add(new Diagnostic("DC110", Severity.Error, ex.Message, line));
+                }
+                i = Math.Min(close, lines.Length - 1);
+                continue;
+            }
             var raw = StripComment(lines[i]).TrimEnd();
             if (raw.Trim().Length == 0) continue;
 
@@ -346,6 +370,27 @@ public static class BookParser
         bool warn = rest.EndsWith(" warn", StringComparison.Ordinal);
         if (warn) rest = rest[..^5].Trim();
         return new CheckDecl(ExprParser.Parse(rest), warn, line);
+    }
+
+    // The text between the line that opens a fence and the line that closes it. The lines of a fence that is indented
+    // are indented as it is.
+    static TextDecl Fence(string[] lines, int open, int close, int indent)
+    {
+        const string how = "write ```md, the text in Markdown on the lines after it, and ``` on a line of its own";
+        if (lines[open].Trim() is not ("```md" or "```markdown")) throw new SyntaxException($"'{lines[open].Trim()}' does not open a text: {how}");
+        if (close >= lines.Length) throw new SyntaxException($"this text is not closed: {how}");
+        if (lines[close].Trim() != "```") throw new SyntaxException($"line {close + 1} closes the text with more than ```: {how}");
+        var text = new List<string>();
+        for (int i = open + 1; i < close; i++)
+        {
+            var line = lines[i].TrimEnd('\r');
+            if (line.Trim().Length == 0) { text.Add(""); continue; }
+            int own = line.Length - line.TrimStart(' ').Length;
+            // (So that a line of the text is never taken for a line of the book by what reads the book line by line.)
+            if (own < indent) throw new SyntaxException($"line {i + 1} of the text starts left of its fence: indent the text as far as the ```md line ({indent} spaces)");
+            text.Add(line[indent..]);
+        }
+        return new TextDecl(string.Join("\n", text), open + 1);
     }
 
     static List<string> Names(string text) => [.. text.Split(',').Select(n => RequireColumn(n.Trim()))];

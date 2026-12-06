@@ -34,6 +34,13 @@ public sealed record Formula(Expr Root, string Text)
 }
 
 public sealed record ValueDecl(string Name, Formula Formula, int Line);
+
+/// <summary>
+/// A text written in Markdown between a line that starts with ```md and a line that is ```: what the book, or a
+/// table, is about, in words. It is shown over the tables (the book's) or over its table. <see cref="Line"/> is the
+/// line of the fence that opens it.
+/// </summary>
+public sealed record TextDecl(string Text, int Line);
 public sealed record CheckDecl(Formula Formula, bool Warn, int Line);
 
 public sealed class ColDecl(string name, int line)
@@ -99,6 +106,9 @@ public sealed class TableDecl(string name, int line)
     public List<CheckDecl> Checks { get; } = [];
     public List<(string[] Fields, int Line)> Rows { get; } = [];
     public string? Note { get; set; }
+
+    /// <summary>The texts written under it (` ```md ` fences), in order: shown with the table.</summary>
+    public List<TextDecl> Texts { get; } = [];
 }
 
 public sealed class BookDecl
@@ -111,6 +121,9 @@ public sealed class BookDecl
 
     public List<ViewDecl> Views { get; } = [];
     public List<ChartDecl> Charts { get; } = [];
+
+    /// <summary>The texts written at the margin (` ```md ` fences), in order: the book's own, shown with every table.</summary>
+    public List<TextDecl> Texts { get; } = [];
 }
 
 /// <summary>
@@ -125,6 +138,7 @@ public sealed class ViewDecl(string name, string source, int line)
     public string? Across { get; set; }
     public List<string> Show { get; } = [];
     public string? Note { get; set; }
+    public List<TextDecl> Texts { get; } = [];
 
     /// <summary>`stripes blue`: the shade of every other row, as a table says it (one of <see cref="TableDecl.Shades"/>).</summary>
     public string? Stripes { get; set; }
@@ -145,4 +159,5 @@ public sealed class ChartDecl(string name, string source, int line)
     public string? By { get; set; }
     public string? X { get; set; }
     public string? Note { get; set; }
+    public List<TextDecl> Texts { get; } = [];
 }

@@ -1128,6 +1128,8 @@ public sealed partial class Server(JsonRpc rpc)
         if (at >= lines.Length) return null;
         var before = lines[at][..Math.Min(character, lines[at].Length)];
         var book = doc.Book;
+        // In a text (between ```md and ```), nothing is the book: nothing is offered.
+        if (InText(lines, at)) return null;
 
         // The block the line is in: the line before it that starts at the margin.
         int head = at;
@@ -1362,15 +1364,19 @@ public sealed partial class Server(JsonRpc rpc)
             return types.Concat(examples).ToList();
         }
 
+        // A text in Markdown: the fence that opens it, the place for the text, and the fence that closes it.
+        object Text() => Item("```md", 15 /* a block to fill in */, "a text in Markdown: what the book, or the table, is about (shown over the tables, or over the table)", "```md\n$0\n```", place: '~', pattern: true);
+        if (before.Trim().Length > 0 && before.Trim().All(c => c == '`')) return new List<object> { Text() };
         // At the margin: the words a block starts with.
-        if (before.Length > 0 && !char.IsWhiteSpace(before[0])) return before.All(Lexer.IsNameChar) ? Words(TopWords).ToList() : null;
+        if (before.Length > 0 && !char.IsWhiteSpace(before[0])) return before.All(Lexer.IsNameChar) ? Words(TopWords).Append(Text()).ToList() : null;
         // Under a block, at the start of the line: the words of that kind of block.
         var typed = before.TrimStart();
         // (`left ` and `full `: `join` comes next.)
         if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^(left|full)\s+\p{L}*$"))
             return new List<object> { Item("join", 14, "join TABLE on COLUMN", "join ", again: true) };
         if (typed.All(Lexer.IsNameChar))
-            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), _ => (IEnumerable<object>)[] }).ToList();
+            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), _ => (IEnumerable<object>)[] })
+                .Concat(kind is "table" or "pivot" or "view" or "chart" ? [Text()] : []).ToList();
 
         // After `stripes `: the shades.
         if (kind is "table" or "view" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^stripes\s+\p{L}*$"))
@@ -1421,6 +1427,14 @@ public sealed partial class Server(JsonRpc rpc)
         }).ToList();
     }
 
+    // Whether a line is in a text: after a line that opens a fence (```md) and not after the one that closes it.
+    static bool InText(string[] lines, int at)
+    {
+        bool inside = false;
+        for (int i = 0; i < at && i < lines.Length; i++) if (lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) inside = !inside;
+        return inside;
+    }
+
     /// <summary>Inside the brackets of what a formula calls: what it is given, the one being written marked.</summary>
     [JsonRpcMethod("textDocument/signatureHelp")]
     public object? SignatureHelp(JsonElement p)
@@ -1431,7 +1445,7 @@ public sealed partial class Server(JsonRpc rpc)
         if (at >= lines.Length) return null;
         var before = lines[at][..Math.Min(character, lines[at].Length)];
         // (Not in a line of words: a note, the title of the book, a comment.)
-        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^\s*(note|book)\s|^\s*//")) return null;
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^\s*(note|book)\s|^\s*//") || InText(lines, at)) return null;
 
         // The brackets open at the cursor, each with the name before it and the commas passed inside it.
         var open = new List<(string Name, int Commas)>();

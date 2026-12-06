@@ -59,7 +59,10 @@
       {
         "language": "soro",
         "scopeName": "source.soro",
-        "path": "./syntaxes/soro.tmLanguage.json"
+        "path": "./syntaxes/soro.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.markdown": "markdown"
+        }
       }
     ],
     "commands": [

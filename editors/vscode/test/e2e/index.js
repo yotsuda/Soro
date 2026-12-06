@@ -701,6 +701,31 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openPreview');
     });
 
+    await step('the texts of a book (```md) reach its preview as HTML, made by VS Code\'s own Markdown', async () => {
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-text-'));
+        fs.writeFileSync(path.join(place, 'data.csv'), 'id,kind,amount\na,tool,300\nb,server,1200\n');
+        fs.writeFileSync(path.join(place, 'costs.soro'),
+            'book Costs\n\n```md\n# Costs of the month\nWhat was *spent*. <script>no</script>\n```\n\ntable items from data.csv\n  ```md\n  One row a purchase: see [the rules](https://example.com/rules).\n  ```\n  key id\n');
+        const textDoc = await vscode.workspace.openTextDocument(path.join(place, 'costs.soro'));
+        await vscode.window.showTextDocument(textDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+        await until('the preview of the book', () => api.preview(textDoc.uri.toString()));
+        // The book as the page is given it: each text as written, with its line, and the HTML made of it.
+        const sent = await until('the book with its texts as HTML', () => {
+            const book = api.shown(textDoc.uri.toString());
+            return book && book.texts && book.texts[0].html && book.tables[0].texts[0].html && book;
+        });
+        assert.strictEqual(sent.texts[0].text, '# Costs of the month\nWhat was *spent*. <script>no</script>');
+        assert.strictEqual(sent.texts[0].line, 3);
+        assert.match(sent.texts[0].html, /<h1[^>]*>Costs of the month<\/h1>/);
+        assert.match(sent.texts[0].html, /<em>spent<\/em>/);
+        const ofTable = sent.tables.find(t => t.name === 'items').texts[0];
+        assert.strictEqual(ofTable.line, 9);
+        assert.match(ofTable.html, /<a [^>]*href="https:\/\/example\.com\/rules"/);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    });
+
+
     await step('a table of a book is filtered and sorted in its preview, and the book is not changed', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-look-'));
         const sample = path.join(__dirname, '..', '..', '..', '..', 'samples', 'outline');

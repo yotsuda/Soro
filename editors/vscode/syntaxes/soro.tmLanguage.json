@@ -3,6 +3,15 @@
   "name": "Soro",
   "scopeName": "source.soro",
   "patterns": [
+    {
+      "comment": "```md … ```: a text in Markdown. Nothing between the two lines is the book (it comes before the comment: // is two slashes there)",
+      "begin": "^\\s*(```)(md|markdown)\\s*$",
+      "end": "^\\s*(```)\\s*$",
+      "beginCaptures": { "1": { "name": "punctuation.definition.fenced.soro" }, "2": { "name": "keyword.control.soro" } },
+      "endCaptures": { "1": { "name": "punctuation.definition.fenced.soro" } },
+      "contentName": "meta.embedded.block.markdown",
+      "patterns": [ { "include": "text.html.markdown" } ]
+    },
     { "include": "#comment" },
     {
       "comment": "book TITLE, note TEXT: the rest of the line is plain words",

@@ -483,7 +483,7 @@ public class LspTests
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
         // and then asks for the list again: the columns come without another key.
         var (words, items) = await At("  co");
-        Assert.Equal(["col", "key", "check", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "note"], words);
+        Assert.Equal(["col", "key", "check", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "note", "```md"], words);
         var col = items.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "col");
         Assert.Equal("col ", col.GetProperty("insertText").GetString());
         Assert.Equal("editor.action.triggerSuggest", col.GetProperty("command").GetProperty("command").GetString());
@@ -498,7 +498,7 @@ public class LspTests
         Assert.StartsWith("円", string.Join(" ", (await At("  col price : 円")).Labels));
 
         // Under a pivot: its own words; `rows` takes columns of the table it is made from; its `col` names a new column.
-        Assert.Equal(["rows", "cols", "cell", "col", "total", "where", "check", "show", "hide", "note"], (await At("  ro")).Labels);
+        Assert.Equal(["rows", "cols", "cell", "col", "total", "where", "check", "show", "hide", "note", "```md"], (await At("  ro")).Labels);
         Assert.Equal(["id", "price", "note", "twice"], (await At("  rows ")).Labels);
         Assert.Equal(["name = sum(price)", "name = sum(twice)", "name = count()"], (await At("  col ", 1)).Labels);
         // (Its `total` takes its own columns: it has none while its `rows` line names nothing, and nothing is offered.)
@@ -506,7 +506,7 @@ public class LspTests
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
-        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "book"], (await At("ta")).Labels);
+        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "book", "```md"], (await At("ta")).Labels);
         // (Then the folders to go into, and the one above last: a file may lie under the book's folder or beside it.)
         Assert.Equal(["items.csv", "items", "byNote", "../"], (await At("table other from ")).Labels);
         Assert.Equal(["items", "byNote"], (await At("pivot p from ")).Labels);
