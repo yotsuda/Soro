@@ -497,6 +497,9 @@ body:not([data-stripes="off"]) .row.alt .cell.k-computed, body:not([data-stripes
 /* A row a check does not hold for. */
 .row.fail .cell { background: color-mix(in srgb, var(--bad) 14%, var(--vscode-editor-background)); }
 .row.warn .cell { background: color-mix(in srgb, var(--warn) 14%, var(--vscode-editor-background)); }
+/* (On a row that has the shade of the stripes too: the check says more, and is what shows.) */
+body:not([data-stripes="off"]) .row.alt.fail .cell { background: color-mix(in srgb, var(--bad) 14%, var(--stripe)); }
+body:not([data-stripes="off"]) .row.alt.warn .cell { background: color-mix(in srgb, var(--warn) 14%, var(--stripe)); }
 .row.fail .num-cell { box-shadow: inset 3px 0 0 var(--bad); }
 .row.warn .num-cell { box-shadow: inset 3px 0 0 var(--warn); }
 .row .cell.sel { background: color-mix(in srgb, var(--accent) 16%, var(--vscode-editor-background)); }
