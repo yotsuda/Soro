@@ -730,8 +730,9 @@
     let headGone = 0, headFolded = false;
     const headFold = el('button', 'fold');
     headFold.type = 'button';
-    headFold.addEventListener('click', () => slideHead(headFolded ? 0 : Infinity));
-    const headTexts = () => [summary.querySelector(':scope > .texts'), tableTexts.hidden || page ? null : tableTexts].filter(Boolean);
+    headFold.addEventListener('click', () => glideHead(headFolded ? 0 : Infinity));
+    // (What the book gets wrong, listed under its title, goes with them: it is read as they are, and then in the way.)
+    const headTexts = () => [summary.querySelector(':scope > .list:not(:empty)'), summary.querySelector(':scope > .texts'), tableTexts.hidden || page ? null : tableTexts].filter(Boolean);
     function slideHead(to) {
         const texts = headTexts(), tall = texts.map(t => t.getBoundingClientRect().height), all = tall.reduce((a, b) => a + b, 0);
         // (Folded away, they stay away when the book is calculated again or another tab has more of them.)
@@ -741,7 +742,8 @@
         texts.forEach((t, i) => {
             const by = Math.min(left, tall[i]) / zoom;
             left -= by * zoom;
-            t.style.marginTop = by ? -by + 'px' : '';
+            t.style.marginTop = '';
+            if (by) t.style.marginTop = (parseFloat(getComputedStyle(t).marginTop) || 0) - by + 'px';
             t.style.clipPath = by ? 'inset(' + by + 'px 0 0 0)' : '';
         });
         summary.classList.toggle('folded', headFolded);
@@ -750,6 +752,28 @@
         headFold.title = say(headFolded ? 'unfoldTexts' : 'foldTexts');
         headFold.setAttribute('aria-expanded', String(!headFolded));
     }
+    // They are slid as a page is scrolled: not at once to where a turn of the wheel takes them (one notch of a mouse is
+    // a hundred pixels, more than a short text is tall: it was there, then gone), but gliding there over a few frames.
+    let headTarget = null, headFrame = 0, headAt = 0;
+    const headAll = () => headTexts().reduce((sum, t) => sum + t.getBoundingClientRect().height, 0);
+    const headTo = () => headTarget === null ? headGone : headTarget;       // where they are going, or are
+    function glideHead(to) {
+        headTarget = Math.max(0, Math.min(to, headAll()));
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { slideHead(headTarget); headTarget = null; return; }
+        if (headFrame) return;
+        headAt = performance.now();
+        const step = now => {
+            headFrame = 0;
+            if (headTarget === null) return;
+            const left = headTarget - headGone, part = 1 - Math.exp(-Math.max(now - headAt, 1) / 55);
+            headAt = now;
+            if (Math.abs(left) < 0.75) { slideHead(headTarget); headTarget = null; return; }
+            slideHead(headGone + left * part);
+            headFrame = requestAnimationFrame(step);
+        };
+        headFrame = requestAnimationFrame(step);
+    }
+
     // Whether something from where the wheel was turned up to `within` has more of its own to scroll that way.
     function scrollsOn(from, within, down) {
         for (let e = from; e && e.nodeType === 1; e = e.parentElement) {
@@ -766,10 +790,10 @@
         const over = [summary, tabs, ...texts].find(part => part.contains(e.target));
         if (over) {
             // Over the texts, the title or the tabs: down slides them out, up brings them back.
-            if (e.deltaY > 0 ? headFolded : headGone <= 0) return;
+            if (e.deltaY > 0 ? headTo() >= headAll() - 0.5 : headTo() <= 0) return;
             if (e.deltaY > 0 && scrollsOn(e.target, over, true)) return;
-        } else if (e.deltaY > 0 || headGone <= 0 || scrollsOn(e.target, document.body, false)) return;
-        slideHead(headGone + e.deltaY);
+        } else if (e.deltaY > 0 || headTo() <= 0 || scrollsOn(e.target, document.body, false)) return;
+        glideHead(headTo() + e.deltaY);
         e.preventDefault();
     }, { passive: false });
 
