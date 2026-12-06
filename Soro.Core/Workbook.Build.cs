@@ -750,6 +750,9 @@ public sealed partial class Workbook
 
     const int MaxPivotRows = 1_000_000;
 
+    /// <summary>The most columns a pivot spreads a column into (`cols`): more is said to be too many, and nothing is made.</summary>
+    public const int MaxPivotColumns = 2_000;
+
     // A pivot has a row for every combination of the values of its `rows` columns, whether or not
     // the source has a row for it: a month with no sales is a row of zeros, not a missing row.
     // `cols` spreads one more column sideways, one column for each of its values.
@@ -783,6 +786,14 @@ public sealed partial class Workbook
         if (rowColumns.Contains(null) || (d.PivotCols != null && spread == null)) return;
 
         var groups = new PivotGroups(this, source, [.. rowColumns.Select(c => c!)], spread);
+        // A column of very many different values spread into columns (a name of a file, a number of a row) is no table
+        // anyone reads, and making it took minutes: said, with what to do. (A reader chose such a column for the
+        // columns of a pivot in its preview, and the book and every preview stood still.)
+        if (groups.Across is { } wide && wide.Values.Count > MaxPivotColumns)
+        {
+            Error("DC224", $"pivot '{t.Name}' would have {wide.Values.Count:#,0} columns: '{d.PivotCols}' has that many different values, and the most that are spread into columns is {MaxPivotColumns:#,0}. Put it in `rows`, or spread a column of fewer values", d.Line, t.Name);
+            return;
+        }
         var sets = groups.Sets;
         long count = 1;
         foreach (var set in sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);

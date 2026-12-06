@@ -61,6 +61,23 @@ public class OutlineFilterTests
         Assert.Equal("150 USD", wb.Format(wb.GetCell(east.Over, east.Row, east.Over.Find("all")!)));
     }
 
+    // (A reader put the name of the file, of 93,000 different values, into the columns of a pivot in its preview: the
+    // server worked on it for minutes, and no book was calculated meanwhile.)
+    [Fact]
+    public void A_column_of_very_many_values_is_not_spread_into_columns()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "files.csv"), "file,kind,lines\n" + string.Concat(Enumerable.Range(0, 60_000).Select(i => $"f{i}.txt,k{i % 3},{i % 97}\n")));
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var wb = new Workbook("table files from files.csv\npivot byKind from files\n  rows kind\n  cols file\n  cell sum(lines)\n", dir);
+        Assert.Contains(wb.Diagnostics, d => d.Code == "DC224" && d.Message.Contains("would have 60,000 columns") && d.Message.Contains("Put it in `rows`"));
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(10), $"it took {started.Elapsed.TotalSeconds:N1} s to say so");
+        // As many as can be read are spread.
+        var few = new Workbook("table files from files.csv\npivot byLines from files\n  rows kind\n  cols lines\n  cell count()\n", dir);
+        Assert.DoesNotContain(few.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(1 + 97, few.FindTable("byLines")!.Columns.Count);
+    }
+
     [Fact]
     public void The_screen_is_given_the_outline_with_the_rows_left_out()
     {
