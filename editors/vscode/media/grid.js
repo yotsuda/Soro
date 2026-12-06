@@ -2659,7 +2659,11 @@
         box.rows = 1;
         box.spellcheck = false;
         box.value = start ?? data.cells[c] ?? '';
-        typing = { r, c, box, before: data.cells[c] ?? '' };
+        // (	yped: something was typed into a box opened by a key. A key that types nothing opens the box too: the key
+        // that turns an input method on, a dead key. A box left then, by a click elsewhere, holds nothing, and that is
+        // not the reader saying the cell is to hold nothing: the cell was emptied so, without a word typed.)
+        typing = { r, c, box, before: data.cells[c] ?? '', typed: start === undefined || start !== '' };
+        box.addEventListener('input', () => { if (typing && typing.box === box) typing.typed = true; });
         placeBox();
         box.focus();
         if (start === undefined) box.select();
@@ -2692,11 +2696,11 @@
 
     // Ends the typing: the value goes to the file (or not), and the active cell moves on as in a spreadsheet.
     function finish(keep, down = 0, right = 0) {
-        const { r, c, box, before } = typing;
+        const { r, c, box, before, typed } = typing;
         typing = null;
         const value = box.value;
         box.remove();
-        if (keep && value !== before) {
+        if (keep && typed && value !== before) {
             const data = cache.get(r);
             if (data) { while (data.cells.length <= c) data.cells.push(''); data.cells[c] = value; }     // shown at once; the file's answer follows
             send('set', { row: r, column: c, value });
