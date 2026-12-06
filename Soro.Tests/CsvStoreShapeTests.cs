@@ -187,4 +187,34 @@ public class CsvStoreShapeTests
         CsvStore.Open(data).Close();
         Assert.False(File.Exists(data + ".soro-saving"));
     }
+
+    [Fact]
+    public void A_save_tells_how_far_it_has_come_and_changes_no_byte_it_was_not_asked_to()
+    {
+        // Some 20 MB with CR LF line breaks: a cell of the first row is typed, and the file is saved.
+        var dir = TestDirs.New();
+        var path = Path.Combine(dir, "long.csv");
+        var text = new System.Text.StringBuilder("id,name,note\r\n");
+        for (int i = 0; i < 400_000; i++) text.Append(i).Append(",name ").Append(i).Append(",\"a note, of row ").Append(i).Append("\"\r\n");
+        File.WriteAllText(path, text.ToString(), new System.Text.UTF8Encoding(false));
+        var before = File.ReadAllBytes(path);
+
+        var store = CsvStore.Open(path);
+        Assert.True(store.SetCell(0, 1, "name zero").Ok);
+        var told = new List<(long Done, long Total)>();
+        store.Save(null, (done, total) => told.Add((done, total)));
+
+        // Told more than once, never past the whole, the last time all of it.
+        Assert.True(told.Count >= 3, $"told {told.Count} times");
+        Assert.All(told, t => Assert.InRange(t.Done, 0, t.Total));
+        Assert.Equal(told[^1].Total, told[^1].Done);
+        // Only the cell is other: the bytes after its row are the file's own, to the last.
+        var after = File.ReadAllBytes(path);
+        Assert.Equal(before.Length + "name zero".Length - "name 0".Length, after.Length);
+        int same = 0;
+        while (same < after.Length && before[^(same + 1)] == after[^(same + 1)]) same++;
+        Assert.True(same > after.Length - 40, $"{same} of {after.Length} bytes are the same from the end");
+        Assert.Equal(400_000, store.RowCount);
+        Assert.Equal("name zero", store.Shown(0, 1).Single().Cells[1]);
+    }
 }

@@ -519,16 +519,19 @@ public sealed partial class CsvStore
     /// are copied as bytes; what was written here is written in the file's encoding. What was done
     /// can still be taken back after a save.
     /// </summary>
-    public void Save(string? path = null)
+    /// <para><paramref name="progress"/> is told, now and then, how many bytes of the work are done and how many there are (the file is written, then gone over again where it now lies).</para>
+    public void Save(string? path = null, Action<long, long>? progress = null)
     {
         var undo = _undo.Reverse().Select(g => g.Select(Kept).ToList()).ToList();
         var redo = _redo.Reverse().Select(g => g.Select(Kept).ToList()).ToList();
         var target = System.IO.Path.GetFullPath(path ?? Path);
-        Write(target);
+        long size = 0;
+        long about = _file.Length;       // the file as it was: about as much is written
+        Write(target, progress == null ? null : written => progress(size = written, Math.Max(about, written) * 2));
         Path = target;
 
         // The new file is the file now, and all of it one run.
-        _file = Read(target);
+        _file = CsvFile.Open(target, _saidEncoding, _saidDelimiter, progress: progress == null ? null : read => progress(size + read, size * 2));
         _pieces = _file.RecordCount > 0 ? [Run(0, _file.RecordCount)] : [];
         Count();
         _undo.Clear();
@@ -549,7 +552,7 @@ public sealed partial class CsvStore
         Write(target);
     }
 
-    void Write(string target)
+    void Write(string target, Action<long>? written = null)
     {
         // (Written beside the target and deleted below whatever happens; one left by a process that was killed while it
         // saved is written over by the next save of the file.)
@@ -558,8 +561,9 @@ public sealed partial class CsvStore
         var lineBreak = encoding.GetBytes(LineBreak);
         try
         {
-            using (var output = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+            using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
             {
+                Stream output = written == null ? file : new Counted(file, written);
                 _file.CopyTo(output, 0, 0, mark: true);
                 for (int p = 0; p < _pieces.Count; p++)
                 {
@@ -580,7 +584,8 @@ public sealed partial class CsvStore
                         }
                     }
                 }
-                output.Flush(true);
+                output.Flush();
+                file.Flush(true);
             }
             // The new file takes the old one's place. Windows may refuse for a moment when something
             // else has the old file open (a virus scanner looking at what was just written, an
@@ -602,6 +607,33 @@ public sealed partial class CsvStore
         {
             if (File.Exists(temp)) File.Delete(temp);
         }
+    }
+
+    // What is written through it is counted, and told every few megabytes: how far a save has come.
+    sealed class Counted(Stream inner, Action<long> written) : Stream
+    {
+        long _count, _told;
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            inner.Write(buffer);
+            _count += buffer.Length;
+            if (_count - _told < 8 << 20) return;
+            _told = _count;
+            written(_count);
+        }
+
+        public override void Flush() { inner.Flush(); written(_count); }
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => _count;
+        public override long Position { get => _count; set => throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
     }
 
     // A step as it must be to outlast the file it was made on: the records it would put back are

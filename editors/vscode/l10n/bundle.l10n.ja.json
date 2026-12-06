@@ -35,6 +35,7 @@
   "Text: rows that contain it. =x, !=x, >x, >=x, <x, <=x compare; = alone: empty cells; /…/: a regular expression.": "文字: それを含む行。=x、!=x、>x、>=x、<x、<=x は比較。= だけなら空のセル。/…/ は正規表現。",
   "Regular expression (Alt+R)": "正規表現（Alt+R）",
   "{0} of {1} rows are shown.": "{1} 行のうち {0} 行を表示しています。",
+  "Saving {0}": "{0} を保存しています",
   "Reading the file: its first {0} rows are shown, the rest follow.": "ファイルを読んでいます。最初の {0} 行を表示していて、残りは続いて出ます。",
   "Reading the file ({0}%): its first {1} rows are shown, the rest follow.": "ファイルを読んでいます（{0}%）。最初の {1} 行を表示していて、残りは続いて出ます。",
   "All of the file is read: {0} rows.": "ファイルを最後まで読みました: {0} 行。",

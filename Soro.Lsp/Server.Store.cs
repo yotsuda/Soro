@@ -348,7 +348,19 @@ public sealed partial class Server
     {
         var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : null;
         if (path != null && p.TryGetProperty("copy", out var copy) && copy.GetBoolean()) store.SaveCopy(path);
-        else store.Save(path);
+        else
+        {
+            // A large file takes a while to write (minutes, on a slow disk): the editor is told how far it has come.
+            string uri = p.GetProperty("uri").GetString()!;
+            long told = 0;
+            store.Save(path, (done, total) =>
+            {
+                long now = Environment.TickCount64;
+                if (now - told < 250) return;
+                told = now;
+                _ = rpc.NotifyWithParameterObjectAsync("soro/store/saving", new { uri, done, total });
+            });
+        }
         return Changed(store, true, "");
     });
 

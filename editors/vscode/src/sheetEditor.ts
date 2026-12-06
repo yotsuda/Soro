@@ -234,9 +234,39 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         document.handlers = handlers;
     }
 
+    private readonly saving = new Map<string, (m: { done: number; total: number }) => void>();
+
+    /** A file is being saved: how far the writing has come (told by the server for a save that takes a while). */
+    savingProgress(m: { uri: string; done: number; total: number }): void {
+        this.saving.get(m.uri)?.(m);
+    }
+
     async saveCustomDocument(document: SheetDocument): Promise<void> {
-        const answer = await this.ask<Answer>('save', document);
-        if (!answer.ok) throw new Error(answer.message);
+        // A large file takes a while to write, minutes on a slow disk: once it has taken more than a moment, a notice
+        // says that it is being saved and how far it has come, so that it is not taken for stuck.
+        const save = this.ask<Answer>('save', document);
+        let last: { done: number; total: number } | undefined;
+        let tell: ((m: { done: number; total: number }) => void) | undefined;
+        this.saving.set(document.key, m => { last = m; tell?.(m); });
+        const notice = setTimeout(() => {
+            void vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: t('Saving {0}', path.basename(document.uri.fsPath)) }, progress => {
+                let shown = 0;
+                tell = m => {
+                    const percent = Math.min(Math.floor(m.done * 100 / Math.max(m.total, 1)), 99);
+                    progress.report({ increment: percent - shown, message: `${percent}%` });
+                    shown = percent;
+                };
+                if (last) tell(last);
+                return save.then(() => undefined, () => undefined);
+            });
+        }, 1500);
+        try {
+            const answer = await save;
+            if (!answer.ok) throw new Error(answer.message);
+        } finally {
+            clearTimeout(notice);
+            this.saving.delete(document.key);
+        }
     }
 
     /** VS Code then opens the new file in place of this one: this one stays what it is. */
