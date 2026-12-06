@@ -775,7 +775,7 @@
         });
         headFold.hidden = all === 0;
         headSplit.hidden = headGone > 0;        // (folded away, or on the way: nothing to drag)
-        headFold.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + (headFolded ? 'M3 4l5 5 5-5M3 9l5 5 5-5' : 'M3 12l5-5 5 5M3 7l5-5 5 5') + '"/></svg>';
+        headFold.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' + (headFolded ? 'M3 3l5 5 5-5M3 8l5 5 5-5' : 'M3 13l5-5 5 5M3 8l5-5 5 5')      /* (each from 3 to 13: in the middle of the 16) */ + '"/></svg>';
         headFold.title = say(headFolded ? 'unfoldTexts' : 'foldTexts');
         headFold.setAttribute('aria-expanded', String(!headFolded));
     }
