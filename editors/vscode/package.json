@@ -79,6 +79,10 @@
         "icon": "$(open-preview)"
       },
       {
+        "command": "soro.newBook",
+        "title": "%command.newBook%"
+      },
+      {
         "command": "soro.openRows",
         "title": "%command.openRows%",
         "category": "Soro",
@@ -173,6 +177,12 @@
       }
     ],
     "menus": {
+      "file/newFile": [
+        {
+          "command": "soro.newBook",
+          "group": "file"
+        }
+      ],
       "explorer/context": [
         {
           "command": "soro.openRows",

@@ -1007,6 +1007,17 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     });
 
+    await step('File > New File… has a book of Soro: one not yet saved, with the lines a book starts with', async () => {
+        const manifest = vscode.extensions.getExtension('yotsuda.soro').packageJSON;
+        assert.deepStrictEqual(manifest.contributes.menus['file/newFile'], [{ command: 'soro.newBook', group: 'file' }]);
+        await vscode.commands.executeCommand('soro.newBook');
+        const editor = vscode.window.activeTextEditor;
+        assert.ok(editor && editor.document.isUntitled, 'a new book is a file not yet saved');
+        assert.strictEqual(editor.document.languageId, 'soro');
+        assert.match(editor.document.getText().replace(/\r\n/g, '\n'), /^book \S+\n\ntable \S+ from file\.csv\n  \n$/);
+        await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    });
+
     await step('what the tests changed is put back, unsaved', async () => {
         for (const document of [csv, bookDoc]) {
             await vscode.window.showTextDocument(document, vscode.ViewColumn.One);

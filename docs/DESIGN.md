@@ -904,6 +904,13 @@ value all = sum(jobs.took)
 - 補完、MCP サーバーを拡張から登録すること。
 - CSV だけのグリッドに、その CSV を読む本の計算の列を出すこと（今は、本のグリッドのほうで見る）。
 
+- **「ファイル › 新しいファイル…」に「Soro の本」（英語: Soro Book）**（2026-12-06、ユーザーの求め:「Lily# や Kakiwari の
+  キャプションと体裁を合わせて」）。Kakiwari の「Kakiwari デッキ／Kakiwari Deck」と同じ形: 製品名＋作る物、カテゴリは付けない
+  （一覧にそのまま出る名前なので）、グループは `file`。コマンドは `soro.newBook`。保存していない本を開き、`book 題名`・
+  `table データ from file.csv` を、打ち替える所（Tab で次へ）として入れる。Kakiwari のような「AI で作る」の選択肢は
+  持たない（Soro は MCP で AI が本を書く: 入口を 2 つにしない）。Lily# は「Lily# Score (.lys)…」（選ぶ画面が続くので `…`）。
+
+
 ## 6. 書き出し
 
 ### 6.1 Excel（`soro export`、`Tools/XlsxExport.cs`）

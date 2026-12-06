@@ -4,6 +4,7 @@
   "editor.preview": "Soro のプレビュー",
   "editor.rows": "Soro のグリッド（JSON の行）",
   "command.openRows": "グリッドで開く",
+  "command.newBook": "Soro の本",
   "command.openPreview": "プレビューを横に開く",
   "command.openGrid": "プレビューを横に開く",
   "command.exportXlsx": "Excel に書き出す",

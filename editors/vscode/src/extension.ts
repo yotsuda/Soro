@@ -322,6 +322,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             catch (e) { void vscode.window.showErrorMessage(t('Soro: the preview could not be opened: {0}', e instanceof Error ? e.stack ?? e.message : String(e))); }
         }),
         vscode.commands.registerCommand('soro.openGrid', (given?: unknown) => openSheet(context, given)),
+        // File > New File…: a book not yet saved, with the lines a book starts with to be typed over (Tab goes from one
+        // to the next). The words and the files are offered as they are typed.
+        vscode.commands.registerCommand('soro.newBook', async () => {
+            const document = await vscode.workspace.openTextDocument({ language: 'soro', content: '' });
+            const editor = await vscode.window.showTextDocument(document);
+            const say = (english: string): string => t(english).replace(/[$}\\]/g, m => '\\' + m);
+            await editor.insertSnippet(new vscode.SnippetString(
+                `book \${1:${say('Title')}}\n\n`
+                + `table \${2:${say('data')}} from \${3:file.csv}\n`
+                + '  $0\n'));
+        }),
         // The button that opens rows of JSON in the grid is shown on a file that holds them: not on every log.
         vscode.window.onDidChangeActiveTextEditor(editor => {
             void vscode.commands.executeCommand('setContext', 'soro.rowsInView', !!editor && holdsRows(editor.document));
