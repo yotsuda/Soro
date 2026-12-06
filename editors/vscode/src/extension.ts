@@ -113,6 +113,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     const clientOptions: LanguageClientOptions = { documentSelector: [{ language: 'soro' }, { pattern: '**/*.csv' }] };
     client = new LanguageClient('soro', 'Soro', serverOptions, clientOptions);
 
+    // A text whose score Lily# was still drawing is set again, a few times, further and further apart; when the
+    // picture has come (or Lily# says why it cannot), every preview that shows the text is given it.
+    const drawnLater = (text: string, tried: number): void => {
+        if (tried >= 8) return;
+        setTimeout(async () => {
+            let html: string;
+            try { html = await vscode.commands.executeCommand<string>('markdown.api.render', text); } catch { return; }
+            if (html.includes('lys-fence-pending')) { drawnLater(text, tried + 1); return; }
+            textHtml.set(text, html);
+            for (const [uri, message] of latest) {
+                setTexts(message.book);
+                for (const one of previews) if (one.uri === uri) one.panel.post({ type: 'book', book: message.book, words: words() });
+            }
+        }, 250 * (tried + 1));
+    };
+
     client.onNotification('soro/preview', (message: BookMessage) => {
         latest.set(message.uri, message);
         const show = (): void => { for (const one of previews) if (one.uri === message.uri) one.panel.post({ type: 'book', book: message.book, words: words() }); };
@@ -122,7 +138,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         show();
         if (fresh.length > 0) {
             void Promise.all(fresh.map(async text => {
-                try { textHtml.set(text, await vscode.commands.executeCommand<string>('markdown.api.render', text)); } catch { /* no Markdown here: it stays as written */ }
+                try {
+                    const html = await vscode.commands.executeCommand<string>('markdown.api.render', text);
+                    textHtml.set(text, html);
+                    // A score of Lily# (a ```lily# fence) is drawn by Lily#'s own server, a moment after the text is set:
+                    // the text is set again until the picture is in it.
+                    if (html.includes('lys-fence-pending')) drawnLater(text, 0);
+                } catch { /* no Markdown here: it stays as written */ }
             })).then(() => { if (latest.get(message.uri) === message && setTexts(message.book).length < fresh.length) show(); });
         }
         void filesOf(message.uri);

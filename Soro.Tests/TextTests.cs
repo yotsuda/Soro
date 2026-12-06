@@ -91,7 +91,8 @@ public class TextTests
     [InlineData("```md end\ntext\n```\n", "does not open a text")]
     [InlineData("table t from data.csv\n  ```md\n text\n  ```\n", "starts left of its fence")]
     [InlineData("value x = 1\n  ```md\n  text\n  ```\n", "the line above takes nothing under it")]
-    [InlineData("```md\ntext\n```md\n", "closes the text with more than ```")]
+    [InlineData("```md\ntext\n```md\n", "closes the text with more than backticks")]
+    [InlineData("```md\ntext\n```lily#\nc4\n```\n```\n", "open the text with four backticks")]
     public void A_text_that_is_not_written_so_is_said_with_how_it_is_written(string book, string says)
     {
         var wb = Calc(book);
@@ -172,5 +173,17 @@ public class TextTests
     {
         var wb = Calc(book);
         Assert.Contains(wb.Diagnostics, d => d.Code == code && d.Message.Contains(says));
+    }
+
+    [Fact]
+    public void A_text_opened_with_more_backticks_holds_fences_of_its_own()
+    {
+        // Opened with four, closed with four: a line of three inside is the Markdown's own fence (a score of Lily#, a query).
+        var wb = Calc("````md\nThe tune:\n\n```lily#\nscore { c'4 }\n```\n\nand on.\n````\n\ntable items from data.csv\n  `````md\n  ```sql\n  select 1\n  ```\n  `````\n  key id\n");
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
+        Assert.Equal("The tune:\n\n```lily#\nscore { c'4 }\n```\n\nand on.", wb.Decl.Texts.Single().Text);
+        var items = wb.Decl.Tables.Single();
+        Assert.Equal("```sql\nselect 1\n```", items.Texts.Single().Text);
+        Assert.Equal(["id"], items.Keys);
     }
 }

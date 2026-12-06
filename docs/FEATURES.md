@@ -145,6 +145,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   those rows as a table (twenty at most, and how many more there are). The numbers in the words follow the data.
 - **A page** (`page NAME`) is a tab of text alone: with what it quotes, a report of the book. The tabs of a preview
   stand in the order they are written in the book.
+- **A fence in a text**: a text opened with four backticks (```` ````md ````) holds fences of three: a block of code,
+  and, where Lily# is installed, a score (```` ```lily# ````), drawn by Lily# as it draws one in any Markdown.
 - **A click in the preview leads to the book**: on a cell or a column's name, the text goes to the
   line that says the column; on the total row, to its `total` line. A double click goes to where
   the cell itself is written (its field of the CSV file, or its formula).

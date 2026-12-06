@@ -1431,9 +1431,15 @@ public sealed partial class Server(JsonRpc rpc)
     // Whether a line is in a text: after a line that opens a fence (```md) and not after the one that closes it.
     static bool InText(string[] lines, int at)
     {
-        bool inside = false;
-        for (int i = 0; i < at && i < lines.Length; i++) if (lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) inside = !inside;
-        return inside;
+        // (Opened by three backticks or more, closed by a line of as many or more: a line with fewer is of the text.)
+        int open = 0;
+        for (int i = 0; i < at && i < lines.Length; i++)
+        {
+            int ticks = BookParser.Ticks(lines[i]);
+            if (open == 0) { if (ticks >= 3) open = ticks; }
+            else if (ticks >= open) open = 0;
+        }
+        return open > 0;
     }
 
     /// <summary>Inside the brackets of what a formula calls: what it is given, the one being written marked.</summary>

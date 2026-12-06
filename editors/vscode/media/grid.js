@@ -619,10 +619,22 @@
     function cleaned(html) {
         const holder = document.createElement('template');
         holder.innerHTML = html;
-        const walk = node => {
+        // `score`: in what Lily# drew for a ```lily# fence (a div of class lys-fence): a picture in SVG, with its own style.
+        // It is kept, without what could act (a script, a handler, a link or a picture from elsewhere).
+        const walk = (node, score) => {
             for (const child of [...node.children]) {
+                const tag = child.tagName.toUpperCase();
+                if (score && child.namespaceURI === 'http://www.w3.org/2000/svg') {
+                    if (['SCRIPT', 'FOREIGNOBJECT', 'IMAGE', 'IFRAME', 'ANIMATE', 'SET'].includes(tag)) { child.remove(); continue; }
+                    for (const attribute of [...child.attributes]) {
+                        const name = attribute.name.toLowerCase();
+                        if (name.startsWith('on') || (name === 'href' || name === 'xlink:href') && !attribute.value.startsWith('#')) child.removeAttribute(attribute.name);
+                    }
+                    walk(child, true);
+                    continue;
+                }
                 // (What is no part of a text goes with what is in it; a word in a tag that is merely unknown stays, as words.)
-                if (['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'FORM', 'BUTTON', 'TEXTAREA', 'SELECT', 'IMG', 'VIDEO', 'AUDIO', 'LINK', 'META'].includes(child.tagName.toUpperCase())
+                if (['SCRIPT', 'STYLE', 'TEMPLATE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'FORM', 'BUTTON', 'TEXTAREA', 'SELECT', 'IMG', 'VIDEO', 'AUDIO', 'LINK', 'META'].includes(tag)
                     || child.tagName === 'INPUT' && child.getAttribute('type') !== 'checkbox') {
                     child.remove();
                     continue;
@@ -631,6 +643,8 @@
                     child.replaceWith(document.createTextNode(child.textContent));
                     continue;
                 }
+                // The classes Lily# names its scores by are kept: its stylesheet sets them (and nothing else of the page).
+                const lys = (child.getAttribute('class') || '').split(/\s+/).filter(name => /^lys-[a-z-]+$/.test(name)).join(' ');
                 for (const attribute of [...child.attributes]) {
                     const keep = child.tagName === 'A' && attribute.name === 'href' && /^https?:\/\//i.test(attribute.value)
                         || child.tagName === 'INPUT' && ['type', 'checked'].includes(attribute.name)
@@ -638,11 +652,12 @@
                         || (child.tagName === 'TH' || child.tagName === 'TD') && attribute.name === 'style' && /^text-align:\s*(left|right|center);?$/.test(attribute.value);
                     if (!keep) child.removeAttribute(attribute.name);
                 }
+                if (lys) child.setAttribute('class', lys);
                 if (child.tagName === 'INPUT') child.disabled = true;
-                walk(child);
+                walk(child, score || /(^| )lys-fence( |$)/.test(lys));
             }
         };
-        walk(holder.content);
+        walk(holder.content, false);
         return holder.content;
     }
 

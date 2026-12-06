@@ -23,8 +23,11 @@ public static class BookParser
             if (lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal))
             {
                 int fence = lines[i].Length - lines[i].TrimStart().Length;
+                // It is closed by a line of as many backticks as opened it, or more. A line that starts with fewer is of the
+                // text: a fence in the Markdown itself (```lily# … ``` in a text opened with ````md).
+                int ticks = Ticks(lines[i]);
                 int close = i + 1;
-                while (close < lines.Length && !lines[close].TrimStart().StartsWith("```", StringComparison.Ordinal)) close++;
+                while (close < lines.Length && Ticks(lines[close]) < ticks) close++;
                 try
                 {
                     var written = Fence(lines, i, close, fence);
@@ -386,14 +389,24 @@ public static class BookParser
         return new CheckDecl(ExprParser.Parse(rest), warn, line);
     }
 
+    /// <summary>How many backticks a line starts with (after its indent): three or more open or close a text.</summary>
+    public static int Ticks(string line)
+    {
+        var trimmed = line.TrimStart();
+        int n = 0;
+        while (n < trimmed.Length && trimmed[n] == '`') n++;
+        return n;
+    }
+
     // The text between the line that opens a fence and the line that closes it. The lines of a fence that is indented
     // are indented as it is.
     static TextDecl Fence(string[] lines, int open, int close, int indent)
     {
         const string how = "write ```md, the text in Markdown on the lines after it, and ``` on a line of its own";
-        if (lines[open].Trim() is not ("```md" or "```markdown")) throw new SyntaxException($"'{lines[open].Trim()}' does not open a text: {how}");
+        const string inside = "For a fence inside the text (```lily#, ```sql), open the text with four backticks (````md) and close it with four, or write the inner fence with ~~~";
+        if (lines[open].Trim().TrimStart('`') is not ("md" or "markdown")) throw new SyntaxException($"'{lines[open].Trim()}' does not open a text: {how}");
         if (close >= lines.Length) throw new SyntaxException($"this text is not closed: {how}");
-        if (lines[close].Trim() != "```") throw new SyntaxException($"line {close + 1} closes the text with more than ```: {how}");
+        if (lines[close].Trim().TrimStart('`').Length > 0) throw new SyntaxException($"line {close + 1} closes the text with more than backticks: {how}. {inside}");
         var text = new List<string>();
         for (int i = open + 1; i < close; i++)
         {

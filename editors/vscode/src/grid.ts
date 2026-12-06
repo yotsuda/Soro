@@ -124,13 +124,18 @@ export class GridPanel {
      */
     constructor(private readonly context: vscode.ExtensionContext, target: string | vscode.WebviewPanel, private readonly handlers: GridHandlers) {
         const media = vscode.Uri.joinPath(context.extensionUri, 'media');
+        // Lily#, where it is installed, draws a score for a ```lily# fence in a text of a book (it does so for any
+        // Markdown VS Code sets). The picture takes its music fonts from Lily#'s own stylesheet for Markdown, which is
+        // loaded into this page with them: the one thing of another extension that is.
+        const scores = scoreStyles();
+        const roots = [media, ...scores.map(style => vscode.Uri.joinPath(style, '..'))];
         if (typeof target === 'string') {
             this.panel = vscode.window.createWebviewPanel(target, 'Soro',
                 { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
-                { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media] });
+                { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: roots });
         } else {
             this.panel = target;
-            this.panel.webview.options = { enableScripts: true, localResourceRoots: [media] };
+            this.panel.webview.options = { enableScripts: true, localResourceRoots: roots };
         }
 
         const view = this.panel.webview;
@@ -140,8 +145,8 @@ export class GridPanel {
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.cspSource} 'unsafe-inline'; script-src ${view.cspSource};">
-<link rel="stylesheet" href="${css}">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.cspSource} 'unsafe-inline'; script-src ${view.cspSource}; font-src ${view.cspSource};">
+<link rel="stylesheet" href="${css}">${scores.map(style => `\n<link rel="stylesheet" href="${view.asWebviewUri(style)}">`).join('')}
 </head>
 <body data-stripes="${stripes()}">
 <div id="summary" hidden></div>
@@ -396,4 +401,16 @@ export function words(): Record<string, string> {
         total: t('total'),
         line: t('line {0}'),
     };
+}
+
+/**
+ * The stylesheets Lily# gives VS Code's Markdown for its scores (the music fonts, and how a score stands), when Lily#
+ * is installed: the files its package names under `markdown.previewStyles`. None when it is not.
+ */
+function scoreStyles(): vscode.Uri[] {
+    const lily = vscode.extensions.getExtension('yotsuda.lilysharp');
+    const named = (lily?.packageJSON as { contributes?: Record<string, unknown> } | undefined)?.contributes?.['markdown.previewStyles'];
+    if (!lily || !Array.isArray(named)) return [];
+    return named.filter((file): file is string => typeof file === 'string' && file.endsWith('.css') && !file.includes('..'))
+        .map(file => vscode.Uri.joinPath(lily.extensionUri, file));
 }

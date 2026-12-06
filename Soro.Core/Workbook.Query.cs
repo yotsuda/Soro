@@ -82,7 +82,8 @@ public sealed partial class Workbook
         foreach (var line in markdown.Split('\n'))
         {
             if (result.Length > 0) result.Append('\n');
-            if (line.TrimStart().StartsWith("~~~", StringComparison.Ordinal)) { block = !block; result.Append(line); continue; }
+            // (A block of code in the text: between lines of ~~~, or of ``` in a text opened with four backticks.)
+            if (line.TrimStart().StartsWith("~~~", StringComparison.Ordinal) || line.TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; result.Append(line); continue; }
             if (block) { result.Append(line); continue; }
             for (int i = 0; i < line.Length;)
             {

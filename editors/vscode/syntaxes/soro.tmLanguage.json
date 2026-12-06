@@ -5,8 +5,8 @@
   "patterns": [
     {
       "comment": "```md … ```: a text in Markdown. Nothing between the two lines is the book (it comes before the comment: // is two slashes there)",
-      "begin": "^\\s*(```)(md|markdown)\\s*$",
-      "end": "^\\s*(```)\\s*$",
+      "begin": "^\\s*(`{3,})(md|markdown)\\s*$",
+      "end": "^\\s*(\\1`*)\\s*$",
       "beginCaptures": { "1": { "name": "punctuation.definition.fenced.soro" }, "2": { "name": "keyword.control.soro" } },
       "endCaptures": { "1": { "name": "punctuation.definition.fenced.soro" } },
       "contentName": "meta.embedded.block.markdown",

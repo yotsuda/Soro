@@ -578,3 +578,9 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 #view[hidden] { display: none; }
 .texts.of-table.page { max-height: none; flex: 1 1 auto; border-bottom: none; padding: 10px 16px 16px; }
 .texts.of-table.page .text { max-width: 60em; }
+
+/* A score Lily# drew for a ```lily# fence of a text: on its own line, never wider than the text. (Lily#'s own
+   stylesheet, loaded when Lily# is installed, gives it its fonts and turns it for a dark theme.) */
+.texts .lys-fence { margin: 6px 0; overflow: auto; }
+.texts .lys-fence svg { display: block; max-width: 100%; height: auto; }
+.texts .lys-fence-note { font-style: italic; color: var(--vscode-descriptionForeground); }

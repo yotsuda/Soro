@@ -79,7 +79,22 @@
             }
             rowsOf = [];
         };
+        let score = null;
         for (const line of text.split('\n')) {
+            // A ```lily# fence: what Lily# would put there (a picture in SVG), with things in it that must not get through.
+            if (score !== null) {
+                if (line.trim().startsWith('```')) {
+                    out.push('<div class="lys-fence other" onclick="window.__ran = true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 12" width="480" height="96">'
+                        + '<style>.staff { stroke: #000; stroke-width: 0.15; }</style><script>window.__ran = true<\/script>'
+                        + '<rect width="60" height="12" fill="#fff" onclick="window.__ran = true"/>'
+                        + [3, 4.5, 6, 7.5, 9].map(y => `<line class="staff" x1="2" x2="58" y1="${y}" y2="${y}"/>`).join('')
+                        + '<a href="https://example.com/"><ellipse cx="20" cy="7.5" rx="1.1" ry="0.8"/></a><ellipse cx="30" cy="6" rx="1.1" ry="0.8"/>'
+                        + `<text x="36" y="8" font-size="3">${escape(score.join(' ').slice(0, 20))}</text></svg></div>`);
+                    score = null;
+                } else score.push(line);
+                continue;
+            }
+            if (/^\s*```lily#/.test(line)) { flush(); score = []; continue; }
             const heading = /^(#{1,6})\s+(.*)$/.exec(line), item = /^\s*[-*]\s+(.*)$/.exec(line);
             if (line.trim().startsWith('|')) { if (para.length || list) flush(); rowsOf.push(line); continue; }
             if (rowsOf.length) flush();
