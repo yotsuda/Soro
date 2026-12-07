@@ -9,3 +9,5 @@ table 全体 from app/web.log as web, db.csv as db
   col ファイル = file()
   col 行 = line()
   sort 時刻
+  // 気になる行にブックマーク: プレビュー右下の「★ Marks」で、その行だけ（前後の行つきでも）見られる。
+  mark 内容 has "timeout"

@@ -9,7 +9,7 @@ namespace Soro.Syntax;
 public sealed class ExprParser
 {
     public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "product", "countn", "stdev", "stdevp", "var", "varp", "cumsum", "prev"];
-    static readonly string[] Reserved = ["where", "by", "sort", "and", "or", "not"];
+    static readonly string[] Reserved = ["where", "by", "sort", "and", "or", "not", "has"];
     static readonly string[] Comparisons = ["=", "!=", "<", "<=", ">", ">="];
 
     readonly List<Token> _tokens;
@@ -80,6 +80,13 @@ public sealed class ExprParser
             var op = Take().Text;
             var right = Add();
             left = new BinaryExpr(op, left, right, left.Start, right.End);
+        }
+        // `内容 has "timeout"`: the text holds that text somewhere.
+        else if (IsWord("has"))
+        {
+            _pos++;
+            var right = Add();
+            left = new BinaryExpr("has", left, right, left.Start, right.End);
         }
         return left;
     }

@@ -48,7 +48,7 @@
       }
     },
     {
-      "match": "^\\s*(check|key|total|rows|cols|cell|across|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|given|expect|readonly|by|x|y)\\b",
+      "match": "^\\s*(check|key|total|rows|cols|cell|across|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|given|expect|readonly|mark|by|x|y)\\b",
       "captures": { "1": { "name": "keyword.control.soro" } }
     },
     {

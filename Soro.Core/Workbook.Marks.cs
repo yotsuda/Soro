@@ -1,0 +1,166 @@
+using Soro.Syntax;
+
+namespace Soro;
+
+// Bookmarks: the rows a table marks (`mark` under it), to be looked at alone, or each with the rows about it.
+//
+// Nothing of this is calculated with the book. Whether one row is marked is asked for the rows in view (a formula
+// for one row, or a look into a set); which rows of all are marked is found when the marked rows are asked for, once
+// for a table, and kept. A row that is named is found by where it is written (its file and line: it stays the same
+// row when the table is sorted, or other files are put under it), or by its key.
+public sealed partial class Workbook
+{
+    sealed class Marks
+    {
+        public HashSet<string> Places = new(StringComparer.OrdinalIgnoreCase);       // file:line, the file by its name and by its path from the book
+        public HashSet<string> Keys = new(StringComparer.Ordinal);
+        public List<Formula> Conditions = [];
+        public bool?[] Known = [];
+        public int[]? All;
+        public Dictionary<TableData, HashSet<int>> Named = [];                         // for a table that reads files: its rows the places name
+    }
+
+    // The rows of a table that reads files which places name (`web.log:120`, the file by its name or by its path from the book).
+    HashSet<int> NamedRows(TableData table, HashSet<string> places)
+    {
+        var rows = new HashSet<int>();
+        foreach (var place in places)
+        {
+            int colon = place.LastIndexOf(':');
+            if (colon <= 0 || !int.TryParse(place[(colon + 1)..], out int n)) continue;
+            string said = place[..colon];
+            foreach (var file in table.Files)
+            {
+                if (!string.Equals(Path.GetFileName(file), said, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(Path.GetRelativePath(BaseDir, file).Replace('\\', '/'), said, StringComparison.OrdinalIgnoreCase)) continue;
+                bool headless = JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
+                int row = RowAtLine(table, file, headless ? n : n - 1);
+                if (row >= 0) rows.Add(row);
+            }
+        }
+        return rows;
+    }
+    readonly Dictionary<TableData, Marks> _marks = [];
+
+    Marks? MarksOf(TableData t)
+    {
+        if (t.Decl.Marks.Count == 0) return null;
+        if (_marks.TryGetValue(t, out var known)) return known;
+        var marks = new Marks { Known = new bool?[t.RowCount] };
+        foreach (var m in t.Decl.Marks)
+        {
+            if (m.Condition != null) marks.Conditions.Add(m.Condition);
+            foreach (var at in m.At)
+                if (at.StartsWith('"')) marks.Keys.Add(at[1..^1].Replace("\"\"", "\""));
+                else marks.Places.Add(at.Replace('\\', '/'));
+        }
+        return _marks[t] = marks;
+    }
+
+    /// <summary>Whether a table marks rows at all (it has a `mark` line).</summary>
+    public bool HasMarks(TableData t) => Named(t, 0).Table.Decl.Marks.Count > 0;
+
+    // The table of the book a table looked at is of, and the row of it a row is: the same, or the one a reader's
+    // filter and sort were laid on (a table without a name of its own, over the table that has the name).
+    (TableData Table, int Row) Named(TableData t, int row)
+    {
+        while (!ReferenceEquals(FindTable(t.Name), t) && t.Source != null && t.Source.Name == t.Name)
+        {
+            row = row >= 0 && row < t.RowCount ? t.SourceRow(row) : -1;
+            t = t.Source;
+        }
+        return (t, row);
+    }
+
+    /// <summary>
+    /// How a row is named in a `mark at` line: the file it is read from and its line (`db.csv:3`), the file by its
+    /// name alone when the table reads no other of that name; for a row no file holds, its key in quotes. Null: the
+    /// row has neither.
+    /// </summary>
+    public string? MarkName(TableData t, int row)
+    {
+        var (table, at, _) = Under(t, row);
+        if (table != null && RowPlace(table, at) is var (file, line))
+        {
+            bool headless = JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
+            string name = Path.GetFileName(file);
+            var files = DataFiles;
+            if (files.Count(f => string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase)) > 1) name = Path.GetRelativePath(BaseDir, file).Replace('\\', '/');
+            return $"{name}:{(headless ? line : line + 1)}";
+        }
+        return t.Keys.Count > 0 ? "\"" + RowLabel(t, row).Replace("\"", "\"\"") + "\"" : null;
+    }
+
+    /// <summary>Whether a row of a table (as it is, or as a reader looks at it) is marked.</summary>
+    public bool IsMarked(TableData t, int row)
+    {
+        // (A table looked at through a filter or a sort: the row of the table itself.)
+        (t, row) = Named(t, row);
+        if (MarksOf(t) is not { } marks || row < 0 || row >= t.RowCount) return false;
+        if (row < marks.Known.Length && marks.Known[row] is { } known) return known;
+        bool marked = false;
+        if (marks.Places.Count > 0)
+        {
+            // The row of the table that reads the file: is it one of those the places name? (Which rows those are is
+            // found once for such a table, from the places: nothing is put into words for every row.)
+            var (table, at, _) = Under(t, row);
+            if (table != null)
+            {
+                if (!marks.Named.TryGetValue(table, out var rows)) marks.Named[table] = rows = NamedRows(table, marks.Places);
+                marked = rows.Contains(at);
+            }
+        }
+        if (!marked && marks.Keys.Count > 0 && t.Keys.Count > 0) marked = marks.Keys.Contains(RowLabel(t, row));
+        for (int i = 0; !marked && i < marks.Conditions.Count; i++)
+            marked = Eval(marks.Conditions[i].Root, new Ctx(t, row, null, marks.Conditions[i], null)) is BoolValue { B: true };
+        if (row < marks.Known.Length) marks.Known[row] = marked;
+        return marked;
+    }
+
+    /// <summary>The marked rows of a table, in its own order: found once, and kept.</summary>
+    public int[] MarkedRows(TableData t)
+    {
+        t = Named(t, 0).Table;
+        if (MarksOf(t) is not { } marks) return [];
+        if (marks.All != null) return marks.All;
+        var rows = new List<int>();
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            if ((r & 0xfff) == 0) Alive();
+            if (IsMarked(t, r)) rows.Add(r);
+        }
+        return marks.All = [.. rows];
+    }
+
+    /// <summary>
+    /// Of rows in an order (those a reader looks at), the ones that are marked, each with so many rows before and
+    /// after it in that order (`around` 0: the marked rows alone). The order stays.
+    /// </summary>
+    public List<int> About(TableData t, IReadOnlyList<int> order, int around)
+    {
+        var marked = MarkedRows(t).ToHashSet();
+        var keep = new bool[order.Count];
+        // (Each marked row opens a stretch; stretches that meet are one.)
+        for (int i = 0, until = -1; i < order.Count; i++)
+        {
+            if (!marked.Contains(order[i])) continue;
+            for (int k = Math.Max(Math.Max(i - around, until + 1), 0); k <= Math.Min(i + around, order.Count - 1); k++) keep[k] = true;
+            until = Math.Min(i + around, order.Count - 1);
+        }
+        var rows = new List<int>();
+        for (int i = 0; i < order.Count; i++) if (keep[i]) rows.Add(order[i]);
+        return rows;
+    }
+
+    /// <summary>What is wrong with the `mark` lines of the tables: a condition that is not one, said at its line.</summary>
+    void CheckMarks()
+    {
+        foreach (var t in Tables.Where(t => t.Decl.Marks.Count > 0 && t.RowCount > 0))
+            foreach (var m in t.Decl.Marks.Where(m => m.Condition != null))
+            {
+                var v = Eval(m.Condition!.Root, new Ctx(t, 0, null, m.Condition, null));
+                if (v is ErrorValue e) Error(e.Code, $"mark: {e.Message}", m.Line, t.Name);
+                else if (v is not BoolValue) Error("SR303", $"a mark is a condition (true or false for each row), but '{m.Condition.Text}' is {Kind(v)}: write, say, {m.Condition.Text} has \"text\", or mark at FILE:LINE", m.Line, t.Name);
+            }
+    }
+}

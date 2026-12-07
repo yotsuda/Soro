@@ -678,6 +678,37 @@ public static partial class GridEditor
     }
 
     /// <summary>
+    /// A row bookmarked from the preview, or its bookmark taken away: the row is named in the table's `mark at` line
+    /// (by its file and line, or its key), or its name taken out of it. A row that a condition marks stays marked:
+    /// that is said, and nothing is written.
+    /// </summary>
+    public static GridChange Mark(Workbook wb, string bookPath, string bookText, TableData named, TableData looked, int row)
+    {
+        if (named.Decl.IsPivot) return GridChange.Refuse($"'{named.Name}' is a pivot: its rows stand for many. Mark rows of the table it is made from.");
+        if (row < 0 || row >= looked.RowCount || wb.MarkName(looked, row) is not { } name)
+            return GridChange.Refuse("This row cannot be named in the book (it is of no file and has no key): mark it by a condition (`mark CONDITION` under the table).");
+        var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        var at = named.Decl.Marks.Where(m => m.At.Count > 0).ToList();
+        string Same(string one) => one.Replace('\\', '/');
+        if (at.FirstOrDefault(m => m.At.Any(a => string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase))) is { } holds)
+        {
+            // Marked by its name: the name is taken out (the line with it, when it was the only one).
+            var left = holds.At.Where(a => !string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (left.Count == 0) return new GridChange(true, "", []) { Cuts = [new LineCut(bookPath, holds.Line - 1, holds.Line - 1)] };
+            string line = lines[holds.Line - 1];
+            return new GridChange(true, "", [new LineEdit(bookPath, holds.Line - 1, line.IndexOf("at", line.IndexOf("mark", StringComparison.Ordinal) + 4, StringComparison.Ordinal) + 2, line.Length, " " + string.Join(", ", left))]);
+        }
+        if (wb.IsMarked(looked, row)) return GridChange.Refuse("A condition of the table marks this row (`mark CONDITION`): change the condition in the book to unmark it.");
+        if (at.Count > 0)
+        {
+            var last = at[^1];
+            return new GridChange(true, "", [new LineEdit(bookPath, last.Line - 1, lines[last.Line - 1].TrimEnd().Length, lines[last.Line - 1].Length, ", " + name)]);
+        }
+        int under = Under(lines, named);
+        return new GridChange(true, "", [new LineEdit(bookPath, under, lines[under].Length, lines[under].Length, "\n  mark at " + name)]);
+    }
+
+    /// <summary>
     /// A table made from the preview of a book, by its name: a line of the book that reads `NAME.csv` beside it. The
     /// file is made empty when it is not there (<c>Create</c>): its columns are then typed into the table.
     /// </summary>

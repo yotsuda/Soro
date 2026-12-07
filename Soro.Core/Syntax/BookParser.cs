@@ -360,7 +360,7 @@ public static class BookParser
     static ColDecl? Child(TableDecl table, string keyword, string rest, int line, int indent, ColDecl? lastCol)
     {
         const string pivotWords = "rows, cols, cell, col, total, check, note";
-        const string tableWords = "key, col, total, check, note, names, widths, readonly, or a row starting with '- '";
+        const string tableWords = "key, col, total, check, note, names, widths, readonly, mark, or a row starting with '- '";
         if (table.IsPivot && keyword is "key" or "-")
             throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
         if (!table.IsPivot && keyword is "rows" or "cols" or "cell")
@@ -473,6 +473,27 @@ public static class BookParser
                 if (!TableDecl.Shades.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a shade of stripes: write one of {string.Join(", ", TableDecl.Shades)}");
                 table.Stripes = rest.Trim();
                 return null;
+
+            case "mark":
+            {
+                if (table.IsPivot) throw new SyntaxException("a pivot's rows stand for many: mark rows of the table it is made from");
+                if (rest == "at" || rest.StartsWith("at ", StringComparison.Ordinal))
+                {
+                    // Rows that are named: `web.log:120` (a file and a line of it), `"設計"` (a key).
+                    var named = SplitOutside(rest[2..], ',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
+                    if (named.Count == 0) throw new SyntaxException("write: mark at FILE:LINE, FILE:LINE (or mark at \"KEY\"), or mark CONDITION");
+                    foreach (var one in named)
+                        if (!(one.Length >= 2 && one[0] == '"' && one[^1] == '"') && !System.Text.RegularExpressions.Regex.IsMatch(one, @":\d+$"))
+                            throw new SyntaxException($"'{one}' names no row: write a file and a line (web.log:120), or a key in quotes (\"設計\")");
+                    table.Marks.Add(new MarkDecl(null, named, line));
+                }
+                else
+                {
+                    if (rest.Length == 0) throw new SyntaxException("write: mark CONDITION (mark 内容 has \"timeout\"), or mark at FILE:LINE");
+                    table.Marks.Add(new MarkDecl(ExprParser.Parse(rest), [], line));
+                }
+                return null;
+            }
 
             case "readonly":
                 if (table.IsPivot) throw new SyntaxException("a pivot is calculated: nothing is typed into it, with or without `readonly`");

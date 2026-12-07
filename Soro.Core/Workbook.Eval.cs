@@ -340,6 +340,16 @@ public sealed partial class Workbook
             return new BoolValue(eq.Value == (b.Op == "="));
         }
 
+        // `内容 has "timeout"`: whether a text holds another somewhere, large and small letters alike (as a search does).
+        // An empty cell holds nothing.
+        if (b.Op == "has")
+        {
+            if (r is not TextValue part) return Err("SR303", $"`has` looks for a text, but in '{ctx.Formula.Slice(b)}' the right is {Kind(r)}: write it in quotes");
+            if (l is EmptyValue) return new BoolValue(false);
+            if (l is not TextValue whole) return Err("SR303", $"`has` looks in a text, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)}");
+            return new BoolValue(whole.S.Contains(part.S, StringComparison.OrdinalIgnoreCase));
+        }
+
         // Two texts put together: `level + ": " + message`. (An empty cell beside a text is no text at all: nothing is put
         // there. A number beside a text is refused as before: which of the two was meant is not guessed.)
         if (b.Op == "+" && (l is TextValue || r is TextValue) && l is TextValue or EmptyValue && r is TextValue or EmptyValue)

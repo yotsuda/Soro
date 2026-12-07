@@ -52,7 +52,7 @@ public sealed partial class Server(JsonRpc rpc)
             if (Outlined(book, table) != null) return table;
             if (!ReferenceEquals(_viewedOf, book)) { _viewed.Clear(); _outlined.Clear(); _viewedOf = book; }
             if (_viewed.TryGetValue(table.Name, out var known)) return known;
-            try { return _viewed[table.Name] = book.Viewed(table, view.Filters, view.SortColumn, view.Descending); }
+            try { return _viewed[table.Name] = book.Viewed(table, view.Filters, view.SortColumn, view.Descending, view.Around); }
             catch (ArgumentException) { Views.Remove(table.Name); return table; }
         }
 
@@ -854,7 +854,7 @@ public sealed partial class Server(JsonRpc rpc)
         doc.Views.TryGetValue(table.Name, out var before);
         try { book.Viewed(table, filters); }
         catch (ArgumentException e) { return new { ok = false, message = e.Message }; }
-        Look(doc, table, new TableFilter(table.RowCount, filters, before?.SortColumn, before?.Descending ?? false));
+        Look(doc, table, new TableFilter(table.RowCount, filters, before?.SortColumn, before?.Descending ?? false, before?.Around));
         await Republish(doc);
         var shown = doc.Looked(book, table);
         return new { ok = true, message = filters.Count == 0 ? "" : $"{shown.RowCount:N0} of {table.RowCount:N0} rows", rows = shown.RowCount, total = table.RowCount };
@@ -867,7 +867,7 @@ public sealed partial class Server(JsonRpc rpc)
         if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
         doc.Views.TryGetValue(table.Name, out var before);
         int? column = p.TryGetProperty("column", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : null;
-        Look(doc, table, new TableFilter(table.RowCount, before?.Filters ?? [], column, p.TryGetProperty("descending", out var d) && d.ValueKind == JsonValueKind.True));
+        Look(doc, table, new TableFilter(table.RowCount, before?.Filters ?? [], column, p.TryGetProperty("descending", out var d) && d.ValueKind == JsonValueKind.True, before?.Around));
         await Republish(doc);
         return new { ok = true };
     }
@@ -876,7 +876,7 @@ public sealed partial class Server(JsonRpc rpc)
     static void Look(Document doc, TableData table, TableFilter view)
     {
         doc.Forget(table.Name);
-        if (view.Filters.Count == 0 && view.SortColumn == null) doc.Views.Remove(table.Name); else doc.Views[table.Name] = view;
+        if (view.Filters.Count == 0 && view.SortColumn == null && view.Around == null) doc.Views.Remove(table.Name); else doc.Views[table.Name] = view;
     }
 
     /// <summary>What a column of a table of the book holds, for the list its filter chooses from: of the rows the other columns' filters let through.</summary>
@@ -942,6 +942,7 @@ public sealed partial class Server(JsonRpc rpc)
         int from = Math.Clamp(p.GetProperty("from").GetInt32(), 0, t.RowCount);
         int count = Math.Min(p.GetProperty("count").GetInt32(), Math.Min(2000, t.RowCount - from));
         var states = book.RowStates(t);
+        bool marks = book.HasMarks(t);
         var rows = new List<object>(Math.Max(count, 0));
         for (int r = from; r < from + count; r++)
         {
@@ -953,7 +954,8 @@ public sealed partial class Server(JsonRpc rpc)
                 cells[c] = book.Format(v);
                 if (v is ErrorValue e) (errors ??= [])[c] = $"{e.Code}: {e.Message}";
             }
-            rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, cells, errors, state = states.GetValueOrDefault(r) });
+            // (`mark`: the row is bookmarked. Asked for the rows in view alone: nothing goes over the table for it.)
+            rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, cells, errors, state = states.GetValueOrDefault(r), mark = marks && book.IsMarked(t, r) });
         }
         return new { from, total = t.RowCount, table = t.Name, rows };
     }
@@ -1135,6 +1137,43 @@ public sealed partial class Server(JsonRpc rpc)
             "right" => GridEditor.Move(book, path, doc.Text, t, name, 1),
             _ => GridChange.Refuse(""),
         });
+    }
+
+    /// <summary>
+    /// Shows of a table, in its preview, only the rows it marks: `around` rows before and after each (0: the marked
+    /// rows alone; left out or null: every row again). Nothing of the book changes.
+    /// </summary>
+    [JsonRpcMethod("soro/table/marked")]
+    public async Task<object?> TableMarked(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
+        doc.Views.TryGetValue(table.Name, out var before);
+        int? around = p.TryGetProperty("around", out var a) && a.ValueKind == JsonValueKind.Number ? Math.Clamp(a.GetInt32(), 0, 100_000) : null;
+        if (around != null && !book.HasMarks(table)) return new { ok = false, message = $"'{table.Name}' marks no rows: write `mark CONDITION` or `mark at FILE:LINE` under it, or mark a row here (the right button on it)." };
+        Look(doc, table, new TableFilter(table.RowCount, before?.Filters ?? [], before?.SortColumn, before?.Descending ?? false, around));
+        await Republish(doc);
+        var shown = doc.Looked(book, table);
+        return new { ok = true, message = around == null ? "" : $"{book.MarkedRows(table).Length:N0} rows are marked; {shown.RowCount:N0} of {table.RowCount:N0} rows are shown", rows = shown.RowCount, total = table.RowCount };
+    }
+
+    /// <summary>The edit of the book that bookmarks a row of a table from its preview, or takes its bookmark away. See GridEditor.Mark.</summary>
+    [JsonRpcMethod("soro/table/mark")]
+    public object? TableMark(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, doc) || book.FindTable(t.Name) is not { } named) return null;
+        return Answer(GridEditor.Mark(book, PathOf(doc.Uri), doc.Text, named, t, p.GetProperty("row").GetInt32()));
+    }
+
+    /// <summary>The next marked row of a table as it is looked at, after a row (`back`: before it); -1 when there is none.</summary>
+    [JsonRpcMethod("soro/table/nextMark")]
+    public object? TableNextMark(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, _)) return null;
+        int from = p.GetProperty("row").GetInt32();
+        bool back = p.TryGetProperty("back", out var b) && b.ValueKind == JsonValueKind.True;
+        for (int r = back ? from - 1 : from + 1; r >= 0 && r < t.RowCount; r += back ? -1 : 1)
+            if (book.IsMarked(t, r)) return new { row = r };
+        return new { row = -1 };
     }
 
     /// <summary>The lines taken out for rows of a table deleted in its preview (as the reader looks at it). See GridEditor.DeleteRows.</summary>
@@ -1523,6 +1562,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("full join", "as left join, and the rows of TABLE that no row took are added"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
         ("readonly", "the cells of the table are not changed from the preview of the book"),
+        ("mark", "rows that are bookmarked: by a condition (mark 内容 has \"timeout\") or named (mark at web.log:120); the preview shows them alone or with the rows about them"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
         ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
         ("note", "what the table is"),

@@ -16,6 +16,27 @@ public sealed partial class Workbook
     /// </summary>
     public string Query(string text, int maxRows = 50)
     {
+        // `TABLE marked`, `TABLE marked 5`: the rows the table marks (`mark` under it), alone or each with so many rows
+        // before and after it, in the table's order.
+        if (System.Text.RegularExpressions.Regex.Match(text.Trim(), @"^(\S+)\s+marked(?:\s+(\d+))?$") is { Success: true } asked && FindTable(asked.Groups[1].Value) is { } marking)
+        {
+            if (!HasMarks(marking)) return $"'{marking.Name}' marks no rows: write `mark CONDITION` or `mark at FILE:LINE` under it.";
+            int around = asked.Groups[2].Success ? int.Parse(asked.Groups[2].Value) : 0;
+            var about = About(marking, [.. Enumerable.Range(0, marking.RowCount)], around);
+            var marked = MarkedRows(marking).ToHashSet();
+            var told = new StringBuilder();
+            told.AppendLine($"{marking.Name}: {marked.Count} of {marking.RowCount} rows are marked" + (around > 0 ? $"; shown with {around} rows before and after each ({about.Count} rows; * marks the marked ones)" : ""));
+            if (about.Count > 0)
+            {
+                var grid = new StringBuilder();
+                TextReport.Grid(grid, this, marking, [.. about.Take(maxRows)], about.Count, totals: false, null);
+                // (With rows about them: which are the marked ones is said before each line.)
+                var lines = grid.ToString().Replace("\r\n", "\n").TrimEnd().Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                    told.AppendLine(around == 0 ? lines[i] : (i >= 1 && i - 1 < Math.Min(about.Count, maxRows) && marked.Contains(about[i - 1]) ? "*" : " ") + lines[i]);
+            }
+            return told.ToString().TrimEnd();
+        }
         if (RowsOf(text, out var said) is var (t, rows, only))
         {
             var sb = new StringBuilder();

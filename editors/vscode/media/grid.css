@@ -711,3 +711,14 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 
 /* A table whose file has changes that are not saved: the mark an editor's tab has. */
 .tab .unsaved { font-size: 1.05em; line-height: 1; margin-left: -2px; color: var(--vscode-editor-foreground); opacity: 0.9; }
+
+/* Bookmarks: the mark by a marked row's number, and in the status line the switch to the marked rows with the rows about them. */
+.row.marked .num-cell { color: #d9a400; font-weight: 600; }
+.row.marked .num-cell::before { content: '★'; font-size: 0.8em; margin-right: 3px; }
+body.vscode-dark .row.marked .num-cell { color: #f2c94c; }
+.row.marked .cell { box-shadow: inset 0 0 0 9999px color-mix(in srgb, #f2c94c 7%, transparent); }
+.tools .marks { margin-right: 14px; white-space: nowrap; }
+.tools .marks a.on { color: #d9a400; font-weight: 600; }
+body.vscode-dark .tools .marks a.on { color: #f2c94c; }
+.tools .marks .pm { margin: 0 2px 0 6px; color: var(--soft); }
+.tools .marks input { width: 3.6em; font: inherit; color: inherit; background: var(--vscode-input-background); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; }

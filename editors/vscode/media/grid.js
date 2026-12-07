@@ -474,6 +474,11 @@
             // Drawn here and now, at the place just scrolled to: the row must be there to be marked,
             // and this must not hang on the browser telling of the scroll.
             draw();
+        } else if (m.type === 'markAt') {
+            const c = selection ? selection.c1 : 0;
+            select(m.row, c, m.row, c);
+            bringIntoView(m.row, c);
+            draw();
         } else if (m.type === 'filtered') {
             // The columns that have a filter now. A filter that was refused (a condition that cannot be
             // read) is not among them: what is typed stays to be put right, and its column is not marked.
@@ -1639,6 +1644,13 @@
         findLink.hidden = !editable;
         findLink.textContent = say('find');
         filterLink.textContent = say('filter');
+        const marking = shownTable();
+        marksBox.hidden = !(marking && marking.marks);
+        marksLink.textContent = '★ ' + say('marks');
+        marksLink.title = say('marksWhy');
+        aroundBox.title = say('aroundWhy');
+        marksLink.classList.toggle('on', marksOn());
+        if (marksOn() && document.activeElement !== aroundBox) aroundBox.value = String(marking.filter.around);
 
         foot.hidden = !totals;
         foot.replaceChildren();
@@ -1786,6 +1798,7 @@
 
             const number = el('div', 'num-cell', data && !node ? String(data.line) : isNewRow(r) ? '+' : '');
             if (isNewRow(r)) { row.classList.add('new'); number.title = say('newRow'); }
+            if (data && data.mark && !node) row.classList.add('marked');
             number.style.width = gutter + 'px';
             number.dataset.r = r;
             row.append(number);
@@ -2011,6 +2024,10 @@
         // Ctrl+Shift+Up and Down, on a chart: the kind before, the kind after. At the first and at the last it stays
         // (the order has two ends, so that a reader knows where in it the chart is).
         // Ctrl+Shift+Left and Right, on a chart: the colors before, the colors after (the book's line is written).
+        if (book && !chart && !page && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+            const marking = shownTable();
+            if (marking && marking.marks) { send('nextMark', { row: selection ? selection.r1 : -1, back: e.key === 'ArrowUp' }); e.preventDefault(); return; }
+        }
         if (chart && !chartBox.classList.contains('numbers') && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
             vscode.postMessage({ type: 'chartLook', chart: chart.name, what: 'colors', step: e.key === 'ArrowRight' ? 1 : -1 });
             e.preventDefault();
@@ -2594,12 +2611,14 @@
             // Deleted: out of every line of its file (a calculated one: its line of the book). Not while the book uses it.
             if (shown.typed && kinds[c] !== 'key') items.push(null, [say('deleteColumn'), () => send('column', { what: 'delete', column: c })]);
         } else {
-            if (!shown.typed || vis || isNewRow(at.r)) return;
+            if (shown.pivot || vis || isNewRow(at.r)) return;
             const b = selection && bounds(selection);
             if (!(b && at.r >= b.r0 && at.r <= b.r1)) { if (at.c < 0) select(at.r, 0, at.r, columns - 1); else select(at.r, at.c, at.r, at.c); }
+            // The row pressed: bookmarked, or its bookmark taken away (written into the book: `mark at …`).
+            const pressed = cache.get(at.r);
+            items.push([say(pressed && pressed.mark ? 'unmarkRow' : 'markRow'), () => send('mark', { row: at.r })]);
             const now = bounds(selection), last = Math.min(now.r1, tableRows - 1);
-            if (last < now.r0) return;
-            items.push([say('deleteRows', (last - now.r0 + 1).toLocaleString()), () => send('deleteRows', { firstRow: now.r0, lastRow: last })]);
+            if (shown.typed && last >= now.r0) items.push(null, [say('deleteRows', (last - now.r0 + 1).toLocaleString()), () => send('deleteRows', { firstRow: now.r0, lastRow: last })]);
         }
         showContext(items, e);
     }
@@ -2732,7 +2751,17 @@
     filterLink.title = 'Ctrl+Shift+L';
     findLink.addEventListener('click', showFind);
     filterLink.addEventListener('click', showFilters);
-    tools.append(findLink, filterLink);
+    // The rows a table of a book marks: shown alone, or each with so many rows before and after it.
+    const marksBox = el('span', 'marks'), marksLink = el('a', null, '★'), aroundBox = document.createElement('input');
+    aroundBox.type = 'number'; aroundBox.min = '0'; aroundBox.max = '1000'; aroundBox.value = '0';
+    marksBox.append(marksLink, el('span', 'pm', '±'), aroundBox);
+    marksBox.hidden = true;
+    const aroundNow = () => Math.max(0, Math.min(1000, Math.floor(+aroundBox.value || 0)));
+    const marksOn = () => { const t = shownTable(); return !!t && !!t.filter && t.filter.around !== null && t.filter.around !== undefined; };
+    marksLink.addEventListener('click', () => send('marked', { around: marksOn() ? null : aroundNow() }));
+    aroundBox.addEventListener('change', () => { if (marksOn()) send('marked', { around: aroundNow() }); });
+    aroundBox.addEventListener('keydown', e => e.stopPropagation());
+    tools.append(marksBox, findLink, filterLink);
     tools.hidden = true;
     document.getElementById('status').append(tools);
 

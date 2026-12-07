@@ -77,7 +77,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             var outline = looked == null ? outlined?.Invoke(table) : null;
             IReadOnlyDictionary<string, Value> summed = outline?.Look.Totals ?? t.Totals;
             var totals = summed.Count == 0 ? null : t.Shown.Select(c => summed.TryGetValue(c.Name, out var v) ? wb.Format(v) : null).ToList();
-            tables.Add(new TableModel(t.Name, table.Decl.IsPivot, table.Origin, table.Decl.Line, table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: outline?.Look.Hidden ?? wb.Hollow(t), Filter: looked?.Filter ?? outline?.Filter, Stripes: table.Decl.Stripes, Typed: outline == null && GridEditor.Typed(wb, table), Hidden: GridEditor.Hidden(table) is { Count: > 0 } hidden ? hidden : null,
+            tables.Add(new TableModel(t.Name, table.Decl.IsPivot, table.Origin, table.Decl.Line, table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: outline?.Look.Hidden ?? wb.Hollow(t), Filter: looked?.Filter ?? outline?.Filter, Stripes: table.Decl.Stripes, Typed: outline == null && GridEditor.Typed(wb, table), Marks: table.Decl.Marks.Count > 0, Hidden: GridEditor.Hidden(table) is { Count: > 0 } hidden ? hidden : null,
                 // The line of the `total` that names each column shown (the first of them for a column it does not name: the row's own line).
                 TotalLines: totals == null ? null : [.. t.Shown.Select(c => table.Decl.TotalLines.GetValueOrDefault(c.Name,
                     c.Kind == ColumnKind.Cell && table.Decl.TotalLines.TryGetValue("cell", out int cells) ? cells : table.Decl.TotalLines.Values.DefaultIfEmpty(table.Decl.Line).Min()))],
@@ -127,13 +127,14 @@ public sealed record ValueModel(string Name, string Text, string Formula, int Li
 /// <summary><paramref name="Files"/>: the CSV files its rows come from (full paths); a row names one by its position here.</summary>
 public sealed record TableModel(
     string Name, bool Pivot, string Origin, int Line, string? Note, List<string> Files,
-    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null, TableFilter? Filter = null, string? Stripes = null, int[]? TotalLines = null, List<TextModel>? Texts = null, bool Typed = false, List<string>? Hidden = null, bool Changed = false);
+    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null, TableFilter? Filter = null, string? Stripes = null, int[]? TotalLines = null, List<TextModel>? Texts = null, bool Typed = false, List<string>? Hidden = null, bool Changed = false, bool Marks = false);
 
 /// <summary>
 /// What a reader asked of a table in its preview: the filters (each of a column, by its place among those shown)
 /// and the column the rows are sorted by. <paramref name="Total"/>: the rows the table has, of which those shown are some.
 /// </summary>
-public sealed record TableFilter(int Total, IReadOnlyList<ColumnFilter> Filters, int? SortColumn, bool Descending);
+/// <summary><paramref name="Around"/>: only the marked rows are shown, each with so many rows before and after it (0: alone; null: every row).</summary>
+public sealed record TableFilter(int Total, IReadOnlyList<ColumnFilter> Filters, int? SortColumn, bool Descending, int? Around = null);
 
 /// <summary>
 /// A chart, as data to draw: <paramref name="Kind"/> is bar or line; <paramref name="X"/> names what is along

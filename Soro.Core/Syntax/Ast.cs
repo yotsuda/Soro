@@ -65,6 +65,13 @@ public sealed class ColDecl(string name, int line)
 /// (only rows that have one), "left" (every row of the table, alone when it has none), "full" (every row of both).
 /// The joined table's columns are read as <see cref="Alias"/>.COLUMN (its own name, or the one `as` gives).
 /// </summary>
+/// <summary>
+/// `mark` under a table: rows that are bookmarked, to be looked at alone or with the rows about them. By a condition
+/// (`mark 内容 has "timeout"`, any formula a `where` takes), or named (`mark at web.log:120, db.csv:3`: the file and
+/// the line of each; `mark at "設計"`: the key of a row).
+/// </summary>
+public sealed record MarkDecl(Formula? Condition, IReadOnlyList<string> At, int Line);
+
 /// <summary>One of the sources of a table that has several (`web.log as web`): a file (by its ending) or a table, and its name there.</summary>
 public sealed record PartDecl(string Source, string Alias, bool IsFile, int Line);
 
@@ -81,6 +88,7 @@ public sealed class TableDecl(string name, int line)
     /// the name its columns are read by under the table (`web.timestamp`). Empty: the table has one source, or none.
     /// </summary>
     public List<PartDecl> Parts { get; } = [];
+    public List<MarkDecl> Marks { get; } = [];
 
     /// <summary>A `pivot`: its rows are the values of <see cref="PivotRows"/>, its columns those of <see cref="PivotCols"/>.</summary>
     public bool IsPivot { get; set; }

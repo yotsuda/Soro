@@ -200,6 +200,8 @@ public sealed partial class Workbook
             if (!shown.SequenceEqual(t.Columns)) t.Visible = shown;
         }
 
+        CheckMarks();
+
         foreach (var t in Tables)
             foreach (var c in t.Columns.Where(c => _values.ContainsKey(c.Name) || _tables.ContainsKey(c.Name)))
                 Error("SR203", $"'{c.Name}' names both a column of '{t.Name}' and a {(_values.ContainsKey(c.Name) ? "value" : "table")}; rename one so a formula cannot mean either",
@@ -798,7 +800,8 @@ public sealed partial class Workbook
     /// A cell is asked as it is copied (a number without its unit and commas). Throws
     /// ArgumentException for a condition that cannot be read.
     /// </summary>
-    public TableData Viewed(TableData t, IReadOnlyList<ColumnFilter> filters, int? sortColumn = null, bool descending = false)
+    /// <para><paramref name="around"/>: of those rows, in that order, only the marked ones, each with so many rows before and after it (0: alone; null: all the rows).</para>
+    public TableData Viewed(TableData t, IReadOnlyList<ColumnFilter> filters, int? sortColumn = null, bool descending = false, int? around = null)
     {
         var columns = t.Shown;
         var wanted = filters.Where(f => f.Column >= 0 && f.Column < columns.Count && (f.Text.Trim().Length > 0 || f.Values != null)).ToList();
@@ -824,7 +827,9 @@ public sealed partial class Workbook
 
         var shown = wanted.Count == 0 ? [.. Enumerable.Range(0, t.RowCount)] : Passing(wanted, whole: false);
         var keys = sortColumn is { } c && c >= 0 && c < columns.Count ? new List<(Column, bool)> { (columns[c], descending) } : [];
-        var looked = Taking(t, Sorted(t, shown, keys));
+        var order = Sorted(t, shown, keys);
+        if (around is { } about) order = [.. About(t, order, Math.Max(about, 0))];
+        var looked = Taking(t, order);
         // The totals of the rows that are shown: what the row at the bottom says is of what stands over it. (The cells
         // are calculated already: this adds them up.)
         foreach (var name in t.Totals.Keys)
