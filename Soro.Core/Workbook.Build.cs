@@ -1386,19 +1386,41 @@ public sealed partial class Workbook
         return ((Dictionary<string, int>)index.Made!).GetValueOrDefault(key, -1);
     }
 
-    // The rows of a table by their keys: a unit, which reads the key columns (a key said twice is said here).
+    // The rows of a table by their keys: a unit, which reads the key columns (a key said twice is said here). Of a file's
+    // table, the keys of each chunk's rows are a unit of the chunk (DESIGN.md §11.5): put together here.
     Calc IndexOf(TableData t)
     {
         if (t.Index is { } known) return known;
         var green = new Green([.. t.Keys.Select(k => (object?)k.Name)]);
+        string KeyOf(int r) => t.Keys.Count == 1 ? KeyText(Read(t, r, t.Keys[0])) : string.Join('\u001f', t.Keys.Select(c => KeyText(Read(t, r, c))));
         Dictionary<string, int> Index()
         {
-            var index = new Dictionary<string, int>();
-            for (int r = 0; r < t.RowCount; r++)
+            var index = new Dictionary<string, int>(t.RowCount);
+            void Put(string k, int r)
             {
-                var k = string.Join('\u001f', t.Keys.Select(c => KeyText(Read(t, r, c))));
                 if (!index.TryAdd(k, r))
                     Error("SR210", $"the key '{k.Replace("\u001f", ", ")}' appears more than once in '{t.Name}'", t.Decl.At, t.Name);
+            }
+            if (t.Segments.Count == 0)
+                for (int r = 0; r < t.RowCount; r++) Put(KeyOf(r), r);
+            else
+            {
+                Note(t.Rows);
+                var what = ("keys of rows", string.Join("|", t.Keys.Select(k => k.Name)));
+                foreach (var s in t.Segments)
+                {
+                    var keys = OfChunk(t, s, what, () =>
+                    {
+                        var made = new string[s.Cells.Rows.Length];
+                        for (int i = 0; i < made.Length; i++)
+                        {
+                            At(t, s.FirstRow + i);
+                            made[i] = KeyOf(s.FirstRow + i);
+                        }
+                        return made;
+                    });
+                    for (int i = 0; i < keys.Length; i++) Put(keys[i], s.FirstRow + i);
+                }
             }
             return index;
         }

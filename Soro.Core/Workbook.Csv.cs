@@ -429,9 +429,7 @@ public sealed partial class Workbook
 
     // ---- the columns of a file's table ----
 
-    // Gives the columns nobody typed their types, and each column whose cells read only their own row what it is
-    // calculated as: what is worked out of it chunk by chunk (subtotals, the values a pivot groups by) is kept with the
-    // chunks, for the chunks of the files that stayed.
+    // Gives the columns nobody typed their types: by the kinds of text each chunk holds of them.
     void PrepareCsv(TableData t)
     {
         if (t.Segments.Count == 0) return;
@@ -456,11 +454,6 @@ public sealed partial class Workbook
                 _ => TypeKind.Text,
             });
         }
-
-        // Where each column is in the file is part of it: a header renamed or moved must not bring back another column's cells.
-        var types = string.Join("|", data.Select(c => $"{c.Name}@{((FieldColumn)c.Raw!).Field}:{c.Type.Kind}:{c.Type}"));
-        foreach (var c in t.Columns)
-            c.Signature = c.Raw is FieldColumn aside && t.Aside.Contains(aside.Field) ? null : Signature(t, c, types);
     }
 
     // Of a large file: the kinds of value a column holds, in every row. (Of a column the book speaks of:
@@ -483,62 +476,5 @@ public sealed partial class Workbook
             if (text.Length > 0) mask |= (int)KindOfRaw(text);
         }
         return cells.Kinds[field] = mask;
-    }
-
-    // What a column's cells depend on besides their own row's text, as text: two calculations with
-    // the same signature give the same cell for the same record. Null: the cell depends on other
-    // rows or other tables (an aggregate, a lookup), so what is worked out of it is not kept with the chunks.
-    string? Signature(TableData t, Column c, string types)
-    {
-        if (c.Raw is FieldColumn field) return c.Type.Kind == TypeKind.Ref ? null : $"data@{field.Field}:{c.Type.Kind}:{c.Type}";
-        if (c.Kind != ColumnKind.Computed || c.Decl?.Formula == null) return null;
-        var reads = new StringBuilder();
-        if (!OwnRow(c.Decl.Formula.Root, t, reads, [c.Name])) return null;
-        return $"calc:{c.Decl.Formula.Text}:{c.Decl.TypeText}:{types}:{reads}";
-    }
-
-    // Whether an expression reads only its own row: columns of the data, columns calculated the
-    // same way, and values that are constants. What it reads through names is written to `reads`.
-    bool OwnRow(Expr e, TableData? t, StringBuilder reads, HashSet<string> busy)
-    {
-        switch (e)
-        {
-            case NumberLit or TextLit or DateLit or MonthLit or BoolLit or EmptyLit:
-                return true;
-            case UnaryExpr u:
-                return OwnRow(u.Operand, t, reads, busy);
-            case BinaryExpr b:
-                return OwnRow(b.Left, t, reads, busy) && OwnRow(b.Right, t, reads, busy);
-            // (Where a row is written, file() and line(), is not of the row's own cells: a row may stand on another line
-            // while its cells are what they were.)
-            case CallExpr c:
-                return !c.IsAggregate && !PlaceFunctions.Contains(c.Name) && c.Args.All(a => OwnRow(a, t, reads, busy));
-            // A part of a date (日付.month) is of the row as the date is.
-            case PathExpr { Segs: [NameSeg of, NameSeg part] } when DateParts.Contains(part.Name) && t?.Find(of.Name) is { Type.Kind: not TypeKind.Ref }:
-                return OwnRow(new PathExpr([of], 0, 0), t, reads, busy);
-            case PathExpr { Segs: [NameSeg name] }:
-            {
-                if (t?.Find(name.Name) is { } column)
-                {
-                    if (column.Raw is FieldColumn) return column.Type.Kind != TypeKind.Ref;
-                    if (column.Kind != ColumnKind.Computed || column.Decl?.Formula == null || !busy.Add(name.Name)) return false;
-                    reads.Append($"{name.Name}={column.Decl.Formula.Text}:{column.Decl.TypeText};");
-                    bool own = OwnRow(column.Decl.Formula.Root, t, reads, busy);
-                    busy.Remove(name.Name);
-                    return own;
-                }
-                if (_values.TryGetValue(name.Name, out var slot) && busy.Add("value " + name.Name))
-                {
-                    // A value counts when it is a constant: it reads no table (so no column either).
-                    reads.Append($"{name.Name}={slot.Decl.Formula.Text};");
-                    bool constant = OwnRow(slot.Decl.Formula.Root, null, reads, busy);
-                    busy.Remove("value " + name.Name);
-                    return constant;
-                }
-                return false;
-            }
-            default:
-                return false;
-        }
     }
 }

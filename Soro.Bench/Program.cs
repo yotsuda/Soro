@@ -145,7 +145,7 @@ static async Task Server(string text, int rows)
     rpc.Dispose();
 }
 
-// The book layer as it is now: it reads the whole CSV file and calculates everything again.
+// The book layer: a book calculated from nothing, then again after each keystroke, from the version before.
 static void Book(string text, int rows)
 {
     var dir = Directory.CreateTempSubdirectory("soro-bench").FullName;   // removed at the end of this method
@@ -153,7 +153,7 @@ static void Book(string text, int rows)
     const string book = """
         table 経費 from data.csv
           col 金額 : 円
-          col 月 = month(日付)
+          col 月 = 日付.yearMonth
           col 税込 = 金額 * 110%
 
         pivot 月別 from 経費
@@ -167,14 +167,14 @@ static void Book(string text, int rows)
     // Where the time goes: the same file under books that ask for more and more.
     int runs = rows > 50_000 ? 3 : 7;
     Report("book: only the table (read the file, type the columns)", Time(runs, () => new Workbook("table 経費 from data.csv\n  col 金額 : 円\n", dir)));
-    Report("book: and two calculated columns", Time(runs, () => new Workbook("table 経費 from data.csv\n  col 金額 : 円\n  col 月 = month(日付)\n  col 税込 = 金額 * 110%\n", dir)));
-    Report("book: and a check over every row", Time(runs, () => new Workbook("table 経費 from data.csv\n  col 金額 : 円\n  col 月 = month(日付)\n  col 税込 = 金額 * 110%\n  check 税込 > 0円\n", dir)));
+    Report("book: and two calculated columns", Time(runs, () => new Workbook("table 経費 from data.csv\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\n", dir)));
+    Report("book: and a check over every row", Time(runs, () => new Workbook("table 経費 from data.csv\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\n  check 税込 > 0円\n", dir)));
 
     Workbook? wb = null;
     Report("book: read the file and calculate everything", Time(runs, () => wb = new Workbook(book, dir)));
 
     // As in the editor: the file is a tree that a keystroke changes, and the book is calculated
-    // again with what it kept from the time before.
+    // again from the version before (DESIGN.md §11.3).
     var tree = CsvTree.Parse(text);
     var sources = new BookSources(_ => tree);
     var first = Stopwatch.StartNew();
@@ -187,17 +187,17 @@ static void Book(string text, int rows)
     bool typed = false;
     void Again(string what, string text)
     {
-        new Workbook(text, dir, sources);
+        wb = new Workbook(text, dir, sources);
         Report(what, Time(21, () =>
         {
             tree = tree.WithChange(amount.StartLine, amount.StartCharacter, amount.StartLine, amount.StartCharacter + 1, typed ? "7" : "8");
             typed = !typed;
-            wb = new Workbook(text, dir, sources);
+            wb = new Workbook(text, dir, sources, previous: wb);
         }));
     }
     Again("book: calculated again after a keystroke", book);
     Again("  of which: only the table", "table 経費 from data.csv\n  col 金額 : 円\n");
-    Again("  of which: and two calculated columns", "table 経費 from data.csv\n  col 金額 : 円\n  col 月 = month(日付)\n  col 税込 = 金額 * 110%\n");
+    Again("  of which: and two calculated columns", "table 経費 from data.csv\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\n");
     Again("  of which: and the pivot, without the check", book[..book.IndexOf("check", StringComparison.Ordinal)]);
     if (wb!.HasErrors) Console.WriteLine("  ! the book has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error));
     Report("book: the model for its preview (500 rows of each table)", Time(5, () => BookModel.Build(wb, 500).ToJson()));

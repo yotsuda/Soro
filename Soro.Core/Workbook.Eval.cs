@@ -927,14 +927,13 @@ public sealed partial class Workbook
         return result;
     }
 
-    // A whole column of a CSV table, added up chunk by chunk: the subtotal of a chunk is kept with
-    // the chunk, so after an edit only the chunk it touched is added up again. Only for a column
-    // whose cells are kept (they depend on their own row alone) and whose chunks are all plain
-    // numbers of one unit; anything else (an empty cell, a failed one, text) gives null, and the
-    // row by row way reports it as it always did.
+    // A whole column of a CSV table, added up chunk by chunk: the subtotal of a chunk is a unit of its own (DESIGN.md
+    // §11.5), so after an edit only the chunk it touched is added up again. Only when the chunks are all plain numbers of
+    // one unit; anything else (an empty cell, a failed one, text) gives null, and the row by row way reports it as it
+    // always did.
     Value? ByChunks(string name, TableData source, Column column)
     {
-        if (source.Segments.Count == 0 || column.Signature == null || name is not ("sum" or "count" or "avg" or "min" or "max")) return null;
+        if (source.Segments.Count == 0 || name is not ("sum" or "count" or "avg" or "min" or "max")) return null;
         // (The cells of a chunk added up before are not read again: the column is read whole all the same.)
         Note(source, column);
 
@@ -944,12 +943,7 @@ public sealed partial class Workbook
         bool percent = true;
         foreach (var s in source.Segments)
         {
-            var key = (column.Name, column.Signature);
-            if (!s.Cells.Subtotals.TryGetValue(key, out var sub))
-            {
-                sub = Subtotal(source, s, column);
-                s.Cells.Subtotals[key] = sub;
-            }
+            var sub = OfChunk(source, s, ("subtotal", column.Name), () => Subtotal(source, s, column));
             if (!sub.Clean || !Unit.Compatible(unit, sub.Unit)) return null;
             if (sub.Count == 0) continue;
             (min, max) = count == 0 ? (sub.Min, sub.Max) : (Math.Min(min, sub.Min), Math.Max(max, sub.Max));
@@ -977,6 +971,7 @@ public sealed partial class Workbook
         bool percent = true;
         for (int i = 0; i < s.Cells.Rows.Length; i++)
         {
+            At(source, s.FirstRow + i);
             if (Read(source, s.FirstRow + i, column) is not NumberValue n || !Unit.Compatible(unit, n.Unit)) return new Subtotal(false, 0, 0, 0, 0, Unit.Any, false);
             (min, max) = count == 0 ? (n.N, n.N) : (Math.Min(min, n.N), Math.Max(max, n.N));
             sum += n.N;

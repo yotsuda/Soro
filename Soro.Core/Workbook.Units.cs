@@ -68,6 +68,12 @@ internal sealed record IndexKey(string Table);
 /// <summary>Which unit: one nothing reads (a check, a table's totals, what a text quotes).</summary>
 internal sealed record LeafKey(string Kind, object Of, string? Table = null);
 
+/// <summary>
+/// Which unit: what is known of one chunk of a file's table (DESIGN.md §11.5), <see cref="What"/> a value that says what
+/// (the keys of its rows, a column added up, …). The chunk is the same one as long as it stays in the file's tree.
+/// </summary>
+internal sealed record ChunkKey(string Table, object What, ChunkCells Chunk);
+
 /// <summary>A green of several parts, the same when each part is (<see cref="object.Equals(object?, object?)"/>; a statement or a declaration by being the same one).</summary>
 internal sealed class Green(params object?[] parts) : IEquatable<Green>
 {
@@ -173,6 +179,10 @@ public sealed partial class Workbook
                 return _values.TryGetValue(k.Name, out var slot) ? Settle(slot) : null;
             case IndexKey k:
                 return TableOf(k.Table) is { } keyed && keyed.Keys.Count > 0 ? IndexOf(keyed) : null;
+            case ChunkKey k:
+                // (Of a chunk the table still has: the one made now, or the one before when it can be taken.)
+                if (_units.TryGetValue(k, out var made)) return ReferenceEquals(made, Settling) ? null : made;
+                return TableOf(k.Table) is { } of && of.HasChunk(k.Chunk) ? KeptChunk(k) : null;
             default:
                 return _units.GetValueOrDefault(key) is { } unit && !ReferenceEquals(unit, Settling) ? unit : null;
         }
@@ -236,6 +246,62 @@ public sealed partial class Workbook
 
     /// <summary>A whole column read (an aggregate over it, an index of it): its unit noted, not at the row being made.</summary>
     void Note(TableData t, Column c) => Note(t, -1, c);
+
+    // ---- what is known of a chunk (DESIGN.md §11.5) ----
+
+    // What is known of one chunk of a file's table: the unit of the version before when the chunk stayed and so did what
+    // it read, else made now. What it reads at the chunk's rows (as At says) is read only at its own row. Of a table of no
+    // unit (made to look at another), only made.
+    T OfChunk<T>(TableData t, Segment s, object what, Func<T> make)
+    {
+        if (t.Key == null || t.Rows == null) return make();
+        var key = new ChunkKey(t.Key, what, s.Cells);
+        // (Under the lock of the units: asked for after the book is made too, by a view of a pivot of the file's table.)
+        lock (_units)
+        {
+            // (Asked for by a way round while it is looked at: worked out, as nothing that reads it is to be taken.)
+            if (_units.TryGetValue(key, out var unit) && ReferenceEquals(unit, Settling)) { Note(null); return make(); }
+            unit ??= KeptChunk(key) ?? Make(key, "", () => make());
+            // (Read by another of the same chunk: as its own rows. By whatever puts the chunks together: whole.)
+            Note(unit, row: _making?.Key is ChunkKey of && ReferenceEquals(of.Chunk, s.Cells) && of.Table == t.Key);
+            return (T)unit.Made!;
+        }
+    }
+
+    // The unit of a chunk in the version before, when each unit it read is this version's too, or is one it read only at
+    // its own rows that this version's has copied the chunks of (From): then it is taken with its reads made this
+    // version's (the versions are not held in a chain).
+    Calc? KeptChunk(ChunkKey key)
+    {
+        if (_before == null || !_before.TryGetValue(key, out var old) || !old.Done || old.Loose) return null;
+        _units[key] = Settling;
+        var reads = new List<(Calc Calc, bool Row)>(old.Reads.Count);
+        bool moved = false;
+        foreach (var (read, row) in old.Reads)
+        {
+            var now = Current(read.Key);
+            if (!ReferenceEquals(now, read) && !(row && now != null && ReferenceEquals(now.From, read))) { _units.Remove(key); return null; }
+            moved |= !ReferenceEquals(now, read);
+            reads.Add((now!, row));
+        }
+        var unit = old;
+        if (moved)
+        {
+            unit = new Calc(key, old.Green) { Made = old.Made, Done = true, From = old };
+            foreach (var (read, row) in reads) unit.Read(read, row);
+            unit.Said.AddRange(old.Said);
+            old.From = null;
+        }
+        _units[key] = unit;
+        lock (_said) foreach (var said in old.Said) _said.Add(said);
+        return unit;
+    }
+
+    // The unit being made reads at this row of the table as at its own (one of a chunk, going through the chunk's rows).
+    void At(TableData t, int row)
+    {
+        if (ReferenceEquals(t_book, this)) (t_table, t_row) = (t, row);
+    }
 
     // ---- the cells of a column ----
 

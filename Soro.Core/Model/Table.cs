@@ -53,12 +53,6 @@ public sealed class Column(string name, ColumnKind kind)
     internal Value?[] Cells = [];
     internal bool[] Busy = [];
 
-    /// <summary>
-    /// What the cells depend on besides their own row, when that is little enough for what is worked out of them chunk by
-    /// chunk (subtotals, the values a pivot groups by) to be kept with the chunks of a file.
-    /// </summary>
-    internal string? Signature;
-
     /// <summary>The unit of its cells (DESIGN.md §11.3): taken from the version of the book before, or made now.</summary>
     internal Calc? Calc;
 }
@@ -70,10 +64,10 @@ public sealed class Column(string name, ColumnKind kind)
 internal sealed record Segment(string File, CsvTree Tree, GreenRecord[] Chunk, int FirstRecord, ChunkCells Cells, int FirstRow);
 
 /// <summary>
-/// What has been worked out for one chunk of a CSV file's tree, kept with the chunk: which of its records are rows,
-/// and what is worked out of the cells of a column that reads only its own row (subtotals, the values a pivot groups
-/// by). A chunk never changes, and an edit of the file leaves all but one or two chunks as they were. (The cells
-/// themselves are kept by the units of the book, chunk by chunk: DESIGN.md §11.3.)
+/// What is known of one chunk of a CSV file's tree from its text alone, kept with the chunk: which of its records are
+/// rows, and what kinds of text its columns hold. A chunk never changes, and an edit of the file leaves all but one or
+/// two chunks as they were. (What is worked out of its cells, the cells themselves too, is kept by the units of the
+/// book, chunk by chunk: DESIGN.md §11.3, §11.5.)
 /// </summary>
 internal sealed class ChunkCells(GreenRecord[] rows, int[] wide, int width, bool skipsHeader)
 {
@@ -88,18 +82,6 @@ internal sealed class ChunkCells(GreenRecord[] rows, int[] wide, int width, bool
 
     /// <summary>The kinds of text a column of the file holds here (bits of <see cref="Workbook.RawKind"/>), by its position.</summary>
     public Dictionary<int, int> Kinds { get; } = new();
-
-    /// <summary>A column's numbers here added up, by its name and what its cells were calculated as.</summary>
-    public Dictionary<(string Column, string Signature), Subtotal> Subtotals { get; } = new();
-
-    /// <summary>The values a column takes here, for grouping: by the column and what its cells were calculated as.</summary>
-    public Dictionary<(string Column, string Signature), ChunkKeys> Keys { get; } = new();
-
-    /// <summary>
-    /// For a way of grouping (the columns grouped by) and a column of numbers: the numbers added up
-    /// for each combination of values the chunk holds. With no column of numbers: how many rows each has.
-    /// </summary>
-    public Dictionary<string, GroupTotal[]> Grouped { get; } = new();
 }
 
 /// <summary>
@@ -193,6 +175,16 @@ public sealed class TableData(TableDecl decl)
     /// <summary>For a table that reads CSV files: the record of each row, and the pieces of the files' trees the rows come from, in order.</summary>
     internal GreenRecord[] Records = [];
     internal List<Segment> Segments = [];
+
+    HashSet<ChunkCells>? _chunks;
+
+    /// <summary>Whether one of the chunks its rows come from is this one.</summary>
+    internal bool HasChunk(ChunkCells chunk)
+    {
+        var chunks = Volatile.Read(ref _chunks);
+        if (chunks == null || chunks.Count != Segments.Count) Volatile.Write(ref _chunks, chunks = new HashSet<ChunkCells>(Segments.Select(s => s.Cells), ReferenceEqualityComparer.Instance));
+        return chunks.Contains(chunk);
+    }
 
     /// <summary>
     /// For a table read from one large file: the file, whose text stays on the disk (the records

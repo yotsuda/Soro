@@ -103,6 +103,34 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void After_a_cell_is_typed_only_its_chunk_is_grouped_added_up_keyed_and_checked_again()
+    {
+        // What is worked out chunk by chunk (DESIGN.md §11.5): the keys of a pivot, its subtotals, a column added up,
+        // the keys of the rows, a check.
+        string book = Book.Replace("table items from items.csv\n", "table items from items.csv\n  key id\n");
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate(book);
+        Assert.Empty(before.Diagnostics);
+        var chunks = before.Units.Keys.OfType<ChunkKey>().ToList();
+        Assert.Contains(chunks, k => k.What is ("keys", "month", -1));
+        Assert.Contains(chunks, k => k.What is ("subtotal", "price"));
+        Assert.Contains(chunks, k => k.What is ("keys of rows", "id"));
+        Assert.Contains(chunks, k => k.What is ValueTuple<string, CheckDecl> { Item1: "check" });
+
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate(book);
+        Same(after, desk.Fresh(book));
+        // Made again: those of the chunk the edit is in, and no other (the rest taken, as they were or with their reads
+        // made this version's).
+        var touched = after.FindTable("items")!.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
+        var made = after.Units.Where(u => u.Key is ChunkKey && !(before.Units.TryGetValue(u.Key, out var was) && (ReferenceEquals(was, u.Value) || ReferenceEquals(u.Value.From, was))))
+            .Select(u => (ChunkKey)u.Key).ToList();
+        Assert.NotEmpty(made);
+        Assert.All(made, k => Assert.Same(touched, k.Chunk));
+        Assert.True(after.Units.Keys.OfType<ChunkKey>().Count(k => !ReferenceEquals(k.Chunk, touched)) > made.Count);
+    }
+
+    [Fact]
     public void Rows_added_and_deleted_keep_everything_in_step()
     {
         var desk = new Desk(Csv(3000));

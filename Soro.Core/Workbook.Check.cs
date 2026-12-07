@@ -53,11 +53,14 @@ public sealed partial class Workbook
         Show();
     }
 
-    // Every cell of a column: none to work out when its unit was taken whole from the version before.
+    // Every cell of a column (not one left aside): none to work out when its unit was taken whole from the version
+    // before, and none of the chunks whose cells it took from there.
     void AllCells(TableData t, Column c)
     {
         if (t.RowCount == 0 || Settle(t, c) is { Done: true }) return;
-        for (int r = 0; r < t.RowCount; r++) GetCell(t, r, c);
+        var cells = c.Cells;
+        for (int r = 0; r < t.RowCount; r++)
+            if (cells[r] == null) GetCell(t, r, c);
     }
 
     // The cells of a table's columns that failed (where an error started, not one read from another cell): one finding
@@ -126,37 +129,66 @@ public sealed partial class Workbook
             return Check(check, t);
         }));
 
-    CheckResult Check(CheckDecl check, TableData? t)
-    {
-        int rows = t?.RowCount ?? 1, failed = 0, notEvaluated = 0;
-        var details = new List<string>();
-        var failedRows = new List<int>();
-        ErrorValue? error = null;
-        string errorRow = "";
+    // How a check came out over some rows (from 0 there): those it did not hold for, how many it could not decide, and
+    // the first error it met (with its row; -1: none, as a check that comes to neither true nor false has).
+    sealed record Checked(int[] Failed, int Undecided, ErrorValue? Error, int ErrorRow);
 
-        for (int r = 0; r < rows; r++)
+    Checked CheckRows(CheckDecl check, TableData? t, int first, int count)
+    {
+        var failed = new List<int>();
+        int undecided = 0, errorRow = -1;
+        ErrorValue? error = null;
+        for (int i = 0; i < count; i++)
         {
-            var trace = new List<(string Text, Value Value)>();
-            var ctx = RowCtx(t, r, check.Formula, trace);
-            var v = Eval(check.Formula.Root, ctx);
+            if (t != null) At(t, first + i);
+            var v = Eval(check.Formula.Root, RowCtx(t, first + i, check.Formula, null));
             switch (v)
             {
                 case BoolValue { B: true }:
                     break;
                 case BoolValue:
-                    failed++;
-                    failedRows.Add(r);
-                    if (details.Count < 3) details.Add(Describe(t, r, check.Formula, ctx, trace));
+                    failed.Add(i);
                     break;
                 case ErrorValue e:
-                    notEvaluated++;
-                    if (!e.Propagated && error == null) { error = e; errorRow = t == null ? "" : RowLabel(t, r); }
+                    undecided++;
+                    if (!e.Propagated && error == null) (error, errorRow) = (e, i);
                     break;
                 default:
-                    notEvaluated++;
+                    undecided++;
                     error ??= Err("SR404", $"a check must come to true or false, but this is {Kind(v)}");
                     break;
             }
+        }
+        return new Checked([.. failed], undecided, error, errorRow);
+    }
+
+    CheckResult Check(CheckDecl check, TableData? t)
+    {
+        int rows = t?.RowCount ?? 1, notEvaluated = 0;
+        var failedRows = new List<int>();
+        ErrorValue? error = null;
+        string errorRow = "";
+
+        // Of a file's table, chunk by chunk, each a unit of its own (DESIGN.md §11.5): after an edit only the chunk it
+        // touched is checked again.
+        var parts = t is { Segments.Count: > 0 }
+            ? t.Segments.Select(s => (First: s.FirstRow, Of: OfChunk(t, s, ("check", check), () => CheckRows(check, t, s.FirstRow, s.Cells.Rows.Length))))
+            : [(First: 0, Of: CheckRows(check, t, 0, rows))];
+        foreach (var (first, of) in parts)
+        {
+            foreach (int r in of.Failed) failedRows.Add(first + r);
+            notEvaluated += of.Undecided;
+            if (error == null && of.Error != null) (error, errorRow) = (of.Error, t == null || of.ErrorRow < 0 ? "" : RowLabel(t, first + of.ErrorRow));
+        }
+        int failed = failedRows.Count;
+        // What it saw at the first rows it did not hold for.
+        var details = new List<string>();
+        foreach (int r in failedRows.Take(3))
+        {
+            var trace = new List<(string Text, Value Value)>();
+            var ctx = RowCtx(t, r, check.Formula, trace);
+            Eval(check.Formula.Root, ctx);
+            details.Add(Describe(t, r, check.Formula, ctx, trace));
         }
 
         var text = check.Formula.Text;
