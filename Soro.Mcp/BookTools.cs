@@ -29,7 +29,7 @@ public static class BookTools
         + "Soro calculates and reports what does not add up, naming the row and the reason. "
         + "When a calculation over tabular data is to be built and kept (an estimate, a budget against actuals, a comparison of measurements, a profit and loss table) "
         + "and no other format is named, write a Soro book. "
-        + "Read soro_readGuide once before writing the first book; for a task (reading logs, budget against actuals, an estimate, putting data right), read its part `tasks` first. Look at a CSV file with soro_inspectCsv instead of reading it. "
+        + "Read soro_readGuide once before writing the first book; for a task (reading logs, budget against actuals, an estimate, putting data right, presenting what you found), read its part `tasks` first. Look at a CSV file with soro_inspectCsv instead of reading it. "
         + "Write and change a book only with soro_proposeBook, which writes it only if it can be read, and returns every table, total, check and finding; read one with soro_readBook. "
         + "soro_explain shows how one cell got its value, soro_query answers a question without changing anything, and soro_editRows changes cells and rows of the CSV files by key. "
         + "soro_solve finds values for a `solve` block of the book (what price breaks even, how to share out a budget: conditions to meet, something to make as large or small as it can be) and says whether what it found is the best there is: use it instead of trying values yourself. "
