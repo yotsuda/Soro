@@ -31,6 +31,14 @@ public sealed partial class Server(JsonRpc rpc)
         public Workbook? Book { get; set; }
         public string Dir => System.IO.Path.GetDirectoryName(Path) ?? ".";
 
+        /// <summary>The text <see cref="Book"/> was calculated from, and what it read as it was then: asked again with
+        /// neither changed (the window came back to the front), the book is not calculated again.</summary>
+        public string? BookText { get; set; }
+        public BookInputs? Inputs { get; set; }
+
+        /// <summary>The text a calculation going on now is of (null: none goes on).</summary>
+        public string? CalculatingText { get; set; }
+
         /// <summary>Where the book reads its CSV files, kept from calculation to calculation: an unchanged file is read once.</summary>
         public required BookSources Sources { get; init; }
 
@@ -526,13 +534,15 @@ public sealed partial class Server(JsonRpc rpc)
     // while it goes on: a text typed on meanwhile gives the calculation up (it is of a text that is no more), and one
     // that goes on too long is given up and said to. Books are calculated one at a time; without this, one book
     // that took minutes held up every other book and every preview, and typing changed nothing.
-    async Task Update(Document doc, int? version = null)
+    // Patient: asked for from the notice of a book given up, so calculated with no limit (typing on still gives it up).
+    async Task Update(Document doc, int? version = null, bool patient = false)
     {
         CancellationTokenSource mine;
         lock (doc)
         {
             doc.Calculating?.Cancel();
             mine = doc.Calculating = new CancellationTokenSource();
+            doc.CalculatingText = doc.Text;
         }
         await _gate.WaitAsync();
         try
@@ -545,7 +555,7 @@ public sealed partial class Server(JsonRpc rpc)
             Workbook book;
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(mine.Token))
             {
-                limit.CancelAfter(CalculationLimit);
+                if (!patient) limit.CancelAfter(CalculationLimit);
                 try
                 {
                     // How the reading goes is sent to the editor (a bar while a book of many files opens), at most a few times
@@ -555,7 +565,7 @@ public sealed partial class Server(JsonRpc rpc)
                     {
                         Workbook.Progress.Value = (done, of, what) =>
                         {
-                            try { limit.CancelAfter(CalculationLimit); } catch (ObjectDisposedException) { }
+                            if (!patient) try { limit.CancelAfter(CalculationLimit); } catch (ObjectDisposedException) { }
                             long now = Environment.TickCount64;
                             if (now - Interlocked.Read(ref sent) < 200 && done != of) return;
                             Interlocked.Exchange(ref sent, now);
@@ -578,13 +588,14 @@ public sealed partial class Server(JsonRpc rpc)
                 {
                     if (mine.IsCancellationRequested) return;
                     // Too long: said on the book's first line and in a notice, and what was shown before stays.
-                    string said = $"Calculating this book was given up after {CalculationLimit.TotalSeconds:N0} seconds. Something in it makes very much: a pivot over a column of very many values, a join that pairs every row with every row, a file of very many rows read whole. Take the last change back, or make it smaller.";
+                    string said = $"Calculating this book was given up after {CalculationLimit.TotalSeconds:N0} seconds. Something in it makes very much: a pivot over a column of very many values, a join that pairs every row with every row, a file of very many rows read whole. Take the last change back, make it smaller, or calculate it again with no time limit.";
                     await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new
                     {
                         uri = doc.Uri, version = doc.Version,
                         diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "SR190", source = "Soro", message = said } },
                     });
-                    await rpc.NotifyWithParameterObjectAsync("window/showMessage", new { type = 2, message = $"Soro: {Path.GetFileName(doc.Path)}: {said}" });
+                    // The notice holds a button for it: the editor waits for no answer, and the gate is not held while it is shown.
+                    _ = OfferAgain(doc, $"Soro: {Path.GetFileName(doc.Path)}: {said}");
                     return;
                 }
                 catch (Exception e)
@@ -602,6 +613,11 @@ public sealed partial class Server(JsonRpc rpc)
                 }
             }
             doc.Book = book;
+            doc.BookText = text;
+            doc.Inputs = BookInputs.Of(book, doc.Dir);
+            // (Calculated: one who asks for the book from here on is shown this one. Left until the end, a preview that
+            // asked while the bookmarks of the files were still being told was told nothing at all.)
+            lock (doc) if (doc.Calculating == mine) doc.CalculatingText = null;
 
             var lines = text.Replace("\r\n", "\n").Split('\n');
             var diagnostics = Variants.All(book).Select(d => new
@@ -619,8 +635,26 @@ public sealed partial class Server(JsonRpc rpc)
         }
         finally
         {
+            lock (doc) if (doc.Calculating == mine) doc.CalculatingText = null;
             _gate.Release();
         }
+    }
+
+    public const string CalculateAgain = "Calculate again, no time limit";
+
+    // The notice of a book given up, with a button that calculates it again with no limit. Pressed after the book was
+    // closed, it does nothing.
+    async Task OfferAgain(Document doc, string message)
+    {
+        try
+        {
+            var chosen = await rpc.InvokeWithParameterObjectAsync<JsonElement?>("window/showMessageRequest",
+                new { type = 2, message, actions = new[] { new { title = CalculateAgain } } });
+            if (chosen is { ValueKind: JsonValueKind.Object } c && c.TryGetProperty("title", out var title) && title.GetString() == CalculateAgain
+                && _documents.TryGetValue(doc.Uri, out var still) && still == doc)
+                await Update(doc, patient: true);
+        }
+        catch (Exception) { }   // the editor gone, or one that cannot show buttons: the finding on the first line still says it
     }
 
     // A finding belongs to a line of the book: the range is that line, from its first word to its end.
@@ -642,6 +676,14 @@ public sealed partial class Server(JsonRpc rpc)
         // (`known` false: the book is not open here yet, as when a preview that VS Code brought back asks before the
         // book's text has been handed over. The one who asked asks again.)
         if (Find(p) is not { } doc) return new { known = false };
+        // Nothing to calculate anew: the book is being calculated from this text now (a preview that opened as it
+        // began: given up and begun again, a book of many files took twice as long), or it was, and nothing it reads has
+        // changed since (the window came back to the front: a book of a million rows was calculated again for minutes).
+        // The preview is told what there is.
+        string? going;
+        lock (doc) going = doc.CalculatingText;
+        if (going == doc.Text) return new { known = true };
+        if (doc.Book is { } book && doc.BookText == doc.Text && doc.Inputs?.Unchanged(book) == true) { await Republish(doc); return new { known = true }; }
         await Update(doc);
         return new { known = true };
     }
@@ -1050,6 +1092,9 @@ public sealed partial class Server(JsonRpc rpc)
         int count = Math.Min(p.GetProperty("count").GetInt32(), Math.Min(2000, t.RowCount - from));
         var states = book.RowStates(t);
         bool marks = book.HasMarks(t);
+        // Filtered, sorted, or only the marked rows: each keeps the number it has in the table, so that a row is known by
+        // its number whatever is shown with it (as a spreadsheet's filter keeps the numbers of the rows down its left).
+        bool looked = book.FindTable(t.Name) is { } whole && !ReferenceEquals(whole, t);
         var rows = new List<object>(Math.Max(count, 0));
         for (int r = from; r < from + count; r++)
         {
@@ -1065,7 +1110,13 @@ public sealed partial class Server(JsonRpc rpc)
             // (`number`: the row's place in the table, as the grid counts it down the left. `line` is where it is written in
             // its file, for the grid to bookmark it by; it starts again in each file and skips the lines a table leaves out,
             // so it is said as `place` (`web.log:120`) when the number is pointed at, not counted with.)
-            rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, number = r + 1, place = book.PlaceName(t, r), cells, errors, state = states.GetValueOrDefault(r), mark = marks && book.IsMarked(t, r) });
+            // (`markBy`, of a marked row: whether a `mark at` names it, which the preview can take away, and the conditions
+            // that mark it, which only the book changes: the preview says them, and goes to their lines.)
+            bool marked = marks && book.IsMarked(t, r);
+            object? markBy = null;
+            if (marked && book.WhyMarked(t, r) is var (named, by))
+                markBy = new { named, by = by.Select(m => new { text = m.Condition!.Text, line = m.Line }).ToArray() };
+            rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, number = (looked ? t.SourceRow(r) : r) + 1, place = book.PlaceName(t, r), cells, errors, state = states.GetValueOrDefault(r), mark = marked, markBy });
         }
         return new { from, total = t.RowCount, table = t.Name, rows };
     }
@@ -1305,9 +1356,41 @@ public sealed partial class Server(JsonRpc rpc)
         if (TableOf(p) is not var (book, t, _)) return null;
         int from = p.GetProperty("row").GetInt32();
         bool back = p.TryGetProperty("back", out var b) && b.ValueKind == JsonValueKind.True;
-        for (int r = back ? from - 1 : from + 1; r >= 0 && r < t.RowCount; r += back ? -1 : 1)
-            if (book.IsMarked(t, r)) return new { row = r };
-        return new { row = -1 };
+        // With the marked rows, which of how many the row gone to is, for the preview to say (`3 / 12`); none further
+        // that way: the row stays, and the count is said.
+        int[] marked = MarkedAsLooked(book, t);
+        int at = Array.BinarySearch(marked, from);
+        int next = at >= 0 ? at + (back ? -1 : 1) : back ? ~at - 1 : ~at;
+        return next >= 0 && next < marked.Length
+            ? new { row = marked[next], index = next + 1, count = marked.Length }
+            : new { row = -1, index = 0, count = marked.Length };
+    }
+
+    // The marked rows as the reader looks at the table, in its order: of the table itself, those found once and kept;
+    // through a filter or a sort, each row asked (each is known once asked).
+    static int[] MarkedAsLooked(Workbook book, TableData t) => book.FindTable(t.Name) == t ? book.MarkedRows(t)
+        : [.. Enumerable.Range(0, t.RowCount).Where(r => book.IsMarked(t, r))];
+
+    /// <summary>
+    /// Where the marked rows of a table are, as the reader looks at it, for the preview to draw them beside its scroll
+    /// bar: the rows (in order), `count` how many are marked and `total` how many rows there are. Of very many, the first
+    /// of each of `most` stretches of the table: a bar a few hundred pixels tall shows no more than that.
+    /// </summary>
+    [JsonRpcMethod("soro/table/markedRows")]
+    public object? TableMarkedRows(JsonElement p)
+    {
+        if (TableOf(p) is not var (book, t, _)) return null;
+        const int most = 1000;
+        int[] marked = MarkedAsLooked(book, t);
+        if (marked.Length <= most) return new { rows = marked, count = marked.Length, total = t.RowCount };
+        var some = new List<int>(most);
+        long last = -1;
+        foreach (int r in marked)
+        {
+            long stretch = (long)r * most / Math.Max(t.RowCount, 1);
+            if (stretch != last) { some.Add(r); last = stretch; }
+        }
+        return new { rows = some, count = marked.Length, total = t.RowCount };
     }
 
     /// <summary>The lines taken out for rows of a table deleted in its preview (as the reader looks at it). See GridEditor.DeleteRows.</summary>

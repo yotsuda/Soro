@@ -404,6 +404,90 @@ public class LspTests
     }
 
     [Fact]
+    public async Task A_book_asked_for_again_is_calculated_again_only_when_what_it_reads_has_changed()
+    {
+        var (rpc, client, uri, csv) = await Open("table items from items.csv\n");
+        int Rows(JsonElement preview) => preview.GetProperty("book").GetProperty("tables")[0].GetProperty("rowCount").GetInt32();
+        Assert.Equal(2, Rows(Take(client.Previews)));
+        // Asked again with nothing changed (the window came back to the front): the book as it was is shown again.
+        var before = File.GetLastWriteTimeUtc(csv);
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/refreshPreview", new { uri });
+        Assert.Equal(2, Rows(Take(client.Previews)));
+        Assert.Equal(before, File.GetLastWriteTimeUtc(csv));
+        // The file written to by another program: calculated again, with its third row.
+        File.WriteAllText(csv, ItemsCsv + "c,300,new\n");
+        File.SetLastWriteTimeUtc(csv, before.AddSeconds(5));
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/refreshPreview", new { uri });
+        Assert.Equal(3, Rows(Take(client.Previews)));
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public async Task A_marked_row_says_whether_a_line_names_it_and_which_conditions_mark_it()
+    {
+        const string book = """
+            table m
+              key k
+              col v : int
+              - a, 1
+              - b, 5
+              - c, 2
+              mark v >= 5
+              mark at "c", "b"
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        var rows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "m", from = 0, count = 5 })).GetProperty("rows");
+        string Why(JsonElement r) => r.TryGetProperty("markBy", out var by) && by.ValueKind == JsonValueKind.Object
+            ? $"{(by.GetProperty("named").GetBoolean() ? "named" : "-")} {string.Join(";", by.GetProperty("by").EnumerateArray().Select(c => $"{c.GetProperty("text").GetString()}@{c.GetProperty("line").GetInt32()}"))}"
+            : "none";
+        // a: not marked. b: named and by the condition (on line 7). c: named alone (its bookmark can be taken away).
+        Assert.Equal(["none", "named v >= 5@7", "named "], rows.EnumerateArray().Select(Why));
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public async Task The_next_marked_row_is_said_with_which_of_how_many_it_is()
+    {
+        const string book = """
+            table m
+              key k
+              col v : int
+              - a, 1
+              - b, 5
+              - c, 2
+              - d, 7
+              mark v >= 5
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        async Task<string> Step(int row, bool back)
+        {
+            var at = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/nextMark", new { uri, table = "m", row, back });
+            return $"{at.GetProperty("row").GetInt32()} {at.GetProperty("index").GetInt32()}/{at.GetProperty("count").GetInt32()}";
+        }
+        // b and d are marked: from before the first row, b (1 of 2); from b, d (2 of 2); after d, none, and still 2 in all.
+        Assert.Equal("1 1/2", await Step(-1, false));
+        Assert.Equal("3 2/2", await Step(1, false));
+        Assert.Equal("-1 0/2", await Step(3, false));
+        // Back: from d, b; from c (not marked itself), b; from b, none.
+        Assert.Equal("1 1/2", await Step(3, true));
+        Assert.Equal("1 1/2", await Step(2, true));
+        Assert.Equal("-1 0/2", await Step(1, true));
+        // The first and the last (Alt+Home, Alt+End): from before the first row on, from after the last back.
+        Assert.Equal("3 2/2", await Step(4, true));
+        // Where they are, to be drawn beside the scroll bar: b and d, 2 of 4 rows.
+        var where = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/markedRows", new { uri, table = "m" });
+        Assert.Equal([1, 3], where.GetProperty("rows").EnumerateArray().Select(r => r.GetInt32()));
+        Assert.Equal((2, 4), (where.GetProperty("count").GetInt32(), where.GetProperty("total").GetInt32()));
+
+        // Only the marked rows shown (★ Marks): each keeps its number in the table, 2 and 4, not 1 and 2.
+        var only = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/marked", new { uri, table = "m", around = 0 });
+        Assert.True(only.GetProperty("ok").GetBoolean());
+        var shown = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "m", from = 0, count = 10 });
+        Assert.Equal([2, 4], shown.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("number").GetInt32()));
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_table_of_a_book_is_filtered_and_sorted_in_its_preview_and_nothing_of_the_book_changes()
     {
         const string book = """

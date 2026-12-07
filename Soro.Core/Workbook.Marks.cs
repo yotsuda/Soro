@@ -156,6 +156,32 @@ public sealed partial class Workbook
         return marked;
     }
 
+    /// <summary>
+    /// Why a row of a table (as it is, or as a reader looks at it) is marked: whether a `mark at` names it (by its file
+    /// and line, or its key: such a mark is taken away from the preview), and the `mark CONDITION` lines that hold for
+    /// it (changed only in the book). Neither: the row is not marked.
+    /// </summary>
+    public (bool Named, List<MarkDecl> Conditions) WhyMarked(TableData t, int row)
+    {
+        (t, row) = Named(t, row);
+        var conditions = new List<MarkDecl>();
+        if (MarksOf(t) is not { } marks || row < 0 || row >= t.RowCount) return (false, conditions);
+        bool named = false;
+        if (marks.Places.Count > 0)
+        {
+            var (table, at, _) = Under(t, row);
+            if (table != null)
+            {
+                if (!marks.Named.TryGetValue(table, out var rows)) marks.Named[table] = rows = NamedRows(table, marks.Places);
+                named = rows.Contains(at);
+            }
+        }
+        if (!named && marks.Keys.Count > 0 && t.Keys.Count > 0) named = marks.Keys.Contains(RowLabel(t, row));
+        foreach (var m in Decl.Marks.Concat(t.Decl.Marks))
+            if (m.Condition is { } condition && Eval(condition.Root, new Ctx(t, row, null, condition, null)) is BoolValue { B: true }) conditions.Add(m);
+        return (named, conditions);
+    }
+
     /// <summary>The marked rows of a table, in its own order: found once, and kept.</summary>
     public int[] MarkedRows(TableData t)
     {

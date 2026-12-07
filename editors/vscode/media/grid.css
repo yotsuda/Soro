@@ -724,7 +724,17 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 body.vscode-dark .row.marked .num-cell { color: #f2c94c; }
 .row.marked .cell { box-shadow: inset 0 0 0 9999px color-mix(in srgb, #f2c94c 7%, transparent); }
 .tools .marks { margin-right: 14px; white-space: nowrap; }
-.tools .marks a.on { color: #d9a400; font-weight: 600; }
-body.vscode-dark .tools .marks a.on { color: #f2c94c; }
+/* On (only the marked rows shown): in the ★'s hue, so that it is seen to be a switch that is on. (Under the #status
+   rule of the links' gray, which an id makes the stronger: said with the id too, or the hue never showed.) */
+#status .tools .marks a.on, #status .tools .marks a.on:hover { color: #d9a400; font-weight: 600; }
+body.vscode-dark #status .tools .marks a.on, body.vscode-dark #status .tools .marks a.on:hover { color: #f2c94c; }
 .tools .marks .pm { margin: 0 2px 0 6px; color: var(--soft); }
+.tools .marks a.step { margin-left: 6px; padding: 0 2px; cursor: pointer; }
+.tools .marks a.step + a.step { margin-left: 2px; }
+/* Beside the scroll bar: where the marked rows are (the ★'s hue), a line for each; pressed, it goes to its row. */
+.mark-ruler { position: absolute; width: 8px; pointer-events: none; z-index: 5; }
+.mark-ruler .tick { position: absolute; left: 0; width: 8px; height: 2px; background: #d9a400; pointer-events: auto; cursor: pointer; }
+.mark-ruler .tick:hover { height: 4px; margin-top: -1px; }
+body.vscode-dark .mark-ruler .tick { background: #f2c94c; }
+.tools .marks .count { margin-left: 4px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .tools .marks input { width: 3.6em; font: inherit; color: inherit; background: var(--vscode-input-background); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; }

@@ -1,6 +1,43 @@
 namespace Soro;
 
 /// <summary>
+/// What a book read, as it was when it was read: each file's size and time of writing, and which files its patterns
+/// found. <see cref="Unchanged"/>: whether all of it is as it was (a log added to the folder, or one written to, is a
+/// change), so that a book need not be calculated again when nothing it reads has changed.
+/// </summary>
+public sealed class BookInputs
+{
+    readonly Dictionary<string, (long Length, DateTime Written)> _files;
+    readonly string[] _patterns;
+    readonly string _dir;
+
+    BookInputs(Dictionary<string, (long, DateTime)> files, string[] patterns, string dir) => (_files, _patterns, _dir) = (files, patterns, dir);
+
+    /// <summary>What the book read, as it is now. <paramref name="dir"/>: the folder the book's paths are from.</summary>
+    public static BookInputs Of(Workbook book, string dir)
+    {
+        var files = new Dictionary<string, (long, DateTime)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in book.Tables.SelectMany(t => t.FilesRead).Distinct(StringComparer.OrdinalIgnoreCase))
+            if (new FileInfo(file) is { Exists: true } info) files[file] = (info.Length, info.LastWriteTimeUtc);
+        return new BookInputs(files, Patterns(book, dir), dir);
+    }
+
+    /// <summary>Whether every file the book read is as it was, and its patterns find the same files.</summary>
+    public bool Unchanged(Workbook book)
+    {
+        foreach (var (file, (length, written)) in _files)
+            if (new FileInfo(file) is not { Exists: true } info || info.Length != length || info.LastWriteTimeUtc != written) return false;
+        return Patterns(book, _dir).SequenceEqual(_patterns);
+    }
+
+    // What the book's patterns find now, written as one text per pattern: a file added or taken away is a change.
+    static string[] Patterns(Workbook book, string dir) =>
+        [.. book.Decl.Tables.SelectMany(t => (t.SourceFile ?? "").Split(',').Concat(t.Parts.Where(p => p.IsFile).Select(p => p.Source)))
+            .Select(p => p.Trim()).Where(p => p.Contains('*') || p.Contains('?'))
+            .Select(p => p + "\u0000" + string.Join("\u0000", Workbook.Glob(System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, p))).Order(StringComparer.OrdinalIgnoreCase)))];
+}
+
+/// <summary>
 /// Books kept calculated, for a process that is asked about the same book again and again (the MCP server: count, narrow
 /// down, count again). A book is taken again when its text is as it was and so is every file it reads: each file's size
 /// and time of writing, and which files its patterns find (a log added to the folder is a change). At most
@@ -12,13 +49,12 @@ public static class BookCache
     public static int Most = 2;
     public static TimeSpan Idle = TimeSpan.FromMinutes(10);
 
-    sealed class Kept(string path, string text, Workbook book, Dictionary<string, (long Length, DateTime Written)> files, string[] patterns, DateTime made)
+    sealed class Kept(string path, string text, Workbook book, BookInputs inputs, DateTime made)
     {
         public string Path => path;
         public string Text => text;
         public Workbook Book => book;
-        public Dictionary<string, (long Length, DateTime Written)> Files => files;
-        public string[] Patterns => patterns;
+        public BookInputs Inputs => inputs;
         public DateTime Made { get; } = made;
         public DateTime Used { get; set; } = made;
     }
@@ -42,7 +78,7 @@ public static class BookCache
             var kept = Books.FirstOrDefault(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase) && b.Text == text);
             if (kept != null)
             {
-                if (Fresh(kept)) { kept.Used = DateTime.UtcNow; return (kept.Book, kept.Made); }
+                if (kept.Inputs.Unchanged(kept.Book)) { kept.Used = DateTime.UtcNow; return (kept.Book, kept.Made); }
                 Books.Remove(kept);
             }
             if (!Making.TryGetValue(key, out making!))
@@ -77,22 +113,6 @@ public static class BookCache
     {
         var dir = System.IO.Path.GetDirectoryName(full)!;
         var book = new Workbook(text, dir);
-        var files = new Dictionary<string, (long, DateTime)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in book.Tables.SelectMany(t => t.FilesRead).Distinct(StringComparer.OrdinalIgnoreCase))
-            if (new FileInfo(file) is { Exists: true } info) files[file] = (info.Length, info.LastWriteTimeUtc);
-        return new Kept(full, text, book, files, Patterns(book, dir), DateTime.UtcNow);
-    }
-
-    // What the book's patterns find now, written as one text per pattern: a file added or taken away is a change.
-    static string[] Patterns(Workbook book, string dir) =>
-        [.. book.Decl.Tables.SelectMany(t => (t.SourceFile ?? "").Split(',').Concat(t.Parts.Where(p => p.IsFile).Select(p => p.Source)))
-            .Select(p => p.Trim()).Where(p => p.Contains('*') || p.Contains('?'))
-            .Select(p => p + "\u0000" + string.Join("\u0000", Workbook.Glob(System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, p))).Order(StringComparer.OrdinalIgnoreCase)))];
-
-    static bool Fresh(Kept kept)
-    {
-        foreach (var (file, (length, written)) in kept.Files)
-            if (new FileInfo(file) is not { Exists: true } info || info.Length != length || info.LastWriteTimeUtc != written) return false;
-        return Patterns(kept.Book, System.IO.Path.GetDirectoryName(kept.Path)!).SequenceEqual(kept.Patterns);
+        return new Kept(full, text, book, BookInputs.Of(book, dir), DateTime.UtcNow);
     }
 }

@@ -116,8 +116,8 @@ public sealed partial class Workbook
     }
 
     // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern); null: none.
-    static string? TextRows(TableData t, string file) =>
-        t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines) : null;
+    static string? TextRows(TableData t, string file, Action<long, long>? along = null, CancellationToken stop = default) =>
+        t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop) : null;
 
     /// <summary>
     /// The files a pattern names: `*` and `?` within a name, `**` for any folders below (`Logs/**/*.log`: the logs in
@@ -219,12 +219,19 @@ public sealed partial class Workbook
         {
             int done = 0;
             told?.Invoke(0, files.Length, $"{t.Name}: reading {files.Length:#,0} files");
+            // A large file is told as it is read, and given up there when the book is: one of 2.6 GB took 80 seconds
+            // without a word, was given up for it, and went on to its end all the same.
+            Action<long, long>? Along(string file) => told == null ? null : (at, of) =>
+                told(Volatile.Read(ref done), files.Length, $"{t.Name}: reading {Path.GetFileName(file)} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB; {Volatile.Read(ref done):#,0} of {files.Length:#,0} files read)");
             Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, file =>
             {
-                try { TextRows(t, file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                try { TextRows(t, file, Along(file), _stop); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                catch (OperationCanceledException) { return; }      // (said once, after the loop)
                 int now = Interlocked.Increment(ref done);
                 told?.Invoke(now, files.Length, $"{t.Name}: read {now:#,0} of {files.Length:#,0} files ({Path.GetFileName(file)})");
             });
+            _stop.ThrowIfCancellationRequested();
         }
         t.Files.AddRange(files);
 
@@ -244,7 +251,10 @@ public sealed partial class Workbook
             {
                 // Columns at fixed places (`widths`): the file is cut there, whatever its name ends with. A text read by a
                 // pattern (`pattern`): each line by it.
-                tree = _sources.Tree(file, outline: files.Length == 1, together: files, rows: TextRows(t, file));
+                // (Of several files, the rows were made above and are kept: here they are only taken.)
+                var along = told == null || files.Length > 1 ? null : (Action<long, long>)((at, of) =>
+                    told((int)(at * 1000 / Math.Max(of, 1)), 1000, $"{t.Name}: reading {name} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB)"));
+                tree = _sources.Tree(file, outline: files.Length == 1, together: files, rows: TextRows(t, file, along, _stop));
             }
             catch (InvalidDataException e) { Error("SR223", e.Message, t.Decl.Line, t.Name); continue; }
             var outlined = _sources.OutlineOf(tree);

@@ -45,6 +45,41 @@ public class GiveUpTests
         Assert.Equal("4", kept.Format(kept.GetCell(kept.FindTable("t")!, 1, kept.FindTable("t")!.Find("b")!)));
     }
 
+    [Fact]
+    public void A_pivot_over_a_large_table_tells_how_far_it_has_got()
+    {
+        // (Without it a pivot of a log of a million rows said nothing for a minute, and was given up as if it stood still.)
+        var dir = TestDirs.New();
+        var book = Heavy(dir, 200_000);
+        var told = new List<(int Done, int Of, string What)>();
+        Workbook.Progress.Value = (done, of, what) => told.Add((done, of, what));
+        try { Assert.DoesNotContain(new Workbook(book, dir).Diagnostics, d => d.Severity == Severity.Error); }
+        finally { Workbook.Progress.Value = null; }
+        var pivot = told.Where(x => x.What.StartsWith("byKind: ")).ToList();
+        Assert.True(pivot.Count >= 2, string.Join("\n", told.Select(x => x.What).Distinct()));
+        Assert.All(pivot, x => Assert.Equal(200_000, x.Of));
+        Assert.Contains(pivot, x => x.Done > 0);
+        Assert.Contains(pivot, x => x.What.Contains("of big"));
+    }
+
+    [Fact]
+    public void A_large_log_tells_how_far_it_has_been_read_and_stops_when_told()
+    {
+        // (A log of 2.6 GB took 80 seconds to read without a word, was given up for it, and was read to its end all the same.)
+        var dir = TestDirs.New();
+        var log = Path.Combine(dir, "big.log");
+        File.WriteAllText(log, string.Concat(Enumerable.Range(0, 100_000).Select(i => $"2026-01-01 10:00:{i % 60:00} INFO line {i}\n")), new UTF8Encoding(false));
+        var pattern = @"^(?<日時>\S+ \S+) (?<重さ>\w+) (?<内容>.*)$";
+        var told = new List<(long At, long Of)>();
+        PatternRows.Csv(log, pattern, along: (at, of) => told.Add((at, of)));
+        Assert.True(told.Count >= 3, $"told {told.Count} times");
+        Assert.All(told, x => Assert.Equal(new FileInfo(log).Length, x.Of));
+        Assert.True(told[^1].At > told[0].At);
+
+        // Told to stop: it stops (another pattern, so that what was made above is not simply handed back).
+        Assert.ThrowsAny<OperationCanceledException>(() => PatternRows.Csv(log, pattern + " ", stop: new CancellationToken(true)));
+    }
+
     sealed class Client
     {
         public BlockingCollection<JsonElement> Previews { get; } = [];
@@ -54,6 +89,15 @@ public class GiveUpTests
         [JsonRpcMethod("soro/preview")] public void Preview(JsonElement p) => Previews.Add(p.Clone());
         [JsonRpcMethod("textDocument/publishDiagnostics")] public void Publish(JsonElement p) => Diagnostics.Add(p.Clone());
         [JsonRpcMethod("window/showMessage")] public void Show(JsonElement p) => Said.Add(p.Clone());
+
+        // The notice with a button: its button is pressed when Press says so (false: the notice is closed).
+        public TaskCompletionSource<bool> Press { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        [JsonRpcMethod("window/showMessageRequest")]
+        public async Task<object?> Ask(JsonElement p)
+        {
+            Said.Add(p.Clone());
+            return await Press.Task ? new { title = p.GetProperty("actions")[0].GetProperty("title").GetString() } : null;
+        }
     }
 
     static string UriOf(string path) => new Uri(path).AbsoluteUri.Replace(":", "%3A").Replace("file%3A", "file:");
@@ -81,6 +125,7 @@ public class GiveUpTests
             // Said on the book's first line and in a notice; no preview of it.
             Assert.True(client.Said.TryTake(out var said, TimeSpan.FromSeconds(30)), "nothing was said of the book that took too long");
             Assert.Contains("was given up after", said.GetProperty("message").GetString());
+            Assert.Equal(Server.CalculateAgain, said.GetProperty("actions")[0].GetProperty("title").GetString());
             Assert.True(client.Diagnostics.TryTake(out var found, TimeSpan.FromSeconds(5)));
             Assert.Equal("SR190", found.GetProperty("diagnostics")[0].GetProperty("code").GetString());
             Assert.Empty(client.Previews);
@@ -90,6 +135,12 @@ public class GiveUpTests
             await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = small, languageId = "soro", version = 1, text = "table t\n  col a\n  - 1\n" } });
             Assert.True(client.Previews.TryTake(out var preview, TimeSpan.FromSeconds(20)), "the next book was not calculated");
             Assert.Equal(small, preview.GetProperty("uri").GetString());
+
+            // The button of the notice calculates the book again with no limit, however short the limit.
+            Server.CalculationLimit = TimeSpan.FromMilliseconds(30);
+            client.Press.SetResult(true);
+            Assert.True(client.Previews.TryTake(out var again, TimeSpan.FromSeconds(60)), "the book was not calculated again");
+            Assert.Equal(big, again.GetProperty("uri").GetString());
         }
         finally { Server.CalculationLimit = before; }
     }

@@ -126,6 +126,7 @@
 
     const ROW = 24;          // the height of a row, in pixels
     const PAGE = 200;        // rows are fetched in pages of this many
+    const MARK_MARGIN = 3;   // the rows seen beside a marked row gone to (Alt+↑, Alt+↓)
     // A browser stops laying out at about 33 million device pixels, fewer CSS pixels on a scaled
     // display (at 150 % the grid stopped at row 932,000). Past this height the rows are spread over it.
     const MAX_HEIGHT = 8_000_000;
@@ -488,10 +489,20 @@
             // The rows a book bookmarks in this file were found anew: the rows are asked for again, and marked as they come.
             stale();
             draw();
+        } else if (m.type === 'markedRows') {
+            // (An answer to an older question, or of another table, is dropped.)
+            if (m.asked !== markRulerAsked || m.table !== table) return;
+            markRulerShown = { rows: m.rows, count: m.count };
+            drawMarkRuler();
         } else if (m.type === 'markAt') {
+            // None further that way: the row stays, and how many there are is said (the order has two ends, so that the
+            // reader knows where in it the row is). Else the row is gone to, and which of how many it is.
+            if (m.row < 0) { markCount.textContent = m.count ? '– / ' + m.count.toLocaleString() : ''; showMessage(say(m.back ? 'noMarkBefore' : 'noMarkAfter', (m.count ?? 0).toLocaleString()), false); return; }
+            markCount.textContent = m.count ? m.index.toLocaleString() + ' / ' + m.count.toLocaleString() : '';
             const c = selection ? selection.c1 : 0;
             select(m.row, c, m.row, c);
-            bringIntoView(m.row, c);
+            // (With the rows round it: what comes before a marked row is often what tells why it is.)
+            bringIntoView(m.row, c, MARK_MARGIN);
             draw();
         } else if (m.type === 'filtered') {
             // The columns that have a filter now. A filter that was refused (a condition that cannot be
@@ -1609,8 +1620,9 @@
     function topOf(row) { return scale() === 1 ? row * ROW : view.scrollTop + (row - firstVisible()) * ROW; }
 
     function resize() {
-        // Wide enough for the last line's number: with a filter, the rows shown still carry the numbers of the whole file.
-        gutter = Math.max(String(Math.max(rows, filterable ? fileRows : 0) + 1).length * 8 + 20, 44);
+        // Wide enough for the last line's number: with a filter, or only the marked rows, the rows shown still carry the
+        // numbers of the whole table.
+        gutter = Math.max(String(Math.max(rows, fileRows) + 1).length * 8 + 20, 44);
         // The corner, the filter's first box and the totals' label stand over the row numbers: as wide as they are.
         for (const first of [head.firstChild, filterBar.firstChild, foot.firstChild]) if (first) first.style.width = gutter + 'px';
         const width = gutter + widths.slice(0, columns).reduce((a, b) => a + b, 0);
@@ -1687,8 +1699,13 @@
         filterLink.textContent = say('filter');
         const marking = shownTable();
         marksBox.hidden = !(marking && marking.marks);
+        // (Which of how many is of the table it was said for: another table in front, it is said again when gone to.)
+        if (markCountOf !== table) { markCount.textContent = ''; markCountOf = table; }
+        askMarkRuler(marking && marking.marks && !levels ? table : null);
         marksLink.textContent = '★ ' + say('marks');
         marksLink.title = say('marksWhy');
+        lastMarkButton.title = say('lastMark');
+        nextMarkButton.title = say('nextMark');
         aroundBox.title = say('aroundWhy');
         marksLink.classList.toggle('on', marksOn());
         if (marksOn() && document.activeElement !== aroundBox) aroundBox.value = String(marking.filter.around);
@@ -1952,14 +1969,21 @@
         return { firstRow: b.r0, firstColumn: b.c0, lastRow: b.r1, lastColumn: b.c1 };
     }
 
-    // Brings a cell into view; column -1 leaves the sideways scroll alone.
-    function bringIntoView(row, column) {
+    // Brings a cell into view; column -1 leaves the sideways scroll alone. With a margin, so many rows are seen beside
+    // it too, above and below (fewer when few rows are seen): a row gone to is seen with the rows around it.
+    function bringIntoView(row, column, margin = 0) {
         // In rows, not pixels: when the rows are spread over a shorter page, a pixel is not a fixed part of a row.
         // The names, the filter boxes and the totals stay in place over the rows: what is left is where rows are seen.
         const visible = Math.max(Math.floor((view.clientHeight - head.offsetHeight - filterBar.offsetHeight - (foot.hidden ? 0 : ROW)) / ROW), 1);
         const first = firstVisible();
-        const to = row < first ? row : row > first + visible - 1 ? row - visible + 1 : -1;
-        if (to >= 0) view.scrollTop = Math.ceil(to * ROW / scale());
+        const room = Math.min(margin, Math.floor((visible - 1) / 4));
+        let to = row < first + room ? row - room : row > first + visible - 1 - room ? row - visible + 1 + room : -1;
+        if (to !== -1) to = Math.max(0, Math.min(to, rows - visible));
+        if (to === first) to = -1;
+        // Spread over a shorter page, the first row seen is the scroll's place rounded down to a row: the place is put in
+        // the middle of the row's stretch. (Put at its very start, the browser rounds it to the screen's pixels, a hair
+        // short of it; the first row seen was then the row before, and the row gone to stood under the bottom edge.)
+        if (to >= 0) view.scrollTop = scale() === 1 ? to * ROW : (to + 0.5) * ROW / scale();
         if (column < 0) return;
         const left = widths.slice(0, column).reduce((a, b) => a + b, 0);
         if (left < view.scrollLeft) view.scrollLeft = left;
@@ -2057,9 +2081,20 @@
         view.scrollLeft = atX - (inside ? x - after.left : after.width / 2) / zoom;
         view.scrollTop = atY - (inside ? y - after.top : after.height / 2) / zoom;
         schedule();
+        drawMarkRuler();
         showMessage(Math.round(zoom * 100) + '%', false);
         vscode.postMessage({ type: 'zoomed', zoom });
     }
+    // The wheel over the tabs scrolls them sideways: they have no other way to go (they do not scroll up and down), and
+    // a reader with many tables need not hold Shift for it. (Shift and the wheel, and a wheel that turns sideways, go
+    // as the page has them; Ctrl and the wheel make the grid larger or smaller, below.)
+    tabs.addEventListener('wheel', e => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.deltaY === 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+        if (tabs.scrollWidth <= tabs.clientWidth) return;
+        const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * tabs.clientWidth : e.deltaY;
+        tabs.scrollLeft += step;
+        e.preventDefault();
+    }, { passive: false });
     window.addEventListener('wheel', e => {
         if (!e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
@@ -2070,9 +2105,21 @@
         // Ctrl+Shift+Up and Down, on a chart: the kind before, the kind after. At the first and at the last it stays
         // (the order has two ends, so that a reader knows where in it the chart is).
         // Ctrl+Shift+Left and Right, on a chart: the colors before, the colors after (the book's line is written).
+        // Alt+Home and Alt+End: the first and the last marked row (as Home and End go to the ends; Alt goes by marks).
+        if (book && !chart && !page && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'Home' || e.key === 'End')) {
+            const marking = shownTable();
+            if (marking && marking.marks) {
+                send('nextMark', e.key === 'Home' ? { row: -1, back: false } : { row: rows, back: true });
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
+        }
         if (book && !chart && !page && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
             const marking = shownTable();
-            if (marking && marking.marks) { send('nextMark', { row: selection ? selection.r1 : -1, back: e.key === 'ArrowUp' }); e.preventDefault(); return; }
+            // (Not on to the grid: there the arrow moved the selection by a row as well. Hidden while a marked row was gone
+            // to, it was left alone at the first and the last, where none is: the selection went on a row at a time.)
+            if (marking && marking.marks) { send('nextMark', { row: selection ? selection.r1 : -1, back: e.key === 'ArrowUp' }); e.preventDefault(); e.stopPropagation(); return; }
         }
         if (chart && !chartBox.classList.contains('numbers') && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
             vscode.postMessage({ type: 'chartLook', chart: chart.name, what: 'colors', step: e.key === 'ArrowRight' ? 1 : -1 });
@@ -2660,9 +2707,14 @@
             if (shown.pivot || vis || isNewRow(at.r)) return;
             const b = selection && bounds(selection);
             if (!(b && at.r >= b.r0 && at.r <= b.r1)) { if (at.c < 0) select(at.r, 0, at.r, columns - 1); else select(at.r, at.c, at.r, at.c); }
-            // The row pressed: bookmarked, or its bookmark taken away (written into the book: `mark at …`).
+            // The row pressed: bookmarked, or its bookmark taken away (written into the book: `mark at …`). A row a condition
+            // marks (`mark 状態 = 429`) is not unmarked from here, only in the book: the conditions that mark it are said
+            // instead, and each goes to its line. (Once, its bookmark was offered to be taken away, and nothing happened.)
             const pressed = cache.get(at.r);
-            items.push([say(pressed && pressed.mark ? 'unmarkRow' : 'markRow'), () => send('mark', { row: at.r })]);
+            const why = pressed && pressed.mark ? pressed.markBy : null;
+            if (!pressed || !pressed.mark) items.push([say('markRow'), () => send('mark', { row: at.r })]);
+            else if (!why || why.named) items.push([say('unmarkRow'), () => send('mark', { row: at.r })]);
+            for (const condition of (why && why.by) || []) items.push([say('markedBy', condition.text), () => reveal(condition.line)]);
             const now = bounds(selection), last = Math.min(now.r1, tableRows - 1);
             if (shown.typed && last >= now.r0) items.push(null, [say('deleteRows', (last - now.r0 + 1).toLocaleString()), () => send('deleteRows', { firstRow: now.r0, lastRow: last })]);
         }
@@ -2803,7 +2855,54 @@
     // The rows a table of a book marks: shown alone, or each with so many rows before and after it.
     const marksBox = el('span', 'marks'), marksLink = el('a', null, '★'), aroundBox = document.createElement('input');
     aroundBox.type = 'number'; aroundBox.min = '0'; aroundBox.max = '1000'; aroundBox.value = '0';
-    marksBox.append(marksLink, el('span', 'pm', '±'), aroundBox);
+    // ▲ ▼: the marked row before and after the selected one, and which of how many it is (as Alt+Up and Alt+Down).
+    const lastMarkButton = el('a', 'step', '▲'), nextMarkButton = el('a', 'step', '▼'), markCount = el('span', 'count', '');
+    let markCountOf = null;
+
+    // Beside the scroll bar, a line for each marked row, where it is among the rows (as the editor marks what is found
+    // beside its own): where the marks are, at a look, in a table of a million rows; a line pressed goes to its row. Of
+    // very many, the server gives the first of each stretch: no more can be drawn in a bar a few hundred pixels tall.
+    const markRuler = el('div', 'mark-ruler');
+    markRuler.hidden = true;
+    document.getElementById('stage').append(markRuler);
+    let markRulerAsked = 0, markRulerShown = null;
+    function askMarkRuler(of) {
+        const asked = ++markRulerAsked;
+        if (of === null) { markRulerShown = null; markRuler.hidden = true; markRuler.replaceChildren(); return; }
+        vscode.postMessage({ type: 'markedRows', table: of, asked });
+    }
+    function drawMarkRuler() {
+        const m = markRulerShown;
+        markRuler.replaceChildren();
+        markRuler.hidden = !m || m.rows.length === 0 || rows <= 0;
+        if (markRuler.hidden) return;
+        // Over the rows only: from under the names to over the bar that scrolls sideways (and the totals), the zoom with them.
+        const top = (head.offsetHeight + filterBar.offsetHeight) * zoom, bar = view.offsetHeight - view.clientHeight;
+        const height = Math.max(view.getBoundingClientRect().height - top - bar - (foot.hidden ? 0 : ROW * zoom), 1);
+        markRuler.style.top = top + 'px';
+        markRuler.style.height = height + 'px';
+        markRuler.style.right = (view.offsetWidth - view.clientWidth) * zoom + 'px';
+        markRuler.title = say('markRulerWhy', m.count.toLocaleString());
+        for (const row of m.rows) {
+            const at = shownOf(row);
+            const tick = el('div', 'tick');
+            tick.style.top = Math.min(at / Math.max(rows, 1) * height, height - 2) + 'px';
+            tick.addEventListener('mousedown', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                const c = selection ? selection.c1 : 0;
+                select(at, c, at, c);
+                bringIntoView(at, c, MARK_MARGIN);
+                draw();
+            });
+            markRuler.append(tick);
+        }
+    }
+    window.addEventListener('resize', drawMarkRuler);
+    const stepMark = back => send('nextMark', { row: selection ? selection.r1 : -1, back });
+    lastMarkButton.addEventListener('click', () => stepMark(true));
+    nextMarkButton.addEventListener('click', () => stepMark(false));
+    marksBox.append(marksLink, lastMarkButton, nextMarkButton, markCount, el('span', 'pm', '±'), aroundBox);
     marksBox.hidden = true;
     const aroundNow = () => Math.max(0, Math.min(1000, Math.floor(+aroundBox.value || 0)));
     const marksOn = () => { const t = shownTable(); return !!t && !!t.filter && t.filter.around !== null && t.filter.around !== undefined; };

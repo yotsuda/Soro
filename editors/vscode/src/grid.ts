@@ -64,7 +64,10 @@ export interface GridHandlers {
     /** The rows a table marks: shown alone or with rows about them, a row marked or unmarked, the next marked row. */
     marked?(around: number | null, table: string): Promise<Said | undefined>;
     mark?(row: number, table: string, line?: number): Promise<Said | undefined>;
-    nextMark?(row: number, back: boolean, table: string): Promise<number>;
+    /** The marked row after (or before) a row: which it is of how many (row -1: none further that way). */
+    nextMark?(row: number, back: boolean, table: string): Promise<{ row: number; index: number; count: number }>;
+    /** Where the marked rows of a table are, to be drawn beside its scroll bar (of very many, some of each stretch). */
+    markedRows?(table: string): Promise<{ rows: number[]; count: number; total: number }>;
     /** A column of a book's table renamed, given a type or hidden from the preview; rows of it deleted. */
     column?(what: string, column: number, text: string, table: string): Promise<Said | undefined>;
     deleteRows?(firstRow: number, lastRow: number, table: string): Promise<Said | undefined>;
@@ -133,6 +136,7 @@ type FromPage =
     | { type: 'marked'; around: number | null; table: string }
     | { type: 'mark'; row: number; table: string; line?: number }
     | { type: 'nextMark'; row: number; back: boolean; table: string }
+    | { type: 'markedRows'; table: string; asked: number }
     | { type: 'column'; what: string; column: number; text?: string; table: string }
     | { type: 'deleteRows'; firstRow: number; lastRow: number; table: string }
     | { type: 'detail'; row: number; table?: string };
@@ -348,7 +352,8 @@ export class GridPanel {
             case 'newTable': say(await this.handlers.newTable?.(m.name)); break;
             case 'marked': say(await this.handlers.marked?.(m.around, m.table)); break;
             case 'mark': say(await this.handlers.mark?.(m.row, m.table, m.line)); break;
-            case 'nextMark': { const row = await this.handlers.nextMark?.(m.row, m.back, m.table); if (row !== undefined && row >= 0) this.post({ type: 'markAt', row }); break; }
+            case 'nextMark': { const at = await this.handlers.nextMark?.(m.row, m.back, m.table); if (at) this.post({ type: 'markAt', row: at.row, index: at.index, count: at.count, back: m.back }); break; }
+            case 'markedRows': { const where = await this.handlers.markedRows?.(m.table); if (where) this.post({ type: 'markedRows', table: m.table, asked: m.asked, ...where }); break; }
             case 'column': say(await this.handlers.column?.(m.what, m.column, m.text ?? '', m.table)); break;
             case 'deleteRows': say(await this.handlers.deleteRows?.(m.firstRow, m.lastRow, m.table)); break;
             case 'openData': say(await this.handlers.openData?.()); break;
@@ -441,7 +446,7 @@ export function words(): Record<string, string> {
         lookStyle: t('Style: the shapes the charts of the book are drawn with'),
         solve: t('Solve'),
         columnType: t('Type…'),
-        columnTypeAbout: t('What the cells of the column are: a unit (円, kg, 人日), int, number, text, date, %, or the name of a table. Empty: no type.'),
+        columnTypeAbout: t('What the cells of the column are: a unit (USD, EUR, kg), int, number, text, date, %, or the name of a table. Empty: no type.'),
         hideColumn: t('Hide the column'),
         showColumn: t('Show {0}'),
         moveLeft: t('Move left'),
@@ -449,10 +454,15 @@ export function words(): Record<string, string> {
         deleteColumn: t('Delete the column'),
         unsaved: t('Not saved: its file has changes. Ctrl+S saves it.'),
         marks: t('Marks'),
-        marksWhy: t('Show only the rows the table marks (mark under it), each with the rows about it. Alt+Down and Alt+Up go to the next and the last marked row.'),
+        marksWhy: t('Show only the rows the table marks (`mark` under it), each with the rows about it. Alt+Down and Alt+Up go to the next and the last marked row.'),        nextMark: t('The next marked row (Alt+↓). The last: Alt+End'),
+        lastMark: t('The marked row before (Alt+↑). The first: Alt+Home'),
+        markRulerWhy: t('Where the {0} marked rows are: press a line to go to its row'),
+        noMarkAfter: t('No marked row after this one ({0} marked)'),
+        noMarkBefore: t('No marked row before this one ({0} marked)'),
         aroundWhy: t('How many rows before and after each marked row are shown with it'),
         markRow: t('Bookmark the row'),
         unmarkRow: t('Remove the bookmark'),
+        markedBy: t('Marked by: mark {0} (go to it in the book)'),
         newTable: t('New table'),
         newTableAbout: t('Its name. A CSV file of that name is made beside the book, and the book reads it: then name its columns.'),
         addColumn: t('New column'),

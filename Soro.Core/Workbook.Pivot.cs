@@ -36,9 +36,20 @@ public sealed partial class Workbook
         List<int>[][]? _cells;
         readonly Dictionary<string, GroupTotal[]?> _totals = new();
 
-        public PivotGroups(Workbook wb, TableData source, Column[] rowColumns, Column? spread)
+        // How far going through the source has got, told of a large one (a pivot of a log of a million rows takes a
+        // while, and its rows' calculated columns are worked out as it goes): said in the editor, and each step gives
+        // the book its time again, so that a pivot that goes on is not given up for one that stands still.
+        readonly string _name;
+        void Tell(int done, string doing)
+        {
+            if (_source.RowCount < 100_000 || Progress.Value is not { } told) return;
+            told(done, _source.RowCount, $"{_name}: {doing} the rows of {_source.Name} ({done:#,0} of {_source.RowCount:#,0} rows)");
+        }
+
+        public PivotGroups(Workbook wb, string name, TableData source, Column[] rowColumns, Column? spread)
         {
             _wb = wb;
+            _name = name;
             _source = source;
             _rowKeys = rowColumns.Length;
             _keys = spread == null ? rowColumns : [.. rowColumns, spread];
@@ -49,7 +60,11 @@ public sealed partial class Workbook
 
             if (!_chunked)
             {
-                for (int k = 0; k < _keys.Length; k++) sets[k] = wb.ValueSet(source, _keys[k]);
+                for (int k = 0; k < _keys.Length; k++)
+                {
+                    var key = _keys[k].Name;
+                    sets[k] = wb.ValueSet(source, _keys[k], done => Tell(done, $"grouping by {key}"));
+                }
             }
             else
             {
@@ -59,6 +74,7 @@ public sealed partial class Workbook
                 _final = new int[segments][][];
                 for (int s = 0; s < segments; s++)
                 {
+                    Tell(source.Segments[s].FirstRow, "grouping");
                     _chunkKeys[s] = [.. _keys.Select((key, k) => KeysOf(source.Segments[s], key, signatures[k]!))];
                     _final[s] = new int[_keys.Length][];
                 }
@@ -148,6 +164,7 @@ public sealed partial class Workbook
                 for (int s = 0; s < _source.Segments.Count; s++)
                 {
                     var segment = _source.Segments[s];
+                    Tell(segment.FirstRow, "sorting out");
                     for (int i = 0; i < segment.Cells.Rows.Length; i++)
                     {
                         int g = 0;
@@ -161,6 +178,7 @@ public sealed partial class Workbook
                 for (int r = 0; r < _source.RowCount; r++)
                 {
                     if ((r & 1023) == 0) _wb.Alive();
+                    if ((r & 0x3FFF) == 0) Tell(r, "sorting out");
                     int g = 0;
                     for (int k = 0; k < _rowKeys; k++) g = g * Sets[k].Values.Count + Sets[k].Index[GroupKey(_wb.Read(_source, r, _keys[k]))];
                     Put(r, g, Across == null ? 0 : Across.Value.Index[GroupKey(_wb.Read(_source, r, _keys[_rowKeys]))]);
@@ -208,6 +226,7 @@ public sealed partial class Workbook
             var sizes = new int[_keys.Length];
             for (int s = 0; s < _source.Segments.Count; s++)
             {
+                Tell(_source.Segments[s].FirstRow, column == null ? "counting" : $"adding up {column.Name} over");
                 long combinations = 1;
                 for (int k = 0; k < _keys.Length; k++) combinations *= sizes[k] = _chunkKeys[s][k].Distinct.Length;
                 if (combinations > MaxLocalGroups) return _totals[name] = null;

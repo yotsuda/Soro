@@ -898,7 +898,8 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             return answer?.message ? { message: answer.message, bad: !answer.ok } : undefined;
         },
         mark: (row, table) => change('soro/table/mark', { uri: of(), table, row }, beside()),
-        nextMark: async (row, back, table) => (await client!.sendRequest<{ row: number } | null>('soro/table/nextMark', { uri: of(), table, row, back }))?.row ?? -1,
+        markedRows: async table => (await client!.sendRequest<{ rows: number[]; count: number; total: number } | null>('soro/table/markedRows', { uri: of(), table })) ?? { rows: [], count: 0, total: 0 },
+        nextMark: async (row, back, table) => (await client!.sendRequest<{ row: number; index: number; count: number } | null>('soro/table/nextMark', { uri: of(), table, row, back })) ?? { row: -1, index: 0, count: 0 },
         jump: async (row, column, table) => {
             const place = await client!.sendRequest<{ uri: string; line: number; start: number; end: number } | null>('soro/locate', { uri: of(), table, row, column });
             if (place) await show(place.uri, new vscode.Range(place.line, place.start, place.line, place.end));

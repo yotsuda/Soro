@@ -944,7 +944,7 @@ public sealed partial class Workbook
         var spread = d.PivotCols == null ? null : Need(d.PivotCols, "spread into columns");
         if (rowColumns.Contains(null) || (d.PivotCols != null && spread == null)) return;
 
-        var groups = new PivotGroups(this, source, [.. rowColumns.Select(c => c!)], spread);
+        var groups = new PivotGroups(this, t.Name, source, [.. rowColumns.Select(c => c!)], spread);
         // A column of very many different values spread into columns (a name of a file, a number of a row) is no table
         // anyone reads, and making it took minutes: said, with what to do. (A reader chose such a column for the
         // columns of a pivot in its preview, and the book and every preview stood still.)
@@ -1009,12 +1009,14 @@ public sealed partial class Workbook
     // What rows are grouped by: the value itself (values compare by what they hold), every failed cell as one.
     static Value GroupKey(Value v) => v is ErrorValue ? FailedKey : v;
 
-    (List<Value> Values, Dictionary<Value, int> Index) ValueSet(TableData source, Column c)
+    // (Told how far it has got every so many rows: a row is read once in a while, and a large source takes long.)
+    (List<Value> Values, Dictionary<Value, int> Index) ValueSet(TableData source, Column c, Action<int>? along = null)
     {
         var values = new List<Value>();
         var seen = new HashSet<Value>();
         for (int r = 0; r < source.RowCount; r++)
         {
+            if (along != null && (r & 0x3FFF) == 0) along(r);
             var v = Read(source, r, c);
             if (seen.Add(GroupKey(v))) values.Add(v);
         }

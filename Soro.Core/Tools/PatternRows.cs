@@ -61,7 +61,7 @@ public static class PatternRows
     }
 
     /// <summary>The rows of the file as a CSV file: made once for the file as it stands and the pattern, and again when either has changed.</summary>
-    public static string Csv(string path, string pattern, string? lines = null)
+    public static string Csv(string path, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default)
     {
         path = Path.GetFullPath(path);
         var info = new FileInfo(path);
@@ -113,7 +113,7 @@ public static class PatternRows
                         left = 0;
                         for (; blanks > 0; blanks--) writer.Write('\n');
                     }
-                    foreach (var line in Lines(path))
+                    foreach (var line in Lines(path, along, stop))
                     {
                         // (A line `lines` does not find is as an empty one: it is not read, and the rows keep their lines.)
                         bool wanted = true;
@@ -178,8 +178,9 @@ public static class PatternRows
     /// <summary>Every line of the file, in its own encoding (for the kinds of lines a log has).</summary>
     public static IEnumerable<string> AllLines(string path) => Lines(path);
 
-    // Every line of the file (the empty ones too: a row keeps its line), in its own encoding.
-    static IEnumerable<string> Lines(string path)
+    // Every line of the file (the empty ones too: a row keeps its line), in its own encoding. Every so many lines, how
+    // far into the file it has got (bytes read, of how many) is told, and whether to stop is asked.
+    static IEnumerable<string> Lines(string path, Action<long, long>? along = null, CancellationToken stop = default)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan);
         var head = new byte[(int)Math.Min(stream.Length, 1 << 20)];
@@ -187,7 +188,16 @@ public static class PatternRows
         var encoding = CsvFile.EncodingOfText(head.AsSpan(0, read));
         stream.Position = 0;
         using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: true, 1 << 16);
-        while (reader.ReadLine() is { } line) yield return line.TrimEnd();
+        long length = stream.Length;
+        for (int n = 1; reader.ReadLine() is { } line; n++)
+        {
+            if ((n & 0x3FFF) == 0)
+            {
+                stop.ThrowIfCancellationRequested();
+                along?.Invoke(stream.Position, length);
+            }
+            yield return line.TrimEnd();
+        }
     }
 
     // A time at the start of a line, as logs write it, and a level in brackets after it.
