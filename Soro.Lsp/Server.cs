@@ -648,9 +648,27 @@ public sealed partial class Server(JsonRpc rpc)
     }
 
     /// <summary>The CSV files a book reads, to open them beside it.</summary>
+    /// <summary>
+    /// The CSV files a book reads; with `table`, those the cells of that table are kept in (its own, or those of the
+    /// table it is made from). `inBook`: the rows of that table are written in the book itself.
+    /// </summary>
     [JsonRpcMethod("soro/book/files")]
-    public object? BookFiles(JsonElement p) =>
-        Find(p) is { Book: { } book } ? new { files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray() } : null;
+    public object? BookFiles(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book }) return null;
+        if (!p.TryGetProperty("table", out var named) || named.ValueKind != JsonValueKind.String)
+            return new { files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray(), inBook = false };
+        var table = book.FindTable(named.GetString() ?? "");
+        return new { files = FilesOf(table).Select(f => new Uri(f).AbsoluteUri).ToArray(), inBook = table != null && Kept(table).Decl.SourceFile == null };
+    }
+
+    // The table that keeps the rows of a table: itself, or the one it is made from (and that one from another).
+    static TableData Kept(TableData table) { while (table.Source != null) table = table.Source; return table; }
+    static IReadOnlyList<string> FilesOf(TableData? table) => table == null ? [] : Kept(table).FilesRead;
+
+    // Whether a table has changes that are not saved: its file is open in a grid and changed there.
+    bool Unsaved(TableData table) =>
+        FilesOf(table).Any(file => _stores.Values.Any(s => s.IsChanged && string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase)));
 
     // The row of a table that a row of the preview is: another, while the reader has the table filtered or sorted there.
     static int TableRow(Document doc, Workbook book, TableData? table, int shown)
@@ -790,9 +808,23 @@ public sealed partial class Server(JsonRpc rpc)
     }
 
     // The book as the preview shows it: each table as the reader looks at it.
-    BookModel Model(Document doc, Workbook book) => BookModel.Build(book, PreviewRows, table =>
-        doc.Looked(book, table) is var shown && !ReferenceEquals(shown, table) && doc.Views.TryGetValue(table.Name, out var view) ? (shown, view with { Total = table.RowCount }) : null,
-        table => doc.Outlined(book, table) is { } look && doc.Views.TryGetValue(table.Name, out var view) ? (look, view with { Total = table.RowCount }) : null);
+    BookModel Model(Document doc, Workbook book)
+    {
+        var model = BookModel.Build(book, PreviewRows, table =>
+            doc.Looked(book, table) is var shown && !ReferenceEquals(shown, table) && doc.Views.TryGetValue(table.Name, out var view) ? (shown, view with { Total = table.RowCount }) : null,
+            table => doc.Outlined(book, table) is { } look && doc.Views.TryGetValue(table.Name, out var view) ? (look, view with { Total = table.RowCount }) : null);
+        // A table whose file has changes that are not saved is marked so on its tab (as an editor's tab is).
+        for (int i = 0; i < model.Tables.Count; i++)
+            if (!model.Tables[i].Pivot && !model.Tables[i].View && book.FindTable(model.Tables[i].Name) is { } table && Unsaved(table))
+                model.Tables[i] = model.Tables[i] with { Changed = true };
+        return model;
+    }
+
+    // The previews are told again without anything being calculated: a file was saved, or its changes let go.
+    async Task PreviewsAgain()
+    {
+        foreach (var doc in _documents.Values) await Republish(doc);
+    }
 
     async Task Republish(Document doc)
     {

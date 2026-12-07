@@ -428,6 +428,7 @@ export function words(): Record<string, string> {
         moveLeft: t('Move left'),
         moveRight: t('Move right'),
         deleteColumn: t('Delete the column'),
+        unsaved: t('Not saved: its file has changes. Ctrl+S saves it.'),
         newTable: t('New table'),
         newTableAbout: t('Its name. A CSV file of that name is made beside the book, and the book reads it: then name its columns.'),
         addColumn: t('New column'),

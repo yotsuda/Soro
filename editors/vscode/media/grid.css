@@ -708,3 +708,6 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 
 /* The button that opens the book's CSV files says the file's name: a long one is cut, and said whole when the mouse is over it. */
 .open-data { max-width: 24em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A table whose file has changes that are not saved: the mark an editor's tab has. */
+.tab .unsaved { font-size: 1.05em; line-height: 1; margin-left: -2px; color: var(--vscode-editor-foreground); opacity: 0.9; }

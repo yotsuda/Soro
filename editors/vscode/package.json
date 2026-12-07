@@ -105,6 +105,11 @@
         "category": "Soro"
       },
       {
+        "command": "soro.savePreview",
+        "title": "%command.savePreview%",
+        "category": "Soro"
+      },
+      {
         "command": "soro.chartKindBefore",
         "title": "%command.chartKindBefore%",
         "category": "Soro"
@@ -290,6 +295,12 @@
       ]
     },
     "keybindings": [
+      {
+        "command": "soro.savePreview",
+        "key": "ctrl+s",
+        "mac": "cmd+s",
+        "when": "activeCustomEditorId == 'soro.preview'"
+      },
       {
         "command": "soro.chartKindBefore",
         "key": "ctrl+shift+up",

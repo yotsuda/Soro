@@ -936,6 +936,8 @@
                 // (A pivot has its Σ; every other table a small grid, so that each tab says by its mark what it is.)
                 if (!t.pivot) tab.append(markOf(TAB_MARKS.table));
                 tab.append(el('span', 'name', t.name), el('span', 'rows', t.rowCount.toLocaleString()));
+                // Its file has changes that are not saved (typed here, or in the file's own grid): marked as an editor's tab is.
+                if (t.changed) { const dot = el('span', 'unsaved', '●'); dot.title = say('unsaved'); tab.append(dot); }
                 tab.title = [t.pivot ? 'pivot' : 'table', t.origin, t.note].filter(Boolean).join(' · ');
                 tab.dataset.name = t.name;
                 tab.addEventListener('click', () => { if (t.name !== table) useTable(t, false); });

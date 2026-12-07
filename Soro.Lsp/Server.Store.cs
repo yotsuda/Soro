@@ -391,6 +391,8 @@ public sealed partial class Server
                 _ = rpc.NotifyWithParameterObjectAsync("soro/store/saving", new { uri, done, total });
             });
         }
+        // (Saved: the tab of a table that reads it, in a book's preview, loses its mark of unsaved changes.)
+        _ = PreviewsAgain();
         return Changed(store, true, "");
     });
 
@@ -398,6 +400,7 @@ public sealed partial class Server
     public object? StoreRevert(JsonElement p) => WithStore(p, store =>
     {
         store.Revert();
+        _ = PreviewsAgain();
         return Changed(store, true, "");
     });
 

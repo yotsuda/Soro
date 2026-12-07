@@ -11,6 +11,7 @@
   "command.export": "Export…",
   "command.resetZoom": "Reset the Zoom of the Grid",
   "command.solve": "Solve (the solve of the Book)",
+  "command.savePreview": "Save the CSV File of the Table Shown",
   "command.chartKindBefore": "Chart: the Kind Before",
   "command.chartKindAfter": "Chart: the Kind After",
   "command.goToLine": "Go to Line in the Grid and the Editor...",

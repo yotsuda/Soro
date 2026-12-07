@@ -180,6 +180,8 @@ public sealed class TableData(TableDecl decl)
 
     /// <summary>The CSV files a table reads.</summary>
     internal List<string> Files = [];
+    /// <summary>The files the table reads its rows from (none: its rows are written in the book, or it is made from another table).</summary>
+    public IReadOnlyList<string> FilesRead => Files;
 
     /// <summary>For a table that reads CSV files: the record of each row, and the pieces of the files' trees the rows come from, in order.</summary>
     internal GreenRecord[] Records = [];

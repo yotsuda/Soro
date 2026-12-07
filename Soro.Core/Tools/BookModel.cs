@@ -127,7 +127,7 @@ public sealed record ValueModel(string Name, string Text, string Formula, int Li
 /// <summary><paramref name="Files"/>: the CSV files its rows come from (full paths); a row names one by its position here.</summary>
 public sealed record TableModel(
     string Name, bool Pivot, string Origin, int Line, string? Note, List<string> Files,
-    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null, TableFilter? Filter = null, string? Stripes = null, int[]? TotalLines = null, List<TextModel>? Texts = null, bool Typed = false, List<string>? Hidden = null);
+    List<ColumnModel> Columns, List<RowModel> Rows, int RowCount, List<string?>? Totals, List<int> Widths, bool View = false, int[]? Levels = null, int[]? Hollow = null, TableFilter? Filter = null, string? Stripes = null, int[]? TotalLines = null, List<TextModel>? Texts = null, bool Typed = false, List<string>? Hidden = null, bool Changed = false);
 
 /// <summary>
 /// What a reader asked of a table in its preview: the filters (each of a column, by its place among those shown)

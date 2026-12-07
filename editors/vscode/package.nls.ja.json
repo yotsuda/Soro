@@ -11,6 +11,7 @@
   "command.export": "書き出す…",
   "command.resetZoom": "グリッドの拡大・縮小を元に戻す",
   "command.solve": "解く（本の solve）",
+  "command.savePreview": "表示中の表の CSV ファイルを保存",
   "command.chartKindBefore": "グラフ: 前の種類に",
   "command.chartKindAfter": "グラフ: 次の種類に",
   "command.goToLine": "グリッドとエディタで行へ移動...",

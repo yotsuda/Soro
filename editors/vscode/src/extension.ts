@@ -229,6 +229,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
 
     // "Solve", over a `solve` block (its CodeLens) or from the palette: the values found are written into their lines, as
     // one step Undo takes back, and what it came to is said (the best there is, found, none, no end…).
+    // Ctrl+S in a book's preview, with a table in front: the CSV file of that table is saved (what the reader typed into
+    // the table went into that file, which is open in a tab behind). Only that: the book is saved in its editor, and
+    // the files of the other tables with their own tables in front. Anything else in front, and it is said what the key
+    // does here.
+    context.subscriptions.push(vscode.commands.registerCommand('soro.savePreview', async (given?: string) => {
+        const preview = given ? [...previews].find(one => one.uri === given) : [...previews].find(one => one.panel.active);
+        if (!preview || !client) return undefined;
+        const shown = latest.get(preview.uri)?.book as { tables?: { name: string; pivot?: boolean; view?: boolean }[] } | undefined;
+        const table = shown?.tables?.find(one => one.name === preview.table && !one.pivot && !one.view);
+        if (!table) {
+            preview.panel.post({ type: 'say', bad: false, message: t('Ctrl+S here saves the CSV file of a table: a table is to be in front. (The book is saved in its editor.)') });
+            return [];
+        }
+        const answer = await client.sendRequest<{ files: string[]; inBook: boolean } | null>('soro/book/files', { uri: preview.uri, table: table.name }).then(a => a, () => null);
+        if (answer?.inBook) {
+            preview.panel.post({ type: 'say', bad: false, message: t("The rows of '{0}' are written in the book: save the book in its editor.", table.name) });
+            return [];
+        }
+        const saved: string[] = [];
+        for (const file of answer?.files ?? []) {
+            const done = await vscode.workspace.save(vscode.Uri.parse(file));
+            if (done) saved.push(done.toString());
+        }
+        if (saved.length > 0) preview.panel.post({ type: 'say', bad: false, message: t('Saved: {0}', saved.map(one => name(one)).join(', ')) });
+        return saved;
+    }));
     context.subscriptions.push(vscode.commands.registerCommand('soro.solve', async (uri?: string, name?: string) => {
         const doc = uri ? vscode.workspace.textDocuments.find(one => one.uri.toString() === uri) : vscode.window.activeTextEditor?.document;
         if (!doc || doc.languageId !== 'soro' || !client) { void vscode.window.showWarningMessage(t('Soro: there is no book in front to solve.')); return undefined; }
