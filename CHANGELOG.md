@@ -46,6 +46,27 @@ The first release, as a preview.
   column.
 - `[book]` **One touch from a CSV file to a pivot**: the button at the top right of a grid opens
   the file's book, and makes one with a pivot when there is none.
+- `[book]` **The data of a book is edited in its preview**: the rows of every table that reads a CSV file are shown as
+  they are, typed into, added to and taken out, and a column is added, renamed, typed or hidden from its header; `readonly`
+  under a table (or the book) says it is only to be read. **A new table** is begun with a `+` after the tabs. **Ctrl+S**
+  in the preview saves the files of the table in front; a tab with unsaved changes has a dot.
+- `[book]` **Several files as one table**: `from A.csv, B.csv` and `from runs/*.csv` put their rows one under another;
+  `from web.log as web, db.csv as db` with `col 時刻 = web.timestamp, db.日時` makes one table of logs written in
+  different ways, sorted by time. `file()`, `stem()`, `ext()`, `path()`, `folder(n)`, `folderPath(n)`, `line()` and
+  `source()` say where a row is from.
+- `[book]` **Logs written as text** are read with `pattern "REGEX"` (its named groups are the columns; a line it does not
+  find, such as a stack trace, stays with the row above). Text functions: `match`, `text`, `number`, `span`, `date`,
+  `datetime`, `left`, `right`, `mid`, `replace`, `trim`, `lower`, `upper`, `len`, `+` and `has`.
+- `[book]` **Marks** (★): `mark CONDITION` under a table, `mark at web.log:12` for one row; the grid of the CSV file shows
+  them too, and a ★ set in the grid is written into the book. `T marked 5` asks for each marked row with five rows
+  around it.
+- `[book]` **Lines that took long**: `250ms` is a length of time (a column of `1200ms` is read as such),
+  `percentile(c, 95)`, `next(c)` and `prev(c)` (`by` a thread: of that thread). A row whose cell is empty is not chosen
+  by `where` or `mark`.
+- `[book]` **What-if and tests**: a `scenario` gives other values (or other rows) and the preview lays the scenarios
+  side by side; a `test` says what the book must come to with given values or rows, and fails at the line expected.
+  `solve` finds the values that meet conditions, and says whether what it found is the best.
+- `[book]` **Stripes** of a color for each table (`stripes green`, or the roller at the top right of the preview).
 - `[editor]` **Over the lines of a book**: how many rows a table has, what a value and a total came to, whether a
   check holds.
 - `[editor]` **Completion** says what can be written at the cursor (the words of a block, the
@@ -61,4 +82,6 @@ The first release, as a preview.
   VS Code's chat is offered it at once. Where Claude Code is installed, Soro asks once whether to
   add the server to it (nothing is added without your saying so); **Soro: Add the MCP Server to
   Claude Code** and **Soro: Remove the MCP Server from Claude Code** do it at any time.
+- `[ai]` **A guide for an AI** (`soro_readGuide`, part `write` for the language, part `tasks` for doing a task: logs
+  across applications, lines that took long, budget against actuals, an estimate, putting data right).
 - `[cli]` **`soro`** on the command line: `check`, `explain`, `query`, `inspect`, `export`.
