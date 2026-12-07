@@ -25,9 +25,14 @@ public static class TextReport
             var listed = wb.Listed(t);
             var empty = t.RowCount - listed.Count;
             sb.AppendLine($"{(t.Decl.IsPivot ? "pivot" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}"
-                + (empty > 0 ? $" ({empty:#,0} combinations no row stands behind are left out)" : ""));
+                + (Workbook.Ordered(t) ? $" ({listed.Count:#,0} of {t.RowCount:#,0}, as `sort` and `top` say)" : empty > 0 ? $" ({empty:#,0} combinations no row stands behind are left out)" : ""));
             Texts(sb, wb, t.Decl.Texts);
-            if (t.Columns.Count > 0) Grid(sb, wb, t, [.. listed.Take(maxRows)], listed.Count, totals: true);
+            // (A pivot with `sort` or `top`: as it is listed, with the totals of those rows.)
+            if (t.Columns.Count > 0)
+            {
+                if (wb.Listing(t) is { } listing) Grid(sb, wb, listing, [.. Enumerable.Range(0, Math.Min(listing.RowCount, maxRows))], listing.RowCount, totals: true);
+                else Grid(sb, wb, t, [.. listed.Take(maxRows)], listed.Count, totals: true);
+            }
         }
 
         foreach (var v in wb.Views)
@@ -138,7 +143,7 @@ public static class TextReport
         var lines = new List<string[]>();
         lines.Add([.. columns.Select(c => c.Name), .. Extra("at")]);
         foreach (int r in rows)
-            lines.Add([.. columns.Select(c => wb.Format(wb.GetCell(t, r, c))), .. Extra(wb.PlaceName(t, r) ?? "")]);
+            lines.Add([.. columns.Select(c => wb.Shown(t, r, c)), .. Extra(wb.PlaceName(t, r) ?? "")]);
 
         string? more = of > rows.Count ? $"  … {of - rows.Count} more rows" : null;
         totals = totals && t.Totals.Count > 0;

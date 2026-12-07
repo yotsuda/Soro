@@ -103,7 +103,6 @@ public class WhereSortTests
     [InlineData("table some from all\n  sort price\n", "SR205", "'all' has no column 'price' to sort by")]
     [InlineData("table some from all\n  sort amount down\n", "SR110", "write: sort COLUMN, COLUMN desc")]
     [InlineData("table some from all\n  where kind = \"tool\"\n  where amount > 1円\n", "SR110", "one `where`")]
-    [InlineData("pivot p from all\n  rows kind\n  col n = count()\n  sort n desc\n", "SR225", "make a table from it")]
     public void What_cannot_be_done_is_said(string more, string code, string says)
     {
         var (wb, _) = Calc(more);

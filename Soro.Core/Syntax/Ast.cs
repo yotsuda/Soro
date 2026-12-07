@@ -108,6 +108,8 @@ public sealed class TableDecl(string name, int line)
     public List<int>? Widths { get; set; }
     /// <summary>`pattern "(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] (?<内容>.*)"`: the file is a text, each line read by this regular expression (see PatternRows). Null: it is not.</summary>
     public string? Pattern { get; set; }
+    /// <summary>`lines "REGEX"`: of a text read by a pattern, only the lines this finds are read; the others are left out before the pattern (they do not go on the row above either). Null: every line.</summary>
+    public string? Lines { get; set; }
     /// <summary>Whether the file is a text Soro reads in a way of its own (columns at fixed places, or a pattern): read, never written.</summary>
     public bool ReadsText => Widths != null || Pattern != null;
 
@@ -128,6 +130,14 @@ public sealed class TableDecl(string name, int line)
     /// <summary>`sort A, B desc`: the order of the rows of a table made from another.</summary>
     public List<(string Name, bool Descending)> Sort { get; } = [];
     public int SortLine { get; set; }
+
+    /// <summary>`top 20`: the first so many rows (after `sort`), of a table made from another or of a pivot.</summary>
+    public int? Top { get; set; }
+    public int TopLine { get; set; }
+
+    /// <summary>`mask secrets`: what looks like a secret in a cell is hidden where the table is shown. `mask A, B`: those columns are hidden whole.</summary>
+    public bool MaskSecrets { get; set; }
+    public List<string> Masked { get; } = [];
 
     /// <summary>`stripes blue`: the shade of every other row of the table in its preview (one of <see cref="Shades"/>); null: as the reader's setting says.</summary>
     public string? Stripes { get; set; }

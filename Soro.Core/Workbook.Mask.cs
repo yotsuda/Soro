@@ -1,0 +1,65 @@
+using System.Text.RegularExpressions;
+
+namespace Soro;
+
+// What a book keeps out of what it shows: `mask secrets` (the parts of any cell that look like a secret: a JWT, a
+// Bearer token, password=…, an AWS key) and `mask COLUMN` (those columns whole). The data is as it was: what is
+// calculated, filtered and exported reads it. What is hidden is what is shown: the report, the answers of the tools,
+// the texts that quote a table, the preview. A table made from one that masks masks the same.
+public sealed partial class Workbook
+{
+    /// <summary>What looks like a secret in a text, and what kind it is.</summary>
+    public static readonly (string Kind, Regex Rx)[] SecretShapes =
+    [
+        ("a JWT", new Regex(@"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}", RegexOptions.CultureInvariant)),
+        ("a Bearer token", new Regex(@"\bBearer\s+[A-Za-z0-9._~+/=-]{16,}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)),
+        ("a password or key written out", new Regex(@"\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|client[_-]?secret)\b[""']?\s*[:=]\s*[""']?[^\s""'&,;]{4,}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)),
+        ("an AWS access key", new Regex(@"\bAKIA[0-9A-Z]{16}\b", RegexOptions.CultureInvariant)),
+        ("a private key", new Regex(@"-----BEGIN [A-Z ]*PRIVATE KEY-----", RegexOptions.CultureInvariant)),
+    ];
+
+    /// <summary>The kind of the first secret a text seems to hold; null when it holds none.</summary>
+    public static string? SecretIn(string text)
+    {
+        if (text.Length < 16) return null;
+        foreach (var (kind, rx) in SecretShapes) if (rx.IsMatch(text)) return kind;
+        return null;
+    }
+
+    /// <summary>The text with what looks like a secret in it hidden.</summary>
+    public static string WithoutSecrets(string text)
+    {
+        if (text.Length < 16) return text;
+        foreach (var (_, rx) in SecretShapes) text = rx.Replace(text, m => (m.Value.Length > 6 && char.IsLetter(m.Value[0]) && m.Value.IndexOfAny([' ', '=', ':']) is > 0 and var cut ? m.Value[..(cut + 1)].TrimEnd() + " " : "") + "‹secret›");
+        return text;
+    }
+
+    readonly Dictionary<TableData, (bool Secrets, HashSet<string> Columns)> _masks = [];
+
+    // What a table masks: what it says, and what the tables it is made from say.
+    (bool Secrets, HashSet<string> Columns) MaskOf(TableData t)
+    {
+        lock (_masks)
+        {
+            if (_masks.TryGetValue(t, out var known)) return known;
+            bool secrets = false;
+            var columns = new HashSet<string>();
+            for (var at = t; at != null; at = at.Source)
+            {
+                secrets |= at.Decl.MaskSecrets;
+                columns.UnionWith(at.Decl.Masked);
+                foreach (var part in at.Decl.Parts) if (FindTable(part.Source) is { } source && source != at) { var (s, c) = MaskOf(source); secrets |= s; columns.UnionWith(c); }
+            }
+            return _masks[t] = (secrets, columns);
+        }
+    }
+
+    /// <summary>A cell as it is shown: as <see cref="Format"/> writes it, with what the table masks hidden.</summary>
+    public string Shown(TableData t, int row, Column c)
+    {
+        var text = Format(GetCell(t, row, c));
+        var (secrets, columns) = MaskOf(t);
+        if (columns.Count > 0 && columns.Contains(c.Name) && text.Length > 0) return "‹masked›";
+        return secrets ? WithoutSecrets(text) : text;
+    }
+}

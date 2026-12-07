@@ -19,7 +19,7 @@ public static class PatternRows
 {
     const string Prefix = "soro-rows-";      // (JsonRows sweeps what is left of these when a server starts)
 
-    sealed record Made(string Csv, long Length, DateTime Written, string Pattern);
+    sealed record Made(string Csv, long Length, DateTime Written, string Pattern, string? Lines);
 
     static readonly Dictionary<string, Made> Known = new(StringComparer.OrdinalIgnoreCase);
 
@@ -52,15 +52,16 @@ public static class PatternRows
     }
 
     /// <summary>The rows of the file as a CSV file: made once for the file as it stands and the pattern, and again when either has changed.</summary>
-    public static string Csv(string path, string pattern)
+    public static string Csv(string path, string pattern, string? lines = null)
     {
         path = Path.GetFullPath(path);
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
         lock (Known)
         {
-            if (Known.TryGetValue(path, out var made) && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Pattern == pattern && File.Exists(made.Csv)) return made.Csv;
+            if (Known.TryGetValue(path, out var made) && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Pattern == pattern && made.Lines == lines && File.Exists(made.Csv)) return made.Csv;
             var rx = Compiled(pattern);
+            var only = lines == null ? null : Compiled(lines);
             var names = Names(pattern);
             var csv = Path.Combine(Path.GetTempPath(), $"{Prefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
             try
@@ -90,7 +91,10 @@ public static class PatternRows
                     }
                     foreach (var line in Lines(path))
                     {
-                        if (line.Trim().Length == 0) { if (row != null) blanks++; else writer.Write('\n'); continue; }
+                        // (A line `lines` does not find is as an empty one: it is not read, and the rows keep their lines.)
+                        bool wanted = true;
+                        if (only != null) { try { wanted = only.IsMatch(line); } catch (RegexMatchTimeoutException) { wanted = false; } }
+                        if (!wanted || line.Trim().Length == 0) { if (row != null) blanks++; else writer.Write('\n'); continue; }
                         Match m;
                         try { m = rx.Match(line); } catch (RegexMatchTimeoutException) { m = Match.Empty; }
                         if (m.Success)
@@ -117,10 +121,13 @@ public static class PatternRows
             }
             catch { Delete(csv); throw; }
             if (made != null) Delete(made.Csv);
-            Known[path] = new Made(csv, info.Length, info.LastWriteTimeUtc, pattern);
+            Known[path] = new Made(csv, info.Length, info.LastWriteTimeUtc, pattern, lines);
             return csv;
         }
     }
+
+    /// <summary>Every line of the file, in its own encoding (for the kinds of lines a log has).</summary>
+    public static IEnumerable<string> AllLines(string path) => Lines(path);
 
     // Every line of the file (the empty ones too: a row keeps its line), in its own encoding.
     static IEnumerable<string> Lines(string path)
@@ -135,7 +142,7 @@ public static class PatternRows
     }
 
     // A time at the start of a line, as logs write it, and a level in brackets after it.
-    static readonly Regex Stamp = new(@"^\[?(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,7})?)?)\]?\s+(\[?(?:TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL)\]?)?", RegexOptions.IgnoreCase);
+    static readonly Regex Stamp = new(@"^\[?((?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,7})?)?)\]?\s+(\[?(?:TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL)\]?)?", RegexOptions.IgnoreCase);
 
     /// <summary>
     /// For a text file that is no table as it stands (no commas, no tabs, no rows of JSON): its first lines, and a
@@ -144,10 +151,16 @@ public static class PatternRows
     public static (string[] Lines, string? Pattern) Guess(string path)
     {
         var lines = Lines(path).Where(l => l.Trim().Length > 0).Take(8).ToArray();
+        // (Of a log whose lines with a time stand among many without, such as bodies of answers: the lines with a time.)
+        var sample = Lines(path).Where(l => l.Trim().Length > 0).Take(2000).ToList();
+        var timedLines = sample.Where(l => Stamp.IsMatch(l)).Take(8).ToArray();
+        if (timedLines.Length == 0) return (lines, null);
+        if (lines.Count(l => Stamp.IsMatch(l)) * 2 < lines.Length) lines = timedLines;
         int timed = lines.Count(l => Stamp.IsMatch(l));
-        if (lines.Length == 0 || timed * 2 < lines.Length) return (lines, null);
         bool level = lines.Count(l => Stamp.Match(l) is { Success: true } m && m.Groups[2].Success) * 2 >= timed;
-        string time = @"(?<時刻>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)";
+        // (A time without a day: the day is then in the name of the file or its folder, `stem()`, `folder()`.)
+        bool dated = lines.Any(l => Regex.IsMatch(l, @"^\[?\d{4}-\d{2}-\d{2}"));
+        string time = dated ? @"(?<時刻>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)" : @"(?<時刻>\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)";
         bool bracketed = lines.Any(l => l.StartsWith('['));
         string start = bracketed ? @"^\[" + time + @"\]" : "^" + time;
         return (lines, level ? start + @"\s+\[?(?<重さ>[A-Za-z]+)\]?\s+(?<内容>.*)$" : start + @"\s+(?<内容>.*)$");

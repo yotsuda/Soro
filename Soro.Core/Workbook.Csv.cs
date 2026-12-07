@@ -117,7 +117,41 @@ public sealed partial class Workbook
 
     // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern); null: none.
     static string? TextRows(TableData t, string file) =>
-        t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern) : null;
+        t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines) : null;
+
+    /// <summary>
+    /// The files a pattern names: `*` and `?` within a name, `**` for any folders below (`Logs/**/*.log`: the logs in
+    /// Logs and in every folder under it). Which folder a row is from: `folder()`, `folderPath()`.
+    /// </summary>
+    internal static string[] Glob(string full)
+    {
+        var parts = full.Replace('\\', '/').Split('/');
+        int first = Array.FindIndex(parts, p => p.Contains('*') || p.Contains('?'));
+        if (first < 0) return File.Exists(full) ? [full] : [];
+        var root = string.Join(Path.DirectorySeparatorChar, parts[..first]);
+        if (root.Length == 0 || root.EndsWith(':')) root += Path.DirectorySeparatorChar;
+        var found = new List<string>();
+        void Walk(string dir, int i)
+        {
+            if (!Directory.Exists(dir)) return;
+            var part = parts[i];
+            bool last = i == parts.Length - 1;
+            try
+            {
+                if (part == "**")
+                {
+                    if (last) { found.AddRange(Directory.GetFiles(dir, "*", SearchOption.AllDirectories)); return; }
+                    Walk(dir, i + 1);
+                    foreach (var sub in Directory.GetDirectories(dir)) Walk(sub, i);
+                }
+                else if (last) found.AddRange(Directory.GetFiles(dir, part));
+                else foreach (var sub in Directory.GetDirectories(dir, part)) Walk(sub, i + 1);
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }
+        }
+        Walk(root, first);
+        return [.. found.Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
 
     void LoadCsv(TableData t)
     {
@@ -131,10 +165,9 @@ public sealed partial class Workbook
         {
             var full = Path.GetFullPath(Path.Combine(BaseDir, part));
             string[] of;
-            if (part.Contains('*'))
+            if (part.Contains('*') || part.Contains('?'))
             {
-                var dir = Path.GetDirectoryName(full)!;
-                of = Directory.Exists(dir) ? Directory.GetFiles(dir, Path.GetFileName(full)) : [];
+                of = Glob(full);
                 Array.Sort(of, StringComparer.Ordinal);
             }
             else of = File.Exists(full) ? [full] : [];

@@ -110,6 +110,8 @@ public sealed partial class Workbook
         {
             if (t.Decl.Joins.Count > 0)
                 Error("SR240", $"a `join` is written in a table made from another: write `table NAME from {t.Name}`, and the `join` under it", t.Decl.Joins[0].Line, t.Name);
+            if (t.Decl.Top != null)
+                Error("SR225", $"`top` keeps the first rows of a table made from another, or of a pivot: write `table NAME from {t.Name}` with `sort` and `top`", t.Decl.TopLine, t.Name);
             if (t.Decl.SourceFile != null) LoadCsv(t); else LoadInline(t);
             ApplyDeclarations(t);
             PrepareCsv(t);
@@ -217,8 +219,24 @@ public sealed partial class Workbook
     /// outline of the preview leaves out as well (`Hollow`): they stay rows of the pivot, for a formula over it. Of
     /// any other table, every row. (To see a combination with no rows as zero: spread a column with `cols`.)
     /// </summary>
-    public IReadOnlyList<int> Listed(TableData t) =>
-        t.Groups is { Sets.Length: >= 2 } groups ? [.. Enumerable.Range(0, t.RowCount).Where(r => groups.Rows(r).Count > 0)] : new RowRange(t.RowCount);
+    public IReadOnlyList<int> Listed(TableData t)
+    {
+        if (t.Groups is not { } groups) return new RowRange(t.RowCount);
+        var rows = groups.Sets.Length >= 2 ? [.. Enumerable.Range(0, t.RowCount).Where(r => groups.Rows(r).Count > 0)] : Enumerable.Range(0, t.RowCount).ToList();
+        if (!Ordered(t)) return rows;
+        // `sort` and `top` under a pivot: the order its rows are listed in, and how many. (A formula over the pivot has
+        // every row: `sum(pivot.n)` is of all of them. The total row is of those listed, as in a filtered preview.)
+        var keys = new List<(Column, bool)>();
+        foreach (var (name, descending) in t.Decl.Sort) if (t.Find(name) is { } c) keys.Add((c, descending));
+        var order = Sorted(t, rows, keys);
+        return t.Decl.Top is int top && order.Length > top ? order[..top] : order;
+    }
+
+    /// <summary>Whether a pivot says how its rows are listed (`sort`, `top`): then it is shown so, flat, not as an outline.</summary>
+    public static bool Ordered(TableData t) => t.Decl.IsPivot && (t.Decl.Sort.Count > 0 || t.Decl.Top != null);
+
+    /// <summary>A pivot with `sort` or `top` as it is listed: its rows in that order, so many, with the totals of those (null for any other table).</summary>
+    public TableData? Listing(TableData t) => Ordered(t) ? Looked(t, [.. Listed(t)]) : null;
 
     sealed class RowRange(int count) : IReadOnlyList<int>
     {
@@ -239,7 +257,7 @@ public sealed partial class Workbook
     /// pivot too large to lay out so.
     /// </summary>
     public int[]? Levels(TableData pivot) =>
-        pivot.Groups is { Sets.Length: >= 2 } groups && pivot.RowCount is > 0 and <= 200_000
+        pivot.Groups is { Sets.Length: >= 2 } groups && !Ordered(pivot) && pivot.RowCount is > 0 and <= 200_000
         // (An outline has the `rows` columns first, as they are written: a pivot that shows them otherwise is shown flat.)
         && pivot.Shown.Take(groups.Sets.Length).SequenceEqual(pivot.Keys) ? [.. groups.Sets.Select(s => s.Values.Count)] : null;
 
@@ -421,8 +439,6 @@ public sealed partial class Workbook
 
         if (t.Decl.IsPivot)
         {
-            if (t.Decl.Sort.Count > 0)
-                Error("SR225", $"the rows of a pivot are in the order of the values of its `rows` columns: to put them in another, make a table from it (`table NAME from {t.Name}`, with `sort`)", t.Decl.SortLine, t.Name);
             // `where` in a pivot: the rows of the source it is made of. They are a table between the two, without a name:
             // the same columns, the rows the condition holds for.
             if (t.Decl.Where != null)
@@ -438,10 +454,11 @@ public sealed partial class Workbook
         if (t.Decl.Joins.Count > 0) t.Source = source = Join(t, source);
 
         // The same rows as the source (or those `where` keeps, in the order `sort` gives), with more columns.
-        if (t.Decl.Where != null || t.Decl.Sort.Count > 0)
+        if (t.Decl.Where != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null)
         {
             var (where, sort, among) = OwnColumns(t, source);
             t.RowMap = Chosen(t, among, where, sort);
+            if (t.Decl.Top is int top && t.RowMap.Length > top) t.RowMap = t.RowMap[..top];
         }
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
         foreach (var c in source.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
@@ -842,10 +859,19 @@ public sealed partial class Workbook
             return rows;
         }
 
-        var shown = wanted.Count == 0 ? [.. Enumerable.Range(0, t.RowCount)] : Passing(wanted, whole: false);
+        // (Of a pivot with `sort` or `top`: among the rows it lists, in its order unless the reader sorts them.)
+        var listed = Ordered(t) ? Listed(t) : null;
+        var shown = wanted.Count == 0 ? listed?.ToList() ?? [.. Enumerable.Range(0, t.RowCount)] : Passing(wanted, whole: false);
+        if (listed != null && wanted.Count > 0) { var keep = new HashSet<int>(listed); shown = [.. listed.Where(r => keep.Contains(r) && shown.Contains(r))]; }
         var keys = sortColumn is { } c && c >= 0 && c < columns.Count ? new List<(Column, bool)> { (columns[c], descending) } : [];
         var order = Sorted(t, shown, keys);
         if (around is { } about) order = [.. About(t, order, Math.Max(about, 0))];
+        return Looked(t, order);
+    }
+
+    // Some rows of a table in an order, as a table of their own, with the totals of those rows.
+    TableData Looked(TableData t, int[] order)
+    {
         var looked = Taking(t, order);
         // The totals of the rows that are shown: what the row at the bottom says is of what stands over it. (The cells
         // are calculated already: this adds them up.)

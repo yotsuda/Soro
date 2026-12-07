@@ -478,6 +478,22 @@ public static class BookParser
                 table.SortLine = line;
                 return null;
 
+            case "mask":
+                // `mask secrets`, `mask token, password`: kept out of what is shown (the report, the answers, the preview).
+                foreach (var part in rest.Split(',').Select(p => p.Trim()))
+                {
+                    if (part.Length == 0) throw new SyntaxException("write: mask secrets (what looks like a secret in any cell), or mask COLUMN, COLUMN (those columns whole)");
+                    if (part == "secrets") table.MaskSecrets = true;
+                    else table.Masked.Add(RequireColumn(part));
+                }
+                return null;
+
+            case "top":
+                if (!int.TryParse(rest.Trim(), out var top) || top < 1) throw new SyntaxException($"write: top N, how many rows to keep (`top 20`); '{rest.Trim()}' is not a number of rows");
+                table.Top = top;
+                table.TopLine = line;
+                return null;
+
             case "stripes":
                 if (table.IsPivot) throw new SyntaxException("a pivot has no stripes: its bands are its groups");
                 if (!TableDecl.Shades.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a shade of stripes: write one of {string.Join(", ", TableDecl.Shades)}");
@@ -520,6 +536,20 @@ public static class BookParser
                 var text = rest.Trim();
                 if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the pattern in quotes: pattern \"(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)\"");
                 table.Pattern = PatternRows.Check(text[1..^1]);
+                return null;
+            }
+
+            case "lines":
+            {
+                // `lines "REGEX"`: the lines of a text that are read at all (a log whose lines of time are wanted, not the
+                // bodies of the answers between them).
+                if (table.SourceFile == null) throw new SyntaxException("`lines` says which lines of a text file are read: it stands under `table NAME from FILE.log`, with `pattern`");
+                if (table.Lines != null) throw new SyntaxException("`lines` is said once for a table");
+                var text = rest.Trim();
+                if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the lines to read as a pattern in quotes: lines \"^\\d\\d:\\d\\d\"");
+                try { _ = new System.Text.RegularExpressions.Regex(text[1..^1]); }
+                catch (ArgumentException e) { throw new SyntaxException($"the pattern of `lines` cannot be read: {e.Message}"); }
+                table.Lines = text[1..^1];
                 return null;
             }
 

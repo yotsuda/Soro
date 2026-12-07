@@ -38,6 +38,7 @@ public sealed partial class Workbook
             }
             return told.ToString().TrimEnd();
         }
+        if (Grouped(text, maxRows) is { } grouped) return grouped;
         if (RowsOf(text, out var said) is var (t, rows, only))
         {
             var sb = new StringBuilder();
@@ -175,7 +176,7 @@ public sealed partial class Workbook
             table.Append("| ").AppendJoin(" | ", columns.Select(c => Plain(c.Name))).Append(" |\n");
             table.Append('|').AppendJoin('|', columns.Select(c => Right(c) ? "---:" : "---")).Append("|\n");
             foreach (int r in rows.Take(MaxQuotedRows))
-                table.Append("| ").AppendJoin(" | ", columns.Select(c => GetCell(t, r, c) is var v && v is ErrorValue e ? $"#{e.Code}" : Plain(Format(v)))).Append(" |\n");
+                table.Append("| ").AppendJoin(" | ", columns.Select(c => GetCell(t, r, c) is var v && v is ErrorValue e ? $"#{e.Code}" : Plain(Shown(t, r, c)))).Append(" |\n");
             if (rows.Count > MaxQuotedRows) table.Append($"\n*… {rows.Count - MaxQuotedRows:N0} more rows of {rows.Count:N0}*\n");
             return table.Append('\n').ToString();
         }
@@ -186,5 +187,93 @@ public sealed partial class Workbook
         catch (SyntaxException ex) { return Failed(ex.Message); }
         var value = Eval(formula.Root, new Ctx(null, 0, null, formula, null));
         return value is ErrorValue error ? Failed($"error {error.Code}: {error.Message}") : Plain(Format(value));
+    }
+
+    // ---- a question that groups: `TABLE where … by COLUMN, COLUMN: count(), max(ms) top 5` ----
+
+    // Where a word stands in a question at the top (not in brackets or quotes): -1 when it does not.
+    static int TopLevel(string text, string word, int from = 0)
+    {
+        int depth = 0;
+        bool quoted = false;
+        for (int i = from; i < text.Length; i++)
+        {
+            char ch = text[i];
+            if (ch == '"') quoted = !quoted;
+            if (quoted) continue;
+            if (ch is '(' or '[') depth++;
+            else if (ch is ')' or ']') depth--;
+            else if (depth == 0 && string.CompareOrdinal(text, i, word, 0, word.Length) == 0) return i;
+        }
+        return -1;
+    }
+
+    static List<string> TopLevelParts(string text)
+    {
+        var parts = new List<string>();
+        int start = 0;
+        for (int at; (at = TopLevel(text, ",", start)) >= 0; start = at + 1) parts.Add(text[start..at].Trim());
+        parts.Add(text[start..].Trim());
+        return parts;
+    }
+
+    /// <summary>
+    /// A question that counts by some columns, without a pivot in the book: `errors where status = 401 by file: count()
+    /// top 5`. The rows of TABLE (those `where` keeps) grouped by the columns after `by`; for each group what is written
+    /// after `:` (`count()` when nothing is), the largest of the first first; `top N`: so many groups. It is a pivot made
+    /// for the question and thrown away: the book is not changed. Null for a question that is not one.
+    /// </summary>
+    string? Grouped(string text, int maxRows)
+    {
+        text = text.Trim();
+        int by = TopLevel(text, " by ");
+        if (by < 0) return null;
+        string head = text[..by].Trim(), tail = text[(by + 4)..].Trim();
+        int where = TopLevel(head, " where ");
+        string tableName = (where < 0 ? head : head[..where]).Trim(), condition = where < 0 ? "" : head[(where + 7)..].Trim();
+        if (FindTable(tableName) is not { } table) return null;
+
+        int? top = null;
+        if (Regex.Match(tail, @"\s+top\s+(\d+)\s*$") is { Success: true } topped) { top = int.Parse(topped.Groups[1].Value); tail = tail[..topped.Index].Trim(); }
+        int colon = TopLevel(tail, ":");
+        var keys = TopLevelParts(colon < 0 ? tail : tail[..colon]).Where(k => k.Length > 0).ToList();
+        var asked = colon < 0 ? ["count()"] : TopLevelParts(tail[(colon + 1)..]).Where(a => a.Length > 0).ToList();
+        if (keys.Count == 0) return $"write the columns to group by after `by`: `{table.Name} by COLUMN: count()`";
+        if (asked.Count == 0) asked = ["count()"];
+        if (keys.FirstOrDefault(k => table.Find(k) == null) is { } unknown) return $"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)})";
+
+        // Each thing asked as a column: `name = formula`, or a name made from the formula (count() is `count`, max(ms) `max_ms`).
+        var columns = new List<(string Name, string Formula)>();
+        foreach (var a in asked)
+        {
+            var named = Regex.Match(a, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=\s*(.+)$");
+            string formula = named.Success && !a.TrimStart().StartsWith("=") ? named.Groups[2].Value : a;
+            string name = named.Success ? named.Groups[1].Value : Regex.Replace(Regex.Replace(a, @"[^\p{L}\p{Nd}_]+", "_"), "_+$", "") is var made && made.Length > 0 ? made : "value";
+            if (name.Length > 0 && char.IsDigit(name[0])) name = "v" + name;
+            while (keys.Contains(name) || columns.Any(c => c.Name == name)) name += "_";
+            columns.Add((name, formula));
+        }
+
+        string pivot = "soro_by";
+        while (FindTable(pivot) != null) pivot += "_";
+        var written = new StringBuilder($"\n\npivot {pivot} from {table.Name}\n");
+        if (condition.Length > 0) written.Append($"  where {condition}\n");
+        written.Append($"  rows {string.Join(", ", keys)}\n");
+        foreach (var (name, formula) in columns) written.Append($"  col {name} = {formula}\n");
+        written.Append($"  sort {columns[0].Name} desc\n");
+        int first = Text.Replace("\r\n", "\n").Split('\n').Length + 2;
+
+        var book = new Workbook(Text.Replace("\r\n", "\n").TrimEnd() + written, BaseDir, Sources);
+        var wrong = book.Diagnostics.Where(d => d.Severity == Severity.Error && d.Line >= first).ToList();
+        if (book.FindTable(pivot) is not { } made2 || wrong.Count > 0 && made2.RowCount == 0)
+            return $"cannot group so: {string.Join("; ", wrong.Select(d => d.Message))}";
+        var listing = book.Listing(made2)!;
+        int shown = Math.Min(listing.RowCount, top ?? maxRows);
+        var sb = new StringBuilder();
+        sb.AppendLine($"{table.Name}{(condition.Length > 0 ? $" where {condition}" : "")} by {string.Join(", ", keys)}: {listing.RowCount:#,0} groups"
+            + (shown < listing.RowCount ? $", the {shown:#,0} with the largest {columns[0].Name}" : $", the largest {columns[0].Name} first"));
+        if (shown > 0) TextReport.Grid(sb, book, listing, [.. Enumerable.Range(0, shown)], top != null ? shown : listing.RowCount, totals: false);
+        foreach (var d in wrong) sb.AppendLine($"{d.Code}: {d.Message}");
+        return sb.ToString().TrimEnd();
     }
 }

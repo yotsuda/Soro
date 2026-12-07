@@ -72,6 +72,15 @@ The first release, as a preview.
 - `[book]` **A pivot by two or more columns lists the combinations the data has** (a report, an answer, a quoted
   table, the preview); the others stay rows of zeros for a formula. `ms`, `s`, `min`, `h`, `d` are lengths of time, not
   units: a column of them is `timespan`, a column of plain milliseconds becomes one with `* 1ms`.
+- `[ai]` **A question that counts**: `soro_query` `errors where status = 401 by file: count() top 5` groups without
+  changing the book (`name = formula` for more than a count; the largest first).
+- `[book]` **`sort` and `top` under a pivot** list its rows in that order, so many, with their total; `top` keeps the
+  first rows of a table made from another.
+- `[book]` **Logs in folders, and only the lines wanted**: `from Logs/**/*.log`; `lines "REGEX"` keeps the lines a log
+  is read from (those with a time, not the bodies of answers between them).
+- `[ai]` **`soro_inspectCsv` on a log** counts its kinds of lines, offers a `lines` and a pattern (a time without a day
+  too), and says what looks like a secret (a JWT, a Bearer token, a password written out) by kind and line, never the
+  value. `mask secrets` and `mask COLUMN` keep them out of what is shown.
 - `[ai]` What a book took to calculate, and how many rows it read, is said with what the tools answer.
 - `[book]` **Stripes** of a color for each table (`stripes green`, or the roller at the top right of the preview).
 - `[editor]` **Over the lines of a book**: how many rows a table has, what a value and a total came to, whether a

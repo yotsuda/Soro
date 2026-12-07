@@ -47,7 +47,13 @@ public sealed partial class Server(JsonRpc rpc)
         /// <summary>A table as the reader looks at it (itself, without a filter or a sort). A filter that no longer fits the table is let go.</summary>
         public TableData Looked(Workbook book, TableData table)
         {
-            if (!Views.TryGetValue(table.Name, out var view)) return table;
+            if (!Views.TryGetValue(table.Name, out var view))
+            {
+                // A pivot with `sort` or `top` is shown as it is listed, until the reader filters or sorts it.
+                if (!Workbook.Ordered(table)) return table;
+                if (!ReferenceEquals(_viewedOf, book)) { _viewed.Clear(); _outlined.Clear(); _viewedOf = book; }
+                return _viewed.TryGetValue(table.Name, out var listing) ? listing : _viewed[table.Name] = book.Listing(table)!;
+            }
             // A pivot laid out as an outline, filtered: it is shown as itself, with rows left out (see Outlined).
             if (Outlined(book, table) != null) return table;
             if (!ReferenceEquals(_viewedOf, book)) { _viewed.Clear(); _outlined.Clear(); _viewedOf = book; }
@@ -820,7 +826,9 @@ public sealed partial class Server(JsonRpc rpc)
     BookModel Model(Document doc, Workbook book)
     {
         var model = BookModel.Build(book, PreviewRows, table =>
-            doc.Looked(book, table) is var shown && !ReferenceEquals(shown, table) && doc.Views.TryGetValue(table.Name, out var view) ? (shown, view with { Total = table.RowCount }) : null,
+            doc.Looked(book, table) is var shown && !ReferenceEquals(shown, table)
+                ? (shown, doc.Views.TryGetValue(table.Name, out var view) ? view with { Total = table.RowCount } : new TableFilter(table.RowCount, [], null, false))
+                : null,
             table => doc.Outlined(book, table) is { } look && doc.Views.TryGetValue(table.Name, out var view) ? (look, view with { Total = table.RowCount }) : null);
         // A table whose file has changes that are not saved is marked so on its tab (as an editor's tab is).
         for (int i = 0; i < model.Tables.Count; i++)
@@ -1663,6 +1671,9 @@ public sealed partial class Server(JsonRpc rpc)
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
         ("readonly", "the cells of the table are not changed from the preview of the book"),
         ("mark", "rows that are bookmarked: by a condition (mark 内容 has \"timeout\"), or by a key (mark at \"設計\"); the preview shows them alone or with the rows about them"),
+        ("top", "of a table made from another: only the first so many rows, after sort (top 20)"),
+        ("mask", "kept out of what is shown (report, answers, preview): mask secrets (what looks like a token or a password in any cell), or mask COLUMN (that column whole)"),
+        ("lines", "of a table from a text file read by a pattern: only the lines this finds are read, the others are left out first (lines \"^\\d{2}:\\d{2}:\\d{2}\")"),
         ("pattern", "of a table from a text file (a log written as text): the regular expression each line is read by, its named groups the columns (pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\")"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
         ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
@@ -1673,6 +1684,8 @@ public sealed partial class Server(JsonRpc rpc)
         ("rows", "the columns whose values make the rows"), ("cols", "the column whose values become columns"),
         ("cell", "what is calculated where a row and a column meet"), ("col", "a column calculated for each row (col 計 = sum(金額))"),
         ("total", "columns to add up in a row at the bottom"), ("where", "only the rows of the table this holds for"),
+        ("sort", "the order its rows are listed in (sort n desc); it is then shown flat, not as an outline"), ("top", "only the first so many rows are listed, after sort (top 20)"),
+        ("mask", "kept out of what is shown: mask secrets, or mask COLUMN"),
         ("check", "what must hold for every row"), ("show", "the columns shown, in this order"), ("hide", "columns not shown"), ("note", "what the pivot is"),
     ];
     static readonly (string Word, string For)[] ViewWords = [("across", "the key column whose values go across"), ("show", "the columns under each of them"),

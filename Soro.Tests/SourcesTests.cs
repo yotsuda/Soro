@@ -451,4 +451,82 @@ public class SourcesTests
         Assert.True(written);
         Assert.Matches(@"\(calculated in \d+\.\d\d s; 1 rows read from files\)", answer);
     }
+
+    const string Orders = "id,rep,product,qty\n1,a,desk,3\n2,a,pen,100\n3,b,desk,5\n4,b,desk,1\n5,c,pen,50\n6,c,lamp,7\n";
+
+    [Fact]
+    public void A_pivot_lists_its_rows_as_sort_and_top_say_and_a_table_keeps_its_first_rows()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "o.csv"), Orders);
+        var wb = new Workbook("table o from o.csv\n\npivot byRep from o\n  rows rep, product\n  col n = count()\n  col units = sum(qty)\n  total units\n  sort units desc\n  top 2\n\ntable big from o\n  sort qty desc\n  top 2\n\nvalue all = count(byRep.n)\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var report = TextReport.Render(wb, 10);
+        Assert.Contains("pivot byRep: 2 rows from o, key rep, product (2 of 9, as `sort` and `top` say)", report);
+        // The two with the most units, and the total of those two (as a filtered preview has it).
+        Assert.Matches(@"a\s+pen\s+1\s+100\s*\n\s*c\s+pen\s+1\s+50\s*\n\s*total\s+150", report);
+        Assert.Contains("byRep: 2 of 2 rows", wb.Query("byRep"));
+        // A formula over the pivot has every row of it; it is shown flat, not as an outline.
+        Assert.Equal("9", wb.Format(wb.Values.Single(v => v.Name == "all").Value));
+        Assert.Null(wb.Levels(wb.FindTable("byRep")!));
+        Assert.Equal(2, wb.FindTable("big")!.RowCount);
+        Assert.Contains(new Workbook("table o from o.csv\n  top 3\n", dir).Diagnostics, d => d.Code == "SR225" && d.Message.Contains("`top` keeps the first rows"));
+    }
+
+    [Fact]
+    public void A_question_counts_by_columns_without_changing_the_book()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "o.csv"), Orders);
+        var wb = new Workbook("table o from o.csv\n", dir);
+        var answer = wb.Query("o by rep");
+        Assert.Contains("o by rep: 3 groups, the largest count first", answer);
+        Assert.Matches(@"rep\s+count\s*\n\s*a\s+2", answer);
+        var more = wb.Query("o where qty > 2 by product: count(), most = max(qty) top 1");
+        Assert.Contains("o where qty > 2 by product: 3 groups, the 1 with the largest count", more);
+        Assert.Matches(@"product\s+count\s+most\s*\n\s*desk\s+2\s+5", more);
+        Assert.DoesNotContain("more rows", more);
+        Assert.Contains("'o' has no column 'x' to group by", wb.Query("o by x"));
+        // The book is as it was.
+        Assert.Single(wb.Tables);
+    }
+
+    [Fact]
+    public void Logs_in_folders_below_are_read_with_double_star_and_lines_leaves_out_what_is_not_wanted()
+    {
+        var dir = TestDirs.New();
+        Directory.CreateDirectory(Path.Combine(dir, "Logs", "2026-05-01"));
+        Directory.CreateDirectory(Path.Combine(dir, "Logs", "x", "2026-05-02"));
+        File.WriteAllText(Path.Combine(dir, "Logs", "2026-05-01", "a.log"), "10:00:01.100 GET /a\n<html>body</html>\n10:00:01.300 RES 200\n");
+        File.WriteAllText(Path.Combine(dir, "Logs", "x", "2026-05-02", "b.log"), "11:00:00.000 GET /b\n{\"big\":1}\n  at Trace()\n11:00:02.500 RES 401\n");
+        var wb = new Workbook("table raw from Logs/**/*.log\n  lines \"^\\d{2}:\\d{2}:\\d{2}\"\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n  col day = folder()\n  col line = line()\n  col 日時 = datetime(day + \" \" + 時刻, \"yyyy-MM-dd HH:mm:ss.fff\")\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["10:00:01.100|GET /a|2026-05-01|1", "10:00:01.300|RES 200|2026-05-01|3", "11:00:00.000|GET /b|2026-05-02|1", "11:00:02.500|RES 401|2026-05-02|4"],
+            Rows(wb, "raw").Select(r => string.Join("|", r.Split('|').Take(4))));
+        Assert.Contains(new Workbook("table raw from Logs/*.log\n", dir).Diagnostics, d => d.Code == "SR222");
+    }
+
+    [Fact]
+    public void The_kinds_of_lines_of_a_log_and_what_looks_like_a_secret_are_said_and_masked()
+    {
+        var dir = TestDirs.New();
+        var log = Path.Combine(dir, "2026-05-01.log");
+        File.WriteAllText(log, "10:00:01.100 #1 GET /api/a\n  REQ HEAD Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmn\n<html><body>hi</body></html>\n10:00:01.300 RES Status: 200\n10:00:02.000 #2 POST /api/login password=hunter2secret\n10:00:02.400 RES Status: 401\n");
+        var said = Inspector.Describe(log);
+        Assert.Contains("lines \"^\\d{2}:\\d{2}:\\d{2}\"", said);
+        Assert.Matches(@"2\s+9:9:9\.9 RES Status:", said);
+        Assert.Contains("seem to hold a password or key written out (the first: line 5)", said);
+        Assert.DoesNotContain("hunter2secret", said);
+        Assert.DoesNotContain("eyJzdWIi", said);
+        Assert.Contains("stem()", said);
+
+        var wb = new Workbook("table raw from 2026-05-01.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+)\\s+(?<内容>.*)$\"\n  mask secrets\n\ntable posts from raw\n  where 内容 has \"POST\"\n  mask 時刻\n", dir);
+        var report = TextReport.Render(wb, 10);
+        Assert.DoesNotContain("hunter2secret", report);
+        Assert.DoesNotContain("eyJzdWIi", report);
+        Assert.Contains("password= ‹secret›", report);
+        Assert.Contains("‹masked›", wb.Query("posts"));
+        // What is calculated reads the data as it is.
+        Assert.Contains("=> 1", wb.Query("count(raw.内容 where 内容 has \"hunter2\")"));
+    }
 }

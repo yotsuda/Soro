@@ -69,7 +69,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
                     [.. t.Shown.Select(c =>
                     {
                         var v = wb.GetCell(t, r, c);
-                        return new CellModel(wb.Format(v), Failure(v));
+                        return new CellModel(wb.Shown(t, r, c), Failure(v));
                     })],
                     failed.GetValueOrDefault(r), file, line);
             }).ToList();

@@ -21,11 +21,14 @@ public static class Inspector
         sb.AppendLine($"{name} is a text, not rows: its lines begin with a time (a log written as text). A table reads each line by a regular expression whose named groups are the columns; a line it does not find goes on the row above (a stack trace under its error).");
         sb.AppendLine();
         sb.AppendLine("Its first lines:");
-        foreach (var line in lines) sb.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
+        foreach (var line in lines.Select(Workbook.WithoutSecrets)) sb.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
         sb.AppendLine();
         sb.AppendLine("A start for the book (check the pattern against the lines above, and change the names):");
         sb.AppendLine($"table <name> from {name}");
+        if (LogShapes.LinesWithTime(LogShapes.Of(path).Shapes) is { } keep) sb.AppendLine($"  lines \"{keep}\"");
         sb.AppendLine($"  pattern \"{pattern}\"");
+        if (!pattern.Contains(@"\d{4}")) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, e.g. col 日時 = datetime(stem() + \" \" + 時刻, \"yyyy-MM-dd HH:mm:ss.fff\")");
+        LogShapes.Describe(sb, path);
         return sb.ToString().TrimEnd();
     }
 
@@ -38,6 +41,9 @@ public static class Inspector
         catch (InvalidDataException e) { return AsText(path, name) ?? e.Message; }
         // A text of one column whose lines begin with a time: a log written as text, to be read by a pattern.
         if (rows.Count > 0 && rows[0].Length == 1 && AsText(path, name) is { } text) return text;
+        // Rows of JSON among many lines that are not (a log of requests that writes the bodies of some answers): a text.
+        if (rows.Count > 1 && Array.IndexOf(rows[0], "_line") is >= 0 and var other && rows.Skip(1).Count(r => other < r.Length && r[other].Trim().Length > 0) * 2 > rows.Count - 1
+            && AsText(path, name) is { } mostlyText) return mostlyText;
         if (rows.Count == 0) return $"{name} is empty: its first line must name the columns.";
 
         var header = rows[0].Select(h => h.Trim()).ToArray();
@@ -94,14 +100,18 @@ public static class Inspector
             }
             else if (distinct.Count is > 0 and <= 12)
             {
-                sb.AppendLine($"  values: {string.Join(", ", filled.GroupBy(x => x.Text).Select(g => $"{g.Key} ×{g.Count()}"))}");
+                sb.AppendLine($"  values: {string.Join(", ", filled.GroupBy(x => x.Text).Select(g => $"{Workbook.WithoutSecrets(g.Key)} ×{g.Count()}"))}");
             }
             else if (distinct.Count > 0)
             {
-                sb.AppendLine($"  {distinct.Count} different values, like: {string.Join(", ", distinct.Take(5))}");
+                sb.AppendLine($"  {distinct.Count} different values, like: {string.Join(", ", distinct.Take(5).Select(Workbook.WithoutSecrets))}");
             }
             if (filled.Any(x => x.Text.Length > 1 && x.Text[0] == '0' && char.IsAsciiDigit(x.Text[1]) && Workbook.TryNumber(x.Text, out _)))
                 sb.AppendLine("  codes that start with 0: kept as text, so 007 stays 007");
+
+            // What looks like a secret (a token, a password written out): said by kind and line, never shown.
+            var secret = filled.Select(x => (x.Line, Kind: Workbook.SecretIn(x.Text))).Where(x => x.Kind != null).ToList();
+            if (secret.Count > 0) sb.AppendLine($"  ! {secret.Count} cells seem to hold {secret[0].Kind} (the first: line {secret[0].Line}): keep them out of what is shown with `mask secrets` (or `mask {header[c]}`) under the table, and tell the user");
 
             if (main == "datetime") timed = true;
             // A key is a name: a date that happens not to repeat yet is not one.

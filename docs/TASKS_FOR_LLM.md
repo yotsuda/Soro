@@ -29,7 +29,14 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
      pattern "^(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] (?<内容>.*)$"
    ```
    Its named groups are the columns. A line the pattern does not find goes on the row above, in its
-   last column (a stack trace stays with its error); `line()` is the row's first line. To put such
+   last column (a stack trace stays with its error); `line()` is the row's first line.
+   `soro_inspectCsv` also counts the **kinds of lines** (by how they start) and says which start with
+   a time: when many do not (bodies of answers, HTML, JSON), keep the others out before the pattern
+   with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). A day that is only in the name of the file
+   or its folder: `col 日時 = datetime(stem() + " " + 時刻, "yyyy-MM-dd HH:mm:ss.fff")`. Many logs in
+   folders: `from Logs/**/*.log`, and `folder()` says which.
+   It says, by kind and line, what **looks like a secret** (a token, a password written out), never
+   the value: write `mask secrets` under the table and tell the user (it is a finding of its own). To put such
    a log with others, name the table as a source: `from app as app, db.csv as db`.
 2. **One table for all of them**, the rows of each source one under another, by time:
    ```
@@ -49,6 +56,8 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
    write times in two ways, as long as each is read as a time. One read as `text` (a way of writing
    Soro does not know) does not sort with the others: tell the user.
 4. **Narrow down** with questions, not by reading rows:
+   - where something is concentrated, without a pivot in the book: `全体 where 重さ = "Error" by
+     ファイル: count() top 5`; more than one thing: `by 元, 内容: count(), 最長 = max(所要) top 10`
    - `全体: 時刻, 元, 内容 where 内容 has "timeout"` (`has`: the text anywhere, case ignored)
    - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05 10:00:00` (a time in a formula, as logs write it)
    - `count(全体.内容 where 重さ = "Error")`
@@ -93,7 +102,9 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
      sort 所要 desc
    ```
    `soro_query` `遅い` (with `places: true`) lists them, slowest first, by file and line.
-   Percentiles: `percentile(app.所要, 95)`; by endpoint, a pivot with `col p95 = percentile(所要, 95)`.
+   Percentiles: `percentile(app.所要, 95)`; by endpoint at once: `soro_query` `app by 要求: p95 =
+   percentile(所要, 95), 件数 = count() top 10`, or kept in the book, a pivot with `col p95 =
+   percentile(所要, 95)`, `sort p95 desc` and `top 10` under it.
 2. **Start and end are two lines** (an id joins them):
    ```
    col 要求 = match(内容, "req=(\w+)")
