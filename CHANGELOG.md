@@ -62,7 +62,8 @@ The first release, as a preview.
   around it.
 - `[book]` **Lines that took long**: `250ms` is a length of time (a column of `1200ms` is read as such),
   `percentile(c, 95)`, `next(c)` and `prev(c)` (`by` a thread: of that thread). A row whose cell is empty is not chosen
-  by `where` or `mark`.
+  by `where` or `mark`; `max`, `min`, `median` and `percentile` pick among the cells that hold a value; an empty cell
+  `= ""`. In `match`, `^` and `$` are the start and end of each line of a cell (a log line with a stack trace under it).
 - `[book]` **What-if and tests**: a `scenario` gives other values (or other rows) and the preview lays the scenarios
   side by side; a `test` says what the book must come to with given values or rows, and fails at the line expected.
   `solve` finds the values that meet conditions, and says whether what it found is the best.
