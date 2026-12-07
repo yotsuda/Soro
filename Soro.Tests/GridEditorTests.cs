@@ -472,4 +472,66 @@ public class GridEditorTests
         Assert.Empty(wb.FindTable("begun")!.Columns);
         Assert.True(BookModel.Build(wb).Tables.Single().Typed);
     }
+
+    // ---- the file is changed in its own grid: what a table changes, said to the file's store ----
+
+    static string Whole(CsvStore store) => store.WholeTree().Text.Replace("\r\n", "\n");
+
+    [Fact]
+    public void What_a_table_changes_is_made_in_the_grid_that_holds_its_file_and_comes_to_the_same_as_the_edits_of_its_text()
+    {
+        // Every change of a table from the preview is said twice: as edits of the file's text, and as changes for the
+        // grid that holds the file (which is what VS Code saves). Both must come to the same file.
+        void Same(Func<Workbook, string, string, GridChange> make, string? book = null)
+        {
+            var (wb, csv, path) = OpenTyped(book ?? Typed);
+            var change = make(wb, path, book ?? Typed);
+            Assert.True(change.Ok, change.Message);
+            Assert.NotEmpty(change.Ops);
+            var ofFile = change.Edits.Where(e => e.File == csv).ToList();
+            string asText = Cut((ofFile.Count > 0 ? GridEditor.Apply(wb, ofFile)[csv] : File.ReadAllText(csv)).Replace("\r\n", "\n"), change.Cuts.Where(c => c.File == csv));
+            var store = CsvStore.Open(csv, null);
+            var made = store.Table(change.Ops);
+            Assert.True(made.Ok, made.Message);
+            Assert.Equal(asText.TrimEnd('\n'), Whole(store).TrimEnd('\n'));
+            // One step for Undo: the file as it was.
+            Assert.True(store.Undo());
+            Assert.Equal(ItemsCsv.Replace("\r\n", "\n"), Whole(store));
+        }
+        Same((wb, path, book) => GridEditor.Set(wb, path, book, wb.FindTable("items")!, 1, "price", "1,200 円"));
+        Same((wb, path, book) => GridEditor.Set(wb, path, book, wb.FindTable("items")!, 0, "id", "x, y"));
+        Same((wb, path, book) => GridEditor.Set(wb, path, book, wb.FindTable("items")!, 2, "qty", "7"));                     // (the row under the last: a new one)
+        Same((wb, path, book) => GridEditor.Set(wb, path, book, wb.Viewed(wb.FindTable("items")!, [], 1, true), 0, "qty", "9"));
+        Same((wb, path, book) => GridEditor.Paste(wb, book, "items", 0, "qty", "5\t500\n6\t600\n7\t700"));
+        Same((wb, path, book) => GridEditor.Clear(wb, "items", 0, 1, ["qty", "price"]));
+        Same((wb, path, book) => GridEditor.DeleteRows(wb, path, book, wb.FindTable("items")!, 0, 0));
+        Same((wb, path, book) => GridEditor.DeleteRows(wb, path, book, wb.FindTable("items")!, 0, 1));
+        Same((wb, path, book) => GridEditor.AddColumn(wb, path, book, wb.FindTable("items")!, "weight"));
+        Same((wb, path, book) => GridEditor.Rename(wb, path, book, wb.FindTable("items")!, "when", "day"));
+        Same((wb, path, book) => GridEditor.DeleteColumn(wb, path, book, wb.FindTable("items")!, "when"));
+        // What is the book's alone has nothing to say to a file.
+        var (own, _, ownPath) = OpenTyped();
+        Assert.Empty(GridEditor.Set(own, ownPath, Typed, own.FindTable("rates")!, 0, "rate", "1").Ops);
+        Assert.Empty(GridEditor.AddColumn(own, ownPath, Typed, own.FindTable("items")!, "twice = qty * 2").Ops);
+    }
+
+    [Fact]
+    public void A_file_with_nothing_in_it_is_begun_in_its_grid_by_its_first_column_and_its_first_row()
+    {
+        var dir = TestDirs.New();
+        string path = Path.Combine(dir, "book.soro"), csv = Path.Combine(dir, "begun.csv"), book = "table begun from begun.csv\n";
+        File.WriteAllText(csv, "");
+        var store = CsvStore.Open(csv, null);
+        Workbook Read() { var tree = store.WholeTree(); return new Workbook(book, dir, new BookSources(p => string.Equals(p, csv, StringComparison.OrdinalIgnoreCase) ? tree : null)); }
+        var wb = Read();
+        Assert.True(store.Table(GridEditor.AddColumn(wb, path, book, wb.FindTable("begun")!, "item").Ops).Ok);
+        wb = Read();
+        Assert.True(store.Table(GridEditor.AddColumn(wb, path, book, wb.FindTable("begun")!, "price").Ops).Ok);
+        wb = Read();
+        Assert.True(store.Table(GridEditor.Set(wb, path, book, wb.FindTable("begun")!, 0, "item", "tea").Ops).Ok);
+        wb = Read();
+        Assert.True(store.Table(GridEditor.Set(wb, path, book, wb.FindTable("begun")!, 0, "price", "1200").Ops).Ok);
+        Assert.Equal("item,price\ntea,1200", Whole(store).TrimEnd('\n'));
+        Assert.True(store.IsChanged);
+    }
 }

@@ -16,6 +16,12 @@ public sealed record GridChange(bool Ok, string Message, IReadOnlyList<LineEdit>
 {
     /// <summary>The lines to take out, besides the edits (never on a line an edit is on).</summary>
     public IReadOnlyList<LineCut> Cuts { get; init; } = [];
+
+    /// <summary>
+    /// What the edits and the cuts of the CSV files come to, said as changes of a table (see <see cref="TableOp"/>): a
+    /// file that is open in its own grid is changed so, there, in place of the edits of its text.
+    /// </summary>
+    public IReadOnlyList<TableOp> Ops { get; init; } = [];
     public static GridChange Refuse(string why) => new(false, why, []);
 }
 
@@ -176,7 +182,7 @@ public static partial class GridEditor
             message.Append($"\n'{group.Key}' is calculated, so it was not written: {agree} of {agree + differ.Count} pasted values agree with the book.");
             if (differ.Count > 0) message.Append($" Different: {string.Join("; ", differ.Take(5))}{(differ.Count > 5 ? $"; and {differ.Count - 5} more" : "")}.");
         }
-        return new GridChange(true, message.ToString(), built.Edits);
+        return built with { Message = message.ToString() };
     }
 
     // A pasted value agrees with a calculated one when they are equal to the digits the paste shows.
@@ -223,7 +229,7 @@ public static partial class GridEditor
     {
         if (t.Decl.IsPivot) return false;
         for (var held = t; held != null; held = held.Source)
-            if (ReadOnly(wb, held) != null || held.Decl.Widths != null || held.Files.Any(JsonRows.Is)) return false;
+            if (ReadOnly(wb, held) != null || held.Decl.Widths != null || held.Files.Any(JsonRows.Is) || held.Outlined != null) return false;
         return true;
     }
 
@@ -337,7 +343,7 @@ public static partial class GridEditor
         if (t.Decl.Show.Count > 0 && t.Decl.ShowLine > 0 && Lexer.IsName(name))
             edits.Add(new LineEdit(bookPath, t.Decl.ShowLine - 1, lines[t.Decl.ShowLine - 1].TrimEnd().Length, lines[t.Decl.ShowLine - 1].Length, ", " + name));
         if (type is { Length: > 0 }) edits.Add(Col($"col {name} : {type}"));
-        return new GridChange(true, "", edits);
+        return new GridChange(true, "", edits) { Ops = [new TableOp(t.Files[0], TableOp.AddColumn) { Value = name }] };
     }
 
     // The line under which a line about a column of a table is put: its last `col` line; with none, over its first
@@ -434,7 +440,7 @@ public static partial class GridEditor
         foreach (var (file, line) in gone)
             if (cuts.Count > 0 && cuts[^1].File == file && cuts[^1].Last == line - 1) cuts[^1] = cuts[^1] with { Last = line };
             else cuts.Add(new LineCut(file, line, line));
-        return new GridChange(true, "", []) { Cuts = cuts };
+        return new GridChange(true, "", []) { Cuts = cuts, Ops = [.. cuts.Where(c => c.File != bookPath).Select(c => new TableOp(c.File, TableOp.DeleteLines) { Line = c.First, Last = c.Last })] };
     }
 
     // Where the book names a column of a table: under the table and under what is made from it, after a dot behind
@@ -529,6 +535,7 @@ public static partial class GridEditor
         if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
 
         var edits = new List<LineEdit>();
+        TableOp? renamed = null;
         if (IsData(column) && t.Decl.SourceFile != null)
         {
             if (t.Files.Count != 1) return GridChange.Refuse($"'{t.Name}' reads {t.Files.Count} files: rename the column in the files.");
@@ -542,11 +549,12 @@ public static partial class GridEditor
                 if (between != ',' || field < 0 || head.Count(ch => ch == '"') % 2 != 0) return GridChange.Refuse($"The first line of {Path.GetFileName(t.Files[0])} is not one this can rename a column in: rename it in the file.");
                 var (start, end) = Csv.FieldSpan(head, field);
                 edits.Add(new LineEdit(t.Files[0], 0, start, end, Quote(name)));
+                renamed = new TableOp(t.Files[0], TableOp.RenameColumn) { Field = field, Value = name };
             }
         }
 
         edits.AddRange(Mentions(wb, bookText, t, column).Select(m => new LineEdit(bookPath, m.Line, m.Start, m.End, name)));
-        return new GridChange(true, "", edits);
+        return new GridChange(true, "", edits) { Ops = renamed == null ? [] : [renamed] };
     }
 
     /// <summary>The most lines of a file a column is deleted from here: past it, the file is changed as a file (its own grid).</summary>
@@ -617,7 +625,7 @@ public static partial class GridEditor
         if (all.Length > DeleteColumnLines) return GridChange.Refuse($"{Path.GetFileName(t.Files[0])} has {all.Length:N0} lines: delete the column in the file's own grid (the button over the preview opens it).");
         for (int i = 0; i < all.Length; i++)
             if (Without(t.Files[0], i, all[i], 0, ',') is { } why) return GridChange.Refuse(why);
-        return new GridChange(true, "", edits) { Cuts = cuts };
+        return new GridChange(true, "", edits) { Cuts = cuts, Ops = [new TableOp(t.Files[0], TableOp.DeleteColumn) { Field = field }] };
     }
 
     /// <summary>
@@ -786,7 +794,9 @@ public static partial class GridEditor
             var text = string.Concat(added.Values.Select(cells => "\n" + string.Join(",", cells.Select(Quote))));
             edits.Add(new LineEdit(file, Math.Max(last, 0), last < 0 ? 0 : all[last].Length, last < 0 ? 0 : all[last].Length, last < 0 ? text[1..] : text));
         }
-        return new GridChange(true, "", edits);
+        var ops = lines.SelectMany(l => l.Value.Select(f => new TableOp(l.Key.File, TableOp.Set) { Line = l.Key.Line, Field = f.Key, Value = f.Value }))
+            .Concat(added.Values.Select(cells => new TableOp(data.Files[0], TableOp.Append) { Fields = cells })).ToList();
+        return new GridChange(true, "", edits) { Ops = ops };
     }
 
     /// <summary>The files as they will be once the edits are made: full path to the new text.</summary>

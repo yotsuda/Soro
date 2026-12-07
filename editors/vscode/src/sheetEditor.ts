@@ -92,6 +92,39 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         return document;
     }
 
+    /**
+     * What a table of a book changes in the file it reads, from the book's preview: made in the file's own grid, which
+     * is what holds the file here (the change shows there, the file is marked as changed, Undo and Save are its own).
+     * A file that is not open is opened for it, beside the preview and without taking the keys.
+     */
+    async table(uri: vscode.Uri, ops: unknown[], column: vscode.ViewColumn | undefined): Promise<Said | undefined> {
+        const key = uri.toString();
+        let document = this.documents.get(key);
+        if (!document) {
+            // What was in front of that pane (the book's text, as a rule) is put in front again once the file is open:
+            // a tab opened behind the others is not read by VS Code until it is looked at, and there would be no file to change.
+            const front = vscode.window.tabGroups.all.find(group => group.viewColumn === column)?.activeTab;
+            await vscode.commands.executeCommand('vscode.openWith', uri, SheetEditor.viewType, { viewColumn: column, preserveFocus: true, preview: false });
+            for (let i = 0; i < 60 && !(document = this.documents.get(key)); i++) await new Promise(r => setTimeout(r, 100));
+            if (!document) return { message: t('{0} could not be opened to change it.', path.basename(uri.fsPath)), bad: true };
+            if (front?.input instanceof vscode.TabInputText)
+                await vscode.window.showTextDocument(front.input.uri, { viewColumn: column, preserveFocus: true, preview: front.isPreview });
+            else if (front?.input instanceof vscode.TabInputCustom)
+                await vscode.commands.executeCommand('vscode.openWith', front.input.uri, front.input.viewType, { viewColumn: column, preserveFocus: true, preview: front.isPreview });
+        }
+        const file = document;
+        const answer = await this.ask<Answer | null>('table', file, { ops });
+        if (!answer) return undefined;
+        if (!answer.ok) return { message: answer.message, bad: true };
+        this.tell(file, answer);
+        this.changed.fire({
+            document: file, label: t('Type'),
+            undo: async () => this.tell(file, await this.ask<Answer>('undo', file)),
+            redo: async () => this.tell(file, await this.ask<Answer>('redo', file)),
+        });
+        return answer.message ? { message: answer.message, bad: false } : undefined;
+    }
+
     /** A large file is still being read: how far it has come is said in its grids. */
     reading(m: { uri: string; read: number; length: number; rows: number }): void {
         const document = this.documents.get(m.uri);

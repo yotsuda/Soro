@@ -343,6 +343,24 @@ public sealed partial class Server
         return Changed(store, change);
     }, writes: true);
 
+    /// <summary>
+    /// The changes a book's table asks of the file, made in the book's preview (`ops`: see TableOp): a cell typed, rows
+    /// added and taken out, a column added, renamed, taken out. One step for Undo.
+    /// </summary>
+    [JsonRpcMethod("soro/store/table")]
+    public object? StoreTable(JsonElement p) => WithStore(p, store =>
+    {
+        var ops = p.GetProperty("ops").EnumerateArray().Select(o => new TableOp(store.Path, o.GetProperty("kind").GetString() ?? "")
+        {
+            Line = o.TryGetProperty("line", out var line) ? line.GetInt32() : 0,
+            Last = o.TryGetProperty("last", out var last) ? last.GetInt32() : 0,
+            Field = o.TryGetProperty("field", out var field) ? field.GetInt32() : 0,
+            Value = o.TryGetProperty("value", out var value) ? value.GetString() ?? "" : "",
+            Fields = o.TryGetProperty("fields", out var fields) && fields.ValueKind == JsonValueKind.Array ? [.. fields.EnumerateArray().Select(f => f.GetString() ?? "")] : [],
+        }).ToList();
+        return Changed(store, store.Table(ops));
+    }, writes: true);
+
     [JsonRpcMethod("soro/store/undo")]
     public object? StoreUndo(JsonElement p) => WithStore(p, store => Changed(store, store.Undo(), ""));
 

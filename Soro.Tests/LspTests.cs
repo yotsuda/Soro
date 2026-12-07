@@ -119,12 +119,15 @@ public class LspTests
             new { uri, table = "items", row = 0, column = 1, text = "¥150\tnote\t300\r\n¥250\tnote\t999\r\n", rows = 1, columns = 1 });
         Assert.True(pasted.GetProperty("ok").GetBoolean(), pasted.GetProperty("message").GetString());
         Assert.Contains("'twice' is calculated, so it was not written: 1 of 2 pasted values agree", pasted.GetProperty("message").GetString());
-        var file = pasted.GetProperty("files").EnumerateArray().Single();
+        // The file is changed in its own grid: the changes are said for it (`stores`), not as edits of its text.
+        Assert.Empty(pasted.GetProperty("files").EnumerateArray());
+        var file = pasted.GetProperty("stores").EnumerateArray().Single();
         Assert.Equal(csv, Server.PathOf(file.GetProperty("uri").GetString()!), ignoreCase: true);
-        Assert.Equal(4, file.GetProperty("edits").GetArrayLength());
+        Assert.Equal(4, file.GetProperty("ops").GetArrayLength());
+        Assert.All(file.GetProperty("ops").EnumerateArray(), op => Assert.Equal("set", op.GetProperty("kind").GetString()));
 
         var cut = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/clear", new { uri, table = "items", firstRow = 1, firstColumn = 1, lastRow = 1, lastColumn = 3 });
-        Assert.Equal(2, cut.GetProperty("files")[0].GetProperty("edits").GetArrayLength());     // price and note; the calculated cell follows
+        Assert.Equal(2, cut.GetProperty("stores")[0].GetProperty("ops").GetArrayLength());     // price and note; the calculated cell follows
 
         // The editor's cursor in the price of the second row: that cell of the table.
         var at = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/cellAt", new { uri, table = "items", file = UriOf(csv), line = 2, character = 3 });

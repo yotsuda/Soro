@@ -750,6 +750,13 @@ const ROWS = 'soro.rows';
 function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPanel: vscode.WebviewPanel): void {
     const self = { uri } as Preview;
     const of = (): string => self.uri;
+    // Where a file of the book is opened: not in the preview's pane, but where the book's text is, or the first pane that is another.
+    const beside = (): vscode.ViewColumn => {
+        const text = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === of());
+        const preview = self.panel.column;
+        return text?.viewColumn && text.viewColumn !== preview ? text.viewColumn
+            : vscode.window.tabGroups.all.map(g => g.viewColumn).find(c => c !== preview) ?? vscode.ViewColumn.One;
+    };
     const handlers: GridHandlers = {
         key: of,
         written: true,
@@ -760,16 +767,16 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             const answer = await client!.sendRequest<{ text: string } | null>('soro/table/copy', { uri: of(), table, ...block });
             if (!answer) return undefined;
             await clipboard.writeText(answer.text);
-            return cut ? change('soro/table/clear', { uri: of(), table, ...block }) : undefined;
+            return cut ? change('soro/table/clear', { uri: of(), table, ...block }, beside()) : undefined;
         },
         paste: async (row, column, rows, columns, table) =>
-            change('soro/table/paste', { uri: of(), table, row, column, text: await clipboard.readText(), rows, columns }),
-        clear: (block, table) => change('soro/table/clear', { uri: of(), table, ...block }),
+            change('soro/table/paste', { uri: of(), table, row, column, text: await clipboard.readText(), rows, columns }, beside()),
+        clear: (block, table) => change('soro/table/clear', { uri: of(), table, ...block }, beside()),
         // A cell of a table's data typed in the preview: written into its CSV file (or its line of the book).
-        set: (row, column, value, table) => change('soro/table/set', { uri: of(), table, row, column, value }),
-        addColumn: (text, table) => change('soro/table/addColumn', { uri: of(), table, text }),
-        column: (what, column, text, table) => change('soro/table/column', { uri: of(), table, what, column, text }),
-        deleteRows: (firstRow, lastRow, table) => change('soro/table/deleteRows', { uri: of(), table, firstRow, lastRow }),
+        set: (row, column, value, table) => change('soro/table/set', { uri: of(), table, row, column, value }, beside()),
+        addColumn: (text, table) => change('soro/table/addColumn', { uri: of(), table, text }, beside()),
+        column: (what, column, text, table) => change('soro/table/column', { uri: of(), table, what, column, text }, beside()),
+        deleteRows: (firstRow, lastRow, table) => change('soro/table/deleteRows', { uri: of(), table, firstRow, lastRow }, beside()),
         // A table begun from the preview: its CSV file is made (empty) beside the book, the book's line is written, and its tab comes to the front.
         newTable: async name => {
             const answer = await client!.sendRequest<(Change & { create?: string | null }) | null>('soro/table/new', { uri: of(), name });
@@ -866,11 +873,7 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             const most = 8;
             if (answer.files.length > most)
                 return { message: t('The book reads {0} files: too many to open at once (the most is {1}). Ctrl+click a file name in the book to open one.', answer.files.length, most), bad: true };
-            // Not in the preview's pane: where the book's text is, or the first pane that is another.
-            const text = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === of());
-            const preview = self.panel.column;
-            const column = text?.viewColumn && text.viewColumn !== preview ? text.viewColumn
-                : vscode.window.tabGroups.all.map(g => g.viewColumn).find(c => c !== preview) ?? vscode.ViewColumn.One;
+            const column = beside();
             for (const file of answer.files)
                 await vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(file), { viewColumn: column, preserveFocus: true, preview: false });
             return undefined;
@@ -1035,17 +1038,22 @@ async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'png' | 'svg', ta
 // ---- changes ----
 
 /** The edits of a change, for one file (a CSV file on its own) or by file (a table of a book may read several). */
-interface Change { ok: boolean; message: string; edits?: Edit[]; files?: { uri: string; edits: Edit[] }[] }
+interface Change { ok: boolean; message: string; edits?: Edit[]; files?: { uri: string; edits: Edit[] }[]; stores?: { uri: string; ops: unknown[] }[] }
 
 /**
  * Asks the server what a paste or a cut comes to and makes those edits in the CSV files'
  * documents, as one step that Undo takes back in their editors. The files are not saved: they are
  * the editor's, and show there as changed.
  */
-async function change(method: string, params: { uri: string } & Record<string, unknown>): Promise<Said | undefined> {
+async function change(method: string, params: { uri: string } & Record<string, unknown>, beside?: vscode.ViewColumn): Promise<Said | undefined> {
     const answer = await client!.sendRequest<Change | null>(method, params);
     if (!answer) return undefined;
     if (answer.ok) {
+        // A CSV file is changed in its own grid (opened beside, when it is not open): see SheetEditor.table.
+        for (const store of answer.stores ?? []) {
+            const said = await sheetEditor?.table(vscode.Uri.parse(store.uri), store.ops, beside);
+            if (said?.bad) return said;
+        }
         const edit = new vscode.WorkspaceEdit();
         for (const file of answer.files ?? [{ uri: params.uri, edits: answer.edits ?? [] }]) {
             const target = vscode.Uri.parse(file.uri);

@@ -1006,19 +1006,35 @@ public sealed partial class Server(JsonRpc rpc)
     }
 
     // The edits of a change, by the file they are made in.
-    static object Answer(GridChange change) => new
+    // A change of a book's table, for the extension to make. The book's own lines are edits of its text. A CSV file is
+    // changed in its own grid (`stores`: the file and the changes, see CsvStore.Table), which is what holds the file in
+    // VS Code: there the change shows, is marked as unsaved, undone and saved. Only a CSV file that is open as text and
+    // in no grid is changed as text.
+    object Answer(GridChange change)
     {
-        ok = change.Ok,
-        message = change.Message,
-        // (Lines taken out: from the start of the first to the start of the one after the last.)
-        files = change.Edits.Select(e => (e.File, Edit: new { startLine = e.Line, startCharacter = e.Start, endLine = e.Line, endCharacter = e.End, text = e.Text }))
-            .Concat(change.Cuts.Select(c => (c.File, Edit: new { startLine = c.First, startCharacter = 0, endLine = c.Last + 1, endCharacter = 0, text = "" })))
-            .GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase).Select(g => new
+        bool AsText(string file) => _sheets.Values.Any(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase))
+            && !_stores.Values.Any(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase));
+        var inGrid = change.Ops.Select(o => o.File).Distinct(StringComparer.OrdinalIgnoreCase).Where(f => !AsText(f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return new
+        {
+            ok = change.Ok,
+            message = change.Message,
+            // (Lines taken out: from the start of the first to the start of the one after the last.)
+            files = change.Edits.Select(e => (e.File, Edit: new { startLine = e.Line, startCharacter = e.Start, endLine = e.Line, endCharacter = e.End, text = e.Text }))
+                .Concat(change.Cuts.Select(c => (c.File, Edit: new { startLine = c.First, startCharacter = 0, endLine = c.Last + 1, endCharacter = 0, text = "" })))
+                .Where(e => !inGrid.Contains(e.File))
+                .GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase).Select(g => new
+                {
+                    uri = new Uri(g.Key).AbsoluteUri,
+                    edits = g.Select(e => e.Edit).ToArray(),
+                }).ToArray(),
+            stores = change.Ops.Where(o => inGrid.Contains(o.File)).GroupBy(o => o.File, StringComparer.OrdinalIgnoreCase).Select(g => new
             {
                 uri = new Uri(g.Key).AbsoluteUri,
-                edits = g.Select(e => e.Edit).ToArray(),
+                ops = g.Select(o => new { kind = o.Kind, line = o.Line, last = o.Last, field = o.Field, value = o.Value, fields = o.Fields }).ToArray(),
             }).ToArray(),
-    };
+        };
+    }
 
     /// <summary>
     /// The edits that paste the clipboard's text at a cell of a table. Cells of the data are written
