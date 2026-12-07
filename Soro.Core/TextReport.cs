@@ -129,9 +129,15 @@ public static class TextReport
     /// <summary>Some rows of a table as aligned columns; <paramref name="of"/> is how many rows they were taken from.</summary>
     /// <para><paramref name="places"/>: a last column `at`, where each row is written (`db.csv:3`), as `mark at` names it.</para>
     /// <summary>How long the book took to calculate, and how many rows it read from files: a sense of the scale.</summary>
-    public static string Took(Workbook wb, TimeSpan took)
+    public static string Took(Workbook wb, TimeSpan took, DateTime? since = null)
     {
         long read = wb.Tables.Where(t => t.FilesRead.Count > 0).Sum(t => (long)t.RowCount);
+        // (A book kept calculated, its files as they were: when it was calculated, and that nothing was read again.)
+        if (since is { } made)
+        {
+            var ago = DateTime.UtcNow - made;
+            return $"(answered in {took.TotalSeconds:0.00} s from the book as calculated {(ago.TotalMinutes >= 1 ? $"{ago.TotalMinutes:0} min" : $"{ago.TotalSeconds:0} s")} ago; its text and its files are as they were" + (read > 0 ? $", {read:#,0} rows)" : ")");
+        }
         return $"(calculated in {took.TotalSeconds:0.00} s" + (read > 0 ? $"; {read:#,0} rows read from files)" : ")");
     }
 

@@ -659,4 +659,34 @@ public class SourcesTests
         var trial = System.Text.RegularExpressions.Regex.Match(said, @"rows from \*\*/\*\.log \((\d+) files\)");
         Assert.Equal(BookWriter.TrialFiles.ToString(), trial.Groups[1].Value);
     }
+
+    [Fact]
+    public void A_book_asked_again_is_answered_as_calculated_until_its_text_or_a_file_changes()
+    {
+        var dir = TestDirs.New();
+        Directory.CreateDirectory(Path.Combine(dir, "Logs"));
+        File.WriteAllText(Path.Combine(dir, "Logs", "a.log"), RequestLog(5));
+        var path = Path.Combine(dir, "logs.soro");
+        File.WriteAllText(path, "table log from Logs/*.log\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n");
+        var (first, since) = BookCache.Get(path);
+        Assert.Null(since);
+        var (again, kept) = BookCache.Get(path);
+        Assert.Same(first, again);
+        Assert.NotNull(kept);
+        Assert.Contains("from the book as calculated", TextReport.Took(again, TimeSpan.Zero, kept));
+        // A file the pattern finds now: calculated again.
+        File.WriteAllText(Path.Combine(dir, "Logs", "b.log"), RequestLog(3));
+        var (added, _) = BookCache.Get(path);
+        Assert.NotSame(again, added);
+        Assert.Equal(16, added.FindTable("log")!.RowCount);
+        // A file written anew, and the text of the book changed: calculated again.
+        File.WriteAllText(Path.Combine(dir, "Logs", "b.log"), RequestLog(4));
+        File.SetLastWriteTimeUtc(Path.Combine(dir, "Logs", "b.log"), DateTime.UtcNow.AddMinutes(1));
+        var (written, _) = BookCache.Get(path);
+        Assert.NotSame(added, written);
+        Assert.Equal(18, written.FindTable("log")!.RowCount);
+        File.AppendAllText(path, "  col n = 1\n");
+        Assert.NotSame(written, BookCache.Get(path).Book);
+        BookCache.Forget(path);
+    }
 }

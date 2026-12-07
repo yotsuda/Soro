@@ -65,9 +65,11 @@ public static class BookTools
         Tell(progress);
         var text = File.ReadAllText(path);
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var loaded = Workbook.Load(path);
+        var (loaded, since) = BookCache.Get(path);
         var took = clock.Elapsed;
-        return TextReport.Render(loaded, Math.Max(rows, 0)) + "\n" + TextReport.Took(loaded, took) + "\n\n## Source\n\n```soro\n" + text + (text.EndsWith('\n') ? "" : "\n") + "```\n";
+        string report;
+        lock (loaded) report = TextReport.Render(loaded, Math.Max(rows, 0)) + "\n" + TextReport.Took(loaded, took, since);
+        return report + "\n\n## Source\n\n```soro\n" + text + (text.EndsWith('\n') ? "" : "\n") + "```\n";
     }
 
     [McpServerTool(Name = "soro_proposeBook", Destructive = false)]
@@ -80,6 +82,7 @@ public static class BookTools
         IProgress<ProgressNotificationValue>? progress = null)
     {
         Tell(progress);
+        BookCache.Forget(path);
         var (_, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old, e.New, e.All)).ToList(), Math.Max(rows, 0));
         return message;
     }
@@ -94,10 +97,13 @@ public static class BookTools
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         Tell(progress);
-        var book = Workbook.Load(path);
-        if (@in is null) return book.Explain(cell);
-        var (other, wrong) = Variants.BookOf(book, @in);
-        return other == null ? wrong! : other.Explain(cell);
+        var (book, _) = BookCache.Get(path);
+        lock (book)
+        {
+            if (@in is null) return book.Explain(cell);
+            var (other, wrong) = Variants.BookOf(book, @in);
+            return other == null ? wrong! : other.Explain(cell);
+        }
     }
 
     [McpServerTool(Name = "soro_query", ReadOnly = true, Idempotent = true)]
@@ -115,10 +121,13 @@ public static class BookTools
         if ((Workbook.Unreadable(query) ?? Workbook.UnknownNames(File.ReadAllText(path), query)) is { } early) return early;
         Tell(progress);
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var book = Workbook.Load(path);
-        if (@in is null) { var answer = book.Query(query, Math.Max(rows, 1), places); return answer + "\n" + TextReport.Took(book, clock.Elapsed); }
-        var (other, wrong) = Variants.BookOf(book, @in);
-        return other == null ? wrong! : other.Query(query, Math.Max(rows, 1), places);
+        var (book, since) = BookCache.Get(path);
+        lock (book)
+        {
+            if (@in is null) { var answer = book.Query(query, Math.Max(rows, 1), places); return answer + "\n" + TextReport.Took(book, clock.Elapsed, since); }
+            var (other, wrong) = Variants.BookOf(book, @in);
+            return other == null ? wrong! : other.Query(query, Math.Max(rows, 1), places);
+        }
     }
 
     [McpServerTool(Name = "soro_solve", Destructive = false)]
@@ -129,6 +138,7 @@ public static class BookTools
         [Description("Write the values found into the book (default true). False: show them only.")] bool write = true)
     {
         if (!File.Exists(path)) return $"No book at {path}.";
+        if (write) BookCache.Forget(path);
         return Solver.SolveFile(path, name, write).Report;
     }
 

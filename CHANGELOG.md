@@ -98,6 +98,9 @@ The first release, as a preview.
   checked before any file is read. A table with `mask secrets` says how many of its rows hold one.
 - `[grid]` **A book of many files shows a bar while it opens** (which file, which column), and is not given up while
   it goes forward.
+- `[ai]` **The MCP server keeps the last two books calculated** for ten minutes: a second question about a book whose
+  text and files are as they were is answered at once (it read 10 GB again for each). A file written, added or taken
+  away, or the book changed, calculates it again.
 - `[ai]` What a book took to calculate, and how many rows it read, is said with what the tools answer.
 - `[book]` **Stripes** of a color for each table (`stripes green`, or the roller at the top right of the preview).
 - `[editor]` **Over the lines of a book**: how many rows a table has, what a value and a total came to, whether a

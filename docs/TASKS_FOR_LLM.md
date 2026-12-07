@@ -19,6 +19,10 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 
 ## Logs: what happened, across applications, by time
 
+The MCP server keeps the last two books calculated for ten minutes: the first question about a large
+book reads it all (minutes), the next ones are answered from it at once, as long as the book and its
+files are as they were. Ask several questions in a row rather than rewriting the book between them.
+
 **Start small.** Many files or a large one: look at one small file first, write the book for one
 folder (`from Orch4/*.log`), check the pattern and the columns, then widen it (`from **/*.log`). A
 book may stand anywhere: name the files by a path in quotes (`from "C:/Data/Logs/**/*.log"`), so
