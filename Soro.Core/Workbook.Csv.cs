@@ -113,21 +113,30 @@ public sealed partial class Workbook
     void LoadCsv(TableData t)
     {
         var pattern = t.Decl.SourceFile!;
-        var full = Path.GetFullPath(Path.Combine(BaseDir, pattern));
-        string[] files;
-        if (pattern.Contains('*'))
+        // One file, a pattern (`*.csv`), or several of either with commas between (`A.csv, B.csv`): read one after
+        // another as one table, in the order they are written (the files of a pattern by their names). A file that is
+        // named twice is read once. (A file whose own name has a comma in it is found as it is written.)
+        var parts = File.Exists(Path.GetFullPath(Path.Combine(BaseDir, pattern))) ? [pattern] : pattern.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
+        var found = new List<string>();
+        foreach (var part in parts)
         {
-            var dir = Path.GetDirectoryName(full)!;
-            files = Directory.Exists(dir) ? Directory.GetFiles(dir, Path.GetFileName(full)) : [];
-            Array.Sort(files, StringComparer.Ordinal);
+            var full = Path.GetFullPath(Path.Combine(BaseDir, part));
+            string[] of;
+            if (part.Contains('*'))
+            {
+                var dir = Path.GetDirectoryName(full)!;
+                of = Directory.Exists(dir) ? Directory.GetFiles(dir, Path.GetFileName(full)) : [];
+                Array.Sort(of, StringComparer.Ordinal);
+            }
+            else of = File.Exists(full) ? [full] : [];
+            if (of.Length == 0)
+            {
+                Error("SR222", $"no file matches '{part}' (looked in {BaseDir})", t.Decl.Line, t.Name);
+                return;
+            }
+            foreach (var file in of) if (!found.Contains(file, StringComparer.OrdinalIgnoreCase)) found.Add(file);
         }
-        else files = File.Exists(full) ? [full] : [];
-
-        if (files.Length == 0)
-        {
-            Error("SR222", $"no file matches '{pattern}' (looked in {BaseDir})", t.Decl.Line, t.Name);
-            return;
-        }
+        string[] files = [.. found];
         t.Origin = string.Join(", ", files.Select(f => Path.GetRelativePath(BaseDir, f).Replace('\\', '/')));
         t.Files.AddRange(files);
 

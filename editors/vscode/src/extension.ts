@@ -395,7 +395,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
 
     // The name of a CSV file in a book (`table 取引 from actual.csv`) is a link to the file: Ctrl+click opens it,
     // in the grid, as any CSV file opens. A name with * in it is several files, and a file that is not there is
-    // nothing to open (the book says so on that line): neither is a link.
+    // nothing to open (the book says so on that line): neither is a link. Of several names, each is one.
     context.subscriptions.push(vscode.languages.registerDocumentLinkProvider({ language: 'soro' }, {
         provideDocumentLinks(document) {
             const links: vscode.DocumentLink[] = [];
@@ -403,13 +403,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             for (let line = 0; line < document.lineCount; line++) {
                 const text = document.lineAt(line).text;
                 const found = /^table\s+\S+\s+from\s+(\S.*?\.(?:csv|tsv|tab|jsonl|ndjson|json|log|txt|dat|prn))\s*(?:\/\/.*)?$/i.exec(text);
-                if (!found || found[1].includes('*')) continue;
-                const file = path.resolve(dir, found[1]);
-                if (!fs.existsSync(file)) continue;
-                const start = text.indexOf(found[1], text.indexOf(' from ') + 6);
-                const link = new vscode.DocumentLink(new vscode.Range(line, start, line, start + found[1].length), vscode.Uri.file(file));
-                link.tooltip = t('Open the file');
-                links.push(link);
+                if (!found) continue;
+                // Several files with commas between (rom A.csv, B.csv): each name is the link to its file.
+                let at = text.indexOf(found[1], text.indexOf(' from ') + 6);
+                for (const part of fs.existsSync(path.resolve(dir, found[1])) ? [found[1]] : found[1].split(',')) {
+                    const name = part.trim(), start = at + part.indexOf(name);
+                    at += part.length + 1;
+                    if (!name || name.includes('*')) continue;
+                    const file = path.resolve(dir, name);
+                    if (!fs.existsSync(file)) continue;
+                    const link = new vscode.DocumentLink(new vscode.Range(line, start, line, start + name.length), vscode.Uri.file(file));
+                    link.tooltip = t('Open the file');
+                    links.push(link);
+                }
             }
             return links;
         },

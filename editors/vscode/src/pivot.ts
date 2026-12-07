@@ -38,9 +38,12 @@ export function booksOf(csv: vscode.Uri): string[] {
             const from = /^table\s+\S+\s+from\s+(\S.*?\.(?:csv|tsv|tab|jsonl|ndjson|json|log|txt|dat|prn))\s*(?:\/\/.*)?$/i.exec(line);
             if (!from) continue;
             // Only a file of this folder is looked for: a path that leads elsewhere names another file.
-            const said = from[1].replace(/^\.[\\/]/, '').toLowerCase();
-            const pattern = new RegExp('^' + said.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$');
-            if (pattern.test(name)) { found.push(path.join(dir, file)); break; }
+            // (Several files with commas between: any of them.)
+            const reads = (one: string): boolean => {
+                const said = one.trim().replace(/^\.[\\/]/, '').toLowerCase();
+                return new RegExp('^' + said.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(name);
+            };
+            if (reads(from[1]) || from[1].split(',').some(reads)) { found.push(path.join(dir, file)); break; }
         }
     }
     return found;

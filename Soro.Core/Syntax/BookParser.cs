@@ -254,7 +254,11 @@ public static class BookParser
                     // A file by its ending: .csv, or .tsv and .tab (tabs between the fields), or rows of JSON (.jsonl, .ndjson,
                     // .json, .log: see JsonRows), or columns at fixed places (.txt, .dat, .prn, or any of these with `widths`
                     // under the table: see FixedRows). Anything else names a table.
-                    if (new[] { ".csv", ".tsv", ".tab", ".txt", ".dat", ".prn" }.Concat(JsonRows.Endings).Any(end => source.EndsWith(end, StringComparison.OrdinalIgnoreCase))) table.SourceFile = source;
+                    // Several files, with commas between (`from A.csv, B.csv`): read as one table, one after another.
+                    string[] endings = [.. new[] { ".csv", ".tsv", ".tab", ".txt", ".dat", ".prn" }.Concat(JsonRows.Endings)];
+                    bool IsFile(string name) => endings.Any(end => name.EndsWith(end, StringComparison.OrdinalIgnoreCase));
+                    // (Which files there are is found when the book is calculated: a part that is none is said there.)
+                    if (IsFile(source)) table.SourceFile = source;
                     else table.SourceTable = RequireName(source);
                 }
                 book.Tables.Add(table);

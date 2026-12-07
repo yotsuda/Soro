@@ -534,4 +534,32 @@ public class GridEditorTests
         Assert.Equal("item,price\ntea,1200", Whole(store).TrimEnd('\n'));
         Assert.True(store.IsChanged);
     }
+
+    // ---- a table read from several files that are named ----
+
+    [Fact]
+    public void A_table_reads_several_files_named_with_commas_between_one_after_another()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "A.csv"), "id,n\na,1\nb,2\n");
+        File.WriteAllText(Path.Combine(dir, "B.csv"), "id,n\nc,3\n");
+        File.WriteAllText(Path.Combine(dir, "C.csv"), "id,n\nd,4\n");
+        Workbook Read(string from) => new($"table t from {from}\n  total n\n", dir);
+        string Ids(Workbook wb) => string.Join("", Enumerable.Range(0, wb.FindTable("t")!.RowCount).Select(r => wb.Format(wb.GetCell(wb.FindTable("t")!, r, wb.FindTable("t")!.Find("id")!))));
+        // In the order they are written, with or without a blank after the comma; a pattern among them; a file named twice once.
+        var two = Read("A.csv,B.csv");
+        Assert.Empty(two.Diagnostics);
+        Assert.Equal("abc", Ids(two));
+        Assert.Equal("6", two.Format(two.FindTable("t")!.Totals["n"]));
+        Assert.Equal("cab", Ids(Read("B.csv, A.csv")));
+        Assert.Equal("dabc", Ids(Read("C.csv, *.csv")));
+        Assert.Equal("ab", Ids(Read("A.csv, A.csv")));
+        Assert.Equal(2, two.FindTable("t")!.FilesRead.Count);
+        // One that is not there is named; the others are not read without it.
+        var missing = Read("A.csv, Z.csv").Diagnostics[0];
+        Assert.Equal(("SR222", true), (missing.Code, missing.Message.Contains("no file matches 'Z.csv'")));
+        // A cell typed into such a table goes into the file its row is in.
+        var change = GridEditor.Set(two, Path.Combine(dir, "b.soro"), "table t from A.csv,B.csv\n  total n\n", two.FindTable("t")!, 2, "n", "9");
+        Assert.Equal(Path.Combine(dir, "B.csv"), Assert.Single(change.Edits).File);
+    }
 }
