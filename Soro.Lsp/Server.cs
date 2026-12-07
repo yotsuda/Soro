@@ -847,7 +847,8 @@ public sealed partial class Server(JsonRpc rpc)
     Dictionary<int, string>? MarkedLines(string file)
     {
         Dictionary<int, string>? all = null;
-        foreach (var byFile in _fileMarks.Values)
+        // (The books in the order of their names: whose a mark is, is said the same way each time.)
+        foreach (var byFile in _fileMarks.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => b.Value))
             foreach (var (path, lines) in byFile)
             {
                 if (!string.Equals(path, file, StringComparison.OrdinalIgnoreCase)) continue;
