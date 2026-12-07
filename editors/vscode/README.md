@@ -6,15 +6,14 @@ Soro (揃, "aligned": rows and columns that line up, numbers that add up; the fi
 soroban, 算盤, the abacus; and a solver, for what it can be asked to find) is a VS Code extension.
 
 **Open a CSV file and it is a spreadsheet.** Type into cells, paste a block copied from Excel,
-filter, sort, find and replace — on a file of several hundred megabytes as on a small one: five
-million rows are sorted, filtered and saved in under a second each. The file is read where it
+filter, sort, find and replace — on a file of several hundred megabytes as on a small one: a
+file of 624 MB is filtered, sorted and saved in under a second each. The file is read where it
 lies, and only what you change is kept in memory.
 
 **Then say what the data means, in a text file beside it.** A *book* (`.soro`) gives the columns
 their types and units, adds calculated columns, joins tables, makes pivots and charts, states what
 must hold, and asks for what is to be found. Soro calculates, and says what does not add up — with
-the row and the reason. Because the
-book is text, an AI can write it, and you can read the diff.
+the row and the reason. Because the book is text, an AI can write it, and you can read the diff.
 
 > Soro is an early preview.
 
@@ -101,7 +100,8 @@ What a book can say: types and units, calculated columns, `where` and `sort`, `j
 checks, tables written in the book itself, and texts in Markdown that quote its numbers
 (`{{ sum(orders.amount) }}`), on a page of their own or over a table. Its preview is a grid too: a
 cell typed there goes to its row of the CSV file, and a pivot is put together from lists over it.
-A book exports to **an Excel workbook of formulas** — tables, structured references, named
+The data of a table is edited there too (`readonly` says it is not to be), and a new table is begun
+with a `+` after the tabs. A book exports to **an Excel workbook of formulas** — tables, structured references, named
 cells — that calculates the same by itself.
 
 **Charts** are two lines: `chart/bar NAME from TABLE` and `y COLUMN, …`. The kind is part of the
@@ -160,6 +160,31 @@ some values other numbers (`sales = 1200`), and the scenarios are laid out side 
 book as written: one row for every value that comes out otherwise. A `test` says what the book must
 come to with given values (`given`, `expect`): where a `check` is about the data, a test is about
 the formulas, and tells when one was changed into one that calculates something else.
+
+## Logs
+
+A book reads logs as tables — rows of JSON, CSV, or text lines read with a regular expression — and
+puts several of them into one table, by time:
+
+```
+table app from app.log
+  pattern "^(?<time>\S+ \S+) \[(?<level>\w+)\] \[(?<thread>\w+)\] (?<message>.*)$"
+  col took = span(match(message, "(\d+ms)"))
+  mark took >= 1s
+
+table all from app as app, db.csv as db
+  col time = app.time, db.at
+  col source = source()
+  col message = app.message, db.error
+  col line = line()
+  sort time
+```
+
+A line the pattern does not find (a stack trace) stays with the row above. `mark` puts a ★ on rows,
+in the book's preview and in the grid of the file itself; `mark at db.csv:2` marks one row, and
+`app marked 5` asks for each marked row with five rows around it. `250ms` is a length of time,
+`percentile(took, 95)` its p95, and `next(time by thread)` the next line of the same thread: the
+line before a long silence. `file()`, `line()` and `source()` say where every row came from.
 
 ## The grid
 
@@ -241,7 +266,8 @@ This is a preview.
 - `solve` finds the best there is only for what is linear in the values it varies; where they are
   multiplied with one another it says so, and solves nothing (but one value that makes one equation
   hold). Charts are bars, lines, areas and pies: no scatter plot, no histogram yet.
-- It was made and tried on Windows; macOS and Linux are built and tested by machines only.
+- It was made and tried on Windows; macOS and Linux are built and tested by machines only, and
+  the grid has been used by hand on Windows alone.
 
 ## More
 
