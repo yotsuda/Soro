@@ -2313,8 +2313,9 @@ public sealed partial class Server(JsonRpc rpc)
             // column of numbers, as bars, or as a line when the rows go along days or months.
             string? Drawn()
             {
+                if (book == null) return null;
                 bool Number(TableData t, Column c) => Lexer.IsName(c.Name) && !t.Keys.Contains(c) && Sample(t, c) is NumberValue;
-                var of = (book?.Tables ?? []).Where(t => Lexer.IsName(t.Name) && t.Columns.Any(c => Number(t, c)))
+                var of = book.Tables.Where(t => Lexer.IsName(t.Name) && t.Columns.Any(c => Number(t, c)))
                     .OrderByDescending(t => t.Decl.IsPivot).ThenByDescending(t => book.LineOf(t.Decl.At) <= at + 1).ThenByDescending(t => book.LineOf(t.Decl.At)).FirstOrDefault();
                 if (of == null) return null;
                 var value = of.Columns.FirstOrDefault(c => Number(of, c) && Sample(of, c) is NumberValue { Percent: false }) ?? of.Columns.First(c => Number(of, c));
@@ -2471,7 +2472,7 @@ public sealed partial class Server(JsonRpc rpc)
         {
             foreach (var t in book.Tables)
             {
-                var column = t.Columns.FirstOrDefault(c => book.LineOf(c.Decl?.At) == line && c.Decl.Formula != null);
+                var column = t.Columns.FirstOrDefault(c => c.Decl is { Formula: not null } decl && book.LineOf(decl.At) == line);
                 if (column == null) continue;
                 text = t.RowCount == 0 ? $"'{t.Name}' has no rows yet." : book.ExplainCell(t, 0, column);
                 break;

@@ -31,14 +31,13 @@ public sealed partial class Workbook
             for (int i = 0; i < columns.Count; i++)
             {
                 if (told != null && t.RowCount >= 100_000) told(i, columns.Count, $"{t.Name}: calculating {columns[i].Name} ({i + 1} of {columns.Count} columns, {t.RowCount:#,0} rows)");
-                for (int r = 0; r < t.RowCount; r++) GetCell(t, r, columns[i]);
+                AllCells(t, columns[i]);
             }
         }
         // The tables the book makes of its own (between a table and those it joins, the rows a pivot's `where` keeps): their
         // cells too, so that each of their units is whole, for the next version to take.
         foreach (var t in _keyed.Values.Where(t => !Tables.Contains(t)))
-            foreach (var c in t.Columns.Where(c => !IsAside(t, c)))
-                for (int r = 0; r < t.RowCount; r++) GetCell(t, r, c);
+            foreach (var c in t.Columns.Where(c => !IsAside(t, c))) AllCells(t, c);
         foreach (var t in _keyed.Values)
             foreach (var c in t.Columns) Finish(t, c);
 
@@ -52,6 +51,13 @@ public sealed partial class Workbook
         foreach (var (check, table) in checks) RunCheck(check, table);
 
         Show();
+    }
+
+    // Every cell of a column: none to work out when its unit was taken whole from the version before.
+    void AllCells(TableData t, Column c)
+    {
+        if (t.RowCount == 0 || Settle(t, c) is { Done: true }) return;
+        for (int r = 0; r < t.RowCount; r++) GetCell(t, r, c);
     }
 
     // The cells of a table's columns that failed (where an error started, not one read from another cell): one finding

@@ -39,8 +39,13 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         if (data == null && open?.Invoke(path) is { } tree) return tree;
         var info = new FileInfo(path);
         outline &= info.Length > OutlineOver;
-        if (_disk.TryGetValue(path, out var kept) && kept.Written == info.LastWriteTimeUtc && kept.Length == info.Length && (OutlineOf(kept.Tree) != null) == outline
-            && _rows.GetValueOrDefault(path) == data) return kept.Tree;
+        // (Asked for the files of a table side by side: what is known is looked at and kept under a lock, read outside it.)
+        (DateTime Written, long Length, CsvTree Tree) kept;
+        lock (_disk)
+        {
+            if (_disk.TryGetValue(path, out kept) && kept.Written == info.LastWriteTimeUtc && kept.Length == info.Length && (OutlineOf(kept.Tree) != null) == outline
+                && _rows.GetValueOrDefault(path) == data) return kept.Tree;
+        }
         // As the grid reads it: its encoding and the sign between its fields are found from the file.
         CsvTree read;
         if (outline)
@@ -51,16 +56,24 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
             _outlines.Add(read, file);
         }
         else read = CsvFile.ReadTree(data ?? path);
-        _disk[path] = (info.LastWriteTimeUtc, info.Length, read);
-        if (data != null) _rows[path] = data;
+        lock (_disk)
+        {
+            _disk[path] = (info.LastWriteTimeUtc, info.Length, read);
+            if (data != null) _rows[path] = data;
+        }
         return read;
     }
 
     /// <summary>The text of a file as it is written (of an outlined file too: read from the disk for this).</summary>
     public string Text(string path)
     {
-        if (_disk.TryGetValue(path, out var kept) && OutlineOf(kept.Tree) != null) return CsvFile.ReadTree(_rows.GetValueOrDefault(path) ?? path).Text;
-        return Tree(path).Text;
+        string? rows;
+        lock (_disk)
+        {
+            if (!_disk.TryGetValue(path, out var kept) || OutlineOf(kept.Tree) == null) rows = null;
+            else rows = _rows.GetValueOrDefault(path) ?? path;
+        }
+        return rows != null ? CsvFile.ReadTree(rows).Text : Tree(path).Text;
     }
 }
 
@@ -214,8 +227,24 @@ public sealed partial class Workbook
             ? $"{string.Join(", ", parts)} ({files.Length:#,0} files)"
             : string.Join(", ", files.Select(f => Path.GetRelativePath(BaseDir, f).Replace('\\', '/')));
         var told = Progress.Value;
-        // A text read by a pattern, of many files: each is read side by side first (made into rows once, kept).
-        if (t.Decl.Pattern != null && files.Length > 1)
+        t.Files.AddRange(files);
+
+        // The trees of the files, as they are now, each asked for once: one large file is read in outline, its columns as
+        // they are asked for; several are read whole, side by side (what was read of a file that stayed is kept, so that
+        // a version of the book whose files stayed asks only whether they did).
+        // Columns at fixed places (`widths`): the file is cut there, whatever its name ends with. A text read by a pattern
+        // (`pattern`): each line by it.
+        var trees = new CsvTree?[files.Length];
+        var unread = new Exception?[files.Length];
+        if (files.Length == 1)
+        {
+            var name = Path.GetFileName(files[0]);
+            var along = told == null ? null : (Action<long, long>)((at, of) =>
+                told((int)(at * 1000 / Math.Max(of, 1)), 1000, $"{t.Name}: reading {name} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB)"));
+            try { trees[0] = _sources.Tree(files[0], outline: true, together: files, rows: TextRows(t, files[0], along, _stop)); }
+            catch (InvalidDataException e) { unread[0] = e; }
+        }
+        else
         {
             int done = 0;
             told?.Invoke(0, files.Length, $"{t.Name}: reading {files.Length:#,0} files");
@@ -223,37 +252,23 @@ public sealed partial class Workbook
             // without a word, was given up for it, and went on to its end all the same.
             Action<long, long>? Along(string file) => told == null ? null : (at, of) =>
                 told(Volatile.Read(ref done), files.Length, $"{t.Name}: reading {Path.GetFileName(file)} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB; {Volatile.Read(ref done):#,0} of {files.Length:#,0} files read)");
-            Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, file =>
-            {
-                try { TextRows(t, file, Along(file), _stop); }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                catch (OperationCanceledException) { return; }      // (said once, after the loop)
-                int now = Interlocked.Increment(ref done);
-                told?.Invoke(now, files.Length, $"{t.Name}: read {now:#,0} of {files.Length:#,0} files ({Path.GetFileName(file)})");
-            });
-            _stop.ThrowIfCancellationRequested();
-        }
-        t.Files.AddRange(files);
-
-        // The trees of the files, as they are now: one large file is read in outline, its columns as they are asked for
-        // (several files together are read whole).
-        var trees = new CsvTree?[files.Length];
-        for (int i = 0; i < files.Length; i++)
-        {
-            var file = files[i];
-            var name = Path.GetFileName(file);
-            if (files.Length > 1) told?.Invoke(i, files.Length, $"{t.Name}: {(t.Decl.Pattern == null ? "reading" : "taking")} {name} ({i + 1:#,0} of {files.Length:#,0} files)");
             try
             {
-                // Columns at fixed places (`widths`): the file is cut there, whatever its name ends with. A text read by a
-                // pattern (`pattern`): each line by it.
-                // (Of several files, the rows were made above and are kept: here they are only taken.)
-                var along = told == null || files.Length > 1 ? null : (Action<long, long>)((at, of) =>
-                    told((int)(at * 1000 / Math.Max(of, 1)), 1000, $"{t.Name}: reading {name} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB)"));
-                trees[i] = _sources.Tree(file, outline: files.Length == 1, together: files, rows: TextRows(t, file, along, _stop));
+                Parallel.For(0, files.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, i =>
+                {
+                    try { trees[i] = _sources.Tree(files[i], together: files, rows: TextRows(t, files[i], Along(files[i]), _stop)); }
+                    catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { unread[i] = e; }
+                    int now = Interlocked.Increment(ref done);
+                    told?.Invoke(now, files.Length, $"{t.Name}: read {now:#,0} of {files.Length:#,0} files ({Path.GetFileName(files[i])})");
+                });
             }
-            catch (InvalidDataException e) { Error("SR223", e.Message, t.Decl.At, t.Name); }
+            catch (AggregateException e) when (e.InnerExceptions.All(x => x is OperationCanceledException)) { }
+            _stop.ThrowIfCancellationRequested();
         }
+        // (What could not be read is said in the order of the files.)
+        foreach (var e in unread)
+            if (e is InvalidDataException) Error("SR223", e.Message, t.Decl.At, t.Name);
+            else if (e != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
 
         // The rows: those of the version before, when the table says the same of them and its files are the same trees.
         var green = new Green([.. t.Decl.Shape, .. files, .. trees]);
