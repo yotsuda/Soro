@@ -659,7 +659,13 @@ public sealed partial class Server(JsonRpc rpc)
         if (!p.TryGetProperty("table", out var named) || named.ValueKind != JsonValueKind.String)
             return new { files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray(), inBook = false };
         var table = book.FindTable(named.GetString() ?? "");
-        return new { files = FilesOf(table).Select(f => new Uri(f).AbsoluteUri).ToArray(), inBook = table != null && Kept(table).Decl.SourceFile == null };
+        // `unsaved`: those of them that are open in a grid with changes that are not saved (what a save is for).
+        return new
+        {
+            files = FilesOf(table).Select(f => new Uri(f).AbsoluteUri).ToArray(),
+            unsaved = FilesOf(table).Where(Changed).Select(f => new Uri(f).AbsoluteUri).ToArray(),
+            inBook = table != null && Kept(table).Decl.SourceFile == null,
+        };
     }
 
     // The table that keeps the rows of a table: itself, or the one it is made from (and that one from another).
@@ -667,8 +673,8 @@ public sealed partial class Server(JsonRpc rpc)
     static IReadOnlyList<string> FilesOf(TableData? table) => table == null ? [] : Kept(table).FilesRead;
 
     // Whether a table has changes that are not saved: its file is open in a grid and changed there.
-    bool Unsaved(TableData table) =>
-        FilesOf(table).Any(file => _stores.Values.Any(s => s.IsChanged && string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase)));
+    bool Unsaved(TableData table) => FilesOf(table).Any(Changed);
+    bool Changed(string file) => _stores.Values.Any(s => s.IsChanged && string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase));
 
     // The row of a table that a row of the preview is: another, while the reader has the table filtered or sorted there.
     static int TableRow(Document doc, Workbook book, TableData? table, int shown)

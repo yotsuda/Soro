@@ -242,17 +242,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             preview.panel.post({ type: 'say', bad: false, message: t('Ctrl+S here saves the CSV file of a table: a table is to be in front. (The book is saved in its editor.)') });
             return [];
         }
-        const answer = await client.sendRequest<{ files: string[]; inBook: boolean } | null>('soro/book/files', { uri: preview.uri, table: table.name }).then(a => a, () => null);
+        const answer = await client.sendRequest<{ files: string[]; unsaved: string[]; inBook: boolean } | null>('soro/book/files', { uri: preview.uri, table: table.name }).then(a => a, () => null);
         if (answer?.inBook) {
             preview.panel.post({ type: 'say', bad: false, message: t("The rows of '{0}' are written in the book: save the book in its editor.", table.name) });
             return [];
         }
+        // Of the files the table reads (it may read several), only those that were changed: a file nothing was typed
+        // into is not written again.
         const saved: string[] = [];
-        for (const file of answer?.files ?? []) {
+        for (const file of answer?.unsaved ?? []) {
             const done = await vscode.workspace.save(vscode.Uri.parse(file));
             if (done) saved.push(done.toString());
         }
-        if (saved.length > 0) preview.panel.post({ type: 'say', bad: false, message: t('Saved: {0}', saved.map(one => name(one)).join(', ')) });
+        preview.panel.post({ type: 'say', bad: false, message: saved.length > 0 ? t('Saved: {0}', saved.map(one => name(one)).join(', ')) : t("'{0}' has no changes to save.", table.name) });
         return saved;
     }));
     context.subscriptions.push(vscode.commands.registerCommand('soro.solve', async (uri?: string, name?: string) => {

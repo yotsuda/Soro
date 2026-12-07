@@ -340,7 +340,9 @@
     function shownTable() { return book && table !== null ? (book.tables || []).find(t => t.name === table) || null : null; }
     // Whether a row is shown under the last, to type a new one into: a table whose cells are typed, with all its rows
     // in their own order (a new row of a filtered table might not be among those shown).
-    function grows() { const t = shownTable(); return !!t && !!t.typed && !t.filter && t.columns.length > 0; }
+    // (Not of a table that reads several files: a new row, or a new column, would not know which file it is of.)
+    const ofOneFile = t => !/, /.test(t.origin || '');
+    function grows() { const t = shownTable(); return !!t && !!t.typed && !t.filter && t.columns.length > 0 && ofOneFile(t); }
     function isNewRow(r) { return !vis && r === tableRows && grows(); }
 
     function send(type, payload) {
@@ -1621,7 +1623,7 @@
         // After the last column of a table whose cells are typed: the place for a new column. What is typed there
         // is its name, or NAME = FORMULA.
         const shown = shownTable();
-        if (shown && shown.typed && !shown.filter) {
+        if (shown && shown.typed && !shown.filter && ofOneFile(shown)) {
             const add = el('div', 'cell add', '+');
             add.title = say('addColumn');
             add.addEventListener('mousedown', e => {
