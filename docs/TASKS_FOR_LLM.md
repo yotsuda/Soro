@@ -59,8 +59,10 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
        cols 重さ
        cell count()
      ```
-   - gaps between events: `col 間隔 = 時刻 - (prev(時刻) ?? 時刻)` (plain `prev` is empty on the
-     first row: an error). Parts of a time: `時刻.hour`, `時刻.date`.
+   - Parts of a time: `時刻.hour`, `時刻.date`; by the hour: `text(時刻, "yyyy-MM-dd HH")`.
+   - A row whose cell is empty is not chosen by `where` or `mark` (`ms >= 1000` skips lines with no
+     `ms`); aggregates and `check` still say an empty cell, so filter first: `percentile(所要 where
+     所要 >= 0s, 95)`.
    - text inside a message: `match(内容, "code=(\d+)")` (a group: what it holds); a time written in a
      way of its own: `datetime(when, "dd/MM/yyyy HH:mm:ss")`; also `number`, `text`, `left`, `right`,
      `mid`, `replace`, `trim`, `lower`, `upper`, `len` (a level in lower case in one log and upper case
@@ -74,6 +76,40 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
    the marked ones. Then tell the user what happened, by file and line.
 7. **Large files** (millions of rows): a query with `where` and a mark by a condition go over every
    row once (seconds); `mark at` is instant. Query first, then mark the few rows found by `at`.
+
+## Logs: lines that took long
+
+Three shapes; each was run. A length of time is written `250ms`, `2.5s`, `10min`; `span(text)`
+reads one from a text, and a CSV column of `1200ms` is read as lengths of time by itself.
+
+1. **The line says how long it took** (`end 4100ms`, `"elapsed": 2.3`):
+   ```
+   col 所要 = span(match(内容, "(\d+ms)$"))      // or: number(match(…)) * 1ms
+   mark 所要 >= 1s
+
+   table 遅い from app
+     where 所要 >= 1000ms
+     sort 所要 desc
+   ```
+   `soro_query` `遅い` (with `places: true`) lists them, slowest first, by file and line.
+   Percentiles: `percentile(app.所要 where 所要 >= 0s, 95)`; by endpoint, a pivot with
+   `col p95 = percentile(所要 where 所要 >= 0s, 95)`.
+2. **Start and end are two lines** (an id joins them):
+   ```
+   col 要求 = match(内容, "req=(\w+)")
+
+   pivot 所要 from app
+     rows 要求
+     col かかった = max(時刻) - min(時刻)
+     col 件数 = count()
+
+   table 遅い要求 from 所要
+     sort かかった desc
+   ```
+   `所要 where 件数 < 2`: requests that started and never ended (a hang).
+3. **A silence**: the line after which nothing happened for long (of the same thread):
+   `col 次まで = (next(時刻 by スレッド) ?? 時刻) - 時刻`, then `max(app.次まで)` or a table sorted by it.
+   (`prev` the same way: the time since the line before. Both are empty at the ends: `?? 時刻`.)
 
 ## Budget against actuals, or any data with totals to check
 

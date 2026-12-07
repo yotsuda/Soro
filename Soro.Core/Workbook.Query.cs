@@ -104,7 +104,7 @@ public sealed partial class Workbook
             catch (SyntaxException ex) { said = $"cannot read the condition: {ex.Message}"; return null; }
             for (int r = 0; r < t.RowCount; r++)
             {
-                var v = Eval(where.Root, RowCtx(t, r, where, null));
+                var v = Chooses(Eval(where.Root, RowCtx(t, r, where, null)));
                 if (v is ErrorValue e) { said = $"row {Quote(RowLabel(t, r))}: error {e.Code}: {e.Message}"; return null; }
                 if (v is not BoolValue b) { said = $"the condition must come to true or false, but it is {Kind(v)}"; return null; }
                 if (b.B) rows.Add(r);

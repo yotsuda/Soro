@@ -735,7 +735,7 @@ public sealed partial class Workbook
         for (int r = 0; r < source.RowCount; r++)
         {
             if (where == null) { rows.Add(r); continue; }
-            var v = Eval(where.Root, RowCtx(source, r, where, null));
+            var v = Chooses(Eval(where.Root, RowCtx(source, r, where, null)));
             if (v is BoolValue b) { if (b.B) rows.Add(r); continue; }
             if (said) continue;
             said = true;
@@ -1099,11 +1099,11 @@ public sealed partial class Workbook
     [GeneratedRegex(@"^(-)?(?:(\d+)(?:d\s*|\.))?(\d+):(\d{2})(?::(\d{2})(?:[.,](\d{1,7}))?)?$")]
     private static partial Regex SpanRx();
 
-    [GeneratedRegex(@"^(-)?(\d+(?:\.\d+)?)\s*(d|h|min|s)$")]
+    [GeneratedRegex(@"^(-)?(\d+(?:\.\d+)?)\s*(d|h|min|ms|s)$")]
     private static partial Regex SpanWordRx();
 
     /// <summary>The seconds of the words a length of time is written with in a formula: 10min is 600.</summary>
-    public static decimal? SpanSeconds(string word) => word switch { "d" => 86400m, "h" => 3600m, "min" => 60m, "s" => 1m, _ => null };
+    public static decimal? SpanSeconds(string word) => word switch { "d" => 86400m, "h" => 3600m, "min" => 60m, "s" => 1m, "ms" => 0.001m, _ => null };
 
     internal static bool TrySpan(string s, out TimeSpan span)
     {
@@ -1156,6 +1156,7 @@ public sealed partial class Workbook
         if (filled.All(s => TryDateTime(s, out _))) return new ColType(TypeKind.DateTime);
         if (filled.All(s => TryMonth(s, out _))) return new ColType(TypeKind.Month);
         if (filled.All(s => s is "true" or "false")) return new ColType(TypeKind.Bool);
+        if (filled.All(IsSpanWord)) return new ColType(TypeKind.TimeSpan);
         return new ColType(TypeKind.Text);
     }
 

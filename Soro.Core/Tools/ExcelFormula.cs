@@ -257,7 +257,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     string Aggregate(CallExpr c, Scope s)
     {
-        if (c.Name is "cumsum" or "prev") throw No($"'{c.Name}' follows the order of the rows, which a plain Excel formula does not");
+        if (c.Name is "cumsum" or "prev" or "next") throw No($"'{c.Name}' follows the order of the rows, which a plain Excel formula does not");
 
         // The rows it runs over, as conditions on the columns of the table that holds them.
         var conditions = new List<string>();

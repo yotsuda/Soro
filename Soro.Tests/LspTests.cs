@@ -620,7 +620,7 @@ public class LspTests
 
         // After `=` in a table: its columns first (a formula is of the row), then what is called, the values, the other tables.
         var table = await At("  col more = ");
-        Assert.StartsWith("id price note twice if round abs text number date datetime len trim lower upper left right mid replace match sum count avg", Labels(table));
+        Assert.StartsWith("id price note twice if round abs text number span date datetime len trim lower upper left right mid replace match sum count avg", Labels(table));
         Assert.EndsWith("limit byNote", Labels(table));
         // What is called is put in with its bracket, and the list opens again inside it; a table with its point.
         Assert.Contains(("round", "round(", true), table);
@@ -634,7 +634,7 @@ public class LspTests
 
         // After `=` in a pivot: what adds rows up first, then the pivot's own columns (calculated with by name), then the table's.
         var pivot = await At("  col total = ");
-        Assert.StartsWith("sum count avg max min median product countn stdev stdevp var varp cumsum prev note id price twice more if round", Labels(pivot));
+        Assert.StartsWith("sum count avg max min median product countn stdev stdevp var varp cumsum prev next percentile note id price twice more if round", Labels(pivot));
         Assert.StartsWith("sum count avg", Labels(await At("  col share = total / ")));
 
         // After `:`: the units the book uses, the types, and the tables a column can name a row of.
@@ -643,7 +643,7 @@ public class LspTests
         Assert.StartsWith("円 int number % date datetime timespan month text bool", Labels(await At("  col more = price : ")));
 
         // At the margin: a check and a value are formulas too (of no table: what is called, the values, the tables).
-        Assert.StartsWith("if round abs text number date datetime len trim lower upper left right mid replace match sum", Labels(await At("check ")));
+        Assert.StartsWith("if round abs text number span date datetime len trim lower upper left right mid replace match sum", Labels(await At("check ")));
         Assert.EndsWith("limit items byNote", Labels(await At("check ")));
         Assert.StartsWith("if round", Labels(await At("value x = ")));
         rpc.Dispose();

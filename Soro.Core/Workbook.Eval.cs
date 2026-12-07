@@ -176,6 +176,13 @@ public sealed partial class Workbook
         if (text.Length > 0 && !ctx.Trace.Any(t => t.Text == text)) ctx.Trace.Add((text, v));
     }
 
+    /// <summary>
+    /// What a condition that chooses rows (`where`, `mark`) comes to: one that cannot be told because a cell in it is
+    /// empty (`ms >= 1000` of a row without `ms`) does not hold, as a filter does not take what it cannot read. Not
+    /// an empty cell read from a cell that failed. (A `check` stays strict: there an empty cell is said.)
+    /// </summary>
+    internal static Value Chooses(Value v) => v is ErrorValue { Code: "SR301", Propagated: false } ? new BoolValue(false) : v;
+
     static ErrorValue EmptyOperand(Expr e, Ctx ctx)
     {
         var text = ctx.Formula.Slice(e);
@@ -521,7 +528,7 @@ public sealed partial class Workbook
         };
     }
 
-    const string Functions = "if, round, abs, text, number, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, file, stem, ext, path, folder, folderPath, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, cumsum, prev";
+    const string Functions = "if, round, abs, text, number, span, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, file, stem, ext, path, folder, folderPath, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, cumsum, prev";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {
@@ -587,7 +594,7 @@ public sealed partial class Workbook
     // cumsum and prev run over this table in order (`sort`), up to this row.
     Value Aggregate(CallExpr call, Ctx ctx)
     {
-        bool window = call.Name is "cumsum" or "prev";
+        bool window = call.Name is "cumsum" or "prev" or "next";
         var source = window ? null : QualifiedTable(call, ctx);
         // The rows are only read here, never changed: a pivot's rows are used as they are, and "all of them" is not written out.
         IReadOnlyList<int> rows;
@@ -598,7 +605,7 @@ public sealed partial class Workbook
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)");
 
         if (call.Arg == null && call.Name != "count") return Err("SR216", $"'{call.Name}' needs something to work on: {call.Name}(COLUMN)");
-        if (call.Sort != null && !window) return Err("SR214", "'sort' belongs to cumsum and prev, where the order of the rows matters");
+        if (call.Sort != null && !window) return Err("SR214", "'sort' belongs to cumsum, prev and next, where the order of the rows matters");
 
         // A plain column (金額, or 取引.金額 of the table being read) is read straight from its cells;
         // anything more is calculated on each row.
@@ -644,7 +651,7 @@ public sealed partial class Workbook
             var kept = new List<int>();
             foreach (int r in rows)
             {
-                var w = Eval(call.Where, ctx.Inner(source, r));
+                var w = Chooses(Eval(call.Where, ctx.Inner(source, r)));
                 if (w is ErrorValue) return w;
                 if (w is not BoolValue wb) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
                 if (wb.B) kept.Add(r);
@@ -671,6 +678,8 @@ public sealed partial class Workbook
             for (int i = 0; i < rows.Count && at < 0; i++) if (rows[i] == ctx.Row) at = i;
             if (at < 0) return EmptyValue.Instance;
             if (call.Name == "prev") return at == 0 ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, rows[at - 1]));
+            // The row after it: what comes next (the time until the next line, of the line before a silence).
+            if (call.Name == "next") return at == rows.Count - 1 ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, rows[at + 1]));
             rows = [.. rows.Take(at + 1)];
         }
 
@@ -775,7 +784,15 @@ public sealed partial class Workbook
         if (empties > 0)
             return Err("SR306", $"{empties} of the {rows.Count} values of '{text}' are empty (the first is row {Quote(RowLabel(source, firstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} != empty' to leave them out");
 
-        var result = Combine(call.Name, values, text);
+        // percentile(ms, 95): which one, from 0 to 100 (as Excel's PERCENTILE.INC: between two values, the part of the way).
+        decimal percent = 50;
+        if (call.Name == "percentile")
+        {
+            if (call.Args.Count != 1) return Err("SR216", $"write percentile({text}, P): P from 0 to 100 (95: the value 95% of them are at or under)");
+            if (Eval(call.Args[0], ctx) is not NumberValue { N: >= 0 and <= 100 } p) return Err("SR303", "percentile takes a number from 0 to 100 after the column: percentile(ms, 95)");
+            percent = p.N;
+        }
+        var result = Combine(call.Name, values, text, percent);
 
         // A sum of no rows is zero in the unit of the column it would have added: the unit the column
         // is declared in, or the one its first number has.
@@ -855,7 +872,15 @@ public sealed partial class Workbook
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    static Value Combine(string name, List<Value> values, string text)
+    // The value `percent` per cent of sorted values are at or under, between two of them by the part of the way (PERCENTILE.INC).
+    static decimal Percentile(List<decimal> sorted, decimal percent)
+    {
+        decimal rank = percent / 100m * (sorted.Count - 1);
+        int low = (int)decimal.Floor(rank);
+        return low >= sorted.Count - 1 ? sorted[^1] : sorted[low] + (sorted[low + 1] - sorted[low]) * (rank - low);
+    }
+
+    static Value Combine(string name, List<Value> values, string text, decimal at = 50)
     {
         if (name is "min" or "max")
         {
@@ -871,12 +896,13 @@ public sealed partial class Workbook
         }
 
         // Lengths of time are added up and averaged as numbers are.
-        if (values.Count > 0 && values.All(v => v is SpanValue) && name is "sum" or "cumsum" or "avg" or "median")
+        if (values.Count > 0 && values.All(v => v is SpanValue) && name is "sum" or "cumsum" or "avg" or "median" or "percentile")
         {
             var ticks = values.Select(v => (decimal)((SpanValue)v).S.Ticks).Order().ToList();
             return new SpanValue(TimeSpan.FromTicks((long)(name switch
             {
                 "avg" => ticks.Sum() / ticks.Count,
+                "percentile" => Percentile(ticks, at),
                 "median" => ticks.Count % 2 == 1 ? ticks[ticks.Count / 2] : (ticks[ticks.Count / 2 - 1] + ticks[ticks.Count / 2]) / 2,
                 _ => ticks.Sum(),
             })));
@@ -921,6 +947,8 @@ public sealed partial class Workbook
                 }
                 catch (OverflowException) { return Err("SR303", $"the {name} of '{text}' is too large a number"); }
             }
+            case "percentile":
+                return new NumberValue(Percentile([.. numbers.Select(n => n.N).Order()], at), unit, percent);
             default: // median
                 var sorted = numbers.Select(n => n.N).Order().ToList();
                 int mid = sorted.Count / 2;

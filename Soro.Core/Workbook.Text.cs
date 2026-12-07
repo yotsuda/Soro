@@ -10,7 +10,7 @@ namespace Soro;
 public sealed partial class Workbook
 {
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match"];
+    public static readonly string[] TextFunctions = ["text", "number", "span", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match"];
 
     readonly Dictionary<string, Regex> _patterns = [];
 
@@ -69,6 +69,14 @@ public sealed partial class Workbook
                 if (TextOf(0, out var s) is { } bad) return bad;
                 var plain = s.Trim().Replace(",", "");
                 return TryNumber(plain, out var n) ? new NumberValue(n, Unit.None) : Err("SR303", $"'{s}' is not a number");
+            }
+            case "span":
+            {
+                // A length of time a text writes: 4100ms, 2.5s, 10min, 1:30:00.
+                if (args.Length != 1) return Usage("span(TEXT): a length of time as it is written (4100ms, 2.5s, 0:01:30)");
+                if (args[0] is SpanValue) return args[0];
+                if (TextOf(0, out var s) is { } bad) return bad;
+                return TrySpan(s.Trim().Replace(" ", ""), out var span) ? new SpanValue(span) : Err("SR303", $"'{s}' is not a length of time (4100ms, 2.5s, 10min, 1:30:00)");
             }
             case "date" or "datetime":
             {

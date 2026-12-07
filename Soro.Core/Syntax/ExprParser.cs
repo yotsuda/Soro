@@ -8,7 +8,7 @@ namespace Soro.Syntax;
 /// </summary>
 public sealed class ExprParser
 {
-    public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "product", "countn", "stdev", "stdevp", "var", "varp", "cumsum", "prev"];
+    public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countn", "stdev", "stdevp", "var", "varp", "cumsum", "prev", "next"];
     static readonly string[] Reserved = ["where", "by", "sort", "and", "or", "not", "has"];
     static readonly string[] Comparisons = ["=", "!=", "<", "<=", ">", ">="];
 
@@ -191,6 +191,8 @@ public sealed class ExprParser
         if (aggregate)
         {
             if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
+            // percentile(ms, 95): which percentile, after the column.
+            if (name.Text == "percentile" && IsSym(",")) { _pos++; args.Add(Coalesce()); }
             if (IsWord("where")) { _pos++; where = Coalesce(); }
             if (IsWord("by"))
             {
@@ -199,6 +201,8 @@ public sealed class ExprParser
                 while (IsSym(",")) { _pos++; by.Add(ExpectName()); }
             }
             if (IsWord("sort")) { _pos++; sort = ExpectName(); }
+            // (Or at the end: percentile(ms where 種類 = "end", 95).)
+            if (name.Text == "percentile" && args.Count == 0 && IsSym(",")) { _pos++; args.Add(Coalesce()); }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
             if (IsWord("where") || IsWord("by")) throw new SyntaxException($"in {name.Text}(…) the clauses go in this order: where, by, sort");
         }

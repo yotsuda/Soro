@@ -197,7 +197,7 @@ public sealed partial class Workbook
         foreach (var t in Tables.Where(t => t.Decl.Marks.Count > 0 && t.RowCount > 0))
             foreach (var m in t.Decl.Marks.Where(m => m.Condition != null))
             {
-                var v = Eval(m.Condition!.Root, new Ctx(t, 0, null, m.Condition, null));
+                var v = Chooses(Eval(m.Condition!.Root, new Ctx(t, 0, null, m.Condition, null)));
                 if (v is ErrorValue e) Error(e.Code, $"mark: {e.Message}", m.Line, t.Name);
                 else if (v is not BoolValue) Error("SR303", $"a mark is a condition (true or false for each row), but '{m.Condition.Text}' is {Kind(v)}: write, say, {m.Condition.Text} has \"text\", or mark at FILE:LINE", m.Line, t.Name);
             }

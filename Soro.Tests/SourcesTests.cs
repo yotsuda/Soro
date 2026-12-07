@@ -329,4 +329,71 @@ public class SourcesTests
         // A list of the marked rows has it without being asked.
         Assert.Contains("db.csv:2", wb.Query("全体 marked"));
     }
+
+    // ---- lines that took long ----
+
+    const string Slow = "2027-01-05 10:00:01.120 [INFO] [t1] req=a start GET /api/users\n2027-01-05 10:00:01.450 [INFO] [t1] req=a end 330ms\n"
+        + "2027-01-05 10:00:02.000 [INFO] [t2] req=b start GET /api/orders\n2027-01-05 10:00:05.200 [INFO] [t1] req=c start POST /api/pay\n"
+        + "2027-01-05 10:00:04.900 [WARN] [t2] req=b end 2900ms\n2027-01-05 10:00:09.300 [INFO] [t1] req=c end 4100ms\n2027-01-05 10:00:09.350 [ERROR] [t1] req=d start GET /api/users\n";
+
+    const string SlowBook = """
+        table app from app.log
+          pattern "^(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] \[(?<スレッド>\w+)\] (?<内容>.*)$"
+          col 要求 = match(内容, "req=(\w+)")
+          col 所要 = span(match(内容, "(\d+ms)$"))
+          col 次まで = (next(時刻 by スレッド) ?? 時刻) - 時刻
+          mark 所要 >= 1s
+
+        table 遅い from app
+          where 所要 >= 1000ms
+          sort 所要 desc
+
+        value p95 = percentile(app.所要 where 所要 >= 0s, 95)
+        value p50 = percentile(app.所要, 50 where 所要 >= 0s)
+        value 最長の沈黙 = max(app.次まで)
+
+        """;
+
+    static Workbook SlowLog(string book = SlowBook)
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), Slow);
+        return new Workbook(book, dir);
+    }
+
+    [Fact]
+    public void Lines_that_took_long_are_found_marked_and_measured()
+    {
+        var wb = SlowLog();
+        Assert.Empty(wb.Diagnostics);
+        // A row with no length of time is not chosen by `where` and `mark`, and is no error there.
+        Assert.Equal(["req=c end 4100ms|0:00:04.100", "req=b end 2900ms|0:00:02.900"], Rows(wb, "遅い").Select(r => string.Join("|", r.Split('|')[3], r.Split('|')[5])));
+        Assert.Equal([4, 5], wb.MarkedRows(wb.FindTable("app")!));
+        // The 95th percentile, as Excel's PERCENTILE.INC (between two of them, the part of the way); the clause where it is written.
+        Assert.Equal("0:00:03.980", wb.Format(wb.Values.Single(v => v.Name == "p95").Value));
+        Assert.Equal("0:00:02.900", wb.Format(wb.Values.Single(v => v.Name == "p50").Value));
+        // The time until the next line of the same thread: the line before the longest silence.
+        Assert.Equal("0:00:04.100", wb.Format(wb.Values.Single(v => v.Name == "最長の沈黙").Value));
+        Assert.Equal(["0:00:00.330", "0:00:03.750", "0:00:02.900", "0:00:04.100", "0:00:00", "0:00:00.050", "0:00:00"], Rows(wb, "app").Select(r => r.Split('|')[6]));
+    }
+
+    [Fact]
+    public void A_check_stays_strict_with_an_empty_cell_and_lengths_of_time_are_written_in_milliseconds()
+    {
+        // A check says what must hold of every row: an empty cell there is said, as it was.
+        var strict = SlowLog(SlowBook.Replace("  mark 所要 >= 1s\n", "  mark 所要 >= 1s\n  check 所要 >= 0s\n"));
+        Assert.Contains(strict.Diagnostics, d => d.Code == "SR301" && d.Message.Contains("check"));
+        var wb = SlowLog();
+        Assert.Contains("=> 0:00:01.500", wb.Query("1500ms"));
+        Assert.Contains("=> 0:00:04.100", wb.Query("4100 * 1ms"));
+        Assert.Contains("=> 0:00:02.500", wb.Query("span(\"2.5s\")"));
+        Assert.Contains("not a length of time", wb.Query("span(\"soon\")"));
+        // A column of a CSV file written in milliseconds is read as lengths of time.
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), "op,took,at\na,1200ms,10:30\nb,80ms,11:00\n");
+        var csv = new Workbook("table t from t.csv\n  total took\n", dir);
+        Assert.Equal("0:00:01.280", csv.Format(csv.FindTable("t")!.Totals["took"]));
+        // (A time of day written 10:30 is not taken for a length of time.)
+        Assert.Equal(TypeKind.Text, csv.FindTable("t")!.Find("at")!.Type.Kind);
+    }
 }

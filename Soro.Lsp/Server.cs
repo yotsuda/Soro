@@ -1725,6 +1725,7 @@ public sealed partial class Server(JsonRpc rpc)
     [
         ("if", "if(condition, then, else)"), ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"),
         ("text", "text(value) or text(value, \"format\"): as a text (text(時刻, \"yyyy-MM-dd HH\"))"), ("number", "number(text): the number a text writes (\"1,200\" → 1200)"),
+        ("span", "span(text): the length of time a text writes (\"4100ms\", \"2.5s\", \"0:01:30\")"),
         ("date", "date(text) or date(text, \"format\"): the date a text writes (date(日付, \"dd/MM/yyyy\"))"),
         ("datetime", "datetime(text) or datetime(text, \"format\"): the time a text writes (datetime(when, \"dd/MM/yyyy HH:mm:ss\"))"),
         ("len", "len(text): how many letters"), ("trim", "trim(text): without blanks at its ends"),
@@ -1750,7 +1751,9 @@ public sealed partial class Server(JsonRpc rpc)
         ("product", "product(column): multiplied together"), ("countn", "countn(column): how many are numbers"),
         ("stdev", "stdev(column): the deviation of a sample"), ("stdevp", "stdevp(column): the deviation of all there is"),
         ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),
-        ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before"),
+        ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(時刻 by スレッド): of the same thread)"),
+        ("next", "next(column): the row after (the time until the next line: (next(時刻) ?? 時刻) - 時刻)"),
+        ("percentile", "percentile(column, 95): the value 95% of them are at or under (p95 of a latency)"),
     ];
 
     // The words after which the names of columns come: when one is chosen from the list, the list of columns opens.

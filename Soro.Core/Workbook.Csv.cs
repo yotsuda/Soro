@@ -68,7 +68,11 @@ public sealed partial class Workbook
 {
     /// <summary>What a cell of a CSV file reads as. A column nobody typed takes the one kind all its cells are, else text.</summary>
     [Flags]
-    internal enum RawKind { Number = 1, Date = 2, Month = 4, Bool = 8, Text = 16, DateTime = 32 }
+    internal enum RawKind { Number = 1, Date = 2, Month = 4, Bool = 8, Text = 16, DateTime = 32, Span = 64 }
+
+    // A length of time written with its unit (1200ms, 2.5s, 10min, 1.5h, 3d): what a log writes of how long a thing took.
+    // (Not 1:30, which may as well be a time of day.)
+    static bool IsSpanWord(string text) => text.Length > 1 && char.IsAsciiDigit(text[0]) && !char.IsAsciiDigit(text[^1]) && SpanWordRx().IsMatch(text);
 
     internal static RawKind KindOfRaw(string text) =>
         TryNumber(text, out _) && !(text.Length > 1 && text[0] == '0' && char.IsAsciiDigit(text[1])) ? RawKind.Number
@@ -76,6 +80,7 @@ public sealed partial class Workbook
         : TryMonth(text, out _) ? RawKind.Month
         : TryDateTime(text, out _) ? RawKind.DateTime
         : text is "true" or "false" ? RawKind.Bool
+        : IsSpanWord(text) ? RawKind.Span
         : RawKind.Text;
 
     // A column of a CSV table: the text of each row's field, read from the record when asked.
@@ -278,6 +283,7 @@ public sealed partial class Workbook
                 RawKind.Month => TypeKind.Month,
                 RawKind.DateTime => TypeKind.DateTime,
                 RawKind.Bool => TypeKind.Bool,
+                RawKind.Span => TypeKind.TimeSpan,
                 _ => TypeKind.Text,
             });
         }

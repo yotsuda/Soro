@@ -126,7 +126,7 @@ public static partial class Lexer
                 j++;
                 while (j < n && IsNameChar(s[j])) j++;
             }
-            // A length of time: 90s, 10min, 1.5h, 3d (these four words are not units). Its number is its seconds.
+            // A length of time: 250ms, 90s, 10min, 1.5h, 3d (these five words are not units). Its number is its seconds.
             if (!percent && Workbook.SpanSeconds(s[u..j]) is { } seconds)
             {
                 tokens.Add(new Token(Tok.Span, s[i..j], i, j, value * seconds));
