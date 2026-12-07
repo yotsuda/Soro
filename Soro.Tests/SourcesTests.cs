@@ -372,6 +372,10 @@ public class SourcesTests
         // The 95th percentile, as Excel's PERCENTILE.INC (between two of them, the part of the way); the clause where it is written.
         Assert.Equal("0:00:03.980", wb.Format(wb.Values.Single(v => v.Name == "p95").Value));
         Assert.Equal("0:00:02.900", wb.Format(wb.Values.Single(v => v.Name == "p50").Value));
+        // `$` is the end of a line: of a row with a stack trace under it, the end of its first line.
+        var trace = SlowLog(SlowBook);
+        Assert.Equal("4,100", trace.Query("number(match(\"req=c end 4100ms\r\n   at Pay.Run()\", \"(\\d+)ms$\"))").Split("=> ")[^1].Trim());
+        Assert.Equal("\"at Pay.Run()\"", trace.Query("match(\"req=c end 4100ms\n   at Pay.Run()\", \"^\\s+(.*)$\")").Split("=> ")[^1].Trim());
         // The time until the next line of the same thread: the line before the longest silence.
         Assert.Equal("0:00:04.100", wb.Format(wb.Values.Single(v => v.Name == "最長の沈黙").Value));
         Assert.Equal(["0:00:00.330", "0:00:03.750", "0:00:02.900", "0:00:04.100", "0:00:00", "0:00:00.050", "0:00:00"], Rows(wb, "app").Select(r => r.Split('|')[6]));

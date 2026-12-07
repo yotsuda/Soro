@@ -143,13 +143,16 @@ public sealed partial class Workbook
                 if (TextOf(1, out var pattern) is { } badPattern) return badPattern;
                 if (!_patterns.TryGetValue(pattern, out var rx))
                 {
-                    try { rx = new Regex(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)); }
+                    // `^` and `$` at the start and end of every line of the text: a row of a log with a stack trace under it holds
+                    // several lines, and `(\d+)ms$` is meant for the end of its first one.
+                    try { rx = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Multiline, TimeSpan.FromSeconds(1)); }
                     catch (ArgumentException e) { return Err("SR303", $"'{pattern}' is not a pattern: {e.Message}"); }
                     _patterns[pattern] = rx;
                 }
                 try
                 {
-                    var m = rx.Match(s);
+                    // (A line ends at \n: `$` would not see the end of a line ended by \r\n.)
+                    var m = rx.Match(!s.Contains('\r') ? s : s.Replace("\r\n", "\n"));
                     if (!m.Success) return EmptyValue.Instance;
                     return new TextValue(m.Groups.Count > 1 ? m.Groups[1].Value : m.Value);
                 }
