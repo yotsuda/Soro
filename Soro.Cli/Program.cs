@@ -7,7 +7,8 @@ const string usage = """
     soro check BOOK.soro [--rows N] [--json]   calculate the book: tables, checks, findings
     soro explain BOOK.soro CELL         how one cell got its value: 明細["設計"].金額
     soro query BOOK.soro QUERY          rows (明細 where 金額 > 100万円) or an expression (sum(明細.金額))
-                                        (both with --in NAME: in the book as a scenario or a test has it)
+                                        (both with --in NAME: in the book as a scenario or a test has it;
+                                        query with --places: each row with where it is written, db.csv:3)
     soro inspect FILE.csv              what each column of a CSV file holds
     soro export BOOK.soro [OUT.xlsx]    an Excel workbook that calculates the same: formulas, not results
     soro solve BOOK.soro [NAME] [--dry]  solve a `solve` block: the values found are written into the book (--dry: shown only)
@@ -62,7 +63,7 @@ if (args[0] is "explain" or "query")
         if (other == null) { Console.Error.WriteLine(wrong); return 1; }
         asked = other;
     }
-    Console.WriteLine(args[0] == "explain" ? asked.Explain(args[2]) : asked.Query(args[2]));
+    Console.WriteLine(args[0] == "explain" ? asked.Explain(args[2]) : asked.Query(args[2], places: args.Contains("--places")));
     return 0;
 }
 

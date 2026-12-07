@@ -19,8 +19,9 @@ public static partial class Lexer
     [GeneratedRegex(@"\G(\d{4})-(\d{2})-(\d{2})(?!\d)")]
     private static partial Regex DateRx();
 
-    // A day and a time: 2027-01-31T10:24, 2027-01-31T10:24:19 (the T between them, so that it is one word of a formula).
-    [GeneratedRegex(@"\G\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?![\d:.])")]
+    // A day and a time: 2027-01-31T10:24, 2027-01-31T10:24:19, and as a log writes it, with a blank: 2027-01-31 10:24:19.
+    // (A date followed by a blank and a time can be nothing else in a formula: a time alone is no word of it.)
+    [GeneratedRegex(@"\G\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?![\d:.])")]
     private static partial Regex DateTimeRx();
 
     [GeneratedRegex(@"\G(\d{4})-(\d{2})(?![\d-])")]

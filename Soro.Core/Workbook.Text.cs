@@ -1,0 +1,153 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Soro.Syntax;
+
+namespace Soro;
+
+// What is done with text in a formula: a text taken apart and put right (`left`, `replace`, `match`…), and a value
+// read from a text, or made into one (`number`, `datetime`, `text`). For logs above all: a time written in a way of
+// its own, a code inside a message, a level in lower case in one log and in upper case in another.
+public sealed partial class Workbook
+{
+    /// <summary>The functions of text a formula calls.</summary>
+    public static readonly string[] TextFunctions = ["text", "number", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match"];
+
+    readonly Dictionary<string, Regex> _patterns = [];
+
+    Value TextFunction(CallExpr c, Ctx ctx)
+    {
+        string Written(int i) => ctx.Formula.Slice(c.Args[i]);
+        ErrorValue Usage(string how) => Err("SR216", $"write {how}");
+        // The arguments, calculated. (An error in one is the answer.)
+        var args = new Value[c.Args.Count];
+        for (int i = 0; i < args.Length; i++)
+        {
+            args[i] = Eval(c.Args[i], ctx);
+            if (args[i] is ErrorValue) return args[i];
+        }
+        Value? TextOf(int i, out string s)
+        {
+            s = "";
+            if (args[i] is TextValue t) { s = t.S; return null; }
+            return Err("SR303", $"{c.Name} needs a text, but '{Written(i)}' is {Kind(args[i])}" + (args[i] is NumberValue or DateValue or DateTimeValue ? $": text({Written(i)}) makes one" : ""));
+        }
+        Value? WholeOf(int i, out int n)
+        {
+            n = 0;
+            if (args[i] is NumberValue { } k && k.N == decimal.Truncate(k.N) && k.N is >= 0 and <= 1_000_000) { n = (int)k.N; return null; }
+            return Err("SR303", $"{c.Name} needs a whole number from 0 for '{Written(i)}', but it is {(args[i] is ErrorValue ? Kind(args[i]) : Format(args[i]))}");
+        }
+        // An empty cell stays empty: there is nothing in it to take apart or to read.
+        if (args.Length > 0 && args[0] is EmptyValue) return EmptyValue.Instance;
+
+        switch (c.Name)
+        {
+            case "text":
+            {
+                if (args.Length is not (1 or 2)) return Usage("text(VALUE) or text(VALUE, \"FORMAT\"): the format as .NET writes one (\"yyyy-MM-dd HH\", \"0.00\")");
+                string? format = null;
+                if (args.Length == 2) { if (TextOf(1, out var f) is { } bad) return bad; format = f; }
+                try
+                {
+                    return new TextValue(args[0] switch
+                    {
+                        TextValue t => t.S,
+                        NumberValue n when format != null => n.N.ToString(format, CultureInfo.InvariantCulture),
+                        NumberValue n => n.N.ToString("0.############################", CultureInfo.InvariantCulture),
+                        DateValue d when format != null => d.D.ToString(format, CultureInfo.InvariantCulture),
+                        DateTimeValue t when format != null => t.T.ToString(format, CultureInfo.InvariantCulture),
+                        BoolValue b => b.B ? "true" : "false",
+                        var other => Format(other),
+                    });
+                }
+                catch (FormatException) { return Err("SR303", $"'{format}' is not a format text() can write with (\"yyyy-MM-dd HH:mm\", \"0.00\")"); }
+            }
+            case "number":
+            {
+                if (args.Length != 1) return Usage("number(TEXT)");
+                if (args[0] is NumberValue) return args[0];
+                if (TextOf(0, out var s) is { } bad) return bad;
+                var plain = s.Trim().Replace(",", "");
+                return TryNumber(plain, out var n) ? new NumberValue(n, Unit.None) : Err("SR303", $"'{s}' is not a number");
+            }
+            case "date" or "datetime":
+            {
+                bool day = c.Name == "date";
+                if (args.Length is not (1 or 2)) return Usage($"{c.Name}(TEXT) or {c.Name}(TEXT, \"FORMAT\"): the format as .NET writes one (\"dd/MM/yyyy HH:mm:ss\")");
+                if (day && args[0] is DateValue || !day && args[0] is DateTimeValue) return args[0];
+                if (day && args[0] is DateTimeValue whole) return new DateValue(DateOnly.FromDateTime(whole.T));
+                if (TextOf(0, out var s) is { } bad) return bad;
+                s = s.Trim();
+                if (args.Length == 2)
+                {
+                    if (TextOf(1, out var format) is { } badFormat) return badFormat;
+                    if (DateTime.TryParseExact(s, format, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var read))
+                        return day ? new DateValue(DateOnly.FromDateTime(read)) : new DateTimeValue(read);
+                    return Err("SR303", $"'{s}' is not a {(day ? "date" : "time")} written as \"{format}\"");
+                }
+                if (day && TryDate(s, out var d)) return new DateValue(d);
+                if (TryDateTime(s, out var t)) return day ? new DateValue(DateOnly.FromDateTime(t)) : new DateTimeValue(t);
+                if (!day && TryDate(s, out var midnight)) return new DateTimeValue(midnight.ToDateTime(TimeOnly.MinValue));
+                return Err("SR303", $"'{s}' is not a {(day ? "date" : "time")} Soro reads by itself: say how it is written, {c.Name}({Written(0)}, \"dd/MM/yyyy HH:mm\")");
+            }
+            case "len" or "trim" or "lower" or "upper":
+            {
+                if (args.Length != 1) return Usage($"{c.Name}(TEXT)");
+                if (TextOf(0, out var s) is { } bad) return bad;
+                return c.Name switch
+                {
+                    "len" => new NumberValue(new StringInfo(s).LengthInTextElements, Unit.None),
+                    "trim" => new TextValue(s.Trim()),
+                    "lower" => new TextValue(s.ToLowerInvariant()),
+                    _ => new TextValue(s.ToUpperInvariant()),
+                };
+            }
+            case "left" or "right":
+            {
+                if (args.Length != 2) return Usage($"{c.Name}(TEXT, COUNT)");
+                if (TextOf(0, out var s) is { } bad) return bad;
+                if (WholeOf(1, out var n) is { } badCount) return badCount;
+                n = Math.Min(n, s.Length);
+                return new TextValue(c.Name == "left" ? s[..n] : s[^n..]);
+            }
+            case "mid":
+            {
+                if (args.Length != 3) return Usage("mid(TEXT, FROM, COUNT): FROM counts from 1");
+                if (TextOf(0, out var s) is { } bad) return bad;
+                if (WholeOf(1, out var from) is { } badFrom) return badFrom;
+                if (WholeOf(2, out var n) is { } badCount) return badCount;
+                int start = Math.Clamp(from - 1, 0, s.Length);
+                return new TextValue(s.Substring(start, Math.Min(n, s.Length - start)));
+            }
+            case "replace":
+            {
+                if (args.Length != 3) return Usage("replace(TEXT, OLD, NEW)");
+                if (TextOf(0, out var s) is { } bad) return bad;
+                if (TextOf(1, out var old) is { } badOld) return badOld;
+                if (args[2] is not (TextValue or EmptyValue)) return Err("SR303", $"replace puts a text in, but '{Written(2)}' is {Kind(args[2])}");
+                return old.Length == 0 ? new TextValue(s) : new TextValue(s.Replace(old, (args[2] as TextValue)?.S ?? ""));
+            }
+            case "match":
+            {
+                // The part of a text a pattern finds: what its first group holds when it has one, else all it found.
+                if (args.Length != 2) return Usage("match(TEXT, \"PATTERN\"): a regular expression; with a group, what the group holds (match(内容, \"code=(\\d+)\"))");
+                if (TextOf(0, out var s) is { } bad) return bad;
+                if (TextOf(1, out var pattern) is { } badPattern) return badPattern;
+                if (!_patterns.TryGetValue(pattern, out var rx))
+                {
+                    try { rx = new Regex(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)); }
+                    catch (ArgumentException e) { return Err("SR303", $"'{pattern}' is not a pattern: {e.Message}"); }
+                    _patterns[pattern] = rx;
+                }
+                try
+                {
+                    var m = rx.Match(s);
+                    if (!m.Success) return EmptyValue.Instance;
+                    return new TextValue(m.Groups.Count > 1 ? m.Groups[1].Value : m.Value);
+                }
+                catch (RegexMatchTimeoutException) { return Err("SR303", $"the pattern '{pattern}' took too long on '{(s.Length > 40 ? s[..40] + "…" : s)}'"); }
+            }
+        }
+        return Err("SR216", $"unknown function '{c.Name}'");
+    }
+}

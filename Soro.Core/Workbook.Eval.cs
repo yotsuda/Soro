@@ -507,7 +507,7 @@ public sealed partial class Workbook
         if (table == null || RowPlace(table, row) is not var (file, line)) return EmptyValue.Instance;
         // (The line as the file has it: of rows of JSON, and of a text whose columns the book names, the first row is the
         // first line; of a CSV file, the line under its names.)
-        bool headless = JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
+        bool headless = Headless(table, file);
         string Up(string path, int levels) { for (int i = 0; i < levels && path.Length > 0; i++) path = Path.GetDirectoryName(path) ?? ""; return path; }
         return c.Name switch
         {
@@ -521,7 +521,7 @@ public sealed partial class Workbook
         };
     }
 
-    const string Functions = "if, round, abs, file, stem, ext, path, folder, folderPath, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, cumsum, prev";
+    const string Functions = "if, round, abs, text, number, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, file, stem, ext, path, folder, folderPath, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, cumsum, prev";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {
@@ -529,6 +529,7 @@ public sealed partial class Workbook
         ErrorValue Count(string usage) => Err("SR216", $"write {usage}");
 
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
+        if (TextFunctions.Contains(c.Name)) return TextFunction(c, ctx);
         switch (c.Name)
         {
             case "if":

@@ -1663,6 +1663,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
         ("readonly", "the cells of the table are not changed from the preview of the book"),
         ("mark", "rows that are bookmarked: by a condition (mark 内容 has \"timeout\"), or by a key (mark at \"設計\"); the preview shows them alone or with the rows about them"),
+        ("pattern", "of a table from a text file (a log written as text): the regular expression each line is read by, its named groups the columns (pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\")"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
         ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
         ("note", "what the table is"),
@@ -1723,6 +1724,14 @@ public sealed partial class Server(JsonRpc rpc)
     static readonly (string Name, string For)[] Scalars =
     [
         ("if", "if(condition, then, else)"), ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"),
+        ("text", "text(value) or text(value, \"format\"): as a text (text(時刻, \"yyyy-MM-dd HH\"))"), ("number", "number(text): the number a text writes (\"1,200\" → 1200)"),
+        ("date", "date(text) or date(text, \"format\"): the date a text writes (date(日付, \"dd/MM/yyyy\"))"),
+        ("datetime", "datetime(text) or datetime(text, \"format\"): the time a text writes (datetime(when, \"dd/MM/yyyy HH:mm:ss\"))"),
+        ("len", "len(text): how many letters"), ("trim", "trim(text): without blanks at its ends"),
+        ("lower", "lower(text): in small letters"), ("upper", "upper(text): in capital letters"),
+        ("left", "left(text, count): its first letters"), ("right", "right(text, count): its last letters"), ("mid", "mid(text, from, count): letters from the from-th (from 1)"),
+        ("replace", "replace(text, old, new): every old put as new"),
+        ("match", "match(text, \"pattern\"): what a regular expression finds; with a group, what the group holds (match(内容, \"code=(\\d+)\"))"),
     ];
     // What a row is read from: in a formula of a table that reads files. (Offered after what is used more.)
     static readonly (string Name, string For)[] Places =

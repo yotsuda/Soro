@@ -110,6 +110,10 @@ public sealed partial class Workbook
         return made;
     }
 
+    // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern); null: none.
+    static string? TextRows(TableData t, string file) =>
+        t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern) : null;
+
     void LoadCsv(TableData t)
     {
         var pattern = t.Decl.SourceFile!;
@@ -140,7 +144,7 @@ public sealed partial class Workbook
         t.Origin = string.Join(", ", files.Select(f => Path.GetRelativePath(BaseDir, f).Replace('\\', '/')));
         t.Files.AddRange(files);
 
-        bool named0 = t.Decl.ColumnNames != null || t.Decl.Widths != null;
+        bool named0 = t.Decl.ColumnNames != null || t.Decl.ReadsText;
         string[]? header = null;
         var records = new List<GreenRecord>();
         var places = new List<int>();
@@ -151,10 +155,9 @@ public sealed partial class Workbook
             CsvTree tree;
             try
             {
-                // Columns at fixed places (`widths`): the file is cut there, whatever its name ends with.
-                tree = t.Decl.Widths is { } widths
-                    ? _sources.Tree(file, outline: files.Length == 1, rows: FixedRows.Csv(file, widths, t.Decl.ColumnNames))
-                    : _sources.Tree(file, outline: files.Length == 1, together: files);
+                // Columns at fixed places (`widths`): the file is cut there, whatever its name ends with. A text read by a
+                // pattern (`pattern`): each line by it.
+                tree = _sources.Tree(file, outline: files.Length == 1, together: files, rows: TextRows(t, file));
             }
             catch (InvalidDataException e) { Error("SR223", e.Message, t.Decl.Line, t.Name); continue; }
             var outlined = _sources.OutlineOf(tree);
@@ -208,7 +211,7 @@ public sealed partial class Workbook
 
         t.Records = [.. records];
         t.RowCount = records.Count;
-        if (files.Length == 1 && _sources.OutlineOf(t.Decl.Widths is { } cut ? _sources.Tree(files[0], outline: true, rows: FixedRows.Csv(files[0], cut, t.Decl.ColumnNames)) : _sources.Tree(files[0], outline: true)) is { } large)
+        if (files.Length == 1 && _sources.OutlineOf(_sources.Tree(files[0], outline: true, rows: TextRows(t, files[0]))) is { } large)
         {
             t.Outlined = large;
             t.RecordOf = [.. places];

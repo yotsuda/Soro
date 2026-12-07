@@ -92,13 +92,14 @@ public static class BookTools
         [Description("The book's absolute path (.soro).")] string path,
         [Description("`TABLE`, `TABLE where CONDITION`, `TABLE: COLUMN, COLUMN [where CONDITION]`, or an expression.")] string query,
         [Description("The most rows to list (default 50).")] int rows = 50,
+        [Description("List each row with where it is written, as a last column `at` (`db.csv:3`): to report a row by its file and line, or to write `mark at` for it. (A list of marked rows always has it.)")] bool places = false,
         [Description("Optional: the name of a scenario or the title of a test of the book. The question is then asked of the book as it is there.")] string? @in = null)
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         var book = Workbook.Load(path);
-        if (@in is null) return book.Query(query, Math.Max(rows, 1));
+        if (@in is null) return book.Query(query, Math.Max(rows, 1), places);
         var (other, wrong) = Variants.BookOf(book, @in);
-        return other == null ? wrong! : other.Query(query, Math.Max(rows, 1));
+        return other == null ? wrong! : other.Query(query, Math.Max(rows, 1), places);
     }
 
     [McpServerTool(Name = "soro_solve", Destructive = false)]

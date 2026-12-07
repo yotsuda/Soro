@@ -1,0 +1,155 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Soro;
+
+/// <summary>
+/// A text file each line of which is read by a regular expression (a log written as text: `2027-01-05 10:00:01
+/// [ERROR] connection lost`): the book says the pattern (`pattern "(?&lt;時刻&gt;\S+ \S+) \[(?&lt;重さ&gt;\w+)\] (?&lt;内容&gt;.*)"`),
+/// and its named groups are the columns, in their order. A line the pattern does not find goes on the row above,
+/// in its last column (the lines of a stack trace under the line that says the error); one before the first row
+/// is a row of its own, in the last column. Empty lines between rows are left out.
+///
+/// As for rows of JSON and columns at fixed places, the rows are set out as a CSV file in the temp folder, with a
+/// line of names over them, and everything that reads a CSV file reads that. A row stands on the line of the CSV
+/// file that its first line of the text has (the lines that go on it are inside its last cell): so the line of a
+/// row is its line in the text. For reading: nothing is written back to such a file.
+/// </summary>
+public static class PatternRows
+{
+    const string Prefix = "soro-rows-";      // (JsonRows sweeps what is left of these when a server starts)
+
+    sealed record Made(string Csv, long Length, DateTime Written, string Pattern);
+
+    static readonly Dictionary<string, Made> Known = new(StringComparer.OrdinalIgnoreCase);
+
+    static PatternRows() => AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+    {
+        lock (Known)
+            foreach (var made in Known.Values.ToList()) Delete(made.Csv);
+    };
+
+    static void Delete(string file)
+    {
+        try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static Regex Compiled(string pattern) => new(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
+    /// <summary>The names of the columns a pattern makes: its named groups, in their order.</summary>
+    public static string[] Names(string pattern) => [.. Compiled(pattern).GetGroupNames().Where(n => !int.TryParse(n, out _))];
+
+    /// <summary>The pattern, when it is one a table can be read by; else what is wrong, as a SyntaxException.</summary>
+    public static string Check(string pattern)
+    {
+        Regex rx;
+        try { rx = Compiled(pattern); }
+        catch (ArgumentException e) { throw new Syntax.SyntaxException($"the pattern cannot be read: {e.Message}"); }
+        var names = rx.GetGroupNames().Where(n => !int.TryParse(n, out _)).ToList();
+        if (names.Count == 0) throw new Syntax.SyntaxException("name the parts of a line that are columns: (?<時刻>…), (?<内容>…)");
+        if (names.FirstOrDefault(n => !Syntax.Lexer.IsName(n)) is { } odd) throw new Syntax.SyntaxException($"'{odd}' cannot be the name of a column: letters, digits and _");
+        return pattern;
+    }
+
+    /// <summary>The rows of the file as a CSV file: made once for the file as it stands and the pattern, and again when either has changed.</summary>
+    public static string Csv(string path, string pattern)
+    {
+        path = Path.GetFullPath(path);
+        var info = new FileInfo(path);
+        if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
+        lock (Known)
+        {
+            if (Known.TryGetValue(path, out var made) && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Pattern == pattern && File.Exists(made.Csv)) return made.Csv;
+            var rx = Compiled(pattern);
+            var names = Names(pattern);
+            var csv = Path.Combine(Path.GetTempPath(), $"{Prefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
+            try
+            {
+                using (var stream = new FileStream(csv, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 20))
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(true), 1 << 16) { NewLine = "\n" })
+                {
+                    void Write(IReadOnlyList<string> cells)
+                    {
+                        for (int c = 0; c < cells.Count; c++)
+                        {
+                            if (c > 0) writer.Write(',');
+                            var text = cells[c];
+                            if (text.AsSpan().IndexOfAny(",\"\r\n") < 0) writer.Write(text);
+                            else { writer.Write('"'); writer.Write(text.Replace("\"", "\"\"")); writer.Write('"'); }
+                        }
+                        writer.Write('\n');
+                    }
+                    Write(names);
+                    string[]? row = null;
+                    int blanks = 0;                 // empty lines met since the last line of the row: on it if a line goes on it, else between rows
+                    void Close()
+                    {
+                        if (row != null) Write(row);
+                        row = null;
+                        for (; blanks > 0; blanks--) writer.Write('\n');
+                    }
+                    foreach (var line in Lines(path))
+                    {
+                        if (line.Trim().Length == 0) { if (row != null) blanks++; else writer.Write('\n'); continue; }
+                        Match m;
+                        try { m = rx.Match(line); } catch (RegexMatchTimeoutException) { m = Match.Empty; }
+                        if (m.Success)
+                        {
+                            Close();
+                            row = [.. names.Select(n => m.Groups[n].Value.Trim())];
+                        }
+                        else if (row != null)
+                        {
+                            row[^1] = row[^1] + new string('\n', blanks + 1) + line;
+                            blanks = 0;
+                        }
+                        else
+                        {
+                            // (Before the first row: a row of its own, the line in its last column.)
+                            var alone = new string[names.Length];
+                            Array.Fill(alone, "");
+                            alone[^1] = line;
+                            Write(alone);
+                        }
+                    }
+                    Close();
+                }
+            }
+            catch { Delete(csv); throw; }
+            if (made != null) Delete(made.Csv);
+            Known[path] = new Made(csv, info.Length, info.LastWriteTimeUtc, pattern);
+            return csv;
+        }
+    }
+
+    // Every line of the file (the empty ones too: a row keeps its line), in its own encoding.
+    static IEnumerable<string> Lines(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan);
+        var head = new byte[(int)Math.Min(stream.Length, 1 << 20)];
+        int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        var encoding = CsvFile.EncodingOfText(head.AsSpan(0, read));
+        stream.Position = 0;
+        using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: true, 1 << 16);
+        while (reader.ReadLine() is { } line) yield return line.TrimEnd();
+    }
+
+    // A time at the start of a line, as logs write it, and a level in brackets after it.
+    static readonly Regex Stamp = new(@"^\[?(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,7})?)?)\]?\s+(\[?(?:TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL)\]?)?", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// For a text file that is no table as it stands (no commas, no tabs, no rows of JSON): its first lines, and a
+    /// pattern to start from when its lines begin with a time (and a level). Null: it does not look like a log.
+    /// </summary>
+    public static (string[] Lines, string? Pattern) Guess(string path)
+    {
+        var lines = Lines(path).Where(l => l.Trim().Length > 0).Take(8).ToArray();
+        int timed = lines.Count(l => Stamp.IsMatch(l));
+        if (lines.Length == 0 || timed * 2 < lines.Length) return (lines, null);
+        bool level = lines.Count(l => Stamp.Match(l) is { Success: true } m && m.Groups[2].Success) * 2 >= timed;
+        string time = @"(?<時刻>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)";
+        bool bracketed = lines.Any(l => l.StartsWith('['));
+        string start = bracketed ? @"^\[" + time + @"\]" : "^" + time;
+        return (lines, level ? start + @"\s+\[?(?<重さ>[A-Za-z]+)\]?\s+(?<内容>.*)$" : start + @"\s+(?<内容>.*)$");
+    }
+}

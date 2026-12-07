@@ -14,7 +14,8 @@ public sealed partial class Workbook
     /// (`TABLE: COLUMN, COLUMN` with or without a condition: those columns of them, in that order);
     /// anything else is an expression, as in a `value` line: `sum(明細.金額 where 役割 = "実装")`.
     /// </summary>
-    public string Query(string text, int maxRows = 50)
+    /// <para><paramref name="places"/>: rows are listed with where each is written (`db.csv:3`, as `mark at` names it). A list of marked rows always is.</para>
+    public string Query(string text, int maxRows = 50, bool places = false)
     {
         // `TABLE marked`, `TABLE marked 5`: the rows the table marks (`mark` under it), alone or each with so many rows
         // before and after it, in the table's order.
@@ -29,7 +30,7 @@ public sealed partial class Workbook
             if (about.Count > 0)
             {
                 var grid = new StringBuilder();
-                TextReport.Grid(grid, this, marking, [.. about.Take(maxRows)], about.Count, totals: false, null);
+                TextReport.Grid(grid, this, marking, [.. about.Take(maxRows)], about.Count, totals: false, null, places: true);
                 // (With rows about them: which are the marked ones is said before each line.)
                 var lines = grid.ToString().Replace("\r\n", "\n").TrimEnd().Split('\n');
                 for (int i = 0; i < lines.Length; i++)
@@ -41,7 +42,7 @@ public sealed partial class Workbook
         {
             var sb = new StringBuilder();
             sb.AppendLine($"{t.Name}: {rows.Count} of {t.RowCount} rows");
-            if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only);
+            if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only, places);
             return sb.ToString().TrimEnd();
         }
         if (said != null) return said;

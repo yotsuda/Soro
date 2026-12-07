@@ -35,7 +35,7 @@ public static class FixedRows
     }
 
     /// <summary>What is said when something would write to such a file.</summary>
-    public static string ReadOnly(string table) => $"The rows of '{table}' are read from a file of columns at fixed places, which Soro reads and does not write. Nothing was changed.";
+    public static string ReadOnly(string table) => $"The rows of '{table}' are read from a text file (by its columns at fixed places, or by a pattern), which Soro reads and does not write. Nothing was changed.";
 
     /// <summary>
     /// The rows of the file as a CSV file: made once for the file as it stands and the widths that are said, and again

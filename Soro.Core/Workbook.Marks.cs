@@ -33,7 +33,7 @@ public sealed partial class Workbook
             {
                 if (!string.Equals(Path.GetFileName(file), said, StringComparison.OrdinalIgnoreCase)
                     && !string.Equals(Path.GetRelativePath(BaseDir, file).Replace('\\', '/'), said, StringComparison.OrdinalIgnoreCase)) continue;
-                bool headless = JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
+                bool headless = Headless(table, file);
                 int row = RowAtLine(table, file, headless ? n : n - 1);
                 if (row >= 0) rows.Add(row);
             }
@@ -80,14 +80,24 @@ public sealed partial class Workbook
     /// </summary>
     public string? MarkName(TableData t, int row)
     {
-        var (table, at, _) = Under(t, row);
-        if (table != null && RowPlace(table, at) is var (file, line))
-        {
-            bool headless = JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
-            return $"{FileName(file)}:{(headless ? line : line + 1)}";
-        }
+        if (PlaceName(t, row) is { } place) return place;
         return t.Keys.Count > 0 ? "\"" + RowLabel(t, row).Replace("\"", "\"\"") + "\"" : null;
     }
+
+    /// <summary>Where a row is written, as `mark at` names it: the file and its line (`db.csv:3`, the line as the file has it). Null: in no file.</summary>
+    public string? PlaceName(TableData t, int row)
+    {
+        var (table, at, _) = Under(t, row);
+        if (table == null || RowPlace(table, at) is not var (file, line)) return null;
+        return $"{FileName(file)}:{(Headless(table, file) ? line : line + 1)}";
+    }
+
+    /// <summary>
+    /// Whether the text a table reads a file by has no line of names over its rows, so that the line of a row in it is
+    /// its line in the file (from 1) as it stands: rows of JSON, columns at fixed places that the book names. Else the
+    /// line under it is.
+    /// </summary>
+    internal static bool Headless(TableData table, string file) => table.Decl.Pattern != null || JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
 
     /// <summary>A file the book reads, as a `mark at` line names it: by its name alone, or by its path from the book when the book reads another of that name.</summary>
     public string FileName(string file)

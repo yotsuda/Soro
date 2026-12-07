@@ -200,6 +200,12 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   it is (the book and the table): found in a while after a book is calculated, by the way. A row is
   marked and unmarked there too, with the right button: at the margin of the book that reads the file
   (of several, the one chosen once for the file).
+- **A log written as text** is read by a pattern (`pattern "REGEX"` under its table: the named groups
+  are the columns; a line not found goes on the row above, as a stack trace stays with its error).
+  `soro inspect` tells such a file and gives a pattern to start from.
+- **Text in a formula**: `text`, `number`, `date`, `datetime` (with a format), `len`, `trim`, `lower`,
+  `upper`, `left`, `right`, `mid`, `replace`, `match` (a regular expression). A time is written
+  `2027-01-05 10:00:00` as well as with a `T`.
 - **What can be written is offered in the order of the alphabet**, wherever it is offered.
 - **Scenarios and tests**: `scenario NAME` gives values of the book other numbers, and the scenarios
   are laid out side by side with the book as written (the table `scenarios`: the values that come

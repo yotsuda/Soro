@@ -106,6 +106,10 @@ public sealed class TableDecl(string name, int line)
 
     /// <summary>`widths 8, 12, 20`: the file is one of columns at fixed places, each this wide (see FixedRows). Null: it is not.</summary>
     public List<int>? Widths { get; set; }
+    /// <summary>`pattern "(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] (?<内容>.*)"`: the file is a text, each line read by this regular expression (see PatternRows). Null: it is not.</summary>
+    public string? Pattern { get; set; }
+    /// <summary>Whether the file is a text Soro reads in a way of its own (columns at fixed places, or a pattern): read, never written.</summary>
+    public bool ReadsText => Widths != null || Pattern != null;
 
     /// <summary>`names A, B, C`: the names of the columns of a file whose first line is not them (a CSV file without a line of names, a text of columns at fixed places). The first line is then a row.</summary>
     public List<string>? ColumnNames { get; set; }

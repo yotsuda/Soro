@@ -242,4 +242,91 @@ public class SourcesTests
         Assert.Equal([1], wb.MarkedRows(wb.FindTable("rates")!));
         Assert.Equal("\"a\"", wb.MarkName(wb.FindTable("rates")!, 0));
     }
+
+    // ---- a log written as text, the functions of text, and what makes logs easy to read ----
+
+    const string TextLog = "starting app\n2027-01-05 10:00:01 [INFO] started\n2027-01-05 10:00:05 [ERROR] connection lost\n  at Db.Open()\n  at App.Main()\n\n2027-01-05 10:00:09 [WARN] retry\n";
+
+    [Fact]
+    public void A_text_log_is_read_by_a_pattern_a_line_it_does_not_find_going_on_the_row_above()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), TextLog);
+        string book = "table app from app.log\n  pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\"\n  col 行 = line()\n  mark 重さ = \"ERROR\"\n";
+        var wb = new Workbook(book, dir);
+        Assert.Empty(wb.Diagnostics);
+        var t = wb.FindTable("app")!;
+        Assert.Equal(["時刻", "重さ", "内容", "行"], t.Columns.Select(c => c.Name));
+        // The line before the first row is a row of its own; the lines of the stack trace go on their error; the empty
+        // line between two rows is no row. Each row keeps the line it starts on, and the time is a time.
+        Assert.Equal(["|||1", "2027-01-05 10:00:01|INFO|started|2", "2027-01-05 10:00:05|ERROR|connection lost\n  at Db.Open()\n  at App.Main()|3", "2027-01-05 10:00:09|WARN|retry|7"],
+            Rows(wb, "app").Select(r => r.Replace("starting app", "")));
+        Assert.IsType<DateTimeValue>(wb.GetCell(t, 1, t.Find("時刻")!));
+        Assert.Equal("app.log:3", wb.PlaceName(t, 2));
+        Assert.Equal([2], wb.MarkedRows(t));
+        // A row named at the margin is found by its line too.
+        Assert.Equal([3], new Workbook("mark at app.log:7\n\n" + book.Replace("  mark 重さ = \"ERROR\"\n", ""), dir).MarkedRows(t: new Workbook("mark at app.log:7\n\n" + book.Replace("  mark 重さ = \"ERROR\"\n", ""), dir).FindTable("app")!));
+        // Read, never written.
+        Assert.False(BookModel.Build(wb).Tables.Single().Typed);
+        Assert.Contains("read from a text file", GridEditor.Set(wb, Path.Combine(dir, "b.soro"), book, t, 1, "重さ", "x").Message);
+    }
+
+    [Theory]
+    [InlineData("  pattern \"(\\d+\"\n", "the pattern cannot be read")]
+    [InlineData("  pattern \"\\d+ .*\"\n", "name the parts of a line")]
+    [InlineData("  pattern (?<a>.*)\n", "write the pattern in quotes")]
+    public void A_pattern_that_cannot_be_used_is_said(string line, string says)
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), TextLog);
+        Assert.Contains(new Workbook("table app from app.log\n" + line, dir).Diagnostics, d => d.Message.Contains(says));
+    }
+
+    [Fact]
+    public void A_text_log_is_described_with_its_first_lines_and_a_pattern_to_start_from()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), TextLog);
+        var said = Inspector.Describe(Path.Combine(dir, "app.log"));
+        Assert.Contains("is a text, not rows", said);
+        var pattern = said.Split('\n').Single(l => l.TrimStart().StartsWith("pattern ")).Trim();
+        // The pattern it gives reads the log.
+        var wb = new Workbook($"table app from app.log\n  {pattern}\n", dir);
+        Assert.Empty(wb.Diagnostics);
+        Assert.Equal(4, wb.FindTable("app")!.RowCount);
+        Assert.Equal(["時刻", "重さ", "内容"], wb.FindTable("app")!.Columns.Select(c => c.Name));
+        // A log of rows (a time column, rows of JSON) is given no key: its rows are events.
+        File.WriteAllText(Path.Combine(dir, "e.csv"), "at,what\n2027-01-05 10:00:00,a\n2027-01-05 10:00:01,b\n");
+        Assert.DoesNotContain("\n  key ", Inspector.Describe(Path.Combine(dir, "e.csv")));
+        File.WriteAllText(Path.Combine(dir, "k.csv"), "code,name\na,x\nb,y\n");
+        Assert.Contains("\n  key code", Inspector.Describe(Path.Combine(dir, "k.csv")).Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void Text_is_taken_apart_and_read_in_a_formula()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "x.csv"), "when,msg,lvl\n05/01/2027 10:00:01,req code=57 failed,error\n05/01/2027 10:00:09,ok,INFO\n");
+        string book = "table x from x.csv\n  col t = datetime(when, \"dd/MM/yyyy HH:mm:ss\")\n  col h = text(t, \"HH:mm\")\n  col code = number(match(msg, \"code=(\\d+)\")) ?? 0\n"
+            + "  col l = upper(lvl)\n  col f = left(msg, 3)\n  col r = right(msg, 2)\n  col m = mid(msg, 5, 4)\n  col n = len(msg)\n  col p = replace(msg, \"failed\", \"NG\")\n  col d = date(when, \"dd/MM/yyyy HH:mm:ss\")\n  col s = text(n) + \"文字\"\n";
+        var wb = new Workbook(book, dir);
+        Assert.Empty(wb.Diagnostics);
+        Assert.Equal(["05/01/2027 10:00:01|req code=57 failed|error|2027-01-05 10:00:01|10:00|57|ERROR|req|ed|code|18|req code=57 NG|2027-01-05|18文字",
+            "05/01/2027 10:00:09|ok|INFO|2027-01-05 10:00:09|10:00|0|INFO|ok|ok||2|ok|2027-01-05|2文字"], Rows(wb, "x"));
+        // What cannot be read is said, with how to say it.
+        Assert.Contains("datetime(\"05/01/2027 10:00\", \"dd/MM/yyyy HH:mm\")", wb.Query("datetime(\"05/01/2027 10:00\")"));
+        Assert.Contains("text(", wb.Query("left(3, 1)"));
+    }
+
+    [Fact]
+    public void A_time_is_written_in_a_formula_with_a_blank_as_a_log_writes_it_and_rows_are_listed_with_where_they_are()
+    {
+        var wb = new Workbook(Marked, Logs());
+        Assert.Contains("2 of 4 rows", wb.Query("全体 where 時刻 >= 2027-01-05 10:00:05"));
+        Assert.Contains("2 of 4 rows", wb.Query("全体 where 時刻 >= 2027-01-05T10:00:05"));
+        var listed = wb.Query("全体: 時刻 where 時刻 >= 2027-01-05 10:00:05", places: true).Replace("\r\n", "\n");
+        Assert.Contains("  時刻                 at\n  2027-01-05 10:00:07  web.log:2\n  2027-01-05 10:00:09  db.csv:3", listed);
+        // A list of the marked rows has it without being asked.
+        Assert.Contains("db.csv:2", wb.Query("全体 marked"));
+    }
 }

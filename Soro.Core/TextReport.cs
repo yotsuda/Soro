@@ -119,13 +119,16 @@ public static class TextReport
     }
 
     /// <summary>Some rows of a table as aligned columns; <paramref name="of"/> is how many rows they were taken from.</summary>
-    public static void Grid(StringBuilder sb, Workbook wb, TableData t, IReadOnlyList<int> rows, int of, bool totals, IReadOnlyList<Column>? only = null)
+    /// <para><paramref name="places"/>: a last column `at`, where each row is written (`db.csv:3`), as `mark at` names it.</para>
+    public static void Grid(StringBuilder sb, Workbook wb, TableData t, IReadOnlyList<int> rows, int of, bool totals, IReadOnlyList<Column>? only = null, bool places = false)
     {
         // (only: those of its columns, in that order; else all of them.)
         var columns = only ?? t.Columns;
-        var lines = new List<string[]> { columns.Select(c => c.Name).ToArray() };
+        string[] Extra(string text) => places ? [text] : [];
+        var lines = new List<string[]>();
+        lines.Add([.. columns.Select(c => c.Name), .. Extra("at")]);
         foreach (int r in rows)
-            lines.Add(columns.Select(c => wb.Format(wb.GetCell(t, r, c))).ToArray());
+            lines.Add([.. columns.Select(c => wb.Format(wb.GetCell(t, r, c))), .. Extra(wb.PlaceName(t, r) ?? "")]);
 
         string? more = of > rows.Count ? $"  … {of - rows.Count} more rows" : null;
         totals = totals && t.Totals.Count > 0;
@@ -133,12 +136,12 @@ public static class TextReport
         if (totals)
         {
             totalLine = lines.Count;
-            lines.Add(columns.Select((c, i) => t.Totals.TryGetValue(c.Name, out var v) ? wb.Format(v) : i == 0 ? "total" : "").ToArray());
+            lines.Add([.. columns.Select((c, i) => t.Totals.TryGetValue(c.Name, out var v) ? wb.Format(v) : i == 0 ? "total" : ""), .. Extra("")]);
         }
 
         // Numbers line up on the right, everything else on the left.
-        var right = columns.Select(c => rows.Select(r => wb.GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue).ToArray();
-        var widths = Enumerable.Range(0, columns.Count).Select(i => lines.Max(l => Width(l[i]))).ToArray();
+        var right = columns.Select(c => rows.Select(r => wb.GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue).Concat(places ? new[] { false } : []).ToArray();
+        var widths = Enumerable.Range(0, right.Length).Select(i => lines.Max(l => Width(l[i]))).ToArray();
 
         for (int l = 0; l < lines.Count; l++)
         {

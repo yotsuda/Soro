@@ -22,7 +22,15 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 1. **Look at each file.** `soro_inspectCsv` on each: CSV, TSV, and rows of JSON (`.jsonl`, `.ndjson`,
    `.json`, `.log`) are read as tables. Find in each the time column and the message column.
    Text in columns at fixed places: a `table … from x.txt` with `widths` (section 3 of `write`).
-   A free-text log (`2027-01-05 10:00:01 [ERROR] …`, no separator) cannot be read yet: say so.
+   **A log written as text** (`2027-01-05 10:00:01 [ERROR] …`): `soro_inspectCsv` says so, shows
+   its first lines and gives a `pattern` to start from. Check the pattern against those lines:
+   ```
+   table app from app.log
+     pattern "^(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] (?<内容>.*)$"
+   ```
+   Its named groups are the columns. A line the pattern does not find goes on the row above, in its
+   last column (a stack trace stays with its error); `line()` is the row's first line. To put such
+   a log with others, name the table as a source: `from app as app, db.csv as db`.
 2. **One table for all of them**, the rows of each source one under another, by time:
    ```
    table 全体 from app/web.log as web, db.csv as db
@@ -42,7 +50,7 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
    Soro does not know) does not sort with the others: tell the user.
 4. **Narrow down** with questions, not by reading rows:
    - `全体: 時刻, 元, 内容 where 内容 has "timeout"` (`has`: the text anywhere, case ignored)
-   - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05T10:00:00` (a time in a formula: `T`, no blank)
+   - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05 10:00:00` (a time in a formula, as logs write it)
    - `count(全体.内容 where 重さ = "Error")`
    - counts by source and weight: a pivot, then `soro_explain` on a cell says which rows it counts:
      ```
@@ -53,10 +61,14 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
      ```
    - gaps between events: `col 間隔 = 時刻 - (prev(時刻) ?? 時刻)` (plain `prev` is empty on the
      first row: an error). Parts of a time: `時刻.hour`, `時刻.date`.
+   - text inside a message: `match(内容, "code=(\d+)")` (a group: what it holds); a time written in a
+     way of its own: `datetime(when, "dd/MM/yyyy HH:mm:ss")`; also `number`, `text`, `left`, `right`,
+     `mid`, `replace`, `trim`, `lower`, `upper`, `len` (a level in lower case in one log and upper case
+     in another: `upper(level)`).
 5. **Mark what matters**, so you and the user can come back to it:
    - by a condition, under the table: `mark 重さ = "Error"`, `mark 内容 has "timeout"`;
-   - one row, at the margin of the book (not under a table): `mark at db.csv:2, web.log:2`, from
-     the `ファイル` and `行` columns. It marks that row in every table that reads the file.
+   - one row, at the margin of the book (not under a table): `mark at db.csv:2, web.log:2`. Where a
+     row is: `soro_query` with `places: true` adds a column `at` (`db.csv:2`) to every row listed. It marks that row in every table that reads the file.
 6. **Read around the marks**: `soro_query` `全体 marked 5`: each marked row with 5 rows before
    and after it, in the table's order (by time: what the other applications did then), `*` on
    the marked ones. Then tell the user what happened, by file and line.

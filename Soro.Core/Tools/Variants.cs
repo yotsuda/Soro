@@ -68,7 +68,7 @@ public static class Variants
             var rows = given.Rows.Select(r => own.Select(c => given.Columns.IndexOf(c) is >= 0 and var at ? r.Fields[at] : "").ToArray()).ToList();
             if (table.Decl.SourceFile is { } file)
             {
-                if (file.Contains('*') || file.Contains(',') || table.Decl.Widths != null || Path.GetExtension(file).ToLowerInvariant() is not (".csv" or ".tsv" or ".tab"))
+                if (file.Contains('*') || file.Contains(',') || table.Decl.ReadsText || Path.GetExtension(file).ToLowerInvariant() is not (".csv" or ".tsv" or ".tab"))
                     return (null, $"'{given.Table}' reads {file}: rows can be given to a table that reads one CSV file, or is written in the book");
                 char between = Path.GetExtension(file).ToLowerInvariant() == ".csv" ? ',' : '\t';
                 var text = new System.Text.StringBuilder();

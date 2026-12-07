@@ -31,7 +31,7 @@ public static class RowEditor
         if (t == null) return (false, $"No table '{tableName}' in the book (tables: {string.Join(", ", wb.Tables.Select(x => x.Name))}).");
         if (t.Source != null) return (false, $"'{t.Name}' is made from '{t.Source.Name}': change the rows there.");
         if (t.Decl.SourceFile == null) return (false, $"The rows of '{t.Name}' are written in the book: change them there.");
-        if (t.Decl.Widths != null) return (false, FixedRows.ReadOnly(t.Name));
+        if (t.Decl.ReadsText) return (false, FixedRows.ReadOnly(t.Name));
         if (t.Decl.ColumnNames != null) return (false, $"The columns of '{t.Name}' are named by the book (`names`), not by the first line of its file: its rows are changed in the file itself, or in the grid. Nothing was changed.");
         if (t.Files.Any(JsonRows.Is)) return (false, JsonRows.ReadOnly(t.Name));
 

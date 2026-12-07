@@ -370,7 +370,7 @@ public static class BookParser
     static ColDecl? Child(TableDecl table, string keyword, string rest, int line, int indent, ColDecl? lastCol)
     {
         const string pivotWords = "rows, cols, cell, col, total, check, note";
-        const string tableWords = "key, col, total, check, note, names, widths, readonly, mark, or a row starting with '- '";
+        const string tableWords = "key, col, total, check, note, names, widths, pattern, readonly, mark, or a row starting with '- '";
         if (table.IsPivot && keyword is "key" or "-")
             throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
         if (!table.IsPivot && keyword is "rows" or "cols" or "cell")
@@ -508,6 +508,18 @@ public static class BookParser
                     if (rest.Length == 0) throw new SyntaxException("write: mark CONDITION (mark 内容 has \"timeout\"), or mark at \"KEY\"");
                     table.Marks.Add(new MarkDecl(ExprParser.Parse(rest), [], line));
                 }
+                return null;
+            }
+
+            case "pattern":
+            {
+                // `pattern "REGEX"`: each line of a text file read by a regular expression, its named groups the columns.
+                if (table.SourceFile == null) throw new SyntaxException("`pattern` says how the lines of a text file are read: it stands under `table NAME from FILE.log`");
+                if (table.Pattern != null) throw new SyntaxException("`pattern` is said once for a table");
+                if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `pattern`, not both");
+                var text = rest.Trim();
+                if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the pattern in quotes: pattern \"(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)\"");
+                table.Pattern = PatternRows.Check(text[1..^1]);
                 return null;
             }
 

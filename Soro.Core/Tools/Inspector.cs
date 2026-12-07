@@ -11,13 +11,33 @@ namespace Soro;
 /// </summary>
 public static class Inspector
 {
+    // A log written as text (no commas, no tabs, no rows of JSON; its lines begin with a time): its first lines, and a
+    // start for a table that reads each line by a pattern. Null: it does not look like one.
+    static string? AsText(string path, string name)
+    {
+        var (lines, pattern) = PatternRows.Guess(path);
+        if (pattern == null) return null;
+        var sb = new StringBuilder();
+        sb.AppendLine($"{name} is a text, not rows: its lines begin with a time (a log written as text). A table reads each line by a regular expression whose named groups are the columns; a line it does not find goes on the row above (a stack trace under its error).");
+        sb.AppendLine();
+        sb.AppendLine("Its first lines:");
+        foreach (var line in lines) sb.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
+        sb.AppendLine();
+        sb.AppendLine("A start for the book (check the pattern against the lines above, and change the names):");
+        sb.AppendLine($"table <name> from {name}");
+        sb.AppendLine($"  pattern \"{pattern}\"");
+        return sb.ToString().TrimEnd();
+    }
+
     public static string Describe(string path)
     {
         if (!File.Exists(path)) return $"No file at {path}.";
+        var name = Path.GetFileName(path);
         List<string[]> rows;
         try { rows = Csv.Parse(File.ReadAllText(JsonRows.Data(path))); }
-        catch (InvalidDataException e) { return e.Message; }
-        var name = Path.GetFileName(path);
+        catch (InvalidDataException e) { return AsText(path, name) ?? e.Message; }
+        // A text of one column whose lines begin with a time: a log written as text, to be read by a pattern.
+        if (rows.Count > 0 && rows[0].Length == 1 && AsText(path, name) is { } text) return text;
         if (rows.Count == 0) return $"{name} is empty: its first line must name the columns.";
 
         var header = rows[0].Select(h => h.Trim()).ToArray();
@@ -36,6 +56,7 @@ public static class Inspector
 
         var skeleton = new List<string>();
         string? key = null;
+        bool timed = false;
         for (int c = 0; c < header.Length; c++)
         {
             var cells = data.Select((r, i) => (Text: c < r.Length ? r[c].Trim() : "", Line: i + 2)).ToList();
@@ -82,6 +103,7 @@ public static class Inspector
             if (filled.Any(x => x.Text.Length > 1 && x.Text[0] == '0' && char.IsAsciiDigit(x.Text[1]) && Workbook.TryNumber(x.Text, out _)))
                 sb.AppendLine("  codes that start with 0: kept as text, so 007 stays 007");
 
+            if (main == "datetime") timed = true;
             // A key is a name: a date that happens not to repeat yet is not one.
             if (key == null && main == "text" && filled.Count > 0 && distinct.Count == filled.Count && empty == 0 && Lexer.IsName(header[c])) key = header[c];
             if (Lexer.IsName(header[c]))
@@ -94,6 +116,9 @@ public static class Inspector
         sb.AppendLine();
         sb.AppendLine("A start for the book (a column without a line keeps the type found above):");
         sb.AppendLine($"table <name> from {name}");
+        // (Not of a log: rows of JSON, or rows each at a moment, are events, and any value of them may come again. A
+        // column that happens to have no value twice in what was read is no name of a row.)
+        if (key != null && (timed || JsonRows.Is(path))) { sb.AppendLine($"  // no key: the rows are events (a log), and a value may come again"); key = null; }
         if (key != null) sb.AppendLine($"  key {key}");
         foreach (var line in skeleton) sb.AppendLine(line);
         return sb.ToString().TrimEnd();

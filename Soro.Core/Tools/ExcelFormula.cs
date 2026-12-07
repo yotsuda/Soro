@@ -125,6 +125,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     ("abs", 1) => $"ABS({args[0]})",
                     ("round", 1) => $"ROUND({args[0]},0)",
                     ("round", 2) => $"ROUND({args[0]},{args[1]})",
+                ("len", 1) => $"LEN({args[0]})", ("trim", 1) => $"TRIM({args[0]})",
+                ("lower", 1) => $"LOWER({args[0]})", ("upper", 1) => $"UPPER({args[0]})",
+                ("left", 2) => $"LEFT({args[0]},{args[1]})", ("right", 2) => $"RIGHT({args[0]},{args[1]})",
+                ("mid", 3) => $"MID({args[0]},{args[1]},{args[2]})", ("replace", 3) => $"SUBSTITUTE({args[0]},{args[1]},{args[2]})",
+                ("number", 1) => $"VALUE({args[0]})",
                     _ => throw No($"the function '{c.Name}' has no Excel formula here"),
                 };
             }
