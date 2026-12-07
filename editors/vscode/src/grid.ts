@@ -120,6 +120,7 @@ type FromPage =
     | { type: 'tab'; table: string }
     | { type: 'zoomed'; zoom: number }
     | { type: 'openData' }
+    | { type: 'openBook' }
     | { type: 'openLink'; url: string }
     | { type: 'fields'; table: string }
     | { type: 'pivotSet'; table: string; rows: string[]; cols: string | null; fn: string | null; column: string | null }
@@ -352,6 +353,7 @@ export class GridPanel {
             case 'deleteRows': say(await this.handlers.deleteRows?.(m.firstRow, m.lastRow, m.table)); break;
             case 'openData': say(await this.handlers.openData?.()); break;
             // A link in a text of the book: opened by VS Code, and only one that leads to the web.
+            case 'openBook': { const key = this.handlers.key?.(); if (key) void vscode.commands.executeCommand('soro.openBook', vscode.Uri.parse(key)); break; }
             case 'openLink': if (/^https?:\/\//i.test(m.url)) void vscode.env.openExternal(vscode.Uri.parse(m.url)); break;
             case 'fields': this.post({ type: 'fields', table: m.table, fields: await this.handlers.fields?.(m.table) ?? null }); break;
             case 'pivotSet': say(await this.handlers.setPivot?.(m.table, m.rows, m.cols, m.fn, m.column)); break;
@@ -370,6 +372,13 @@ export function words(): Record<string, string> {
         find: t('Find'),
         openOne: t('Open {0}'),
         openMany: t('Open {0} CSV files'),
+        whereTable: t('A table of this book · rows from {0}'),
+        wherePivot: t('A pivot of this book · made from {0}'),
+        whereCalc: t('ƒ calculated by the book: {0}'),
+        whereFile: t('The file itself · what is typed here is saved to it'),
+        whereFileRead: t('The file itself · to be read'),
+        whereReadBy: t('Read by {0}'),
+        whereOpenBook: t('Open the book and its preview'),
         openDataWhy: t('The CSV files this book reads, each opened as a tab beside this preview, in a grid of its own to edit:'),
         fieldRows: t('Rows'),
         fieldCols: t('Columns'),

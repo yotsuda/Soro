@@ -67,6 +67,8 @@ The first release, as a preview.
 - `[book]` **What-if and tests**: a `scenario` gives other values (or other rows) and the preview lays the scenarios
   side by side; a `test` says what the book must come to with given values or rows, and fails at the line expected.
   `solve` finds the values that meet conditions, and says whether what it found is the best.
+- `[grid]` **A line over every grid says what it is**: the file itself (and which books read it, a link to open
+  one), or a table of a book (where its rows come from, which columns the book calculates). The two look alike.
 - `[book]` **Stripes** of a color for each table (`stripes green`, or the roller at the top right of the preview).
 - `[editor]` **Over the lines of a book**: how many rows a table has, what a value and a total came to, whether a
   check holds.

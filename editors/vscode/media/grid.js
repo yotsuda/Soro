@@ -30,6 +30,12 @@
     const topBar = el0('div', 'bar');
     topBar.hidden = true;
     document.getElementById('stage').before(topBar);
+    // Over the grid, one line of what it is: a file as it is, or a table of a book (rows from where, what the book
+    // calculates). The two look alike: this tells them apart.
+    const where = el0('div', 'where');
+    where.hidden = true;
+    document.getElementById('stage').before(where);
+    let whereFile = null;                // of a file's grid: { books: [names of the books that read it], readOnly }
     // Over a pivot of a book: what it is made of (the columns down, the one across, what is calculated), each to be
     // chosen anew. What is chosen is written into the pivot's lines of the book: the book stays what says it.
     const fieldsBar = el0('div', 'fields');
@@ -404,6 +410,9 @@
             opened.clear();
             summary.hidden = tabs.hidden = true;
             ({ rows, columns, header, widths, numbers } = m.layout);
+            kinds = [];
+            whereFile = m.where || { books: [], readOnly: !m.layout.editable };
+            drawWhere();
             editable = !!m.layout.editable;
             // (Rows of JSON are read and not typed into: filtered and sorted all the same.)
             filterable = editable || !!m.layout.filterable;
@@ -629,7 +638,32 @@
             if (same) stale(); else fresh();
         }
         drawTabs();
+        drawWhere();
         layout();
+    }
+
+    function drawWhere() {
+        where.replaceChildren();
+        where.className = '';
+        const t = book && !page && !chart ? book.tables.find(x => x.name === table) : null;
+        if (t) {
+            where.className = 'book';
+            where.append(el('span', 'what', say(t.pivot ? 'wherePivot' : 'whereTable', t.origin || '')));
+            // (Of a pivot every column but those it groups by is calculated: its line says where it is made from.)
+            const calculated = t.pivot ? [] : t.columns.filter(c => c.kind === 'computed').map(c => c.name);
+            if (calculated.length) where.append(el('span', 'calc', say('whereCalc', calculated.join(', '))));
+        } else if (!book && whereFile) {
+            where.className = 'file';
+            where.append(el('span', 'what', say(whereFile.readOnly ? 'whereFileRead' : 'whereFile')));
+            if (whereFile.books.length) {
+                const link = el('a', 'books', say('whereReadBy', whereFile.books.join(', ')));
+                link.href = '#';
+                link.title = say('whereOpenBook');
+                link.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'openBook' }); });
+                where.append(link);
+            }
+        }
+        where.hidden = !where.className;
     }
 
     function drawSummary() {
@@ -916,6 +950,7 @@
     function usePage(p) {
         page = p;
         chart = null;
+        where.hidden = true;
         chartBox.hidden = true;
         view.hidden = true;
         view.classList.remove('pivot');
@@ -1049,6 +1084,7 @@
     function useChart(c) {
         chart = c;
         page = null;
+        where.hidden = true;
         view.hidden = false;
         tableStripes = null;
         shade();

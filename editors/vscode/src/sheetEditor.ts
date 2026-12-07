@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { t } from './l10n';
 import { LanguageClient } from 'vscode-languageclient/node';
 import { GridHandlers, GridPanel, Said, words } from './grid';
+import { booksOf } from './pivot';
 
 /** What the server says after something was done to a file: whether it was, and the file's size and header now. */
 interface Answer { ok: boolean; message: string; rows: number; total: number; columns: number; header: string[]; changed: boolean }
@@ -191,13 +192,20 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         if (document.columns !== undefined && document.columns !== answer.columns) {
             document.columns = answer.columns;
             void this.ask<object | null>('layout', document).then(layout => {
-                if (layout) for (const panel of document.panels) panel.post({ type: 'layout', layout, words: words() });
+                if (layout) for (const panel of document.panels) panel.post({ type: 'layout', layout, words: words(), where: this.where(document, layout) });
             });
             return;
         }
         document.columns = answer.columns;
         for (const panel of document.panels)
             panel.post({ type: 'changed', rows: answer.rows, total: answer.total, columns: answer.columns, header: answer.header, reset });
+    }
+
+    // What the line over the grid says of the file: the books beside it that read it, and whether it is only read.
+    private where(document: SheetDocument, layout: object | null): { books: string[]; readOnly: boolean } {
+        let books: string[] = [];
+        try { if (document.uri.scheme === 'file') books = booksOf(document.uri).map(b => path.basename(b)); } catch { /* a folder that cannot be read: no books */ }
+        return { books, readOnly: !(layout as { editable?: boolean } | null)?.editable };
     }
 
     resolveCustomEditor(document: SheetDocument, webviewPanel: vscode.WebviewPanel): void {
@@ -222,7 +230,7 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 const layout = await this.ask<{ columns: number; rows: number; reading?: boolean; notice?: string | null } | null>('layout', document);
                 if (layout) {
                     document.columns = layout.columns;
-                    panel?.post({ type: 'layout', layout, words: words() });
+                    panel?.post({ type: 'layout', layout, words: words(), where: this.where(document, layout) });
                     // A large file: its start is shown at once, and the rest is still being read.
                     if (layout.reading) panel?.post({ type: 'say', bad: false, message: t('Reading the file: its first {0} rows are shown, the rest follow.', layout.rows.toLocaleString()) });
                     // Said once, in a notice that stays: unsaved changes that could not be put back are not to be missed.
@@ -275,7 +283,7 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 if (!answer.ok || !answer.layout) return { message: answer.message, bad: true };
                 // Read anew, it may have other columns: every grid of the file starts over.
                 document.columns = (answer.layout as { columns: number }).columns;
-                for (const one of document.panels) one.post({ type: 'layout', layout: answer.layout, words: words() });
+                for (const one of document.panels) one.post({ type: 'layout', layout: answer.layout, words: words(), where: this.where(document, answer.layout) });
                 return undefined;
             },
             find: async (text, row, column, backward, regex) => {
