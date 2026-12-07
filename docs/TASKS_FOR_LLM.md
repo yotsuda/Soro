@@ -89,6 +89,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    - A row whose cell is empty is not chosen by `where` or `mark` (`ms >= 1000` skips lines with no
      `ms`). `max`, `min`, `median` and `percentile` pick among the cells that hold a value; `sum`,
      `avg` and `check` still say an empty cell. `error = ""` holds for an empty cell.
+     **With `or`, the whole condition fails on that row**, the other side too:
+     `状態 >= 400 or 内容 has "ERROR/CANCELLED"` leaves out the `ERROR/CANCELLED` lines themselves,
+     whose `状態` is empty. Write `(状態 ?? 0) >= 400 or …`.
    - text inside a message: `match(内容, "code=(\d+)")` (a group: what it holds); a time written in a
      way of its own: `datetime(when, "dd/MM/yyyy HH:mm:ss")`; also `number`, `text`, `left`, `right`,
      `mid`, `replace`, `trim`, `lower`, `upper`, `len` (a level in lower case in one log and upper case
@@ -103,6 +106,43 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    the marked ones. Then tell the user what happened, by file and line.
 7. **Large files** (millions of rows): a query with `where` and a mark by a condition go over every
    row once (seconds); `mark at` is instant. Query first, then mark the few rows found by `at`.
+8. **Leave a book that answers, not the rows.** The table of every line is what the others are
+   made from, not what the user reads: a preview grid of a million rows says nothing, and may not
+   draw. Before you reply, write what you found into the book, in this order (tabs stand as written):
+   ````
+   page 所見
+     ```md
+     PAT sent {{ count(全体.行 where 接続 = "PAT" and 日 = 2026-11-05 and 方式 != empty) }} requests
+     on 2026-11-05; {{ count(全体.行 where 接続 = "PAT" and 状態 = 401) }} came back 401.
+     ```
+
+   pivot 日別の上位 from 全体
+     where (状態 ?? 0) >= 400
+     rows 日, 接続
+     col 件数 = count()
+     sort 件数 desc
+     top 30
+
+   pivot 接続別エラー from 全体
+     where 状態 >= 400
+     rows 接続
+     cols 状態
+     cell count()
+
+   table エラー行 from 全体
+     where (状態 ?? 0) >= 400
+     show 日時, 接続, 内容, ファイル, 行
+     sort 日時
+
+   table 全体 from "C:/Logs/**/*.log"
+     …
+     show 日時, 接続, 内容, 状態, ファイル, 行
+   ````
+   A page of the findings first, its numbers quoted from the book; then pivots where things
+   concentrate (by day and source, by source and status) and a line chart of a pivot by day; then
+   the rows that matter, narrowed by `where`, with the file and line to go back by; the table of
+   every line last. What you asked with `soro_query` on the way is what these are made of: the
+   user should not have to ask it again. See "Presenting what you found".
 
 ## Logs: lines that took long
 
