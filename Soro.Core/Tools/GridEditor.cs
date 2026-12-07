@@ -614,7 +614,7 @@ public static partial class GridEditor
         char sign = Path.GetExtension(t.Files[0]).ToLowerInvariant() is ".tsv" or ".tab" ? '\t' : ',';
         if (sign != ',') return GridChange.Refuse($"{Path.GetFileName(t.Files[0])} is not a file of commas: delete the column in the file itself.");
         var all = wb.ReadFile(t.Files[0]).Replace("\r\n", "\n").Split('\n');
-        if (all.Length > DeleteColumnLines) return GridChange.Refuse($"{Path.GetFileName(t.Files[0])} has {all.Length:N0} lines: delete the column in the file's own grid (Open the Data).");
+        if (all.Length > DeleteColumnLines) return GridChange.Refuse($"{Path.GetFileName(t.Files[0])} has {all.Length:N0} lines: delete the column in the file's own grid (the button over the preview opens it).");
         for (int i = 0; i < all.Length; i++)
             if (Without(t.Files[0], i, all[i], 0, ',') is { } why) return GridChange.Refuse(why);
         return new GridChange(true, "", edits) { Cuts = cuts };

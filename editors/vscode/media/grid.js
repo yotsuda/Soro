@@ -630,8 +630,12 @@
         title.append(el('span', 'checks ' + (all === 0 ? 'none' : held === all ? 'ok' : 'bad'),
             all === 0 ? say('noChecks') : held === all ? say('allHold', all) : say('someHold', held, all)));
         // The CSV files the book reads, opened beside it: in another pane than this one.
-        if (book.tables.some(t => t.origin && !t.view && !t.pivot && /\.(csv|tsv|tab)\b/i.test(t.origin))) {
-            const open = el('button', 'open-data', say('openData'));
+        // The button says what it opens: the file by its name when the book reads one, else how many (and names them
+        // when the mouse is over it). "Open the Data" told neither what nor where.
+        const read = [...new Set(book.tables.filter(t => t.origin && !t.view && !t.pivot).flatMap(t => t.origin.split(', ')).filter(name => /\.(csv|tsv|tab)$/i.test(name)))];
+        if (read.length > 0) {
+            const open = el('button', 'open-data', read.length === 1 ? say('openOne', read[0]) : say('openMany', read.length));
+            open.title = say('openDataWhy') + '\n' + read.join('\n');
             open.addEventListener('click', () => vscode.postMessage({ type: 'openData' }));
             title.append(open);
         }

@@ -705,3 +705,6 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 #head .cell.add { width: 34px; text-align: center; color: var(--soft); cursor: pointer; font-size: 1.1em; }
 #head .cell.add:hover { color: var(--vscode-editor-foreground); }
 .row.new .num-cell { color: var(--soft); }
+
+/* The button that opens the book's CSV files says the file's name: a long one is cut, and said whole when the mouse is over it. */
+.open-data { max-width: 24em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
