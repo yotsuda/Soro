@@ -38,7 +38,27 @@ public static class PivotAdvisor
         var header = sheet.Header.Select(h => h.Trim()).ToList();
         var rows = sheet.Window(0, Sample).Select(r => r.Cells).ToList();
         string Say(string english, string japaneseText) => japanese ? japaneseText : english;
-        if (rows.Count == 0) return new PivotAdvice(null, Say("The file has no rows to summarize.", "集計する行がありません。"));
+        // With nothing to recommend a pivot by, the book is made all the same: the table, and no pivot. The reader asked
+        // for the book of the file; that there is no pivot to make is said in it, not put in the way of it.
+        PivotAdvice Plain(string why, string whyJapanese, IReadOnlyList<string> added)
+        {
+            var name = System.IO.Path.GetFileName(path);
+            // The table has the file's name when that is one a formula can write (as a table made in the preview has);
+            // else it is "data".
+            string own = System.IO.Path.GetFileNameWithoutExtension(path);
+            string data = Lexer.IsName(own) && !header.Contains(own) ? own : Say("data", "データ");
+            for (int n = 2; header.Contains(data); n++) data = Say("data", "データ") + n;
+            var plain = new StringBuilder();
+            plain.Append("// ").AppendLine(Say($"The book of {name}. Soro made no pivot: {why}.", $"{name} の本。ピボットは作りませんでした: {whyJapanese}。"));
+            plain.Append("// ").AppendLine(Say("Write calculated columns (col NAME = FORMULA) and checks under the table, and a pivot once there is a column to group the rows by.",
+                "表の下に、計算する列（col 名前 = 式）や検算を書き足せます。行をまとめる列ができたら、ピボットも書けます。"));
+            plain.AppendLine($"book {System.IO.Path.GetFileNameWithoutExtension(path).Replace('\n', ' ')}");
+            plain.AppendLine();
+            plain.AppendLine($"table {data} from {name}");
+            if (added.Count > 0) plain.AppendLine($"  total {string.Join(", ", added)}");
+            return new PivotAdvice(plain.ToString(), Say($"A book was made with the table and no pivot: {why}.", $"表だけの本を作りました。ピボットはありません: {whyJapanese}。"));
+        }
+        if (rows.Count == 0) return Plain("the file has no rows yet", "行がまだありません", []);
 
         // What each column holds. Only a column whose name can be written in a formula, and is its own, can be used.
         var seen = new List<Seen>();
@@ -62,9 +82,9 @@ public static class PivotAdvisor
         }
         var usable = header.Count(Lexer.IsName);
         if (seen.Count == 0)
-            return new PivotAdvice(null, usable == 0
-                ? Say("No column's name can be written in a formula (letters, digits and _ only): rename the columns first.", "式に書ける名前の列がありません（文字・数字・_ だけ）。先に列の名前を直してください。")
-                : Say("The file's columns are empty.", "列が空です。"));
+            return usable == 0
+                ? Plain("no column's name can be written in a formula (letters, digits and _ only): rename the columns first", "式に書ける名前の列がありません（文字・数字・_ だけ）。先に列の名前を直してください", [])
+                : Plain("the file's columns are empty", "列が空です", []);
 
         // What is added up: a column of numbers that does not number the rows. One whose name says "amount" first; else the last.
         bool Numbers(Seen s) => s.Kind == "number" && !Says(s.Name, Numbering) && !s.Counted;
@@ -94,9 +114,10 @@ public static class PivotAdvisor
         string? across = down != null && month != null ? month : down != null ? names.Skip(1).LastOrDefault(s => s.Distinct <= 12)?.Name : null;
         string? rowsBy = down?.Name ?? month;
         if (rowsBy == null)
-            return new PivotAdvice(null, Say(
-                "No column to group the rows by was found: a pivot needs a column of few names that come again (a kind, a place, a person), or a date.",
-                "行をまとめる列が見つかりません。ピボットには、同じ値が繰り返し出る列（種類、場所、担当など）か、日付の列が要ります。"));
+        {
+            // Nothing to group the rows by (a file of a few rows, or one where no value comes again).
+            return Plain("no column has few names that come again (a kind, a place, a person), and none is a date", "同じ値が繰り返し出る列（種類、場所、担当など）も、日付の列も無いためです", [.. measures.Where(s => s.Empty == 0).Select(s => s.Name)]);
+        }
 
         // An empty cell of the column summed is nothing to add: said in the formula, so that the sum does not stop at it.
         string what = measure == null ? "count()" : $"sum({(measure.Empty > 0 ? $"{measure.Name} ?? 0" : measure.Name)})";

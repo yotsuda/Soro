@@ -1182,8 +1182,8 @@ async function run(clipboardWorks) {
         const logPath = path.join(dir, 'newbook_Execution.log');
         fs.writeFileSync(logPath, '10:00:00.0000 Info {"message":"one"}\n10:00:01.0000 Info {"message":"two"}\n');
         const plain = await vscode.commands.executeCommand('soro.newBook', vscode.Uri.file(logPath));
-        assert.ok(plain && plain.bad);
-        assert.strictEqual(fs.readFileSync(path.join(dir, 'newbook_Execution.soro'), 'utf8'), 'book newbook_Execution\n\ntable newbook_Execution from newbook_Execution.log\n');
+        assert.ok(plain && !plain.bad && /no pivot/.test(plain.message), JSON.stringify(plain));
+        assert.match(fs.readFileSync(path.join(dir, 'newbook_Execution.soro'), 'utf8').replace(/\r\n/g, '\n'), /^\/\/ [^\n]*no pivot[^\n]*\n\/\/ [^\n]*\nbook newbook_Execution\n\ntable newbook_Execution from newbook_Execution\.log\n$/);
         // A text of columns at fixed places (no commas, no tabs): the reader says where the columns are (here it is handed
         // over, as the page that asks would say it), and the book says the widths and reads the file by them.
         const fixedPath = path.join(dir, 'stock.txt');

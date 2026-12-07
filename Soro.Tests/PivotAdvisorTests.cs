@@ -67,19 +67,29 @@ public class PivotAdvisorTests
     }
 
     [Fact]
-    public void A_file_with_nothing_to_group_by_is_said_to_be_so()
+    public void A_file_with_nothing_to_group_by_gets_its_book_all_the_same_with_the_table_and_no_pivot()
     {
+        // The reader asked for the book of the file. That there is no pivot to recommend is said, in the book and in
+        // the message; it is not put in the way of the book (a file of two rows used to get nothing but a refusal).
         var dir = TestDirs.New();
-        string Refused(string csv)
+        (string Book, string Message) Plain(string csv)
         {
             var path = Path.Combine(dir, "x.csv");
             File.WriteAllText(path, csv);
             var advice = PivotAdvisor.For(path);
-            Assert.Null(advice.Book);
-            return advice.Message;
+            Assert.NotNull(advice.Book);
+            Assert.DoesNotContain("pivot ", advice.Book!.Split('\n').Where(l => !l.StartsWith("//")).Select(l => l + " "));
+            // The book it makes is one Soro reads without an error.
+            File.WriteAllText(Path.Combine(dir, "x.soro"), advice.Book);
+            Assert.DoesNotContain(Workbook.Load(Path.Combine(dir, "x.soro")).Diagnostics, d => d.Severity == Severity.Error);
+            return (advice.Book, advice.Message);
         }
-        Assert.Contains("no rows", Refused("a,b\n"));
-        Assert.Contains("No column to group", Refused("id,note\n" + Rows(30, i => $"{i},note {i}")));
-        Assert.Contains("rename the columns", Refused("Order Date,Unit Price\n2027-01-01,5\n2027-01-02,6\n"));
+        Assert.Contains("no rows yet", Plain("a,b\n").Message);
+        Assert.Contains("no column has few names that come again", Plain("id,note\n" + Rows(30, i => $"{i},note {i}")).Message);
+        Assert.Contains("rename the columns", Plain("Order Date,Unit Price\n2027-01-01,5\n2027-01-02,6\n").Message);
+        // A file of two rows, a column of numbers: the table, with that column added up.
+        var (small, said) = Plain("列1,列2,列3\nあいうえお,かきくけこ,35\nあいうえほえほえ,かきくけほえほえ,25\n");
+        Assert.Contains("table x from x.csv\n  total 列3\n", small.Replace("\r\n", "\n"));
+        Assert.StartsWith("A book was made with the table and no pivot", said);
     }
 }
