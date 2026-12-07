@@ -392,6 +392,16 @@ public class SourcesTests
         Assert.Contains("=> 0:00:04.100", wb.Query("4100 * 1ms"));
         Assert.Contains("=> 0:00:02.500", wb.Query("span(\"2.5s\")"));
         Assert.Contains("not a length of time", wb.Query("span(\"soon\")"));
+        // What picks one value picks among the cells that hold one; what adds all of them up says an empty cell.
+        var some = new Workbook("table t\n  col a\n  col b : number\n  - x, 1\n  - , \n  - y, 5\n\nvalue m = max(t.b)\nvalue n = min(t.b)\nvalue md = median(t.b)\nvalue p = percentile(t.b, 50)\nvalue s = sum(t.b)\nvalue av = avg(t.b)\nvalue none = max(t.b where b > 9)\n", TestDirs.New());
+        Assert.Equal(["5", "1", "3", "3", "", ""], new[] { "m", "n", "md", "p", "none", "s" }.Select(v => some.Values.Single(x => x.Name == v).Value is ErrorValue ? "" : some.Format(some.Values.Single(x => x.Name == v).Value)));
+        Assert.Contains(some.Diagnostics, d => d.Code == "SR306" && d.Message.Contains("value 's'"));
+        Assert.Contains(some.Diagnostics, d => d.Code == "SR306" && d.Message.Contains("value 'av'"));
+        // An empty cell is the text "" (and no other value).
+        Assert.Contains("=> true", some.Query("count(t.b where a = \"\") = 0"));
+        Assert.Contains("t: 1 of 3 rows", some.Query("t where a = \"\""));
+        Assert.Contains("t: 2 of 3 rows", some.Query("t where a != \"\""));
+        Assert.Contains("t: 0 of 3 rows", some.Query("t where b = 0"));
         // A column of a CSV file written in milliseconds is read as lengths of time.
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "op,took,at\na,1200ms,10:30\nb,80ms,11:00\n");

@@ -430,6 +430,9 @@ public sealed partial class Workbook
         switch (a, b)
         {
             case (EmptyValue, EmptyValue): return true;
+            // An empty cell holds no text: it is the text "" (`error = ""`, as a spreadsheet has it), and no other.
+            case (EmptyValue, TextValue t): return t.S.Length == 0;
+            case (TextValue t, EmptyValue): return t.S.Length == 0;
             case (EmptyValue, _) or (_, EmptyValue): return false;
             case (NumberValue x, NumberValue y): return Unit.Compatible(x.Unit, y.Unit) ? x.N == y.N : null;
             case (TextValue x, TextValue y): return x.S == y.S;
@@ -781,7 +784,10 @@ public sealed partial class Workbook
         if (call.Name == "countn") return new NumberValue(values.Count(v => v is NumberValue), Unit.None);
 
         var text = ctx.Formula.Slice(call.Arg!);
-        if (empties > 0)
+        // What picks one of the values (the largest, the middle one, the 95th in a hundred) picks among those there are: an
+        // empty cell is none of them (a log's lines that say no time, the rows of a source without the column). What
+        // combines all of them (a sum, an average) would come out otherwise with the empty ones counted: it says so.
+        if (empties > 0 && call.Name is not ("max" or "min" or "median" or "percentile"))
             return Err("SR306", $"{empties} of the {rows.Count} values of '{text}' are empty (the first is row {Quote(RowLabel(source, firstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} != empty' to leave them out");
 
         // percentile(ms, 95): which one, from 0 to 100 (as Excel's PERCENTILE.INC: between two values, the part of the way).

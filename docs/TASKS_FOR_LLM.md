@@ -61,8 +61,8 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
      ```
    - Parts of a time: `時刻.hour`, `時刻.date`; by the hour: `text(時刻, "yyyy-MM-dd HH")`.
    - A row whose cell is empty is not chosen by `where` or `mark` (`ms >= 1000` skips lines with no
-     `ms`); aggregates and `check` still say an empty cell, so filter first: `percentile(所要 where
-     所要 >= 0s, 95)`.
+     `ms`). `max`, `min`, `median` and `percentile` pick among the cells that hold a value; `sum`,
+     `avg` and `check` still say an empty cell. `error = ""` holds for an empty cell.
    - text inside a message: `match(内容, "code=(\d+)")` (a group: what it holds); a time written in a
      way of its own: `datetime(when, "dd/MM/yyyy HH:mm:ss")`; also `number`, `text`, `left`, `right`,
      `mid`, `replace`, `trim`, `lower`, `upper`, `len` (a level in lower case in one log and upper case
@@ -93,8 +93,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
      sort 所要 desc
    ```
    `soro_query` `遅い` (with `places: true`) lists them, slowest first, by file and line.
-   Percentiles: `percentile(app.所要 where 所要 >= 0s, 95)`; by endpoint, a pivot with
-   `col p95 = percentile(所要 where 所要 >= 0s, 95)`.
+   Percentiles: `percentile(app.所要, 95)`; by endpoint, a pivot with `col p95 = percentile(所要, 95)`.
 2. **Start and end are two lines** (an id joins them):
    ```
    col 要求 = match(内容, "req=(\w+)")
@@ -114,7 +113,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
   `rows 元` and `col p95 = percentile(所要, 95)`;
 - or a column only that source has: `col web所要 = web.elapsed_ms * 1ms, empty`. The other rows are
   empty there, so `where web所要 >= 1s` and `mark web所要 >= 1s` take that source's rows alone, and
-  `percentile(全体.web所要 where web所要 >= 0s, 95)` is of it alone.
+  `percentile(全体.web所要, 95)` is of it alone.
 
 3. **A silence**: the line after which nothing happened for long (of the same thread):
    `col 次まで = (next(時刻 by スレッド) ?? 時刻) - 時刻`, then `max(app.次まで)` or a table sorted by it.
