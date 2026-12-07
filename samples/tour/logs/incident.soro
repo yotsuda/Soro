@@ -31,3 +31,19 @@ pivot bySource from all
   col lines = count()
   col p95 = percentile(took, 95)
   col longest = max(took)
+
+page Findings
+  ```md
+  ## What happened
+
+  At 09:58:09 a payment waited **{{ max(all.took where source = "db") }}** for a lock in the database
+  (`db.csv:3`), the web server answered 504 after **{{ max(all.took where source = "web") }}**, and
+  the application timed out (`app.log:10`). Two payments before it were slow for the same reason.
+
+  {{ slow where took >= 3s }}
+
+  ## What to do
+
+  - Find what held the lock on `payments` at 09:58:03–09:58:14.
+  - The report at 09:58:16 was slow too (`SELECT report_rows`): see whether it ran at the same time.
+  ```
