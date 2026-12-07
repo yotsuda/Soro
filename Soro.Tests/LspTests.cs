@@ -1150,4 +1150,45 @@ public class LspTests
         Assert.Contains("file", formula);
         Assert.Contains("source", formula);
     }
+
+    [Fact]
+    public async Task The_rows_a_book_bookmarks_are_marked_in_the_grid_of_the_file_they_are_in_with_whose_they_are()
+    {
+        // Two books read one file; each marks rows of it, one by a condition on a table that is sorted, one by naming a
+        // row. The file's own grid shows the marks of both, each with the book and the table it is of; a book that is
+        // closed takes its marks with it.
+        var dir = TestDirs.New();
+        var csv = Path.Combine(dir, "log.csv");
+        File.WriteAllText(csv, "time,text\n3,ok\n1,timeout here\n2,ok\n");
+        string one = "table log from log.csv\n\ntable sorted from log\n  sort time\n  mark text has \"TIMEOUT\"\n";
+        string two = "table again from log.csv\n  mark at log.csv:4\n";
+        string file = UriOf(csv), first = UriOf(Path.Combine(dir, "one.soro")), second = UriOf(Path.Combine(dir, "two.soro"));
+        var (rpc, client) = Start();
+        Server.MarkStretch = 1;
+        try
+        {
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri = file });
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = first, languageId = "soro", version = 1, text = one } });
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = second, languageId = "soro", version = 1, text = two } });
+            async Task<string> Marks()
+            {
+                var rows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri = file, from = 0, count = 10 })).GetProperty("rows");
+                return string.Join(" | ", rows.EnumerateArray().Select(r => $"{r.GetProperty("line").GetInt32()}:{(r.TryGetProperty("mark", out var who) && who.ValueKind == JsonValueKind.String ? who.GetString() : "")}"));
+            }
+            async Task Until(string wanted)
+            {
+                string seen = "";
+                for (int i = 0; i < 100 && (seen = await Marks()) != wanted; i++) await Task.Delay(50);
+                Assert.Equal(wanted, seen);
+            }
+            await Until("2: | 3:one.soro: sorted | 4:two.soro: again");
+            // The second book marks the same row as the first: both are said.
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri = second, version = 2 }, contentChanges = new[] { new { text = two.Replace("log.csv:4", "log.csv:3") } } });
+            await Until("2: | 3:one.soro: sorted; two.soro: again | 4:");
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didClose", new { textDocument = new { uri = first } });
+            await Until("2: | 3:two.soro: again | 4:");
+        }
+        finally { Server.MarkStretch = 20_000; }
+    }
 }

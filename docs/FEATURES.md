@@ -195,6 +195,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   the order the rows are looked at: by time, what the other applications did about then). A row is
   marked and unmarked there with the right button (written into the book), and Alt+Down and Alt+Up
   go from one marked row to the next. `soro query BOOK "TABLE marked 5"` says the same in words.
+  The grid of a CSV file marks the rows that the books open beside it bookmark, each with whose mark
+  it is (the book and the table): found in a while after a book is calculated, by the way.
 - **What can be written is offered in the order of the alphabet**, wherever it is offered.
 - **Scenarios and tests**: `scenario NAME` gives values of the book other numbers, and the scenarios
   are laid out side by side with the book as written (the table `scenarios`: the values that come

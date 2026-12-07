@@ -474,6 +474,10 @@
             // Drawn here and now, at the place just scrolled to: the row must be there to be marked,
             // and this must not hang on the browser telling of the scroll.
             draw();
+        } else if (m.type === 'marks') {
+            // The rows a book bookmarks in this file were found anew: the rows are asked for again, and marked as they come.
+            stale();
+            draw();
         } else if (m.type === 'markAt') {
             const c = selection ? selection.c1 : 0;
             select(m.row, c, m.row, c);
@@ -1798,7 +1802,8 @@
 
             const number = el('div', 'num-cell', data && !node ? String(data.line) : isNewRow(r) ? '+' : '');
             if (isNewRow(r)) { row.classList.add('new'); number.title = say('newRow'); }
-            if (data && data.mark && !node) row.classList.add('marked');
+            // (In the grid of a CSV file: marked by a book that is open, and it says which book and which table.)
+            if (data && data.mark && !node) { row.classList.add('marked'); if (typeof data.mark === 'string') number.title = '★ ' + data.mark; }
             number.style.width = gutter + 'px';
             number.dataset.r = r;
             row.append(number);

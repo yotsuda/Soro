@@ -174,6 +174,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     // A large CSV file is shown from its start while the rest is read: how far that has come, and when it is done.
     client.onNotification('soro/store/reading', (m: { uri: string; read: number; length: number; rows: number }) => sheetEditor?.reading(m));
     client.onNotification('soro/store/read', (m: { uri: string; ok: boolean; message: string }) => { void sheetEditor?.read(m); });
+    client.onNotification('soro/store/marks', (m: { uris: string[] }) => sheetEditor?.marks(m.uris));
     client.onNotification('soro/store/saving', (m: { uri: string; done: number; total: number }) => sheetEditor?.savingProgress(m));
     client.onNotification('soro/sheet/changed', (change: SheetChanged) => {
         if (sheet?.uri === change.uri) sheet.panel.post({ type: 'changed', rows: change.rows, columns: change.columns, header: change.header });

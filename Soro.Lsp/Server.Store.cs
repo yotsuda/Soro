@@ -179,6 +179,8 @@ public sealed partial class Server
                     lock (head) return StoreLayout(head);
                 }
                 _stores[uri] = store = CsvStore.Open(file, backup);
+                // (The books that are open may bookmark rows of it: found for this grid, in a while.)
+                foreach (var doc in _documents.Values) if (doc.Book is { } book) _ = FileMarks(doc, book);
             }
             lock (store) return StoreLayout(store);
         }
@@ -205,7 +207,9 @@ public sealed partial class Server
     public object? StoreRows(JsonElement p) => WithStore(p, store =>
     {
         int from = p.GetProperty("from").GetInt32(), count = Math.Min(p.GetProperty("count").GetInt32(), 2000);
-        return new { from, total = store.ShownCount, rows = store.Shown(from, count).Select(r => new { line = r.Line, cells = r.Cells }).ToArray() };
+        // (`mark`: a book that is open bookmarks the row: which book, and which table of it.)
+        var marked = MarkedLines(store.Path);
+        return new { from, total = store.ShownCount, rows = store.Shown(from, count).Select(r => new { line = r.Line, cells = r.Cells, mark = marked?.GetValueOrDefault(r.Line) }).ToArray() };
     }, whileRead: true);
 
     const int MaxCopyRows = 200_000;

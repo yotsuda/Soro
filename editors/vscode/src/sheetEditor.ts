@@ -125,6 +125,15 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         return answer.message ? { message: answer.message, bad: false } : undefined;
     }
 
+    /** The rows a book bookmarks in a file were found anew: its grids ask for their rows again, to mark them. */
+    marks(uris: string[]): void {
+        for (const uri of uris) {
+            const key = vscode.Uri.parse(uri).toString();
+            for (const document of this.documents.values())
+                if (document.key === key) for (const panel of document.panels) panel.post({ type: 'marks' });
+        }
+    }
+
     /** A large file is still being read: how far it has come is said in its grids. */
     reading(m: { uri: string; read: number; length: number; rows: number }): void {
         const document = this.documents.get(m.uri);

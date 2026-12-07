@@ -289,6 +289,8 @@ public sealed partial class Server(JsonRpc rpc)
                 DataChanged());
         }
         _documents.TryRemove(uri, out _);
+        // (The rows it marked in the grids of its files are marked no more.)
+        if (_fileMarks.TryRemove(uri, out var gone)) _ = MarksChanged(gone.Keys);
         return rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri, diagnostics = Array.Empty<object>() });
     }
 
@@ -584,6 +586,7 @@ public sealed partial class Server(JsonRpc rpc)
             await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri = doc.Uri, version = doc.Version, diagnostics });
             await rpc.NotifyWithParameterObjectAsync("soro/preview", new { uri = doc.Uri, version = doc.Version, book = Model(doc, book) });
             foreach (var sheet in _sheets.Values) await PublishSheet(sheet);
+            _ = FileMarks(doc, book);
         }
         finally
         {
@@ -824,6 +827,71 @@ public sealed partial class Server(JsonRpc rpc)
             if (!model.Tables[i].Pivot && !model.Tables[i].View && book.FindTable(model.Tables[i].Name) is { } table && Unsaved(table))
                 model.Tables[i] = model.Tables[i] with { Changed = true };
         return model;
+    }
+
+    // ---- the rows a book bookmarks, shown in the grids of the files it reads ----
+    //
+    // A CSV file's own grid marks the rows that a book bookmarks (`mark` under a table that reads the file), as it
+    // shows what a book cannot read in the file: of every book that is open, and every table of it, together; each
+    // mark says whose it is. They are found after the book is calculated, in a while and by the way: a table's rows are
+    // gone through a stretch at a time, between which whatever else is asked is answered, and a book that has been
+    // calculated anew meanwhile ends the going through. (A mark by a condition means asking the condition of every
+    // row; one that names its row is found at once.)
+
+    // By book (its URI): by file (its path): the lines of the file (from 1) that are marked, each with who marks it.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, Dictionary<int, string>>> _fileMarks = new();
+
+    /// <summary>How many rows are asked about at a stretch (for the tests: a small number makes many stretches).</summary>
+    public static int MarkStretch = 20_000;
+
+    Dictionary<int, string>? MarkedLines(string file)
+    {
+        Dictionary<int, string>? all = null;
+        foreach (var byFile in _fileMarks.Values)
+            foreach (var (path, lines) in byFile)
+            {
+                if (!string.Equals(path, file, StringComparison.OrdinalIgnoreCase)) continue;
+                all ??= [];
+                foreach (var (line, who) in lines) all[line] = all.TryGetValue(line, out var before) && !before.Split("; ").Contains(who) ? before + "; " + who : who;
+            }
+        return all;
+    }
+
+    Task MarksChanged(IEnumerable<string> files)
+    {
+        var uris = _stores.Where(s => files.Contains(s.Value.Path, StringComparer.OrdinalIgnoreCase)).Select(s => s.Key).ToArray();
+        return uris.Length == 0 ? Task.CompletedTask : rpc.NotifyWithParameterObjectAsync("soro/store/marks", new { uris });
+    }
+
+    async Task FileMarks(Document doc, Workbook book)
+    {
+        try
+        {
+            _fileMarks.TryGetValue(doc.Uri, out var before);
+            // Only for files that are open in a grid of their own, and tables that mark rows.
+            var open = _stores.Values.Select(s => s.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var marking = book.Tables.Where(t => t.Decl.Marks.Count > 0 && !t.Decl.IsPivot && t.FilesRead.Count + (t.Source == null ? 0 : 1) > 0).ToList();
+            var found = new Dictionary<string, Dictionary<int, string>>(StringComparer.OrdinalIgnoreCase);
+            if (open.Count > 0)
+                foreach (var t in marking)
+                {
+                    string who = $"{Path.GetFileName(doc.Path)}: {t.Name}";
+                    for (int r = 0; r < t.RowCount; r++)
+                    {
+                        if (r % Math.Max(MarkStretch, 1) == 0)
+                        {
+                            await Task.Yield();
+                            if (!ReferenceEquals(doc.Book, book)) return;       // calculated anew meanwhile: that book finds its own
+                        }
+                        if (!book.IsMarked(t, r) || book.PlaceOf(t, r) is not var (file, line) || !open.Contains(file)) continue;
+                        if (!found.TryGetValue(file, out var lines)) found[file] = lines = [];
+                        lines[line + 1] = who;
+                    }
+                }
+            if (found.Count == 0) _fileMarks.TryRemove(doc.Uri, out _); else _fileMarks[doc.Uri] = found;
+            await MarksChanged((before?.Keys ?? Enumerable.Empty<string>()).Concat(found.Keys).Distinct(StringComparer.OrdinalIgnoreCase));
+        }
+        catch (Exception e) when (e is OperationCanceledException or StreamJsonRpc.ConnectionLostException or ObjectDisposedException) { }
     }
 
     // The previews are told again without anything being calculated: a file was saved, or its changes let go.

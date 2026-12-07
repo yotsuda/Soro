@@ -91,6 +91,13 @@ public sealed partial class Workbook
         return t.Keys.Count > 0 ? "\"" + RowLabel(t, row).Replace("\"", "\"\"") + "\"" : null;
     }
 
+    /// <summary>Where a row of a table is written: the file and the line of it (from 0), followed down to the table that reads the file. Null: in no file.</summary>
+    public (string File, int Line)? PlaceOf(TableData t, int row)
+    {
+        var (table, at, _) = Under(t, row);
+        return table == null ? null : RowPlace(table, at);
+    }
+
     /// <summary>Whether a row of a table (as it is, or as a reader looks at it) is marked.</summary>
     public bool IsMarked(TableData t, int row)
     {
