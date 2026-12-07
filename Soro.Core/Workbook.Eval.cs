@@ -44,7 +44,7 @@ public sealed partial class Workbook
         SpanValue => "a length of time",
         MonthValue => "a month",
         BoolValue => "true/false",
-        RowValue r => $"a row of '{r.Table.Name}'",
+        RowValue r => $"a row of '{r.Table}'",
         EmptyValue => "empty",
         _ => "an error",
     };
@@ -60,31 +60,56 @@ public sealed partial class Workbook
         if (IsAside(t, c)) return ParseData(c.Raw![row], c);
         var v = c.Cells[row];
         if (v != null) return v;
+        // (The first time a cell of the column is asked for: its cells may be those of the version before.)
+        if (c.Calc == null && Settle(t, c) != null && c.Cells[row] is { } kept) return kept;
 
         // (A cell to work out: here it is seen that the book is not to be calculated any further.)
         _stop.ThrowIfCancellationRequested();
         c.Busy[row] = true;
+        // What the cell reads is noted to its column's unit. (A column of a table without a key has none: what it reads is
+        // of whoever asked.)
+        Making? before = c.Calc is { Done: false } unit && !ReferenceEquals(unit, Settling) ? Enter(unit, t, row) : null;
         try
         {
             v = c.Kind switch
             {
                 // A table made from another shows that one's cell; with a `join`, the cell of the table the column came from
                 // (empty where that table has no row for this one).
-                ColumnKind.Linked => Home(t, row, c) is var (home, homeRow, homeColumn) ? Read(home, homeRow, homeColumn) : EmptyValue.Instance,
+                ColumnKind.Linked => Linked(t, row, c),
                 ColumnKind.Data => ParseData(c.Raw![row], c),
                 _ => ApplyType(Eval(c.Decl!.Formula!.Root, RowCtx(t, row, c.Decl.Formula, null, c)), c),
             };
         }
-        finally { c.Busy[row] = false; }
+        finally
+        {
+            c.Busy[row] = false;
+            if (before is { } was) Leave(was);
+        }
 
-        c.Cells[row] = v;
-        if (v is ErrorValue { Propagated: false } e) ReportCell(t, row, c, e);
+        // (Asked for while its column is looked at, by a way round: not kept, as nothing noted what it read.)
+        if (!ReferenceEquals(c.Calc, Settling)) c.Cells[row] = v;
         return v;
+    }
+
+    // The cell a cell of a table made from another shows: of the table it is made from, or of the table the column came
+    // from by a `join` (empty where no row of it goes with this one). One step: that cell is that table's.
+    Value Linked(TableData t, int row, Column c)
+    {
+        if (c.Joined is { } parts)
+        {
+            foreach (var (table, rows, column) in parts)
+                if (rows[row] >= 0) return Read(table, rows[row], column);
+            return EmptyValue.Instance;
+        }
+        if (t.Source == null || c.LinkedTo == null) return EmptyValue.Instance;
+        int at = t.SourceRow(row);
+        return at >= 0 && at < t.Source.RowCount ? Read(t.Source, at, c.LinkedTo) : EmptyValue.Instance;
     }
 
     // Reading a cell from a formula: an error that started elsewhere is marked, so it is reported once.
     Value Read(TableData t, int row, Column c)
     {
+        Note(t, row, c);
         if (!IsAside(t, c) && c.Cells[row] == null && c.Busy[row])
             return Err("SR305", $"'{t.Name}.{c.Name}' depends on itself");
         var v = GetCell(t, row, c);
@@ -93,15 +118,10 @@ public sealed partial class Workbook
 
     Value ReadValue(ValueSlot slot)
     {
-        if (slot.Value == null)
-        {
-            if (slot.Busy) return Err("SR305", $"value '{slot.Decl.Name}' depends on itself");
-            slot.Busy = true;
-            slot.Value = Eval(slot.Decl.Formula.Root, new Ctx(null, 0, null, slot.Decl.Formula, null));
-            slot.Busy = false;
-            if (slot.Value is ErrorValue { Propagated: false } e) Error(e.Code, $"value '{slot.Decl.Name}': {e.Message}", slot.Decl.Line);
-        }
-        return slot.Value is ErrorValue err ? err with { Propagated = true } : slot.Value;
+        // (Asked for while it is calculated, or looked at: by a way round, it reads itself.)
+        if (slot.Value == null && slot.Busy || Settle(slot) is not { } unit) return Err("SR305", $"value '{slot.Decl.Name}' depends on itself");
+        Note(unit);
+        return slot.Value is ErrorValue err ? err with { Propagated = true } : slot.Value!;
     }
 
     // A formula's type says what its result must be: `: %` shows a ratio as a percentage, a unit is checked.
@@ -243,7 +263,7 @@ public sealed partial class Workbook
                 }
                 int row = FindRow(table, string.Join('\u001f', parts));
                 if (row < 0) return Err("SR310", $"'{string.Join(", ", parts)}' is not in '{head}' (key: {string.Join(", ", table.Keys.Select(k => k.Name))})");
-                v = new RowValue(table, row);
+                v = new RowValue(table.Name, row);
             }
             else
             {
@@ -297,9 +317,10 @@ public sealed partial class Workbook
             }
             if (v is not RowValue rv)
                 return Err("SR209", $"'.{seg.Name}' needs a row of a table or a date before it, but what stands there is {Kind(v)}; give the column a table as its type (col NAME : TABLE)");
-            var col = rv.Table.Find(seg.Name);
-            if (col == null) return Err("SR201", $"'{rv.Table.Name}' has no column '{seg.Name}' (columns: {ColumnNames(rv.Table)})");
-            v = Read(rv.Table, rv.Row, col);
+            var of = Of(rv);
+            var col = of.Find(seg.Name);
+            if (col == null) return Err("SR201", $"'{of.Name}' has no column '{seg.Name}' (columns: {ColumnNames(of)})");
+            v = Read(of, rv.Row, col);
         }
         return v;
     }
@@ -448,7 +469,7 @@ public sealed partial class Workbook
             case (BoolValue x, BoolValue y): return x.B == y.B;
             case (RowValue x, RowValue y): return x.Table == y.Table ? x.Row == y.Row : null;
             // A row stands for its key: 明細.役割 (a row of 単価表) matches 単価表.役割 (the key itself).
-            case (RowValue x, _): return x.Table.Keys.Count == 1 ? Equal(Read(x.Table, x.Row, x.Table.Keys[0]), b) : null;
+            case (RowValue x, _): return Of(x) is { Keys.Count: 1 } of ? Equal(Read(of, x.Row, of.Keys[0]), b) : null;
             case (_, RowValue): return Equal(b, a);
             default: return null;
         }
@@ -484,11 +505,16 @@ public sealed partial class Workbook
     // from others, joins (the table joined to) and tables of several sources (the source the row is of). With it, the
     // name of the source on the way, when there is one. Null: the row is written in the book, or is no row of a file
     // (a pivot's row stands for many).
-    (TableData? Table, int Row, string? Source) Under(TableData t, int row)
+    // (The rows of each table on the way are read: at the row being made, of the first, when it is that row. `line()`
+    // reads them whole: a chunk that stayed may stand on other lines.)
+    (TableData? Table, int Row, string? Source) Under(TableData t, int row, bool whole = false)
     {
         string? source = null;
+        bool own = !whole && ReferenceEquals(t, _makingTable) && row == _makingRow;
         while (row >= 0 && row < t.RowCount)
         {
+            Note(t.Rows, own);
+            own = false;
             source ??= t.PartAlias;
             if (t.Decl.IsPivot) return (null, -1, source);
             if (t.Source == null) return (t.Decl.SourceFile != null ? t : null, row, source);
@@ -517,7 +543,7 @@ public sealed partial class Workbook
         }
         else if (c.Args.Count > 0) return Err("SR216", $"write {c.Name}() with nothing between the parentheses");
 
-        var (table, row, source) = Under(at.Table, at.Row);
+        var (table, row, source) = Under(at.Table, at.Row, whole: c.Name == "line");
         if (c.Name == "source") return source != null ? new TextValue(source) : Err("SR217", "source() is the name a source has in a table of several (`table NAME from FILE as NAME, FILE as NAME`): this row is of no such table");
         if (table == null || RowPlace(table, row) is not var (file, line)) return EmptyValue.Instance;
         // (The line as the file has it: of rows of JSON, and of a text whose columns the book names, the first row is the
@@ -629,6 +655,8 @@ public sealed partial class Workbook
         else if (ctx.Table != null) { source = ctx.Table; rows = new AllRows(source.RowCount); }
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)");
 
+        // (Which rows the table has is read: an aggregate over them is of them all, not of the row asking.)
+        Note(source.Rows);
         if (call.Arg == null && call.Name != "count") return Err("SR216", $"'{call.Name}' needs something to work on: {call.Name}(COLUMN)");
         if (call.Sort != null && !window) return Err("SR214", "'sort' belongs to cumsum, prev and next, where the order of the rows matters");
 
@@ -689,7 +717,8 @@ public sealed partial class Workbook
 
         if (window)
         {
-            if (Window(call, ctx, source, rows, group!.ToString()) is not { } w) return _windowWrong!;
+            var (w, wrong) = Window(call, ctx, source, rows, group!.ToString());
+            if (w == null) return wrong!;
             int at = w.At(ctx.Row);
             if (at < 0) return EmptyValue.Instance;
             // The rows that count (`where`), by their place in the order: the last before this row, the first after it.
@@ -706,13 +735,20 @@ public sealed partial class Workbook
 
         // A whole column of a table comes to the same on whatever row asks: `price / sum(price)` adds the column up once, not once a row.
         bool whole = direct != null && rows is AllRows && call.By.Count == 0 && call.Where == null && !window;
-        if (whole && _wholeColumns.TryGetValue((call, source), out var known)) return known;
-        var answer = AggregateOver(call, ctx, source, rows, direct);
-        if (whole) _wholeColumns[(call, source)] = answer is ErrorValue failed ? failed with { Propagated = true } : answer;
-        return answer;
+        if (!whole) return AggregateOver(call, ctx, source, rows, direct);
+        Calc? known;
+        lock (_wholeColumns) _wholeColumns.TryGetValue((call, source), out known);
+        if (known != null)
+        {
+            Recall(known);
+            return known.Made is ErrorValue failed ? failed with { Propagated = true } : (Value)known.Made!;
+        }
+        var memo = Remember(() => AggregateOver(call, ctx, source, rows, direct));
+        lock (_wholeColumns) _wholeColumns[(call, source)] = memo;
+        return (Value)memo.Made!;
     }
 
-    readonly Dictionary<(CallExpr Call, TableData Table), Value> _wholeColumns = new();
+    readonly Dictionary<(CallExpr Call, TableData Table), Calc> _wholeColumns = new();
 
     // The rows cumsum, prev and next go over, worked out once for a call and a group (`by`), not once a row (a log of a
     // million lines asked `next(時刻 by スレッド)` of every line): the rows in their order, where each stands in it, and
@@ -721,17 +757,29 @@ public sealed partial class Workbook
     {
         public int At(int row) => Places == null ? (row < Order.Length ? row : -1) : Places.TryGetValue(row, out var at) ? at : -1;
     }
-    readonly Dictionary<(CallExpr Call, TableData Table, string Group), WindowRows> _windows = new();
-    ErrorValue? _windowWrong;
+    readonly Dictionary<(CallExpr Call, TableData Table, string Group), Calc> _windows = new();
 
-    WindowRows? Window(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, string group)
+    // (What is wrong instead, when the rows cannot be put in order.)
+    (WindowRows? Rows, ErrorValue? Wrong) Window(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, string group)
     {
-        lock (_windows) if (_windows.TryGetValue((call, source, group), out var known)) return known;
+        Calc? known;
+        lock (_windows) _windows.TryGetValue((call, source, group), out known);
+        if (known == null)
+        {
+            known = Remember(() => WindowOf(call, ctx, source, rows));
+            lock (_windows) _windows[(call, source, group)] = known;
+        }
+        else Recall(known);
+        return known.Made is WindowRows made ? (made, null) : (null, (ErrorValue)known.Made!);
+    }
+
+    object WindowOf(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows)
+    {
         int[] order = rows is AllRows ? [.. Enumerable.Range(0, rows.Count)] : [.. rows];
         if (call.Sort != null)
         {
             var col = source.Find(call.Sort);
-            if (col == null) { _windowWrong = Err("SR213", $"'{source.Name}' has no column '{call.Sort}' to sort by (columns: {ColumnNames(source)})"); return null; }
+            if (col == null) return Err("SR213", $"'{source.Name}' has no column '{call.Sort}' to sort by (columns: {ColumnNames(source)})");
             bool bad = false;
             var keys = order.ToDictionary(r => r, r => Read(source, r, col));
             order = [.. order.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
@@ -740,7 +788,7 @@ public sealed partial class Workbook
                 if (o == null) bad = true;
                 return o is int k && k != 0 ? k : p.i.CompareTo(q.i);
             })).Select(x => x.r)];
-            if (bad) { _windowWrong = Err("SR303", $"cannot sort by '{call.Sort}': its cells must all be numbers, dates, months or text, and none empty"); return null; }
+            if (bad) return Err("SR303", $"cannot sort by '{call.Sort}': its cells must all be numbers, dates, months or text, and none empty");
         }
         bool plain = call.Sort == null && rows is AllRows;
         var places = plain ? null : new Dictionary<int, int>(order.Length);
@@ -750,13 +798,11 @@ public sealed partial class Workbook
         {
             if (call.Where == null) { counting.Add(i); continue; }
             var w = Chooses(Eval(call.Where, ctx.Inner(source, order[i])));
-            if (w is ErrorValue failed) { _windowWrong = failed; return null; }
-            if (w is not BoolValue b) { _windowWrong = Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}"); return null; }
+            if (w is ErrorValue failed) return failed;
+            if (w is not BoolValue b) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
             if (b.B) counting.Add(i);
         }
-        var made = new WindowRows(order, places, [.. counting]);
-        lock (_windows) _windows[(call, source, group)] = made;
-        return made;
+        return new WindowRows(order, places, [.. counting]);
     }
 
     // ---- matching `by` ----
@@ -766,18 +812,18 @@ public sealed partial class Workbook
     {
         public readonly Dictionary<Value, List<int>> Rows = new();
         public readonly HashSet<string> Kinds = [];              // what kinds of value the column holds, empty cells aside
-        public readonly HashSet<TableData> Tables = [];          // the tables its cells point into, when they are rows
+        public readonly HashSet<string> Tables = [];          // the tables its cells point into, when they are rows
         public bool Failed;                                      // a cell of it failed, or cannot be put in an index
     }
 
-    readonly Dictionary<(TableData, Column), MatchIndex> _matchIndexes = new();
+    readonly Dictionary<(TableData, Column), Calc> _matchIndexes = new();
     static readonly List<int> NoRows = [];
 
     // What two values are matched by: a row stands for its key (as Equal has it), a number for its
     // amount (its unit is checked apart, as a kind). Null: a row of a table with a key of several columns.
     Value? MatchKey(Value v) => v switch
     {
-        RowValue r => r.Table.Keys.Count == 1 ? MatchKey(Read(r.Table, r.Row, r.Table.Keys[0])) : null,
+        RowValue r => Of(r) is { Keys.Count: 1 } of ? MatchKey(Read(of, r.Row, of.Keys[0])) : null,
         NumberValue n => new NumberValue(n.N, Unit.None),
         _ => v,
     };
@@ -797,19 +843,28 @@ public sealed partial class Workbook
     /// </summary>
     List<int>? Matching(TableData table, Column column, Value here)
     {
-        if (!_matchIndexes.TryGetValue((table, column), out var index))
+        Calc? known;
+        lock (_matchIndexes) _matchIndexes.TryGetValue((table, column), out known);
+        if (known == null)
         {
-            index = _matchIndexes[(table, column)] = new MatchIndex();
-            for (int r = 0; r < table.RowCount; r++)
+            known = Remember(() =>
             {
-                var v = Read(table, r, column);
-                if (v is ErrorValue || MatchKey(v) is not { } key || key is ErrorValue) { index.Failed = true; break; }
-                if (v is RowValue row) index.Tables.Add(row.Table);
-                if (v is not EmptyValue) index.Kinds.Add(v is RowValue ? MatchKind(key, key) : MatchKind(key, v));
-                if (!index.Rows.TryGetValue(key, out var list)) index.Rows[key] = list = [];
-                list.Add(r);
-            }
+                var made = new MatchIndex();
+                for (int r = 0; r < table.RowCount; r++)
+                {
+                    var v = Read(table, r, column);
+                    if (v is ErrorValue || MatchKey(v) is not { } key || key is ErrorValue) { made.Failed = true; break; }
+                    if (v is RowValue row) made.Tables.Add(row.Table);
+                    if (v is not EmptyValue) made.Kinds.Add(v is RowValue ? MatchKind(key, key) : MatchKind(key, v));
+                    if (!made.Rows.TryGetValue(key, out var list)) made.Rows[key] = list = [];
+                    list.Add(r);
+                }
+                return made;
+            });
+            lock (_matchIndexes) _matchIndexes[(table, column)] = known;
         }
+        else Recall(known);
+        var index = (MatchIndex)known.Made!;
         if (index.Failed || MatchKey(here) is not { } wanted || wanted is ErrorValue) return null;
 
         if (here is not EmptyValue)
@@ -880,6 +935,8 @@ public sealed partial class Workbook
     Value? ByChunks(string name, TableData source, Column column)
     {
         if (source.Segments.Count == 0 || column.Signature == null || name is not ("sum" or "count" or "avg" or "min" or "max")) return null;
+        // (The cells of a chunk added up before are not read again: the column is read whole all the same.)
+        Note(source, column);
 
         decimal sum = 0, min = 0, max = 0;
         int count = 0;

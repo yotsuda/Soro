@@ -65,7 +65,7 @@ public class TextTests
         Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error || d.Message.Contains("view")), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
         // The book's: as written, with the line of the fence. Two slashes are two slashes there.
         Assert.Equal(["# Costs of the month\nWhat was *spent*. // not a comment here", "Written last, the book's all the same."], wb.Decl.Texts.Select(t => t.Text));
-        Assert.Equal(3, wb.Decl.Texts[0].Line);
+        Assert.Equal(3, wb.LineOf(wb.Decl.Texts[0].At));
         // A table's: without the indent of its fence, and with what is indented further still indented.
         var items = wb.Decl.Tables.Single(t => t.Name == "items");
         Assert.Equal("One row a purchase.\n\n- `amount` is in 円\n  - with tax", Assert.Single(items.Texts).Text);
@@ -134,7 +134,7 @@ public class TextTests
         var wb = Calc(Report);
         Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
         var page = Assert.Single(wb.Decl.Pages);
-        Assert.Equal(("report", 1, "what it came to"), (page.Name, page.Line, page.Note));
+        Assert.Equal(("report", 1, "what it came to"), (page.Name, wb.LineOf(page.At), page.Note));
 
         var model = BookModel.Build(wb).Pages!.Single();
         var text = model.Texts.Single();

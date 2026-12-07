@@ -252,8 +252,8 @@ public static partial class GridEditor
             if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
             var own = t.Columns.Where(c => c.Raw != null).ToList();
             var all = bookText.Replace("\r\n", "\n").Split('\n');
-            int after = Under(all, t);
-            string indent = t.Decl.Rows.Count > 0 && t.Decl.Rows[^1].Line - 1 < all.Length ? all[t.Decl.Rows[^1].Line - 1][..all[t.Decl.Rows[^1].Line - 1].IndexOf('-')] : "  ";
+            int after = Under(wb, all, t);
+            string indent = t.Decl.Rows.Count > 0 && wb.LineOf(t.Decl.Rows[^1].At) - 1 < all.Length ? all[wb.LineOf(t.Decl.Rows[^1].At) - 1][..all[wb.LineOf(t.Decl.Rows[^1].At) - 1].IndexOf('-')] : "  ";
             string line = indent + "- " + string.Join(", ", own.Select(c => ReferenceEquals(c, Origin(column)) ? Quote(written) : "")).TrimEnd();
             return new GridChange(true, "", [new LineEdit(bookPath, after, all[after].Length, all[after].Length, "\n" + line)]);
         }
@@ -261,7 +261,7 @@ public static partial class GridEditor
         {
             // A row written in the book: `  - a, b, c`. The field is written where it stands, the blanks before it kept.
             if (ReadOnly(wb, home) is { } why) return GridChange.Refuse(why);
-            int line = home.Decl.Rows[homeRow].Line - 1;
+            int line = wb.LineOf(home.Decl.Rows[homeRow].At) - 1;
             var lines = bookText.Replace("\r\n", "\n").Split('\n');
             if (line >= lines.Length) return GridChange.Refuse("The row is not in the book any more.");
             string text = lines[line];
@@ -288,9 +288,9 @@ public static partial class GridEditor
     // ---- a column, a table: what a spreadsheet makes by typing a name ----
 
     // The last line of a table's block in the book (from 0): the lines under its head that are set in from the margin.
-    static int Under(string[] lines, TableData t)
+    static int Under(Workbook wb, string[] lines, TableData t)
     {
-        int last = t.Decl.Line - 1;
+        int last = wb.LineOf(t.Decl.At) - 1;
         for (int i = last + 1; i < lines.Length && (lines[i].Length == 0 || char.IsWhiteSpace(lines[i][0])); i++)
             if (lines[i].Trim().Length > 0) last = i;
         return last;
@@ -317,8 +317,8 @@ public static partial class GridEditor
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         // Under the last line that says a column of the table (its head, when none does).
         // (A table that says none: over its first row when it is written in the book, else under its last line.)
-        var said = t.Columns.Where(c => c.Decl != null && c.Decl.Line > t.Decl.Line).Select(c => c.Decl!.Line - 1).ToList();
-        int after = said.Count > 0 ? said.Max() : t.Decl.Rows.Count > 0 ? t.Decl.Rows[0].Line - 2 : Under(lines, t);
+        var said = t.Columns.Where(c => c.Decl != null && wb.LineOf(c.Decl.At) > wb.LineOf(t.Decl.At)).Select(c => wb.LineOf(c.Decl!.At) - 1).ToList();
+        int after = said.Count > 0 ? said.Max() : t.Decl.Rows.Count > 0 ? wb.LineOf(t.Decl.Rows[0].At) - 2 : Under(wb, lines, t);
         LineEdit Col(string says) => new(bookPath, after, lines[after].Length, lines[after].Length, "\n  " + says);
 
         if (eq >= 0)
@@ -341,18 +341,18 @@ public static partial class GridEditor
         char between = Path.GetExtension(t.Files[0]).ToLowerInvariant() is ".tsv" or ".tab" ? '\t' : ',';
         var edits = new List<LineEdit> { new(t.Files[0], 0, file[0].Length, file[0].Length, (file[0].Length == 0 ? "" : between.ToString()) + Quote(name)) };
         // A table that says which columns it shows (`show a, b`) shows the new one too.
-        if (t.Decl.Show.Count > 0 && t.Decl.ShowLine > 0 && Lexer.IsName(name))
-            edits.Add(new LineEdit(bookPath, t.Decl.ShowLine - 1, lines[t.Decl.ShowLine - 1].TrimEnd().Length, lines[t.Decl.ShowLine - 1].Length, ", " + name));
+        if (t.Decl.Show.Count > 0 && wb.LineOf(t.Decl.ShowAt) > 0 && Lexer.IsName(name))
+            edits.Add(new LineEdit(bookPath, wb.LineOf(t.Decl.ShowAt) - 1, lines[wb.LineOf(t.Decl.ShowAt) - 1].TrimEnd().Length, lines[wb.LineOf(t.Decl.ShowAt) - 1].Length, ", " + name));
         if (type is { Length: > 0 }) edits.Add(Col($"col {name} : {type}"));
         return new GridChange(true, "", edits) { Ops = [new TableOp(t.Files[0], TableOp.AddColumn) { Value = name }] };
     }
 
     // The line under which a line about a column of a table is put: its last `col` line; with none, over its first
     // row when it is written in the book, else its last line.
-    static int ColumnsEnd(string[] lines, TableData t)
+    static int ColumnsEnd(Workbook wb, string[] lines, TableData t)
     {
-        var said = t.Columns.Where(c => c.Decl != null && c.Decl.Line > t.Decl.Line).Select(c => c.Decl!.Line - 1).ToList();
-        return said.Count > 0 ? said.Max() : t.Decl.Rows.Count > 0 ? t.Decl.Rows[0].Line - 2 : Under(lines, t);
+        var said = t.Columns.Where(c => c.Decl != null && wb.LineOf(c.Decl.At) > wb.LineOf(t.Decl.At)).Select(c => wb.LineOf(c.Decl!.At) - 1).ToList();
+        return said.Count > 0 ? said.Max() : t.Decl.Rows.Count > 0 ? wb.LineOf(t.Decl.Rows[0].At) - 2 : Under(wb, lines, t);
     }
 
     static readonly Regex ColLine = new(@"^(?<head>\s*col\s+[\p{L}_][\p{L}\p{N}_]*)\s*(?::\s*(?<type>[^=]*?))?\s*(?<note>//.*)?$");
@@ -370,13 +370,13 @@ public static partial class GridEditor
         if (!Lexer.IsName(column.Name)) return GridChange.Refuse($"'{column.Name}' cannot be given a type: the book names a column by letters and digits, no blanks.");
         if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        if (column.Decl is { } decl && decl.Line > t.Decl.Line && decl.Line - 1 < lines.Length && ColLine.Match(lines[decl.Line - 1]) is { Success: true } m)
+        if (column.Decl is { } decl && wb.LineOf(decl.At) > wb.LineOf(t.Decl.At) && wb.LineOf(decl.At) - 1 < lines.Length && ColLine.Match(lines[wb.LineOf(decl.At) - 1]) is { Success: true } m)
         {
             string says = m.Groups["head"].Value + (type.Length > 0 ? " : " + type : "") + (m.Groups["note"].Success ? "   " + m.Groups["note"].Value : "");
-            return new GridChange(true, "", [new LineEdit(bookPath, decl.Line - 1, 0, lines[decl.Line - 1].Length, says)]);
+            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(decl.At) - 1, 0, lines[wb.LineOf(decl.At) - 1].Length, says)]);
         }
         if (type.Length == 0) return GridChange.Refuse("");
-        int after = ColumnsEnd(lines, t);
+        int after = ColumnsEnd(wb, lines, t);
         return new GridChange(true, "", [new LineEdit(bookPath, after, lines[after].Length, lines[after].Length, $"\n  col {column.Name} : {type}")]);
     }
 
@@ -386,21 +386,21 @@ public static partial class GridEditor
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
         if (!Lexer.IsName(column.Name)) return GridChange.Refuse($"'{column.Name}' cannot be named in the book (letters and digits, no blanks): it cannot be hidden by its name.");
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        if (t.Decl.Show.Count > 0 && t.Decl.ShowLine > 0)
+        if (t.Decl.Show.Count > 0 && wb.LineOf(t.Decl.ShowAt) > 0)
         {
             if (!t.Decl.Show.Contains(column.Name)) return GridChange.Refuse($"'{t.Name}' says what it shows by a pattern (`show`): change that line in the book.");
-            string line = lines[t.Decl.ShowLine - 1];
+            string line = lines[wb.LineOf(t.Decl.ShowAt) - 1];
             int at = line.IndexOf("show", StringComparison.Ordinal) + 4;
             var left = t.Decl.Show.Where(n => n != column.Name).ToList();
             if (left.Count == 0) return GridChange.Refuse($"'{column.Name}' is the only column '{t.Name}' shows.");
-            return new GridChange(true, "", [new LineEdit(bookPath, t.Decl.ShowLine - 1, at, line.Length, " " + string.Join(", ", left))]);
+            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(t.Decl.ShowAt) - 1, at, line.Length, " " + string.Join(", ", left))]);
         }
-        if (t.Decl.HideLine > 0)
+        if (wb.LineOf(t.Decl.HideAt) > 0)
         {
-            string line = lines[t.Decl.HideLine - 1];
-            return new GridChange(true, "", [new LineEdit(bookPath, t.Decl.HideLine - 1, line.TrimEnd().Length, line.Length, ", " + column.Name)]);
+            string line = lines[wb.LineOf(t.Decl.HideAt) - 1];
+            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(t.Decl.HideAt) - 1, line.TrimEnd().Length, line.Length, ", " + column.Name)]);
         }
-        int after = ColumnsEnd(lines, t);
+        int after = ColumnsEnd(wb, lines, t);
         return new GridChange(true, "", [new LineEdit(bookPath, after, lines[after].Length, lines[after].Length, $"\n  hide {column.Name}")]);
     }
 
@@ -433,7 +433,7 @@ public static partial class GridEditor
                 gone.Add(place);
             }
             else if (first != null && wb.Home(t, r, first) is var (home, homeRow, _) && home.Decl.SourceFile == null && homeRow < home.Decl.Rows.Count)
-                gone.Add((bookPath, home.Decl.Rows[homeRow].Line - 1));
+                gone.Add((bookPath, wb.LineOf(home.Decl.Rows[homeRow].At) - 1));
             else return GridChange.Refuse("There is no line behind a row that is selected: nothing was deleted.");
         }
         // Lines side by side are taken out as one.
@@ -459,8 +459,8 @@ public static partial class GridEditor
         }
         // The lines of the book that are theirs: from the head of each to the next line at the margin.
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        var heads = d.Tables.Where(x => made.Contains(x.Name)).Select(x => x.Line)
-            .Concat(d.Views.Where(v => made.Contains(v.Source)).Select(v => v.Line)).Concat(d.Charts.Where(c => made.Contains(c.Source)).Select(c => c.Line)).ToHashSet();
+        var heads = d.Tables.Where(x => made.Contains(x.Name)).Select(x => wb.LineOf(x.At))
+            .Concat(d.Views.Where(v => made.Contains(v.Source)).Select(v => wb.LineOf(v.At))).Concat(d.Charts.Where(c => made.Contains(c.Source)).Select(c => wb.LineOf(c.At))).ToHashSet();
         bool own = false, fence = false;
         for (int i = 0; i < lines.Length; i++)
         {
@@ -573,9 +573,9 @@ public static partial class GridEditor
         if (t.Keys.Contains(column)) return GridChange.Refuse($"'{column.Name}' is the key of '{t.Name}': its rows are named by it.");
         if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        int own = column.Decl is { } decl && decl.Line > t.Decl.Line ? decl.Line - 1 : -1;
+        int own = column.Decl is { } decl && wb.LineOf(decl.At) > wb.LineOf(t.Decl.At) ? wb.LineOf(decl.At) - 1 : -1;
         // (Its place among the columns shown or hidden is no use of it: it is taken out of those lines with it.)
-        int showAt = t.Decl.ShowLine - 1, hideAt = t.Decl.HideLine - 1;
+        int showAt = wb.LineOf(t.Decl.ShowAt) - 1, hideAt = wb.LineOf(t.Decl.HideAt) - 1;
         var used = Mentions(wb, bookText, t, column).Where(m => m.Line != own && m.Line != showAt && m.Line != hideAt).Select(m => m.Line + 1).Distinct().ToList();
         if (used.Count > 0)
             return GridChange.Refuse($"'{column.Name}' is used in the book (line {string.Join(", ", used.Take(5))}{(used.Count > 5 ? ", …" : "")}): take it out of there first. Nothing was deleted.");
@@ -609,8 +609,9 @@ public static partial class GridEditor
         }
         if (t.Decl.SourceFile == null)
         {
-            foreach (var (_, at) in t.Decl.Rows)
+            foreach (var row in t.Decl.Rows)
             {
+                int at = wb.LineOf(row.At);
                 int dash = lines[at - 1].IndexOf('-');
                 if (Without(bookPath, at - 1, lines[at - 1], dash + 1, ',') is { } why) return GridChange.Refuse(why);
             }
@@ -644,12 +645,12 @@ public static partial class GridEditor
         (shown[at], shown[to]) = (shown[to], shown[at]);
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         string says = "show " + string.Join(", ", shown);
-        if (t.Decl.ShowLine > 0)
+        if (wb.LineOf(t.Decl.ShowAt) > 0)
         {
-            string line = lines[t.Decl.ShowLine - 1];
-            return new GridChange(true, "", [new LineEdit(bookPath, t.Decl.ShowLine - 1, line.Length - line.TrimStart().Length, line.Length, says)]);
+            string line = lines[wb.LineOf(t.Decl.ShowAt) - 1];
+            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(t.Decl.ShowAt) - 1, line.Length - line.TrimStart().Length, line.Length, says)]);
         }
-        int after = ColumnsEnd(lines, t);
+        int after = ColumnsEnd(wb, lines, t);
         return new GridChange(true, "", [new LineEdit(bookPath, after, lines[after].Length, lines[after].Length, "\n  " + says)]);
     }
 
@@ -661,18 +662,18 @@ public static partial class GridEditor
     {
         if (t.Find(columnName) is not { } column || t.Shown.Contains(column)) return GridChange.Refuse("");
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        if (t.Decl.Show.Count > 0 && t.Decl.ShowLine > 0)
+        if (t.Decl.Show.Count > 0 && wb.LineOf(t.Decl.ShowAt) > 0)
         {
-            string line = lines[t.Decl.ShowLine - 1];
-            return new GridChange(true, "", [new LineEdit(bookPath, t.Decl.ShowLine - 1, line.TrimEnd().Length, line.Length, ", " + column.Name)]);
+            string line = lines[wb.LineOf(t.Decl.ShowAt) - 1];
+            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(t.Decl.ShowAt) - 1, line.TrimEnd().Length, line.Length, ", " + column.Name)]);
         }
-        if (t.Decl.HideLine > 0 && t.Decl.Hide.Contains(column.Name))
+        if (wb.LineOf(t.Decl.HideAt) > 0 && t.Decl.Hide.Contains(column.Name))
         {
             var left = t.Decl.Hide.Where(n => n != column.Name).ToList();
-            if (left.Count == 0) return new GridChange(true, "", []) { Cuts = [new LineCut(bookPath, t.Decl.HideLine - 1, t.Decl.HideLine - 1)] };
-            string line = lines[t.Decl.HideLine - 1];
+            if (left.Count == 0) return new GridChange(true, "", []) { Cuts = [new LineCut(bookPath, wb.LineOf(t.Decl.HideAt) - 1, wb.LineOf(t.Decl.HideAt) - 1)] };
+            string line = lines[wb.LineOf(t.Decl.HideAt) - 1];
             int at = line.IndexOf("hide", StringComparison.Ordinal) + 4;
-            return new GridChange(true, "", [new LineEdit(bookPath, t.Decl.HideLine - 1, at, line.Length, " " + string.Join(", ", left))]);
+            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(t.Decl.HideAt) - 1, at, line.Length, " " + string.Join(", ", left))]);
         }
         return GridChange.Refuse($"'{t.Name}' hides '{column.Name}' by a pattern: change its `hide` or `show` line in the book.");
     }
@@ -713,61 +714,46 @@ public static partial class GridEditor
         string Same(string one) => one.Replace('\\', '/');
         // Marked by its name: the name is taken out of the line that has it (a row of a file: a line at the margin; a
         // row by its key: a line of its table, `among`). A line it was the only name of goes with it.
-        var naming = wb.Decl.Marks.Concat(among.SelectMany(t => t.Decl.Marks)).Where(m => m.At.Any(a => string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase))).ToList();
+        var naming = wb.BookMarks.Concat(among.SelectMany(wb.MarksUnder)).Where(m => m.Named.Any(a => string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase))).ToList();
         if (naming.Count > 0)
         {
             var edits = new List<LineEdit>();
             var cuts = new List<LineCut>();
             foreach (var holds in naming)
             {
-                var left = holds.At.Where(a => !string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase)).ToList();
-                string line = lines[holds.Line - 1];
-                // (A line at the margin goes with the empty line under it, when it stands alone between empty lines or at
-                // the top: the one that was put there with it.)
-                int end = holds.Line - 1;
-                if (left.Count == 0 && wb.Decl.Marks.Contains(holds) && end + 1 < lines.Length && lines[end + 1].Trim().Length == 0 && (end == 0 || lines[end - 1].Trim().Length == 0)) end++;
-                if (left.Count == 0) cuts.Add(new LineCut(bookPath, holds.Line - 1, end));
-                else edits.Add(new LineEdit(bookPath, holds.Line - 1, line.IndexOf("at", line.IndexOf("mark", StringComparison.Ordinal) + 4, StringComparison.Ordinal) + 2, line.Length, " " + string.Join(", ", left)));
+                var left = holds.Named.Where(a => !string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase)).ToList();
+                string line = lines[wb.LineOf(holds.At) - 1];
+                // (A line at the margin goes with the empty line put there with it: the one over it at the end of the book,
+                // where nothing under it moves; else the one under it, when it stands alone between empty lines or at the top.)
+                int first = wb.LineOf(holds.At) - 1, end = wb.LineOf(holds.At) - 1;
+                bool margin = left.Count == 0 && wb.BookMarks.Contains(holds);
+                if (margin && lines.Skip(end + 1).All(l => l.Trim().Length == 0) && first > 0 && lines[first - 1].Trim().Length == 0) first--;
+                else if (margin && end + 1 < lines.Length && lines[end + 1].Trim().Length == 0 && (end == 0 || lines[end - 1].Trim().Length == 0)) end++;
+                if (left.Count == 0) cuts.Add(new LineCut(bookPath, first, end));
+                else edits.Add(new LineEdit(bookPath, wb.LineOf(holds.At) - 1, line.IndexOf("at", line.IndexOf("mark", StringComparison.Ordinal) + 4, StringComparison.Ordinal) + 2, line.Length, " " + string.Join(", ", left)));
             }
             return new GridChange(true, "", edits) { Cuts = cuts };
         }
         if (marked()) return GridChange.Refuse("A condition of a table marks this row (`mark CONDITION`): change the condition in the book to unmark it.");
 
         // Named anew: on the last line that names rows there (the book's margin, or the table), while that line is not long.
-        var there = (under == null ? wb.Decl.Marks : under.Decl.Marks).Where(m => m.At.Count > 0).ToList();
-        if (there.Count > 0 && lines[there[^1].Line - 1].TrimEnd().Length + name.Length < 110)
+        var there = (under == null ? wb.BookMarks : wb.MarksUnder(under)).Where(m => m.Named.Count > 0).ToList();
+        if (there.Count > 0 && lines[wb.LineOf(there[^1].At) - 1].TrimEnd().Length + name.Length < 110)
         {
-            var last = there[^1];
-            return new GridChange(true, "", [new LineEdit(bookPath, last.Line - 1, lines[last.Line - 1].TrimEnd().Length, lines[last.Line - 1].Length, ", " + name)]);
+            var end = there[^1];
+            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(end.At) - 1, lines[wb.LineOf(end.At) - 1].TrimEnd().Length, lines[wb.LineOf(end.At) - 1].Length, ", " + name)]);
         }
         if (under != null)
         {
-            int at = there.Count > 0 ? there[^1].Line - 1 : Under(lines, under);
+            int at = there.Count > 0 ? wb.LineOf(there[^1].At) - 1 : Under(wb, lines, under);
             return new GridChange(true, "", [new LineEdit(bookPath, at, lines[at].Length, lines[at].Length, "\n  mark at " + name)]);
         }
-        if (there.Count > 0)
-        {
-            int at = there[^1].Line - 1;
-            return new GridChange(true, "", [new LineEdit(bookPath, at, lines[at].Length, lines[at].Length, "\nmark at " + name)]);
-        }
-        // At the margin, with what the book says of itself: under its last line before its first table, value or other
-        // block (its title, `colors`, `readonly`, the notes there). A book that begins with a block: over it.
-        int head = -1;
-        for (int i = 0; i < lines.Length; i++)
-        {
-            string l = lines[i];
-            if (l.Trim().Length == 0) continue;
-            if (char.IsWhiteSpace(l[0]) || !(l.StartsWith("//", StringComparison.Ordinal) || l.StartsWith("book ", StringComparison.Ordinal) || l == "book"
-                || l.StartsWith("colors ", StringComparison.Ordinal) || l.StartsWith("style ", StringComparison.Ordinal) || l.StartsWith("readonly", StringComparison.Ordinal))) break;
-            // (A note that stands right over a block is the block's: the line goes over it.)
-            if (l.StartsWith("//", StringComparison.Ordinal) && i + 1 < lines.Length && lines[i + 1].Trim().Length > 0 && !lines[i + 1].StartsWith("//", StringComparison.Ordinal)
-                && !lines[i + 1].StartsWith("book", StringComparison.Ordinal) && !lines[i + 1].StartsWith("colors ", StringComparison.Ordinal) && !lines[i + 1].StartsWith("style ", StringComparison.Ordinal)
-                && !lines[i + 1].StartsWith("readonly", StringComparison.Ordinal)) break;
-            head = i;
-        }
-        return head < 0
-            ? new GridChange(true, "", [new LineEdit(bookPath, 0, 0, 0, "mark at " + name + "\n\n")])
-            : new GridChange(true, "", [new LineEdit(bookPath, head, lines[head].Length, lines[head].Length, "\nmark at " + name)]);
+        // At the margin, at the end of the book, under an empty line: where a reader finds the marks made from the
+        // preview together. (The book takes it without being calculated again: Workbook.Take.)
+        int last = lines.Length;
+        while (last > 0 && lines[last - 1].Trim().Length == 0) last--;
+        if (last == 0) return new GridChange(true, "", [new LineEdit(bookPath, 0, 0, lines[0].Length, "mark at " + name)]);
+        return new GridChange(true, "", [new LineEdit(bookPath, last - 1, lines[last - 1].Length, lines[last - 1].Length, "\n\nmark at " + name)]);
     }
 
     /// <summary>

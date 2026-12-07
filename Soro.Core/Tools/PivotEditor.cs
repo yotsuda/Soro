@@ -99,7 +99,7 @@ public static partial class PivotEditor
         if (function != null && function != "count" && column == null) return BookEdit.Refuse($"{function} needs a column.");
 
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        int start = pivot.Decl.Line - 1, end = start + 1;
+        int start = wb.LineOf(pivot.Decl.At) - 1, end = start + 1;
         while (end < lines.Length && (lines[end].Length == 0 || char.IsWhiteSpace(lines[end][0]))) end++;
         while (end > start + 1 && lines[end - 1].Trim().Length == 0) end--;       // the empty lines after the pivot are not its own
         var block = lines[start..end].ToList();
@@ -208,7 +208,7 @@ public static class StripesEditor
         if (shade != null && !TableDecl.Shades.Contains(shade)) return BookEdit.Refuse($"'{shade}' is not one of {string.Join(", ", TableDecl.Shades)}.");
 
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        int start = (t?.Decl.Line ?? view!.Line) - 1, end = start + 1;
+        int start = wb.LineOf(t?.Decl.At ?? view!.At) - 1, end = start + 1;
         while (end < lines.Length && (lines[end].Length == 0 || char.IsWhiteSpace(lines[end][0]))) end++;
         while (end > start + 1 && lines[end - 1].Trim().Length == 0) end--;
         var block = lines[start..end].ToList();

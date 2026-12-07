@@ -22,8 +22,11 @@ public sealed record EmptyValue : Value
     public static readonly EmptyValue Instance = new();
 }
 
-/// <summary>A row of another table, held by a column whose type is that table.</summary>
-public sealed record RowValue(TableData Table, int Row) : Value;
+/// <summary>
+/// A row of another table, held by a column whose type is that table. The table is named, not held: a value is of no
+/// one calculation of the book, so that a cell kept from the version before means the same row in the next one.
+/// </summary>
+public sealed record RowValue(string Table, int Row) : Value;
 
 /// <summary>
 /// A failed calculation. <see cref="Propagated"/> marks an error that was read from another cell,

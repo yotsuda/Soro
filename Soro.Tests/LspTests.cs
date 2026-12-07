@@ -446,6 +446,50 @@ public class LspTests
     }
 
     [Fact]
+    public async Task A_row_marked_at_the_end_of_the_book_shows_at_once_among_the_marked_rows()
+    {
+        const string book = "table items from items.csv\n  key id\n  col price : int\n";
+        var (rpc, client, uri, _) = await Open(book);
+        Take(client.Previews);
+        async Task<int[]> Shown() =>
+            [.. (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "items", from = 0, count = 10 }))
+                .GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("number").GetInt32())];
+        async Task<string> Mark(int row, bool whole = false)
+        {
+            var marked = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/mark", new { uri, table = "items", row, whole });
+            Assert.True(marked.GetProperty("ok").GetBoolean(), marked.GetProperty("message").GetString());
+            return string.Concat(marked.GetProperty("files")[0].GetProperty("edits").EnumerateArray().Select(e => e.GetProperty("text").GetString()));
+        }
+        async Task Typed(int version, string text)
+        {
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version }, contentChanges = new[] { new { text } } });
+            Take(client.Previews);
+        }
+        // Marked from the preview: a line at the end, which the book takes as it is (only marks changed).
+        Assert.Equal("\n\nmark at items.csv:3", await Mark(1));
+        string one = book + "\nmark at items.csv:3\n";
+        await Typed(2, one);
+        // Only the marked rows shown; then another marked on that line: what is shown follows it, though the book was
+        // not calculated again (the rows shown before are not kept); and with the marks taken away, none.
+        var only = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/marked", new { uri, table = "items", around = 0 });
+        Assert.True(only.GetProperty("ok").GetBoolean(), only.GetProperty("message").GetString());
+        Assert.Equal([2], await Shown());
+        Assert.Equal(", items.csv:2", await Mark(0, whole: true));      // (a, which is not shown: the row of the table itself)
+        await Typed(3, one.Replace("items.csv:3", "items.csv:3, items.csv:2"));
+        Assert.Equal([1, 2], await Shown());
+        var next = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/nextMark", new { uri, table = "items", row = -1, back = false });
+        Assert.Equal(2, next.GetProperty("count").GetInt32());
+        await Typed(4, book);
+        Assert.Empty(await Shown());
+        // A change to anything else is calculated as before.
+        await Typed(5, book + "  col twice = price * 2\n");
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/marked", new { uri, table = "items", around = (int?)null });
+        var row = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "items", from = 1, count = 1 })).GetProperty("rows")[0];
+        Assert.Equal("400", row.GetProperty("cells")[3].GetString());
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task The_next_marked_row_is_said_with_which_of_how_many_it_is()
     {
         const string book = """
@@ -484,6 +528,45 @@ public class LspTests
         Assert.True(only.GetProperty("ok").GetBoolean());
         var shown = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "m", from = 0, count = 10 });
         Assert.Equal([2, 4], shown.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("number").GetInt32()));
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public async Task A_row_under_an_opened_row_of_a_pivot_says_its_mark_and_is_marked_as_a_row_of_its_table()
+    {
+        const string book = """
+            table m
+              key k
+              col kind
+              col v : int
+              - a, x, 1
+              - b, y, 5
+              - c, x, 2
+              - d, x, 7
+              mark v >= 5
+
+            pivot byKind from m
+              rows kind
+              col all = sum(v)
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        // The rows of x: a, c, d; d is marked, by the condition (not by a line that names it).
+        var x = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/detail", new { uri, table = "byKind", row = 0 });
+        var rows = x.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal([false, false, true], rows.Select(r => r.GetProperty("mark").GetBoolean()));
+        var why = rows[2].GetProperty("markBy");
+        Assert.False(why.GetProperty("named").GetBoolean());
+        Assert.Equal("v >= 5", why.GetProperty("by")[0].GetProperty("text").GetString());
+
+        // Marked from there: the row of the table itself (a), though its own tab shows it sorted (d first).
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/sort", new { uri, table = "m", column = 2, descending = true });
+        var a = rows[0].GetProperty("row").GetInt32();
+        var marked = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/mark", new { uri, table = "m", row = a, whole = true });
+        Assert.True(marked.GetProperty("ok").GetBoolean(), marked.GetProperty("message").GetString());
+        var written = string.Concat(marked.GetProperty("files").EnumerateArray().SelectMany(f => f.GetProperty("edits").EnumerateArray()).Select(e => e.GetProperty("text").GetString()));
+        Assert.Contains("mark at", written);
+        Assert.Contains("a", written.Replace("mark at", ""));
+        Assert.DoesNotContain("d", written.Replace("mark at", ""));
         rpc.Dispose();
     }
 

@@ -85,6 +85,7 @@ public sealed partial class Workbook
             if (m.Groups[2].Success) said = $"unknown table '{m.Groups[1].Value}' (tables: {string.Join(", ", _tables.Keys)})";
             return null;
         }
+        Note(t.Rows);
         List<Column>? only = null;
         if (m.Groups[2].Success)
         {
@@ -128,6 +129,17 @@ public sealed partial class Workbook
     public string Embed(string markdown)
     {
         if (!markdown.Contains("{{", StringComparison.Ordinal)) return markdown;
+        // Worked out once for the book: a calculated book does not change (a changed one is another book, which takes
+        // what each quote came to when neither it nor what it read changed: Quoted), and the preview is made again each
+        // time a table is looked at otherwise. (`{{ count(全体.行 where …) }}` over a log of 1.4 million rows took 3.7
+        // seconds each time ★ Marks was pressed, for the same answer.)
+        return _embedded.GetOrAdd(markdown, EmbedNow);
+    }
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _embedded = new(StringComparer.Ordinal);
+
+    string EmbedNow(string markdown)
+    {
         var result = new StringBuilder();
         bool block = false;
         foreach (var line in markdown.Split('\n'))
@@ -160,16 +172,30 @@ public sealed partial class Workbook
         return Regex.Replace(result.ToString(), @"\n{3,}", "\n\n").Trim('\n');
     }
 
-    // What stands in a text for `{{ question }}`.
+    // What stands in a text for `{{ question }}`: a unit of the book, made when a text is shown (a text that was not
+    // changed, of a book whose tables it quotes were not, is not worked out again: DESIGN.md §11.3). What it is made of
+    // is the question, and what the tables hide.
     string Quoted(string question)
     {
+        lock (_units) return Made(new LeafKey("quote", question), new Green(question, Hiding), () => QuotedNow(question));
+    }
+
+
+    string QuotedNow(string question)
+    {
         static string Plain(string text) => Regex.Replace(text.Replace('\n', ' ').Replace("\r", ""), @"[\\`*_\[\]<|]", @"\$0");
-        string Failed(string why) => $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
+        // (What cannot be answered may be answered once the book names what it asks for: it is not taken again.)
+        string Failed(string why)
+        {
+            if (_making is { } making) making.Loose = true;
+            return $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
+        }
         if (question.Length == 0) return Failed("nothing is asked: write a table, a table with its columns (`TABLE: A, B`) or with `where`, or an expression");
         if (RowsOf(question, out var said) is var (t, rows, only))
         {
             if (rows.Count == 0) return $"\n\n*{Plain(t.Name)}: no rows*\n\n";
             var columns = only ?? t.Shown;
+            foreach (var c in columns) Note(t, c);
             // Numbers stand at the right, as they do in the grid: told by the first cell of the column that holds something.
             bool Right(Column c) => rows.Take(50).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue;
             var table = new StringBuilder("\n\n");

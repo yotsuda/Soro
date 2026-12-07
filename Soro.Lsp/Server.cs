@@ -550,8 +550,9 @@ public sealed partial class Server(JsonRpc rpc)
             if (version is { } v && v != doc.Version) return;
             if (mine.IsCancellationRequested) return;       // asked for anew since: that one calculates it
             var text = doc.Text;
-            // The CSV files open in the editor are read as they stand there, saved or not; the cells
-            // calculated before from the parts of them that did not change are kept.
+            // The CSV files open in the editor are read as they stand there, saved or not. The book is calculated from the
+            // one before: what neither its lines nor the files it read changed is taken as it was (DESIGN.md §11.3), a mark
+            // or a word of a text in a moment, a cell typed in a file with the rows about it.
             Workbook book;
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(mine.Token))
             {
@@ -571,7 +572,7 @@ public sealed partial class Server(JsonRpc rpc)
                             Interlocked.Exchange(ref sent, now);
                             _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, done, of, what });
                         };
-                        try { return new Workbook(text, doc.Dir, doc.Sources, limit.Token); }
+                        try { return new Workbook(text, doc.Dir, doc.Sources, limit.Token, doc.Book); }
                         finally
                         {
                             Workbook.Progress.Value = null;
@@ -944,7 +945,7 @@ public sealed partial class Server(JsonRpc rpc)
             _fileMarks.TryGetValue(doc.Uri, out var before);
             // Only for files that are open in a grid of their own, and tables that mark rows.
             var open = _stores.Values.Select(s => s.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var marking = book.Tables.Where(t => t.Decl.Marks.Count > 0 && !t.Decl.IsPivot && t.FilesRead.Count + (t.Source == null ? 0 : 1) > 0).ToList();
+            var marking = book.Tables.Where(t => book.MarksUnder(t).Count > 0 && !t.Decl.IsPivot && t.FilesRead.Count + (t.Source == null ? 0 : 1) > 0).ToList();
             var found = new Dictionary<string, Dictionary<int, string>>(StringComparer.OrdinalIgnoreCase);
             if (open.Count > 0)
                 foreach (var t in marking)
@@ -1115,7 +1116,7 @@ public sealed partial class Server(JsonRpc rpc)
             bool marked = marks && book.IsMarked(t, r);
             object? markBy = null;
             if (marked && book.WhyMarked(t, r) is var (named, by))
-                markBy = new { named, by = by.Select(m => new { text = m.Condition!.Text, line = m.Line }).ToArray() };
+                markBy = new { named, by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
             rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, number = (looked ? t.SourceRow(r) : r) + 1, place = book.PlaceName(t, r), cells, errors, state = states.GetValueOrDefault(r), mark = marked, markBy });
         }
         return new { from, total = t.RowCount, table = t.Name, rows };
@@ -1154,6 +1155,8 @@ public sealed partial class Server(JsonRpc rpc)
         if (columns.Length == 0) columns = [.. Enumerable.Range(0, source.Shown.Count)];
         var right = new bool[columns.Length];
         var seen = new bool[columns.Length];
+        // (Each says whether its table marks it, and why, as a row of that table's own tab says: it is marked from here too.)
+        bool marks = book.HasMarks(source);
         foreach (int r in behind.Take(most))
         {
             var cells = new string[columns.Length];
@@ -1164,7 +1167,11 @@ public sealed partial class Server(JsonRpc rpc)
                 // Numbers line up on the right: told by the first cell of the column that holds something.
                 if (!seen[c] && v is not EmptyValue) { seen[c] = true; right[c] = v is NumberValue; }
             }
-            rows.Add(new { row = r, line = book.RowPlace(source, r) is { } place ? place.Line + 1 : r + 1, number = rows.Count + 1, place = book.PlaceName(source, r), cells });
+            bool marked = marks && book.IsMarked(source, r);
+            object? markBy = null;
+            if (marked && book.WhyMarked(source, r) is var (byName, by))
+                markBy = new { named = byName, by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
+            rows.Add(new { row = r, line = book.RowPlace(source, r) is { } place ? place.Line + 1 : r + 1, number = rows.Count + 1, place = book.PlaceName(source, r), cells, mark = marked, markBy });
         }
         // (`columns`: which of the columns the table shows each is, for a cell to be gone to where it is written.)
         return new { source = source.Name, header = columns.Select(c => source.Shown[c].Name).ToArray(), columns, right, total = behind.Count, rows };
@@ -1322,7 +1329,10 @@ public sealed partial class Server(JsonRpc rpc)
     public object? TableMark(JsonElement p)
     {
         if (TableOf(p) is not var (book, t, doc) || book.FindTable(t.Name) is not { } named) return null;
-        return Answer(GridEditor.Mark(book, PathOf(doc.Uri), doc.Text, named, t, p.GetProperty("row").GetInt32()));
+        // `whole`: the row is of the table itself, not as the reader looks at it (a row under an opened row of a pivot,
+        // which counts the rows of its source so, filtered in its own tab or not).
+        bool whole = p.TryGetProperty("whole", out var w) && w.ValueKind == JsonValueKind.True;
+        return Answer(GridEditor.Mark(book, PathOf(doc.Uri), doc.Text, named, whole ? named : t, p.GetProperty("row").GetInt32()));
     }
 
     /// <summary>
@@ -1607,13 +1617,13 @@ public sealed partial class Server(JsonRpc rpc)
         foreach (var v in book.Decl.Values)
         {
             var value = book.Values.FirstOrDefault(x => x.Name == v.Name).Value;
-            if (value != null) Lens(v.Line, value is ErrorValue e ? $"✗ {e.Code}" : "= " + book.Format(value));
+            if (value != null) Lens(book.LineOf(v.At), value is ErrorValue e ? $"✗ {e.Code}" : "= " + book.Format(value));
         }
         foreach (var t in book.Tables)
         {
-            Lens(t.Decl.Line, $"{Count(t.RowCount, "row")} × {Count(t.Shown.Count, "column")}", "soro.showTable", uri, t.Name);
+            Lens(book.LineOf(t.Decl.At), $"{Count(t.RowCount, "row")} × {Count(t.Shown.Count, "column")}", "soro.showTable", uri, t.Name);
             // Each `total` line: what its columns come to.
-            foreach (var group in t.Decl.TotalLines.Where(l => l.Key != "cell").GroupBy(l => l.Value))
+            foreach (var group in t.Decl.TotalAt.Where(l => l.Key != "cell").GroupBy(l => book.LineOf(l.Value)))
             {
                 var parts = group.Where(l => t.Totals.ContainsKey(l.Key)).Select(l => $"{l.Key} = {book.Format(t.Totals[l.Key])}").ToList();
                 if (parts.Count > 0) Lens(group.Key, string.Join("   ", parts.Take(4)) + (parts.Count > 4 ? "   …" : ""));
@@ -1622,7 +1632,7 @@ public sealed partial class Server(JsonRpc rpc)
             {
                 // (The line of `widths`: the first under the table that starts with the word.)
                 var lines = doc.Text.Split('\n');
-                for (int i = t.Decl.Line; i < lines.Length && (lines[i].Length == 0 || char.IsWhiteSpace(lines[i][0])); i++)
+                for (int i = book.LineOf(t.Decl.At); i < lines.Length && (lines[i].Length == 0 || char.IsWhiteSpace(lines[i][0])); i++)
                     if (lines[i].TrimStart().StartsWith("widths ", StringComparison.Ordinal)) { Lens(i + 1, "Choose the columns…", "soro.chooseWidths", uri, i); break; }
             }
         }
@@ -1632,8 +1642,8 @@ public sealed partial class Server(JsonRpc rpc)
         foreach (var d in book.Decl.Charts)
         {
             if (book.Charts.FirstOrDefault(c => c.Name == d.Name) is { } drawn)
-                Lens(d.Line, $"{Count(drawn.Categories.Count, "place")} × {drawn.Series.Count:N0} series", "soro.showTable", uri, d.Name);
-            Lens(d.Line, $"Kind: {d.Kind} · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseChartKind", uri, d.Line - 1,
+                Lens(book.LineOf(d.At), $"{Count(drawn.Categories.Count, "place")} × {drawn.Series.Count:N0} series", "soro.showTable", uri, d.Name);
+            Lens(book.LineOf(d.At), $"Kind: {d.Kind} · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseChartKind", uri, book.LineOf(d.At) - 1,
                 ChartDecl.Kinds.Select(k => new { name = k, says = ChartKindSays.GetValueOrDefault(k, "") }).ToArray());
         }
         // Over a `colors` and a `style` line (the book's, or a chart's own): the set it says, and how to change it.
@@ -1653,23 +1663,23 @@ public sealed partial class Server(JsonRpc rpc)
             {
                 int column = 2 + book.Decl.Scenarios.IndexOf(sc.Decl);
                 int differ = compared.Rows.Count(r => r[column] != r[1]);
-                Lens(sc.Decl.Line, sc.Wrong != null ? "✗ " + sc.Wrong : $"{Count(differ, "value")} come{(differ == 1 ? "s" : "")} out otherwise · show", sc.Wrong != null ? "" : "soro.showTable", uri, Variants.Table);
+                Lens(book.LineOf(sc.Decl.At), sc.Wrong != null ? "✗ " + sc.Wrong : $"{Count(differ, "value")} come{(differ == 1 ? "s" : "")} out otherwise · show", sc.Wrong != null ? "" : "soro.showTable", uri, Variants.Table);
             }
         foreach (var t in Variants.Tests(book))
         {
-            Lens(t.Decl.Line, t.Wrong != null ? "✗ " + t.Wrong : t.Passed ? "✓ passes" : $"✗ fails: {t.Expect.Count(c => !c.Holds):N0} of {t.Expect.Count:N0} not as expected");
-            foreach (var c in t.Expect) Lens(c.Condition.Line, (c.Holds ? "✓ " : "✗ ") + c.Says);
+            Lens(book.LineOf(t.Decl.At), t.Wrong != null ? "✗ " + t.Wrong : t.Passed ? "✓ passes" : $"✗ fails: {t.Expect.Count(c => !c.Holds):N0} of {t.Expect.Count:N0} not as expected");
+            foreach (var c in t.Expect) Lens(book.LineOf(c.Condition.At), (c.Holds ? "✓ " : "✗ ") + c.Says);
         }
         // A solve: how it stands with the values written (its conditions hold or not, what its objective comes to), and
         // the command that solves it: the values found are written into their lines.
         foreach (var s in Solver.States(book))
         {
-            Lens(s.Decl.Line, s.Wrong != null ? "✗ " + s.Wrong : (s.Holds ? "✓ the conditions hold" : $"✗ {s.Conditions.Count(c => !c.Holds):N0} of {s.Conditions.Count:N0} conditions not met") + (s.Objective == null ? "" : $" · {s.Decl.Objective} = {s.Objective}"));
-            if (s.Wrong == null) Lens(s.Decl.Line, "Solve", "soro.solve", uri, s.Decl.Name);
-            foreach (var c in s.Conditions) Lens(c.Condition.Line, (c.Holds ? "✓ " : "✗ ") + c.Says);
+            Lens(book.LineOf(s.Decl.At), s.Wrong != null ? "✗ " + s.Wrong : (s.Holds ? "✓ the conditions hold" : $"✗ {s.Conditions.Count(c => !c.Holds):N0} of {s.Conditions.Count:N0} conditions not met") + (s.Objective == null ? "" : $" · {s.Decl.Objective} = {s.Objective}"));
+            if (s.Wrong == null) Lens(book.LineOf(s.Decl.At), "Solve", "soro.solve", uri, s.Decl.Name);
+            foreach (var c in s.Conditions) Lens(book.LineOf(c.Condition.At), (c.Holds ? "✓ " : "✗ ") + c.Says);
         }
         foreach (var c in book.Checks)
-            Lens(c.Decl.Line, c.Failed == 0 && c.NotEvaluated == 0
+            Lens(book.LineOf(c.Decl.At), c.Failed == 0 && c.NotEvaluated == 0
                 ? (c.Table == null ? "✓ holds" : $"✓ holds for {Count(c.Rows, "row")}")
                 : c.Table == null ? "✗ does not hold" : $"✗ does not hold for {c.Failed + c.NotEvaluated:N0} of {Count(c.Rows, "row")}");
         return lenses;
@@ -1687,12 +1697,12 @@ public sealed partial class Server(JsonRpc rpc)
         }
 
         var symbols = new List<(int Line, object Symbol)>();
-        foreach (var v in book.Decl.Values) symbols.Add((v.Line, Symbol(v.Name, v.Formula.Text, 14 /* constant */, v.Line)));
+        foreach (var v in book.Decl.Values) symbols.Add((book.LineOf(v.At), Symbol(v.Name, v.Formula.Text, 14 /* constant */, book.LineOf(v.At))));
         foreach (var t in book.Decl.Tables)
         {
-            var columns = t.Cols.Select(c => Symbol(c.Name, c.Formula?.Text ?? c.TypeText ?? "", c.Formula == null ? 8 /* field */ : 12 /* function */, c.Line));
+            var columns = t.Cols.Select(c => Symbol(c.Name, c.Formula?.Text ?? c.TypeText ?? "", c.Formula == null ? 8 /* field */ : 12 /* function */, book.LineOf(c.At)));
             var detail = t.IsPivot ? $"pivot from {t.SourceTable}" : t.SourceFile ?? t.SourceTable ?? "";
-            symbols.Add((t.Line, Symbol(t.Name, detail, 5 /* class */, t.Line, columns)));
+            symbols.Add((book.LineOf(t.At), Symbol(t.Name, detail, 5 /* class */, book.LineOf(t.At), columns)));
         }
         return symbols.OrderBy(s => s.Line).Select(s => s.Symbol).ToArray();
     }
@@ -1735,31 +1745,32 @@ public sealed partial class Server(JsonRpc rpc)
         {
             for (int depth = 0; t != null && depth < 8; t = Table(t.SourceTable), depth++)
             {
-                if (t.Cols.FirstOrDefault(c => c.Name == name) is { } col) return col.Line;
+                if (t.Cols.FirstOrDefault(c => c.Name == name) is { } col) return book.LineOf(col.At);
                 if (t.Keys.Contains(name))
                 {
-                    for (int l = t.Line; l < lines.Length && (l == t.Line || lines[l].Length == 0 || char.IsWhiteSpace(lines[l][0])); l++)
+                    for (int l = book.LineOf(t.At); l < lines.Length && (l == book.LineOf(t.At) || lines[l].Length == 0 || char.IsWhiteSpace(lines[l][0])); l++)
                         if (lines[l].TrimStart().StartsWith("key ", StringComparison.Ordinal)) return l + 1;
-                    return t.Line;
+                    return book.LineOf(t.At);
                 }
             }
             return null;
         }
+        int? Line(Statement? at) => at == null ? null : book.LineOf(at);
 
         int? found;
         if (owner != null) found = Column(Table(owner), word);
         else
         {
             // The block the line is in: a table, or a view or a chart of one.
-            var tops = decl.Tables.Select(t => (t.Line, Table: (TableDecl?)t))
-                .Concat(decl.Views.Select(v => (v.Line, Table(v.Source)))).Concat(decl.Charts.Select(c => (c.Line, Table(c.Source))))
-                .Concat(decl.Values.Select(v => (v.Line, (TableDecl?)null))).Concat(decl.Checks.Select(c => (c.Line, (TableDecl?)null)))
-                .Where(t => t.Line <= at + 1).OrderBy(t => t.Line).ToList();
-            var around = tops.Count > 0 && (text.Length == 0 || char.IsWhiteSpace(text[0]) || tops[^1].Line == at + 1) ? tops[^1].Item2 : null;
+            var tops = decl.Tables.Select(t => (book.LineOf(t.At), Table: (TableDecl?)t))
+                .Concat(decl.Views.Select(v => (book.LineOf(v.At), Table(v.Source)))).Concat(decl.Charts.Select(c => (book.LineOf(c.At), Table(c.Source))))
+                .Concat(decl.Values.Select(v => (book.LineOf(v.At), (TableDecl?)null))).Concat(decl.Checks.Select(c => (book.LineOf(c.At), (TableDecl?)null)))
+                .Where(t => t.Item1 <= at + 1).OrderBy(t => t.Item1).ToList();
+            var around = tops.Count > 0 && (text.Length == 0 || char.IsWhiteSpace(text[0]) || tops[^1].Item1 == at + 1) ? tops[^1].Item2 : null;
             bool indented = text.Length > 0 && char.IsWhiteSpace(text[0]);
             found = (indented ? Column(around, word) : null)
-                ?? Table(word)?.Line ?? decl.Views.FirstOrDefault(v => v.Name == word)?.Line ?? decl.Charts.FirstOrDefault(c => c.Name == word)?.Line
-                ?? decl.Values.FirstOrDefault(v => v.Name == word)?.Line
+                ?? Line(Table(word)?.At ?? decl.Views.FirstOrDefault(v => v.Name == word)?.At ?? decl.Charts.FirstOrDefault(c => c.Name == word)?.At
+                    ?? decl.Values.FirstOrDefault(v => v.Name == word)?.At)
                 ?? Column(around, word);
             // A column's name alone, outside a table: when one table only has it, that one's.
             if (found == null && decl.Tables.Select(t => Column(t, word)).OfType<int>().Distinct().ToList() is { Count: 1 } only) found = only[0];
@@ -2304,7 +2315,7 @@ public sealed partial class Server(JsonRpc rpc)
             {
                 bool Number(TableData t, Column c) => Lexer.IsName(c.Name) && !t.Keys.Contains(c) && Sample(t, c) is NumberValue;
                 var of = (book?.Tables ?? []).Where(t => Lexer.IsName(t.Name) && t.Columns.Any(c => Number(t, c)))
-                    .OrderByDescending(t => t.Decl.IsPivot).ThenByDescending(t => t.Decl.Line <= at + 1).ThenByDescending(t => t.Decl.Line).FirstOrDefault();
+                    .OrderByDescending(t => t.Decl.IsPivot).ThenByDescending(t => book.LineOf(t.Decl.At) <= at + 1).ThenByDescending(t => book.LineOf(t.Decl.At)).FirstOrDefault();
                 if (of == null) return null;
                 var value = of.Columns.FirstOrDefault(c => Number(of, c) && Sample(of, c) is NumberValue { Percent: false }) ?? of.Columns.First(c => Number(of, c));
                 // Along the bottom: what the key says a row is; without a key, the first column that is no number (said
@@ -2455,12 +2466,12 @@ public sealed partial class Server(JsonRpc rpc)
         int line = p.GetProperty("position").GetProperty("line").GetInt32() + 1;
 
         string? text = null;
-        if (book.Decl.Values.FirstOrDefault(v => v.Line == line) is { } value) text = book.Explain(value.Name);
+        if (book.Decl.Values.FirstOrDefault(v => book.LineOf(v.At) == line) is { } value) text = book.Explain(value.Name);
         else
         {
             foreach (var t in book.Tables)
             {
-                var column = t.Columns.FirstOrDefault(c => c.Decl?.Line == line && c.Decl.Formula != null);
+                var column = t.Columns.FirstOrDefault(c => book.LineOf(c.Decl?.At) == line && c.Decl.Formula != null);
                 if (column == null) continue;
                 text = t.RowCount == 0 ? $"'{t.Name}' has no rows yet." : book.ExplainCell(t, 0, column);
                 break;

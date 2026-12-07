@@ -75,14 +75,16 @@ public static class BookCache
         lock (Gate)
         {
             Books.RemoveAll(b => DateTime.UtcNow - b.Used > Idle);
-            var kept = Books.FirstOrDefault(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase) && b.Text == text);
-            if (kept != null)
+            // (The book of the path as it was: the same, when neither its text nor what it read changed; else the version
+            // the new one is made from, which takes what of it still holds.)
+            var kept = Books.FirstOrDefault(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase));
+            if (kept != null && kept.Text == text)
             {
                 if (kept.Inputs.Unchanged(kept.Book)) { kept.Used = DateTime.UtcNow; return (kept.Book, kept.Made); }
                 Books.Remove(kept);
             }
             if (!Making.TryGetValue(key, out making!))
-                Making[key] = making = new Lazy<Kept>(() => Make(full, text), LazyThreadSafetyMode.ExecutionAndPublication);
+                Making[key] = making = new Lazy<Kept>(() => Make(full, text, kept?.Book), LazyThreadSafetyMode.ExecutionAndPublication);
         }
         try
         {
@@ -109,10 +111,11 @@ public static class BookCache
         lock (Gate) Books.RemoveAll(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase));
     }
 
-    static Kept Make(string full, string text)
+    static Kept Make(string full, string text, Workbook? previous)
     {
         var dir = System.IO.Path.GetDirectoryName(full)!;
-        var book = new Workbook(text, dir);
+        // (Its files as they were read for it, read again when they changed on the disk: the same trees where they did not.)
+        var book = new Workbook(text, dir, previous?.Sources, previous: previous);
         return new Kept(full, text, book, BookInputs.Of(book, dir), DateTime.UtcNow);
     }
 }

@@ -7,7 +7,7 @@ namespace Soro;
 /// <paramref name="KeyColumns"/> columns name the row; the others are one for each value across
 /// and each column shown. Cells are text, as a report shows them.
 /// </summary>
-public sealed record ViewTable(string Name, int Line, string Source, string? Note, List<string> Columns, List<bool> Right, int KeyColumns, List<string[]> Rows)
+public sealed record ViewTable(string Name, Statement At, string Source, string? Note, List<string> Columns, List<bool> Right, int KeyColumns, List<string[]> Rows)
 {
     /// <summary>The shade of every other row, when the view says one.</summary>
     public string? Stripes { get; init; }
@@ -23,7 +23,7 @@ public sealed record ChartSeries(string Name, double?[] Values);
 /// A `chart`: what is along the bottom (<paramref name="Categories"/>), and the numbers over it.
 /// <paramref name="Kind"/>: bar or line. <paramref name="Unit"/>: the unit of the numbers, when they have one.
 /// </summary>
-public sealed record Chart(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit)
+public sealed record Chart(string Name, Statement At, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit)
 {
     /// <summary>The colors it is drawn in and the shapes it is drawn with: its own, else the book's, else `standard`.</summary>
     public string Colors { get; init; } = ChartLooks.Standard;
@@ -44,26 +44,26 @@ public sealed partial class Workbook
     {
         var taken = new HashSet<string>(_tables.Keys);
         foreach (var d in Decl.Views)
-            if (Named(d.Name, d.Line, taken) && Source(d.Source, d.Line) is { } t && View(d, t) is { } view) Views.Add(view);
+            if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t && View(d, t) is { } view) Views.Add(view);
         foreach (var d in Decl.Charts)
-            if (Named(d.Name, d.Line, taken) && Source(d.Source, d.Line) is { } t && Draw(d, t) is { } chart) Charts.Add(chart);
+            if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t && Draw(d, t) is { } chart) Charts.Add(chart);
     }
 
-    bool Named(string name, int line, HashSet<string> taken)
+    bool Named(string name, Statement? line, HashSet<string> taken)
     {
         if (taken.Add(name) && !_values.ContainsKey(name)) return true;
         Error("SR203", $"the name '{name}' is used twice: a table, a pivot, a view, a chart and a value each need a name of their own", line);
         return false;
     }
 
-    TableData? Source(string name, int line)
+    TableData? Source(string name, Statement? line)
     {
         if (FindTable(name) is { } t) return t;
         Error("SR201", $"unknown table '{name}' (tables: {string.Join(", ", _tables.Keys)})", line);
         return null;
     }
 
-    Column? ColumnOf(TableData t, string name, int line)
+    Column? ColumnOf(TableData t, string name, Statement? line)
     {
         if (t.Find(name) is { } c) return c;
         Error("SR201", $"unknown column '{name}' in '{t.Name}' (columns: {string.Join(", ", t.Columns.Select(x => x.Name))})", line, t.Name);
@@ -89,16 +89,16 @@ public sealed partial class Workbook
     {
         if (d.Across == null || d.Show.Count == 0)
         {
-            Error("SR110", "a view needs `across COLUMN` and `show COLUMN, …` under it", d.Line);
+            Error("SR110", "a view needs `across COLUMN` and `show COLUMN, …` under it", d.At);
             return null;
         }
-        var across = ColumnOf(t, d.Across, d.Line);
-        var shown = d.Show.Select(s => ColumnOf(t, s, d.Line)).ToList();
+        var across = ColumnOf(t, d.Across, d.At);
+        var shown = d.Show.Select(s => ColumnOf(t, s, d.At)).ToList();
         if (across == null || shown.Contains(null)) return null;
         // What is left of the key names a row of the view; with the value across, it names one row of the table.
         if (!t.Keys.Contains(across) || t.Keys.Count < 2)
         {
-            Error("SR230", $"a view goes across a key column, and what is left of the key names its rows: '{d.Across}' is not {(t.Keys.Count == 0 ? $"that ('{t.Name}' has no key)" : $"one of two or more key columns of '{t.Name}' (key: {string.Join(", ", t.Keys.Select(k => k.Name))})")}", d.Line, t.Name);
+            Error("SR230", $"a view goes across a key column, and what is left of the key names its rows: '{d.Across}' is not {(t.Keys.Count == 0 ? $"that ('{t.Name}' has no key)" : $"one of two or more key columns of '{t.Name}' (key: {string.Join(", ", t.Keys.Select(k => k.Name))})")}", d.At, t.Name);
             return null;
         }
 
@@ -141,7 +141,7 @@ public sealed partial class Workbook
                 // Numbers line up on the right: told by what the column holds (a calculated column has no declared type).
                 right.Add(Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, column!)).FirstOrDefault(v => v is not EmptyValue) is NumberValue);
             }
-        var view = new ViewTable(d.Name, d.Line, t.Name, d.Note, names, right, rowKeys.Count, rows) { Stripes = d.Stripes };
+        var view = new ViewTable(d.Name, d.At, t.Name, d.Note, names, right, rowKeys.Count, rows) { Stripes = d.Stripes };
         view.Plain.AddRange(plain);
         return view;
     }
@@ -152,23 +152,23 @@ public sealed partial class Workbook
     {
         if (d.Values.Count == 0)
         {
-            Error("SR110", "a chart needs `y COLUMN, …` under it: the numbers it draws", d.Line);
+            Error("SR110", "a chart needs `y COLUMN, …` under it: the numbers it draws", d.At);
             return null;
         }
-        var values = d.Values.Select(v => ColumnOf(t, v, d.Line)).ToList();
-        var by = d.By == null ? null : ColumnOf(t, d.By, d.Line);
-        var x = d.X == null ? null : ColumnOf(t, d.X, d.Line);
+        var values = d.Values.Select(v => ColumnOf(t, v, d.At)).ToList();
+        var by = d.By == null ? null : ColumnOf(t, d.By, d.At);
+        var x = d.X == null ? null : ColumnOf(t, d.X, d.At);
         if (values.Contains(null) || (d.By != null && by == null) || (d.X != null && x == null)) return null;
         if (by != null && values.Count > 1)
         {
-            Error("SR231", $"a chart split `by {d.By}` draws one column, a line or a set of bars for each value of '{d.By}': it has {values.Count} ({string.Join(", ", d.Values)})", d.Line, t.Name);
+            Error("SR231", $"a chart split `by {d.By}` draws one column, a line or a set of bars for each value of '{d.By}': it has {values.Count} ({string.Join(", ", d.Values)})", d.At, t.Name);
             return null;
         }
 
         // A pie is the parts of one whole: one column, a slice for each row.
         if (d.Kind == "pie" && (values.Count > 1 || by != null))
         {
-            Error("SR233", $"a pie is of one column, a slice for each row: write one `y COLUMN`, and no `by`{(values.Count > 1 ? $" (it has {values.Count}: {string.Join(", ", d.Values)}; `chart/stack` draws several as parts of a bar)" : " (`chart/stack` draws what is split by a column)")}", d.Line, t.Name);
+            Error("SR233", $"a pie is of one column, a slice for each row: write one `y COLUMN`, and no `by`{(values.Count > 1 ? $" (it has {values.Count}: {string.Join(", ", d.Values)}; `chart/stack` draws several as parts of a bar)" : " (`chart/stack` draws what is split by a column)")}", d.At, t.Name);
             return null;
         }
 
@@ -177,7 +177,7 @@ public sealed partial class Workbook
         if (along.Count == 0) along = [.. t.Columns.Where(c => c != by && !values.Contains(c)).Take(1)];
         if (along.Count == 0)
         {
-            Error("SR232", $"the chart has nothing to put along the bottom: name a column with `x COLUMN`", d.Line, t.Name);
+            Error("SR232", $"the chart has nothing to put along the bottom: name a column with `x COLUMN`", d.At, t.Name);
             return null;
         }
         string Label(int row) => string.Join(" / ", along.Select(c => Format(GetCell(t, row, c))));
@@ -212,12 +212,12 @@ public sealed partial class Workbook
         // The unit of the numbers drawn: that of the first of them (a calculated column has no declared type to ask).
         var first = Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, values[0]!)).OfType<NumberValue>().FirstOrDefault();
         var unit = first == null ? "" : first.Percent ? "%" : first.Unit.ToString();
-        return new Chart(d.Name, d.Line, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
+        return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
         {
             Colors = d.Colors ?? Decl.Colors ?? ChartLooks.Standard, Style = d.Style ?? Decl.Style ?? ChartLooks.Standard,
         };
     }
 
     void TooMany(ChartDecl d, int count) =>
-        Diagnostics.Add(new Diagnostic("SR901", Severity.Info, $"the chart '{d.Name}' has {count:N0} places along the bottom: the first {MostCategories} are drawn (a pivot makes fewer of them)", d.Line));
+        Say(new Diagnostic("SR901", Severity.Info, $"the chart '{d.Name}' has {count:N0} places along the bottom: the first {MostCategories} are drawn (a pivot makes fewer of them)", 0), d.At);
 }

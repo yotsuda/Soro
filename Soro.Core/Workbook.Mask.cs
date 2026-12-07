@@ -39,9 +39,21 @@ public sealed partial class Workbook
 
     // Of a table read from files with `mask secrets`: how many of its rows, in how many files, seem to hold a secret. A
     // finding of its own (a log that writes tokens out is worth telling), said by count, never by value.
+    // (A unit for each table: what it reads is the table's rows.)
     void CountSecrets()
     {
         foreach (var t in Tables.Where(t => t.Decl.MaskSecrets && t.FilesRead.Count > 0))
+            Made<object?>(new LeafKey("secrets", t.Key!), new Green(t.Decl.At), () =>
+            {
+                // (The first row is named by its file, by its path when another table reads a file of that name.)
+                foreach (var files in Tables.Where(other => other.FilesRead.Count > 0)) Note(files.Rows);
+                CountSecrets(t);
+                return null;
+            });
+    }
+
+    void CountSecrets(TableData t)
+    {
         {
             var raw = t.Columns.Where(c => c.Raw != null).ToList();
             int rows = 0, first = -1;
@@ -62,11 +74,15 @@ public sealed partial class Workbook
                 }
             }
             if (rows > 0)
-                Diagnostics.Add(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? RowLabel(t, first)}); they are masked where the table is shown, but they are in the files: tell whoever keeps them", t.Decl.Line, t.Name));
+                Say(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? RowLabel(t, first)}); they are masked where the table is shown, but they are in the files: tell whoever keeps them", 0, t.Name), t.Decl.At);
         }
     }
 
     readonly Dictionary<TableData, (bool Secrets, HashSet<string> Columns)> _masks = [];
+
+    // What every table masks, as a green: of what is shown of the tables (what a text quotes of them).
+    Green? _hiding;
+    Green Hiding => _hiding ??= new Green([.. Tables.Select(t => (object?)$"{t.Name}: {t.Decl.MaskSecrets} {string.Join(", ", t.Decl.Masked)}")]);
 
     // What a table masks: what it says, and what the tables it is made from say.
     (bool Secrets, HashSet<string> Columns) MaskOf(TableData t)

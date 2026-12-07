@@ -30,6 +30,7 @@ public static class Variants
     }
     static readonly ConditionalWeakTable<Workbook, Of> Kept = [];
 
+
     /// <summary>The name of the table the scenarios are laid out in.</summary>
     public const string Table = "scenarios";
 
@@ -63,7 +64,7 @@ public static class Variants
             var own = table.Columns.Where(c => c.Kind == ColumnKind.Data).Select(c => c.Name).ToList();
             if (given.Columns.FirstOrDefault(c => !own.Contains(c)) is { } unknown) return (null, $"'{given.Table}' has no column '{unknown}' to give rows by (its columns: {string.Join(", ", own)})");
             if (given.Rows.FirstOrDefault(r => r.Fields.Length != given.Columns.Count) is { Fields: not null } odd)
-                return (null, $"a row of '{given.Table}' has {odd.Fields.Length} fields for {given.Columns.Count} columns ({string.Join(", ", given.Columns)}): line {odd.Line}");
+                return (null, $"a row of '{given.Table}' has {odd.Fields.Length} fields for {given.Columns.Count} columns ({string.Join(", ", given.Columns)}): line {wb.LineOf(odd.At)}");
             // Each row in the order of the table's own columns; a column that is not named is empty.
             var rows = given.Rows.Select(r => own.Select(c => given.Columns.IndexOf(c) is >= 0 and var at ? r.Fields[at] : "").ToArray()).ToList();
             if (table.Decl.SourceFile is { } file)
@@ -80,11 +81,11 @@ public static class Variants
             else
             {
                 string written = string.Join("\n", rows.Select(r => "  - " + string.Join(", ", r.Select(f => Field(f, ',')))));
-                foreach (var (_, at) in table.Decl.Rows) lines[at - 1] = "";
+                foreach (var row in table.Decl.Rows) lines[wb.LineOf(row.At) - 1] = "";
                 // (Put where its first row was; a table with no row yet: after its last line.)
-                int last = table.Decl.Line - 1;
+                int last = wb.LineOf(table.Decl.At) - 1;
                 while (last + 1 < lines.Length && lines[last + 1].Length > 0 && char.IsWhiteSpace(lines[last + 1][0])) last++;
-                int put = table.Decl.Rows.Count > 0 ? table.Decl.Rows[0].Line - 1 : last;
+                int put = table.Decl.Rows.Count > 0 ? wb.LineOf(table.Decl.Rows[0].At) - 1 : last;
                 lines[put] = table.Decl.Rows.Count > 0 ? written : lines[put] + "\n" + written;
             }
         }
@@ -94,10 +95,10 @@ public static class Variants
             if (wb.Decl.Values.FirstOrDefault(v => v.Name == set.Name) is not { } value)
                 return (null, $"'{set.Name}' is not a value of the book (values: {string.Join(", ", wb.Decl.Values.Select(v => v.Name))})");
             if (!seen.Add(set.Name)) return (null, $"'{set.Name}' is given twice");
-            lines[value.Line - 1] = Solver.Line(lines[value.Line - 1], set.Formula);
+            lines[wb.LineOf(value.At) - 1] = Solver.Line(lines[wb.LineOf(value.At) - 1], set.Formula);
         }
         var sources = files.Count == 0 ? wb.Sources : new BookSources(path => files.GetValueOrDefault(path) ?? wb.Sources.Tree(path));
-        return (new Workbook(string.Join("\n", lines), wb.BaseDir, sources), null);
+        return (new Workbook(string.Join("\n", lines), wb.BaseDir, sources, previous: wb), null);
     }
 
     public static List<ScenarioState> Scenarios(Workbook wb)
@@ -144,7 +145,7 @@ public static class Variants
             cells.AddRange(others.Select(o => o == null ? "✗" : o.GetValueOrDefault(value.Name, "")));
             if (cells.Skip(2).Any(c => c != cells[1])) rows.Add([.. cells]);
         }
-        var table = new ViewTable(Table, scenarios[0].Decl.Line, "", null, names, [.. names.Select((_, i) => i > 0)], 1, rows);
+        var table = new ViewTable(Table, scenarios[0].Decl.At, "", null, names, [.. names.Select((_, i) => i > 0)], 1, rows);
         table.Plain.AddRange(rows);
         return table;
     }
@@ -164,19 +165,19 @@ public static class Variants
         if (of.Findings != null) return of.Findings;
         var found = new List<Diagnostic>();
         if (wb.Decl.Scenarios.Count > 0 && (wb.FindTable(Table) != null || wb.Decl.Views.Any(v => v.Name == Table) || wb.Decl.Charts.Any(c => c.Name == Table) || wb.Decl.Pages.Any(p => p.Name == Table)))
-            found.Add(new Diagnostic("SR203", Severity.Error, $"the name '{Table}' is used: the scenarios of a book are laid out in a table of that name", wb.Decl.Scenarios[0].Line));
+            found.Add(new Diagnostic("SR203", Severity.Error, $"the name '{Table}' is used: the scenarios of a book are laid out in a table of that name", wb.LineOf(wb.Decl.Scenarios[0].At)));
         foreach (var s in Scenarios(wb))
         {
-            if (s.Wrong != null) found.Add(new Diagnostic("SR251", Severity.Error, $"scenario '{s.Decl.Name}': {s.Wrong}", s.Decl.Line));
+            if (s.Wrong != null) found.Add(new Diagnostic("SR251", Severity.Error, $"scenario '{s.Decl.Name}': {s.Wrong}", wb.LineOf(s.Decl.At)));
             else if (s.Book!.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error && !wb.Diagnostics.Any(own => own.Code == d.Code && own.Line == d.Line && own.Message == d.Message)) is { } broken)
-                found.Add(new Diagnostic("SR252", Severity.Warning, $"scenario '{s.Decl.Name}': with its values the book does not calculate: {broken.Message}", s.Decl.Line));
+                found.Add(new Diagnostic("SR252", Severity.Warning, $"scenario '{s.Decl.Name}': with its values the book does not calculate: {broken.Message}", wb.LineOf(s.Decl.At)));
         }
         foreach (var t in Tests(wb))
         {
-            if (t.Wrong != null) found.Add(new Diagnostic("SR253", Severity.Error, $"test '{t.Decl.Title}': {t.Wrong}", t.Decl.Line));
+            if (t.Wrong != null) found.Add(new Diagnostic("SR253", Severity.Error, $"test '{t.Decl.Title}': {t.Wrong}", wb.LineOf(t.Decl.At)));
             else
                 foreach (var c in t.Expect.Where(c => !c.Holds))
-                    found.Add(new Diagnostic("SR420", Severity.Error, $"test '{t.Decl.Title}' fails: expected `{c.Condition.Text}`, but it is {c.Says}", c.Condition.Line));
+                    found.Add(new Diagnostic("SR420", Severity.Error, $"test '{t.Decl.Title}' fails: expected `{c.Condition.Text}`, but it is {c.Says}", wb.LineOf(c.Condition.At)));
         }
         return of.Findings = found;
     }

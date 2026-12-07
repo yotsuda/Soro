@@ -188,7 +188,7 @@ public sealed partial class Workbook
             else of = File.Exists(full) ? [full] : [];
             if (of.Length == 0)
             {
-                Error("SR222", $"no file matches '{part}' (looked in {BaseDir})", t.Decl.Line, t.Name);
+                Error("SR222", $"no file matches '{part}' (looked in {BaseDir})", t.Decl.At, t.Name);
                 return;
             }
             foreach (var file in of) if (!found.Contains(file, StringComparer.OrdinalIgnoreCase)) found.Add(file);
@@ -235,18 +235,14 @@ public sealed partial class Workbook
         }
         t.Files.AddRange(files);
 
-        bool named0 = t.Decl.ColumnNames != null || t.Decl.ReadsText;
-        string[]? header = null;
-        var records = new List<GreenRecord>();
-        var places = new List<int>();
-        int read = 0;
-        foreach (var file in files)
+        // The trees of the files, as they are now: one large file is read in outline, its columns as they are asked for
+        // (several files together are read whole).
+        var trees = new CsvTree?[files.Length];
+        for (int i = 0; i < files.Length; i++)
         {
+            var file = files[i];
             var name = Path.GetFileName(file);
-            if (files.Length > 1) told?.Invoke(read, files.Length, $"{t.Name}: {(t.Decl.Pattern == null ? "reading" : "putting together")} {name} ({read + 1:#,0} of {files.Length:#,0} files)");
-            read++;
-            // One large file is read in outline: its columns as they are asked for. (Several files together are read whole.)
-            CsvTree tree;
+            if (files.Length > 1) told?.Invoke(i, files.Length, $"{t.Name}: {(t.Decl.Pattern == null ? "reading" : "taking")} {name} ({i + 1:#,0} of {files.Length:#,0} files)");
             try
             {
                 // Columns at fixed places (`widths`): the file is cut there, whatever its name ends with. A text read by a
@@ -254,18 +250,60 @@ public sealed partial class Workbook
                 // (Of several files, the rows were made above and are kept: here they are only taken.)
                 var along = told == null || files.Length > 1 ? null : (Action<long, long>)((at, of) =>
                     told((int)(at * 1000 / Math.Max(of, 1)), 1000, $"{t.Name}: reading {name} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB)"));
-                tree = _sources.Tree(file, outline: files.Length == 1, together: files, rows: TextRows(t, file, along, _stop));
+                trees[i] = _sources.Tree(file, outline: files.Length == 1, together: files, rows: TextRows(t, file, along, _stop));
             }
-            catch (InvalidDataException e) { Error("SR223", e.Message, t.Decl.Line, t.Name); continue; }
+            catch (InvalidDataException e) { Error("SR223", e.Message, t.Decl.At, t.Name); }
+        }
+
+        // The rows: those of the version before, when the table says the same of them and its files are the same trees.
+        var green = new Green([.. t.Decl.Shape, .. files, .. trees]);
+        t.Rows = Kept(new RowsKey(t.Key!), green) ?? Make(new RowsKey(t.Key!), green, () => FileRowsOf(t, files, trees));
+        var rows = (FileRows)t.Rows.Made!;
+        if (rows.Header == null) return;
+        t.Records = rows.Records;
+        t.RowCount = rows.Records.Length;
+        t.Segments = rows.Segments;
+        t.Outlined = rows.Outlined;
+        t.RecordOf = rows.RecordOf;
+        for (int k = 0; k < rows.Header.Length; k++)
+        {
+            t.Columns.Add(new Column(rows.Header[k], ColumnKind.Data) { Raw = new FieldColumn(t, k) });
+            // A column of a large file that the book does not speak of is left aside: not read whole, not checked
+            // cell by cell, and what kind of value it holds is told by its first rows. (A name that is part of
+            // another word in the book counts as spoken of: too many columns read is slow, too few would be wrong.)
+            if (t.Outlined != null && !Text.Contains(rows.Header[k], StringComparison.Ordinal)) t.Aside.Add(k);
+        }
+    }
+
+    /// <summary>
+    /// The rows of a table that reads files, as they were read from the files' trees: the unit of its rows comes to this.
+    /// <see cref="Header"/> null: the files have no columns (an empty file, files of other columns), as was said.
+    /// </summary>
+    internal sealed record FileRows(GreenRecord[] Records, List<Segment> Segments, string[]? Header, CsvFile? Outlined, int[]? RecordOf);
+
+    FileRows FileRowsOf(TableData t, string[] files, CsvTree?[] trees)
+    {
+        var told = Progress.Value;
+        bool named0 = t.Decl.ColumnNames != null || t.Decl.ReadsText;
+        string[]? header = null;
+        var records = new List<GreenRecord>();
+        var segments = new List<Segment>();
+        var places = new List<int>();
+        for (int i = 0; i < files.Length; i++)
+        {
+            var file = files[i];
+            var name = Path.GetFileName(file);
+            if (files.Length > 1) told?.Invoke(i, files.Length, $"{t.Name}: putting together {name} ({i + 1:#,0} of {files.Length:#,0} files)");
+            if (trees[i] is not { } tree) continue;
             var outlined = _sources.OutlineOf(tree);
             // A file with nothing in it at all is a table not begun yet (one made from the preview, by its name): it has
             // no columns, which is said, and is no error. Its first line is typed there.
             if (tree.RecordCount == 0 && files.Length == 1 && !named0)
             {
-                Diagnostics.Add(new Diagnostic("SR226", Severity.Warning, $"'{name}' is empty: the table has no columns yet. Name them in its first line (in the preview: the + beside the columns)", t.Decl.Line, t.Name));
+                Say(new Diagnostic("SR226", Severity.Warning, $"'{name}' is empty: the table has no columns yet. Name them in its first line (in the preview: the + beside the columns)", 0, t.Name), t.Decl.At);
                 continue;
             }
-            if (tree.RecordCount == 0 || tree[0].IsBlank) { Error("SR223", $"'{name}' is empty, or starts with an empty line: its first line must name the columns", t.Decl.Line, t.Name); continue; }
+            if (tree.RecordCount == 0 || tree[0].IsBlank) { Error("SR223", $"'{name}' is empty, or starts with an empty line: its first line must name the columns", t.Decl.At, t.Name); continue; }
 
             // `names A, B, C`: the book names the columns, and the first line of the file is a row as any other. (For a
             // text of columns at fixed places the names are written into what is made of it: there the first line is them.)
@@ -275,12 +313,12 @@ public sealed partial class Workbook
             if (header == null)
             {
                 var twice = head.GroupBy(h => h).FirstOrDefault(g => g.Count() > 1);
-                if (twice != null) { Error("SR223", $"'{name}' has two columns named '{twice.Key}'", t.Decl.Line, t.Name); return; }
+                if (twice != null) { Error("SR223", $"'{name}' has two columns named '{twice.Key}'", t.Decl.At, t.Name); return new FileRows([], [], null, null, null); }
                 header = head;
             }
             else if (!header.SequenceEqual(head))
             {
-                Error("SR221", $"'{name}' has the columns ({string.Join(", ", head)}), but the files before it have ({string.Join(", ", header)})", t.Decl.Line, t.Name);
+                Error("SR221", $"'{name}' has the columns ({string.Join(", ", head)}), but the files before it have ({string.Join(", ", header)})", t.Decl.At, t.Name);
                 continue;
             }
 
@@ -292,35 +330,21 @@ public sealed partial class Workbook
                 var chunk = tree.Chunks[c];
                 var cells = RowsOf(chunk, header.Length, header: c == 0 && !named);
                 foreach (int w in cells.Wide)
-                    Error("SR223", $"'{name}' line {tree.LineOf(firstRecord + w) + 1} has {chunk[w].FieldCount} fields, but there are {header.Length} columns", t.Decl.Line, t.Name);
-                t.Segments.Add(new Segment(file, tree, chunk, firstRecord, cells, records.Count));
+                    Error("SR223", $"'{name}' line {tree.LineOf(firstRecord + w) + 1} has {chunk[w].FieldCount} fields, but there are {header.Length} columns", t.Decl.At, t.Name);
+                segments.Add(new Segment(file, tree, chunk, firstRecord, cells, records.Count));
                 records.AddRange(cells.Rows);
                 if (outlined != null)
                 {
                     // Where each row is in the file: the rows are the records RowsOf took (not the header, not blank, not too wide).
-                    for (int i = c == 0 && !named ? 1 : 0; i < chunk.Length; i++)
-                        if (!chunk[i].IsBlank && chunk[i].FieldCount <= header.Length) places.Add(firstRecord + i);
+                    for (int r = c == 0 && !named ? 1 : 0; r < chunk.Length; r++)
+                        if (!chunk[r].IsBlank && chunk[r].FieldCount <= header.Length) places.Add(firstRecord + r);
                 }
                 firstRecord += chunk.Length;
             }
         }
-        if (header == null) return;
-
-        t.Records = [.. records];
-        t.RowCount = records.Count;
-        if (files.Length == 1 && _sources.OutlineOf(_sources.Tree(files[0], outline: true, rows: TextRows(t, files[0]))) is { } large)
-        {
-            t.Outlined = large;
-            t.RecordOf = [.. places];
-        }
-        for (int k = 0; k < header.Length; k++)
-        {
-            t.Columns.Add(new Column(header[k], ColumnKind.Data) { Raw = new FieldColumn(t, k) });
-            // A column of a large file that the book does not speak of is left aside: not read whole, not checked
-            // cell by cell, and what kind of value it holds is told by its first rows. (A name that is part of
-            // another word in the book counts as spoken of: too many columns read is slow, too few would be wrong.)
-            if (t.Outlined != null && !_bookText.Contains(header[k], StringComparison.Ordinal)) t.Aside.Add(k);
-        }
+        if (header == null) return new FileRows([], [], null, null, null);
+        var large = files.Length == 1 && trees[0] is { } one ? _sources.OutlineOf(one) : null;
+        return new FileRows([.. records], segments, header, large, large == null ? null : [.. places]);
     }
 
     /// <summary>
@@ -330,7 +354,7 @@ public sealed partial class Workbook
     /// </summary>
     internal (string File, int Index, int Line) Place(TableData t, int row)
     {
-        if (t.Segments.Count == 0) return ("", row, row < t.InlineLines.Count ? t.InlineLines[row] : 0);
+        if (t.Segments.Count == 0) return ("", row, row < t.InlineRows.Count ? LineOf(t.InlineRows[row]) - 1 : 0);
         // The segment by halves (`file()`, `line()` are asked of every row of a log of millions: each answer is quick),
         // then the row's record and line, worked out once for the segment.
         var segments = t.Segments;
@@ -388,12 +412,11 @@ public sealed partial class Workbook
         return -1;
     }
 
-    // ---- cells kept from the calculation before ----
+    // ---- the columns of a file's table ----
 
-    readonly List<(TableData Table, int Row, Column Column, ErrorValue Error)> _keptErrors = [];
-
-    // Gives the columns nobody typed their types, then puts back every cell that was calculated
-    // before from a chunk that is still in the file. After an edit that is all but a chunk or two.
+    // Gives the columns nobody typed their types, and each column whose cells read only their own row what it is
+    // calculated as: what is worked out of it chunk by chunk (subtotals, the values a pivot groups by) is kept with the
+    // chunks, for the chunks of the files that stayed.
     void PrepareCsv(TableData t)
     {
         if (t.Segments.Count == 0) return;
@@ -422,18 +445,7 @@ public sealed partial class Workbook
         // Where each column is in the file is part of it: a header renamed or moved must not bring back another column's cells.
         var types = string.Join("|", data.Select(c => $"{c.Name}@{((FieldColumn)c.Raw!).Field}:{c.Type.Kind}:{c.Type}"));
         foreach (var c in t.Columns)
-        {
             c.Signature = c.Raw is FieldColumn aside && t.Aside.Contains(aside.Field) ? null : Signature(t, c, types);
-            if (c.Signature == null) continue;
-            foreach (var s in t.Segments)
-            {
-                if (!s.Cells.Columns.TryGetValue(c.Name, out var kept) || kept.Signature != c.Signature) continue;
-                Array.Copy(kept.Values, 0, c.Cells, s.FirstRow, kept.Values.Length);
-                if (!kept.Failed) continue;
-                for (int i = 0; i < kept.Values.Length; i++)
-                    if (kept.Values[i] is ErrorValue { Propagated: false } e) _keptErrors.Add((t, s.FirstRow + i, c, e));
-            }
-        }
     }
 
     // Of a large file: the kinds of value a column holds, in every row. (Of a column the book speaks of:
@@ -458,24 +470,9 @@ public sealed partial class Workbook
         return cells.Kinds[field] = mask;
     }
 
-    // After everything is calculated: the cells of each chunk that had none kept are kept with it.
-    void KeepCsv(TableData t)
-    {
-        foreach (var c in t.Columns.Where(c => c.Signature != null))
-        {
-            foreach (var s in t.Segments)
-            {
-                if (s.Cells.Columns.TryGetValue(c.Name, out var kept) && kept.Signature == c.Signature) continue;
-                var values = new Value?[s.Cells.Rows.Length];
-                Array.Copy(c.Cells, s.FirstRow, values, 0, values.Length);
-                s.Cells.Columns[c.Name] = (c.Signature!, values, Array.Exists(values, v => v is ErrorValue));
-            }
-        }
-    }
-
     // What a column's cells depend on besides their own row's text, as text: two calculations with
     // the same signature give the same cell for the same record. Null: the cell depends on other
-    // rows or other tables (an aggregate, a lookup), so it is calculated every time.
+    // rows or other tables (an aggregate, a lookup), so what is worked out of it is not kept with the chunks.
     string? Signature(TableData t, Column c, string types)
     {
         if (c.Raw is FieldColumn field) return c.Type.Kind == TypeKind.Ref ? null : $"data@{field.Field}:{c.Type.Kind}:{c.Type}";

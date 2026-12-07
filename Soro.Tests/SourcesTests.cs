@@ -153,6 +153,38 @@ public class SourcesTests
     }
 
     [Fact]
+    public void Other_mark_at_lines_calculate_nothing_again_and_mark_the_rows_as_written_now()
+    {
+        var dir = Logs();
+        var wb = new Workbook(Marked, dir);
+        Assert.Equal([1, 2], wb.MarkedRows(wb.FindTable("全体")!));
+        // The book made from the one before, as the editor makes it: the rows marked as written now, and nothing of the
+        // book calculated again.
+        Workbook Next(string text, params int[] marked)
+        {
+            var next = Equivalence.Next(wb, text);
+            Assert.Empty(Equivalence.Remade(wb, next));
+            Assert.Equal(marked, next.MarkedRows(next.FindTable("全体")!));
+            return wb = next;
+        }
+        // A name added to a `mark at` line, a line of it added at the end.
+        Next(Marked.Replace("mark at db.csv:2", "mark at db.csv:2, web.log:1"), 0, 1, 2);
+        Next(Marked + "\nmark at db.csv:3\n", 1, 2, 3);
+        Assert.True(BookModel.Build(wb).Tables.Single().Marks);
+        Assert.Contains("3 of 4 rows are marked", wb.Query("全体 marked"));
+        // Taken away: the rows a condition marks stay.
+        string now = Marked.Replace("mark at db.csv:2\n", "");
+        Next(now, 2);
+        // Put at the head of the book, every line under it moves (where a line stands is not calculated).
+        Next("mark at db.csv:2\n" + now, 1, 2);
+        // Another condition: what it marks is found again (a mark is asked of the rows, not calculated with the book).
+        var other = now.Replace("TIMEOUT", "ERROR");
+        var changed = Equivalence.Next(wb, other);
+        Assert.Empty(Equivalence.Remade(wb, changed));
+        Equivalence.Same(new Workbook(other, dir), changed, "another condition");
+    }
+
+    [Fact]
     public void A_row_is_marked_and_unmarked_from_the_preview_by_a_line_of_the_book()
     {
         var dir = Logs();
@@ -168,8 +200,8 @@ public class SourcesTests
             return string.Join("\n", lines);
         }
         // A row of a file is named at the margin of the book: it is that row in every table that reads the file. On
-        // the line that names rows there already; a book that has none gets one, under what it says of itself (a book
-        // that begins with a table: over it).
+        // the line that names rows there already; a book that has none gets one at its end, under an empty line (no
+        // other line moves, so the book takes it without being calculated again: see Workbook.TakeMarks).
         Assert.Equal("web.log:1", wb.MarkName(t, 0));
         string more = Applied(Marked, GridEditor.Mark(wb, path, Marked, t, t, 0));
         Assert.Contains("\nmark at db.csv:2, web.log:1\n", more);
@@ -178,10 +210,11 @@ public class SourcesTests
         Assert.Equal([0, 1, 2], again.MarkedRows(again.FindTable("全体")!));
         string none = Marked.Replace("mark at db.csv:2\n", "");
         var plain = new Workbook(none, dir);
-        Assert.StartsWith("mark at db.csv:3\n\ntable 全体 from", Applied(none, GridEditor.Mark(plain, path, none, plain.FindTable("全体")!, plain.FindTable("全体")!, 3)));
-        string titled = "// about\nbook logs\n\n" + none;
-        var withTitle = new Workbook(titled, dir);
-        Assert.StartsWith("// about\nbook logs\nmark at web.log:1\n\ntable", Applied(titled, GridEditor.Mark(withTitle, path, titled, withTitle.FindTable("全体")!, withTitle.FindTable("全体")!, 0)));
+        string first = Applied(none, GridEditor.Mark(plain, path, none, plain.FindTable("全体")!, plain.FindTable("全体")!, 3));
+        Assert.EndsWith("  mark 内容 has \"TIMEOUT\"\n\nmark at db.csv:3\n\n", first);
+        Assert.StartsWith("table 全体 from", first);
+        var firstBook = new Workbook(first, dir);
+        Assert.Equal([2, 3], firstBook.MarkedRows(firstBook.FindTable("全体")!));
 
         // Unmarked: its name taken out of that line; the line with it, when it was the only one.
         string less = Applied(more, GridEditor.Mark(again, path, more, again.FindTable("全体")!, again.FindTable("全体")!, 1));

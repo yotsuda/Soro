@@ -44,7 +44,9 @@ public class IncrementalBookTests
             Sources = new BookSources(_ => Tree);
         }
 
-        public Workbook Calculate(string book = Book) => new(book, Dir, Sources);
+        // (Each calculated from the one before, as the editor does: DESIGN.md §11.3.)
+        Workbook? _last;
+        public Workbook Calculate(string book = Book) => _last = new(book, Dir, Sources, default, _last);
 
         /// <summary>The same book and the same text, with nothing kept.</summary>
         public Workbook Fresh(string book = Book)

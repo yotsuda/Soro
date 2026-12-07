@@ -63,7 +63,7 @@ public static class RowEditor
                     var column = op.Column == null ? null : t.Find(op.Column);
                     if (column == null) return (false, Refuse($"'{t.Name}' has no column '{op.Column}' (columns: {string.Join(", ", t.Columns.Select(c => c.Name))})."));
                     if (column.Raw == null)
-                        return (false, Refuse($"'{column.Name}' is calculated (line {column.Decl?.Line} of the book): change its formula, or the columns it uses."));
+                        return (false, Refuse($"'{column.Name}' is calculated (line {wb.LineOf(column.Decl?.At)} of the book): change its formula, or the columns it uses."));
                     int at = Array.IndexOf(doc.Header, column.Name);
                     var value = op.Value ?? "";
                     actions.Add(() => doc.Set(target, at, value));
@@ -92,7 +92,7 @@ public static class RowEditor
         foreach (var action in actions) action();
         foreach (var doc in docs.Values) doc.Save();
 
-        var after = new Workbook(bookText, baseDir);
+        var after = new Workbook(bookText, baseDir, previous: wb);
         var broken = after.Diagnostics.Where(d => d.Table == t.Name && d.Code is "SR210" or "SR223").ToList();
         if (broken.Count > 0)
         {

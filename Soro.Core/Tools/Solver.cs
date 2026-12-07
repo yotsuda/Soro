@@ -136,15 +136,15 @@ public static class Solver
     }
 
     /// <summary>The text of the book with other numbers in the lines of its values.</summary>
-    static string With(string[] lines, IReadOnlyList<(ValueDecl Decl, NumberLit Like, bool Whole)> varied, double[] x, int digits = 15)
+    static string With(string[] lines, IReadOnlyList<(ValueDecl Decl, int Line, NumberLit Like, bool Whole)> varied, double[] x, int digits = 15)
     {
         var changed = (string[])lines.Clone();
-        for (int i = 0; i < varied.Count; i++) changed[varied[i].Decl.Line - 1] = Line(lines[varied[i].Decl.Line - 1], Shown(varied[i], x[i], digits));
+        for (int i = 0; i < varied.Count; i++) changed[varied[i].Line - 1] = Line(lines[varied[i].Line - 1], Shown(varied[i], x[i], digits));
         return string.Join("\n", changed);
     }
 
     // (A whole number is written whole, whatever the digits asked for.)
-    static string Shown((ValueDecl Decl, NumberLit Like, bool Whole) value, double number, int digits) =>
+    static string Shown((ValueDecl Decl, int Line, NumberLit Like, bool Whole) value, double number, int digits) =>
         value.Whole ? Written(Math.Round(number), value.Like, 15) : Written(number, value.Like, digits);
 
     // The line of a value with another number after its `=` (what stands after the formula, a note, stays).
@@ -212,12 +212,13 @@ public static class Solver
         var before = State(wb, d);
         if (before.Wrong != null) return Stop("wrong", before.Wrong, before);
 
-        var varied = new List<(ValueDecl Decl, NumberLit Like, bool Whole)>();
+        var varied = new List<(ValueDecl Decl, int Line, NumberLit Like, bool Whole)>();
         var x0 = new double[d.Vary.Count];
         for (int i = 0; i < d.Vary.Count; i++)
         {
             Varied(wb, d.Vary[i], out x0[i], out var like);
-            varied.Add((wb.Decl.Values.First(v => v.Name == d.Vary[i]), like!, d.Whole.Contains(d.Vary[i])));
+            var value = wb.Decl.Values.First(v => v.Name == d.Vary[i]);
+            varied.Add((value, wb.LineOf(value.At), like!, d.Whole.Contains(d.Vary[i])));
         }
         int n = x0.Length, m = d.Conditions.Count;
 
@@ -225,7 +226,7 @@ public static class Solver
         // condition's left side less its right. Null when the book cannot say (a division by nothing on the way).
         double[]? At(double[] x)
         {
-            var trial = new Workbook(With(lines, varied, x), baseDir, sources);
+            var trial = new Workbook(With(lines, varied, x), baseDir, sources, previous: wb);
             var at = new double[m + 1];
             if (d.Objective != null) { if (trial.Evaluate(d.Objective) is NumberValue o) at[0] = (double)o.N; else return null; }
             for (int j = 0; j < m; j++)
@@ -242,13 +243,13 @@ public static class Solver
             // And the book then shows its conditions with the same numbers as with every digit: a cost held to 450万円
             // that comes to it is not shown as 4,499,999.8 円 for a digit saved in a value.
             static string Seen(SolveState state) => string.Join("|", state.Conditions.Select(c => c.Says));
-            var whole = new Workbook(With(lines, varied, x), baseDir, sources);
+            var whole = new Workbook(With(lines, varied, x), baseDir, sources, previous: wb);
             double best = d.Objective != null && whole.Evaluate(d.Objective) is NumberValue full ? (double)full.N : 0;
             string seen = Seen(State(whole, d));
             int digits = 15;
             for (int fewer = 4; fewer < 15; fewer++)
             {
-                var trial = new Workbook(With(lines, varied, x, fewer), baseDir, sources);
+                var trial = new Workbook(With(lines, varied, x, fewer), baseDir, sources, previous: wb);
                 var state = State(trial, d);
                 if (!state.Holds || Seen(state) != seen) continue;
                 if (d.Objective != null && !(trial.Evaluate(d.Objective) is NumberValue o && Math.Abs((double)o.N - best) <= 1e-6 * Math.Max(1, Math.Abs(best)))) continue;
@@ -256,8 +257,8 @@ public static class Solver
                 break;
             }
             string solved = With(lines, varied, x, digits);
-            var after = State(new Workbook(solved, baseDir, sources), d);
-            var values = varied.Select((v, i) => new SolvedValue(v.Decl.Name, v.Decl.Line, v.Decl.Formula.Text.Trim(), Shown(v, x[i], digits))).ToList();
+            var after = State(new Workbook(solved, baseDir, sources, previous: wb), d);
+            var values = varied.Select((v, i) => new SolvedValue(v.Decl.Name, v.Line, v.Decl.Formula.Text.Trim(), Shown(v, x[i], digits))).ToList();
             // (What was found is said only when, written into the book, it holds there: the book is the judge.)
             if (!after.Holds) return new SolveResult(d.Name, "wrong", "the numbers found do not meet the conditions when the book is calculated with them: " + string.Join("; ", after.Conditions.Where(c => !c.Holds).Select(c => $"{c.Condition.Text} ({c.Says})")), values, null, before, after);
             bool same = values.All(v => v.Was == v.Now);

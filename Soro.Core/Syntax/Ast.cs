@@ -35,28 +35,79 @@ public sealed record Formula(Expr Root, string Text)
     public string Slice(Expr e) => e.End > e.Start ? Text[e.Start..e.End] : "";
 }
 
-public sealed record ValueDecl(string Name, Formula Formula, int Line);
+/// <summary>
+/// What is written at one place of the book: a line (without its comment), or a text (a ```md fence with its lines).
+/// It is green, as Roslyn's syntax is: it knows its text and what it was read as, never where it stands. The tree of
+/// a version of the book says that (<see cref="BookTree.LineOf"/>). A statement whose text is the same in the next
+/// version is the same statement there, with what it was read as: the declarations are made again only of the lines
+/// that changed, and what is calculated of a declaration is known to be of the same one (DESIGN.md §11).
+/// </summary>
+public sealed class Statement(string text)
+{
+    public string Text => text;
+
+    // What the statement was read as, in each setting it was read in (a column, in a table of so many sources): what
+    // was made of it, or what was wrong with it. (One setting, almost always.)
+    List<(string Setting, object? Read, SyntaxException? Wrong)>? _read;
+
+    /// <summary>What the statement is read as in a setting: read once, and the same object every time after.</summary>
+    internal T Read<T>(string setting, Func<T> read) where T : class
+    {
+        lock (this)
+        {
+            if (_read != null)
+                foreach (var (s, made, wrong) in _read)
+                    if (s == setting) return wrong != null ? throw new SyntaxException(wrong.Message, wrong.Inner) : (T)made!;
+            T value;
+            try { value = read(); }
+            catch (SyntaxException e) { (_read ??= []).Add((setting, null, e)); throw; }
+            (_read ??= []).Add((setting, value, null));
+            return value;
+        }
+    }
+
+    public override string ToString() => text;
+}
+
+public sealed record ValueDecl(string Name, Formula Formula, Statement At);
 
 /// <summary>
 /// A text written in Markdown between a line that starts with ```md and a line that is ```: what the book, or a
-/// table, is about, in words. It is shown over the tables (the book's) or over its table. <see cref="Line"/> is the
-/// line of the fence that opens it.
+/// table, is about, in words. It is shown over the tables (the book's) or over its table. <see cref="At"/> is the
+/// fence, with its lines: its line is the one that opens it.
 /// </summary>
-public sealed record TextDecl(string Text, int Line);
-public sealed record CheckDecl(Formula Formula, bool Warn, int Line);
+public sealed record TextDecl(string Text, Statement At);
+public sealed record CheckDecl(Formula Formula, bool Warn, Statement At);
 
-public sealed class ColDecl(string name, int line)
+/// <summary>A column a table says (`col 金額 = 単価 * 数量`). One the book makes of another (of a source of a table of several) stands at that one's line.</summary>
+public sealed class ColDecl(string name, Statement at)
 {
     public string Name => name;
-    public int Line => line;
-    public string? TypeText { get; set; }
-    public Formula? Formula { get; set; }
+    public Statement At => at;
+    public string? TypeText { get; init; }
+    public Formula? Formula { get; init; }
     /// <summary>
     /// In a table of several sources (`from web.log as web, db.csv as db`): a formula for each of them, in their order
     /// (`col 時刻 = web.timestamp, db.日時`). Null: one formula for every row (<see cref="Formula"/>), or none.
     /// </summary>
-    public List<Formula>? ByPart { get; set; }
-    public string? Note { get; set; }
+    public List<Formula>? ByPart { get; init; }
+    public string? Note { get; init; }
+
+    ColDecl[]? _parts;
+
+    /// <summary>
+    /// Of a column with a formula for each source: the column each source calculates (with that one's formula), made
+    /// once: the same declarations in every version of the book in which this line is the same.
+    /// </summary>
+    public IReadOnlyList<ColDecl>? Parts
+    {
+        get
+        {
+            if (ByPart == null) return null;
+            if (_parts == null) Interlocked.CompareExchange(ref _parts, [.. ByPart.Select(f => new ColDecl(name, at) { Formula = f, TypeText = TypeText })], null);
+            return _parts;
+        }
+    }
 }
 
 /// <summary>
@@ -70,17 +121,30 @@ public sealed class ColDecl(string name, int line)
 /// (`mark 内容 has "timeout"`, any formula a `where` takes), or named (`mark at web.log:120, db.csv:3`: the file and
 /// the line of each; `mark at "設計"`: the key of a row).
 /// </summary>
-public sealed record MarkDecl(Formula? Condition, IReadOnlyList<string> At, int Line);
+public sealed record MarkDecl(Formula? Condition, IReadOnlyList<string> Named, Statement At);
 
 /// <summary>One of the sources of a table that has several (`web.log as web`): a file (by its ending) or a table, and its name there.</summary>
-public sealed record PartDecl(string Source, string Alias, bool IsFile, int Line);
+public sealed record PartDecl(string Source, string Alias, bool IsFile, Statement At);
 
-public sealed record JoinDecl(string Table, string Alias, string Kind, IReadOnlyList<(string Left, string Right, bool Same)> On, int Line);
+public sealed record JoinDecl(string Table, string Alias, string Kind, IReadOnlyList<(string Left, string Right, bool Same)> On, Statement At);
 
-public sealed class TableDecl(string name, int line)
+/// <summary>
+/// A table, a pivot. It is made again whenever a line of it changes (it is only put together: what it is put together
+/// of, each line, is kept where it did not change). One the book makes of another (a source of a table of several, a
+/// table between, a level of a pivot) stands at that one's line.
+/// </summary>
+public sealed class TableDecl(string name, Statement at)
 {
     public string Name => name;
-    public int Line => line;
+    public Statement At => at;
+
+    /// <summary>
+    /// The statements that say what rows the table has: its first line, and the lines under it that say where the rows
+    /// come from and how they are read, which of them and in what order, what they are joined to or grouped by, and the
+    /// columns of the data with their types. Not the formulas of its columns, its checks, totals, marks and texts, or how
+    /// it is shown: a change of those leaves its rows as they were (DESIGN.md §11.3).
+    /// </summary>
+    public List<Statement> Shape { get; } = [];
     public string? SourceFile { get; set; }
     public string? SourceTable { get; set; }
     /// <summary>
@@ -101,8 +165,8 @@ public sealed class TableDecl(string name, int line)
     public List<ColDecl> Cols { get; } = [];
     public List<string> Totals { get; } = [];
 
-    /// <summary>The line of the `total` that names each column (in a pivot, "cell" for the columns its `cols` makes).</summary>
-    public Dictionary<string, int> TotalLines { get; } = [];
+    /// <summary>The `total` line that names each column (in a pivot, "cell" for the columns its `cols` makes).</summary>
+    public Dictionary<string, Statement> TotalAt { get; } = [];
 
     /// <summary>`widths 8, 12, 20`: the file is one of columns at fixed places, each this wide (see FixedRows). Null: it is not.</summary>
     public List<int>? Widths { get; set; }
@@ -118,22 +182,22 @@ public sealed class TableDecl(string name, int line)
 
     /// <summary>`show A, B`: the columns shown, in this order (none: all of them). The others are still there to calculate with.</summary>
     public List<string> Show { get; } = [];
-    public int ShowLine { get; set; }
+    public Statement? ShowAt { get; set; }
 
     /// <summary>`join`, `left join`, `full join`: the tables whose rows are put beside those of the table this one is made from, in order.</summary>
     public List<JoinDecl> Joins { get; } = [];
 
     /// <summary>`where CONDITION`: of a table made from another, only the rows of that one the condition holds for.</summary>
     public Formula? Where { get; set; }
-    public int WhereLine { get; set; }
+    public Statement? WhereAt { get; set; }
 
     /// <summary>`sort A, B desc`: the order of the rows of a table made from another.</summary>
     public List<(string Name, bool Descending)> Sort { get; } = [];
-    public int SortLine { get; set; }
+    public Statement? SortAt { get; set; }
 
     /// <summary>`top 20`: the first so many rows (after `sort`), of a table made from another or of a pivot.</summary>
     public int? Top { get; set; }
-    public int TopLine { get; set; }
+    public Statement? TopAt { get; set; }
 
     /// <summary>`mask secrets`: what looks like a secret in a cell is hidden where the table is shown. `mask A, B`: those columns are hidden whole.</summary>
     public bool MaskSecrets { get; set; }
@@ -147,35 +211,38 @@ public sealed class TableDecl(string name, int line)
 
     /// <summary>`hide A, B`: columns that are not shown. They are still there to calculate with.</summary>
     public List<string> Hide { get; } = [];
-    public int HideLine { get; set; }
+    public Statement? HideAt { get; set; }
     public List<CheckDecl> Checks { get; } = [];
-    public List<(string[] Fields, int Line)> Rows { get; } = [];
+    public List<RowDecl> Rows { get; } = [];
     public string? Note { get; set; }
 
     /// <summary>The texts written under it (` ```md ` fences), in order: shown with the table.</summary>
     public List<TextDecl> Texts { get; } = [];
 }
 
+/// <summary>A row written in the book (`- 設計, 10`): its fields, as written.</summary>
+public sealed record RowDecl(string[] Fields, Statement At);
+
 /// <summary>`page NAME`: a tab of the preview that is text alone, the texts written under it (` ```md ` fences).</summary>
-public sealed class PageDecl(string name, int line)
+public sealed class PageDecl(string name, Statement at)
 {
     public string Name => name;
-    public int Line => line;
+    public Statement At => at;
     public string? Note { get; set; }
     public List<TextDecl> Texts { get; } = [];
 }
 
 /// <summary>A value given another formula: `売上 = 1200万円`, in a scenario or under a test's `given`.</summary>
-public sealed record ValueSet(string Name, string Formula, int Line)
+public sealed record ValueSet(string Name, string Formula, Statement At)
 {
-    public static ValueSet Read(string text, int line)
+    public static ValueSet Read(string text, Statement at)
     {
         int eq = text.IndexOf('=');
         if (eq <= 0 || eq == text.Length - 1) throw new SyntaxException($"write a value and what it is here: NAME = NUMBER (this is: {text})");
         string name = text[..eq].Trim(), formula = text[(eq + 1)..].Trim();
         if (!Lexer.IsName(name)) throw new SyntaxException($"'{name}' is not the name of a value: write NAME = NUMBER");
         ExprParser.Parse(formula);
-        return new ValueSet(name, formula, line);
+        return new ValueSet(name, formula, at);
     }
 }
 
@@ -184,18 +251,18 @@ public sealed record ValueSet(string Name, string Formula, int Line)
 /// line (`- 設計, 10`), as a table written in the book has its rows. The table then has these rows and no others;
 /// a column of it that is not named is empty in them.
 /// </summary>
-public sealed record RowsSet(string Table, List<string> Columns, int Line)
+public sealed record RowsSet(string Table, List<string> Columns, Statement At)
 {
-    public List<(string[] Fields, int Line)> Rows { get; } = [];
+    public List<RowDecl> Rows { get; } = [];
 
     /// <summary>`TABLE: COLUMN, COLUMN`; null when the line is not of that form (a value, then: `NAME = NUMBER`).</summary>
-    public static RowsSet? Read(string text, int line)
+    public static RowsSet? Read(string text, Statement at)
     {
         int colon = text.IndexOf(':');
         if (colon <= 0 || text.Contains('=') || !Lexer.IsName(text[..colon].Trim())) return null;
         var columns = text[(colon + 1)..].Split(',').Select(c => c.Trim()).ToList();
         if (columns.Any(c => !Lexer.IsName(c))) throw new SyntaxException($"write the table and the columns its rows are given by: TABLE: COLUMN, COLUMN (this is: {text})");
-        return new RowsSet(text[..colon].Trim(), columns, line);
+        return new RowsSet(text[..colon].Trim(), columns, at);
     }
 }
 
@@ -209,10 +276,10 @@ public sealed record RowsSet(string Table, List<string> Columns, int Line)
 ///   原価率 = 55%
 /// </code>
 /// </summary>
-public sealed class ScenarioDecl(string name, int line)
+public sealed class ScenarioDecl(string name, Statement at)
 {
     public string Name => name;
-    public int Line => line;
+    public Statement At => at;
     public List<ValueSet> Sets { get; } = [];
     public List<RowsSet> Rows { get; } = [];
 }
@@ -230,10 +297,10 @@ public sealed class ScenarioDecl(string name, int line)
 ///     利益 = 200万円
 /// </code>
 /// </summary>
-public sealed class TestDecl(string title, int line)
+public sealed class TestDecl(string title, Statement at)
 {
     public string Title => title;
-    public int Line => line;
+    public Statement At => at;
     public List<ValueSet> Given { get; } = [];
     public List<RowsSet> Rows { get; } = [];
     public List<SolveCondition> Expect { get; } = [];
@@ -256,10 +323,10 @@ public sealed class TestDecl(string title, int line)
 /// solving (a command: `soro solve`, the tool soro_solve, the editor's CodeLens) writes other numbers there. So a book
 /// is calculated as fast as ever and comes to the same every time, and the block stays as the record of what was asked.
 /// </summary>
-public sealed class SolveDecl(string name, int line)
+public sealed class SolveDecl(string name, Statement at)
 {
     public string Name => name;
-    public int Line => line;
+    public Statement At => at;
     /// <summary>The values that may be changed.</summary>
     public List<string> Vary { get; } = [];
     /// <summary>Those of them that are whole numbers (`vary 人数 : int`): people, machines, days that are not shared.</summary>
@@ -267,22 +334,22 @@ public sealed class SolveDecl(string name, int line)
     /// <summary>`maximize` or `minimize`, with what; null when the conditions alone are to be met.</summary>
     public string? Sense { get; set; }
     public string? Objective { get; set; }
-    public int ObjectiveLine { get; set; }
+    public Statement? ObjectiveAt { get; set; }
     /// <summary>The conditions, each as written, with its two sides and what stands between them (&lt;=, &gt;=, =).</summary>
     public List<SolveCondition> Conditions { get; } = [];
     /// <summary>(For the parser: the last line was `subject to`, and the lines further in are its conditions.)</summary>
     public bool Subject { get; set; }
 }
 
-public sealed record SolveCondition(string Text, string Left, string Op, string Right, int Line)
+public sealed record SolveCondition(string Text, string Left, string Op, string Right, Statement At)
 {
     /// <summary>A comparison of two formulas: `総費用 &lt;= 450万円`. (`&lt;` and `&gt;` are read as `&lt;=` and `&gt;=`: a number that may be as close as wished to another may be it.)</summary>
-    public static SolveCondition Read(string text, int line)
+    public static SolveCondition Read(string text, Statement at)
     {
         var formula = ExprParser.Parse(text);
         if (formula.Root is not BinaryExpr { Op: "<=" or ">=" or "=" or "<" or ">" } compared)
             throw new SyntaxException($"a condition compares two things: write `A <= B`, `A >= B` or `A = B` (this is: {text})");
-        return new SolveCondition(text, formula.Slice(compared.Left), compared.Op.TrimEnd('=') is "<" ? "<=" : compared.Op.TrimEnd('=') is ">" ? ">=" : "=", formula.Slice(compared.Right), line);
+        return new SolveCondition(text, formula.Slice(compared.Left), compared.Op.TrimEnd('=') is "<" ? "<=" : compared.Op.TrimEnd('=') is ">" ? ">=" : "=", formula.Slice(compared.Right), at);
     }
 }
 
@@ -342,11 +409,11 @@ public sealed class BookDecl
 /// `view NAME from TABLE`: the rows of a table laid out across the values of one of its key
 /// columns (`across 月`), with some of its columns under each (`show 実績, 予算`).
 /// </summary>
-public sealed class ViewDecl(string name, string source, int line)
+public sealed class ViewDecl(string name, string source, Statement at)
 {
     public string Name => name;
     public string Source => source;
-    public int Line => line;
+    public Statement At => at;
     public string? Across { get; set; }
     public List<string> Show { get; } = [];
     public string? Note { get; set; }
@@ -361,11 +428,11 @@ public sealed class ViewDecl(string name, string source, int line)
 /// one mark for each row, or with `by 科目` one series for each value of a column. `x 月` names the
 /// column along the bottom when the table's key is not it.
 /// </summary>
-public sealed class ChartDecl(string name, string source, int line)
+public sealed class ChartDecl(string name, string source, Statement at)
 {
     public string Name => name;
     public string Source => source;
-    public int Line => line;
+    public Statement At => at;
     /// <summary>The kinds of chart there are, in the order a reader turns through them: said in the chart's first line, `chart/bar`.</summary>
     /// (Those that draw alike stand together: bars side by side and stacked, a line and the area under it, then the pie.)
     public static readonly string[] Kinds = ["bar", "barh", "stack", "line", "area", "pie"];

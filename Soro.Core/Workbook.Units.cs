@@ -1,0 +1,353 @@
+using Soro.Syntax;
+
+namespace Soro;
+
+/// <summary>
+/// A piece of what a book calculates (DESIGN.md §11.3): the rows of a table, the cells of one of its columns, a value, the
+/// index of a table's keys, a check, the totals of a table, what a text quotes. It is made of some of the book's
+/// statements (its green) and of the other units it reads, which it notes as it reads them. A book is given the version
+/// before it; a unit of that version that has the same green, and every one of whose reads is, in this version, the very
+/// unit it read, is this version's unit too: what it came to and what it said are taken as they are.
+/// </summary>
+internal sealed class Calc(object key, object green)
+{
+    /// <summary>Which unit of the book it is, in every version: a record of names (a table's and a column's).</summary>
+    public object Key => key;
+
+    /// <summary>What of the book's text it is made from, compared with <see cref="object.Equals(object?)"/>.</summary>
+    public object Green => green;
+
+    /// <summary>
+    /// The units it read, each once: with true when it read them only at its own row (a cell of a column reading cells of
+    /// its row). A column of a table that reads files, whose reads are all of its row, keeps its cells for the chunks of
+    /// the files that stayed, when it cannot be kept whole.
+    /// </summary>
+    public readonly Dictionary<Calc, bool> Reads = [];
+
+    /// <summary>What it said as it was made, each at its statement: said again when it is taken.</summary>
+    public readonly List<(Statement? At, int Inner, Diagnostic Said)> Said = [];
+
+    /// <summary>What it came to.</summary>
+    public object? Made;
+
+    /// <summary>Made to the end (the cells of a column: all of them). A unit given up halfway is not taken.</summary>
+    public bool Done;
+
+    /// <summary>It read something no unit stands for (a table of no name, made to look at another): it is not taken again.</summary>
+    public bool Loose;
+
+    /// <summary>Of the cells of a column of a file's table: the unit of the version before whose cells it took for the chunks that stayed.</summary>
+    public Calc? From;
+
+    Calc? _last;
+    bool _lastRow;
+
+    public void Read(Calc unit, bool row)
+    {
+        if (ReferenceEquals(unit, this) || ReferenceEquals(unit, _last) && (row || !_lastRow)) return;
+        (_last, _lastRow) = (unit, row);
+        if (Reads.TryGetValue(unit, out bool only)) { if (only && !row) Reads[unit] = false; }
+        else Reads[unit] = row;
+    }
+
+    public override string ToString() => $"{key}";
+}
+
+/// <summary>Which unit: the cells of a column of a table (by the table's key: its name, or the name of a table of its own the book makes).</summary>
+internal sealed record CellsKey(string Table, string Column);
+
+/// <summary>Which unit: the rows of a table.</summary>
+internal sealed record RowsKey(string Table);
+
+/// <summary>Which unit: a `value`.</summary>
+internal sealed record ValueKey(string Name);
+
+/// <summary>Which unit: the index of a table's rows by their keys.</summary>
+internal sealed record IndexKey(string Table);
+
+/// <summary>Which unit: one nothing reads (a check, a table's totals, what a text quotes).</summary>
+internal sealed record LeafKey(string Kind, object Of, string? Table = null);
+
+/// <summary>A green of several parts, the same when each part is (<see cref="object.Equals(object?, object?)"/>; a statement or a declaration by being the same one).</summary>
+internal sealed class Green(params object?[] parts) : IEquatable<Green>
+{
+    public bool Equals(Green? other)
+    {
+        if (other == null || other.Parts.Length != parts.Length) return false;
+        for (int i = 0; i < parts.Length; i++) if (!Equals(parts[i], other.Parts[i])) return false;
+        return true;
+    }
+
+    public object?[] Parts => parts;
+    public override bool Equals(object? obj) => Equals(obj as Green);
+    public override int GetHashCode() => parts.Length;
+}
+
+public sealed partial class Workbook
+{
+    // ---- the units of a version of the book (DESIGN.md §11.3) ----
+
+    // Those of the version before, by their keys (until this one is made; what a text quotes looks there later too).
+    IReadOnlyDictionary<object, Calc>? _before;
+    readonly Dictionary<object, Calc> _units = [];
+
+    // Of a unit being looked at: what it reads is not looked at as it (a unit that reads itself, by a way round, is made anew).
+    static readonly Calc Settling = new("settling", "");
+
+    // The unit being made, and for the cells of a column, the table and the row: what is read is noted to it. It is of
+    // the thread that makes it (a book is read by several at once once it is made, and what a text quotes is made then:
+    // what another reads meanwhile is none of its reads), and of this book (another may be made on the thread meanwhile).
+    [ThreadStatic] static Workbook? t_book;
+    [ThreadStatic] static Calc? t_unit;
+    [ThreadStatic] static TableData? t_table;
+    [ThreadStatic] static int t_row;
+
+    Calc? _making => ReferenceEquals(t_book, this) ? t_unit : null;
+    TableData? _makingTable => ReferenceEquals(t_book, this) ? t_table : null;
+    int _makingRow => t_row;
+
+    readonly record struct Making(Workbook? Book, Calc? Calc, TableData? Table, int Row);
+
+    Making Enter(Calc unit, TableData? table, int row)
+    {
+        var before = new Making(t_book, t_unit, t_table, t_row);
+        (t_book, t_unit, t_table, t_row) = (this, unit, table, row);
+        return before;
+    }
+
+    static void Leave(Making before) => (t_book, t_unit, t_table, t_row) = (before.Book, before.Calc, before.Table, before.Row);
+
+    // The tables of the calculation by their keys: those of the book by their names, and those it makes of its own
+    // (a source of a table of several, the rows a pivot's `where` keeps, a table between) by names of their own.
+    readonly Dictionary<string, TableData> _keyed = [];
+
+    void Keyed(TableData t, string key)
+    {
+        t.Key = key;
+        _keyed[key] = t;
+    }
+
+    /// <summary>The unit made now, or taken from the version before: noted as read by the one being made.</summary>
+    void Note(Calc? unit, bool row = false)
+    {
+        if (_making is not { } making) return;
+        if (unit == null || ReferenceEquals(unit, Settling)) making.Loose = true;
+        else making.Read(unit, row);
+    }
+
+    // A cell read: its column's unit, at the row being made or not.
+    void Note(TableData t, int row, Column c)
+    {
+        if (_making is not { } making) return;
+        var unit = Settle(t, c);
+        if (unit == null) { making.Loose = true; return; }
+        making.Read(unit, ReferenceEquals(t, _makingTable) && row == _makingRow);
+    }
+
+    // The unit of a key in the version before, when it is this version's too: its green the same, and all it read the
+    // same units here. What it said is said again.
+    Calc? Kept(object key, object green)
+    {
+        if (_before == null || !_before.TryGetValue(key, out var old) || !old.Done || old.Loose || !old.Green.Equals(green)) return null;
+        _units[key] = Settling;
+        bool same = true;
+        foreach (var read in old.Reads.Keys)
+            if (!ReferenceEquals(Current(read.Key), read)) { same = false; break; }
+        if (!same) { _units.Remove(key); return null; }
+        _units[key] = old;
+        lock (_said) foreach (var said in old.Said) _said.Add(said);
+        return old;
+    }
+
+    // This version's unit of a key, taken or made (nothing is calculated for it that this version would not calculate):
+    // null when there is none yet (a table not made yet) or it is being looked at.
+    Calc? Current(object key)
+    {
+        switch (key)
+        {
+            case CellsKey k:
+                return TableOf(k.Table) is { } t && t.Find(k.Column) is { } c ? Settle(t, c) : null;
+            case RowsKey k:
+                return TableOf(k.Table)?.Rows;
+            case ValueKey k:
+                return _values.TryGetValue(k.Name, out var slot) ? Settle(slot) : null;
+            case IndexKey k:
+                return TableOf(k.Table) is { } keyed && keyed.Keys.Count > 0 ? IndexOf(keyed) : null;
+            default:
+                return _units.GetValueOrDefault(key) is { } unit && !ReferenceEquals(unit, Settling) ? unit : null;
+        }
+    }
+
+    TableData? TableOf(string key) => _keyed.TryGetValue(key, out var t) && t.Rows != null ? t : null;
+
+    // A unit made now: what is read meanwhile is noted to it, and what is said.
+    Calc Make(object key, object green, Func<object?> make)
+    {
+        var unit = new Calc(key, green);
+        _units[key] = unit;
+        var before = Enter(unit, null, -1);
+        try { unit.Made = make(); }
+        finally { Leave(before); }
+        unit.Done = true;
+        return unit;
+    }
+
+    // The unit of a key, taken from the version before or made now; noted as read.
+    T Made<T>(object key, object green, Func<T> make)
+    {
+        if (_units.TryGetValue(key, out var known) && !ReferenceEquals(known, Settling)) { Note(known); return (T)known.Made!; }
+        var unit = Kept(key, green) ?? Make(key, green, () => make());
+        Note(unit);
+        return (T)unit.Made!;
+    }
+
+    // A unit that what it reads says all of, and that is quick to work out again (the rows of a table made from another
+    // that keeps them all, as they are): the one before when it read the same units, else one now that reads these.
+    Calc Stand(object key, object green, IEnumerable<Calc?> reads)
+    {
+        if (Kept(key, green) is { } kept) return kept;
+        var unit = new Calc(key, green);
+        foreach (var read in reads)
+            if (read == null) unit.Loose = true; else unit.Read(read, false);
+        unit.Done = true;
+        _units[key] = unit;
+        return unit;
+    }
+
+    // A part of a calculation kept for whatever asks the same again (an index of a column, the order of a window): made
+    // with what it reads noted to it, and that noted to each unit that asks (Recall). It is of this version alone.
+    Calc Remember(Func<object?> make)
+    {
+        var memo = new Calc("memo", "");
+        var before = Enter(memo, null, -1);
+        try { memo.Made = make(); }
+        finally { Leave(before); }
+        memo.Done = true;
+        Recall(memo);
+        return memo;
+    }
+
+    void Recall(Calc memo)
+    {
+        if (_making is not { } making) return;
+        foreach (var read in memo.Reads.Keys) making.Read(read, false);
+        if (memo.Loose) making.Loose = true;
+    }
+
+    /// <summary>A whole column read (an aggregate over it, an index of it): its unit noted, not at the row being made.</summary>
+    void Note(TableData t, Column c) => Note(t, -1, c);
+
+    // ---- the cells of a column ----
+
+    // What the cells of a column came to, and which rows of them failed there (an error that started in them, not one
+    // read from another cell): found when the book is calculated, said by column. The rows they are of: for the cells
+    // of a column of a file's table, which chunks of the files.
+    internal sealed record Cells(Value?[] Values, int[] Failed, Calc Rows);
+
+    // What the cells of a column are made from: its kind and declaration, its type, and where its cells come from.
+    static Green GreenOf(TableData t, Column c) => new(
+        c.Kind, c.Decl, c.Decl?.Formula, c.Type.Kind, c.Type.ToString(), c.CellIndex,
+        c.Raw is FieldColumn field ? field.Field : -1, IsAside(t, c),
+        c.LinkedTo?.Name, c.Joined == null ? null : new Green([.. c.Joined.Select(p => (object?)$"{p.Table.Key}.{p.Column.Name}")]));
+
+    // The unit of the cells of a column: the one before, when it can be taken whole (its cells are put in); else one
+    // made now, row by row as its cells are asked for, that takes the cells before of the chunks of its files that stayed
+    // when that can be. Null for a column of a table that has no key (made to look at another, after the book).
+    Calc? Settle(TableData t, Column c)
+    {
+        if (c.Calc != null) return ReferenceEquals(c.Calc, Settling) ? null : c.Calc;
+        if (t.Key == null || t.Rows == null) return null;
+        // (What a column of data nobody typed holds is part of what its cells are made from: known before they are taken.)
+        if (c.Kind == ColumnKind.Data && c.Type.Kind == TypeKind.Infer && c.Raw != null) c.Type = InferType(c.Raw);
+        var key = new CellsKey(t.Key, c.Name);
+        var green = GreenOf(t, c);
+        c.Calc = Settling;
+        if (Kept(key, green) is { } kept)
+        {
+            // (A column left aside keeps no cells: each is read from the file when it is asked for.)
+            if (kept.Made is Cells { Values: var values } && values.Length == t.RowCount) c.Cells = values;
+            c.Calc = kept;
+            return kept;
+        }
+        var unit = new Calc(key, green);
+        unit.Read(t.Rows, row: true);
+        _units[key] = unit;
+        c.Calc = unit;
+        Stayed(t, c, unit);
+        return unit;
+    }
+
+    // Of a column of a file's table that cannot be taken whole: the cells of the chunks that stayed, when the unit before
+    // read only its own row (of columns that themselves stayed so, or were taken whole, and of values that were).
+    void Stayed(TableData t, Column c, Calc unit)
+    {
+        if (t.Segments.Count == 0 || _before?.GetValueOrDefault(unit.Key) is not { Done: true, Loose: false } old || !old.Green.Equals(unit.Green)) return;
+        if (old.Made is not Cells { Rows.Made: FileRows rows } before) return;
+        // What it read: its rows only at its own row (not `line()`, not an aggregate over them); each other unit the same
+        // here, or, read only at its row, one that kept the same chunks of that one.
+        var reads = new List<(Calc Calc, bool Row)>();
+        foreach (var (read, row) in old.Reads)
+        {
+            if (ReferenceEquals(read, before.Rows)) { if (!row) return; continue; }
+            var now = Current(read.Key);
+            if (now == null || !ReferenceEquals(now, read) && !(row && ReferenceEquals(now.From, read))) return;
+            reads.Add((now, row));
+        }
+        // (A chunk is the same rows when what was made of it is: with another header, it is made again.)
+        var where = new Dictionary<ChunkCells, int>(ReferenceEqualityComparer.Instance);
+        foreach (var s in rows.Segments) where.TryAdd(s.Cells, s.FirstRow);
+        bool any = false;
+        foreach (var s in t.Segments)
+        {
+            if (!where.TryGetValue(s.Cells, out int from)) continue;
+            Array.Copy(before.Values, from, c.Cells, s.FirstRow, s.Cells.Rows.Length);
+            any = true;
+        }
+        if (!any) return;
+        // (The one before that is of no use any more: the versions are not held in a chain.)
+        unit.From = old;
+        old.From = null;
+        foreach (var (read, row) in reads) unit.Read(read, row);
+    }
+
+    // After the book is calculated: every column made now holds its cells, and which of them failed.
+    void Finish(TableData t, Column c)
+    {
+        if (c.Calc is not { Done: false } unit || ReferenceEquals(unit, Settling)) return;
+        unit.Done = true;
+        if (IsAside(t, c)) return;
+        var failed = new List<int>();
+        for (int r = 0; r < c.Cells.Length; r++)
+            if (c.Cells[r] is ErrorValue { Propagated: false }) failed.Add(r);
+        unit.Made = new Cells(c.Cells, [.. failed], t.Rows!);
+    }
+
+    // ---- values ----
+
+    Calc? Settle(ValueSlot slot)
+    {
+        if (slot.Calc != null) return ReferenceEquals(slot.Calc, Settling) ? null : slot.Calc;
+        var key = new ValueKey(slot.Decl.Name);
+        slot.Calc = Settling;
+        if (Kept(key, slot.Decl) is { } kept)
+        {
+            slot.Value = (Value)kept.Made!;
+            return slot.Calc = kept;
+        }
+        slot.Busy = true;
+        var unit = Make(key, slot.Decl, () =>
+        {
+            var v = Eval(slot.Decl.Formula.Root, new Ctx(null, 0, null, slot.Decl.Formula, null));
+            if (v is ErrorValue { Propagated: false } e) Error(e.Code, $"value '{slot.Decl.Name}': {e.Message}", slot.Decl.At);
+            return v;
+        });
+        slot.Busy = false;
+        slot.Value = (Value)unit.Made!;
+        return slot.Calc = unit;
+    }
+
+    // ---- what a book gives the next version ----
+
+    /// <summary>The units of this version, for the next to take what it can (null while it is made).</summary>
+    internal IReadOnlyDictionary<object, Calc> Units => _units;
+}

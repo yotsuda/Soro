@@ -40,26 +40,40 @@ public sealed partial class Workbook
         }
         return rows;
     }
-    readonly Dictionary<TableData, Marks> _marks = [];
+    // The `mark` lines under each table, by its name (the first table of a name: a name said twice is said), and what
+    // was found of them, for each table looked at.
+    IReadOnlyDictionary<string, IReadOnlyList<MarkDecl>>? _marksUnder;
+    readonly Dictionary<TableData, Marks> _found = [];
+
+    /// <summary>The `mark` lines at the margin of the book (rows of files).</summary>
+    public IReadOnlyList<MarkDecl> BookMarks => Decl.Marks;
+
+    /// <summary>The `mark` lines under a table (a table looked at: under the table it is of).</summary>
+    public IReadOnlyList<MarkDecl> MarksUnder(TableData t)
+    {
+        lock (_found) _marksUnder ??= Decl.Tables.GroupBy(d => d.Name).ToDictionary(g => g.Key, g => (IReadOnlyList<MarkDecl>)g.First().Marks);
+        return _marksUnder.GetValueOrDefault(t.Name) ?? [];
+    }
 
     Marks? MarksOf(TableData t)
     {
-        if (t.Decl.IsPivot || t.Decl.Marks.Count == 0 && Decl.Marks.Count == 0) return null;
-        if (_marks.TryGetValue(t, out var known)) return known;
+        var under = MarksUnder(t);
+        if (t.Decl.IsPivot || under.Count == 0 && BookMarks.Count == 0) return null;
+        lock (_found) if (_found.TryGetValue(t, out var known)) return known;
         var marks = new Marks { Known = new bool?[t.RowCount] };
         // (The book's own, at its margin: rows of files, marked in every table that reads them. Then the table's.)
-        foreach (var m in Decl.Marks.Concat(t.Decl.Marks))
+        foreach (var m in BookMarks.Concat(under))
         {
             if (m.Condition != null) marks.Conditions.Add(m.Condition);
-            foreach (var at in m.At)
+            foreach (var at in m.Named)
                 if (at.StartsWith('"')) marks.Keys.Add(at[1..^1].Replace("\"\"", "\""));
                 else marks.Places.Add(at.Replace('\\', '/'));
         }
-        return _marks[t] = marks;
+        lock (_found) return _found.TryAdd(t, marks) ? marks : _found[t];
     }
 
     /// <summary>Whether a table marks rows at all (it has a `mark` line).</summary>
-    public bool HasMarks(TableData t) => Named(t, 0).Table is { Decl.IsPivot: false } named && (named.Decl.Marks.Count > 0 || Decl.Marks.Count > 0 && named.RowCount > 0 && Under(named, 0).Table != null);
+    public bool HasMarks(TableData t) => Named(t, 0).Table is { Decl.IsPivot: false } named && (MarksUnder(named).Count > 0 || BookMarks.Count > 0 && named.RowCount > 0 && Under(named, 0).Table != null);
 
     // The table of the book a table looked at is of, and the row of it a row is: the same, or the one a reader's
     // filter and sort were laid on (a table without a name of its own, over the table that has the name).
@@ -112,7 +126,7 @@ public sealed partial class Workbook
     /// </summary>
     public IEnumerable<(string File, int Line)> MarkedAtMargin()
     {
-        foreach (var place in Decl.Marks.SelectMany(m => m.At))
+        foreach (var place in BookMarks.SelectMany(m => m.Named))
         {
             int colon = place.LastIndexOf(':');
             if (colon <= 0 || !int.TryParse(place[(colon + 1)..], out int n)) continue;
@@ -177,7 +191,7 @@ public sealed partial class Workbook
             }
         }
         if (!named && marks.Keys.Count > 0 && t.Keys.Count > 0) named = marks.Keys.Contains(RowLabel(t, row));
-        foreach (var m in Decl.Marks.Concat(t.Decl.Marks))
+        foreach (var m in BookMarks.Concat(MarksUnder(t)))
             if (m.Condition is { } condition && Eval(condition.Root, new Ctx(t, row, null, condition, null)) is BoolValue { B: true }) conditions.Add(m);
         return (named, conditions);
     }
@@ -220,12 +234,12 @@ public sealed partial class Workbook
     /// <summary>What is wrong with the `mark` lines of the tables: a condition that is not one, said at its line.</summary>
     void CheckMarks()
     {
-        foreach (var t in Tables.Where(t => t.Decl.Marks.Count > 0 && t.RowCount > 0))
-            foreach (var m in t.Decl.Marks.Where(m => m.Condition != null))
+        foreach (var t in Tables.Where(t => MarksUnder(t).Count > 0 && t.RowCount > 0))
+            foreach (var m in MarksUnder(t).Where(m => m.Condition != null))
             {
                 var v = Chooses(Eval(m.Condition!.Root, new Ctx(t, 0, null, m.Condition, null)));
-                if (v is ErrorValue e) Error(e.Code, $"mark: {e.Message}", m.Line, t.Name);
-                else if (v is not BoolValue) Error("SR303", $"a mark is a condition (true or false for each row), but '{m.Condition.Text}' is {Kind(v)}: write, say, {m.Condition.Text} has \"text\", or mark at FILE:LINE", m.Line, t.Name);
+                if (v is ErrorValue e) Error(e.Code, $"mark: {e.Message}", m.At, t.Name);
+                else if (v is not BoolValue) Error("SR303", $"a mark is a condition (true or false for each row), but '{m.Condition.Text}' is {Kind(v)}: write, say, {m.Condition.Text} has \"text\", or mark at FILE:LINE", m.At, t.Name);
             }
     }
 }

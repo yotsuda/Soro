@@ -10,11 +10,47 @@ namespace Soro;
 /// </summary>
 public sealed partial class Workbook
 {
-    public BookDecl Decl { get; }
+    /// <summary>The book's text, read: its statements, where each stands, and what they declare.</summary>
+    public BookTree Tree => _tree;
+    public BookDecl Decl => _tree.Book;
     public string BaseDir { get; }
     public List<TableData> Tables { get; } = [];
-    public List<Diagnostic> Diagnostics { get; } = [];
     public List<CheckResult> Checks { get; } = [];
+
+    /// <summary>The line (from 1) where a statement of the book stands; 0: it is in none.</summary>
+    public int LineOf(Statement? at) => _tree.LineOf(at);
+
+    // What the book finds, each said at the statement it is of (and, in a text, so many lines into it): where that
+    // stands is asked of the tree when the findings are, so that a finding stays right when lines above it move.
+    readonly List<(Statement? At, int Inner, Diagnostic Said)> _said = [];
+    (BookTree Tree, int Count, IReadOnlyList<Diagnostic> Seen)? _diagnostics;
+
+    /// <summary>What the book finds, in the order of its lines.</summary>
+    public IReadOnlyList<Diagnostic> Diagnostics
+    {
+        get
+        {
+            lock (_said)
+            {
+                if (_diagnostics is { } known && known.Tree == _tree && known.Count == _said.Count) return known.Seen;
+                var seen = _said.Select(s => s.Said with { Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }).ToList();
+                // (A stable sort: those of one line in the order they were found.)
+                seen = [.. seen.Select((d, i) => (d, i)).OrderBy(p => p.d.Line).ThenBy(p => p.i).Select(p => p.d)];
+                _diagnostics = (_tree, _said.Count, seen);
+                return seen;
+            }
+        }
+    }
+
+    // (Said as a unit is made: it is the unit's to say again when a version after takes it.)
+    void Say(Diagnostic said, Statement? at)
+    {
+        lock (_said)
+        {
+            _said.Add((at, 0, said));
+            _making?.Said.Add((at, 0, said));
+        }
+    }
 
     readonly Dictionary<string, TableData> _tables = new();
     readonly Dictionary<string, ValueSlot> _values = new();
@@ -24,6 +60,7 @@ public sealed partial class Workbook
         public ValueDecl Decl => decl;
         public Value? Value;
         public bool Busy;
+        public Calc? Calc;
     }
 
     public static Workbook Load(string path)
@@ -33,9 +70,9 @@ public sealed partial class Workbook
     }
 
     readonly BookSources _sources;
-    readonly string _bookText;
+    BookTree _tree;                     // (another, when only what nothing calculates changed: Take)
     /// <summary>The text the book was calculated from, and where its files were read from: to calculate it again with other values (a scenario, a test, a solve).</summary>
-    public string Text => _bookText;
+    public string Text => _tree.Text;
     public BookSources Sources => _sources;
 
     /// <summary>
@@ -48,17 +85,26 @@ public sealed partial class Workbook
     /// typed on meanwhile, or it has taken too long. It is looked at wherever a cell is worked out, so it is given up
     /// within a moment. Once the book is calculated it is not looked at any more.
     /// </para>
-    public Workbook(string text, string baseDir, BookSources? sources = null, CancellationToken stop = default)
+    /// <para>
+    /// <paramref name="previous"/>: the version of the book before this one (as an editor has it, or the book a scenario
+    /// or a test is of): what did not change of its text is not read again, and what it calculated of what did not change
+    /// is not calculated again (DESIGN.md §11).
+    /// </para>
+    public Workbook(string text, string baseDir, BookSources? sources = null, CancellationToken stop = default, Workbook? previous = null)
     {
         _sources = sources ?? new BookSources();
-        _bookText = text;
         BaseDir = baseDir;
         _stop = stop;
-        Decl = BookParser.Parse(text, Diagnostics);
+        _tree = BookTree.Parse(text, previous?._tree);
+        // (A copy: what the version before quotes is added to it as its texts are shown, by other threads.)
+        if (previous != null) lock (previous._units) _before = new Dictionary<object, Calc>(previous._units);
+        foreach (var (at, inner, said) in _tree.Said) _said.Add((at, inner, said));
         Build();
         Evaluate();
-        Diagnostics.Sort((a, b) => a.Line.CompareTo(b.Line));
         _stop = default;
+        // (What a text quotes is worked out when it is shown: those of the version before are looked at then. The rest of
+        // that version is not held.)
+        _before = _before?.Where(u => u.Key is LeafKey { Kind: "quote" }).ToDictionary();
     }
 
     CancellationToken _stop;
@@ -72,47 +118,53 @@ public sealed partial class Workbook
     public Workbook With(string bookText, IReadOnlyDictionary<string, string> files)
     {
         var changed = files.ToDictionary(f => f.Key, f => CsvTree.Parse(f.Value), StringComparer.OrdinalIgnoreCase);
-        return new Workbook(bookText, BaseDir, new BookSources(path => changed.GetValueOrDefault(path) ?? _sources.Tree(path)));
+        return new Workbook(bookText, BaseDir, new BookSources(path => changed.GetValueOrDefault(path) ?? _sources.Tree(path)), previous: this);
     }
 
     public TableData? FindTable(string name) => _tables.GetValueOrDefault(name);
 
+    /// <summary>The table of this book a row of a table names.</summary>
+    public TableData Of(RowValue row) => _tables[row.Table];
+
     /// <summary>The `value` lines with what they came to.</summary>
     public IEnumerable<(string Name, Value Value)> Values => _values.Values.Select(s => (s.Decl.Name, ReadValue(s)));
 
-    void Error(string code, string message, int line, string? table = null, string? column = null) =>
-        Diagnostics.Add(new Diagnostic(code, Severity.Error, message, line, table, column));
+    void Error(string code, string message, Statement? at, string? table = null, string? column = null) =>
+        Say(new Diagnostic(code, Severity.Error, message, 0, table, column), at);
 
     // ---- building the tables ----
 
     void Build()
     {
         foreach (var v in Decl.Values)
-            if (!_values.TryAdd(v.Name, new ValueSlot(v))) Error("SR202", $"value '{v.Name}' is defined twice", v.Line);
+            if (!_values.TryAdd(v.Name, new ValueSlot(v))) Error("SR202", $"value '{v.Name}' is defined twice", v.At);
 
         foreach (var d in Decl.Tables)
         {
-            if (_tables.ContainsKey(d.Name)) { Error("SR202", $"table '{d.Name}' is defined twice", d.Line); continue; }
-            if (_values.ContainsKey(d.Name)) Error("SR203", $"'{d.Name}' names both a value and a table; rename one", d.Line);
+            if (_tables.ContainsKey(d.Name)) { Error("SR202", $"table '{d.Name}' is defined twice", d.At); continue; }
+            if (_values.ContainsKey(d.Name)) Error("SR203", $"'{d.Name}' names both a value and a table; rename one", d.At);
             var t = new TableData(d);
+            Keyed(t, d.Name);
             _tables[d.Name] = t;
             Tables.Add(t);
         }
 
         // A page is a tab beside the tables: its name is its own.
         foreach (var p in Decl.Pages)
-            if (Decl.Pages.Any(other => other != p && other.Name == p.Name && other.Line < p.Line) || _tables.ContainsKey(p.Name) || _values.ContainsKey(p.Name)
+            if (Decl.Pages.TakeWhile(other => other != p).Any(other => other.Name == p.Name) || _tables.ContainsKey(p.Name) || _values.ContainsKey(p.Name)
                 || Decl.Views.Any(v => v.Name == p.Name) || Decl.Charts.Any(c => c.Name == p.Name))
-                Error("SR202", $"'{p.Name}' is defined twice: a page needs a name no table, view, chart, value or other page has", p.Line);
+                Error("SR202", $"'{p.Name}' is defined twice: a page needs a name no table, view, chart, value or other page has", p.At);
 
         // Tables that read a file or hold their own rows first, then the ones made from another table.
         foreach (var t in Tables.Where(t => t.Decl.SourceTable == null && t.Decl.Parts.Count == 0))
         {
             if (t.Decl.Joins.Count > 0)
-                Error("SR240", $"a `join` is written in a table made from another: write `table NAME from {t.Name}`, and the `join` under it", t.Decl.Joins[0].Line, t.Name);
+                Error("SR240", $"a `join` is written in a table made from another: write `table NAME from {t.Name}`, and the `join` under it", t.Decl.Joins[0].At, t.Name);
             if (t.Decl.Top != null)
-                Error("SR225", $"`top` keeps the first rows of a table made from another, or of a pivot: write `table NAME from {t.Name}` with `sort` and `top`", t.Decl.TopLine, t.Name);
+                Error("SR225", $"`top` keeps the first rows of a table made from another, or of a pivot: write `table NAME from {t.Name}` with `sort` and `top`", t.Decl.TopAt, t.Name);
             if (t.Decl.SourceFile != null) LoadCsv(t); else LoadInline(t);
+            // (Rows written in the book are said all by the statements; a file that is not there, by the table's.)
+            t.Rows ??= Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), []);
             ApplyDeclarations(t);
             PrepareCsv(t);
             t.Built = true;
@@ -142,7 +194,7 @@ public sealed partial class Workbook
                 }
                 else if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source))
                 {
-                    Error("SR201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab, for rows of JSON with .jsonl, .ndjson, .json or .log, for columns at fixed places with .txt, .dat or .prn)", t.Decl.Line, t.Name);
+                    Error("SR201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab, for rows of JSON with .jsonl, .ndjson, .json or .log, for columns at fixed places with .txt, .dat or .prn)", t.Decl.At, t.Name);
                 }
                 else if (!source.Built) continue;
                 // (A table joined is read while this one is made: it is made first.)
@@ -157,7 +209,8 @@ public sealed partial class Workbook
         foreach (var t in Tables.Where(t => !t.Built))
         {
             Error("SR215", t.Decl.Parts.Count > 0 ? $"table '{t.Name}' is made from a table that is made from '{t.Name}'"
-                : $"table '{t.Name}' is made from '{t.Decl.SourceTable}', which is made from '{t.Name}'", t.Decl.Line, t.Name);
+                : $"table '{t.Name}' is made from '{t.Decl.SourceTable}', which is made from '{t.Name}'", t.Decl.At, t.Name);
+            t.Rows = Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), []);
             t.Built = true;
         }
 
@@ -166,7 +219,7 @@ public sealed partial class Workbook
         foreach (var t in Tables.Where(t => t.Decl.Show.Count + t.Decl.Hide.Count > 0 && t.Columns.Count > 0))
         {
             // The columns a name or a pattern stands for; none is a mistake, said with the columns there are.
-            List<Column> Meant(string name, string what, int line)
+            List<Column> Meant(string name, string what, Statement? line)
             {
                 List<Column> some;
                 if (name.Contains('*'))
@@ -187,15 +240,15 @@ public sealed partial class Workbook
             // A column named by its own name keeps the place its name has in the line: a pattern before it does not take it.
             var named = t.Decl.Show.Where(n => !n.Contains('*')).Select(t.Find).OfType<Column>().ToHashSet();
             foreach (var name in t.Decl.Show)
-                foreach (var c in Meant(name, "show", t.Decl.ShowLine))
+                foreach (var c in Meant(name, "show", t.Decl.ShowAt))
                     if (!shown.Contains(c) && !(name.Contains('*') && named.Contains(c))) shown.Add(c);
             // Without `show` (or with one that names nothing there is), every column, as the table has them.
             if (shown.Count == 0) shown.AddRange(t.Columns);
             // What is hidden is taken from what would be shown: `show *` with `hide 原価`, or `hide` alone.
-            var hidden = t.Decl.Hide.SelectMany(name => Meant(name, "hide", t.Decl.HideLine)).ToHashSet();
+            var hidden = t.Decl.Hide.SelectMany(name => Meant(name, "hide", t.Decl.HideAt)).ToHashSet();
             if (hidden.Count > 0 && shown.All(hidden.Contains))
             {
-                Error("SR205", $"'{t.Name}' shows no column: every one of them is hidden", t.Decl.HideLine, t.Name);
+                Error("SR205", $"'{t.Name}' shows no column: every one of them is hidden", t.Decl.HideAt, t.Name);
                 continue;
             }
             shown.RemoveAll(hidden.Contains);
@@ -208,7 +261,7 @@ public sealed partial class Workbook
         foreach (var t in Tables)
             foreach (var c in t.Columns.Where(c => _values.ContainsKey(c.Name) || _tables.ContainsKey(c.Name)))
                 Error("SR203", $"'{c.Name}' names both a column of '{t.Name}' and a {(_values.ContainsKey(c.Name) ? "value" : "table")}; rename one so a formula cannot mean either",
-                    c.Decl?.Line ?? t.Decl.Line, t.Name, c.Name);
+                    c.Decl?.At ?? t.Decl.At, t.Name, c.Name);
     }
 
     /// <summary>The text of a file: as an editor has it when it is open there, else as it is on the disk.</summary>
@@ -291,16 +344,16 @@ public sealed partial class Workbook
     // The pivot with its first `level` `rows` columns, over some table of the same columns as its source.
     TableData Coarse(TableData pivot, int level, TableData source)
     {
-        var d = new TableDecl($"{pivot.Name} ({level})", pivot.Decl.Line) { SourceTable = pivot.Decl.SourceTable, IsPivot = true, PivotCols = pivot.Decl.PivotCols, Cell = pivot.Decl.Cell };
+        var d = new TableDecl($"{pivot.Name} ({level})", pivot.Decl.At) { SourceTable = pivot.Decl.SourceTable, IsPivot = true, PivotCols = pivot.Decl.PivotCols, Cell = pivot.Decl.Cell };
         d.PivotRows.AddRange(pivot.Decl.PivotRows.Take(level));
         d.Cols.AddRange(pivot.Decl.Cols);
         var t = new TableData(d);
         // What is wrong with the pivot is said of the pivot itself: not once more for this.
-        int before = Diagnostics.Count;
+        int before = _said.Count;
         Derive(t, source);
         ApplyDeclarations(t);
         t.Built = true;
-        if (Diagnostics.Count > before) Diagnostics.RemoveRange(before, Diagnostics.Count - before);
+        lock (_said) if (_said.Count > before) _said.RemoveRange(before, _said.Count - before);
         return t;
     }
 
@@ -371,7 +424,7 @@ public sealed partial class Workbook
     {
         // A table made from another shows that one's columns: the cell is where that table keeps it. (A cell no row
         // stands behind, of a `left join` that found none: the line of the table that joins.)
-        if (Home(t, row, c) is not var (home, homeRow, homeColumn)) return (null, t.Decl.Line - 1, -1);
+        if (Home(t, row, c) is not var (home, homeRow, homeColumn)) return (null, LineOf(t.Decl.At) - 1, -1);
         (t, row, c) = (home, homeRow, homeColumn);
         if (c.Raw != null && row < t.RowCount)
         {
@@ -380,7 +433,7 @@ public sealed partial class Workbook
             // In the book a row starts with "- ", so its fields are not where a CSV line has them: the whole line.
             return file.Length > 0 ? (file, line, field) : (null, line, -1);
         }
-        return (null, (c.Decl?.Line ?? t.Decl.Line) - 1, -1);
+        return (null, LineOf(c.Decl?.At ?? t.Decl.At) - 1, -1);
     }
 
     /// <summary>The CSV file and the line (from 0) a row of a table comes from, or null when it comes from no file.</summary>
@@ -413,14 +466,14 @@ public sealed partial class Workbook
     {
         var names = t.Decl.Keys.Concat(t.Decl.Cols.Where(c => c.Formula == null).Select(c => c.Name)).Distinct().ToList();
         var rows = new List<string[]>();
-        foreach (var (fields, line) in t.Decl.Rows)
+        foreach (var (fields, line) in t.Decl.Rows.Select(r => (r.Fields, r.At)))
         {
             if (fields.Length != names.Count)
             {
                 Error("SR220", $"this row has {fields.Length} fields, but '{t.Name}' takes {names.Count} ({string.Join(", ", names)})", line, t.Name);
                 continue;
             }
-            t.InlineLines.Add(line - 1);
+            t.InlineRows.Add(line);
             rows.Add(fields);
         }
         t.Origin = "inline";
@@ -436,17 +489,23 @@ public sealed partial class Workbook
     {
         t.Source = source;
         t.Origin = source.Name;
-        if (t.Decl.Rows.Count > 0) Error("SR220", $"'{t.Name}' takes its rows from '{source.Name}', so it cannot have rows of its own", t.Decl.Rows[0].Line, t.Name);
+        if (t.Decl.Rows.Count > 0) Error("SR220", $"'{t.Name}' takes its rows from '{source.Name}', so it cannot have rows of its own", t.Decl.Rows[0].At, t.Name);
 
         if (t.Decl.IsPivot)
         {
-            // `where` in a pivot: the rows of the source it is made of. They are a table between the two, without a name:
-            // the same columns, the rows the condition holds for.
+            // `where` in a pivot: the rows of the source it is made of. They are a table between the two, of no name the
+            // book can use: the same columns, the rows the condition holds for.
             if (t.Decl.Where != null)
             {
-                t.Source = source = Taking(source, Chosen(t, source, t.Decl.Where, []));
+                var rows = Choosing($"{t.Key}/where", t, source, source, t.Decl.Where, [], null);
+                var taken = Taking(source, (int[])rows.Made!);
+                Keyed(taken, $"{t.Key}/where");
+                taken.Rows = rows;
+                t.Source = source = taken;
             }
             Pivot(t, source);
+            // (A pivot that cannot be made, as its lines say, has no rows: not those of a version before that could.)
+            t.Rows ??= Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape, "unmade"]), [source.Rows]);
             return;
         }
 
@@ -458,9 +517,10 @@ public sealed partial class Workbook
         if (t.Decl.Where != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null)
         {
             var (where, sort, among) = OwnColumns(t, source);
-            t.RowMap = Chosen(t, among, where, sort);
-            if (t.Decl.Top is int top && t.RowMap.Length > top) t.RowMap = t.RowMap[..top];
+            t.Rows = Choosing(t.Key!, t, source, among, where, sort, t.Decl.Top);
+            t.RowMap = (int[])t.Rows.Made!;
         }
+        else t.Rows = Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), [source.Rows]);
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
         foreach (var c in source.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
         if (t.Decl.Keys.Count == 0) t.Keys.AddRange(source.Keys.Select(k => t.Find(k.Name)!));
@@ -482,16 +542,22 @@ public sealed partial class Workbook
             TableData part;
             if (p.IsFile)
             {
-                part = new TableData(new TableDecl(p.Alias, p.Line) { SourceFile = p.Source });
+                part = new TableData(new TableDecl(p.Alias, p.At) { SourceFile = p.Source });
+                part.Decl.Shape.Add(p.At);
+                Keyed(part, $"{t.Key}/part {p.Alias}");
                 LoadCsv(part);
+                part.Rows ??= Stand(new RowsKey(part.Key!), new Green(p.At), []);
                 t.Files.AddRange(part.Files.Where(f => !t.Files.Contains(f, StringComparer.OrdinalIgnoreCase)));
             }
             else
             {
-                part = new TableData(new TableDecl(p.Alias, p.Line) { SourceTable = p.Source });
-                if (!_tables.TryGetValue(p.Source, out var source) || !source.Built || source == t)
+                part = new TableData(new TableDecl(p.Alias, p.At) { SourceTable = p.Source });
+                Keyed(part, $"{t.Key}/part {p.Alias}");
+                _tables.TryGetValue(p.Source, out var source);
+                part.Rows = Stand(new RowsKey(part.Key!), new Green(p.At), [source?.Rows]);
+                if (source == null || !source.Built || source == t)
                     Error("SR201", source == null ? $"unknown table '{p.Source}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv, .tab, .jsonl, .log…)"
-                        : $"'{p.Source}' cannot be a source of '{t.Name}': it is made from '{t.Name}'", p.Line, t.Name);
+                        : $"'{p.Source}' cannot be a source of '{t.Name}': it is made from '{t.Name}'", p.At, t.Name);
                 else
                 {
                     part.Source = source;
@@ -507,7 +573,7 @@ public sealed partial class Workbook
                 // (The source's own column of that name, said as it is: `col 時刻 = web.時刻, db.日時`. It is the column.)
                 if (column.ByPart![i].Root is PathExpr { Segs: [NameSeg one] } && one.Name == column.Name && part.Find(column.Name) != null) continue;
                 if (column.ByPart[i].Root is PathExpr { Segs: [NameSeg by, NameSeg own] } && by.Name == p.Alias && own.Name == column.Name && part.Find(column.Name) != null) continue;
-                part.Decl.Cols.Add(new ColDecl(column.Name, column.Line) { Formula = column.ByPart[i], TypeText = column.TypeText });
+                part.Decl.Cols.Add(column.Parts![i]);
             }
             ApplyDeclarations(part);
             if (p.IsFile) PrepareCsv(part);
@@ -523,7 +589,9 @@ public sealed partial class Workbook
             for (int r = 0; r < parts[i].RowCount; r++) places[i][at + r] = r;
 
         var first = parts[0];
-        var between = new TableData(new TableDecl(t.Name, t.Decl.Line) { SourceTable = first.Name }) { Source = first, Origin = first.Name, RowMap = places[0], RowCount = total };
+        var between = new TableData(new TableDecl(t.Name, t.Decl.At) { SourceTable = first.Name }) { Source = first, Origin = first.Name, RowMap = places[0], RowCount = total };
+        Keyed(between, $"{t.Key}/parts");
+        between.Rows = Stand(new RowsKey(between.Key!), new Green([.. t.Decl.Shape]), parts.Select(p => p.Rows));
         // The columns the table says, in the order it says them; then those every source has by one name.
         var names = mapped.Select(c => c.Name).Distinct().ToList();
         names.AddRange(first.Columns.Select(c => c.Name).Where(n => !names.Contains(n) && parts.All(p => p.Find(n) != null)));
@@ -554,33 +622,26 @@ public sealed partial class Workbook
     TableData Join(TableData t, TableData left)
     {
         var tables = new List<TableData> { left };
-        var rows = new List<int[]>(left.RowCount);
-        for (int r = 0; r < left.RowCount; r++) rows.Add([r]);
         // The columns so far: each with where its cells are (which of the tables, and the column there).
         var columns = left.Columns.Select(c => (c.Name, c.Alias, OfName: c.OfName ?? c.Name, Parts: new List<(int Slot, Column Column)> { (0, c) }, c.Type)).ToList();
         var aliases = new HashSet<string>();
-
-        Value Cell(int[] row, List<(int Slot, Column Column)> parts)
-        {
-            foreach (var (slot, column) in parts)
-                if (slot < row.Length && row[slot] >= 0) return Read(tables[slot], row[slot], column);
-            return EmptyValue.Instance;
-        }
+        // Each join, with what its rows are matched by (a column so far, and a column of the joined table); no table: one
+        // that cannot be joined, which stands as one without rows, so that the columns after it keep their places.
+        var joins = new List<(JoinDecl Join, TableData? Right, List<(List<(int Slot, Column Column)> Left, Column Right, bool Same)> On, bool Bad)>();
 
         foreach (var j in t.Decl.Joins)
         {
             int slot = tables.Count;
-            // (A table that cannot be joined stands as one without rows, so that the columns after it keep their places.)
             if (!_tables.TryGetValue(j.Table, out var right) || !right.Built || right.Decl.IsPivot && right.Groups == null)
             {
                 Error("SR201", right == null ? $"unknown table '{j.Table}' to join (tables: {string.Join(", ", _tables.Keys)})"
-                    : $"'{j.Table}' cannot be joined to '{t.Name}': it is made from '{t.Name}'", j.Line, t.Name);
+                    : $"'{j.Table}' cannot be joined to '{t.Name}': it is made from '{t.Name}'", j.At, t.Name);
                 tables.Add(left);
-                for (int i = 0; i < rows.Count; i++) rows[i] = [.. rows[i], -1];
+                joins.Add((j, null, [], true));
                 continue;
             }
             if (!aliases.Add(j.Alias))
-                Error("SR240", $"'{j.Alias}' is joined twice: give one of them another name (`join {j.Table} as NAME on …`), and read its columns as NAME.COLUMN", j.Line, t.Name);
+                Error("SR240", $"'{j.Alias}' is joined twice: give one of them another name (`join {j.Table} as NAME on …`), and read its columns as NAME.COLUMN", j.At, t.Name);
 
             // What the rows are matched by: a column so far, and a column of the joined table.
             var on = new List<(List<(int Slot, Column Column)> Left, Column Right, bool Same)>();
@@ -590,22 +651,83 @@ public sealed partial class Workbook
                 int at = columns.FindIndex(c => c.Name == l);
                 if (at < 0) at = columns.FindIndex(c => c.Alias != null && $"{c.Alias}.{c.OfName}" == l);
                 var rc = right.Find(r);
-                if (at < 0) Error("SR205", $"'{left.Name}' has no column '{l}' to join on (columns: {string.Join(", ", columns.Select(c => c.Name))})", j.Line, t.Name);
-                if (rc == null) Error("SR205", $"'{right.Name}' has no column '{r}' to join on (columns: {ColumnNames(right)}){(same ? $"; when the names differ, write `on {l} = COLUMN_OF_{right.Name}`" : "")}", j.Line, t.Name);
+                if (at < 0) Error("SR205", $"'{left.Name}' has no column '{l}' to join on (columns: {string.Join(", ", columns.Select(c => c.Name))})", j.At, t.Name);
+                if (rc == null) Error("SR205", $"'{right.Name}' has no column '{r}' to join on (columns: {ColumnNames(right)}){(same ? $"; when the names differ, write `on {l} = COLUMN_OF_{right.Name}`" : "")}", j.At, t.Name);
                 if (at < 0 || rc == null) { bad = true; continue; }
                 on.Add((columns[at].Parts, rc, same));
             }
+            joins.Add((j, right, on, bad));
+            tables.Add(right);
 
-            // The rows of the joined table by what their `on` columns hold.
-            static string? Key(IEnumerable<Value> values, Workbook wb)
+            foreach (var c in right.Columns)
             {
-                var parts = new List<string>();
-                foreach (var v in values)
+                // Joined on by one name: the column that is there already is this one too (and, in a `full join`, holds it where the table has no row).
+                if (on.FirstOrDefault(o => o.Same && o.Right == c) is { Left: { } same })
                 {
-                    if (v is EmptyValue or ErrorValue) return null;
-                    parts.Add(wb.KeyText(v));
+                    same.Add((slot, c));
+                    continue;
                 }
-                return string.Join('\u001f', parts);
+                string name = columns.Any(x => x.Name == c.Name) ? $"{j.Alias}.{c.Name}" : c.Name;
+                columns.Add((name, j.Alias, c.Name, [(slot, c)], c.Type));
+            }
+        }
+
+        // The rows: a unit, which reads the rows of the tables and the cells they are matched by.
+        var key = new RowsKey($"{t.Key}/join");
+        var green = new Green([.. t.Decl.Shape]);
+        var unit = Kept(key, green) ?? Make(key, green, () => Joined(t, tables, joins));
+        var rows = (int[][])unit.Made!;
+        var between = new TableData(new TableDecl(t.Name, t.Decl.At) { SourceTable = left.Name })
+            { Source = left, Origin = left.Name, RowMap = [.. rows.Select(r => r[0])], RowCount = rows.Length };
+        Keyed(between, key.Table);
+        between.Rows = unit;
+        var places = Enumerable.Range(0, tables.Count).Select(s => s == 0 ? between.RowMap : rows.Select(r => s < r.Length ? r[s] : -1).ToArray()).ToList();
+        foreach (var (name, alias, ofName, parts, type) in columns)
+        {
+            var column = new Column(name, ColumnKind.Linked) { LinkedTo = parts[0].Column, Type = type, Alias = alias, OfName = alias == null ? null : ofName };
+            if (parts.Count > 1 || parts[0].Slot > 0) column.Joined = [.. parts.Select(p => (tables[p.Slot], places[p.Slot], p.Column))];
+            between.Columns.Add(column);
+        }
+        Allocate(between);
+        between.Built = true;
+        return between;
+    }
+
+    // The rows of a table with `join`: for each, the row of each of the tables that stands in it (-1: none), the table it
+    // is made from first. What is wrong with the data (too many rows) is said here; what is wrong with the joins, before.
+    int[][] Joined(TableData t, List<TableData> tables, List<(JoinDecl Join, TableData? Right, List<(List<(int Slot, Column Column)> Left, Column Right, bool Same)> On, bool Bad)> joins)
+    {
+        foreach (var table in tables) Note(table.Rows);
+        var rows = new List<int[]>(tables[0].RowCount);
+        for (int r = 0; r < tables[0].RowCount; r++) rows.Add([r]);
+
+        Value Cell(int[] row, List<(int Slot, Column Column)> parts)
+        {
+            foreach (var (slot, column) in parts)
+                if (slot < row.Length && row[slot] >= 0) return Read(tables[slot], row[slot], column);
+            return EmptyValue.Instance;
+        }
+
+        // The rows of the joined table by what their `on` columns hold.
+        static string? Key(IEnumerable<Value> values, Workbook wb)
+        {
+            var parts = new List<string>();
+            foreach (var v in values)
+            {
+                if (v is EmptyValue or ErrorValue) return null;
+                parts.Add(wb.KeyText(v));
+            }
+            return string.Join('\u001f', parts);
+        }
+
+        for (int k = 0; k < joins.Count; k++)
+        {
+            var (j, right, on, bad) = joins[k];
+            int slot = k + 1;
+            if (right == null)
+            {
+                for (int i = 0; i < rows.Count; i++) rows[i] = [.. rows[i], -1];
+                continue;
             }
             var index = new Dictionary<string, List<int>>();
             if (!bad && on.Count > 0)
@@ -637,37 +759,12 @@ public sealed partial class Workbook
                     if (!taken[r]) { var alone = new int[slot + 1]; Array.Fill(alone, -1); alone[slot] = r; joined.Add(alone); }
             if (tooMany)
             {
-                Error("SR240", $"joining '{right.Name}' to '{t.Name}' makes more than {MaxJoinedRows:N0} rows: {(on.Count == 0 ? "without `on`, every row goes with every row" : "the `on` columns hold the same value in too many rows")}", j.Line, t.Name);
+                Error("SR240", $"joining '{right.Name}' to '{t.Name}' makes more than {MaxJoinedRows:N0} rows: {(on.Count == 0 ? "without `on`, every row goes with every row" : "the `on` columns hold the same value in too many rows")}", j.At, t.Name);
                 joined.Clear();
             }
             rows = joined;
-            tables.Add(right);
-
-            foreach (var c in right.Columns)
-            {
-                // Joined on by one name: the column that is there already is this one too (and, in a `full join`, holds it where the table has no row).
-                if (on.FirstOrDefault(o => o.Same && o.Right == c) is { Left: { } same })
-                {
-                    same.Add((slot, c));
-                    continue;
-                }
-                string name = columns.Any(x => x.Name == c.Name) ? $"{j.Alias}.{c.Name}" : c.Name;
-                columns.Add((name, j.Alias, c.Name, [(slot, c)], c.Type));
-            }
         }
-
-        var between = new TableData(new TableDecl(t.Name, t.Decl.Line) { SourceTable = left.Name })
-            { Source = left, Origin = left.Name, RowMap = [.. rows.Select(r => r[0])], RowCount = rows.Count };
-        var places = Enumerable.Range(0, tables.Count).Select(s => s == 0 ? between.RowMap : rows.Select(r => s < r.Length ? r[s] : -1).ToArray()).ToList();
-        foreach (var (name, alias, ofName, parts, type) in columns)
-        {
-            var column = new Column(name, ColumnKind.Linked) { LinkedTo = parts[0].Column, Type = type, Alias = alias, OfName = alias == null ? null : ofName };
-            if (parts.Count > 1 || parts[0].Slot > 0) column.Joined = [.. parts.Select(p => (tables[p.Slot], places[p.Slot], p.Column))];
-            between.Columns.Add(column);
-        }
-        Allocate(between);
-        between.Built = true;
-        return between;
+        return [.. rows];
     }
 
     /// <summary>
@@ -701,7 +798,7 @@ public sealed partial class Workbook
         var own = t.Decl.Cols.Where(c => c.Formula != null && source.Find(c.Name) == null).GroupBy(c => c.Name).ToDictionary(g => g.Key, g => g.First());
         var needed = new List<ColDecl>();
         var refused = new HashSet<string>();
-        void Need(string name, string by, int line)
+        void Need(string name, string by, Statement? line)
         {
             if (!own.TryGetValue(name, out var column) || needed.Contains(column) || refused.Contains(name)) return;
             if (Aggregate(column.Formula!.Root) is { } over)
@@ -715,21 +812,23 @@ public sealed partial class Workbook
             foreach (var used in Names(column.Formula.Root)) Need(used, by, line);
             if (!refused.Overlaps(Names(column.Formula.Root))) needed.Add(column); else refused.Add(name);
         }
-        if (t.Decl.Where != null) foreach (var name in Names(t.Decl.Where.Root)) Need(name, "where", t.Decl.WhereLine);
-        foreach (var (name, _) in t.Decl.Sort) Need(name, "sort", t.Decl.SortLine);
+        if (t.Decl.Where != null) foreach (var name in Names(t.Decl.Where.Root)) Need(name, "where", t.Decl.WhereAt);
+        foreach (var (name, _) in t.Decl.Sort) Need(name, "sort", t.Decl.SortAt);
 
         var where = t.Decl.Where != null && refused.Overlaps(Names(t.Decl.Where.Root)) ? null : t.Decl.Where;
         var sort = t.Decl.Sort.Where(s => !refused.Contains(s.Name)).ToList();
         if (needed.Count == 0) return (where, sort, source);
 
-        var decl = new TableDecl(t.Name, t.Decl.Line) { SourceTable = source.Name };
+        var decl = new TableDecl(t.Name, t.Decl.At) { SourceTable = source.Name };
         decl.Cols.AddRange(needed);
         var among = new TableData(decl) { Source = source, Origin = source.Name, RowCount = source.RowCount };
+        Keyed(among, $"{t.Key}/among");
+        among.Rows = Stand(new RowsKey(among.Key!), new Green([.. t.Decl.Shape]), [source.Rows]);
         foreach (var c in source.Columns) among.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
         // What is wrong with a column is said of the table itself, where the column is calculated again for the rows it has.
-        int before = Diagnostics.Count;
+        int before = _said.Count;
         ApplyDeclarations(among);
-        if (Diagnostics.Count > before) Diagnostics.RemoveRange(before, Diagnostics.Count - before);
+        lock (_said) if (_said.Count > before) _said.RemoveRange(before, _said.Count - before);
         among.Built = true;
         _scratch.Add(among);
         return (where, sort, among);
@@ -760,6 +859,22 @@ public sealed partial class Workbook
         _ => null,
     };
 
+    // The rows of the source a table made from it keeps (`where`), in its order (`sort`), so many (`top`): the unit of its
+    // rows, which reads the source's rows and what the condition and the order read of its cells (`among`: the source's
+    // rows with the columns the table calculates that they speak of).
+    Calc Choosing(string key, TableData t, TableData source, TableData among, Formula? where, List<(string Name, bool Descending)> sort, int? top)
+    {
+        var rows = new RowsKey(key);
+        var green = new Green([.. t.Decl.Shape]);
+        return Kept(rows, green) ?? Make(rows, green, () =>
+        {
+            Note(source.Rows);
+            Note(among.Rows);
+            var chosen = Chosen(t, among, where, sort);
+            return top is int n && chosen.Length > n ? chosen[..n] : chosen;
+        });
+    }
+
     // The rows of a table that a table made from it takes, in its order: those the condition holds for (said of
     // the source's columns, a row at a time), put in the order of the columns sorted by. A condition that fails or
     // is not true or false for a row is said once, with the row, and the row is left out.
@@ -776,14 +891,14 @@ public sealed partial class Workbook
             said = true;
             Error("SR233", v is ErrorValue e
                 ? $"`where {where.Text}` cannot be told for the row {Quote(RowLabel(source, r))} of '{source.Name}': {e.Message}"
-                : $"`where {where.Text}` must come to true or false for each row of '{source.Name}', but it is {Kind(v)}", t.Decl.WhereLine, t.Name);
+                : $"`where {where.Text}` must come to true or false for each row of '{source.Name}', but it is {Kind(v)}", t.Decl.WhereAt, t.Name);
         }
 
         var keys = new List<(Column Column, bool Descending)>();
         foreach (var (name, descending) in sort)
         {
             if (source.Find(name) is { } c) keys.Add((c, descending));
-            else Error("SR205", $"'{source.Name}' has no column '{name}' to sort by (columns: {ColumnNames(source)})", t.Decl.SortLine, t.Name);
+            else Error("SR205", $"'{source.Name}' has no column '{name}' to sort by (columns: {ColumnNames(source)})", t.Decl.SortAt, t.Name);
         }
         return Sorted(source, rows, keys);
     }
@@ -819,7 +934,7 @@ public sealed partial class Workbook
     // its row there. (What a pivot's `where` keeps; what a reader's filter shows.)
     TableData Taking(TableData source, int[] rows)
     {
-        var kept = new TableData(new TableDecl(source.Name, source.Decl.Line) { SourceTable = source.Name }) { Source = source, Origin = source.Name, RowMap = rows, RowCount = rows.Length };
+        var kept = new TableData(new TableDecl(source.Name, source.Decl.At) { SourceTable = source.Name }) { Source = source, Origin = source.Name, RowMap = rows, RowCount = rows.Length };
         foreach (var c in source.Columns) kept.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
         kept.Keys.AddRange(source.Keys.Select(k => kept.Find(k.Name)!));
         if (source.Visible != null) kept.Visible = [.. source.Visible.Select(c => kept.Find(c.Name)!)];
@@ -920,52 +1035,61 @@ public sealed partial class Workbook
         var d = t.Decl;
         if (d.PivotRows.Count == 0)
         {
-            Error("SR225", $"pivot '{t.Name}' needs `rows`: the columns of '{source.Name}' whose values make its rows", d.Line, t.Name);
+            Error("SR225", $"pivot '{t.Name}' needs `rows`: the columns of '{source.Name}' whose values make its rows", d.At, t.Name);
             return;
         }
         if (d.PivotCols != null && d.Cell == null)
         {
-            Error("SR225", "`cols` needs `cell`: what to calculate where a row and a column meet, like `cell sum(金額)`", d.Line, t.Name);
+            Error("SR225", "`cols` needs `cell`: what to calculate where a row and a column meet, like `cell sum(金額)`", d.At, t.Name);
             return;
         }
         if (d.PivotCols == null && d.Cell != null)
         {
-            Error("SR225", $"`cell` needs `cols`: the column of '{source.Name}' whose values become columns. For one value per row, write `col NAME = …`", d.Cell.Line, t.Name);
+            Error("SR225", $"`cell` needs `cols`: the column of '{source.Name}' whose values become columns. For one value per row, write `col NAME = …`", d.Cell.At, t.Name);
             return;
         }
 
         Column? Need(string name, string purpose)
         {
             var c = source.Find(name);
-            if (c == null) Error("SR205", $"'{source.Name}' has no column '{name}' to {purpose} (columns: {ColumnNames(source)})", d.Line, t.Name);
+            if (c == null) Error("SR205", $"'{source.Name}' has no column '{name}' to {purpose} (columns: {ColumnNames(source)})", d.At, t.Name);
             return c;
         }
         var rowColumns = d.PivotRows.Select(n => Need(n, "make rows from")).ToList();
         var spread = d.PivotCols == null ? null : Need(d.PivotCols, "spread into columns");
         if (rowColumns.Contains(null) || (d.PivotCols != null && spread == null)) return;
+        Column[] keys = [.. rowColumns.Select(c => c!)];
 
-        var groups = new PivotGroups(this, t.Name, source, [.. rowColumns.Select(c => c!)], spread);
-        // A column of very many different values spread into columns (a name of a file, a number of a row) is no table
-        // anyone reads, and making it took minutes: said, with what to do. (A reader chose such a column for the
-        // columns of a pivot in its preview, and the book and every preview stood still.)
-        if (groups.Across is { } wide && wide.Values.Count > MaxPivotColumns)
+        // The groups: a unit, which reads the source's rows and what its `rows` and `cols` columns hold. (Null: too many.)
+        var rowsKey = new RowsKey(t.Key!);
+        var green = new Green([.. d.Shape]);
+        t.Rows = Kept(rowsKey, green) ?? Make(rowsKey, green, () =>
         {
-            Error("SR224", $"pivot '{t.Name}' would have {wide.Values.Count:#,0} columns: '{d.PivotCols}' has that many different values, and the most that are spread into columns is {MaxPivotColumns:#,0}. Put it in `rows`, or spread a column of fewer values", d.Line, t.Name);
-            return;
-        }
-        var sets = groups.Sets;
-        long count = 1;
-        foreach (var set in sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);
-        if (count > MaxPivotRows)
-        {
-            Error("SR224", $"pivot '{t.Name}' would have more than {MaxPivotRows:#,0} rows ({string.Join(" × ", sets.Select(s => s.Values.Count))}): every combination of {string.Join(", ", d.PivotRows)} gets a row", d.Line, t.Name);
-            return;
-        }
-
-        int n = (int)count;
+            Note(source.Rows);
+            var groups = new PivotGroups(this, t.Name, source, keys, spread);
+            // A column of very many different values spread into columns (a name of a file, a number of a row) is no table
+            // anyone reads, and making it took minutes: said, with what to do. (A reader chose such a column for the
+            // columns of a pivot in its preview, and the book and every preview stood still.)
+            if (groups.Across is { } wide && wide.Values.Count > MaxPivotColumns)
+            {
+                Error("SR224", $"pivot '{t.Name}' would have {wide.Values.Count:#,0} columns: '{d.PivotCols}' has that many different values, and the most that are spread into columns is {MaxPivotColumns:#,0}. Put it in `rows`, or spread a column of fewer values", d.At, t.Name);
+                return null;
+            }
+            long count = 1;
+            foreach (var set in groups.Sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);
+            if (count > MaxPivotRows)
+            {
+                Error("SR224", $"pivot '{t.Name}' would have more than {MaxPivotRows:#,0} rows ({string.Join(" × ", groups.Sets.Select(s => s.Values.Count))}): every combination of {string.Join(", ", d.PivotRows)} gets a row", d.At, t.Name);
+                return null;
+            }
+            groups.RowCount = (int)count;
+            return groups.Found;
+        });
+        if (t.Rows.Made is not PivotGroups.Grouping found) return;
+        t.Groups = new PivotGroups(this, t.Name, source, spread == null ? keys : [.. keys, spread], found);
+        var sets = t.Groups.Sets;
+        int n = found.RowCount;
         t.RowCount = n;
-        t.Groups = groups;
-        groups.RowCount = n;
 
         int stride = n;
         for (int k = 0; k < sets.Length; k++)
@@ -978,6 +1102,8 @@ public sealed partial class Workbook
                 Type = rowColumns[k]!.Type,
                 Cells = [.. Enumerable.Range(0, n).Select(g => values[g / step % values.Count])],
                 Busy = new bool[n],
+                // (Its cells are of the groups: the unit of the rows stands for them.)
+                Calc = t.Rows,
             };
             t.Columns.Add(c);
             t.Keys.Add(c);
@@ -985,7 +1111,7 @@ public sealed partial class Workbook
 
         if (spread == null) return;
 
-        var across = groups.Across!.Value;
+        var across = t.Groups.Across!.Value;
         var type = ResolveType(d.Cell!, t);
         for (int j = 0; j < across.Values.Count; j++)
         {
@@ -994,7 +1120,7 @@ public sealed partial class Workbook
             var name = across.Values[j] switch { EmptyValue => "(empty)", ErrorValue => "(error)", var v => KeyText(v) };
             if (t.Find(name) != null)
             {
-                Error("SR204", $"the value '{name}' of '{spread.Name}' would make a second column named '{name}' in '{t.Name}'", d.Cell!.Line, t.Name, name);
+                Error("SR204", $"the value '{name}' of '{spread.Name}' would make a second column named '{name}' in '{t.Name}'", d.Cell!.At, t.Name, name);
                 continue;
             }
             t.Columns.Add(new Column(name, ColumnKind.Cell) { Type = type, Decl = d.Cell, CellIndex = j });
@@ -1027,11 +1153,11 @@ public sealed partial class Workbook
     (List<Value> Values, Dictionary<Value, int> Index) Arrange(List<Value> values, Column c)
     {
         var master = c.Type.Kind == TypeKind.Ref ? c.Type.Table
-            : values.Count > 0 && values.All(v => v is RowValue) && values.Select(v => ((RowValue)v).Table).Distinct().Count() == 1 ? ((RowValue)values[0]).Table
+            : values.Count > 0 && values.All(v => v is RowValue) && values.Select(v => ((RowValue)v).Table).Distinct().Count() == 1 ? Of((RowValue)values[0])
             : null;
         if (master != null)
         {
-            var all = Enumerable.Range(0, master.RowCount).Select(i => (Value)new RowValue(master, i)).ToList();
+            var all = Enumerable.Range(0, master.RowCount).Select(i => (Value)new RowValue(master.Name, i)).ToList();
             all.AddRange(values.Where(v => v is not RowValue));
             values = all;
         }
@@ -1053,16 +1179,16 @@ public sealed partial class Workbook
             var existing = t.Find(d.Name);
             if (d.Formula != null)
             {
-                if (existing != null) Error("SR204", $"'{t.Name}' already has a column '{d.Name}'; a formula needs a new name", d.Line, t.Name, d.Name);
+                if (existing != null) Error("SR204", $"'{t.Name}' already has a column '{d.Name}'; a formula needs a new name", d.At, t.Name, d.Name);
                 else t.Columns.Add(new Column(d.Name, ColumnKind.Computed) { Type = type, Decl = d });
             }
             else if (existing == null)
             {
-                Error("SR205", $"'{t.Name}' has no column '{d.Name}' (columns: {ColumnNames(t)}); a new column needs a formula: col {d.Name} = …", d.Line, t.Name, d.Name);
+                Error("SR205", $"'{t.Name}' has no column '{d.Name}' (columns: {ColumnNames(t)}); a new column needs a formula: col {d.Name} = …", d.At, t.Name, d.Name);
             }
             else if (existing.Kind != ColumnKind.Data || existing.Raw == null)
             {
-                if (d.TypeText != null) Error("SR204", $"'{d.Name}' comes from '{t.Source?.Name}'; give it its type there", d.Line, t.Name, d.Name);
+                if (d.TypeText != null) Error("SR204", $"'{d.Name}' comes from '{t.Source?.Name}'; give it its type there", d.At, t.Name, d.Name);
                 existing.Decl ??= d;
             }
             else
@@ -1075,7 +1201,7 @@ public sealed partial class Workbook
         foreach (var name in t.Decl.Keys)
         {
             var c = t.Find(name);
-            if (c == null) Error("SR205", $"'{t.Name}' has no column '{name}' to be its key (columns: {ColumnNames(t)})", t.Decl.Line, t.Name);
+            if (c == null) Error("SR205", $"'{t.Name}' has no column '{name}' to be its key (columns: {ColumnNames(t)})", t.Decl.At, t.Name);
             else t.Keys.Add(c);
         }
         Allocate(t);
@@ -1095,7 +1221,7 @@ public sealed partial class Workbook
             case "datetime": return new ColType(TypeKind.DateTime);
             case "timespan": return new ColType(TypeKind.TimeSpan);
             case "d" or "h" or "min" or "s" or "ms":
-                Error("SR218", $"'{d.TypeText}' is how a length of time is written in a formula (250ms, 90s, 10min, 1.5h, 3d), not a unit: for a column of lengths of time (1200ms, 0:01:30) write `timespan`; for a column of plain numbers that count {d.TypeText}, leave it a number and make a length of time from it: `col took = {d.Name} * 1{d.TypeText}`", d.Line, t.Name, d.Name);
+                Error("SR218", $"'{d.TypeText}' is how a length of time is written in a formula (250ms, 90s, 10min, 1.5h, 3d), not a unit: for a column of lengths of time (1200ms, 0:01:30) write `timespan`; for a column of plain numbers that count {d.TypeText}, leave it a number and make a length of time from it: `col took = {d.Name} * 1{d.TypeText}`", d.At, t.Name, d.Name);
                 return ColType.Infer;
             case "month": return new ColType(TypeKind.Month);
             case "bool": return new ColType(TypeKind.Bool);
@@ -1103,7 +1229,7 @@ public sealed partial class Workbook
         }
         if (_tables.TryGetValue(d.TypeText, out var table)) return new ColType(TypeKind.Ref, Table: table);
         if (Unit.TryParse(d.TypeText, out var unit)) return new ColType(TypeKind.Unit, Unit: unit);
-        Error("SR218", $"'{d.TypeText}' is not a type: write int, number, text, date, datetime, timespan, month, bool, %, a unit like 円 or 円/人日, or the name of a table", d.Line, t.Name, d.Name);
+        Error("SR218", $"'{d.TypeText}' is not a type: write int, number, text, date, datetime, timespan, month, bool, %, a unit like 円 or 円/人日, or the name of a table", d.At, t.Name, d.Name);
         return ColType.Infer;
     }
 
@@ -1243,7 +1369,7 @@ public sealed partial class Workbook
                 var target = type.Table!;
                 if (target.Keys.Count != 1) return new ErrorValue("SR211", $"'{target.Name}' needs exactly one key column to be the type of '{c.Name}'");
                 int row = FindRow(target, raw);
-                return row >= 0 ? new RowValue(target, row) : new ErrorValue("SR310", $"'{raw}' is not in '{target.Name}' (key '{target.Keys[0].Name}')");
+                return row >= 0 ? new RowValue(target.Name, row) : new ErrorValue("SR310", $"'{raw}' is not in '{target.Name}' (key '{target.Keys[0].Name}')");
             }
             default:
                 return new TextValue(raw);
@@ -1255,17 +1381,31 @@ public sealed partial class Workbook
     /// <summary>The row with a key (the parts of a key of several columns joined with U+001F), or -1.</summary>
     internal int FindRow(TableData t, string key)
     {
-        if (t.KeyIndex == null)
+        var index = IndexOf(t);
+        Note(index);
+        return ((Dictionary<string, int>)index.Made!).GetValueOrDefault(key, -1);
+    }
+
+    // The rows of a table by their keys: a unit, which reads the key columns (a key said twice is said here).
+    Calc IndexOf(TableData t)
+    {
+        if (t.Index is { } known) return known;
+        var green = new Green([.. t.Keys.Select(k => (object?)k.Name)]);
+        Dictionary<string, int> Index()
         {
-            t.KeyIndex = new Dictionary<string, int>();
+            var index = new Dictionary<string, int>();
             for (int r = 0; r < t.RowCount; r++)
             {
                 var k = string.Join('\u001f', t.Keys.Select(c => KeyText(Read(t, r, c))));
-                if (!t.KeyIndex.TryAdd(k, r))
-                    Error("SR210", $"the key '{k.Replace("\u001f", ", ")}' appears more than once in '{t.Name}'", t.Decl.Line, t.Name);
+                if (!index.TryAdd(k, r))
+                    Error("SR210", $"the key '{k.Replace("\u001f", ", ")}' appears more than once in '{t.Name}'", t.Decl.At, t.Name);
             }
+            return index;
         }
-        return t.KeyIndex.GetValueOrDefault(key, -1);
+        // (Of a table made to look at another after the book: no unit of the book, and nobody to say it to.)
+        if (t.Key == null || t.Rows == null) return t.Index = new Calc("index", green) { Made = Index(), Done = true, Loose = true };
+        var key = new IndexKey(t.Key);
+        return t.Index = Kept(key, green) ?? Make(key, green, Index);
     }
 
     /// <summary>How a value is written when it is a key.</summary>
@@ -1278,7 +1418,7 @@ public sealed partial class Workbook
         SpanValue s => SpanText(s.S),
         MonthValue m => $"{m.Year:0000}-{m.Month:00}",
         BoolValue b => b.B ? "true" : "false",
-        RowValue r => RowLabel(r.Table, r.Row),
+        RowValue r => RowLabel(Of(r), r.Row),
         ErrorValue => "#error",
         _ => "",
     };

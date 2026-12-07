@@ -11,17 +11,6 @@ public sealed record CheckResult(CheckDecl Decl, string? Table, int Rows, int Fa
 
 public sealed partial class Workbook
 {
-    sealed class CellError(string message, string row, int line)
-    {
-        public string Message => message;
-        public string Row => row;
-        public int Line => line;
-        public int Count = 1;
-    }
-
-    // The same mistake in a formula fails on every row: one diagnostic for the column, with the first row and a count.
-    readonly Dictionary<(string Table, string Column, string Code), CellError> _cellErrors = new();
-
     /// <summary>
     /// The cells of CSV files that could not be read as their column's type (or name a row that is
     /// not there): each can be shown where it is written. At most <see cref="MaxDataErrors"/> are kept.
@@ -29,21 +18,9 @@ public sealed partial class Workbook
     public List<(TableData Table, int Row, Column Column, ErrorValue Error)> DataErrors { get; } = [];
     public const int MaxDataErrors = 300;
 
-    void ReportCell(TableData t, int row, Column c, ErrorValue e)
-    {
-        if (_scratch.Contains(t)) return;
-        if (c.Raw is FieldColumn && DataErrors.Count < MaxDataErrors) DataErrors.Add((t, row, c, e));
-        var key = (t.Name, c.Name, e.Code);
-        if (_cellErrors.TryGetValue(key, out var seen)) seen.Count++;
-        else _cellErrors[key] = new CellError(e.Message, RowLabel(t, row), c.Decl?.Line ?? t.Decl.Line);
-    }
-
     void Evaluate()
     {
         foreach (var slot in _values.Values) ReadValue(slot);
-
-        // The failed cells among those kept from the calculation before are reported as if calculated now.
-        foreach (var (table, row, column, error) in _keptErrors) ReportCell(table, row, column, error);
 
         var told = Progress.Value;
         foreach (var t in Tables)
@@ -56,51 +33,94 @@ public sealed partial class Workbook
                 if (told != null && t.RowCount >= 100_000) told(i, columns.Count, $"{t.Name}: calculating {columns[i].Name} ({i + 1} of {columns.Count} columns, {t.RowCount:#,0} rows)");
                 for (int r = 0; r < t.RowCount; r++) GetCell(t, r, columns[i]);
             }
-            KeepCsv(t);
         }
+        // The tables the book makes of its own (between a table and those it joins, the rows a pivot's `where` keeps): their
+        // cells too, so that each of their units is whole, for the next version to take.
+        foreach (var t in _keyed.Values.Where(t => !Tables.Contains(t)))
+            foreach (var c in t.Columns.Where(c => !IsAside(t, c)))
+                for (int r = 0; r < t.RowCount; r++) GetCell(t, r, c);
+        foreach (var t in _keyed.Values)
+            foreach (var c in t.Columns) Finish(t, c);
 
-        foreach (var ((table, column, code), e) in _cellErrors)
-        {
-            var rows = e.Count == 1 ? $"row {Quote(e.Row)}" : $"{e.Count} rows, first {Quote(e.Row)}";
-            Error(code, $"{e.Message} [{rows}]", e.Line, table, column);
-        }
+        foreach (var t in Tables) Failed(t);
 
         foreach (var t in Tables) Totals(t);
 
         var checks = Tables.SelectMany(t => t.Decl.Checks.Select(c => (Check: c, Table: (TableData?)t)))
             .Concat(Decl.Checks.Select(c => (Check: c, Table: (TableData?)null)))
-            .OrderBy(c => c.Check.Line);
+            .OrderBy(c => LineOf(c.Check.At));
         foreach (var (check, table) in checks) RunCheck(check, table);
 
         Show();
     }
 
+    // The cells of a table's columns that failed (where an error started, not one read from another cell): one finding
+    // for each column and each kind of error, with its first row in the table's order and how many there are (the same
+    // mistake in a formula fails on every row). Of a column of a file, each cell, to be shown where it is written.
+    void Failed(TableData t)
+    {
+        foreach (var c in t.Columns)
+        {
+            if (c.Calc?.Made is not Cells { Failed.Length: > 0 } cells) continue;
+            foreach (var code in cells.Failed.GroupBy(r => ((ErrorValue)cells.Values[r]!).Code))
+            {
+                int first = code.First(), count = code.Count();
+                var label = RowLabel(t, first);
+                var rows = count == 1 ? $"row {Quote(label)}" : $"{count} rows, first {Quote(label)}";
+                Error(code.Key, $"{((ErrorValue)cells.Values[first]!).Message} [{rows}]", c.Decl?.At ?? t.Decl.At, t.Name, c.Name);
+            }
+            if (c.Raw is FieldColumn)
+                foreach (int r in cells.Failed)
+                {
+                    if (DataErrors.Count >= MaxDataErrors) break;
+                    DataErrors.Add((t, r, c, (ErrorValue)cells.Values[r]!));
+                }
+        }
+    }
+
     static string Quote(string row) => row.StartsWith("row ") ? row[4..] : $"'{row}'";
 
+    // The totals of a table (`total`): a unit, which reads the columns totalled.
     void Totals(TableData t)
     {
-        // In a pivot, `cell` stands for all the columns it spreads out, whatever the data names them.
-        var names = t.Decl.Totals.SelectMany(n => t.Decl.IsPivot && n == "cell" ? t.Columns.Where(c => c.Kind == ColumnKind.Cell).Select(c => c.Name) : [n]);
-        foreach (var name in names)
+        if (t.Decl.Totals.Count == 0) return;
+        var made = Made(new LeafKey("totals", t.Key!), new Green([t.Decl.At, .. t.Decl.Totals]), () =>
         {
-            var c = t.Find(name);
-            if (c == null) { Error("SR205", $"'{t.Name}' has no column '{name}' to total (columns: {ColumnNames(t)})", t.Decl.Line, t.Name); continue; }
+            Note(t.Rows);
+            var totals = new Dictionary<string, Value>();
+            // In a pivot, `cell` stands for all the columns it spreads out, whatever the data names them.
+            var names = t.Decl.Totals.SelectMany(n => t.Decl.IsPivot && n == "cell" ? t.Columns.Where(c => c.Kind == ColumnKind.Cell).Select(c => c.Name) : [n]);
+            foreach (var name in names)
+            {
+                var c = t.Find(name);
+                if (c == null) { Error("SR205", $"'{t.Name}' has no column '{name}' to total (columns: {ColumnNames(t)})", t.Decl.At, t.Name); continue; }
 
-            var values = Enumerable.Range(0, t.RowCount).Select(r => Read(t, r, c)).ToList();
-            Value total;
-            if (values.OfType<ErrorValue>().FirstOrDefault() is { } error) total = error;
-            else if (values.Any(v => v is EmptyValue))
-                total = Err("SR306", $"{values.Count(v => v is EmptyValue)} of the {values.Count} cells of '{name}' are empty, and an empty cell is not zero: total a column that says what they count as (col NAME = {name} ?? <value>)");
-            else total = Combine("sum", values, name);
+                var values = Enumerable.Range(0, t.RowCount).Select(r => Read(t, r, c)).ToList();
+                Value total;
+                if (values.OfType<ErrorValue>().FirstOrDefault() is { } error) total = error;
+                else if (values.Any(v => v is EmptyValue))
+                    total = Err("SR306", $"{values.Count(v => v is EmptyValue)} of the {values.Count} cells of '{name}' are empty, and an empty cell is not zero: total a column that says what they count as (col NAME = {name} ?? <value>)");
+                else total = Combine("sum", values, name);
 
-            t.Totals[name] = total;
-            if (total is ErrorValue { Propagated: false } e) Error(e.Code, $"total of '{name}': {e.Message}", t.Decl.Line, t.Name, name);
-        }
+                totals[name] = total;
+                if (total is ErrorValue { Propagated: false } e) Error(e.Code, $"total of '{name}': {e.Message}", t.Decl.At, t.Name, name);
+            }
+            return totals;
+        });
+        foreach (var (name, total) in made) t.Totals[name] = total;
     }
 
     // ---- checks ----
 
-    void RunCheck(CheckDecl check, TableData? t)
+    // A `check`: a unit, which reads what its condition reads, and the rows of its table.
+    void RunCheck(CheckDecl check, TableData? t) =>
+        Checks.Add(Made(new LeafKey("check", check, t?.Key), check, () =>
+        {
+            if (t != null) Note(t.Rows);
+            return Check(check, t);
+        }));
+
+    CheckResult Check(CheckDecl check, TableData? t)
     {
         int rows = t?.RowCount ?? 1, failed = 0, notEvaluated = 0;
         var details = new List<string>();
@@ -138,15 +158,15 @@ public sealed partial class Workbook
         {
             var more = failed > details.Count ? $"; and {failed - details.Count} more" : "";
             var scope = t == null ? "" : $" for {failed} of {rows} rows";
-            Diagnostics.Add(new Diagnostic(check.Warn ? "SR402" : "SR401", check.Warn ? Severity.Warning : Severity.Error,
-                $"check `{text}` does not hold{scope}: {string.Join("; ", details)}{more}", check.Line, t?.Name));
+            Say(new Diagnostic(check.Warn ? "SR402" : "SR401", check.Warn ? Severity.Warning : Severity.Error,
+                $"check `{text}` does not hold{scope}: {string.Join("; ", details)}{more}", 0, t?.Name), check.At);
         }
         if (error != null)
-            Error(error.Code, $"check `{text}`: {error.Message}{(errorRow.Length > 0 ? $" [row {Quote(errorRow)}]" : "")}", check.Line, t?.Name);
+            Error(error.Code, $"check `{text}`: {error.Message}{(errorRow.Length > 0 ? $" [row {Quote(errorRow)}]" : "")}", check.At, t?.Name);
         else if (notEvaluated > 0)
-            Diagnostics.Add(new Diagnostic("SR403", Severity.Warning, $"check `{text}` could not be decided{(t == null ? "" : $" for {notEvaluated} of {rows} rows")} because of the errors it depends on", check.Line, t?.Name));
+            Say(new Diagnostic("SR403", Severity.Warning, $"check `{text}` could not be decided{(t == null ? "" : $" for {notEvaluated} of {rows} rows")} because of the errors it depends on", 0, t?.Name), check.At);
 
-        Checks.Add(new CheckResult(check, t?.Name, rows, failed, notEvaluated, failedRows));
+        return new CheckResult(check, t?.Name, rows, failed, notEvaluated, failedRows);
     }
 
     // What a failed check saw: both sides of the comparison, then every name in it with its value.
@@ -197,7 +217,7 @@ public sealed partial class Workbook
         {
             var trace = new List<(string Text, Value Value)>();
             var v = Eval(slot.Decl.Formula.Root, new Ctx(null, 0, null, slot.Decl.Formula, trace));
-            sb.AppendLine($"{head} = {slot.Decl.Formula.Text}   (line {slot.Decl.Line})");
+            sb.AppendLine($"{head} = {slot.Decl.Formula.Text}   (line {slot.Decl.At})");
             foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Shown(value)}");
             sb.Append($"  => {Result(v)}");
             return sb.ToString();
@@ -230,7 +250,7 @@ public sealed partial class Workbook
                 var f = column.Decl!.Formula!;
                 var trace = new List<(string Text, Value Value)>();
                 Eval(f.Root, RowCtx(table, row, f, trace, column));
-                sb.AppendLine($"{label} = {f.Text}   (line {column.Decl.Line})");
+                sb.AppendLine($"{label} = {f.Text}   (line {column.Decl.At})");
                 if (column.CellIndex >= 0 && table.Groups != null)
                     sb.AppendLine($"  over the {table.Groups.Rows(row, column.CellIndex).Count} rows of '{table.Source!.Name}' where {table.Decl.PivotCols} is {column.Name}");
                 foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Shown(value)}");

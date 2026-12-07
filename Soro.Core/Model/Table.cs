@@ -53,8 +53,14 @@ public sealed class Column(string name, ColumnKind kind)
     internal Value?[] Cells = [];
     internal bool[] Busy = [];
 
-    /// <summary>What the cells depend on besides their own row, when that is little enough to keep them from one calculation to the next.</summary>
+    /// <summary>
+    /// What the cells depend on besides their own row, when that is little enough for what is worked out of them chunk by
+    /// chunk (subtotals, the values a pivot groups by) to be kept with the chunks of a file.
+    /// </summary>
     internal string? Signature;
+
+    /// <summary>The unit of its cells (DESIGN.md §11.3): taken from the version of the book before, or made now.</summary>
+    internal Calc? Calc;
 }
 
 /// <summary>
@@ -64,9 +70,10 @@ public sealed class Column(string name, ColumnKind kind)
 internal sealed record Segment(string File, CsvTree Tree, GreenRecord[] Chunk, int FirstRecord, ChunkCells Cells, int FirstRow);
 
 /// <summary>
-/// What has been worked out for one chunk of a CSV file's tree, kept with the chunk: which of its
-/// records are rows, and the cells calculated from them. A chunk never changes, and an edit of the
-/// file leaves all but one or two chunks as they were: so their cells are not calculated again.
+/// What has been worked out for one chunk of a CSV file's tree, kept with the chunk: which of its records are rows,
+/// and what is worked out of the cells of a column that reads only its own row (subtotals, the values a pivot groups
+/// by). A chunk never changes, and an edit of the file leaves all but one or two chunks as they were. (The cells
+/// themselves are kept by the units of the book, chunk by chunk: DESIGN.md §11.3.)
 /// </summary>
 internal sealed class ChunkCells(GreenRecord[] rows, int[] wide, int width, bool skipsHeader)
 {
@@ -78,9 +85,6 @@ internal sealed class ChunkCells(GreenRecord[] rows, int[] wide, int width, bool
 
     /// <summary>What the rows were picked for: the number of columns, and whether the chunk's first record is the header.</summary>
     public bool Fits(int columns, bool header) => width == columns && skipsHeader == header;
-
-    /// <summary>The cells of a column by its name, with what they were calculated as (its type, or its formula and what the formula reads).</summary>
-    public Dictionary<string, (string Signature, Value?[] Values, bool Failed)> Columns { get; } = new();
 
     /// <summary>The kinds of text a column of the file holds here (bits of <see cref="Workbook.RawKind"/>), by its position.</summary>
     public Dictionary<int, int> Kinds { get; } = new();
@@ -146,7 +150,7 @@ internal sealed record Subtotal(bool Clean, decimal Sum, int Count, decimal Min,
 
 public sealed class TableData(TableDecl decl)
 {
-    public string Name => decl.Name;
+    public string Name => Decl.Name;
     public TableDecl Decl => decl;
     public List<Column> Columns { get; } = [];
     public List<Column> Keys { get; } = [];
@@ -199,11 +203,23 @@ public sealed class TableData(TableDecl decl)
     internal int[]? RecordOf;
     internal HashSet<int> Aside = [];
 
-    /// <summary>For a table written in the book: the line (from 0) of each row.</summary>
-    internal List<int> InlineLines = [];
+    /// <summary>For a table written in the book: the statement of each row.</summary>
+    internal List<Statement> InlineRows = [];
 
-    internal Dictionary<string, int>? KeyIndex;
     internal bool Built;
+
+    /// <summary>
+    /// What the units of the calculation know the table by: its name, or, for a table the book makes of its own (a source
+    /// of a table of several, the rows a pivot's `where` keeps, a table between), a name of its own. Null: a table made to
+    /// look at another after the book is calculated.
+    /// </summary>
+    internal string? Key;
+
+    /// <summary>The unit of its rows: what its cells, and whatever counts its rows, read.</summary>
+    internal Calc? Rows;
+
+    /// <summary>The unit of the index of its rows by their keys, once a key is looked up.</summary>
+    internal Calc? Index;
 
     // A formula looks a column up by name for every cell it calculates: by a table, made again when a column is added.
     Dictionary<string, Column>? _byName;

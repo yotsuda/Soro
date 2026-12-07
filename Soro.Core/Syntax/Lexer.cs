@@ -8,7 +8,11 @@ public enum Tok { Number, String, Date, Month, Name, Sym, End, DateTime, Span }
 public readonly record struct Token(
     Tok Kind, string Text, int Start, int End, decimal Number = 0, Unit? Unit = null, bool Percent = false);
 
-public sealed class SyntaxException(string message) : Exception(message);
+/// <summary>What cannot be read. <see cref="Inner"/>: of a statement of several lines (a text), the line of it that is wrong, from its first.</summary>
+public sealed class SyntaxException(string message, int inner = 0) : Exception(message)
+{
+    public int Inner => inner;
+}
 
 public static partial class Lexer
 {
