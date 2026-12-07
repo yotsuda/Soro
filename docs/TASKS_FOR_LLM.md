@@ -21,7 +21,8 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 
 1. **Look at each file.** `soro_inspectCsv` on each: CSV, TSV, and rows of JSON (`.jsonl`, `.ndjson`,
    `.json`, `.log`) are read as tables. Find in each the time column and the message column.
-   Text in columns at fixed places: a `table … from x.txt` with `widths` (section 3 of `write`).
+   Text in columns at fixed places: a `table … from x.txt` with `widths` (section 3 of `write`);
+   `soro_inspectCsv` gives the widths it would cut by.
    **A log written as text** (`2027-01-05 10:00:01 [ERROR] …`): `soro_inspectCsv` says so, shows
    its first lines and gives a `pattern` to start from. Check the pattern against those lines:
    ```
@@ -118,6 +119,16 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
      sort かかった desc
    ```
    `所要 where 件数 < 2`: requests that started and never ended (a hang).
+   **No id on the lines** (a request line, then its answer line on the same thread): the answer is
+   the first `RES` after the request:
+   ```
+   col 種別 = match(内容, "^(REQ|RES)")
+   col 応答 = next(時刻 where 種別 = "RES" by スレッド)
+   col 所要 = if(種別 = "REQ", (応答 ?? 時刻) - 時刻, empty)
+   ```
+   (`時刻` must be a time with its day, to subtract: see above for a day in the file name. `所要` 0
+   with an empty `応答`: no answer came.) Then `soro_query` `app where 種別 = "REQ" by 内容:
+   最長 = max(所要) top 10`.
 3. **A silence**: the line after which nothing happened for long (of the same thread):
    `col 次まで = (next(時刻 by スレッド) ?? 時刻) - 時刻`, then `max(app.次まで)` or a table sorted by it.
    (`prev` the same way: the time since the line before. Both are empty at the ends: `?? 時刻`.)

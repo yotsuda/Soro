@@ -44,12 +44,19 @@ public static class Inspector
         // Rows of JSON among many lines that are not (a log of requests that writes the bodies of some answers): a text.
         if (rows.Count > 1 && Array.IndexOf(rows[0], "_line") is >= 0 and var other && rows.Skip(1).Count(r => other < r.Length && r[other].Trim().Length > 0) * 2 > rows.Count - 1
             && AsText(path, name) is { } mostlyText) return mostlyText;
+        // Columns at fixed places (a report printed as text): cut where Soro would cut, and looked at as those rows.
+        int[]? widths = null;
+        if (rows.Count > 0 && rows[0].Length == 1 && FixedRows.Guess(path) is { Fixed: true } guess)
+        {
+            widths = guess.Widths;
+            rows = Csv.Parse(File.ReadAllText(FixedRows.Csv(path, widths)));
+        }
         if (rows.Count == 0) return $"{name} is empty: its first line must name the columns.";
 
         var header = rows[0].Select(h => h.Trim()).ToArray();
         var data = rows.Skip(1).ToList();
         var sb = new StringBuilder();
-        sb.AppendLine($"{name}: {data.Count} rows, {header.Length} columns");
+        sb.AppendLine($"{name}: {data.Count} rows, {header.Length} columns" + (widths != null ? $" (a text of columns at fixed places, cut as `widths {string.Join(", ", widths)}` would; check it against the file: a kanji takes two places)" : ""));
 
         var twice = header.GroupBy(h => h).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         if (twice.Count > 0) sb.AppendLine($"  ! two columns share the name {string.Join(", ", twice)}: a table cannot read this file until they differ");
@@ -126,6 +133,7 @@ public static class Inspector
         sb.AppendLine();
         sb.AppendLine("A start for the book (a column without a line keeps the type found above):");
         sb.AppendLine($"table <name> from {name}");
+        if (widths != null) sb.AppendLine($"  widths {string.Join(", ", widths)}");
         // (Not of a log: rows of JSON, or rows each at a moment, are events, and any value of them may come again. A
         // column that happens to have no value twice in what was read is no name of a row.)
         if (key != null && (timed || JsonRows.Is(path))) { sb.AppendLine($"  // no key: the rows are events (a log), and a value may come again"); key = null; }

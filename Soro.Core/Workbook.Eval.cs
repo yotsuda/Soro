@@ -630,12 +630,14 @@ public sealed partial class Workbook
             rows = pivot.Rows(ctx.Row, ctx.Cell);
         }
 
+        var group = window ? new System.Text.StringBuilder() : null;
         foreach (var name in call.By)
         {
             var col = source.Find(name);
             if (col == null) return Err("SR213", $"'{source.Name}' has no column '{name}' to match by (columns: {ColumnNames(source)})");
             var here = Eval(new PathExpr([new NameSeg(name)], 0, 0), ctx.Quiet());
             if (here is ErrorValue) return here;
+            group?.Append(KeyText(here)).Append('\u001f');
             // Over a whole table, the rows that match are looked up, not searched for: each row of
             // this table asks the same question of the other one.
             if (rows is AllRows && Matching(source, col, here) is { } found) { rows = found; continue; }
@@ -651,7 +653,8 @@ public sealed partial class Workbook
             rows = kept;
         }
 
-        if (call.Where != null)
+        // (Of cumsum, prev and next, `where` says which rows count: the row asking need not be one of them. See Window.)
+        if (call.Where != null && !window)
         {
             var kept = new List<int>();
             foreach (int r in rows)
@@ -666,26 +669,17 @@ public sealed partial class Workbook
 
         if (window)
         {
-            if (call.Sort != null)
-            {
-                var col = source.Find(call.Sort);
-                if (col == null) return Err("SR213", $"'{source.Name}' has no column '{call.Sort}' to sort by (columns: {ColumnNames(source)})");
-                bool bad = false;
-                rows = [.. rows.OrderBy(r => r, Comparer<int>.Create((p, q) =>
-                {
-                    var order = Order(Read(source, p, col), Read(source, q, col));
-                    if (order == null) bad = true;
-                    return order ?? 0;
-                }))];
-                if (bad) return Err("SR303", $"cannot sort by '{call.Sort}': its cells must all be numbers, dates, months or text, and none empty");
-            }
-            int at = -1;
-            for (int i = 0; i < rows.Count && at < 0; i++) if (rows[i] == ctx.Row) at = i;
+            if (Window(call, ctx, source, rows, group!.ToString()) is not { } w) return _windowWrong!;
+            int at = w.At(ctx.Row);
             if (at < 0) return EmptyValue.Instance;
-            if (call.Name == "prev") return at == 0 ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, rows[at - 1]));
-            // The row after it: what comes next (the time until the next line, of the line before a silence).
-            if (call.Name == "next") return at == rows.Count - 1 ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, rows[at + 1]));
-            rows = [.. rows.Take(at + 1)];
+            // The rows that count (`where`), by their place in the order: the last before this row, the first after it.
+            int found = Array.BinarySearch(w.Counting, at);
+            int before = found >= 0 ? found - 1 : ~found - 1, after = found >= 0 ? found + 1 : ~found;
+            if (call.Name == "prev") return before < 0 ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[before]]));
+            // The row after it: what comes next (the time until the next line, of the line before a silence; with `where`,
+            // the next answer after a request).
+            if (call.Name == "next") return after >= w.Counting.Length ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]]));
+            rows = [.. w.Counting.Take(found >= 0 ? found + 1 : ~found).Select(p => w.Order[p])];
         }
 
         if (call.Name == "count" && call.Arg == null) return new NumberValue(rows.Count, Unit.None);
@@ -699,6 +693,51 @@ public sealed partial class Workbook
     }
 
     readonly Dictionary<(CallExpr Call, TableData Table), Value> _wholeColumns = new();
+
+    // The rows cumsum, prev and next go over, worked out once for a call and a group (`by`), not once a row (a log of a
+    // million lines asked `next(時刻 by スレッド)` of every line): the rows in their order, where each stands in it, and
+    // the places of those `where` keeps.
+    sealed record WindowRows(int[] Order, Dictionary<int, int>? Places, int[] Counting)
+    {
+        public int At(int row) => Places == null ? (row < Order.Length ? row : -1) : Places.TryGetValue(row, out var at) ? at : -1;
+    }
+    readonly Dictionary<(CallExpr Call, TableData Table, string Group), WindowRows> _windows = new();
+    ErrorValue? _windowWrong;
+
+    WindowRows? Window(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, string group)
+    {
+        lock (_windows) if (_windows.TryGetValue((call, source, group), out var known)) return known;
+        int[] order = rows is AllRows ? [.. Enumerable.Range(0, rows.Count)] : [.. rows];
+        if (call.Sort != null)
+        {
+            var col = source.Find(call.Sort);
+            if (col == null) { _windowWrong = Err("SR213", $"'{source.Name}' has no column '{call.Sort}' to sort by (columns: {ColumnNames(source)})"); return null; }
+            bool bad = false;
+            var keys = order.ToDictionary(r => r, r => Read(source, r, col));
+            order = [.. order.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
+            {
+                var o = Order(keys[p.r], keys[q.r]);
+                if (o == null) bad = true;
+                return o is int k && k != 0 ? k : p.i.CompareTo(q.i);
+            })).Select(x => x.r)];
+            if (bad) { _windowWrong = Err("SR303", $"cannot sort by '{call.Sort}': its cells must all be numbers, dates, months or text, and none empty"); return null; }
+        }
+        bool plain = call.Sort == null && rows is AllRows;
+        var places = plain ? null : new Dictionary<int, int>(order.Length);
+        if (places != null) for (int i = 0; i < order.Length; i++) places[order[i]] = i;
+        var counting = new List<int>(call.Where == null ? order.Length : 16);
+        for (int i = 0; i < order.Length; i++)
+        {
+            if (call.Where == null) { counting.Add(i); continue; }
+            var w = Chooses(Eval(call.Where, ctx.Inner(source, order[i])));
+            if (w is ErrorValue failed) { _windowWrong = failed; return null; }
+            if (w is not BoolValue b) { _windowWrong = Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}"); return null; }
+            if (b.B) counting.Add(i);
+        }
+        var made = new WindowRows(order, places, [.. counting]);
+        lock (_windows) _windows[(call, source, group)] = made;
+        return made;
+    }
 
     // ---- matching `by` ----
 

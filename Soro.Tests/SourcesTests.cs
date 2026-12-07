@@ -519,6 +519,13 @@ public class SourcesTests
         Assert.DoesNotContain("hunter2secret", said);
         Assert.DoesNotContain("eyJzdWIi", said);
         Assert.Contains("stem()", said);
+        // The same of a .txt; and a text of columns at fixed places is cut, with the widths to say.
+        File.Copy(log, Path.Combine(dir, "server.txt"));
+        Assert.Contains("server.txt is a text, not rows", Inspector.Describe(Path.Combine(dir, "server.txt")));
+        File.WriteAllText(Path.Combine(dir, "cols.txt"), "id      name        qty\n1       desk        3\n2       pen         100\n");
+        var cut = Inspector.Describe(Path.Combine(dir, "cols.txt"));
+        Assert.Contains("cols.txt: 2 rows, 3 columns (a text of columns at fixed places", cut);
+        Assert.Contains("  widths 8, 12, 3", cut);
 
         var wb = new Workbook("table raw from 2026-05-01.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+)\\s+(?<内容>.*)$\"\n  mask secrets\n\ntable posts from raw\n  where 内容 has \"POST\"\n  mask 時刻\n", dir);
         var report = TextReport.Render(wb, 10);
@@ -528,5 +535,18 @@ public class SourcesTests
         Assert.Contains("‹masked›", wb.Query("posts"));
         // What is calculated reads the data as it is.
         Assert.Contains("=> 1", wb.Query("count(raw.内容 where 内容 has \"hunter2\")"));
+    }
+
+    [Fact]
+    public void Next_and_prev_with_where_find_the_row_that_counts_after_or_before_this_one()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "p.csv"), "t,thread,kind,path\n2027-01-01 10:00:00,t1,REQ,/a\n2027-01-01 10:00:00.5,t2,REQ,/b\n2027-01-01 10:00:01,t1,RES,\n2027-01-01 10:00:03,t2,RES,\n2027-01-01 10:00:04,t1,REQ,/c\n");
+        var wb = new Workbook("table r from p.csv\n  col 応答 = next(t where kind = \"RES\" by thread)\n  col 所要 = if(kind = \"REQ\", (next(t where kind = \"RES\" by thread) ?? t) - t, empty)\n  col 前の要求 = prev(path where kind = \"REQ\")\n  col 要求数 = cumsum(1 where kind = \"REQ\")\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        // A request, and the first answer after it on its thread: the row asking need not be one `where` keeps.
+        Assert.Equal(["0:00:01", "0:00:02.500", "", "", "0:00:00"], Rows(wb, "r").Select(r => r.Split('|')[5]));
+        Assert.Equal(["", "/a", "/b", "/b", "/b"], Rows(wb, "r").Select(r => r.Split('|')[6]));
+        Assert.Equal(["1", "2", "2", "2", "3"], Rows(wb, "r").Select(r => r.Split('|')[7]));
     }
 }

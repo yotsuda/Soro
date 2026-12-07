@@ -139,7 +139,11 @@ without a type takes the narrowest one all its cells fit.
   - `by 月, 科目` keeps the rows whose 月 and 科目 equal this row's;
   - `count(where 版 = 対象)` counts rows.
 - Order: `cumsum(x by 科目 sort 月)` is the running total up to this row, `prev(x)` the value on the
-  row before (empty on the first). A balance: `col 残高 = (prev(残高) ?? 0円) + 金額`.
+  row before (empty on the first), `next(x)` the row after. A balance: `col 残高 = (prev(残高) ?? 0円) + 金額`.
+  With `where`, the rows that count, the row asking need not be one: `next(時刻 where 種別 = "RES" by
+  スレッド)` is the time of the first answer after this line on its thread (a request and its answer
+  on two lines with no id to join them); `prev(x where …)` the last before; `cumsum(1 where …)` how
+  many up to here. The clauses go `where`, `by`, `sort`.
 
 Units are calculated: `人日 × 円/人日` is `円`, and `円 + 人日` is an error. Numbers are decimal:
 0.1 + 0.2 is 0.3.
