@@ -405,7 +405,8 @@
       "[soro]": {
         "editor.tabSize": 2,
         "editor.insertSpaces": true,
-        "editor.wordBasedSuggestions": "off"
+        "editor.wordBasedSuggestions": "off",
+        "editor.unicodeHighlight.allowedLocales": { "_os": true, "_vscode": true, "ja": true, "zh-hans": true, "zh-hant": true }
       }
     },
     "configuration": {
