@@ -160,7 +160,7 @@ are and where to look.
    table, never a dump. Units always (`5.03 s`, `1,640 USD`); say when empty cells were left out.
 2. **The book**: a `page` with what happened and what to do, its numbers quoted from the book so
    they follow the data, and the rows that show it:
-   ```
+   ````
    page Findings
      ```md
      ## What happened
@@ -174,7 +174,7 @@ are and where to look.
 
      - Find what held the lock on `payments` at 09:58:03–09:58:14.
      ```
-   ```
+   ````
    `{{ VALUE }}` is a number, `{{ TABLE where … }}` those rows as a table. Beside it: the tables
    the findings rest on (`slow`, a pivot by source), `mark` on the rows that matter, a `check` for
    what must hold from now on, and a ```` ```md ```` under the book saying in a line what it is.
@@ -182,8 +182,6 @@ are and where to look.
    pivot and chart is a tab; ★ rows are marked in the grids of the files themselves.
 4. **To hand on** to someone without VS Code: `soro_export` (an Excel workbook that calculates the
    same, or one table as CSV); a chart as PNG or SVG from the preview's export.
-
-## Handing a book on
 
 ## Handing a book on
 
