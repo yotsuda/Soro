@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Soro.Syntax;
@@ -138,34 +139,38 @@ public sealed partial class Workbook
     /// The files a pattern names: `*` and `?` within a name, `**` for any folders below (`Logs/**/*.log`: the logs in
     /// Logs and in every folder under it). Which folder a row is from: `folder()`, `folderPath()`.
     /// </summary>
-    internal static string[] Glob(string full)
+    internal static string[] Glob(string full) => [.. GlobFiles(full).Select(f => f.FullName)];
+
+    // The files a pattern names, as the folders list them: with their sizes, which the listing gives without asking each
+    // file (the largest of a table's files is read first).
+    internal static FileInfo[] GlobFiles(string full)
     {
         var parts = full.Replace('\\', '/').Split('/');
         int first = Array.FindIndex(parts, p => p.Contains('*') || p.Contains('?'));
-        if (first < 0) return File.Exists(full) ? [full] : [];
+        if (first < 0) return File.Exists(full) ? [new FileInfo(full)] : [];
         var root = string.Join(Path.DirectorySeparatorChar, parts[..first]);
         if (root.Length == 0 || root.EndsWith(':')) root += Path.DirectorySeparatorChar;
-        var found = new List<string>();
-        void Walk(string dir, int i)
+        var found = new List<FileInfo>();
+        void Walk(DirectoryInfo dir, int i)
         {
-            if (!Directory.Exists(dir)) return;
+            if (!dir.Exists) return;
             var part = parts[i];
             bool last = i == parts.Length - 1;
             try
             {
                 if (part == "**")
                 {
-                    if (last) { found.AddRange(Directory.GetFiles(dir, "*", SearchOption.AllDirectories)); return; }
+                    if (last) { found.AddRange(dir.GetFiles("*", SearchOption.AllDirectories)); return; }
                     Walk(dir, i + 1);
-                    foreach (var sub in Directory.GetDirectories(dir)) Walk(sub, i);
+                    foreach (var sub in dir.GetDirectories()) Walk(sub, i);
                 }
-                else if (last) found.AddRange(Directory.GetFiles(dir, part));
-                else foreach (var sub in Directory.GetDirectories(dir, part)) Walk(sub, i + 1);
+                else if (last) found.AddRange(dir.GetFiles(part));
+                else foreach (var sub in dir.GetDirectories(part)) Walk(sub, i + 1);
             }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }
         }
-        Walk(root, first);
-        return [.. found.Distinct(StringComparer.OrdinalIgnoreCase)];
+        Walk(new DirectoryInfo(root), first);
+        return [.. found.DistinctBy(f => f.FullName, StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>
@@ -191,13 +196,17 @@ public sealed partial class Workbook
         // named twice is read once. (A file whose own name has a comma in it is found as it is written.)
         var parts = File.Exists(Path.GetFullPath(Path.Combine(BaseDir, pattern))) ? [pattern] : pattern.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
         var found = new List<string>();
+        // (The sizes of the files a pattern found, as the folder listed them: the largest are read first.)
+        var listed = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         foreach (var part in parts)
         {
             var full = Path.GetFullPath(Path.Combine(BaseDir, part));
             string[] of;
             if (part.Contains('*') || part.Contains('?'))
             {
-                of = Glob(full);
+                var infos = GlobFiles(full);
+                foreach (var f in infos) listed[f.FullName] = f.Length;
+                of = [.. infos.Select(f => f.FullName)];
                 Array.Sort(of, StringComparer.Ordinal);
             }
             else of = File.Exists(full) ? [full] : [];
@@ -254,9 +263,12 @@ public sealed partial class Workbook
             // without a word, was given up for it, and went on to its end all the same.
             Action<long, long>? Along(string file) => told == null ? null : (at, of) =>
                 told(Volatile.Read(ref done), files.Length, $"{t.Name}: reading {Path.GetFileName(file)} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB; {Volatile.Read(ref done):#,0} of {files.Length:#,0} files read)");
+            // The largest first, each taken as a reader is free: taken in the order of their names, a file of 2.6 GB among
+            // 609 was begun late and read alone for 35 seconds after the rest were done.
+            var order = Enumerable.Range(0, files.Length).OrderByDescending(i => listed.GetValueOrDefault(files[i])).ToArray();
             try
             {
-                Parallel.For(0, files.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, i =>
+                Parallel.ForEach(Partitioner.Create(order, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, i =>
                 {
                     try { trees[i] = _sources.Tree(files[i], together: files, rows: TextRows(t, files[i], Along(files[i]), _stop)); }
                     catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { unread[i] = e; }
