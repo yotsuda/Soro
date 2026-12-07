@@ -363,13 +363,18 @@ public sealed partial class Workbook
         var where = new Dictionary<ChunkCells, int>(ReferenceEqualityComparer.Instance);
         foreach (var s in rows.Segments) where.TryAdd(s.Cells, s.FirstRow);
         bool any = false;
-        foreach (var s in t.Segments)
+        var takenAt = new int[t.Segments.Count];
+        for (int i = 0; i < t.Segments.Count; i++)
         {
+            var s = t.Segments[i];
+            takenAt[i] = -1;
             if (!where.TryGetValue(s.Cells, out int from)) continue;
             Array.Copy(before.Values, from, c.Cells, s.FirstRow, s.Cells.Rows.Length);
+            takenAt[i] = from;
             any = true;
         }
         if (!any) return;
+        c.TakenAt = takenAt;
         // (The one before that is of no use any more: the versions are not held in a chain.)
         unit.From = old;
         old.From = null;
@@ -383,8 +388,23 @@ public sealed partial class Workbook
         unit.Done = true;
         if (IsAside(t, c)) return;
         var failed = new List<int>();
-        for (int r = 0; r < c.Cells.Length; r++)
-            if (c.Cells[r] is ErrorValue { Propagated: false }) failed.Add(r);
+        void Scan(int from, int to)
+        {
+            for (int r = from; r < to; r++)
+                if (c.Cells[r] is ErrorValue { Propagated: false }) failed.Add(r);
+        }
+        // (Of the chunks whose cells were taken from the version before, the rows that failed there.)
+        if (c.TakenAt is { } takenAt && unit.From?.Made is Cells before)
+            for (int i = 0; i < t.Segments.Count; i++)
+            {
+                var s = t.Segments[i];
+                int count = s.Cells.Rows.Length;
+                if (takenAt[i] < 0) { Scan(s.FirstRow, s.FirstRow + count); continue; }
+                int at = Array.BinarySearch(before.Failed, takenAt[i]);
+                for (at = at < 0 ? ~at : at; at < before.Failed.Length && before.Failed[at] < takenAt[i] + count; at++)
+                    failed.Add(before.Failed[at] - takenAt[i] + s.FirstRow);
+            }
+        else Scan(0, c.Cells.Length);
         unit.Made = new Cells(c.Cells, [.. failed], t.Rows!);
     }
 

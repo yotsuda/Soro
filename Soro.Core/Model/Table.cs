@@ -53,6 +53,12 @@ public sealed class Column(string name, ColumnKind kind)
     internal Value?[] Cells = [];
     internal bool[] Busy = [];
 
+    /// <summary>
+    /// Of a column of a file's table whose cells were taken from the version before for the chunks that stayed: for each
+    /// segment of the table, the row its cells began at there (-1: worked out now). Null: none taken so.
+    /// </summary>
+    internal int[]? TakenAt;
+
     /// <summary>The unit of its cells (DESIGN.md §11.3): taken from the version of the book before, or made now.</summary>
     internal Calc? Calc;
 }

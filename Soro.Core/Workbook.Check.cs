@@ -59,8 +59,17 @@ public sealed partial class Workbook
     {
         if (t.RowCount == 0 || Settle(t, c) is { Done: true }) return;
         var cells = c.Cells;
-        for (int r = 0; r < t.RowCount; r++)
-            if (cells[r] == null) GetCell(t, r, c);
+        void Work(int from, int to)
+        {
+            for (int r = from; r < to; r++)
+                if (cells[r] is null) GetCell(t, r, c);
+        }
+        if (c.TakenAt is { } takenAt)
+        {
+            for (int i = 0; i < t.Segments.Count; i++)
+                if (takenAt[i] < 0) Work(t.Segments[i].FirstRow, t.Segments[i].FirstRow + t.Segments[i].Cells.Rows.Length);
+        }
+        else Work(0, t.RowCount);
     }
 
     // The cells of a table's columns that failed (where an error started, not one read from another cell): one finding

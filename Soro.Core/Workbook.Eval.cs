@@ -59,7 +59,7 @@ public sealed partial class Workbook
         // A column of a large file that the book does not speak of: read when asked for, kept nowhere, checked by nobody.
         if (IsAside(t, c)) return ParseData(c.Raw![row], c);
         var v = c.Cells[row];
-        if (v != null) return v;
+        if (v is not null) return v;      // (not != : a value is a record, whose == asks Equals)
         // (The first time a cell of the column is asked for: its cells may be those of the version before.)
         if (c.Calc == null && Settle(t, c) != null && c.Cells[row] is { } kept) return kept;
 
@@ -110,7 +110,7 @@ public sealed partial class Workbook
     Value Read(TableData t, int row, Column c)
     {
         Note(t, row, c);
-        if (!IsAside(t, c) && c.Cells[row] == null && c.Busy[row])
+        if (!IsAside(t, c) && c.Cells[row] is null && c.Busy[row])
             return Err("SR305", $"'{t.Name}.{c.Name}' depends on itself");
         var v = GetCell(t, row, c);
         return v is ErrorValue e ? e with { Propagated = true } : v;
