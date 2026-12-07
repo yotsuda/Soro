@@ -29,17 +29,19 @@ public static class BookTools
         + "Soro calculates and reports what does not add up, naming the row and the reason. "
         + "When a calculation over tabular data is to be built and kept (an estimate, a budget against actuals, a comparison of measurements, a profit and loss table) "
         + "and no other format is named, write a Soro book. "
-        + "Read soro_readGuide once before writing the first book. Look at a CSV file with soro_inspectCsv instead of reading it. "
+        + "Read soro_readGuide once before writing the first book; for a task (reading logs, budget against actuals, an estimate, putting data right), read its part `tasks` first. Look at a CSV file with soro_inspectCsv instead of reading it. "
         + "Write and change a book only with soro_proposeBook, which writes it only if it can be read, and returns every table, total, check and finding; read one with soro_readBook. "
         + "soro_explain shows how one cell got its value, soro_query answers a question without changing anything, and soro_editRows changes cells and rows of the CSV files by key. "
         + "soro_solve finds values for a `solve` block of the book (what price breaks even, how to share out a budget: conditions to meet, something to make as large or small as it can be) and says whether what it found is the best there is: use it instead of trying values yourself. "
         + "soro_export hands the book on as an Excel workbook that calculates the same things itself: formulas, not results.";
 
     [McpServerTool(Name = "soro_readGuide", ReadOnly = true, Idempotent = true)]
-    [Description("How to write a Soro book: how to work, every line, types and expressions, pivots, and what Soro refuses to guess. Read it once before writing the first book.")]
-    public static string ReadGuide()
+    [Description("The guide, in two parts. `write` (the default): how to write a Soro book: every line, types and expressions, pivots, solve, scenarios, bookmarks, and what Soro refuses to guess; read it once before writing the first book. `tasks`: how to go about a task with Soro, step by step: reading logs (several applications, by time, bookmarks), budget against actuals, an estimate and what-if, putting data right, handing a book on.")]
+    public static string ReadGuide([Description("`write` (how to write a book) or `tasks` (how to go about a task).")] string part = "write")
     {
-        using var stream = typeof(BookTools).Assembly.GetManifestResourceStream("GUIDE_FOR_LLM.md");
+        string name = part.Trim().ToLowerInvariant() switch { "tasks" or "task" => "TASKS_FOR_LLM.md", "write" or "" => "GUIDE_FOR_LLM.md", _ => "" };
+        if (name.Length == 0) return $"There is no part '{part}': the parts are `write` (how to write a book) and `tasks` (how to go about a task).";
+        using var stream = typeof(BookTools).Assembly.GetManifestResourceStream(name);
         return stream is null ? "The guide is missing from this build." : new StreamReader(stream).ReadToEnd();
     }
 

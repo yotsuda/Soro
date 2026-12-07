@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\docs\GUIDE_FOR_LLM.md" LogicalName="GUIDE_FOR_LLM.md" />
+    <EmbeddedResource Include="..\docs\TASKS_FOR_LLM.md" LogicalName="TASKS_FOR_LLM.md" />
   </ItemGroup>
 
 </Project>

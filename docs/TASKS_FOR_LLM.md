@@ -1,0 +1,99 @@
+# Doing a task with Soro
+
+How to go about each kind of task, step by step. The grammar is in the other part (`write`); this
+part says which tools, in which order, and what goes wrong. Every snippet here was run.
+
+## Always
+
+- Look at a data file with `soro_inspectCsv`, not by reading it. It gives each column's kind, empty
+  cells and odd cells, and a start for the table. Its `key` line is a guess from distinct values:
+  drop it for logs and for any file where a value may repeat.
+- Write and change a book only with `soro_proposeBook` (it writes nothing that cannot be read). Change
+  rows of a CSV file only with `soro_editRows` (by key, or `#3` in a table without one; all or nothing). Never write either as text.
+- Ask with `soro_query` and `soro_explain` instead of `soro_readBook` with many rows: they answer the
+  question, not the whole book. `rows` keeps `soro_readBook` short.
+- The tools read the files on the disk. What the user typed in VS Code and did not save is not
+  there: if numbers differ from what the user says, ask them to save.
+- Leave what you found in the book (a `check`, a `mark`, a pivot, a `note`): the user sees it in the
+  preview, and the next session reads it. Say rows by file and line (`db.csv:2`).
+
+## Logs: what happened, across applications, by time
+
+1. **Look at each file.** `soro_inspectCsv` on each: CSV, TSV, and rows of JSON (`.jsonl`, `.ndjson`,
+   `.json`, `.log`) are read as tables. Find in each the time column and the message column.
+   Text in columns at fixed places: a `table … from x.txt` with `widths` (section 3 of `write`).
+   A free-text log (`2027-01-05 10:00:01 [ERROR] …`, no separator) cannot be read yet: say so.
+2. **One table for all of them**, the rows of each source one under another, by time:
+   ```
+   table 全体 from app/web.log as web, db.csv as db
+     col 時刻 = web.timestamp, db.日時
+     col 元 = source()
+     col 重さ = web.level, if(db.code = 0, "Info", "Error")
+     col 内容 = web.message, db.エラー内容
+     col ファイル = file()
+     col 行 = line()
+     sort 時刻
+   ```
+   `col NAME = A, B`: what the column is in each source, in their order (any formula of that
+   source's columns). One formula alone: the same for every row. `source()`, `file()`, `line()`:
+   where the row is from; keep `ファイル` and `行`, they are how you name a row later.
+3. **Check each time column is a time**: `soro_inspectCsv` says `datetime` for it. Two sources may
+   write times in two ways, as long as each is read as a time. One read as `text` (a way of writing
+   Soro does not know) does not sort with the others: tell the user.
+4. **Narrow down** with questions, not by reading rows:
+   - `全体: 時刻, 元, 内容 where 内容 has "timeout"` (`has`: the text anywhere, case ignored)
+   - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05T10:00:00` (a time in a formula: `T`, no blank)
+   - `count(全体.内容 where 重さ = "Error")`
+   - counts by source and weight: a pivot, then `soro_explain` on a cell says which rows it counts:
+     ```
+     pivot 件数 from 全体
+       rows 元
+       cols 重さ
+       cell count()
+     ```
+   - gaps between events: `col 間隔 = 時刻 - (prev(時刻) ?? 時刻)` (plain `prev` is empty on the
+     first row: an error). Parts of a time: `時刻.hour`, `時刻.date`.
+5. **Mark what matters**, so you and the user can come back to it:
+   - by a condition, under the table: `mark 重さ = "Error"`, `mark 内容 has "timeout"`;
+   - one row, at the margin of the book (not under a table): `mark at db.csv:2, web.log:2`, from
+     the `ファイル` and `行` columns. It marks that row in every table that reads the file.
+6. **Read around the marks**: `soro_query` `全体 marked 5`: each marked row with 5 rows before
+   and after it, in the table's order (by time: what the other applications did then), `*` on
+   the marked ones. Then tell the user what happened, by file and line.
+7. **Large files** (millions of rows): a query with `where` and a mark by a condition go over every
+   row once (seconds); `mark at` is instant. Query first, then mark the few rows found by `at`.
+
+## Budget against actuals, or any data with totals to check
+
+1. `soro_inspectCsv` each file. A table for each, with its key (an id that never repeats) and its
+   types (`col 金額 : 円`: a unit makes sums safe; `soro_inspectCsv` says which columns are numbers).
+2. Calculated columns (`col 差 = 実績 - 予算`), `total` for the columns to add up, and a `check`
+   for what must hold (`check sum(実績.金額) = 合計.金額`). A check that fails names its rows.
+3. A pivot to compare by month or by item (`rows`, `cols`, `cell sum(金額)`).
+4. Findings name a row and a reason: an empty cell is not zero (write `金額 ?? 0` only when the
+   user says it is zero); text in a column of numbers is said, not dropped.
+
+## An estimate, what-if, and finding values
+
+- Inputs as `value` lines, the model as formulas over them (section 2 of `write`).
+- **What-if**: a `scenario` with other values; `soro_readBook` lays the scenarios side by side in
+  the table `scenarios`. Do not copy the model to change an input.
+- **Guard the formulas**: a `test` with numbers worked out by hand (`given`, `expect`); with rows
+  under `given` (`明細: 品目, 数量` and `- a, 3`) it tests the formulas of columns. A failing test
+  is reported with how its value came out; `soro_explain` with `in` (the test's title) goes deeper.
+- **Find values**: a `solve` block, then `soro_solve` (`write: false` to look first). Do not try
+  values by hand. `infeasible` and `unbounded` mean a condition is wrong or missing.
+
+## Putting data right
+
+1. Find the rows: `soro_readBook` findings, or `soro_query` `表 where …`.
+2. Ask the user before changing data that is theirs; say each change (row by key, column, old, new).
+3. `soro_editRows` (`set` a cell, `add` a row, `delete` a row; a row by its key, or `#3`). It
+   answers with the checks afterwards.
+4. A file that is open and changed in VS Code: ask the user to save first, or the two will differ.
+
+## Handing a book on
+
+- `soro_export`: an Excel workbook that calculates the same (formulas, not results).
+- The book itself (`.soro`) is the plain-text record: what was asked, how it is calculated, what
+  was found (`check`, `mark`, `note`). Point the user to its preview in VS Code.
