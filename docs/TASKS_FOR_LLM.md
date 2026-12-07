@@ -108,6 +108,14 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
      sort かかった desc
    ```
    `所要 where 件数 < 2`: requests that started and never ended (a hang).
+**In a table of several logs**, the duration of one source only:
+- a column for every source, then choose by the source: `col 所要 = web.elapsed_ms * 1ms, db.所要`
+  and `where 元 = "db" and 所要 >= 1s` (`元` is `source()`); per source at once: a pivot with
+  `rows 元` and `col p95 = percentile(所要, 95)`;
+- or a column only that source has: `col web所要 = web.elapsed_ms * 1ms, empty`. The other rows are
+  empty there, so `where web所要 >= 1s` and `mark web所要 >= 1s` take that source's rows alone, and
+  `percentile(全体.web所要 where web所要 >= 0s, 95)` is of it alone.
+
 3. **A silence**: the line after which nothing happened for long (of the same thread):
    `col 次まで = (next(時刻 by スレッド) ?? 時刻) - 時刻`, then `max(app.次まで)` or a table sorted by it.
    (`prev` the same way: the time since the line before. Both are empty at the ends: `?? 時刻`.)
