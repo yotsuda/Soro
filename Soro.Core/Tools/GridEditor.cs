@@ -227,7 +227,8 @@ public static partial class GridEditor
     /// <summary>Whether the cells of a table's data are typed in the preview: not a pivot, not read only, not a file that is only read.</summary>
     public static bool Typed(Workbook wb, TableData t)
     {
-        if (t.Decl.IsPivot) return false;
+        // (A table of several sources is looked at, for now: its cells are those of other tables.)
+        if (t.Decl.IsPivot || t.Decl.Parts.Count > 0) return false;
         for (var held = t; held != null; held = held.Source)
             if (ReadOnly(wb, held) != null || held.Decl.Widths != null || held.Files.Any(JsonRows.Is) || held.Outlined != null) return false;
         return true;

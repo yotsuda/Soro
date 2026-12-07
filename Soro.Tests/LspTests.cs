@@ -490,7 +490,7 @@ public class LspTests
             int line = Enumerable.Range(0, lines.Length).Where(i => lines[i] == text).ElementAt(nth);
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line, character = text.Length } });
             if (answer.ValueKind != JsonValueKind.Array) return ([], answer);
-            return ([.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()!)], answer);
+            return ([.. answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()!)], answer);
         }
 
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
@@ -606,7 +606,7 @@ public class LspTests
             int line = Enumerable.Range(0, lines.Length).Where(i => lines[i] == text).ElementAt(nth);
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line, character = text.Length } });
             if (answer.ValueKind != JsonValueKind.Array) return [];
-            return [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString()).Select(i => (i.GetProperty("label").GetString()!, i.GetProperty("insertText").GetString()!,
+            return [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString()).Select(i => (i.GetProperty("label").GetString()!, i.GetProperty("insertText").GetString()!,
                 i.TryGetProperty("command", out var c) && c.ValueKind == JsonValueKind.Object))];
         }
         static string Labels(IEnumerable<(string Label, string Insert, bool Again)> items) => string.Join(" ", items.Select(i => i.Label));
@@ -665,7 +665,7 @@ public class LspTests
         async Task<string> At(string text)
         {
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = Array.IndexOf(lines, text), character = text.Length } });
-            return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString()).Select(i => i.GetProperty("label").GetString()));
+            return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString()).Select(i => i.GetProperty("label").GetString()));
         }
         Assert.Equal("yearMonth year month day", await At("  col a = day."));
         Assert.Equal("year month", await At("  col b = cut."));
@@ -708,7 +708,7 @@ public class LspTests
         {
             int line = Enumerable.Range(0, lines.Length).Where(i => lines[i] == text).ElementAt(nth);
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line, character = text.Length } });
-            return answer.ValueKind != JsonValueKind.Array ? [] : [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal)];
+            return answer.ValueKind != JsonValueKind.Array ? [] : [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString(), StringComparer.Ordinal)];
         }
         static string Labels(IEnumerable<JsonElement> items) => string.Join(" | ", items.Select(i => i.GetProperty("label").GetString()));
         static string Inserts(IEnumerable<JsonElement> items) => string.Join(" | ", items.Select(i => i.GetProperty("insertText").GetString()));
@@ -777,7 +777,7 @@ public class LspTests
         async Task<string> At(string text)
         {
             var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = Array.IndexOf(lines, text), character = text.Length } });
-            return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("insertText").GetString()!.Trim()));
+            return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("insertText").GetString()!.Trim()));
         }
         // The table to join (not this one); after `left`, the word that follows.
         Assert.Equal("items sizes", await At("  join "));
@@ -1122,5 +1122,32 @@ public class LspTests
         Assert.Equal(["items", "begun"], first.GetProperty("book").GetProperty("tables").EnumerateArray().Select(t => t.GetProperty("name").GetString()));
         await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text = book.Replace("250円", "999円") } } });
         Assert.Contains("999", Take(client.Previews).GetRawText());
+    }
+
+    [Fact]
+    public async Task What_is_offered_is_shown_in_the_order_of_the_alphabet_wherever_it_is_offered()
+    {
+        var (rpc, client, uri, _) = await Open();
+        Take(client.Previews);
+        async Task<List<string>> Shown(string text)
+        {
+            var typed = text.Split('\n');
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text } } });
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = typed.Length - 1, character = typed[^1].Length } });
+            // As the editor shows them: by what each says it is sorted by.
+            return [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()!)];
+        }
+        foreach (string place in (string[])[Book + "\n", Book + "\n  ", Book + "\n  col x = ", Book + "\nvalue v = ", Book + "\nchart/"])
+        {
+            var shown = await Shown(place);
+            Assert.NotEmpty(shown);
+            Assert.Equal(shown.OrderBy(l => l.ToLowerInvariant(), StringComparer.Ordinal), shown);
+        }
+        // (Columns, what is called and the values of the book come mixed: `abs` before a column `id`, `sum` after `price`.)
+        var formula = await Shown(Book + "\n  col x = ");
+        Assert.True(formula.IndexOf("abs") < formula.IndexOf("id") && formula.IndexOf("price") < formula.IndexOf("sum"));
+        // What a row is read from is offered among them.
+        Assert.Contains("file", formula);
+        Assert.Contains("source", formula);
     }
 }

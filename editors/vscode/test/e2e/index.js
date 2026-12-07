@@ -973,22 +973,24 @@ async function run(clipboardWorks) {
         await type('col price : int');
         await type('\n');
         assert.strictEqual(typedDoc.getText().replace(/\r\n/g, '\n'), 'table items from items.csv\n  col price : int\n  ');
-        // At the start of the line: the words a line of a table starts with, `col` first.
+        // At the start of the line: the words a line of a table starts with, in the order of the alphabet.
+        // (Ours: not the words VS Code offers of itself from the text, which are of the kind Text.)
+        const label = i => typeof i.label === 'string' ? i.label : i.label.label;
         const offered = async () => {
             end();
             const list = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', typedDoc.uri, editor.selection.active);
-            return list.items.filter(i => i.sortText && /^\d{4}$/.test(i.sortText)).sort((a, b) => a.sortText.localeCompare(b.sortText));
+            return list.items.filter(i => i.kind !== vscode.CompletionItemKind.Text && i.sortText === label(i).toLowerCase()).sort((a, b) => a.sortText < b.sortText ? -1 : a.sortText > b.sortText ? 1 : 0);
         };
         const words = await until('the words of a table to be offered', async () => { const w = await offered(); return w.length >= 9 && w; });
-        const label = i => typeof i.label === 'string' ? i.label : i.label.label;
-        assert.deepStrictEqual(words.slice(0, 2).map(label), ['col', 'key']);
+        assert.deepStrictEqual(words.slice(0, 3).map(label), ['```md', 'check', 'col']);
+        assert.ok(words.some(w => label(w) === 'key'));
         // `col` is put in with a blank, and asks for the list again: the columns that have no line of their own yet.
-        const col = words[0];
+        const col = words.find(w => label(w) === 'col');
         assert.strictEqual(col.insertText, 'col ');
         assert.strictEqual(col.command && col.command.command, 'editor.action.triggerSuggest');
         await type('col ');
         const columns = await until('the columns to be offered after `col `', async () => { const c = await offered(); return c.length > 0 && c; });
-        assert.deepStrictEqual(columns.map(label), ['id', 'note']);
+        assert.deepStrictEqual(columns.map(label), ['id', 'name = …', 'note']);
         // A backtick at the start of a line: the fence of a text (```md … ```) is offered, to stand where the backtick is.
         await type('id\n');
         await type('`');

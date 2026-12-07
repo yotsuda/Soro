@@ -83,7 +83,7 @@ byRegion["East"].total = sum(amount)   (line 13)
 
 (The whole of it is in [`samples/sales`](samples/sales), a robot's log read as a table in
 [`samples/logs`](samples/logs), and a report of columns at fixed places in
-[`samples/fixed`](samples/fixed), a plan solved in [`samples/solve`](samples/solve), scenarios and tests in [`samples/scenarios`](samples/scenarios); the other samples are written in Japanese, which a book may be:
+[`samples/fixed`](samples/fixed), a plan solved in [`samples/solve`](samples/solve), scenarios and tests in [`samples/scenarios`](samples/scenarios), two logs of different shapes read as one by time in [`samples/logs`](samples/logs); the other samples are written in Japanese, which a book may be:
 names are any letters.)
 
 ## Why spreadsheets as code

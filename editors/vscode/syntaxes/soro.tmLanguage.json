@@ -76,7 +76,7 @@
     },
     { "name": "keyword.operator.word.soro", "match": "\\b(where|by|sort|and|or|not|warn)\\b" },
     { "name": "constant.language.soro", "match": "\\b(true|false|empty)\\b" },
-    { "name": "support.function.soro", "match": "\\b(sum|count|avg|min|max|median|cumsum|prev|if|month|year|round|abs)(?=\\()" },
+    { "name": "support.function.soro", "match": "\\b(sum|count|avg|min|max|median|cumsum|prev|if|month|year|round|abs|file|stem|ext|path|folder|folderPath|line|source)(?=\\()" },
     { "name": "keyword.operator.soro", "match": "\\?\\?|!=|<=|>=|[-+*/=<>]" }
   ],
   "repository": {

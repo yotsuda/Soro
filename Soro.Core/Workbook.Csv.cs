@@ -357,8 +357,10 @@ public sealed partial class Workbook
                 return OwnRow(u.Operand, t, reads, busy);
             case BinaryExpr b:
                 return OwnRow(b.Left, t, reads, busy) && OwnRow(b.Right, t, reads, busy);
+            // (Where a row is written, file() and line(), is not of the row's own cells: a row may stand on another line
+            // while its cells are what they were.)
             case CallExpr c:
-                return !c.IsAggregate && c.Args.All(a => OwnRow(a, t, reads, busy));
+                return !c.IsAggregate && !PlaceFunctions.Contains(c.Name) && c.Args.All(a => OwnRow(a, t, reads, busy));
             // A part of a date (日付.month) is of the row as the date is.
             case PathExpr { Segs: [NameSeg of, NameSeg part] } when DateParts.Contains(part.Name) && t?.Find(of.Name) is { Type.Kind: not TypeKind.Ref }:
                 return OwnRow(new PathExpr([of], 0, 0), t, reads, busy);

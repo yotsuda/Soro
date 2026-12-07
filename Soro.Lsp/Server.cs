@@ -1583,6 +1583,16 @@ public sealed partial class Server(JsonRpc rpc)
     [
         ("if", "if(condition, then, else)"), ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"),
     ];
+    // What a row is read from: in a formula of a table that reads files. (Offered after what is used more.)
+    static readonly (string Name, string For)[] Places =
+    [
+        ("file", "file(): the name of the file the row is read from (web.log)"), ("stem", "stem(): that name without its ending (web)"),
+        ("ext", "ext(): the ending of the file's name (log)"), ("path", "path(): the whole path of the file"),
+        ("folder", "folder(): the name of the folder the file is in; folder(2): of the folder that one is in"),
+        ("folderPath", "folderPath(): the path of the folder the file is in; folderPath(2): one folder up"),
+        ("line", "line(): the line of the file the row is written on"),
+        ("source", "source(): the name of the source the row is of, in a table of several (from web.log as web, db.csv as db)"),
+    ];
     static readonly (string Name, string For)[] Aggregates =
     [
         ("sum", "sum(column): added up"), ("count", "count(column): how many hold a value; count(): how many rows"), ("avg", "avg(column): the average"),
@@ -1600,8 +1610,29 @@ public sealed partial class Server(JsonRpc rpc)
     /// What can be written at the cursor: at the start of a line, the words a line starts with there; after a
     /// word that takes columns (`col `, `show a, `), the columns of the table; after `from `, the tables and the files.
     /// </summary>
+    /// <summary>
+    /// What can be written at the cursor, **in the order of the alphabet** (2026-12-07, the user: a few letters typed
+    /// bring what is wanted, and a list in one order is found in). The groups it is made of below (columns, then what
+    /// is called, …) say what is offered; the order is by the names alone.
+    /// </summary>
     [JsonRpcMethod("textDocument/completion")]
     public object? Completion(JsonElement p)
+    {
+        if (Offered(p) is not { } offered) return null;
+        var items = System.Text.Json.JsonSerializer.SerializeToNode(offered);
+        if (items is System.Text.Json.Nodes.JsonArray list)
+            foreach (var item in list)
+                if (item is System.Text.Json.Nodes.JsonObject one && one["label"]?.GetValue<string>() is { } label)
+                {
+                    // (`data`: the place it has among what is offered here by what it is: columns, then what is called…
+                    // Nothing shows by it; the tests read which groups are offered, and in what order they were thought of.)
+                    one["data"] = one["sortText"]?.GetValue<string>() ?? "";
+                    one["sortText"] = label.ToLowerInvariant();
+                }
+        return items;
+    }
+
+    object? Offered(JsonElement p)
     {
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
         if (!_documents.TryGetValue(uri, out var doc)) return null;
@@ -1909,6 +1940,7 @@ public sealed partial class Server(JsonRpc rpc)
                 all.AddRange(Named(indented ? table : null, 0));
                 all.AddRange(Calls(Scalars, 300));
                 all.AddRange(Calls(Aggregates, 400));
+                if (indented) all.AddRange(Calls(Places, 450));
             }
             all.AddRange(values);
             all.AddRange(tables);
@@ -2125,7 +2157,7 @@ public sealed partial class Server(JsonRpc rpc)
         }
         if (open.Count == 0) return null;
         var (name, commas) = open[^1];
-        var called = Scalars.Concat(Aggregates).FirstOrDefault(f => f.Name == name);
+        var called = Scalars.Concat(Aggregates).Concat(Places).FirstOrDefault(f => f.Name == name);
         if (called.Name == null) return null;
         // `sum(column): added up`: how it is written, then what it gives.
         int colon = called.For.IndexOf(':');

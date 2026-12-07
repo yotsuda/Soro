@@ -106,7 +106,7 @@ public sealed partial class Workbook
                 Error("SR202", $"'{p.Name}' is defined twice: a page needs a name no table, view, chart, value or other page has", p.Line);
 
         // Tables that read a file or hold their own rows first, then the ones made from another table.
-        foreach (var t in Tables.Where(t => t.Decl.SourceTable == null))
+        foreach (var t in Tables.Where(t => t.Decl.SourceTable == null && t.Decl.Parts.Count == 0))
         {
             if (t.Decl.Joins.Count > 0)
                 Error("SR240", $"a `join` is written in a table made from another: write `table NAME from {t.Name}`, and the `join` under it", t.Decl.Joins[0].Line, t.Name);
@@ -121,7 +121,24 @@ public sealed partial class Workbook
             progress = false;
             foreach (var t in Tables.Where(t => !t.Built))
             {
-                if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source))
+                // Several sources, one under another: those that are tables are made first.
+                if (t.Decl.Parts.Count > 0)
+                {
+                    if (t.Decl.Parts.Any(p => !p.IsFile && _tables.TryGetValue(p.Source, out var part) && !part.Built && part != t)) continue;
+                    Derive(t, Union(t));
+                    t.Origin = string.Join(", ", t.Decl.Parts.Select(p => $"{p.Source} as {p.Alias}"));
+                    ApplyDeclarations(t);
+                    // The columns in the order the table says them (those it says for each source, and those it
+                    // calculates for every row), then those the sources have by one name.
+                    var said = t.Decl.Cols.Select(c => c.Name).Distinct().ToList();
+                    var ordered = t.Columns.OrderBy(c => said.IndexOf(c.Name) is >= 0 and var at ? at : int.MaxValue).ToList();
+                    t.Columns.Clear();
+                    t.Columns.AddRange(ordered);
+                    t.Built = true;
+                    progress = true;
+                    continue;
+                }
+                else if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source))
                 {
                     Error("SR201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab, for rows of JSON with .jsonl, .ndjson, .json or .log, for columns at fixed places with .txt, .dat or .prn)", t.Decl.Line, t.Name);
                 }
@@ -137,7 +154,8 @@ public sealed partial class Workbook
         }
         foreach (var t in Tables.Where(t => !t.Built))
         {
-            Error("SR215", $"table '{t.Name}' is made from '{t.Decl.SourceTable}', which is made from '{t.Name}'", t.Decl.Line, t.Name);
+            Error("SR215", t.Decl.Parts.Count > 0 ? $"table '{t.Name}' is made from a table that is made from '{t.Name}'"
+                : $"table '{t.Name}' is made from '{t.Decl.SourceTable}', which is made from '{t.Name}'", t.Decl.Line, t.Name);
             t.Built = true;
         }
 
@@ -409,6 +427,82 @@ public sealed partial class Workbook
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
         foreach (var c in source.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
         if (t.Decl.Keys.Count == 0) t.Keys.AddRange(source.Keys.Select(k => t.Find(k.Name)!));
+    }
+
+    // `table NAME from web.log as web, db.csv as db`: the rows of several sources, one under another, as a table without
+    // a name (what `where` and `sort` are said of, and what the table shows the columns of). The sources need not be of
+    // one shape: each is read as its own table (a file as its ending says, or a table of the book), and the table says
+    // what each of its columns is in each of them: `col 時刻 = web.timestamp, db.日時`, a formula for each source in
+    // their order, calculated in that source's rows (its columns by their names, or with its name before them). A
+    // column all the sources have by one name is there too, without a word. What only some have is not: said with `col`.
+    TableData Union(TableData t)
+    {
+        var parts = new List<TableData>();
+        var mapped = t.Decl.Cols.Where(c => c.ByPart != null).ToList();
+        for (int i = 0; i < t.Decl.Parts.Count; i++)
+        {
+            var p = t.Decl.Parts[i];
+            TableData part;
+            if (p.IsFile)
+            {
+                part = new TableData(new TableDecl(p.Alias, p.Line) { SourceFile = p.Source });
+                LoadCsv(part);
+                t.Files.AddRange(part.Files.Where(f => !t.Files.Contains(f, StringComparer.OrdinalIgnoreCase)));
+            }
+            else
+            {
+                part = new TableData(new TableDecl(p.Alias, p.Line) { SourceTable = p.Source });
+                if (!_tables.TryGetValue(p.Source, out var source) || !source.Built || source == t)
+                    Error("SR201", source == null ? $"unknown table '{p.Source}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv, .tab, .jsonl, .log…)"
+                        : $"'{p.Source}' cannot be a source of '{t.Name}': it is made from '{t.Name}'", p.Line, t.Name);
+                else
+                {
+                    part.Source = source;
+                    part.Origin = source.Name;
+                    part.RowCount = source.RowCount;
+                    foreach (var c in source.Columns) part.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type });
+                }
+            }
+            // Its columns are read under the table by its name too (web.timestamp), as those of a joined table are.
+            foreach (var c in part.Columns) (c.Alias, c.OfName) = (p.Alias, c.Name);
+            foreach (var column in mapped)
+            {
+                // (The source's own column of that name, said as it is: `col 時刻 = web.時刻, db.日時`. It is the column.)
+                if (column.ByPart![i].Root is PathExpr { Segs: [NameSeg one] } && one.Name == column.Name && part.Find(column.Name) != null) continue;
+                if (column.ByPart[i].Root is PathExpr { Segs: [NameSeg by, NameSeg own] } && by.Name == p.Alias && own.Name == column.Name && part.Find(column.Name) != null) continue;
+                part.Decl.Cols.Add(new ColDecl(column.Name, column.Line) { Formula = column.ByPart[i], TypeText = column.TypeText });
+            }
+            ApplyDeclarations(part);
+            if (p.IsFile) PrepareCsv(part);
+            part.PartAlias = p.Alias;
+            part.Built = true;
+            parts.Add(part);
+        }
+
+        // The rows: those of the first source, then those of the next. For each source, which of its rows a row is (-1: none).
+        int total = parts.Sum(p => p.RowCount);
+        var places = parts.Select(_ => { var rows = new int[total]; Array.Fill(rows, -1); return rows; }).ToList();
+        for (int i = 0, at = 0; i < parts.Count; at += parts[i].RowCount, i++)
+            for (int r = 0; r < parts[i].RowCount; r++) places[i][at + r] = r;
+
+        var first = parts[0];
+        var between = new TableData(new TableDecl(t.Name, t.Decl.Line) { SourceTable = first.Name }) { Source = first, Origin = first.Name, RowMap = places[0], RowCount = total };
+        // The columns the table says, in the order it says them; then those every source has by one name.
+        var names = mapped.Select(c => c.Name).Distinct().ToList();
+        names.AddRange(first.Columns.Select(c => c.Name).Where(n => !names.Contains(n) && parts.All(p => p.Find(n) != null)));
+        foreach (var name in names)
+        {
+            if (parts.Any(p => p.Find(name) == null)) continue;         // (a source that could not be read: said already)
+            var of = first.Find(name)!;
+            between.Columns.Add(new Column(name, ColumnKind.Linked)
+            {
+                LinkedTo = of, Type = of.Type,
+                Joined = [.. parts.Select((p, i) => (p, places[i], p.Find(name)!))],
+            });
+        }
+        Allocate(between);
+        between.Built = true;
+        return between;
     }
 
     /// <summary>The most rows a `join` may make: past it, the join is refused (two large tables joined on nothing, or on a column that says little).</summary>

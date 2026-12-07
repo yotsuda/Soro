@@ -257,8 +257,25 @@ public static class BookParser
                     // Several files, with commas between (`from A.csv, B.csv`): read as one table, one after another.
                     string[] endings = [.. new[] { ".csv", ".tsv", ".tab", ".txt", ".dat", ".prn" }.Concat(JsonRows.Endings)];
                     bool IsFile(string name) => endings.Any(end => name.EndsWith(end, StringComparison.OrdinalIgnoreCase));
+                    // Several sources of different shapes, each with a name (`from web.log as web, db.csv as db`): put one
+                    // under another, with the columns the table says for each (`col 時刻 = web.timestamp, db.日時`).
+                    var named = SplitOutside(source, ',').Select(p => p.Trim()).ToList();
+                    if (named.Any(p => (" " + p + " ").Contains(" as ", StringComparison.Ordinal)))
+                    {
+                        const string how = "write: table NAME from FILE as NAME, FILE as NAME (a file or a table, each with a name of its own)";
+                        foreach (var one in named)
+                        {
+                            int at = (" " + one).LastIndexOf(" as ", StringComparison.Ordinal);
+                            if (at < 0) throw new SyntaxException($"'{one}' has no name: {how}");
+                            string what = one[..Math.Max(at, 0)].Trim(), alias = one[(at + 3)..].Trim();
+                            if (what.Length == 0) throw new SyntaxException(how);
+                            if (!IsFile(what)) RequireName(what);
+                            if (table.Parts.Any(p => p.Alias == alias)) throw new SyntaxException($"'{alias}' names two sources: each has a name of its own");
+                            table.Parts.Add(new PartDecl(what, RequireName(alias), IsFile(what), line));
+                        }
+                    }
                     // (Which files there are is found when the book is calculated: a part that is none is said there.)
-                    if (IsFile(source)) table.SourceFile = source;
+                    else if (IsFile(source)) table.SourceFile = source;
                     else table.SourceTable = RequireName(source);
                 }
                 book.Tables.Add(table);
@@ -393,7 +410,7 @@ public static class BookParser
 
             case "col":
             {
-                var col = Col(rest, line);
+                var col = Col(rest, line, table.Parts.Count);
                 table.Cols.Add(col);
                 return col;
             }
@@ -497,7 +514,27 @@ public static class BookParser
     }
 
     // col NAME | col NAME : TYPE | col NAME = EXPRESSION | col NAME = EXPRESSION : TYPE
-    static ColDecl Col(string rest, int line)
+    // The parts of a text between a sign, where the sign stands outside quotes, parentheses and brackets.
+    static List<string> SplitOutside(string text, char sign)
+    {
+        var parts = new List<string>();
+        int depth = 0, from = 0;
+        bool quoted = false;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char ch = text[i];
+            if (ch == '"') quoted = !quoted;
+            else if (quoted) continue;
+            else if (ch is '(' or '[') depth++;
+            else if (ch is ')' or ']') depth--;
+            else if (ch == sign && depth == 0) { parts.Add(text[from..i]); from = i + 1; }
+        }
+        parts.Add(text[from..]);
+        return parts;
+    }
+
+    // `sources`: how many sources the table has (`from A as a, B as b`): a column may then say a formula for each.
+    static ColDecl Col(string rest, int line, int sources = 0)
     {
         int k = 0;
         while (k < rest.Length && Lexer.IsNameChar(rest[k])) k++;
@@ -513,7 +550,10 @@ public static class BookParser
                 col.TypeText = expr[(colon + 1)..].Trim();
                 expr = expr[..colon];
             }
-            col.Formula = ExprParser.Parse(expr.Trim());
+            var each = sources > 1 ? SplitOutside(expr, ',') : [expr];
+            if (each.Count == 1) col.Formula = ExprParser.Parse(expr.Trim());
+            else if (each.Count == sources) col.ByPart = [.. each.Select(e => ExprParser.Parse(e.Trim()))];
+            else throw new SyntaxException($"the table has {sources} sources and the column says {each.Count} formulas: write one for each of them, in their order (col NAME = A, B), or one for every row");
         }
         else if (tail.StartsWith(':'))
         {

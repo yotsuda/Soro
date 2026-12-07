@@ -51,6 +51,11 @@ public sealed class ColDecl(string name, int line)
     public int Line => line;
     public string? TypeText { get; set; }
     public Formula? Formula { get; set; }
+    /// <summary>
+    /// In a table of several sources (`from web.log as web, db.csv as db`): a formula for each of them, in their order
+    /// (`col 時刻 = web.timestamp, db.日時`). Null: one formula for every row (<see cref="Formula"/>), or none.
+    /// </summary>
+    public List<Formula>? ByPart { get; set; }
     public string? Note { get; set; }
 }
 
@@ -60,6 +65,9 @@ public sealed class ColDecl(string name, int line)
 /// (only rows that have one), "left" (every row of the table, alone when it has none), "full" (every row of both).
 /// The joined table's columns are read as <see cref="Alias"/>.COLUMN (its own name, or the one `as` gives).
 /// </summary>
+/// <summary>One of the sources of a table that has several (`web.log as web`): a file (by its ending) or a table, and its name there.</summary>
+public sealed record PartDecl(string Source, string Alias, bool IsFile, int Line);
+
 public sealed record JoinDecl(string Table, string Alias, string Kind, IReadOnlyList<(string Left, string Right, bool Same)> On, int Line);
 
 public sealed class TableDecl(string name, int line)
@@ -68,6 +76,11 @@ public sealed class TableDecl(string name, int line)
     public int Line => line;
     public string? SourceFile { get; set; }
     public string? SourceTable { get; set; }
+    /// <summary>
+    /// `from web.log as web, db.csv as db`: the sources the table puts one under another, each a file or a table, with
+    /// the name its columns are read by under the table (`web.timestamp`). Empty: the table has one source, or none.
+    /// </summary>
+    public List<PartDecl> Parts { get; } = [];
 
     /// <summary>A `pivot`: its rows are the values of <see cref="PivotRows"/>, its columns those of <see cref="PivotCols"/>.</summary>
     public bool IsPivot { get; set; }

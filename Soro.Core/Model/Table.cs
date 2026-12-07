@@ -173,6 +173,9 @@ public sealed class TableData(TableDecl decl)
 
     public TableData? Source { get; internal set; }
 
+    /// <summary>For one of the sources of a table that has several (`from web.log as web, …`): the name it has there.</summary>
+    internal string? PartAlias { get; set; }
+
     /// <summary>For a pivot: which rows of the source table stand behind each of its rows and cells.</summary>
     internal Workbook.PivotGroups? Groups { get; set; }
 

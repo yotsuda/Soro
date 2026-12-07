@@ -340,6 +340,11 @@ public sealed partial class Workbook
             return new BoolValue(eq.Value == (b.Op == "="));
         }
 
+        // Two texts put together: `level + ": " + message`. (An empty cell beside a text is no text at all: nothing is put
+        // there. A number beside a text is refused as before: which of the two was meant is not guessed.)
+        if (b.Op == "+" && (l is TextValue || r is TextValue) && l is TextValue or EmptyValue && r is TextValue or EmptyValue)
+            return new TextValue(((l as TextValue)?.S ?? "") + ((r as TextValue)?.S ?? ""));
+
         if (l is EmptyValue) return EmptyOperand(b.Left, ctx);
         if (r is EmptyValue) return EmptyOperand(b.Right, ctx);
 
@@ -443,13 +448,77 @@ public sealed partial class Workbook
 
     // ---- functions ----
 
-    const string Functions = "if, round, abs, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, cumsum, prev";
+    /// <summary>
+    /// What a row is read from, said in a formula: the file (its name, its name without the ending, the ending, its
+    /// path), the folder it is in (its name, its path; with a number, so many folders up), the line of the file, and
+    /// the name a source has in a table of several (`from web.log as web`).
+    /// </summary>
+    public static readonly string[] PlaceFunctions = ["file", "stem", "ext", "path", "folder", "folderPath", "line", "source"];
+
+    // The row of a table that reads a file which a row of a table made from it is: followed down through tables made
+    // from others, joins (the table joined to) and tables of several sources (the source the row is of). With it, the
+    // name of the source on the way, when there is one. Null: the row is written in the book, or is no row of a file
+    // (a pivot's row stands for many).
+    (TableData? Table, int Row, string? Source) Under(TableData t, int row)
+    {
+        string? source = null;
+        while (row >= 0 && row < t.RowCount)
+        {
+            source ??= t.PartAlias;
+            if (t.Decl.IsPivot) return (null, -1, source);
+            if (t.Source == null) return (t.Decl.SourceFile != null ? t : null, row, source);
+            if (t.Columns.FirstOrDefault(c => c.Joined != null)?.Joined is { } parts && parts.FirstOrDefault(p => p.Rows[row] >= 0) is { Table: not null } part)
+                (t, row) = (part.Table, part.Rows[row]);
+            else (t, row) = (t.Source, t.SourceRow(row));
+        }
+        return (null, -1, source);
+    }
+
+    Value Place(CallExpr c, Ctx ctx)
+    {
+        // The row the formula is calculated for: the nearest table it stands in.
+        var at = ctx;
+        while (at != null && at.Table == null) at = at.Outer;
+        if (at?.Table == null) return Err("SR217", $"{c.Name}() is of a row of a table that reads a file: write it in a `col` of such a table");
+        int up = 1;
+        if (c.Name is "folder" or "folderPath")
+        {
+            if (c.Args.Count > 1) return Err("SR216", $"write {c.Name}() or {c.Name}(N): N folders up from the file (1: the folder it is in)");
+            if (c.Args.Count == 1)
+            {
+                if (Eval(c.Args[0], ctx) is not NumberValue { N: >= 1 and <= 64 } n || n.N != decimal.Truncate(n.N)) return Err("SR216", $"write {c.Name}(N) with a whole number from 1: N folders up from the file");
+                up = (int)n.N;
+            }
+        }
+        else if (c.Args.Count > 0) return Err("SR216", $"write {c.Name}() with nothing between the parentheses");
+
+        var (table, row, source) = Under(at.Table, at.Row);
+        if (c.Name == "source") return source != null ? new TextValue(source) : Err("SR217", "source() is the name a source has in a table of several (`table NAME from FILE as NAME, FILE as NAME`): this row is of no such table");
+        if (table == null || RowPlace(table, row) is not var (file, line)) return EmptyValue.Instance;
+        // (The line as the file has it: of rows of JSON, and of a text whose columns the book names, the first row is the
+        // first line; of a CSV file, the line under its names.)
+        bool headless = JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
+        string Up(string path, int levels) { for (int i = 0; i < levels && path.Length > 0; i++) path = Path.GetDirectoryName(path) ?? ""; return path; }
+        return c.Name switch
+        {
+            "file" => new TextValue(Path.GetFileName(file)),
+            "stem" => new TextValue(Path.GetFileNameWithoutExtension(file)),
+            "ext" => new TextValue(Path.GetExtension(file).TrimStart('.')),
+            "path" => new TextValue(file),
+            "folderPath" => new TextValue(Up(file, up)),
+            "folder" => new TextValue(Up(file, up) is { Length: > 0 } folder ? Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } name ? name : folder : ""),
+            _ => new NumberValue(headless ? line : line + 1, Unit.None),
+        };
+    }
+
+    const string Functions = "if, round, abs, file, stem, ext, path, folder, folderPath, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, cumsum, prev";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {
         string Text(int i) => ctx.Formula.Slice(c.Args[i]);
         ErrorValue Count(string usage) => Err("SR216", $"write {usage}");
 
+        if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
         switch (c.Name)
         {
             case "if":
