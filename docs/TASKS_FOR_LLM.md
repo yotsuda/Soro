@@ -67,7 +67,10 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    Soro does not know) does not sort with the others: tell the user.
 4. **Narrow down** with questions, not by reading rows:
    - where something is concentrated, without a pivot in the book: `全体 where 重さ = "Error" by
-     ファイル: count() top 5`; more than one thing: `by 元, 内容: count(), 最長 = max(所要) top 10`
+     ファイル: count() top 5`; more than one thing: `by 元, 内容: count(), 最長 = max(所要) top 10`;
+     by a formula of a row: `by 日 = 日時.date`, `by text(日時, "yyyy-MM-dd HH")` (no column needed)
+   - `match` gives an empty cell where it finds nothing, without a word: check what it left out,
+     `全体 where 内容 has "RES Status:" and 状態 = empty` (a status of `ERROR` that `(\d+)` did not take)
    - `全体: 時刻, 元, 内容 where 内容 has "timeout"` (`has`: the text anywhere, case ignored)
    - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05 10:00:00` (a time in a formula, as logs write it)
    - `count(全体.内容 where 重さ = "Error")`

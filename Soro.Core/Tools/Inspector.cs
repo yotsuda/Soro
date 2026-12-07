@@ -27,7 +27,7 @@ public static class Inspector
         sb.AppendLine($"table <name> from {name}");
         if (LogShapes.LinesWithTime(LogShapes.Of(path).Shapes) is { } keep) sb.AppendLine($"  lines \"{keep}\"");
         sb.AppendLine($"  pattern \"{pattern}\"");
-        if (!pattern.Contains(@"\d{4}")) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, e.g. col 日時 = datetime(stem() + \" \" + 時刻, \"yyyy-MM-dd HH:mm:ss.fff\")");
+        if (!pattern.Contains(@"\d{4}")) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, col 日時 = datetime(fileDate(), 時刻) (fileDate(): the day the name of the file or its folder says)");
         LogShapes.Describe(sb, path);
         return sb.ToString().TrimEnd();
     }

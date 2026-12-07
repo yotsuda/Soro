@@ -147,7 +147,11 @@ public sealed partial class Server(JsonRpc rpc)
     readonly ConcurrentDictionary<string, Sheet> _sheets = new();
     readonly SemaphoreSlim _gate = new(1, 1);
 
-    /// <summary>How long a book may take to calculate before it is given up, and said to have taken too long.</summary>
+    /// <summary>
+    /// How long a book may go on calculating with nothing going forward before it is given up, and said to have taken too
+    /// long. A book of many files that tells how its reading goes (a file read, a column calculated) is not given up
+    /// while it does: each step starts the time again.
+    /// </summary>
     public static TimeSpan CalculationLimit = TimeSpan.FromSeconds(60);
 
     /// <summary>How long the next message of the editor waits for a book that is being calculated (see Update).</summary>
@@ -544,7 +548,26 @@ public sealed partial class Server(JsonRpc rpc)
                 limit.CancelAfter(CalculationLimit);
                 try
                 {
-                    var calculating = Task.Run(() => new Workbook(text, doc.Dir, doc.Sources, limit.Token));
+                    // How the reading goes is sent to the editor (a bar while a book of many files opens), at most a few times
+                    // a second; and each step gives the book its time again.
+                    long sent = 0;
+                    var calculating = Task.Run(() =>
+                    {
+                        Workbook.Progress.Value = (done, of, what) =>
+                        {
+                            try { limit.CancelAfter(CalculationLimit); } catch (ObjectDisposedException) { }
+                            long now = Environment.TickCount64;
+                            if (now - Interlocked.Read(ref sent) < 200 && done != of) return;
+                            Interlocked.Exchange(ref sent, now);
+                            _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, done, of, what });
+                        };
+                        try { return new Workbook(text, doc.Dir, doc.Sources, limit.Token); }
+                        finally
+                        {
+                            Workbook.Progress.Value = null;
+                            if (Interlocked.Read(ref sent) != 0) _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, end = true });
+                        }
+                    });
                     // A book is nearly always calculated in a moment: that moment is waited out here, so that what the editor
                     // asks next (the words to offer, a hover) is answered from the book as it now is, as before. Only a book
                     // that takes longer lets the next message in while it goes on.

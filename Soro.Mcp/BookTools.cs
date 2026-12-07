@@ -111,6 +111,8 @@ public static class BookTools
         IProgress<ProgressNotificationValue>? progress = null)
     {
         if (!File.Exists(path)) return $"No book at {path}.";
+        // (How the question is written, and the names it uses where the book alone says them: before any file is read.)
+        if ((Workbook.Unreadable(query) ?? Workbook.UnknownNames(File.ReadAllText(path), query)) is { } early) return early;
         Tell(progress);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var book = Workbook.Load(path);

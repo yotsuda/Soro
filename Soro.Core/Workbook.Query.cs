@@ -240,40 +240,176 @@ public sealed partial class Workbook
         var asked = colon < 0 ? ["count()"] : TopLevelParts(tail[(colon + 1)..]).Where(a => a.Length > 0).ToList();
         if (keys.Count == 0) return $"write the columns to group by after `by`: `{table.Name} by COLUMN: count()`";
         if (asked.Count == 0) asked = ["count()"];
-        if (keys.FirstOrDefault(k => table.Find(k) == null) is { } unknown) return $"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)})";
+        if (asked.Count == 0) asked = ["count()"];
 
-        // Each thing asked as a column: `name = formula`, or a name made from the formula (count() is `count`, max(ms) `max_ms`).
-        var columns = new List<(string Name, string Formula)>();
-        foreach (var a in asked)
+        // A key or a thing asked: `name = formula`, or a name made from the formula (count() is `count`, max(ms) `max_ms`,
+        // 日時.date `日時_date`). A key may be any formula of a row: `日 = 日時.date`, `text(日時, "yyyy-MM-dd HH")`.
+        var taken = new HashSet<string>();
+        (string Name, Formula Formula)? Named(string item, out string? wrong)
         {
-            var named = Regex.Match(a, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=\s*(.+)$");
-            string formula = named.Success && !a.TrimStart().StartsWith("=") ? named.Groups[2].Value : a;
-            string name = named.Success ? named.Groups[1].Value : Regex.Replace(Regex.Replace(a, @"[^\p{L}\p{Nd}_]+", "_"), "_+$", "") is var made && made.Length > 0 ? made : "value";
-            if (name.Length > 0 && char.IsDigit(name[0])) name = "v" + name;
-            while (keys.Contains(name) || columns.Any(c => c.Name == name)) name += "_";
-            columns.Add((name, formula));
+            wrong = null;
+            var named = Regex.Match(item, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
+            string formula = named.Success ? named.Groups[2].Value : item;
+            string name = named.Success ? named.Groups[1].Value : Regex.Replace(Regex.Replace(item, @"[^\p{L}\p{Nd}_]+", "_"), "^_+|_+$", "") is { Length: > 0 } made ? made : "value";
+            if (char.IsDigit(name[0])) name = "v" + name;
+            while (!taken.Add(name)) name += "_";
+            try { return (name, ExprParser.Parse(formula)); }
+            catch (SyntaxException e) { wrong = $"cannot read `{item}`: {e.Message}"; return null; }
+        }
+        // (A plain name that is no column: said with the columns there are.)
+        if (keys.FirstOrDefault(k => Regex.IsMatch(k, @"^[\p{L}_][\p{L}\p{Nd}_]*$") && table.Find(k) == null) is { } unknown)
+            return $"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}); a formula of a row also groups (`日 = 日時.date`)";
+        var keyed = new List<(string Name, Formula Formula)>();
+        foreach (var k in keys) { if (Named(k, out var bad) is { } one) keyed.Add(one); else return $"cannot group so: {bad}"; }
+        var columns = new List<(string Name, Formula Formula)>();
+        foreach (var a in asked) { if (Named(a, out var bad) is { } one) columns.Add(one); else return $"cannot group so: {bad}"; }
+        Formula? keep = null;
+        if (condition.Length > 0)
+        {
+            try { keep = ExprParser.Parse(condition); }
+            catch (SyntaxException e) { return $"cannot group so: cannot read the condition: {e.Message}"; }
         }
 
-        string pivot = "soro_by";
-        while (FindTable(pivot) != null) pivot += "_";
-        var written = new StringBuilder($"\n\npivot {pivot} from {table.Name}\n");
-        if (condition.Length > 0) written.Append($"  where {condition}\n");
-        written.Append($"  rows {string.Join(", ", keys)}\n");
-        foreach (var (name, formula) in columns) written.Append($"  col {name} = {formula}\n");
-        written.Append($"  sort {columns[0].Name} desc\n");
-        int first = Text.Replace("\r\n", "\n").Split('\n').Length + 2;
+        // The rows the condition keeps, each into the group of its keys; then what is asked, over each group's rows. (Of the
+        // table as it is calculated: the book is not calculated again.)
+        var groups = new Dictionary<string, (Value[] Keys, List<int> Rows)>();
+        var order = new List<string>();
+        foreach (int r in Listed(table))
+        {
+            if (keep != null)
+            {
+                var v = Chooses(Eval(keep.Root, RowCtx(table, r, keep, null)));
+                if (v is ErrorValue e) return $"cannot group so: row {Quote(RowLabel(table, r))}: error {e.Code}: {e.Message}";
+                if (v is not BoolValue b) return $"cannot group so: the condition must come to true or false, but it is {Kind(v)}";
+                if (!b.B) continue;
+            }
+            var values = new Value[keyed.Count];
+            for (int k = 0; k < keyed.Count; k++)
+            {
+                values[k] = Eval(keyed[k].Formula.Root, RowCtx(table, r, keyed[k].Formula, null));
+                if (values[k] is ErrorValue { Propagated: false } e) return $"cannot group so: `{keyed[k].Formula.Text}` of the row {Quote(RowLabel(table, r))}: error {e.Code}: {e.Message}";
+            }
+            var key = string.Join('\u001f', values.Select(v => v is EmptyValue ? "\u0000" : KeyText(v)));
+            if (!groups.TryGetValue(key, out var group)) { groups[key] = group = (values, []); order.Add(key); }
+            group.Rows.Add(r);
+        }
+        var results = new List<(Value[] Keys, Value[] Values)>();
+        foreach (var key in order)
+        {
+            var (values, rows) = groups[key];
+            var asking = columns.Select(c => Eval(c.Formula.Root, new Ctx(null, 0, null, c.Formula, null) { Group = (table, rows) })).ToArray();
+            results.Add((values, asking));
+        }
+        // The largest of the first thing asked first; a group without it last.
+        results.Sort((a, b) =>
+        {
+            Value x = a.Values[0], y = b.Values[0];
+            bool noX = x is EmptyValue or ErrorValue, noY = y is EmptyValue or ErrorValue;
+            if (noX != noY) return noX ? 1 : -1;
+            return noX ? 0 : -(Order(x, y) ?? 0);
+        });
 
-        var book = new Workbook(Text.Replace("\r\n", "\n").TrimEnd() + written, BaseDir, Sources);
-        var wrong = book.Diagnostics.Where(d => d.Severity == Severity.Error && d.Line >= first).ToList();
-        // (Anything wrong in what was asked is said, and nothing is counted: an answer to another question would look right.)
-        if (book.FindTable(pivot) is not { } made2 || wrong.Count > 0)
-            return $"cannot group so: {string.Join("; ", wrong.Select(d => d.Message).DefaultIfEmpty("the table could not be made"))}";
-        var listing = book.Listing(made2)!;
-        int shown = Math.Min(listing.RowCount, top ?? maxRows);
+        int shown = Math.Min(results.Count, top ?? maxRows);
+        var (secrets, masked) = MaskOf(table);
+        string Cell(Value v) => v is ErrorValue e ? "#" + e.Code : secrets ? WithoutSecrets(Format(v)) : Format(v);
+        var grid = new List<string[]>();
+        grid.Add([.. keyed.Select(k => k.Name), .. columns.Select(c => c.Name)]);
+        foreach (var (k, v) in results.Take(shown)) grid.Add([.. k.Select((x, i) => masked.Contains(keyed[i].Formula.Text) ? "‹masked›" : Cell(x)), .. v.Select(Cell)]);
+        var right = Enumerable.Range(0, grid[0].Length).Select(c => results.Take(shown).Select(r => c < keyed.Count ? r.Keys[c] : r.Values[c - keyed.Count]).FirstOrDefault(x => x is not EmptyValue) is NumberValue or SpanValue).ToArray();
+        var widths = Enumerable.Range(0, grid[0].Length).Select(c => grid.Max(row => TextReport.Width(row[c].Replace('\n', ' ')))).ToArray();
         var sb = new StringBuilder();
-        sb.AppendLine($"{table.Name}{(condition.Length > 0 ? $" where {condition}" : "")} by {string.Join(", ", keys)}: {listing.RowCount:#,0} groups"
-            + (shown < listing.RowCount ? $", the {shown:#,0} with the largest {columns[0].Name}" : $", the largest {columns[0].Name} first"));
-        if (shown > 0) TextReport.Grid(sb, book, listing, [.. Enumerable.Range(0, shown)], top != null ? shown : listing.RowCount, totals: false);
+        sb.AppendLine($"{table.Name}{(condition.Length > 0 ? $" where {condition}" : "")} by {string.Join(", ", keys)}: {results.Count:#,0} groups"
+            + (shown < results.Count ? $", the {shown:#,0} with the largest {columns[0].Name}" : $", the largest {columns[0].Name} first"));
+        if (shown == 0) return sb.ToString().TrimEnd();
+        foreach (var row in grid)
+            sb.AppendLine("  " + string.Join("  ", row.Select((cell, c) =>
+            {
+                var flat = cell.Replace('\n', ' ');
+                var pad = new string(' ', Math.Max(0, widths[c] - TextReport.Width(flat)));
+                return right[c] ? pad + flat : flat + pad;
+            })).TrimEnd());
+        if (top == null && shown < results.Count) sb.AppendLine($"  … {results.Count - shown:#,0} more groups");
         return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// What is wrong with how a question is written, found without the book's files (none read): null when it reads.
+    /// Names are not looked up here (the columns of a file are known only from the file).
+    /// </summary>
+    public static string? Unreadable(string text)
+    {
+        text = text.Trim();
+        static string? Try(string what, string formula)
+        {
+            try { ExprParser.Parse(formula); return null; }
+            catch (SyntaxException e) { return $"cannot read {what}: {e.Message}"; }
+        }
+        if (Regex.IsMatch(text, @"^\S+\s+marked(\s+\d+)?$")) return null;
+        int by = TopLevel(text, " by ");
+        if (by >= 0)
+        {
+            string head = text[..by], tail = Regex.Replace(text[(by + 4)..], @"\s+top\s+\d+\s*$", "");
+            int where = TopLevel(head, " where ");
+            if (where >= 0 && Try("the condition", head[(where + 7)..]) is { } badWhere) return badWhere;
+            int colon = TopLevel(tail, ":");
+            foreach (var item in TopLevelParts(colon < 0 ? tail : tail[..colon]).Concat(colon < 0 ? [] : TopLevelParts(tail[(colon + 1)..])).Where(i => i.Length > 0))
+            {
+                var formula = Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item;
+                if (Try($"`{item}`", formula) is { } bad) return bad;
+            }
+            return null;
+        }
+        if (RowsQuery().Match(text) is { Success: true } rows)
+            return rows.Groups[3].Success ? Try("the condition", rows.Groups[3].Value) : null;
+        return Try($"'{text}'", text);
+    }
+
+
+    /// <summary>
+    /// A name a question uses that its table does not have, found from the book alone (none of its files read): of a
+    /// table read from a text by a pattern, and of tables made from such, every column is known from the book. Null when
+    /// every name is known, or the table's columns are known only from its files.
+    /// </summary>
+    public static string? UnknownNames(string bookText, string query)
+    {
+        BookDecl decl;
+        try { decl = BookParser.Parse(bookText, []); } catch (Exception) { return null; }
+        query = query.Trim();
+        var first = Regex.Match(query, @"^([\p{L}_][\p{L}\p{Nd}_]*)");
+        if (!first.Success || decl.Tables.FirstOrDefault(t => t.Name == first.Value) is not { } table) return null;
+
+        HashSet<string>? Known(TableDecl t, int depth)
+        {
+            if (depth > 8 || t.IsPivot || t.Parts.Count > 0 || t.Joins.Count > 0) return null;
+            HashSet<string>? names;
+            if (t.SourceFile != null) names = t.Pattern != null ? [.. PatternRows.Names(t.Pattern)] : null;
+            else if (t.SourceTable != null && decl.Tables.FirstOrDefault(s => s.Name == t.SourceTable) is { } source) names = Known(source, depth + 1);
+            else return null;
+            names?.UnionWith(t.Cols.Select(c => c.Name));
+            return names;
+        }
+        if (Known(table, 0) is not { } columns) return null;
+        var other = new HashSet<string>(decl.Values.Select(v => v.Name).Concat(decl.Tables.Select(t => t.Name))) { "empty", "true", "false" };
+
+        // The formulas of the question: the condition, the keys and what is asked of a question that groups.
+        var formulas = new List<string>();
+        string rest = query[first.Length..].Trim();
+        int by = TopLevel(" " + rest, " by ");
+        string head = by >= 0 ? (" " + rest)[..by] : " " + rest, tail = by >= 0 ? Regex.Replace((" " + rest)[(by + 4)..], @"\s+top\s+\d+\s*$", "") : "";
+        if (TopLevel(head, " where ") is >= 0 and var w) formulas.Add(head[(w + 7)..]);
+        if (by >= 0)
+        {
+            int colon = TopLevel(tail, ":");
+            foreach (var item in TopLevelParts(colon < 0 ? tail : tail[..colon]).Concat(colon < 0 ? [] : TopLevelParts(tail[(colon + 1)..])).Where(i => i.Length > 0))
+                formulas.Add(Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item);
+        }
+        foreach (var f in formulas)
+        {
+            Formula parsed;
+            try { parsed = ExprParser.Parse(f); } catch (SyntaxException) { continue; }
+            if (Names(parsed.Root).FirstOrDefault(n => !columns.Contains(n) && !other.Contains(n)) is { } unknown)
+                return $"'{table.Name}' has no column '{unknown}' (columns: {string.Join(", ", columns)})";
+        }
+        return null;
     }
 }

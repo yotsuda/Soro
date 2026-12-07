@@ -34,6 +34,38 @@ public sealed partial class Workbook
         return text;
     }
 
+    // Words one of the shapes of a secret has in it: a cell without any of them is not looked at further.
+    static readonly string[] SecretWords = ["eyJ", "bearer", "password", "passwd", "pwd", "secret", "key", "token", "AKIA", "PRIVATE"];
+
+    // Of a table read from files with `mask secrets`: how many of its rows, in how many files, seem to hold a secret. A
+    // finding of its own (a log that writes tokens out is worth telling), said by count, never by value.
+    void CountSecrets()
+    {
+        foreach (var t in Tables.Where(t => t.Decl.MaskSecrets && t.FilesRead.Count > 0))
+        {
+            var raw = t.Columns.Where(c => c.Raw != null).ToList();
+            int rows = 0, first = -1;
+            string? kind = null;
+            var files = new HashSet<string>();
+            for (int r = 0; r < t.RowCount; r++)
+            {
+                if ((r & 4095) == 0) Alive();
+                foreach (var c in raw)
+                {
+                    var text = c.Raw![r];
+                    if (text.Length < 16 || !SecretWords.Any(w => text.Contains(w, StringComparison.OrdinalIgnoreCase)) || SecretIn(text) is not { } found) continue;
+                    rows++;
+                    kind ??= found;
+                    if (first < 0) first = r;
+                    if (RowPlace(t, r) is { } place) files.Add(place.File);
+                    break;
+                }
+            }
+            if (rows > 0)
+                Diagnostics.Add(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? RowLabel(t, first)}); they are masked where the table is shown, but they are in the files: tell whoever keeps them", t.Decl.Line, t.Name));
+        }
+    }
+
     readonly Dictionary<TableData, (bool Secrets, HashSet<string> Columns)> _masks = [];
 
     // What a table masks: what it says, and what the tables it is made from say.

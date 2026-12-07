@@ -45,12 +45,17 @@ public sealed partial class Workbook
         // The failed cells among those kept from the calculation before are reported as if calculated now.
         foreach (var (table, row, column, error) in _keptErrors) ReportCell(table, row, column, error);
 
+        var told = Progress.Value;
         foreach (var t in Tables)
         {
             if (t.Keys.Count > 0) FindRow(t, "");
-            foreach (var c in t.Columns)
-                if (!IsAside(t, c))
-                    for (int r = 0; r < t.RowCount; r++) GetCell(t, r, c);
+            // (Of a large table, each column is told as it is calculated: a log of a million rows takes a while.)
+            var columns = t.Columns.Where(c => !IsAside(t, c)).ToList();
+            for (int i = 0; i < columns.Count; i++)
+            {
+                if (told != null && t.RowCount >= 100_000) told(i, columns.Count, $"{t.Name}: calculating {columns[i].Name} ({i + 1} of {columns.Count} columns, {t.RowCount:#,0} rows)");
+                for (int r = 0; r < t.RowCount; r++) GetCell(t, r, columns[i]);
+            }
             KeepCsv(t);
         }
 

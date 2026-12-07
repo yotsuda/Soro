@@ -518,7 +518,7 @@ public class SourcesTests
         Assert.Contains("seem to hold a password or key written out (the first: line 5)", said);
         Assert.DoesNotContain("hunter2secret", said);
         Assert.DoesNotContain("eyJzdWIi", said);
-        Assert.Contains("stem()", said);
+        Assert.Contains("datetime(fileDate(), 時刻)", said);
         // The same of a .txt; and a text of columns at fixed places is cut, with the widths to say.
         File.Copy(log, Path.Combine(dir, "server.txt"));
         Assert.Contains("server.txt is a text, not rows", Inspector.Describe(Path.Combine(dir, "server.txt")));
@@ -601,7 +601,7 @@ public class SourcesTests
         {
             var (ok, said) = BookWriter.Propose(path, "table log from *.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<内容>.*)$\"\n", null, 3);
             Assert.True(ok);
-            Assert.Contains($"Checked on part of the files, and written: log: the first {BookWriter.TrialFiles} of 8 files", said);
+            Assert.Contains($"Checked on part of the files, and written: log: {BookWriter.TrialFiles} of 8 files", said);
             Assert.True(File.Exists(path));
         }
         finally { Workbook.Progress.Value = null; }
@@ -617,5 +617,46 @@ public class SourcesTests
         Assert.True(first.Replace("\n", "").Length < PatternRows.MostCarried + 200);
         Assert.Contains("more lines left out", first);
         Assert.Equal("402", cut.Format(cut.GetCell(cut.FindTable("t")!, 1, cut.FindTable("t")!.Find("行")!)));
+    }
+
+    // ---- the third time: 610 files, 146 万 rows (2026-12-07) ----
+
+    [Fact]
+    public void A_question_groups_by_formulas_on_the_book_as_calculated_and_a_wrong_one_is_said_before_any_file_is_read()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "2025-11-30_T1.log"), RequestLog(30));
+        string book = "table log from *.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<内容>.*)$\"\n  mask secrets\n  col 日時 = datetime(fileDate(), 時刻)\n  col 種別 = if(内容 has \"RES\", \"RES\", \"REQ\")\n";
+        var wb = new Workbook(book, dir);
+        var answer = wb.Query("log by 日 = 日時.date, 種別: n = count() top 1");
+        Assert.Contains("log by 日 = 日時.date, 種別: 2 groups, the 1 with the largest n", answer);
+        Assert.Matches(@"日\s+種別\s+n\s*\n\s*2025-11-30\s+(REQ|RES)\s+30", answer);
+        Assert.Contains("text(日時, \"HH\")", wb.Query("log by text(日時, \"HH\"): count()"));
+        // Before the files: how the question is written, and names the book alone says.
+        Assert.Contains("write `!=`", Workbook.Unreadable("log where 種別 <> \"RES\" by 種別: count()"));
+        Assert.Null(Workbook.Unreadable("log where 種別 != \"RES\" by 日 = 日時.date: count()"));
+        Assert.Contains("'log' has no column '接続'", Workbook.UnknownNames(book, "log by 接続: count()"));
+        Assert.Null(Workbook.UnknownNames(book, "log where 種別 = \"REQ\" by 時刻: max(日時)"));
+        // A table with `mask secrets` says how many of its rows hold one; its files are said by their pattern.
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR227" && d.Message.StartsWith("30 rows of 'log' in 1 files seem to hold a secret"));
+        Assert.Contains("table log: 60 rows from *.log (1 files)", TextReport.Render(wb, 1));
+    }
+
+    [Fact]
+    public void A_book_of_many_folders_is_checked_on_the_largest_file_and_one_of_each_large_folder()
+    {
+        var dir = TestDirs.New();
+        foreach (var (folder, files, requests) in new[] { ("A", 6, 2), ("B", 2, 50), ("C", 2, 10) })
+        {
+            Directory.CreateDirectory(Path.Combine(dir, folder));
+            for (int f = 1; f <= files; f++) File.WriteAllText(Path.Combine(dir, folder, $"2025-11-{f:00}.log"), RequestLog(requests * f));
+        }
+        var (ok, said) = BookWriter.Propose(Path.Combine(dir, "all.soro"), "table log from **/*.log\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n  col f = folder()\n", null, 0);
+        Assert.True(ok);
+        Assert.Contains($"log: {BookWriter.TrialFiles} of 10 files", said);
+        Assert.Contains("the largest, and one of each of the largest folders", said);
+        // The largest (B's second) and one of each folder are among them.
+        var trial = System.Text.RegularExpressions.Regex.Match(said, @"rows from \*\*/\*\.log \((\d+) files\)");
+        Assert.Equal(BookWriter.TrialFiles.ToString(), trial.Groups[1].Value);
     }
 }

@@ -203,6 +203,7 @@ public sealed partial class Workbook
         }
 
         CheckMarks();
+        CountSecrets();
 
         foreach (var t in Tables)
             foreach (var c in t.Columns.Where(c => _values.ContainsKey(c.Name) || _tables.ContainsKey(c.Name)))

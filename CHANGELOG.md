@@ -93,6 +93,11 @@ The first release, as a preview.
 - `[ai]` `soro_proposeBook` checks a table of many files on its first five and writes the book; reading many files is
   sent as progress. A log whose request lines hold JSON is seen as a text, not as rows of JSON. A question that
   cannot be read counts nothing (and `<>` is told to be `!=`).
+- `[ai]` **A question that groups is answered from the book as calculated** (it made the book again: twice the time),
+  and groups by formulas too (`by 日 = 日時.date`). How a question is written, and names the book alone says, are
+  checked before any file is read. A table with `mask secrets` says how many of its rows hold one.
+- `[grid]` **A book of many files shows a bar while it opens** (which file, which column), and is not given up while
+  it goes forward.
 - `[ai]` What a book took to calculate, and how many rows it read, is said with what the tools answer.
 - `[book]` **Stripes** of a color for each table (`stripes green`, or the roller at the top right of the preview).
 - `[editor]` **Over the lines of a book**: how many rows a table has, what a value and a total came to, whether a

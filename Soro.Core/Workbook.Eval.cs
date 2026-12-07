@@ -18,6 +18,9 @@ public sealed partial class Workbook
         /// behind this row, and in a cell (<see cref="Cell"/> from 0) only those of that spread value.
         /// </summary>
         public PivotGroups? Pivot => grouped ? table?.Groups : null;
+
+        /// <summary>In a question that groups (`T by k: count()`): an aggregate without a table name runs over these rows.</summary>
+        public (TableData Source, IReadOnlyList<int> Rows)? Group { get; init; }
         public int Cell => cell;
 
         public Ctx Quiet() => trace == null ? this : new Ctx(table, row, outer, formula, null, cell, grouped);
@@ -622,6 +625,7 @@ public sealed partial class Workbook
         PivotGroups? pivot = null;
         if (source != null) rows = new AllRows(source.RowCount);
         else if (!window && ctx.Pivot != null) { source = ctx.Table!.Source!; pivot = ctx.Pivot; rows = []; }
+        else if (!window && ctx.Group is { } asked) { source = asked.Source; rows = asked.Rows; }
         else if (ctx.Table != null) { source = ctx.Table; rows = new AllRows(source.RowCount); }
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)");
 

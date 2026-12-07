@@ -130,6 +130,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         }, 250 * (tried + 1));
     };
 
+    // A book of many files takes a while to open: how its reading goes is shown in a notice with a bar, until it is done.
+    const opening = new Map<string, { report: (value: { message?: string; increment?: number }) => void; done: () => void; at: number }>();
+    client.onNotification('soro/progress', (p: { uri: string; done?: number; of?: number; what?: string; end?: boolean }) => {
+        const now = opening.get(p.uri);
+        if (p.end) { now?.done(); opening.delete(p.uri); return; }
+        const part = p.of ? Math.round(100 * (p.done ?? 0) / p.of) : 0;
+        if (now) { now.report({ message: p.what, increment: Math.max(0, part - now.at) }); now.at = Math.max(now.at, part); return; }
+        void vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Soro: ' + path.basename(vscode.Uri.parse(p.uri).fsPath) },
+            progress => new Promise<void>(resolve => {
+                opening.set(p.uri, { report: v => progress.report(v), done: resolve, at: part });
+                progress.report({ message: p.what, increment: part });
+            }));
+    });
+
     client.onNotification('soro/preview', (message: BookMessage) => {
         latest.set(message.uri, message);
         const show = (): void => { for (const one of previews) if (one.uri === message.uri) one.panel.post({ type: 'book', book: message.book, words: words() }); };

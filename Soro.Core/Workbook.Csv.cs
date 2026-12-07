@@ -196,10 +196,23 @@ public sealed partial class Workbook
         string[] files = [.. found];
         if (SampleFiles.Value is int sample && files.Length > sample)
         {
-            Sampled.Add($"{t.Name}: the first {sample} of {files.Length:#,0} files ({files.Sum(f => new FileInfo(f).Length) / 1048576.0:#,0.#} MB in all)");
-            files = files[..sample];
+            // Some of each kind: the largest file, then one from each folder in turn (the names alone would take the first
+            // folder's, which may be the smallest), in the order of the files.
+            var sizes = files.ToDictionary(f => f, f => new FileInfo(f).Length);
+            var chosen = new List<string> { files.MaxBy(f => sizes[f])! };
+            foreach (var folder in files.GroupBy(f => Path.GetDirectoryName(f)).OrderByDescending(g => g.Sum(f => sizes[f])))
+            {
+                if (chosen.Count >= sample) break;
+                if (!folder.Any(chosen.Contains)) chosen.Add(folder.First());
+            }
+            foreach (var f in files) { if (chosen.Count >= sample) break; if (!chosen.Contains(f)) chosen.Add(f); }
+            Sampled.Add($"{t.Name}: {sample} of {files.Length:#,0} files ({chosen.Sum(f => sizes[f]) / 1048576.0:#,0.#} of {sizes.Values.Sum() / 1048576.0:#,0.#} MB: the largest, and one of each of the largest folders)");
+            files = [.. files.Where(chosen.Contains)];
         }
-        t.Origin = string.Join(", ", files.Select(f => Path.GetRelativePath(BaseDir, f).Replace('\\', '/')));
+        // (Files named by a pattern: the pattern, and how many. A path far from the book would be a long ../../.)
+        t.Origin = parts.Any(p => p.Contains('*') || p.Contains('?')) || files.Length > 3
+            ? $"{string.Join(", ", parts)} ({files.Length:#,0} files)"
+            : string.Join(", ", files.Select(f => Path.GetRelativePath(BaseDir, f).Replace('\\', '/')));
         var told = Progress.Value;
         // A text read by a pattern, of many files: each is read side by side first (made into rows once, kept).
         if (t.Decl.Pattern != null && files.Length > 1)
@@ -223,7 +236,7 @@ public sealed partial class Workbook
         foreach (var file in files)
         {
             var name = Path.GetFileName(file);
-            if (files.Length > 1 && t.Decl.Pattern == null) told?.Invoke(read, files.Length, $"{t.Name}: reading {name} ({read + 1:#,0} of {files.Length:#,0} files)");
+            if (files.Length > 1) told?.Invoke(read, files.Length, $"{t.Name}: {(t.Decl.Pattern == null ? "reading" : "putting together")} {name} ({read + 1:#,0} of {files.Length:#,0} files)");
             read++;
             // One large file is read in outline: its columns as they are asked for. (Several files together are read whole.)
             CsvTree tree;
