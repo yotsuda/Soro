@@ -293,7 +293,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             const pressed = given instanceof vscode.Uri ? given.toString() : undefined;
             const ofFile = pressed ? [...[...previews].filter(one => one.uri === pressed).map(one => one.panel), ...(sheetEditor?.panelsOf(pressed) ?? [])] : [];
             const front = GridPanel.active();
-            const grid = ofFile.length === 0 ? front : front && ofFile.includes(front) ? front : ofFile.find(one => one.visible) ?? ofFile[0];
+            // With the keys in the text of a book (the reader writes at the left and looks at the right), the grid meant is
+            // the preview of that book that is in view; and with one grid in view and the keys in none, that one. Only
+            // with no grid in view is it the setting that is chosen: else the choice went to the setting unseen, and a
+            // table that says its own stripes stayed as it was.
+            const text = vscode.window.activeTextEditor?.document.uri.toString();
+            const ofText = text ? [...previews].filter(one => one.uri === text).map(one => one.panel).filter(one => one.visible) : [];
+            const inView = GridPanel.inView();
+            const grid = ofFile.length > 0 ? (front && ofFile.includes(front) ? front : ofFile.find(one => one.visible) ?? ofFile[0])
+                : front ?? ofText[0] ?? (inView.length === 1 ? inView[0] : undefined);
             // In a book's preview the shade is the table's, and the book says it: the choice is written into the table's `stripes` line.
             const mine = [...previews].find(one => one.panel === grid);
             const inBook = !!grid && !!mine;

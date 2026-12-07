@@ -193,6 +193,11 @@ export class GridPanel {
         for (const one of GridPanel.open) one.stripe();
     }
 
+    /** The grids that are in view (each in front of its pane). */
+    static inView(): GridPanel[] {
+        return [...GridPanel.open].filter(one => one.panel.visible);
+    }
+
     /** The grid the reader is in, if it is one of these. */
     static active(): GridPanel | undefined {
         return [...GridPanel.open].find(one => one.panel.active);

@@ -1007,7 +1007,8 @@ async function run(clipboardWorks) {
     });
 
     await step('the shade of every other row is chosen, kept as a setting, and told to the grids that are open', async () => {
-        // With no grid in front (a text editor is): it is the setting that is chosen, the shade of every grid without its own.
+        // With no grid in view (a text editor alone): it is the setting that is chosen, the shade of every grid without its own.
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
         assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'violet'), { grid: false, value: 'violet' });
         assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'violet');
@@ -1042,6 +1043,17 @@ async function run(clipboardWorks) {
         assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'gray');
         await until('the preview to have the table with its shade', async () => { const said = await vscode.commands.executeCommand('soro.chooseStripes', 'default'); return said && said.book; });
         await until('the line to be gone', () => bookDoc.getText() === before);
+        // With the keys in the text of the book and its preview in view beside it (a reader writes at the left and looks at
+        // the right): it is the table in front of that preview, not the setting, that the shade is chosen for.
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await new Promise(r => setTimeout(r, 300));
+        assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'orange'), { grid: true, book: true, value: 'orange' });
+        await until('the line of the book to be written from its text', () => /\n  stripes orange\r?\n/.test(bookDoc.getText()));
+        assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'gray');
+        await until('the preview to have the table with its shade', async () => { const said = await vscode.commands.executeCommand('soro.chooseStripes', 'default'); return said && said.book; });
+        await until('the line to be gone again', () => bookDoc.getText() === before);
+        await vscode.commands.executeCommand(['workbench.action.focusFirstEditorGroup', 'workbench.action.focusSecondEditorGroup', 'workbench.action.focusThirdEditorGroup'][group - 1]);
+        await new Promise(r => setTimeout(r, 300));
         // As a reader does it: the button of the tab hands the file over, and the shade is chosen from the list that opens (the second: blue).
         const pressed = vscode.commands.executeCommand('soro.chooseStripes', bookDoc.uri);
         await new Promise(r => setTimeout(r, 700));
