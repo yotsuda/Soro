@@ -439,6 +439,11 @@
           "type": "string",
           "default": "",
           "description": "%config.serverPath%"
+        },
+        "soro.preview.openOnOpen": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.previewOpenOnOpen%"
         }
       }
     }

@@ -65,6 +65,10 @@ body {
 .row.detail.names .part { font-weight: 600; color: var(--soft); background: var(--head); }
 .row.detail .more { color: var(--soft); font-style: italic; border-right: none; }
 .row.detail .num-cell { color: var(--soft); font-size: 0.9em; }
+/* The row under an opened row that has the focus: as a selected row is, the whole of it (its columns are the source's). */
+.row.detail.focused .part { background: color-mix(in srgb, var(--accent) 22%, var(--vscode-editor-background)); }
+.row.detail.focused .inset { box-shadow: inset 0 0 0 1px var(--accent); }
+.row.detail.marked .part { box-shadow: inset 0 0 0 9999px color-mix(in srgb, #f2c94c 7%, transparent); }
 
 .cell, .num-cell, .corner {
     box-sizing: border-box;
@@ -731,6 +735,14 @@ body.vscode-dark #status .tools .marks a.on, body.vscode-dark #status .tools .ma
 .tools .marks .pm { margin: 0 2px 0 6px; color: var(--soft); }
 .tools .marks a.step { margin-left: 6px; padding: 0 2px; cursor: pointer; }
 .tools .marks a.step + a.step { margin-left: 2px; }
+/* Over the grid while ★ Marks (or the rows about each) is being answered: a stretch of the accent going across, as
+   VS Code's own bar does when it cannot say how far it has got. */
+.busy-bar { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; z-index: 6; pointer-events: none; }
+.busy-bar::before { content: ''; position: absolute; top: 0; bottom: 0; width: 30%; background: var(--accent); animation: busy-across 1.1s ease-in-out infinite; }
+@keyframes busy-across { from { left: -30%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .busy-bar::before { animation: none; left: 0; width: 100%; opacity: 0.6; } }
+.tools .marks.busy, .tools .marks.busy a { cursor: progress; }
+
 /* Beside the scroll bar: where the marked rows are (the ★'s hue), a line for each; pressed, it goes to its row. */
 .mark-ruler { position: absolute; width: 8px; pointer-events: none; z-index: 5; }
 .mark-ruler .tick { position: absolute; left: 0; width: 8px; height: 2px; background: #d9a400; pointer-events: auto; cursor: pointer; }

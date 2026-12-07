@@ -26,5 +26,6 @@
   "icon.stripes": "Row stripes (a paint roller)",
   "icon.sum": "The book of a file (a sum sign)",
   "config.language": "The language of Soro's grids and messages. auto: the language VS Code itself speaks (Japanese with the Japanese language pack, English otherwise). ja or en: that language, whatever VS Code speaks. Takes effect in grids opened after the change.",
-  "config.serverPath": "The path of the language server (soro-lsp). Empty: the one that comes with the extension."
+  "config.serverPath": "The path of the language server (soro-lsp). Empty: the one that comes with the extension.",
+  "config.previewOpenOnOpen": "Open the preview beside a book (`.soro`) when it is opened. Not when its tab comes to the front again, not in a diff, and not again while the book stays open after its preview was closed."
 }

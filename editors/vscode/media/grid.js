@@ -239,12 +239,83 @@
         reshow();
     }
 
-    // The rows of the page have changed: the selection was of rows that have moved.
+    // The rows of the page have changed: the selection was of rows that have moved. (A row under an opened row that has
+    // the focus keeps it while it is there: the rows under it are asked for again when the book is calculated again, a
+    // row marked from here among them.)
     function reshow() {
         rebuild();
         selection = null;
+        if (detailAt && !sourceOf(detailAt)) detailAt = null;
         resize();
         draw();
+    }
+
+    // ---- the rows under an opened row of a pivot ----
+
+    // The row of the source under an opened row that has the focus: the pivot's row (g) and the line under it (d, from 1;
+    // 0 is the names). Null: none has it. It is not the selection: those rows have the source's columns, not the pivot's.
+    let detailAt = null;
+
+    // The row of the source a line under an opened row shows (null: the names, the line that says there are more, or none).
+    function sourceOf(at) {
+        const d = at && opened.get(at.g);
+        return d && at.d >= 1 && at.d <= d.rows.length ? d.rows[at.d - 1] : null;
+    }
+
+    // Where on the page a line under an opened row is (-1: not on it, as under a group that is closed).
+    function detailPageRow(at) {
+        if (!at || !vis || !opened.has(at.g)) return -1;
+        const top = shownOf(at.g), there = place(top);
+        return there.g === at.g && there.d === -1 ? top + 1 + at.d : -1;
+    }
+
+    // A line under an opened row given the focus (the selection of the pivot's cells goes): it is marked, and seen.
+    function focusDetail(at) {
+        if (!sourceOf(at)) return;
+        selection = null;
+        detailAt = { g: at.g, d: at.d };
+        paint();
+        const r = detailPageRow(detailAt);
+        if (r >= 0) bringIntoView(r, -1);
+    }
+
+    // The first or the last row under the opened row the focus is in, or the selected row has open; else under the
+    // nearest opened row before the selection (Alt+Home, Alt+End).
+    function detailEnd(first) {
+        let g = detailAt ? detailAt.g : -1;
+        if (g < 0) {
+            const from = selection ? place(selection.r1).g : 0;
+            const keys = [...opened.keys()].sort((a, b) => a - b);
+            g = opened.has(from) ? from : keys.filter(k => k <= from).pop() ?? keys[0] ?? -1;
+        }
+        const d = opened.get(g);
+        if (!d || d.rows.length === 0) return false;
+        focusDetail({ g, d: first ? 1 : d.rows.length });
+        return true;
+    }
+
+    // The keys on a line under an opened row: up and down along those lines, and on out of them at either end to the rows
+    // of the pivot; Escape back to the opened row; Enter where the row is written.
+    function detailKey(e) {
+        const d = opened.get(detailAt.g), here = detailPageRow(detailAt);
+        if (!d || here < 0) { detailAt = null; return false; }
+        const n = d.rows.length, over = here - detailAt.d - 1;
+        const toPivot = r => { if (r < 0 || r >= rows) return; detailAt = null; select(r, 0, r, 0); bringIntoView(r, -1); };
+        const page = Math.max(Math.floor(view.clientHeight / ROW) - 2, 1);
+        switch (e.key) {
+            case 'ArrowUp': if (detailAt.d > 1) focusDetail({ g: detailAt.g, d: detailAt.d - 1 }); else toPivot(over); return true;
+            // (After the last row: the line that says there are more, if there are, and then the next row of the pivot.)
+            case 'ArrowDown': if (detailAt.d < n) focusDetail({ g: detailAt.g, d: detailAt.d + 1 }); else toPivot(here + (d.total > n ? 2 : 1)); return true;
+            case 'PageUp': focusDetail({ g: detailAt.g, d: Math.max(1, detailAt.d - page) }); return true;
+            case 'PageDown': focusDetail({ g: detailAt.g, d: Math.min(n, detailAt.d + page) }); return true;
+            case 'Escape': toPivot(over); return true;
+            case 'Enter': case 'F2': {
+                const source = sourceOf(detailAt);
+                if (source) vscode.postMessage({ type: 'jump', table: d.source, row: source.row, column: d.columns ? d.columns[0] : 0 });
+                return true;
+            }
+        }
+        return false;
     }
 
     function detailRow(r, at) {
@@ -255,6 +326,8 @@
         const source = at.d >= 1 && at.d <= d.rows.length ? d.rows[at.d - 1] : null;
         const number = el('div', 'num-cell', source ? String(source.number ?? source.line) : '');
         if (source && source.place) number.title = source.place;
+        // (A row of the source that its table marks: marked here too, as it is in the source's own tab.)
+        if (source && source.mark) { row.classList.add('marked'); number.title = '★ ' + (source.place || ''); }
         number.style.width = gutter + 'px';
         row.append(number);
         const inset = el('div', 'inset');
@@ -494,6 +567,9 @@
             if (m.asked !== markRulerAsked || m.table !== table) return;
             markRulerShown = { rows: m.rows, count: m.count };
             drawMarkRuler();
+        } else if (m.type === 'markedDone') {
+            // (Asked again before the first answer came: the bar runs on until the last is answered.)
+            if (--marksAsked <= 0) { marksAsked = 0; marksBusy.hidden = true; marksBox.classList.remove('busy'); }
         } else if (m.type === 'markAt') {
             // None further that way: the row stays, and how many there are is said (the order has two ends, so that the
             // reader knows where in it the row is). Else the row is gone to, and which of how many it is.
@@ -1912,11 +1988,13 @@
     // not the cell that was clicked first: there is then no double click (so none reached the editor).
     function paint() {
         const rect = selection && bounds(selection);
+        const focused = detailPageRow(detailAt);
         for (const row of body.children) {
             const r = +row.dataset.r;
             const inRows = !!rect && r >= rect.r0 && r <= rect.r1;
             row.classList.toggle('at', r === cursorRow);
-            if (row.classList.contains('detail')) continue;         // rows shown under a pivot's row: not cells of the table
+            // Rows shown under a pivot's row are not cells of the table: one of them has the focus, or none.
+            if (row.classList.contains('detail')) { row.classList.toggle('focused', r === focused); row.firstChild.classList.toggle('on', r === focused); continue; }
             row.firstChild.classList.toggle('on', inRows);
             for (let c = drawnFrom; c <= drawnTo; c++) {
                 const cell = drawnCell(row, c);
@@ -1961,6 +2039,7 @@
 
     function select(r0, c0, r1, c1) {
         selection = clamp({ r0, c0, r1, c1 });
+        detailAt = null;
         paint();
     }
 
@@ -2005,10 +2084,12 @@
             return;
         }
         // A row shown under a pivot's row is a row of the source: pressed twice, it is shown where it is written.
+        // Pressed once, it has the focus (the keys go along those rows from it; the right button marks it).
         const under = e.target.closest ? e.target.closest('.row.detail') : null;
         if (under) {
             const part = e.target.closest('.part[data-source]');
             if (part && e.detail === 2) vscode.postMessage({ type: 'jump', table: part.dataset.table, row: +part.dataset.source, column: +part.dataset.sc });
+            else if (e.button === 0 || e.button === 2) { view.focus(); focusDetail(place(+under.dataset.r)); }
             e.preventDefault();
             return;
         }
@@ -2107,6 +2188,8 @@
         // Ctrl+Shift+Left and Right, on a chart: the colors before, the colors after (the book's line is written).
         // Alt+Home and Alt+End: the first and the last marked row (as Home and End go to the ends; Alt goes by marks).
         if (book && !chart && !page && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'Home' || e.key === 'End')) {
+            // In a pivot with a row opened: the first and the last row under it (a pivot marks no rows of its own).
+            if (canOpen && opened.size > 0 && detailEnd(e.key === 'Home')) { view.focus(); e.preventDefault(); e.stopPropagation(); return; }
             const marking = shownTable();
             if (marking && marking.marks) {
                 send('nextMark', e.key === 'Home' ? { row: -1, back: false } : { row: rows, back: true });
@@ -2160,6 +2243,7 @@
     view.addEventListener('keydown', e => {
         const command = e.ctrlKey || e.metaKey;
         const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+        if (detailAt && !command && !e.altKey && !e.shiftKey && detailKey(e)) { e.preventDefault(); return; }
         if (!selection) {
             if (rows > 0 && columns > 0 && (key.startsWith('Arrow') || key === 'Tab')) { select(firstVisible(), 0, firstVisible(), 0); e.preventDefault(); }
             if (command && key === 'a') { select(0, 0, rows - 1, columns - 1); e.preventDefault(); }
@@ -2684,6 +2768,23 @@
     function bookMenu(e) {
         const shown = shownTable();
         if (!shown || shown.view) return;
+        // A row of the source under an opened row of a pivot: marked or unmarked in the table it is a row of, as from
+        // that table's own tab; a row a condition marks says the conditions, each going to its line.
+        const under = e.target.closest ? e.target.closest('.row.detail') : null;
+        if (under) {
+            e.preventDefault();
+            const at = place(+under.dataset.r), source = sourceOf(at), d = opened.get(at.g);
+            if (!source || !d) return;
+            focusDetail(at);
+            const mark = () => vscode.postMessage({ type: 'mark', table: d.source, row: source.row, whole: true });
+            const why = source.mark ? source.markBy : null;
+            const items = [];
+            if (!source.mark) items.push([say('markRow'), mark]);
+            else if (!why || why.named) items.push([say('unmarkRow'), mark]);
+            for (const condition of (why && why.by) || []) items.push([say('markedBy', condition.text), () => reveal(condition.line)]);
+            showContext(items, e);
+            return;
+        }
         const name = e.target.closest ? e.target.closest('#head .cell') : null;
         if (name && name.classList.contains('add')) return;
         const at = name ? null : cellOf(e.target);
@@ -2722,7 +2823,7 @@
     }
 
     view.addEventListener('contextmenu', e => {
-        if (!editable) { if (book) bookMenu(e); return; }
+        if (!editable || (book && e.target.closest && e.target.closest('.row.detail'))) { if (book) bookMenu(e); return; }
         e.preventDefault();
         const name = e.target.closest ? e.target.closest('#head .cell') : null;
         const at = name ? null : cellOf(e.target);
@@ -2906,8 +3007,21 @@
     marksBox.hidden = true;
     const aroundNow = () => Math.max(0, Math.min(1000, Math.floor(+aroundBox.value || 0)));
     const marksOn = () => { const t = shownTable(); return !!t && !!t.filter && t.filter.around !== null && t.filter.around !== undefined; };
-    marksLink.addEventListener('click', () => send('marked', { around: marksOn() ? null : aroundNow() }));
-    aroundBox.addEventListener('change', () => { if (marksOn()) send('marked', { around: aroundNow() }); });
+    // Only the marked rows, all the rows again, or more or fewer about them: of a table of a million rows it takes some
+    // seconds (the rows are gone through, and the preview made again). A bar runs over the grid meanwhile, until the
+    // answer comes, so that the press is seen to have been taken. (The bar can say no more: how far it has got is not known.)
+    const marksBusy = el('div', 'busy-bar');
+    marksBusy.hidden = true;
+    document.getElementById('stage').append(marksBusy);
+    let marksAsked = 0;
+    function askMarked(around) {
+        marksAsked++;
+        marksBusy.hidden = false;
+        marksBox.classList.add('busy');
+        send('marked', { around });
+    }
+    marksLink.addEventListener('click', () => askMarked(marksOn() ? null : aroundNow()));
+    aroundBox.addEventListener('change', () => { if (marksOn()) askMarked(aroundNow()); });
     aroundBox.addEventListener('keydown', e => e.stopPropagation());
     tools.append(marksBox, findLink, filterLink);
     tools.hidden = true;

@@ -59,6 +59,8 @@ interface Preview { panel: GridPanel; uri: string; table?: string; handlers: Gri
 const previews = new Set<Preview>();
 /** The preview last opened or brought to the front. */
 let book: Preview | undefined;
+/** The books whose preview the reader closed while the book stayed open: theirs is not opened by itself again (soro.preview.openOnOpen). */
+const closedPreviews = new Set<string>();
 
 /** The last calculated book per document, so a panel opened later starts from it. */
 const latest = new Map<string, BookMessage>();
@@ -454,6 +456,38 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         resolveCustomEditor: (document, webviewPanel) => resolvePreview(context, document.uri.toString(), webviewPanel),
     }, { webviewOptions: { retainContextWhenHidden: true }, supportsMultipleEditorsPerDocument: true }));
 
+    // A book opened opens its preview beside it (soro.preview.openOnOpen), the keys staying in its text: the first time
+    // its text comes to the front in this session, so not when its tab comes back; not in a diff or a copy of git's; not
+    // when a preview of it is there already (VS Code brings one back with the window before it is drawn: its tab is
+    // asked); and not for a book whose preview was closed, which would come back each time the book is opened.
+    const shownBooks = new Set<string>();
+    const previewOf = (uri: string): boolean => [...previews].some(p => p.uri === uri)
+        || vscode.window.tabGroups.all.some(group => group.tabs.some(tab => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === PREVIEW && tab.input.uri.toString() === uri));
+    const bookShown = (editor: vscode.TextEditor | undefined): void => {
+        if (!editor || editor.document.languageId !== 'soro' || editor.document.uri.scheme !== 'file') return;
+        const uri = editor.document.uri.toString();
+        if (shownBooks.has(uri)) return;
+        shownBooks.add(uri);
+        if (vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff) return;
+        if (!vscode.workspace.getConfiguration('soro').get<boolean>('preview.openOnOpen', true) || closedPreviews.has(uri) || previewOf(uri)) return;
+        openBook(context, editor.document.uri);
+    };
+    // A book whose last tab is closed is opened afresh next time: its preview comes again, though it was closed while the
+    // book was open (as Lily# learnt: a score closed and opened again came without its preview). The tabs say it: the
+    // document itself lingers for minutes after its last tab is closed.
+    const forgetClosedBooks = (e: vscode.TabChangeEvent): void => {
+        const open = new Set(vscode.window.tabGroups.all.flatMap(g => g.tabs).map(tab => tab.input instanceof vscode.TabInputText ? tab.input.uri.toString() : undefined));
+        for (const tab of e.closed) {
+            const uri = tab.input instanceof vscode.TabInputText ? tab.input.uri.toString() : undefined;
+            if (uri && !open.has(uri)) { shownBooks.delete(uri); closedPreviews.delete(uri); }
+        }
+    };
+    context.subscriptions.push(
+        vscode.window.onDidChangeActiveTextEditor(bookShown),
+        vscode.window.tabGroups.onDidChangeTabs(forgetClosedBooks),
+        vscode.workspace.onDidCloseTextDocument(d => shownBooks.delete(d.uri.toString())));
+    bookShown(vscode.window.activeTextEditor);
+
     context.subscriptions.push(
         vscode.commands.registerCommand('soro.openPreview', (given?: unknown) => {
             // Nothing that goes wrong here is to pass unseen: a press that does nothing tells nobody anything.
@@ -789,11 +823,19 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
     // beside the text: an editor of the book's file, which VS Code hands to resolvePreview below.
     const open = [...previews].find(one => one.uri === uri);
     if (open) { book = open; open.panel.reveal(); void showBook(open); return; }
-    void vscode.commands.executeCommand('vscode.openWith', vscode.Uri.parse(uri), PREVIEW, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true });
+    // (Asked twice while it is being opened, by itself as the book opens and by a command after: it is opened once.
+    // Opened beside a preview not drawn yet, a second one stood beside the first.)
+    const asked = previewOpening.get(uri);
+    if (asked !== undefined && Date.now() - asked < 3000) return;
+    previewOpening.set(uri, Date.now());
+    void Promise.resolve(vscode.commands.executeCommand('vscode.openWith', vscode.Uri.parse(uri), PREVIEW, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }))
+        .finally(() => previewOpening.delete(uri));
 }
 
 const PREVIEW = 'soro.preview';
 const ROWS = 'soro.rows';
+/** The books whose preview is being opened, and since when. */
+const previewOpening = new Map<string, number>();
 
 /** A preview of a book in a panel VS Code made for it (opened, split off another, or brought back with the window). */
 function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPanel: vscode.WebviewPanel): void {
@@ -897,7 +939,7 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             const answer = await client!.sendRequest<{ ok: boolean; message: string } | null>('soro/table/marked', { uri: of(), table, around });
             return answer?.message ? { message: answer.message, bad: !answer.ok } : undefined;
         },
-        mark: (row, table) => change('soro/table/mark', { uri: of(), table, row }, beside()),
+        mark: (row, table, _line, whole) => change('soro/table/mark', { uri: of(), table, row, whole: whole === true }, beside()),
         markedRows: async table => (await client!.sendRequest<{ rows: number[]; count: number; total: number } | null>('soro/table/markedRows', { uri: of(), table })) ?? { rows: [], count: 0, total: 0 },
         nextMark: async (row, back, table) => (await client!.sendRequest<{ row: number; index: number; count: number } | null>('soro/table/nextMark', { uri: of(), table, row, back })) ?? { row: -1, index: 0, count: 0 },
         jump: async (row, column, table) => {
@@ -934,7 +976,12 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
                 await vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(file), { viewColumn: column, preserveFocus: true, preview: false });
             return undefined;
         },
-        closed: () => { previews.delete(self); if (book === self) book = [...previews].pop(); },
+        closed: () => {
+            previews.delete(self);
+            if (book === self) book = [...previews].pop();
+            // (Closed by the reader: not opened again by itself while the book stays open.)
+            if (![...previews].some(p => p.uri === self.uri)) closedPreviews.add(self.uri);
+        },
     };
     self.handlers = handlers;
     self.panel = new GridPanel(context, webviewPanel, handlers);
