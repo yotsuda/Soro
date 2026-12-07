@@ -69,8 +69,9 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
      in another: `upper(level)`).
 5. **Mark what matters**, so you and the user can come back to it:
    - by a condition, under the table: `mark 重さ = "Error"`, `mark 内容 has "timeout"`;
-   - one row, at the margin of the book (not under a table): `mark at db.csv:2, web.log:2`. Where a
-     row is: `soro_query` with `places: true` adds a column `at` (`db.csv:2`) to every row listed. It marks that row in every table that reads the file.
+   - one row, at the margin of the book (not under a table): `mark at db.csv:2, web.log:2`. It marks
+     that row in every table that reads the file. Where a row is: `soro_query` with `places: true`
+     adds a column `at` (`db.csv:2`) to every row listed.
 6. **Read around the marks**: `soro_query` `全体 marked 5`: each marked row with 5 rows before
    and after it, in the table's order (by time: what the other applications did then), `*` on
    the marked ones. Then tell the user what happened, by file and line.
