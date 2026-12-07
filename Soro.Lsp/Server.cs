@@ -556,6 +556,19 @@ public sealed partial class Server(JsonRpc rpc)
                     await rpc.NotifyWithParameterObjectAsync("window/showMessage", new { type = 2, message = $"Soro: {Path.GetFileName(doc.Path)}: {said}" });
                     return;
                 }
+                catch (Exception e)
+                {
+                    // Something Soro itself got wrong while it calculated. It is said, on the book's first line: without
+                    // a word the preview stood still at what it showed, and nothing told why (an empty file open in a
+                    // grid did this once).
+                    string said = $"Soro could not calculate this book ({e.GetType().Name}: {e.Message}). What is shown is the book as it was before. This is a fault of Soro, not of the book.";
+                    await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new
+                    {
+                        uri = doc.Uri, version = doc.Version,
+                        diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "SR191", source = "Soro", message = said } },
+                    });
+                    return;
+                }
             }
             doc.Book = book;
 

@@ -1043,4 +1043,81 @@ public class LspTests
         var hover = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/hover", new { textDocument = new { uri }, position = new { line = 4, character = 8 } });
         Assert.Contains("=> 200 円", hover.GetProperty("contents").GetProperty("value").GetString());
     }
+
+    [Fact]
+    public async Task A_table_begun_whose_empty_file_is_open_in_an_editor_is_calculated_and_shown()
+    {
+        // A table made from the preview (its name, an empty file beside the book), the file open in an editor: the book
+        // is calculated and its preview told, with that file and after every change. (It was not: nothing more was shown.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), ItemsCsv);
+        File.WriteAllText(Path.Combine(dir, "begun.csv"), "");
+        string book = Book + "\n\ntable begun from begun.csv\n";
+        string uri = UriOf(Path.Combine(dir, "book.soro")), empty = UriOf(Path.Combine(dir, "begun.csv"));
+        var (rpc, client) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = empty, languageId = "csv", version = 1, text = "" } });
+        // (As the grid of the file asks, the moment it opens.)
+        var asked = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/sheet/open", new { uri = empty });
+        Assert.Equal(0, asked.GetProperty("columns").GetInt32());
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/sheet/rows", new { uri = empty, from = 0, count = 200 });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+        var first = Take(client.Previews);
+        Assert.Equal(["items", "begun"], first.GetProperty("book").GetProperty("tables").EnumerateArray().Select(t => t.GetProperty("name").GetString()));
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text = book.Replace("250円", "999円") } } });
+        Assert.Contains("999", Take(client.Previews).GetRawText());
+        // The grid of the empty file itself: no rows, no columns.
+        var layout = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/sheet/open", new { uri = empty });
+        Assert.Equal(0, layout.GetProperty("columns").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_book_opened_before_the_empty_file_it_reads_is_still_calculated_when_the_file_is_opened_and_after()
+    {
+        // As VS Code does it when both are open at its start: in no order one can count on, and with the server's own
+        // pause for data that changes.
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), ItemsCsv);
+        File.WriteAllText(Path.Combine(dir, "begun.csv"), "");
+        string book = Book + "\n\ntable begun from begun.csv\n";
+        string uri = UriOf(Path.Combine(dir, "book.soro")), empty = UriOf(Path.Combine(dir, "begun.csv"));
+        var (rpc, client) = Start();
+        Server.DataPause = TimeSpan.FromMilliseconds(150);
+        try
+        {
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = empty, languageId = "csv", version = 1, text = "" } });
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/sheet/open", new { uri = empty });
+            Take(client.Previews);
+            await Task.Delay(600);
+            while (client.Previews.TryTake(out _)) { }
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text = book.Replace("250円", "999円") } } });
+            Assert.Contains("999", Take(client.Previews).GetRawText());
+            var lenses = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } });
+            Assert.NotEqual(0, lenses.GetArrayLength());
+        }
+        finally { Server.DataPause = TimeSpan.Zero; }
+    }
+
+    [Fact]
+    public async Task A_table_begun_whose_empty_file_is_open_in_a_grid_of_its_own_is_calculated_and_shown()
+    {
+        // The file of a table made from the preview, open in its own grid (as VS Code has it after the first cell typed
+        // into the table, and at its next start): the book is calculated all the same, at once and after every change.
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), ItemsCsv);
+        File.WriteAllText(Path.Combine(dir, "begun.csv"), "");
+        string book = Book + "\n\ntable begun from begun.csv\n";
+        string uri = UriOf(Path.Combine(dir, "book.soro")), empty = UriOf(Path.Combine(dir, "begun.csv"));
+        var (rpc, client) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        var layout = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri = empty }).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(layout.TryGetProperty("error", out _), layout.GetRawText());
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+        var first = Take(client.Previews);
+        Assert.Equal(["items", "begun"], first.GetProperty("book").GetProperty("tables").EnumerateArray().Select(t => t.GetProperty("name").GetString()));
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text = book.Replace("250円", "999円") } } });
+        Assert.Contains("999", Take(client.Previews).GetRawText());
+    }
 }

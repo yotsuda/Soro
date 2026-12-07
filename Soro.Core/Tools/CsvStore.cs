@@ -334,6 +334,8 @@ public sealed partial class CsvStore
     {
         var sb = new System.Text.StringBuilder();
         int to = Math.Min(from + count, RecordCount);
+        // (A file with nothing in it has no piece to start at.)
+        if (to <= from) return "";
         for (int p = PieceOf(from); p < _pieces.Count && _recordsBefore[p] < to; p++)
         {
             var piece = _pieces[p];

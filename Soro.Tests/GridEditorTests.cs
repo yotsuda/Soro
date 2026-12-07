@@ -458,4 +458,18 @@ public class GridEditorTests
         Assert.Equal(Shaped.Replace("\r\n", "\n"), Cut(one, GridEditor.Unhide(last, lastPath, one, last.FindTable("items")!, "price").Cuts));
         Assert.Null(BookModel.Build(wb).Tables.Single(t => t.Name == "items").Hidden);
     }
+
+    [Fact]
+    public void An_empty_file_open_in_a_grid_is_a_table_not_begun_as_on_the_disk()
+    {
+        var dir = TestDirs.New();
+        var csv = Path.Combine(dir, "begun.csv");
+        File.WriteAllText(csv, "");
+        var store = CsvStore.Open(csv, null);
+        var tree = store.WholeTree();
+        var wb = new Workbook("table begun from begun.csv\n", dir, new BookSources(path => string.Equals(path, csv, StringComparison.OrdinalIgnoreCase) ? tree : null));
+        Assert.Equal(("SR226", Severity.Warning), (wb.Diagnostics.Single().Code, wb.Diagnostics.Single().Severity));
+        Assert.Empty(wb.FindTable("begun")!.Columns);
+        Assert.True(BookModel.Build(wb).Tables.Single().Typed);
+    }
 }
