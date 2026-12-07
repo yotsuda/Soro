@@ -63,7 +63,7 @@ export interface GridHandlers {
     newTable?(name: string): Promise<Said | undefined>;
     /** The rows a table marks: shown alone or with rows about them, a row marked or unmarked, the next marked row. */
     marked?(around: number | null, table: string): Promise<Said | undefined>;
-    mark?(row: number, table: string): Promise<Said | undefined>;
+    mark?(row: number, table: string, line?: number): Promise<Said | undefined>;
     nextMark?(row: number, back: boolean, table: string): Promise<number>;
     /** A column of a book's table renamed, given a type or hidden from the preview; rows of it deleted. */
     column?(what: string, column: number, text: string, table: string): Promise<Said | undefined>;
@@ -130,7 +130,7 @@ type FromPage =
     | { type: 'addColumn'; text: string; table: string }
     | { type: 'newTable'; name: string }
     | { type: 'marked'; around: number | null; table: string }
-    | { type: 'mark'; row: number; table: string }
+    | { type: 'mark'; row: number; table: string; line?: number }
     | { type: 'nextMark'; row: number; back: boolean; table: string }
     | { type: 'column'; what: string; column: number; text?: string; table: string }
     | { type: 'deleteRows'; firstRow: number; lastRow: number; table: string }
@@ -346,7 +346,7 @@ export class GridPanel {
             case 'addColumn': say(await this.handlers.addColumn?.(m.text, m.table)); break;
             case 'newTable': say(await this.handlers.newTable?.(m.name)); break;
             case 'marked': say(await this.handlers.marked?.(m.around, m.table)); break;
-            case 'mark': say(await this.handlers.mark?.(m.row, m.table)); break;
+            case 'mark': say(await this.handlers.mark?.(m.row, m.table, m.line)); break;
             case 'nextMark': { const row = await this.handlers.nextMark?.(m.row, m.back, m.table); if (row !== undefined && row >= 0) this.post({ type: 'markAt', row }); break; }
             case 'column': say(await this.handlers.column?.(m.what, m.column, m.text ?? '', m.table)); break;
             case 'deleteRows': say(await this.handlers.deleteRows?.(m.firstRow, m.lastRow, m.table)); break;

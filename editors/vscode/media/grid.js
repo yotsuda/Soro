@@ -2650,6 +2650,9 @@
 
         const items = [];
         if (!name && rows > 0) {
+            // The row pressed: bookmarked, or its bookmark taken away (a line of the book that reads the file: `mark at …`).
+            const pressed = at ? cache.get(at.r) : null;
+            if (pressed && pressed.line) items.push([say(pressed.mark ? 'unmarkRow' : 'markRow'), () => send('mark', { row: at.r, line: pressed.line })], null);
             items.push([say('cut'), () => send('copy', { block: block(), cut: true })],
                 [say('copy'), () => send('copy', { block: block(), cut: false })],
                 [say('paste'), () => send('paste', { row: b.r0, column: b.c0, rows: rowCount, columns: columnCount })], null,

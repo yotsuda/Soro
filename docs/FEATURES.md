@@ -189,14 +189,17 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   web.timestamp, db.日時` says what a column is in each. With `sort time`, the logs of several
   applications are read as one, by time. `file()`, `line()`, `source()` and their like say what each row
   is read from (in any table that reads files: also `from *.csv`), and `+` puts texts together.
-- **Bookmarks**: `mark` under a table marks rows, by a condition (`mark 内容 has "timeout"`) or named
-  by where they are written (`mark at web.log:120`). The preview shows a mark by each, and a switch
+- **Bookmarks**: rows are marked by where they are written, at the margin of the book (`mark at
+  web.log:120`: that row in every table that reads the file), or by a condition under a table (`mark
+  内容 has "timeout"`). The preview shows a mark by each, and a switch
   in its status line shows the marked rows alone, or each with so many rows before and after it (in
   the order the rows are looked at: by time, what the other applications did about then). A row is
   marked and unmarked there with the right button (written into the book), and Alt+Down and Alt+Up
   go from one marked row to the next. `soro query BOOK "TABLE marked 5"` says the same in words.
   The grid of a CSV file marks the rows that the books open beside it bookmark, each with whose mark
-  it is (the book and the table): found in a while after a book is calculated, by the way.
+  it is (the book and the table): found in a while after a book is calculated, by the way. A row is
+  marked and unmarked there too, with the right button: at the margin of the book that reads the file
+  (of several, the one chosen once for the file).
 - **What can be written is offered in the order of the alphabet**, wherever it is offered.
 - **Scenarios and tests**: `scenario NAME` gives values of the book other numbers, and the scenarios
   are laid out side by side with the book as written (the table `scenarios`: the values that come

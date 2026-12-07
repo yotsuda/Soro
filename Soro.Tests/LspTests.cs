@@ -519,7 +519,7 @@ public class LspTests
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
-        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "```md"], (await At("ta")).Labels);
+        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "mark", "```md"], (await At("ta")).Labels);
         // A backtick at the start of a line, at the margin or under a table: the fence of a text alone, to stand in place
         // of what was typed. (The backtick itself asks for the list: the reader need not.)
         foreach (var (typed, start) in new[] { ("`", 0), ("```", 0), ("  ``", 2) })
@@ -1161,7 +1161,7 @@ public class LspTests
         var csv = Path.Combine(dir, "log.csv");
         File.WriteAllText(csv, "time,text\n3,ok\n1,timeout here\n2,ok\n");
         string one = "table log from log.csv\n\ntable sorted from log\n  sort time\n  mark text has \"TIMEOUT\"\n";
-        string two = "table again from log.csv\n  mark at log.csv:4\n";
+        string two = "mark at log.csv:4\n\ntable again from log.csv\n";
         string file = UriOf(csv), first = UriOf(Path.Combine(dir, "one.soro")), second = UriOf(Path.Combine(dir, "two.soro"));
         var (rpc, client) = Start();
         Server.MarkStretch = 1;
@@ -1182,12 +1182,12 @@ public class LspTests
                 for (int i = 0; i < 100 && (seen = await Marks()) != wanted; i++) await Task.Delay(50);
                 Assert.Equal(wanted, seen);
             }
-            await Until("2: | 3:one.soro: sorted | 4:two.soro: again");
+            await Until("2: | 3:one.soro: sorted | 4:two.soro");
             // The second book marks the same row as the first: both are said.
             await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri = second, version = 2 }, contentChanges = new[] { new { text = two.Replace("log.csv:4", "log.csv:3") } } });
-            await Until("2: | 3:one.soro: sorted; two.soro: again | 4:");
+            await Until("2: | 3:one.soro: sorted; two.soro | 4:");
             await rpc.NotifyWithParameterObjectAsync("textDocument/didClose", new { textDocument = new { uri = first } });
-            await Until("2: | 3:two.soro: again | 4:");
+            await Until("2: | 3:two.soro | 4:");
         }
         finally { Server.MarkStretch = 20_000; }
     }

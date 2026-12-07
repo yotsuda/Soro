@@ -229,6 +229,16 @@ public static class BookParser
                 if (rest.Length > 0) throw new SyntaxException("`readonly` stands alone: at the margin for every table of the book, under a table for that one");
                 book.ReadOnly = true;
                 return null;
+            case "mark":
+            {
+                // At the margin: rows of files, named by the file and the line (`mark at web.log:120, db.csv:3`).
+                const string how = "at the margin a mark names rows of files: mark at FILE:LINE, FILE:LINE (a mark by a condition stands under its table: mark CONDITION)";
+                if (rest != "at" && !rest.StartsWith("at ", StringComparison.Ordinal)) throw new SyntaxException(how);
+                var named = SplitOutside(rest[2..], ',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
+                if (named.Count == 0 || named.Any(one => !System.Text.RegularExpressions.Regex.IsMatch(one, @":\d+$"))) throw new SyntaxException(how);
+                book.Marks.Add(new MarkDecl(null, named, line));
+                return null;
+            }
             case "style":
                 book.Style = ChartLooks.Named("style", rest);
                 return null;
@@ -479,17 +489,23 @@ public static class BookParser
                 if (table.IsPivot) throw new SyntaxException("a pivot's rows stand for many: mark rows of the table it is made from");
                 if (rest == "at" || rest.StartsWith("at ", StringComparison.Ordinal))
                 {
-                    // Rows that are named: `web.log:120` (a file and a line of it), `"設計"` (a key).
+                    // Rows that are named by their key: `mark at "設計"`. (A row of a file is named by the file and the line,
+                    // and at the margin of the book: it is that row in every table that reads the file, so it is said
+                    // once, of no table.)
                     var named = SplitOutside(rest[2..], ',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
-                    if (named.Count == 0) throw new SyntaxException("write: mark at FILE:LINE, FILE:LINE (or mark at \"KEY\"), or mark CONDITION");
+                    if (named.Count == 0) throw new SyntaxException("write: mark at \"KEY\", or mark CONDITION (a row of a file is marked at the margin of the book: mark at FILE:LINE)");
                     foreach (var one in named)
-                        if (!(one.Length >= 2 && one[0] == '"' && one[^1] == '"') && !System.Text.RegularExpressions.Regex.IsMatch(one, @":\d+$"))
-                            throw new SyntaxException($"'{one}' names no row: write a file and a line (web.log:120), or a key in quotes (\"設計\")");
+                    {
+                        if (System.Text.RegularExpressions.Regex.IsMatch(one, @":\d+$") && one[0] != '"')
+                            throw new SyntaxException($"'{one}' is a row of a file: it is marked at the margin of the book, not under a table (it is that row in every table that reads the file). Write `mark at {one}` on a line of its own, set at the margin");
+                        if (!(one.Length >= 2 && one[0] == '"' && one[^1] == '"'))
+                            throw new SyntaxException($"'{one}' names no row: under a table a row is named by its key in quotes (\"設計\")");
+                    }
                     table.Marks.Add(new MarkDecl(null, named, line));
                 }
                 else
                 {
-                    if (rest.Length == 0) throw new SyntaxException("write: mark CONDITION (mark 内容 has \"timeout\"), or mark at FILE:LINE");
+                    if (rest.Length == 0) throw new SyntaxException("write: mark CONDITION (mark 内容 has \"timeout\"), or mark at \"KEY\"");
                     table.Marks.Add(new MarkDecl(ExprParser.Parse(rest), [], line));
                 }
                 return null;

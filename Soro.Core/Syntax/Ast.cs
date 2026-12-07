@@ -297,6 +297,11 @@ public static class ChartLooks
 
 public sealed class BookDecl
 {
+    /// <summary>
+    /// `mark at FILE:LINE, …` at the margin: rows of the files that are bookmarked, in every table of the book that reads
+    /// them (a row of a file is the same row whichever table shows it). A mark by a condition stands under its table.
+    /// </summary>
+    public List<MarkDecl> Marks { get; } = [];
     /// <summary>`readonly` at the margin: no table of the book is changed from its preview.</summary>
     public bool ReadOnly { get; set; }
     public string? Title { get; set; }

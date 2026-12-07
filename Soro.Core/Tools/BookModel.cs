@@ -77,7 +77,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             var outline = looked == null ? outlined?.Invoke(table) : null;
             IReadOnlyDictionary<string, Value> summed = outline?.Look.Totals ?? t.Totals;
             var totals = summed.Count == 0 ? null : t.Shown.Select(c => summed.TryGetValue(c.Name, out var v) ? wb.Format(v) : null).ToList();
-            tables.Add(new TableModel(t.Name, table.Decl.IsPivot, table.Origin, table.Decl.Line, table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: outline?.Look.Hidden ?? wb.Hollow(t), Filter: looked?.Filter ?? outline?.Filter, Stripes: table.Decl.Stripes, Typed: outline == null && GridEditor.Typed(wb, table), Marks: table.Decl.Marks.Count > 0, Hidden: GridEditor.Hidden(table) is { Count: > 0 } hidden ? hidden : null,
+            tables.Add(new TableModel(t.Name, table.Decl.IsPivot, table.Origin, table.Decl.Line, table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: outline?.Look.Hidden ?? wb.Hollow(t), Filter: looked?.Filter ?? outline?.Filter, Stripes: table.Decl.Stripes, Typed: outline == null && GridEditor.Typed(wb, table), Marks: wb.HasMarks(table), Hidden: GridEditor.Hidden(table) is { Count: > 0 } hidden ? hidden : null,
                 // The line of the `total` that names each column shown (the first of them for a column it does not name: the row's own line).
                 TotalLines: totals == null ? null : [.. t.Shown.Select(c => table.Decl.TotalLines.GetValueOrDefault(c.Name,
                     c.Kind == ColumnKind.Cell && table.Decl.TotalLines.TryGetValue("cell", out int cells) ? cells : table.Decl.TotalLines.Values.DefaultIfEmpty(table.Decl.Line).Min()))],

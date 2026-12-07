@@ -123,7 +123,8 @@ public class SourcesTests
           col 内容 = web.level + ": " + web.message, db.エラー内容
           sort 時刻
           mark 内容 has "TIMEOUT"
-          mark at db.csv:2
+
+        mark at db.csv:2
 
         """;
 
@@ -148,7 +149,7 @@ public class SourcesTests
         Assert.Equal(["*", "*"], about.Where(l => l.StartsWith('*')).Select(l => l[..1]));
         Assert.Equal(6, about.Length);
         Assert.True(BookModel.Build(wb).Tables.Single().Marks);
-        Assert.Contains("marks no rows", new Workbook(Marked.Replace("  mark 内容 has \"TIMEOUT\"\n  mark at db.csv:2\n", ""), Logs()).Query("全体 marked"));
+        Assert.Contains("marks no rows", new Workbook(Marked.Replace("  mark 内容 has \"TIMEOUT\"\n", "").Replace("mark at db.csv:2\n", ""), Logs()).Query("全体 marked"));
     }
 
     [Fact]
@@ -166,31 +167,71 @@ public class SourcesTests
             foreach (var c in change.Cuts.OrderByDescending(c => c.First)) lines.RemoveRange(c.First, c.Last - c.First + 1);
             return string.Join("\n", lines);
         }
-        // The first row (of the log, its first line): named on the line that names rows already.
+        // A row of a file is named at the margin of the book: it is that row in every table that reads the file. On
+        // the line that names rows there already; a book that has none gets one, under what it says of itself (a book
+        // that begins with a table: over it).
         Assert.Equal("web.log:1", wb.MarkName(t, 0));
         string more = Applied(Marked, GridEditor.Mark(wb, path, Marked, t, t, 0));
-        Assert.Contains("  mark at db.csv:2, web.log:1\n", more);
-        // Unmarked: its name taken out; the line with it, when it was the only one.
+        Assert.Contains("\nmark at db.csv:2, web.log:1\n", more);
         var again = new Workbook(more, dir);
+        Assert.Empty(again.Diagnostics);
         Assert.Equal([0, 1, 2], again.MarkedRows(again.FindTable("全体")!));
-        string less = Applied(more, GridEditor.Mark(again, path, more, again.FindTable("全体")!, again.FindTable("全体")!, 1));
-        Assert.Contains("  mark at web.log:1\n", less);
-        var last = new Workbook(less, dir);
-        Assert.DoesNotContain("mark at", Applied(less, GridEditor.Mark(last, path, less, last.FindTable("全体")!, last.FindTable("全体")!, 0)));
-        // A row a condition marks stays marked: said. A table that marks nothing yet gets its line.
-        Assert.Contains("A condition of the table marks this row", GridEditor.Mark(wb, path, Marked, t, t, 2).Message);
-        string none = Marked.Replace("  mark 内容 has \"TIMEOUT\"\n  mark at db.csv:2\n", "");
+        string none = Marked.Replace("mark at db.csv:2\n", "");
         var plain = new Workbook(none, dir);
-        Assert.Contains("  sort 時刻\n  mark at db.csv:3\n", Applied(none, GridEditor.Mark(plain, path, none, plain.FindTable("全体")!, plain.FindTable("全体")!, 3)));
+        Assert.StartsWith("mark at db.csv:3\n\ntable 全体 from", Applied(none, GridEditor.Mark(plain, path, none, plain.FindTable("全体")!, plain.FindTable("全体")!, 3)));
+        string titled = "// about\nbook logs\n\n" + none;
+        var withTitle = new Workbook(titled, dir);
+        Assert.StartsWith("// about\nbook logs\nmark at web.log:1\n\ntable", Applied(titled, GridEditor.Mark(withTitle, path, titled, withTitle.FindTable("全体")!, withTitle.FindTable("全体")!, 0)));
+
+        // Unmarked: its name taken out of that line; the line with it, when it was the only one.
+        string less = Applied(more, GridEditor.Mark(again, path, more, again.FindTable("全体")!, again.FindTable("全体")!, 1));
+        Assert.Contains("\nmark at web.log:1\n", less);
+        var last = new Workbook(less, dir);
+        Assert.Equal([0, 2], last.MarkedRows(last.FindTable("全体")!));
+        Assert.DoesNotContain("mark at", Applied(less, GridEditor.Mark(last, path, less, last.FindTable("全体")!, last.FindTable("全体")!, 0)));
+        // A row a condition marks stays marked: said.
+        Assert.Contains("A condition of a table marks this row", GridEditor.Mark(wb, path, Marked, t, t, 2).Message);
+
+        // From the grid of the file itself: the row by the file and the line there, at the margin of the book.
+        string file = Path.Combine(dir, "db.csv");
+        string fromGrid = Applied(Marked, GridEditor.MarkFile(wb, path, Marked, file, 3, marked: false));
+        Assert.Contains("\nmark at db.csv:2, db.csv:3\n", fromGrid);
+        var marked = new Workbook(fromGrid, dir);
+        Assert.Equal([(file, 2), (file, 3)], marked.MarkedAtMargin());
+        Assert.Contains("\nmark at db.csv:2\n", Applied(fromGrid, GridEditor.MarkFile(marked, path, fromGrid, file, 3, marked: true)));
+        // The line put at the top of a book goes with the empty line under it: the book is as it was.
+        var top = new Workbook(none, dir);
+        string put = Applied(none, GridEditor.MarkFile(top, path, none, file, 3, marked: false));
+        Assert.Equal(none.Replace("\r\n", "\n"), Applied(put, GridEditor.MarkFile(new Workbook(put, dir), path, put, file, 3, marked: true)));
+        // (A row only a condition marks cannot be unmarked there; a file the book does not read is none of its.)
+        Assert.Contains("A condition of a table marks this row", GridEditor.MarkFile(wb, path, Marked, Path.Combine(dir, "app", "web.log"), 3, marked: true).Message);
+        Assert.Contains("does not read", GridEditor.MarkFile(wb, path, Marked, Path.Combine(dir, "other.csv"), 2, marked: false).Message);
+    }
+
+    [Fact]
+    public void A_mark_at_the_margin_marks_the_row_in_every_table_that_reads_the_file()
+    {
+        var dir = Logs();
+        string book = "mark at db.csv:3\n\ntable db from db.csv\n\ntable late from db\n  sort 日時 desc\n\ntable 全体 from app/web.log as web, db.csv as d\n  col 時刻 = web.timestamp, d.日時\n  sort 時刻\n\ntable rates\n  col a\n  - 1\n";
+        var wb = new Workbook(book, dir);
+        Assert.Empty(wb.Diagnostics);
+        Assert.Equal([1], wb.MarkedRows(wb.FindTable("db")!));
+        Assert.Equal([0], wb.MarkedRows(wb.FindTable("late")!));
+        Assert.Equal([3], wb.MarkedRows(wb.FindTable("全体")!));
+        // A table that reads no file has nothing of it.
+        Assert.False(wb.HasMarks(wb.FindTable("rates")!));
+        // At the margin a mark names rows of files: a condition stands under its table.
+        Assert.Contains(new Workbook("mark 日時 has \"x\"\n" + book, dir).Diagnostics, d => d.Message.Contains("at the margin a mark names rows of files"));
     }
 
     [Theory]
     [InlineData("  mark 内容\n", "a mark is a condition")]
     [InlineData("  mark at 3\n", "'3' names no row")]
+    [InlineData("  mark at db.csv:3\n", "is a row of a file: it is marked at the margin of the book")]
     [InlineData("  mark\n", "write: mark CONDITION")]
     [InlineData("  mark 内容 has 3\n", "`has` looks for a text")]
     public void A_mark_that_is_not_written_so_is_said(string line, string says) =>
-        Assert.Contains(new Workbook(Marked + line, Logs()).Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains(says));
+        Assert.Contains(new Workbook(Marked.Replace("  mark 内容 has \"TIMEOUT\"\n", "  mark 内容 has \"TIMEOUT\"\n" + line), Logs()).Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains(says));
 
     [Fact]
     public void A_row_of_a_table_with_a_key_and_no_file_is_marked_by_its_key()

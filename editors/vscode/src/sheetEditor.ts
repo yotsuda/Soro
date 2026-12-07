@@ -125,6 +125,33 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         return answer.message ? { message: answer.message, bad: false } : undefined;
     }
 
+    // The book a file's bookmarks are written into, when several that are open read it: chosen once for a file, in this window.
+    private readonly bookOf = new Map<string, string>();
+
+    /**
+     * A row of the file bookmarked from its grid, or its bookmark taken away. A bookmark is a line of a book
+     * (`mark at FILE:LINE` at its margin): of the one book that is open and reads the file, or of the one chosen
+     * among several (asked once for the file).
+     */
+    private async markRow(document: SheetDocument, line: number): Promise<Said | undefined> {
+        type Marked = { ok: boolean; message: string; files?: { uri: string; edits: { startLine: number; startCharacter: number; endLine: number; endCharacter: number; text: string }[] }[]; choose?: { uri: string; name: string }[] };
+        let answer = await this.client().sendRequest<Marked | null>('soro/store/mark', { uri: document.key, line, book: this.bookOf.get(document.key) });
+        if (answer?.choose) {
+            const picked = await vscode.window.showQuickPick(answer.choose.map(one => ({ label: one.name, description: vscode.Uri.parse(one.uri).fsPath, uri: one.uri })),
+                { placeHolder: t('The book the bookmarks of {0} are written into', path.basename(document.uri.fsPath)) });
+            if (!picked) return undefined;
+            this.bookOf.set(document.key, picked.uri);
+            answer = await this.client().sendRequest<Marked | null>('soro/store/mark', { uri: document.key, line, book: picked.uri });
+        }
+        if (!answer) return undefined;
+        if (!answer.ok) return { message: answer.message, bad: true };
+        const edit = new vscode.WorkspaceEdit();
+        for (const file of answer.files ?? [])
+            for (const e of file.edits) edit.replace(vscode.Uri.parse(file.uri), new vscode.Range(e.startLine, e.startCharacter, e.endLine, e.endCharacter), e.text);
+        if (edit.size > 0) await vscode.workspace.applyEdit(edit);
+        return undefined;
+    }
+
     /** The rows a book bookmarks in a file were found anew: its grids ask for their rows again, to mark them. */
     marks(uris: string[]): void {
         for (const uri of uris) {
@@ -217,6 +244,7 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 done(await this.ask<Answer | null>('paste', document, { row, column, rows, columns, text: await this.clipboard().readText() }), t('Paste')),
             clear: async block => done(await this.ask<Answer | null>('clear', document, { ...block }), t('Clear')),
             set: async (row, column, value) => done(await this.ask<Answer | null>('set', document, { row, column, value }), t('Type')),
+            mark: async (_row, _table, line) => line === undefined ? undefined : this.markRow(document, line),
             filter: async filters => {
                 const answer = await this.ask<Answer | null>('filter', document, { filters });
                 if (!answer) return undefined;

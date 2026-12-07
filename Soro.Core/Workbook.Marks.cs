@@ -44,10 +44,11 @@ public sealed partial class Workbook
 
     Marks? MarksOf(TableData t)
     {
-        if (t.Decl.Marks.Count == 0) return null;
+        if (t.Decl.IsPivot || t.Decl.Marks.Count == 0 && Decl.Marks.Count == 0) return null;
         if (_marks.TryGetValue(t, out var known)) return known;
         var marks = new Marks { Known = new bool?[t.RowCount] };
-        foreach (var m in t.Decl.Marks)
+        // (The book's own, at its margin: rows of files, marked in every table that reads them. Then the table's.)
+        foreach (var m in Decl.Marks.Concat(t.Decl.Marks))
         {
             if (m.Condition != null) marks.Conditions.Add(m.Condition);
             foreach (var at in m.At)
@@ -58,7 +59,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>Whether a table marks rows at all (it has a `mark` line).</summary>
-    public bool HasMarks(TableData t) => Named(t, 0).Table.Decl.Marks.Count > 0;
+    public bool HasMarks(TableData t) => Named(t, 0).Table is { Decl.IsPivot: false } named && (named.Decl.Marks.Count > 0 || Decl.Marks.Count > 0 && named.RowCount > 0 && Under(named, 0).Table != null);
 
     // The table of the book a table looked at is of, and the row of it a row is: the same, or the one a reader's
     // filter and sort were laid on (a table without a name of its own, over the table that has the name).
@@ -83,12 +84,33 @@ public sealed partial class Workbook
         if (table != null && RowPlace(table, at) is var (file, line))
         {
             bool headless = JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
-            string name = Path.GetFileName(file);
-            var files = DataFiles;
-            if (files.Count(f => string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase)) > 1) name = Path.GetRelativePath(BaseDir, file).Replace('\\', '/');
-            return $"{name}:{(headless ? line : line + 1)}";
+            return $"{FileName(file)}:{(headless ? line : line + 1)}";
         }
         return t.Keys.Count > 0 ? "\"" + RowLabel(t, row).Replace("\"", "\"\"") + "\"" : null;
+    }
+
+    /// <summary>A file the book reads, as a `mark at` line names it: by its name alone, or by its path from the book when the book reads another of that name.</summary>
+    public string FileName(string file)
+    {
+        string name = Path.GetFileName(file);
+        return DataFiles.Count(f => string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase)) > 1 ? Path.GetRelativePath(BaseDir, file).Replace('\\', '/') : name;
+    }
+
+    /// <summary>
+    /// The rows of files that the book marks at its margin (`mark at FILE:LINE`): each file by its path, and the line
+    /// as the file's own grid counts it (from 1; for rows of JSON, one more than the line of the file).
+    /// </summary>
+    public IEnumerable<(string File, int Line)> MarkedAtMargin()
+    {
+        foreach (var place in Decl.Marks.SelectMany(m => m.At))
+        {
+            int colon = place.LastIndexOf(':');
+            if (colon <= 0 || !int.TryParse(place[(colon + 1)..], out int n)) continue;
+            string said = place[..colon].Replace('\\', '/');
+            foreach (var file in DataFiles)
+                if (string.Equals(Path.GetFileName(file), said, StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetRelativePath(BaseDir, file).Replace('\\', '/'), said, StringComparison.OrdinalIgnoreCase))
+                    yield return (file, JsonRows.Is(file) ? n + 1 : n);
+        }
     }
 
     /// <summary>Where a row of a table is written: the file and the line of it (from 0), followed down to the table that reads the file. Null: in no file.</summary>

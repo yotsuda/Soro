@@ -888,6 +888,13 @@ public sealed partial class Server(JsonRpc rpc)
                         lines[line + 1] = who;
                     }
                 }
+            // What the book marks at its margin: rows of files by their place, of no table. (Said by the book alone.)
+            foreach (var (file, line) in book.MarkedAtMargin())
+            {
+                if (!open.Contains(file)) continue;
+                if (!found.TryGetValue(file, out var lines)) found[file] = lines = [];
+                lines[line] = Path.GetFileName(doc.Path);
+            }
             if (found.Count == 0) _fileMarks.TryRemove(doc.Uri, out _); else _fileMarks[doc.Uri] = found;
             await MarksChanged((before?.Keys ?? Enumerable.Empty<string>()).Concat(found.Keys).Distinct(StringComparer.OrdinalIgnoreCase));
         }
@@ -1230,6 +1237,30 @@ public sealed partial class Server(JsonRpc rpc)
     {
         if (TableOf(p) is not var (book, t, doc) || book.FindTable(t.Name) is not { } named) return null;
         return Answer(GridEditor.Mark(book, PathOf(doc.Uri), doc.Text, named, t, p.GetProperty("row").GetInt32()));
+    }
+
+    /// <summary>
+    /// A row of a CSV file bookmarked from the file's own grid, or its bookmark taken away: `line` as the grid counts it.
+    /// The mark is written at the margin of a book that reads the file (`book`: which; left out, the one book that is
+    /// open and reads it, or, for a row that is marked, the one that marks it). With several to choose from, they are
+    /// answered (`choose`) and nothing is written.
+    /// </summary>
+    [JsonRpcMethod("soro/store/mark")]
+    public object? StoreMark(JsonElement p)
+    {
+        if (!_stores.TryGetValue(p.GetProperty("uri").GetString() ?? "", out var store)) return null;
+        int line = p.GetProperty("line").GetInt32();
+        string? asked = p.TryGetProperty("book", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : null;
+        var reading = _documents.Values.Where(d => d.Book is { } book && book.DataFiles.Contains(store.Path, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (reading.Count == 0)
+            return new { ok = false, message = $"No book that is open reads {Path.GetFileName(store.Path)}: a bookmark is a line of a book. Open its book (or make one: the Σ at the top right), then mark the row." };
+        // A row that is marked: of the books that mark it. One that is not: of those that read the file.
+        var marking = reading.Where(d => _fileMarks.TryGetValue(d.Uri, out var byFile) && byFile.Any(f => string.Equals(f.Key, store.Path, StringComparison.OrdinalIgnoreCase) && f.Value.ContainsKey(line))).ToList();
+        var among = marking.Count > 0 ? marking : reading;
+        var doc = asked != null ? among.FirstOrDefault(d => d.Uri == asked) : among.Count == 1 ? among[0] : null;
+        if (doc == null)
+            return new { ok = true, message = "", choose = among.Select(d => new { uri = d.Uri, name = Path.GetFileName(d.Path) }).ToArray() };
+        return Answer(GridEditor.MarkFile(doc.Book!, PathOf(doc.Uri), doc.Text, store.Path, line, marking.Contains(doc)));
     }
 
     /// <summary>The next marked row of a table as it is looked at, after a row (`back`: before it); -1 when there is none.</summary>
@@ -1630,7 +1661,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("full join", "as left join, and the rows of TABLE that no row took are added"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
         ("readonly", "the cells of the table are not changed from the preview of the book"),
-        ("mark", "rows that are bookmarked: by a condition (mark 内容 has \"timeout\") or named (mark at web.log:120); the preview shows them alone or with the rows about them"),
+        ("mark", "rows that are bookmarked: by a condition (mark 内容 has \"timeout\"), or by a key (mark at \"設計\"); the preview shows them alone or with the rows about them"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
         ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
         ("note", "what the table is"),
@@ -1685,6 +1716,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("colors", "colors NAME: what the charts of the book are drawn in (standard, or a set of Kakiwari's: paper, ocean, night…)"),
         ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
         ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
+        ("mark", "mark at FILE:LINE: rows of files that are bookmarked, in every table that reads them (a mark by a condition stands under its table)"),
     ];
     // What a formula calls: each with what it is given, and what it gives.
     static readonly (string Name, string For)[] Scalars =

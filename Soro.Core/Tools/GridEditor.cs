@@ -678,34 +678,96 @@ public static partial class GridEditor
     }
 
     /// <summary>
-    /// A row bookmarked from the preview, or its bookmark taken away: the row is named in the table's `mark at` line
-    /// (by its file and line, or its key), or its name taken out of it. A row that a condition marks stays marked:
-    /// that is said, and nothing is written.
+    /// A row bookmarked from the preview, or its bookmark taken away. A row of a file is named at the margin of the
+    /// book (`mark at db.csv:3`): it is that row in every table that reads the file. A row of no file is named by
+    /// its key, under its table. A row that a condition marks stays marked: that is said, and nothing is written.
     /// </summary>
     public static GridChange Mark(Workbook wb, string bookPath, string bookText, TableData named, TableData looked, int row)
     {
         if (named.Decl.IsPivot) return GridChange.Refuse($"'{named.Name}' is a pivot: its rows stand for many. Mark rows of the table it is made from.");
         if (row < 0 || row >= looked.RowCount || wb.MarkName(looked, row) is not { } name)
             return GridChange.Refuse("This row cannot be named in the book (it is of no file and has no key): mark it by a condition (`mark CONDITION` under the table).");
+        return Named(wb, bookPath, bookText, name.StartsWith('"') ? named : null, [named], name, () => wb.IsMarked(looked, row));
+    }
+
+    /// <summary>
+    /// A row of a CSV file bookmarked from the file's own grid, or its bookmark taken away: by the file and the line
+    /// (from 1), at the margin of a book that reads the file.
+    /// </summary>
+    /// <para><paramref name="marked"/>: the row is shown as marked there (by this book: when no line names it, a condition does).</para>
+    public static GridChange MarkFile(Workbook wb, string bookPath, string bookText, string file, int line, bool marked)
+    {
+        if (!wb.DataFiles.Contains(file, StringComparer.OrdinalIgnoreCase)) return GridChange.Refuse($"The book does not read {Path.GetFileName(file)}.");
+        // (A name under a table is taken out too: every table's lines are looked through.)
+        // (Rows of JSON: the first row is the first line of the file, though its grid counts a line of names over it.)
+        string name = $"{wb.FileName(file)}:{(JsonRows.Is(file) ? line - 1 : line)}";
+        return Named(wb, bookPath, bookText, null, [], name, () => marked);
+    }
+
+    // A row named in a `mark at` line, or its name taken out of the line that has it (the book's, or a table's).
+    // `under`: the table a new name is written under (null: at the margin of the book). `among`: the tables whose
+    // lines are looked through besides the book's. `marked`: whether the row is marked as it is (by a condition, then).
+    static GridChange Named(Workbook wb, string bookPath, string bookText, TableData? under, IReadOnlyList<TableData> among, string name, Func<bool> marked)
+    {
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        var at = named.Decl.Marks.Where(m => m.At.Count > 0).ToList();
         string Same(string one) => one.Replace('\\', '/');
-        if (at.FirstOrDefault(m => m.At.Any(a => string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase))) is { } holds)
+        // Marked by its name: the name is taken out of the line that has it (a row of a file: a line at the margin; a
+        // row by its key: a line of its table, `among`). A line it was the only name of goes with it.
+        var naming = wb.Decl.Marks.Concat(among.SelectMany(t => t.Decl.Marks)).Where(m => m.At.Any(a => string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (naming.Count > 0)
         {
-            // Marked by its name: the name is taken out (the line with it, when it was the only one).
-            var left = holds.At.Where(a => !string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (left.Count == 0) return new GridChange(true, "", []) { Cuts = [new LineCut(bookPath, holds.Line - 1, holds.Line - 1)] };
-            string line = lines[holds.Line - 1];
-            return new GridChange(true, "", [new LineEdit(bookPath, holds.Line - 1, line.IndexOf("at", line.IndexOf("mark", StringComparison.Ordinal) + 4, StringComparison.Ordinal) + 2, line.Length, " " + string.Join(", ", left))]);
+            var edits = new List<LineEdit>();
+            var cuts = new List<LineCut>();
+            foreach (var holds in naming)
+            {
+                var left = holds.At.Where(a => !string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase)).ToList();
+                string line = lines[holds.Line - 1];
+                // (A line at the margin goes with the empty line under it, when it stands alone between empty lines or at
+                // the top: the one that was put there with it.)
+                int end = holds.Line - 1;
+                if (left.Count == 0 && wb.Decl.Marks.Contains(holds) && end + 1 < lines.Length && lines[end + 1].Trim().Length == 0 && (end == 0 || lines[end - 1].Trim().Length == 0)) end++;
+                if (left.Count == 0) cuts.Add(new LineCut(bookPath, holds.Line - 1, end));
+                else edits.Add(new LineEdit(bookPath, holds.Line - 1, line.IndexOf("at", line.IndexOf("mark", StringComparison.Ordinal) + 4, StringComparison.Ordinal) + 2, line.Length, " " + string.Join(", ", left)));
+            }
+            return new GridChange(true, "", edits) { Cuts = cuts };
         }
-        if (wb.IsMarked(looked, row)) return GridChange.Refuse("A condition of the table marks this row (`mark CONDITION`): change the condition in the book to unmark it.");
-        if (at.Count > 0)
+        if (marked()) return GridChange.Refuse("A condition of a table marks this row (`mark CONDITION`): change the condition in the book to unmark it.");
+
+        // Named anew: on the last line that names rows there (the book's margin, or the table), while that line is not long.
+        var there = (under == null ? wb.Decl.Marks : under.Decl.Marks).Where(m => m.At.Count > 0).ToList();
+        if (there.Count > 0 && lines[there[^1].Line - 1].TrimEnd().Length + name.Length < 110)
         {
-            var last = at[^1];
+            var last = there[^1];
             return new GridChange(true, "", [new LineEdit(bookPath, last.Line - 1, lines[last.Line - 1].TrimEnd().Length, lines[last.Line - 1].Length, ", " + name)]);
         }
-        int under = Under(lines, named);
-        return new GridChange(true, "", [new LineEdit(bookPath, under, lines[under].Length, lines[under].Length, "\n  mark at " + name)]);
+        if (under != null)
+        {
+            int at = there.Count > 0 ? there[^1].Line - 1 : Under(lines, under);
+            return new GridChange(true, "", [new LineEdit(bookPath, at, lines[at].Length, lines[at].Length, "\n  mark at " + name)]);
+        }
+        if (there.Count > 0)
+        {
+            int at = there[^1].Line - 1;
+            return new GridChange(true, "", [new LineEdit(bookPath, at, lines[at].Length, lines[at].Length, "\nmark at " + name)]);
+        }
+        // At the margin, with what the book says of itself: under its last line before its first table, value or other
+        // block (its title, `colors`, `readonly`, the notes there). A book that begins with a block: over it.
+        int head = -1;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            string l = lines[i];
+            if (l.Trim().Length == 0) continue;
+            if (char.IsWhiteSpace(l[0]) || !(l.StartsWith("//", StringComparison.Ordinal) || l.StartsWith("book ", StringComparison.Ordinal) || l == "book"
+                || l.StartsWith("colors ", StringComparison.Ordinal) || l.StartsWith("style ", StringComparison.Ordinal) || l.StartsWith("readonly", StringComparison.Ordinal))) break;
+            // (A note that stands right over a block is the block's: the line goes over it.)
+            if (l.StartsWith("//", StringComparison.Ordinal) && i + 1 < lines.Length && lines[i + 1].Trim().Length > 0 && !lines[i + 1].StartsWith("//", StringComparison.Ordinal)
+                && !lines[i + 1].StartsWith("book", StringComparison.Ordinal) && !lines[i + 1].StartsWith("colors ", StringComparison.Ordinal) && !lines[i + 1].StartsWith("style ", StringComparison.Ordinal)
+                && !lines[i + 1].StartsWith("readonly", StringComparison.Ordinal)) break;
+            head = i;
+        }
+        return head < 0
+            ? new GridChange(true, "", [new LineEdit(bookPath, 0, 0, 0, "mark at " + name + "\n\n")])
+            : new GridChange(true, "", [new LineEdit(bookPath, head, lines[head].Length, lines[head].Length, "\nmark at " + name)]);
     }
 
     /// <summary>
