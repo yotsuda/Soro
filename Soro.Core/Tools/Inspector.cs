@@ -36,6 +36,10 @@ public static class Inspector
     {
         if (!File.Exists(path)) return $"No file at {path}.";
         var name = Path.GetFileName(path);
+        // A log whose lines mostly start with a time, with something after the time that is not an object of JSON
+        // (`10:00:01.100 #0001 GET …`, the headers and bodies of answers between): a text, though some lines hold JSON.
+        // Not the log of a robot, where a time and a level stand before each object.
+        if (PatternRows.LooksLikeTextLog(path) && AsText(path, name) is { } log) return log;
         List<string[]> rows;
         try { rows = Csv.Parse(File.ReadAllText(JsonRows.Data(path))); }
         catch (InvalidDataException e) { return AsText(path, name) ?? e.Message; }
@@ -55,6 +59,8 @@ public static class Inspector
 
         var header = rows[0].Select(h => h.Trim()).ToArray();
         var data = rows.Skip(1).ToList();
+        // (Many columns are said in short past the first ones: the answer is read whole by whoever asked.)
+        const int MostColumns = 60;
         var sb = new StringBuilder();
         sb.AppendLine($"{name}: {data.Count} rows, {header.Length} columns" + (widths != null ? $" (a text of columns at fixed places, cut as `widths {string.Join(", ", widths)}` would; check it against the file: a kanji takes two places)" : ""));
 
@@ -72,6 +78,13 @@ public static class Inspector
         bool timed = false;
         for (int c = 0; c < header.Length; c++)
         {
+            if (c == MostColumns)
+            {
+                sb.AppendLine();
+                var rest = header.Skip(MostColumns).ToList();
+                sb.AppendLine($"… {rest.Count} more columns: {string.Join(", ", rest.Take(80))}{(rest.Count > 80 ? ", …" : "")}");
+                break;
+            }
             var cells = data.Select((r, i) => (Text: c < r.Length ? r[c].Trim() : "", Line: i + 2)).ToList();
             var filled = cells.Where(x => x.Text.Length > 0).ToList();
             int empty = cells.Count - filled.Count;

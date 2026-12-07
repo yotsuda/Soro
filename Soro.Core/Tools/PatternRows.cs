@@ -35,6 +35,15 @@ public static class PatternRows
     }
 
     static Regex Compiled(string pattern) => new(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    // (For reading every line of a large file: compiled, once for a pattern.)
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Regex> Fast = new();
+    static Regex Reading(string pattern) => Fast.GetOrAdd(pattern, p => new Regex(p, RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1)));
+
+    /// <summary>
+    /// The most of what goes on one row from the lines under it (a stack trace, the body of an answer): more is left
+    /// out, and said. A log of answers whose bodies all went on their rows was as large in memory as on the disk.
+    /// </summary>
+    public const int MostCarried = 500;
 
     /// <summary>The names of the columns a pattern makes: its named groups, in their order.</summary>
     public static string[] Names(string pattern) => [.. Compiled(pattern).GetGroupNames().Where(n => !int.TryParse(n, out _))];
@@ -57,11 +66,13 @@ public static class PatternRows
         path = Path.GetFullPath(path);
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
+        Made? made;
         lock (Known)
+            if (Known.TryGetValue(path, out made) && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Pattern == pattern && made.Lines == lines && File.Exists(made.Csv)) return made.Csv;
+        // (Made outside the lock: the files of a table are made side by side.)
         {
-            if (Known.TryGetValue(path, out var made) && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Pattern == pattern && made.Lines == lines && File.Exists(made.Csv)) return made.Csv;
-            var rx = Compiled(pattern);
-            var only = lines == null ? null : Compiled(lines);
+            var rx = Reading(pattern);
+            var only = lines == null ? null : Reading(lines);
             var names = Names(pattern);
             var csv = Path.Combine(Path.GetTempPath(), $"{Prefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
             try
@@ -82,11 +93,24 @@ public static class PatternRows
                     }
                     Write(names);
                     string[]? row = null;
+                    var carried = new StringBuilder();   // what goes on the row's last column, from the lines under it
+                    int left = 0;                        // lines under it left out (past MostCarried)
                     int blanks = 0;                 // empty lines met since the last line of the row: on it if a line goes on it, else between rows
                     void Close()
                     {
-                        if (row != null) Write(row);
+                        if (row != null)
+                        {
+                            // (The lines not read under a row are kept as line breaks inside its last cell, not as empty
+                            // records: a line each would be a record each, as many as the lines of the file, held in memory.
+                            // The cell is read trimmed, and the rows after it keep their lines.)
+                            carried.Append('\n', blanks);
+                            blanks = 0;
+                            if (carried.Length > 0 || left > 0) row[^1] += carried.ToString() + (left > 0 ? $"… {left:#,0} more lines left out" : "");      // (on a line left out: no line is added)
+                            Write(row);
+                        }
                         row = null;
+                        carried.Clear();
+                        left = 0;
                         for (; blanks > 0; blanks--) writer.Write('\n');
                     }
                     foreach (var line in Lines(path))
@@ -104,7 +128,9 @@ public static class PatternRows
                         }
                         else if (row != null)
                         {
-                            row[^1] = row[^1] + new string('\n', blanks + 1) + line;
+                            // (The lines a row keeps are counted as before, so that the rows after it keep their lines.)
+                            if (carried.Length + line.Length <= MostCarried) carried.Append('\n', blanks + 1).Append(line);
+                            else { carried.Append('\n', blanks + 1); left++; }
                             blanks = 0;
                         }
                         else
@@ -120,10 +146,33 @@ public static class PatternRows
                 }
             }
             catch { Delete(csv); throw; }
-            if (made != null) Delete(made.Csv);
-            Known[path] = new Made(csv, info.Length, info.LastWriteTimeUtc, pattern, lines);
+            lock (Known)
+            {
+                if (Known.TryGetValue(path, out var before) && before.Csv != csv) Delete(before.Csv);
+                Known[path] = new Made(csv, info.Length, info.LastWriteTimeUtc, pattern, lines);
+            }
             return csv;
         }
+    }
+
+    /// <summary>
+    /// Whether a file looks like a log written as text: most of its first lines (that are not empty) start with a time,
+    /// and few of those have an object of JSON straight after the time and a level (as a robot's log has).
+    /// </summary>
+    public static bool LooksLikeTextLog(string path)
+    {
+        int seen = 0, timed = 0, robot = 0;
+        foreach (var line in Lines(path))
+        {
+            if (line.Trim().Length == 0) continue;
+            if (++seen > 2000) break;
+            var m = Stamp.Match(line);
+            if (!m.Success) continue;
+            timed++;
+            var after = line[m.Length..].TrimStart();
+            if (after.StartsWith('{') || after.Split(' ', 2) is [_, var more] && more.TrimStart().StartsWith('{')) robot++;
+        }
+        return seen > 0 && timed * 10 >= seen * 3 && robot * 2 < timed;
     }
 
     /// <summary>Every line of the file, in its own encoding (for the kinds of lines a log has).</summary>

@@ -84,6 +84,15 @@ public sealed partial class Workbook
                 if (args.Length is not (1 or 2)) return Usage($"{c.Name}(TEXT) or {c.Name}(TEXT, \"FORMAT\"): the format as .NET writes one (\"dd/MM/yyyy HH:mm:ss\")");
                 if (day && args[0] is DateValue || !day && args[0] is DateTimeValue) return args[0];
                 if (day && args[0] is DateTimeValue whole) return new DateValue(DateOnly.FromDateTime(whole.T));
+                // A day and a time of day written apart: datetime(fileDate(), 時刻), the time as a log writes it (10:00:01.120).
+                if (!day && args[0] is DateValue && args.Length == 2 && args[1] is EmptyValue) return EmptyValue.Instance;
+                if (!day && args.Length == 2 && args[0] is DateValue on)
+                {
+                    if (TextOf(1, out var clock) is { } badClock) return badClock;
+                    return TimeSpan.TryParse(clock.Trim(), CultureInfo.InvariantCulture, out var of) && of >= TimeSpan.Zero && of < TimeSpan.FromDays(1)
+                        ? new DateTimeValue(on.D.ToDateTime(TimeOnly.MinValue) + of)
+                        : Err("SR303", $"'{clock}' is not a time of day (10:00:01.120)");
+                }
                 if (TextOf(0, out var s) is { } bad) return bad;
                 s = s.Trim();
                 if (args.Length == 2)

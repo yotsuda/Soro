@@ -1,3 +1,4 @@
+using ModelContextProtocol;
 using System.ComponentModel;
 using ModelContextProtocol.Server;
 
@@ -51,11 +52,17 @@ public static class BookTools
 
     [McpServerTool(Name = "soro_readBook", ReadOnly = true, Idempotent = true)]
     [Description("Calculates a book and returns it: every value, each table and pivot with its first rows and totals, how the checks came out, every finding with its line, and the source text to copy `old` from for soro_proposeBook.")]
+    // How reading a book of many files goes is sent to the client as progress (when it asked for it).
+    static void Tell(IProgress<ProgressNotificationValue>? progress) =>
+        Workbook.Progress.Value = progress == null ? null : (done, of, what) => progress.Report(new ProgressNotificationValue { Progress = done, Total = of, Message = what });
+
     public static string ReadBook(
         [Description("The book's absolute path (.soro).")] string path,
-        [Description("How many rows of each table to show (default 10).")] int rows = 10)
+        [Description("How many rows of each table to show (default 10).")] int rows = 10,
+        IProgress<ProgressNotificationValue>? progress = null)
     {
         if (!File.Exists(path)) return $"No book at {path}.";
+        Tell(progress);
         var text = File.ReadAllText(path);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var loaded = Workbook.Load(path);
@@ -69,8 +76,10 @@ public static class BookTools
         [Description("The book's absolute path (.soro). Its CSV files are found from its folder.")] string path,
         [Description("The whole text of the book. Leave out when giving `edits`.")] string? text = null,
         [Description("Changes to the existing book, applied in order. Leave out when giving `text`.")] BookEdit[]? edits = null,
-        [Description("How many rows of each table to show in the answer (default 5).")] int rows = 5)
+        [Description("How many rows of each table to show in the answer (default 5).")] int rows = 5,
+        IProgress<ProgressNotificationValue>? progress = null)
     {
+        Tell(progress);
         var (_, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old, e.New, e.All)).ToList(), Math.Max(rows, 0));
         return message;
     }
@@ -80,9 +89,11 @@ public static class BookTools
     public static string Explain(
         [Description("The book's absolute path (.soro).")] string path,
         [Description("The cell: TABLE[KEY].COLUMN, with text keys in double quotes.")] string cell,
-        [Description("Optional: the name of a scenario or the title of a test of the book. The cell is then explained as the book has it there (why a test failed, how a scenario came to its number).")] string? @in = null)
+        [Description("Optional: the name of a scenario or the title of a test of the book. The cell is then explained as the book has it there (why a test failed, how a scenario came to its number).")] string? @in = null,
+        IProgress<ProgressNotificationValue>? progress = null)
     {
         if (!File.Exists(path)) return $"No book at {path}.";
+        Tell(progress);
         var book = Workbook.Load(path);
         if (@in is null) return book.Explain(cell);
         var (other, wrong) = Variants.BookOf(book, @in);
@@ -96,9 +107,11 @@ public static class BookTools
         [Description("`TABLE`, `TABLE where CONDITION`, `TABLE: COLUMN, COLUMN [where CONDITION]`, or an expression.")] string query,
         [Description("The most rows to list (default 50).")] int rows = 50,
         [Description("List each row with where it is written, as a last column `at` (`db.csv:3`): to report a row by its file and line, or to write `mark at` for it. (A list of marked rows always has it.)")] bool places = false,
-        [Description("Optional: the name of a scenario or the title of a test of the book. The question is then asked of the book as it is there.")] string? @in = null)
+        [Description("Optional: the name of a scenario or the title of a test of the book. The question is then asked of the book as it is there.")] string? @in = null,
+        IProgress<ProgressNotificationValue>? progress = null)
     {
         if (!File.Exists(path)) return $"No book at {path}.";
+        Tell(progress);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var book = Workbook.Load(path);
         if (@in is null) { var answer = book.Query(query, Math.Max(rows, 1), places); return answer + "\n" + TextReport.Took(book, clock.Elapsed); }

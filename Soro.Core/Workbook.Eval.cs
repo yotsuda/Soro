@@ -475,7 +475,7 @@ public sealed partial class Workbook
     /// path), the folder it is in (its name, its path; with a number, so many folders up), the line of the file, and
     /// the name a source has in a table of several (`from web.log as web`).
     /// </summary>
-    public static readonly string[] PlaceFunctions = ["file", "stem", "ext", "path", "folder", "folderPath", "line", "source"];
+    public static readonly string[] PlaceFunctions = ["file", "stem", "ext", "path", "folder", "folderPath", "fileDate", "line", "source"];
 
     // The row of a table that reads a file which a row of a table made from it is: followed down through tables made
     // from others, joins (the table joined to) and tables of several sources (the source the row is of). With it, the
@@ -529,11 +529,27 @@ public sealed partial class Workbook
             "path" => new TextValue(file),
             "folderPath" => new TextValue(Up(file, up)),
             "folder" => new TextValue(Up(file, up) is { Length: > 0 } folder ? Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } name ? name : folder : ""),
+            // The day the name of the file says (2025-11-30_Orch1.log, 20251130.log), or else the name of a folder it is in.
+            "fileDate" => FileDate(file) is { } day ? new DateValue(day) : EmptyValue.Instance,
             _ => new NumberValue(headless ? line : line + 1, Unit.None),
         };
     }
 
-    const string Functions = "if, round, abs, text, number, span, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, file, stem, ext, path, folder, folderPath, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, cumsum, prev";
+    static readonly System.Text.RegularExpressions.Regex DayInName = new(@"(?<![0-9])(\d{4})-?(\d{2})-?(\d{2})(?![0-9])");
+
+    static DateOnly? FileDate(string file)
+    {
+        for (string? at = file; !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at))
+        {
+            var name = Path.GetFileName(at);
+            if (string.IsNullOrEmpty(name)) break;
+            foreach (System.Text.RegularExpressions.Match m in DayInName.Matches(name))
+                if (DateOnly.TryParseExact($"{m.Groups[1].Value}-{m.Groups[2].Value}-{m.Groups[3].Value}", "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)) return day;
+        }
+        return null;
+    }
+
+    const string Functions = "if, round, abs, text, number, span, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, file, stem, ext, path, folder, folderPath, fileDate, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, cumsum, prev";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {

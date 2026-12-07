@@ -86,6 +86,13 @@ The first release, as a preview.
 - `[book]` **A request and its answer on two lines**: in `next`, `prev` and `cumsum`, `where` says which rows count, and
   the row asking need not be one: `next(時刻 where 種別 = "RES" by スレッド)` is the first answer after a request. They are
   worked out once for a table, not once a row: a log of hundreds of thousands of lines takes seconds.
+- `[book]` **609 logs at once**: what a row's file and line are is found at once (it was searched for, for every row:
+  a book with `stem()` or `line()` of hundreds of files stood still); a pattern's files are read side by side; what goes
+  on a row from the lines under it is cut at 500 characters. A path in quotes may name files anywhere
+  (`from "C:/Logs/**/*.log"`), and `fileDate()` is the day a file's name says.
+- `[ai]` `soro_proposeBook` checks a table of many files on its first five and writes the book; reading many files is
+  sent as progress. A log whose request lines hold JSON is seen as a text, not as rows of JSON. A question that
+  cannot be read counts nothing (and `<>` is told to be `!=`).
 - `[ai]` What a book took to calculate, and how many rows it read, is said with what the tools answer.
 - `[book]` **Stripes** of a color for each table (`stripes green`, or the roller at the top right of the preview).
 - `[editor]` **Over the lines of a book**: how many rows a table has, what a value and a total came to, whether a

@@ -153,6 +153,21 @@ public sealed partial class Workbook
         return [.. found.Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
+    /// <summary>
+    /// Told how reading the files goes (done, of how many, what): for whoever waits on a book of many files (an MCP
+    /// client is sent it as progress). Set around making a book; null: nobody is told.
+    /// </summary>
+    public static readonly AsyncLocal<Action<int, int, string>?> Progress = new();
+
+    /// <summary>
+    /// Read only the first so many files of a table that reads more: to check a book of hundreds of files on a few
+    /// before reading them all. Null: every file. What was left out is said in <see cref="Sampled"/>.
+    /// </summary>
+    public static readonly AsyncLocal<int?> SampleFiles = new();
+
+    /// <summary>Of a book made with <see cref="SampleFiles"/>: the tables that read fewer files than they name (`raw: 3 of 609 files`); empty when none.</summary>
+    public List<string> Sampled { get; } = [];
+
     void LoadCsv(TableData t)
     {
         var pattern = t.Decl.SourceFile!;
@@ -179,16 +194,37 @@ public sealed partial class Workbook
             foreach (var file in of) if (!found.Contains(file, StringComparer.OrdinalIgnoreCase)) found.Add(file);
         }
         string[] files = [.. found];
+        if (SampleFiles.Value is int sample && files.Length > sample)
+        {
+            Sampled.Add($"{t.Name}: the first {sample} of {files.Length:#,0} files ({files.Sum(f => new FileInfo(f).Length) / 1048576.0:#,0.#} MB in all)");
+            files = files[..sample];
+        }
         t.Origin = string.Join(", ", files.Select(f => Path.GetRelativePath(BaseDir, f).Replace('\\', '/')));
+        var told = Progress.Value;
+        // A text read by a pattern, of many files: each is read side by side first (made into rows once, kept).
+        if (t.Decl.Pattern != null && files.Length > 1)
+        {
+            int done = 0;
+            told?.Invoke(0, files.Length, $"{t.Name}: reading {files.Length:#,0} files");
+            Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, file =>
+            {
+                try { TextRows(t, file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                int now = Interlocked.Increment(ref done);
+                told?.Invoke(now, files.Length, $"{t.Name}: read {now:#,0} of {files.Length:#,0} files ({Path.GetFileName(file)})");
+            });
+        }
         t.Files.AddRange(files);
 
         bool named0 = t.Decl.ColumnNames != null || t.Decl.ReadsText;
         string[]? header = null;
         var records = new List<GreenRecord>();
         var places = new List<int>();
+        int read = 0;
         foreach (var file in files)
         {
             var name = Path.GetFileName(file);
+            if (files.Length > 1 && t.Decl.Pattern == null) told?.Invoke(read, files.Length, $"{t.Name}: reading {name} ({read + 1:#,0} of {files.Length:#,0} files)");
+            read++;
             // One large file is read in outline: its columns as they are asked for. (Several files together are read whole.)
             CsvTree tree;
             try
@@ -272,10 +308,49 @@ public sealed partial class Workbook
     internal (string File, int Index, int Line) Place(TableData t, int row)
     {
         if (t.Segments.Count == 0) return ("", row, row < t.InlineLines.Count ? t.InlineLines[row] : 0);
-        var segment = t.Segments.FirstOrDefault(s => row >= s.FirstRow && row < s.FirstRow + s.Cells.Rows.Length) ?? t.Segments[0];
-        int record = segment.FirstRecord + Array.IndexOf(segment.Chunk, t.Records[row]);
-        int firstOfFile = t.Segments.First(s => s.File == segment.File).FirstRow;
-        return (segment.File, row - firstOfFile, segment.Tree.LineOf(record));
+        // The segment by halves (`file()`, `line()` are asked of every row of a log of millions: each answer is quick),
+        // then the row's record and line, worked out once for the segment.
+        var segments = t.Segments;
+        int lo = 0, hi = segments.Count - 1, at = 0;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (segments[mid].FirstRow <= row) { at = mid; lo = mid + 1; } else hi = mid - 1;
+        }
+        while (at > 0 && row >= segments[at].FirstRow + segments[at].Cells.Rows.Length) at++;
+        while (at > 0 && segments[at].Cells.Rows.Length == 0) at--;
+        if (at >= segments.Count) at = segments.Count - 1;
+        var segment = segments[at];
+        var (records, lines) = RowsOf(segment);
+        int within = row - segment.FirstRow;
+        if (within < 0 || within >= records.Length) return (segment.File, row, 0);
+        if (!FirstRows.TryGetValue(t, out var firsts))
+        {
+            firsts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var s in segments) firsts.TryAdd(s.File, s.FirstRow);
+            FirstRows.AddOrUpdate(t, firsts);
+        }
+        return (segment.File, row - firsts[segment.File], lines[within]);
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, Dictionary<string, int>> FirstRows = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Segment, Tuple<int[], int[]>> SegmentRows = new();
+
+    // For each row of a segment: its record's place in the file, and the line it starts on.
+    static (int[] Records, int[] Lines) RowsOf(Segment s)
+    {
+        if (SegmentRows.TryGetValue(s, out var known)) return (known.Item1, known.Item2);
+        var rows = s.Cells.Rows;
+        var records = new int[rows.Length];
+        var lines = new int[rows.Length];
+        int line = s.Tree.LineOf(s.FirstRecord), j = 0;
+        for (int i = 0; i < s.Chunk.Length && j < rows.Length; i++)
+        {
+            if (ReferenceEquals(s.Chunk[i], rows[j])) { records[j] = s.FirstRecord + i; lines[j] = line; j++; }
+            line += s.Chunk[i].Newlines;
+        }
+        SegmentRows.AddOrUpdate(s, Tuple.Create(records, lines));
+        return (records, lines);
     }
 
     /// <summary>The column of a table that shows a field of its CSV file (the field's position, from 0), or -1.</summary>

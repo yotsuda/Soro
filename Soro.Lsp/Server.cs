@@ -1754,6 +1754,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("ext", "ext(): the ending of the file's name (log)"), ("path", "path(): the whole path of the file"),
         ("folder", "folder(): the name of the folder the file is in; folder(2): of the folder that one is in"),
         ("folderPath", "folderPath(): the path of the folder the file is in; folderPath(2): one folder up"),
+        ("fileDate", "fileDate(): the day the name of the file says (2025-11-30_Orch1.log), or the name of a folder it is in; datetime(fileDate(), 時刻) a time of day on it"),
         ("line", "line(): the line of the file the row is written on"),
         ("source", "source(): the name of the source the row is of, in a table of several (from web.log as web, db.csv as db)"),
     ];

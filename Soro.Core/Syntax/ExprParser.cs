@@ -20,10 +20,15 @@ public sealed class ExprParser
     public static Formula Parse(string text)
     {
         if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing");
-        var parser = new ExprParser(Lexer.Tokenize(text));
-        var root = parser.Coalesce();
-        if (parser.Cur.Kind != Tok.End) throw new SyntaxException($"unexpected '{parser.Cur.Text}'");
-        return new Formula(root, text);
+        try
+        {
+            var parser = new ExprParser(Lexer.Tokenize(text));
+            var root = parser.Coalesce();
+            if (parser.Cur.Kind != Tok.End) throw new SyntaxException($"unexpected '{parser.Cur.Text}'");
+            return new Formula(root, text);
+        }
+        // (Not equal is written as in most languages, not as in SQL or VB.)
+        catch (SyntaxException e) when (text.Contains("<>")) { throw new SyntaxException($"{e.Message}: `<>` is not how Soro says \"not equal\": write `!=` (種別 != \"RES\"), or `not (A = B)`"); }
     }
 
     Token Cur => _tokens[_pos];

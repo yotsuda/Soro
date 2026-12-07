@@ -549,4 +549,73 @@ public class SourcesTests
         Assert.Equal(["", "/a", "/b", "/b", "/b"], Rows(wb, "r").Select(r => r.Split('|')[6]));
         Assert.Equal(["1", "2", "2", "2", "3"], Rows(wb, "r").Select(r => r.Split('|')[7]));
     }
+
+    // ---- what another AI found reading 609 logs of requests (2026-12-07, the second time) ----
+
+    static string RequestLog(int requests, int from = 1)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (int i = from; i < from + requests; i++)
+        {
+            sb.Append($"08:{i / 60 % 60:00}:{i % 60:00}.100 #{i:0000} POST https://x/odata/Jobs {{\"startInfo\":{{\"k{i % 50}\":1}}}}\n");
+            sb.Append("  REQ HEAD Authorization: Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJlc2lnbmF0\n");
+            sb.Append($"08:{i / 60 % 60:00}:{i % 60:00}.300 RES Status: {(i % 7 == 0 ? "400 BadRequest" : "200 OK")}\n");
+            sb.Append($"  RES BODY {{\"message\":\"Folder does not exist {i % 50}\",\"f{i % 50}\":1}}\n");
+        }
+        return sb.ToString();
+    }
+
+    [Fact]
+    public void A_log_of_requests_with_json_in_its_lines_is_seen_as_a_text_and_read_from_anywhere()
+    {
+        var dir = TestDirs.New();
+        Directory.CreateDirectory(Path.Combine(dir, "Logs", "T1"));
+        var log = Path.Combine(dir, "Logs", "T1", "2025-11-30_T1.log");
+        File.WriteAllText(log, RequestLog(100));
+        // Not 50 columns of JSON keys: a text, with its kinds of lines.
+        var said = Inspector.Describe(log);
+        Assert.Contains("is a text, not rows", said);
+        Assert.True(said.Length < 6000);
+        // A book elsewhere reads it by a path in quotes; the day is the file's.
+        var books = TestDirs.New();
+        var wb = new Workbook($"table log from \"{dir.Replace('\\', '/')}/Logs/**/*.log\"\n  pattern \"^(?<時刻>\\d{{2}}:\\d{{2}}:\\d{{2}}\\.\\d+) (?<内容>.*)$\"\n  col 日時 = datetime(fileDate(), 時刻)\n  col 種別 = if(内容 has \"RES\", \"RES\", \"REQ\")\n  col 行 = line()\n", books);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("2025-11-30 08:00:01.100", wb.Format(wb.GetCell(wb.FindTable("log")!, 0, wb.FindTable("log")!.Find("日時")!)));
+        Assert.Equal(["1", "3", "5"], Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(wb.FindTable("log")!, r, wb.FindTable("log")!.Find("行")!))));
+        // A question that cannot be read is said, and nothing is counted; `<>` is told how to write.
+        var wrong = wb.Query("log where 種別 <> \"RES\" by 種別: count()");
+        Assert.StartsWith("cannot group so", wrong);
+        Assert.Contains("write `!=`", wrong);
+        Assert.Contains("log where 内容 has \"400\" by 種別: 1 groups", wb.Query("log where 内容 has \"400\" by 種別: count()"));
+    }
+
+    [Fact]
+    public void A_book_of_many_files_is_checked_on_its_first_few_and_written_and_a_long_body_is_cut()
+    {
+        var dir = TestDirs.New();
+        for (int f = 1; f <= 8; f++) File.WriteAllText(Path.Combine(dir, $"2025-11-{f:00}.log"), RequestLog(20));
+        var path = Path.Combine(dir, "all.soro");
+        var told = new List<string>();
+        Workbook.Progress.Value = (done, of, what) => { lock (told) told.Add(what); };
+        try
+        {
+            var (ok, said) = BookWriter.Propose(path, "table log from *.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<内容>.*)$\"\n", null, 3);
+            Assert.True(ok);
+            Assert.Contains($"Checked on part of the files, and written: log: the first {BookWriter.TrialFiles} of 8 files", said);
+            Assert.True(File.Exists(path));
+        }
+        finally { Workbook.Progress.Value = null; }
+        Assert.Contains(told, w => w.Contains($"read {BookWriter.TrialFiles} of {BookWriter.TrialFiles} files"));
+        // Read as a book is read: every file.
+        Assert.Equal(8 * 40, Workbook.Load(path).FindTable("log")!.RowCount);
+        // What goes on a row from the lines under it is cut, and said; the rows after keep their lines.
+        var body = string.Join("\n", Enumerable.Range(0, 400).Select(i => $"  \"line{i}\": \"body text body text body text\","));
+        File.WriteAllText(Path.Combine(dir, "long.txt"), $"10:00:00.000 RES Status: 200 OK\n{body}\n10:00:01.000 RES Status: 401\n");
+        var cut = new Workbook("table t from long.txt\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n  col 行 = line()\n", dir);
+        var first = cut.Format(cut.GetCell(cut.FindTable("t")!, 0, cut.FindTable("t")!.Find("内容")!));
+        // (The lines left out still count, as empty ones: the rows after keep their lines.)
+        Assert.True(first.Replace("\n", "").Length < PatternRows.MostCarried + 200);
+        Assert.Contains("more lines left out", first);
+        Assert.Equal("402", cut.Format(cut.GetCell(cut.FindTable("t")!, 1, cut.FindTable("t")!.Find("行")!)));
+    }
 }

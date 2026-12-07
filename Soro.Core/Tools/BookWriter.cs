@@ -11,6 +11,9 @@ public sealed record TextEdit(string Old, string New, bool All = false);
 /// </summary>
 public static class BookWriter
 {
+    /// <summary>How many files of a table a proposed book is checked on (see <see cref="Workbook.SampleFiles"/>).</summary>
+    public const int TrialFiles = 5;
+
     public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5)
     {
         if (!path.EndsWith(".soro", StringComparison.OrdinalIgnoreCase)) return (false, "A book's file name ends with .soro.");
@@ -35,7 +38,13 @@ public static class BookWriter
 
         var full = Path.GetFullPath(path);
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var wb = new Workbook(result, Path.GetDirectoryName(full)!);
+        // A table of many files is checked on its first few: what is wrong with the book is said at once, and a book that
+        // is right is written without waiting for hundreds of files (they are read when the book is asked, with progress).
+        Workbook wb;
+        var sampled = Workbook.SampleFiles.Value;
+        Workbook.SampleFiles.Value = sampled ?? TrialFiles;
+        try { wb = new Workbook(result, Path.GetDirectoryName(full)!); }
+        finally { Workbook.SampleFiles.Value = sampled; }
         var took = clock.Elapsed;
         var blocking = wb.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
         if (blocking.Count > 0)
@@ -45,6 +54,9 @@ public static class BookWriter
 
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, result);
-        return (true, $"Written: {full} {TextReport.Took(wb, took)}\n\n{TextReport.Render(wb, rows)}");
+        var trial = wb.Sampled.Count == 0 ? ""
+            : $"\n\nChecked on part of the files, and written: {string.Join("; ", wb.Sampled)}. The numbers below are of those files only. "
+              + "The whole is read when the book is asked (soro_readBook, soro_query), which may take a while; try a pattern on one folder first.";
+        return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}\n\n{TextReport.Render(wb, rows)}");
     }
 }

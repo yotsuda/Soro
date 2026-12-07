@@ -265,15 +265,15 @@ public sealed partial class Workbook
 
         var book = new Workbook(Text.Replace("\r\n", "\n").TrimEnd() + written, BaseDir, Sources);
         var wrong = book.Diagnostics.Where(d => d.Severity == Severity.Error && d.Line >= first).ToList();
-        if (book.FindTable(pivot) is not { } made2 || wrong.Count > 0 && made2.RowCount == 0)
-            return $"cannot group so: {string.Join("; ", wrong.Select(d => d.Message))}";
+        // (Anything wrong in what was asked is said, and nothing is counted: an answer to another question would look right.)
+        if (book.FindTable(pivot) is not { } made2 || wrong.Count > 0)
+            return $"cannot group so: {string.Join("; ", wrong.Select(d => d.Message).DefaultIfEmpty("the table could not be made"))}";
         var listing = book.Listing(made2)!;
         int shown = Math.Min(listing.RowCount, top ?? maxRows);
         var sb = new StringBuilder();
         sb.AppendLine($"{table.Name}{(condition.Length > 0 ? $" where {condition}" : "")} by {string.Join(", ", keys)}: {listing.RowCount:#,0} groups"
             + (shown < listing.RowCount ? $", the {shown:#,0} with the largest {columns[0].Name}" : $", the largest {columns[0].Name} first"));
         if (shown > 0) TextReport.Grid(sb, book, listing, [.. Enumerable.Range(0, shown)], top != null ? shown : listing.RowCount, totals: false);
-        foreach (var d in wrong) sb.AppendLine($"{d.Code}: {d.Message}");
         return sb.ToString().TrimEnd();
     }
 }

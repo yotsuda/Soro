@@ -260,7 +260,9 @@ public static class BookParser
                 if (tail.Length > 0)
                 {
                     if (!tail.StartsWith("from ")) throw new SyntaxException("write: table NAME, table NAME from FILE.csv, or table NAME from TABLE");
-                    var source = tail[5..].Trim();
+                    // (A name in quotes is as written: a path with spaces, or one that starts with a drive, C:/Logs/**/*.log.)
+                    static string Unquoted(string s) => s.Length >= 2 && s[0] == '"' && s[^1] == '"' ? s[1..^1] : s;
+                    var source = Unquoted(tail[5..].Trim());
                     // A file by its ending: .csv, or .tsv and .tab (tabs between the fields), or rows of JSON (.jsonl, .ndjson,
                     // .json, .log: see JsonRows), or columns at fixed places (.txt, .dat, .prn, or any of these with `widths`
                     // under the table: see FixedRows). Anything else names a table.
@@ -277,7 +279,7 @@ public static class BookParser
                         {
                             int at = (" " + one).LastIndexOf(" as ", StringComparison.Ordinal);
                             if (at < 0) throw new SyntaxException($"'{one}' has no name: {how}");
-                            string what = one[..Math.Max(at, 0)].Trim(), alias = one[(at + 3)..].Trim();
+                            string what = Unquoted(one[..Math.Max(at, 0)].Trim()), alias = one[(at + 3)..].Trim();
                             if (what.Length == 0) throw new SyntaxException(how);
                             if (!IsFile(what)) RequireName(what);
                             if (table.Parts.Any(p => p.Alias == alias)) throw new SyntaxException($"'{alias}' names two sources: each has a name of its own");

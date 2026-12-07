@@ -19,6 +19,12 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 
 ## Logs: what happened, across applications, by time
 
+**Start small.** Many files or a large one: look at one small file first, write the book for one
+folder (`from Orch4/*.log`), check the pattern and the columns, then widen it (`from **/*.log`). A
+book may stand anywhere: name the files by a path in quotes (`from "C:/Data/Logs/**/*.log"`), so
+nothing is written where the data is. `soro_proposeBook` checks a table of many files on its first
+few and writes the book (it says so); the whole is read when the book is asked, with progress.
+
 1. **Look at each file.** `soro_inspectFile` on each: CSV, TSV, and rows of JSON (`.jsonl`, `.ndjson`,
    `.json`, `.log`) are read as tables. Find in each the time column and the message column.
    Text in columns at fixed places: a `table … from x.txt` with `widths` (section 3 of `write`);
@@ -33,9 +39,12 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
    last column (a stack trace stays with its error); `line()` is the row's first line.
    `soro_inspectFile` also counts the **kinds of lines** (by how they start) and says which start with
    a time: when many do not (bodies of answers, HTML, JSON), keep the others out before the pattern
-   with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). A day that is only in the name of the file
-   or its folder: `col 日時 = datetime(stem() + " " + 時刻, "yyyy-MM-dd HH:mm:ss.fff")`. Many logs in
-   folders: `from Logs/**/*.log`, and `folder()` says which.
+   with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). `lines` drops the others: to keep the body
+   of an answer on its row (the reason of a 400), leave `lines` out; what goes on a row is cut at
+   500 characters, and the rest is said (memory: a log's bodies would be held whole). For a few rows,
+   read the body in the file at the row's line (soro_query with `places: true` gives it). A day that is only in the name of the file or its folder
+   (`2025-11-30_Orch1.log`): `col 日時 = datetime(fileDate(), 時刻)`. Many logs in folders:
+   `from Logs/**/*.log`, and `folder()` says which.
    It says, by kind and line, what **looks like a secret** (a token, a password written out), never
    the value: write `mask secrets` under the table and tell the user (it is a finding of its own). To put such
    a log with others, name the table as a source: `from app as app, db.csv as db`.
