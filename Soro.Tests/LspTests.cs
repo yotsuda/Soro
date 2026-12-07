@@ -383,6 +383,27 @@ public class LspTests
     }
 
     [Fact]
+    public async Task The_grid_counts_the_rows_of_a_table_down_the_left_and_says_where_each_is_written()
+    {
+        // Sorted (b comes first) and narrowed (`where`): the lines of the file are 3 and 2, or 3 alone, not a count.
+        const string book = """
+            table items from items.csv
+
+            table dear from items
+              sort price desc
+
+            table cheap from items
+              where price < 150
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        async Task<List<string>> Gutter(string table) => [.. (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table, from = 0, count = 5 }))
+            .GetProperty("rows").EnumerateArray().Select(r => $"{r.GetProperty("number").GetInt32()} {r.GetProperty("place").GetString()} {r.GetProperty("line").GetInt32()}")];
+        Assert.Equal(["1 items.csv:3 3", "2 items.csv:2 2"], await Gutter("dear"));
+        Assert.Equal(["1 items.csv:2 2"], await Gutter("cheap"));
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_table_of_a_book_is_filtered_and_sorted_in_its_preview_and_nothing_of_the_book_changes()
     {
         const string book = """

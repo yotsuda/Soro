@@ -252,7 +252,8 @@
         row.style.top = topOf(r) + 'px';
         row.dataset.r = r;
         const source = at.d >= 1 && at.d <= d.rows.length ? d.rows[at.d - 1] : null;
-        const number = el('div', 'num-cell', source ? String(source.line) : '');
+        const number = el('div', 'num-cell', source ? String(source.number ?? source.line) : '');
+        if (source && source.place) number.title = source.place;
         number.style.width = gutter + 'px';
         row.append(number);
         const inset = el('div', 'inset');
@@ -1836,10 +1837,14 @@
             row.style.top = topOf(r) + 'px';
             row.dataset.r = r;
 
-            const number = el('div', 'num-cell', data && !node ? String(data.line) : isNewRow(r) ? '+' : '');
+            // (A table of a book counts its rows down the left (`number`), and says where each is written when the number is
+            // pointed at (`place`): the line in the file starts again in each file and skips what the table leaves out. The
+            // grid of a CSV file has no `number`: there the line of the file is the count.)
+            const number = el('div', 'num-cell', data && !node ? String(data.number ?? data.line) : isNewRow(r) ? '+' : '');
+            if (data && !node && data.place) number.title = data.place;
             if (isNewRow(r)) { row.classList.add('new'); number.title = say('newRow'); }
             // (In the grid of a CSV file: marked by a book that is open, and it says which book and which table.)
-            if (data && data.mark && !node) { row.classList.add('marked'); if (typeof data.mark === 'string') number.title = '★ ' + data.mark; }
+            if (data && data.mark && !node) { row.classList.add('marked'); if (typeof data.mark === 'string') number.title = '★ ' + data.mark; else if (data.place) number.title = '★ ' + data.place; }
             number.style.width = gutter + 'px';
             number.dataset.r = r;
             row.append(number);
