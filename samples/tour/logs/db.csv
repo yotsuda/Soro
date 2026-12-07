@@ -1,0 +1,4 @@
+at,query,took,error
+2027-03-14 09:58:03.100,UPDATE payments,3700ms,
+2027-03-14 09:58:09.500,UPDATE payments,5000ms,lock wait timeout
+2027-03-14 09:58:16.400,SELECT report_rows,2500ms,

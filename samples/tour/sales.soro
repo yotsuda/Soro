@@ -1,0 +1,42 @@
+book Sales, first half of 2027
+
+```md
+Orders of the first half, by region and month, against each region's target.
+Sales so far: **{{ sum(orders.amount) }}**.
+```
+
+table orders from orders.csv
+  key id
+  col qty : int
+  col price : USD
+  col amount = qty * price
+  col month = date.yearMonth
+  total qty, amount
+  check price > 0USD
+  stripes blue
+
+table targets from targets.csv
+  key region
+  col target : USD
+
+pivot byRegion from orders
+  rows region
+  cols month
+  cell sum(amount)
+  col total = sum(amount)
+  col target = targets[region].target
+  col reached = total / target : %
+  total cell, total, target
+
+pivot products from orders
+  rows product
+  col units = sum(qty)
+  col sales = sum(amount)
+
+table topProducts from products
+  sort sales desc
+
+chart/bar againstTarget from byRegion
+  y total, target
+
+check sum(byRegion.total) = sum(orders.amount)

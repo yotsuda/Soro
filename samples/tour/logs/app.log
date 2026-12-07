@@ -1,0 +1,18 @@
+2027-03-14 09:58:02.114 [INFO] [t1] req=a1 start GET /api/orders
+2027-03-14 09:58:02.240 [INFO] [t1] req=a1 end 126ms
+2027-03-14 09:58:03.020 [INFO] [t2] req=a2 start POST /api/pay
+2027-03-14 09:58:03.511 [INFO] [t3] req=a3 start GET /api/users
+2027-03-14 09:58:03.598 [INFO] [t3] req=a3 end 87ms
+2027-03-14 09:58:06.880 [WARN] [t2] req=a2 end 3860ms
+2027-03-14 09:58:07.102 [INFO] [t1] req=a4 start GET /api/orders
+2027-03-14 09:58:07.233 [INFO] [t1] req=a4 end 131ms
+2027-03-14 09:58:09.415 [INFO] [t2] req=a5 start POST /api/pay
+2027-03-14 09:58:14.420 [ERROR] [t2] req=a5 payment timed out after 5005ms
+    at Billing.Charge(Order order)
+    at Api.Pay(Request request)
+2027-03-14 09:58:15.001 [INFO] [t3] req=a6 start GET /api/users
+2027-03-14 09:58:15.093 [INFO] [t3] req=a6 end 92ms
+2027-03-14 09:58:16.310 [INFO] [t1] req=a7 start GET /api/reports
+2027-03-14 09:58:18.950 [WARN] [t1] req=a7 end 2640ms
+2027-03-14 09:58:19.204 [INFO] [t3] req=a8 start GET /api/orders
+2027-03-14 09:58:19.330 [INFO] [t3] req=a8 end 126ms

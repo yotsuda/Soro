@@ -1,0 +1,33 @@
+book Payments slowed down at 09:58
+
+```md
+Three logs of one minute, side by side by time: the application, the web server and the database.
+The slowest request took **{{ max(all.took where took >= 0s) }}**; p95 **{{ percentile(all.took where took >= 0s, 95) }}**.
+```
+
+table app from app.log
+  pattern "^(?<time>\S+ \S+) \[(?<level>\w+)\] \[(?<thread>\w+)\] (?<message>.*)$"
+  col request = match(message, "req=(\w+)")
+  col took = span(match(message, "(\d+ms)"))
+  mark level = "ERROR"
+
+table all from app as app, web.jsonl as web, db.csv as db
+  col time = app.time, web.ts, db.at
+  col source = source()
+  col level = app.level, if(web.status >= 500, "ERROR", "INFO"), if(db.error = empty, "INFO", "ERROR")
+  col message = app.message, web.path + " " + text(web.status), db.query + " " + db.error
+  col took = app.took, web.ms * 1ms, db.took
+  col file = file()
+  col line = line()
+  sort time
+  mark took >= 2s
+
+table slow from all
+  where took >= 1s
+  sort took desc
+
+pivot bySource from all
+  rows source
+  col lines = count()
+  col p95 = percentile(took where took >= 0s, 95)
+  col longest = max(took where took >= 0s)
