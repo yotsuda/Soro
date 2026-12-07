@@ -7,7 +7,7 @@ value 基準 = "1.16.0"
 value 対象 = "1.17.0"
 
 table 計測 from runs/*.csv
-  col 時間 : ms
+  col 時間 : ミリ秒
 
 pivot 比較 from 計測
   rows 題材

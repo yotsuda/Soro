@@ -69,6 +69,10 @@ The first release, as a preview.
   `solve` finds the values that meet conditions, and says whether what it found is the best.
 - `[grid]` **A line over every grid says what it is**: the file itself (and which books read it, a link to open
   one), or a table of a book (where its rows come from, which columns the book calculates). The two look alike.
+- `[book]` **A pivot by two or more columns lists the combinations the data has** (a report, an answer, a quoted
+  table, the preview); the others stay rows of zeros for a formula. `ms`, `s`, `min`, `h`, `d` are lengths of time, not
+  units: a column of them is `timespan`, a column of plain milliseconds becomes one with `* 1ms`.
+- `[ai]` What a book took to calculate, and how many rows it read, is said with what the tools answer.
 - `[book]` **Stripes** of a color for each table (`stripes green`, or the roller at the top right of the preview).
 - `[editor]` **Over the lines of a book**: how many rows a table has, what a value and a total came to, whether a
   check holds.

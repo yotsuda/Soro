@@ -22,9 +22,12 @@ public static class TextReport
         {
             sb.AppendLine();
             var key = t.Keys.Count > 0 ? $", key {string.Join(", ", t.Keys.Select(k => k.Name))}" : "";
-            sb.AppendLine($"{(t.Decl.IsPivot ? "pivot" : "table")} {t.Name}: {t.RowCount} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}");
+            var listed = wb.Listed(t);
+            var empty = t.RowCount - listed.Count;
+            sb.AppendLine($"{(t.Decl.IsPivot ? "pivot" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}"
+                + (empty > 0 ? $" ({empty:#,0} combinations no row stands behind are left out)" : ""));
             Texts(sb, wb, t.Decl.Texts);
-            if (t.Columns.Count > 0) Grid(sb, wb, t, [.. Enumerable.Range(0, Math.Min(t.RowCount, maxRows))], t.RowCount, totals: true);
+            if (t.Columns.Count > 0) Grid(sb, wb, t, [.. listed.Take(maxRows)], listed.Count, totals: true);
         }
 
         foreach (var v in wb.Views)
@@ -120,6 +123,13 @@ public static class TextReport
 
     /// <summary>Some rows of a table as aligned columns; <paramref name="of"/> is how many rows they were taken from.</summary>
     /// <para><paramref name="places"/>: a last column `at`, where each row is written (`db.csv:3`), as `mark at` names it.</para>
+    /// <summary>How long the book took to calculate, and how many rows it read from files: a sense of the scale.</summary>
+    public static string Took(Workbook wb, TimeSpan took)
+    {
+        long read = wb.Tables.Where(t => t.FilesRead.Count > 0).Sum(t => (long)t.RowCount);
+        return $"(calculated in {took.TotalSeconds:0.00} s" + (read > 0 ? $"; {read:#,0} rows read from files)" : ")");
+    }
+
     public static void Grid(StringBuilder sb, Workbook wb, TableData t, IReadOnlyList<int> rows, int of, bool totals, IReadOnlyList<Column>? only = null, bool places = false)
     {
         // (only: those of its columns, in that order; else all of them.)

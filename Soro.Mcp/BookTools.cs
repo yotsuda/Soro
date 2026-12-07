@@ -57,7 +57,10 @@ public static class BookTools
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         var text = File.ReadAllText(path);
-        return TextReport.Render(Workbook.Load(path), Math.Max(rows, 0)) + "\n## Source\n\n```soro\n" + text + (text.EndsWith('\n') ? "" : "\n") + "```\n";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var loaded = Workbook.Load(path);
+        var took = clock.Elapsed;
+        return TextReport.Render(loaded, Math.Max(rows, 0)) + "\n" + TextReport.Took(loaded, took) + "\n\n## Source\n\n```soro\n" + text + (text.EndsWith('\n') ? "" : "\n") + "```\n";
     }
 
     [McpServerTool(Name = "soro_proposeBook", Destructive = false)]
@@ -96,8 +99,9 @@ public static class BookTools
         [Description("Optional: the name of a scenario or the title of a test of the book. The question is then asked of the book as it is there.")] string? @in = null)
     {
         if (!File.Exists(path)) return $"No book at {path}.";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var book = Workbook.Load(path);
-        if (@in is null) return book.Query(query, Math.Max(rows, 1), places);
+        if (@in is null) { var answer = book.Query(query, Math.Max(rows, 1), places); return answer + "\n" + TextReport.Took(book, clock.Elapsed); }
         var (other, wrong) = Variants.BookOf(book, @in);
         return other == null ? wrong! : other.Query(query, Math.Max(rows, 1), places);
     }

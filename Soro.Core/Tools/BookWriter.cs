@@ -20,7 +20,7 @@ public static class BookWriter
         var result = text ?? "";
         if (hasEdits)
         {
-            if (!File.Exists(path)) return (false, $"No book at {path} to edit: give its whole `text`.");
+            if (!File.Exists(path)) return (false, $"No book at {path} to edit (a book that could not be read was not written): propose its whole `text`, with the fixes.");
             result = File.ReadAllText(path).Replace("\r\n", "\n");
             for (int i = 0; i < edits!.Count; i++)
             {
@@ -34,13 +34,17 @@ public static class BookWriter
         if (!result.EndsWith('\n')) result += "\n";
 
         var full = Path.GetFullPath(path);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var wb = new Workbook(result, Path.GetDirectoryName(full)!);
+        var took = clock.Elapsed;
         var blocking = wb.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
         if (blocking.Count > 0)
-            return (false, $"Not written: the book cannot be read as it stands. Fix these and propose it again.\n\n{string.Join("\n", blocking)}");
+            return (false, $"Not written: the book cannot be read as it stands. Fix these and propose it again"
+                + (File.Exists(full) ? " (the book on the disk is as it was)" : ": there is no file yet, so give the whole `text` again (`edits` change a book that is on the disk)")
+                + $".\n\n{string.Join("\n", blocking)}");
 
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, result);
-        return (true, $"Written: {full}\n\n{TextReport.Render(wb, rows)}");
+        return (true, $"Written: {full} {TextReport.Took(wb, took)}\n\n{TextReport.Render(wb, rows)}");
     }
 }

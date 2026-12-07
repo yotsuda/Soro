@@ -152,8 +152,9 @@ pivot 損益 from 取引
   total cell, 粗利
 ```
 
-- `rows COLUMN, …`: every combination of their values is a row, also one the data has no row for
-  (its sums are 0). It is the key.
+- `rows COLUMN, …`: a row for each value (of a column naming a table, each of its rows; of `month`, each
+  month in between too). With two or more columns, the combinations the data has rows for are listed (in
+  reports, answers and the preview); to see one with no rows as 0, spread a column with `cols`. It is the key.
 - `cols COLUMN` with `cell EXPRESSION`: each value of the column becomes a column holding the cell
   expression over the rows behind it. Leave both out for a plain summary.
 - `col NAME = EXPRESSION`: one value for the row. An aggregate runs over all the rows behind the

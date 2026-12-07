@@ -410,4 +410,45 @@ public class SourcesTests
         // (A time of day written 10:30 is not taken for a length of time.)
         Assert.Equal(TypeKind.Text, csv.FindTable("t")!.Find("at")!.Type.Kind);
     }
+
+    // ---- what another AI found, reading a large log (2026-12-07) ----
+
+    [Fact]
+    public void A_pivot_by_two_columns_lists_the_combinations_the_data_has()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "r.csv"), "kind,status\nREQ,200\nRES,200\nRES,401\nREQ,200\n");
+        var wb = new Workbook("table r from r.csv\n\npivot pv from r\n  rows kind, status\n  col n = count()\n\nvalue all = count(pv.n)\n", dir);
+        var report = TextReport.Render(wb, 10);
+        Assert.Contains("pivot pv: 3 rows from r, key kind, status (1 combinations no row stands behind are left out)", report);
+        Assert.DoesNotContain("REQ   401", report);
+        Assert.Contains("pv: 3 of 3 rows", wb.Query("pv"));
+        Assert.Contains("pv: 1 of 3 rows", wb.Query("pv where n > 1"));
+        // (They stay rows of the pivot for a formula over it: four combinations.)
+        Assert.Equal("4", wb.Format(wb.Values.Single(v => v.Name == "all").Value));
+        // One column: a row for each of its values, as before.
+        var one = new Workbook("table r from r.csv\n\npivot pv from r\n  rows kind\n  col n = count()\n", dir);
+        Assert.Contains("pivot pv: 2 rows from r", TextReport.Render(one, 10));
+    }
+
+    [Fact]
+    public void The_words_of_lengths_of_time_are_no_units_and_a_book_not_written_says_to_send_it_whole()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), "op,ms\na,1200\n");
+        var wb = new Workbook("table t from t.csv\n  col ms : ms\n", dir);
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR218" && d.Message.Contains("`col took = ms * 1ms`"));
+        var plain = new Workbook("table t from t.csv\n  col slow = ms >= 1000ms\n", dir);
+        Assert.Contains(plain.Diagnostics, d => d.Code == "SR303" && d.Message.Contains("`ms * 1ms`"));
+        // A book that cannot be read is not written: there is no file, and edits are not what to send next.
+        var path = Path.Combine(dir, "new.soro");
+        var (ok, said) = BookWriter.Propose(path, "table x from\n", null, 5);
+        Assert.False(ok);
+        Assert.Contains("there is no file yet, so give the whole `text` again", said);
+        Assert.Contains("propose its whole `text`, with the fixes", BookWriter.Propose(path, null, [new TextEdit("a", "b", false)], 5).Message);
+        // What it took is said.
+        var (written, answer) = BookWriter.Propose(path, "table t from t.csv\n", null, 5);
+        Assert.True(written);
+        Assert.Matches(@"\(calculated in \d+\.\d\d s; 1 rows read from files\)", answer);
+    }
 }

@@ -211,6 +211,23 @@ public sealed partial class Workbook
     /// <summary>The text of a file: as an editor has it when it is open there, else as it is on the disk.</summary>
     public string ReadFile(string path) => _sources.Text(path);
 
+    /// <summary>
+    /// The rows of a table that are listed (in a report, an answer, a text that quotes it): of a pivot by two or more
+    /// columns, the combinations some row of its source stands behind. The others are rows of nothing, which the
+    /// outline of the preview leaves out as well (`Hollow`): they stay rows of the pivot, for a formula over it. Of
+    /// any other table, every row. (To see a combination with no rows as zero: spread a column with `cols`.)
+    /// </summary>
+    public IReadOnlyList<int> Listed(TableData t) =>
+        t.Groups is { Sets.Length: >= 2 } groups ? [.. Enumerable.Range(0, t.RowCount).Where(r => groups.Rows(r).Count > 0)] : new RowRange(t.RowCount);
+
+    sealed class RowRange(int count) : IReadOnlyList<int>
+    {
+        public int this[int index] => index;
+        public int Count => count;
+        public IEnumerator<int> GetEnumerator() => Enumerable.Range(0, count).GetEnumerator();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
     /// <summary>The rows of its source that stand behind a row of a pivot (null for a table that is not a pivot, and a row it does not have).</summary>
     public (TableData Source, IReadOnlyList<int> Rows)? Behind(TableData pivot, int row) =>
         pivot.Groups != null && pivot.Source != null && row >= 0 && row < pivot.RowCount ? (pivot.Source, pivot.Groups.Rows(row)) : null;
@@ -1048,8 +1065,8 @@ public sealed partial class Workbook
             case "date": return new ColType(TypeKind.Date);
             case "datetime": return new ColType(TypeKind.DateTime);
             case "timespan": return new ColType(TypeKind.TimeSpan);
-            case "d" or "h" or "min" or "s":
-                Error("SR218", $"'{d.TypeText}' is how a length of time is written in a formula (10min, 1.5h, 3d, 90s), not a unit: for a column of them write `timespan`", d.Line, t.Name, d.Name);
+            case "d" or "h" or "min" or "s" or "ms":
+                Error("SR218", $"'{d.TypeText}' is how a length of time is written in a formula (250ms, 90s, 10min, 1.5h, 3d), not a unit: for a column of lengths of time (1200ms, 0:01:30) write `timespan`; for a column of plain numbers that count {d.TypeText}, leave it a number and make a length of time from it: `col took = {d.Name} * 1{d.TypeText}`", d.Line, t.Name, d.Name);
                 return ColType.Infer;
             case "month": return new ColType(TypeKind.Month);
             case "bool": return new ColType(TypeKind.Bool);

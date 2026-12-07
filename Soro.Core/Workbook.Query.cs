@@ -41,7 +41,7 @@ public sealed partial class Workbook
         if (RowsOf(text, out var said) is var (t, rows, only))
         {
             var sb = new StringBuilder();
-            sb.AppendLine($"{t.Name}: {rows.Count} of {t.RowCount} rows");
+            sb.AppendLine($"{t.Name}: {rows.Count} of {Listed(t).Count} rows");
             if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only, places);
             return sb.ToString().TrimEnd();
         }
@@ -96,13 +96,13 @@ public sealed partial class Workbook
             }
         }
         var rows = new List<int>();
-        if (!m.Groups[3].Success) rows.AddRange(Enumerable.Range(0, t.RowCount));
+        if (!m.Groups[3].Success) rows.AddRange(Listed(t));
         else
         {
             Formula where;
             try { where = ExprParser.Parse(m.Groups[3].Value); }
             catch (SyntaxException ex) { said = $"cannot read the condition: {ex.Message}"; return null; }
-            for (int r = 0; r < t.RowCount; r++)
+            foreach (int r in Listed(t))
             {
                 var v = Chooses(Eval(where.Root, RowCtx(t, r, where, null)));
                 if (v is ErrorValue e) { said = $"row {Quote(RowLabel(t, r))}: error {e.Code}: {e.Message}"; return null; }

@@ -368,7 +368,9 @@ public sealed partial class Workbook
         if (b.Op is "<" or "<=" or ">" or ">=")
         {
             var order = Order(l, r);
-            if (order == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'");
+            // (A number of milliseconds against a length of time: what makes the one the other is said.)
+            string hint = (l, r) is (NumberValue, SpanValue) or (SpanValue, NumberValue) ? ": a number becomes a length of time multiplied by one (`ms * 1ms`, `秒 * 1s`)" : "";
+            if (order == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{hint}");
             return new BoolValue(b.Op switch { "<" => order < 0, "<=" => order <= 0, ">" => order > 0, _ => order >= 0 });
         }
 
