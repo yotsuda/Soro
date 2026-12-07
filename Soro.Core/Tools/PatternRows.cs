@@ -67,8 +67,10 @@ public static class PatternRows
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
         Made? made;
-        lock (Known)
-            if (Known.TryGetValue(path, out made) && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Pattern == pattern && made.Lines == lines && File.Exists(made.Csv)) return made.Csv;
+        lock (Known) Known.TryGetValue(path, out made);
+        // (The disk is asked outside the lock: the files of a table are asked for side by side, and on a disk far away each
+        // question takes a while.)
+        if (made != null && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Pattern == pattern && made.Lines == lines && File.Exists(made.Csv)) return made.Csv;
         // (Made outside the lock: the files of a table are made side by side.)
         {
             var rx = Reading(pattern);

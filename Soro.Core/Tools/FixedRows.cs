@@ -47,35 +47,40 @@ public static class FixedRows
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
         string shape = string.Join(",", widths) + "|" + (names == null ? "" : string.Join("\n", names));
+        // (What is known is looked at and kept under the lock; the disk is asked and the CSV written outside it, as the
+        // files of a table are asked for side by side.)
+        Made? made;
+        lock (Known) Known.TryGetValue(path, out made);
+        if (made != null && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Shape == shape && File.Exists(made.Csv)) return made.Csv;
+        var csv = Path.Combine(Path.GetTempPath(), $"{Prefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
+        try
+        {
+            using var stream = new FileStream(csv, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 20);
+            using var writer = new StreamWriter(stream, new UTF8Encoding(true), 1 << 16) { NewLine = "\n" };
+            void Line(IReadOnlyList<string> cells)
+            {
+                for (int c = 0; c < widths.Count; c++)
+                {
+                    if (c > 0) writer.Write(',');
+                    var text = c < cells.Count ? cells[c] : "";
+                    if (text.AsSpan().IndexOfAny(",\"\r\n") < 0) writer.Write(text);
+                    else { writer.Write('"'); writer.Write(text.Replace("\"", "\"\"")); writer.Write('"'); }
+                }
+                writer.Write('\n');
+            }
+            if (names != null) Line(names);
+            foreach (var line in Lines(path))
+                if (!IsRule(line)) Line(Cut(line, widths));
+        }
+        catch { Delete(csv); throw; }
         lock (Known)
         {
-            if (Known.TryGetValue(path, out var made) && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Shape == shape && File.Exists(made.Csv)) return made.Csv;
-            var csv = Path.Combine(Path.GetTempPath(), $"{Prefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
-            try
-            {
-                using var stream = new FileStream(csv, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 20);
-                using var writer = new StreamWriter(stream, new UTF8Encoding(true), 1 << 16) { NewLine = "\n" };
-                void Line(IReadOnlyList<string> cells)
-                {
-                    for (int c = 0; c < widths.Count; c++)
-                    {
-                        if (c > 0) writer.Write(',');
-                        var text = c < cells.Count ? cells[c] : "";
-                        if (text.AsSpan().IndexOfAny(",\"\r\n") < 0) writer.Write(text);
-                        else { writer.Write('"'); writer.Write(text.Replace("\"", "\"\"")); writer.Write('"'); }
-                    }
-                    writer.Write('\n');
-                }
-                if (names != null) Line(names);
-                foreach (var line in Lines(path))
-                    if (!IsRule(line)) Line(Cut(line, widths));
-            }
-            catch { Delete(csv); throw; }
+            // (What was made of the file before may still be read: it is deleted one change later.)
             if (Before.Remove(path, out var old)) Delete(old);
-            if (made != null) Before[path] = made.Csv;
+            if (Known.TryGetValue(path, out var was)) Before[path] = was.Csv;
             Known[path] = new Made(csv, info.Length, info.LastWriteTimeUtc, shape);
-            return csv;
         }
+        return csv;
     }
 
     /// <summary>The places a character takes in a font of one width: two for kana, kanji and full-width forms.</summary>

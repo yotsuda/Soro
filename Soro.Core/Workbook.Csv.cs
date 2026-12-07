@@ -37,14 +37,16 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         // grid of the file has nothing the disk has not, and it has the file's own columns, not those of all the files.
         string? data = rows ?? (JsonRows.Is(path) ? JsonRows.Csv(path, together) : null);
         if (data == null && open?.Invoke(path) is { } tree) return tree;
-        var info = new FileInfo(path);
-        outline &= info.Length > OutlineOver;
+        // (Of rows made of the file, the CSV they were made into is the file as it stands: a file that changes is made into
+        // another. Its length is asked only to know whether to read it in outline.)
+        var info = data != null && !outline ? null : new FileInfo(path);
+        outline = outline && info!.Length > OutlineOver;
         // (Asked for the files of a table side by side: what is known is looked at and kept under a lock, read outside it.)
         (DateTime Written, long Length, CsvTree Tree) kept;
         lock (_disk)
         {
-            if (_disk.TryGetValue(path, out kept) && kept.Written == info.LastWriteTimeUtc && kept.Length == info.Length && (OutlineOf(kept.Tree) != null) == outline
-                && _rows.GetValueOrDefault(path) == data) return kept.Tree;
+            if (_disk.TryGetValue(path, out kept) && _rows.GetValueOrDefault(path) == data && (OutlineOf(kept.Tree) != null) == outline
+                && (data != null || kept.Written == info!.LastWriteTimeUtc && kept.Length == info.Length)) return kept.Tree;
         }
         // As the grid reads it: its encoding and the sign between its fields are found from the file.
         CsvTree read;
@@ -58,8 +60,8 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         else read = CsvFile.ReadTree(data ?? path);
         lock (_disk)
         {
-            _disk[path] = (info.LastWriteTimeUtc, info.Length, read);
-            if (data != null) _rows[path] = data;
+            _disk[path] = (info?.LastWriteTimeUtc ?? default, info?.Length ?? -1, read);
+            if (data != null) _rows[path] = data; else _rows.Remove(path);
         }
         return read;
     }
