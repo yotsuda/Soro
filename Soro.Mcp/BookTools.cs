@@ -29,7 +29,7 @@ public static class BookTools
         + "Soro calculates and reports what does not add up, naming the row and the reason. "
         + "When a calculation over tabular data is to be built and kept (an estimate, a budget against actuals, a comparison of measurements, a profit and loss table) "
         + "and no other format is named, write a Soro book. "
-        + "Read soro_readGuide once before writing the first book; for a task (reading logs, budget against actuals, an estimate, putting data right, presenting what you found), read its part `tasks` first. Look at a CSV file with soro_inspectCsv instead of reading it. "
+        + "Read soro_readGuide once before writing the first book; for a task (reading logs, budget against actuals, an estimate, putting data right, presenting what you found), read its part `tasks` first. Look at a data file (CSV, rows of JSON, a log, a text of columns at fixed places) with soro_inspectFile instead of reading it. "
         + "Write and change a book only with soro_proposeBook, which writes it only if it can be read, and returns every table, total, check and finding; read one with soro_readBook. "
         + "soro_explain shows how one cell got its value, soro_query answers a question without changing anything, and soro_editRows changes cells and rows of the CSV files by key. "
         + "soro_solve finds values for a `solve` block of the book (what price breaks even, how to share out a budget: conditions to meet, something to make as large or small as it can be) and says whether what it found is the best there is: use it instead of trying values yourself. "
@@ -45,9 +45,9 @@ public static class BookTools
         return stream is null ? "The guide is missing from this build." : new StreamReader(stream).ReadToEnd();
     }
 
-    [McpServerTool(Name = "soro_inspectCsv", ReadOnly = true, Idempotent = true)]
-    [Description("Describes a CSV file without returning its rows: for each column its kind (number, date, month, text), how many cells are empty, its range or its values, and the cells that do not fit; then a start for the `table` that reads it. Also a log written as text (.log, .txt): its first lines, the kinds of its lines and how many of each, a `pattern` and a `lines` to read it by; and a text of columns at fixed places, with the `widths` to cut it by. What looks like a secret (a token, a password written out) is said by kind and line, never shown. Use it before writing a table, instead of reading the file.")]
-    public static string InspectCsv([Description("The file's absolute path: CSV or TSV, rows of JSON (.jsonl, .ndjson, .json, .log), a log written as text (.log, .txt), or a text of columns at fixed places.")] string path) => Inspector.Describe(path);
+    [McpServerTool(Name = "soro_inspectFile", ReadOnly = true, Idempotent = true)]
+    [Description("Describes a data file without returning its rows (CSV, TSV, rows of JSON, a log written as text, a text of columns at fixed places): for each column its kind (number, date, month, text), how many cells are empty, its range or its values, and the cells that do not fit; then a start for the `table` that reads it. Also a log written as text (.log, .txt): its first lines, the kinds of its lines and how many of each, a `pattern` and a `lines` to read it by; and a text of columns at fixed places, with the `widths` to cut it by. What looks like a secret (a token, a password written out) is said by kind and line, never shown. Use it before writing a table, instead of reading the file.")]
+    public static string InspectFile([Description("The file's absolute path: CSV or TSV, rows of JSON (.jsonl, .ndjson, .json, .log), a log written as text (.log, .txt), or a text of columns at fixed places.")] string path) => Inspector.Describe(path);
 
     [McpServerTool(Name = "soro_readBook", ReadOnly = true, Idempotent = true)]
     [Description("Calculates a book and returns it: every value, each table and pivot with its first rows and totals, how the checks came out, every finding with its line, and the source text to copy `old` from for soro_proposeBook.")]

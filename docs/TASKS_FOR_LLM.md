@@ -5,7 +5,7 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 
 ## Always
 
-- Look at a data file with `soro_inspectCsv`, not by reading it. It gives each column's kind, empty
+- Look at a data file with `soro_inspectFile`, not by reading it. It gives each column's kind, empty
   cells and odd cells, and a start for the table. Its `key` line is a guess from distinct values:
   drop it for logs and for any file where a value may repeat.
 - Write and change a book only with `soro_proposeBook` (it writes nothing that cannot be read). Change
@@ -19,11 +19,11 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 
 ## Logs: what happened, across applications, by time
 
-1. **Look at each file.** `soro_inspectCsv` on each: CSV, TSV, and rows of JSON (`.jsonl`, `.ndjson`,
+1. **Look at each file.** `soro_inspectFile` on each: CSV, TSV, and rows of JSON (`.jsonl`, `.ndjson`,
    `.json`, `.log`) are read as tables. Find in each the time column and the message column.
    Text in columns at fixed places: a `table … from x.txt` with `widths` (section 3 of `write`);
-   `soro_inspectCsv` gives the widths it would cut by.
-   **A log written as text** (`2027-01-05 10:00:01 [ERROR] …`): `soro_inspectCsv` says so, shows
+   `soro_inspectFile` gives the widths it would cut by.
+   **A log written as text** (`2027-01-05 10:00:01 [ERROR] …`): `soro_inspectFile` says so, shows
    its first lines and gives a `pattern` to start from. Check the pattern against those lines:
    ```
    table app from app.log
@@ -31,7 +31,7 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
    ```
    Its named groups are the columns. A line the pattern does not find goes on the row above, in its
    last column (a stack trace stays with its error); `line()` is the row's first line.
-   `soro_inspectCsv` also counts the **kinds of lines** (by how they start) and says which start with
+   `soro_inspectFile` also counts the **kinds of lines** (by how they start) and says which start with
    a time: when many do not (bodies of answers, HTML, JSON), keep the others out before the pattern
    with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). A day that is only in the name of the file
    or its folder: `col 日時 = datetime(stem() + " " + 時刻, "yyyy-MM-dd HH:mm:ss.fff")`. Many logs in
@@ -53,7 +53,7 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
    `col NAME = A, B`: what the column is in each source, in their order (any formula of that
    source's columns). One formula alone: the same for every row. `source()`, `file()`, `line()`:
    where the row is from; keep `ファイル` and `行`, they are how you name a row later.
-3. **Check each time column is a time**: `soro_inspectCsv` says `datetime` for it. Two sources may
+3. **Check each time column is a time**: `soro_inspectFile` says `datetime` for it. Two sources may
    write times in two ways, as long as each is read as a time. One read as `text` (a way of writing
    Soro does not know) does not sort with the others: tell the user.
 4. **Narrow down** with questions, not by reading rows:
@@ -143,8 +143,8 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
 
 ## Budget against actuals, or any data with totals to check
 
-1. `soro_inspectCsv` each file. A table for each, with its key (an id that never repeats) and its
-   types (`col 金額 : 円`: a unit makes sums safe; `soro_inspectCsv` says which columns are numbers).
+1. `soro_inspectFile` each file. A table for each, with its key (an id that never repeats) and its
+   types (`col 金額 : 円`: a unit makes sums safe; `soro_inspectFile` says which columns are numbers).
 2. Calculated columns (`col 差 = 実績 - 予算`), `total` for the columns to add up, and a `check`
    for what must hold (`check sum(実績.金額) = 合計.金額`). A check that fails names its rows.
 3. A pivot to compare by month or by item (`rows`, `cols`, `cell sum(金額)`).

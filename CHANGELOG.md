@@ -78,9 +78,9 @@ The first release, as a preview.
   first rows of a table made from another.
 - `[book]` **Logs in folders, and only the lines wanted**: `from Logs/**/*.log`; `lines "REGEX"` keeps the lines a log
   is read from (those with a time, not the bodies of answers between them).
-- `[ai]` **`soro_inspectCsv` on a text of columns at fixed places** cuts it, describes its columns and gives the
+- `[ai]` **`soro_inspectFile` on a text of columns at fixed places** cuts it, describes its columns and gives the
   `widths`.
-- `[ai]` **`soro_inspectCsv` on a log** counts its kinds of lines, offers a `lines` and a pattern (a time without a day
+- `[ai]` **`soro_inspectFile` on a log** counts its kinds of lines, offers a `lines` and a pattern (a time without a day
   too), and says what looks like a secret (a JWT, a Bearer token, a password written out) by kind and line, never the
   value. `mask secrets` and `mask COLUMN` keep them out of what is shown.
 - `[book]` **A request and its answer on two lines**: in `next`, `prev` and `cumsum`, `where` says which rows count, and

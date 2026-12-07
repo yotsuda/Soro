@@ -60,7 +60,7 @@
   ピボットは元の表を集計する数式、`value` は名前つきのセル、`check` は TRUE/FALSE のセル。数式に直せない列（`cumsum`・`prev`）は
   値で書いて報告する。CLI の `soro export`、MCP の `soro_export`、VS Code のコマンド「Excel に書き出す」
 - CLI（`soro`）: `check`（`--json`）、`explain`、`query`、`inspect`、`export`
-- MCP サーバー（`soro-mcp`、DESIGN 7 章）: readGuide / inspectCsv / readBook / proposeBook / explain / query / editRows / export。
+- MCP サーバー（`soro-mcp`、DESIGN 7 章）: readGuide / inspectFile / readBook / proposeBook / explain / query / editRows / export。
   mcp-sitter でつないで一通り使った。Claude Code への登録はまだ（`tools/Deploy-Mcp.ps1`）
 
 ### 確かめたことと、確かめていないこと

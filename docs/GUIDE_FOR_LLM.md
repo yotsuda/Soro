@@ -6,7 +6,7 @@ does not add up, naming the row and the reason.
 
 ## 1. How to work
 
-1. **Look at the data first**: `soro_inspectCsv` on each CSV. It says what each column holds, what
+1. **Look at the data first**: `soro_inspectFile` on each file (CSV, rows of JSON, a log, a text of columns at fixed places). It says what each column holds, what
    is empty and which cells do not fit. Do not read a CSV file yourself: it may be large.
 2. **Write the book** with `soro_proposeBook`. It is refused, with what to fix, when it cannot be
    read (a line that does not parse, a name that is not there). Otherwise it is written and you get
