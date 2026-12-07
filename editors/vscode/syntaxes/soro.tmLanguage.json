@@ -4,13 +4,17 @@
   "scopeName": "source.soro",
   "patterns": [
     {
-      "comment": "```md … ```: a text in Markdown. Nothing between the two lines is the book (it comes before the comment: // is two slashes there)",
+      "comment": "```md … ```: a text in Markdown. Nothing between the two lines is the book (it comes before the comment: // is two slashes there). `while`, not `end`: an `end` is not looked for while Markdown's own rules are open (a list item takes the indented ``` that closes the fence as the start of a block of code, and the rest of the book is Markdown); a `while` is tried at the start of every line before them. The closing line is then the book's, the rule after this one",
       "begin": "^\\s*(`{3,})(md|markdown)\\s*$",
-      "end": "^\\s*(\\1`*)\\s*$",
+      "while": "^(?!\\s*\\1`*\\s*$)",
       "beginCaptures": { "1": { "name": "punctuation.definition.fenced.soro" }, "2": { "name": "keyword.control.soro" } },
-      "endCaptures": { "1": { "name": "punctuation.definition.fenced.soro" } },
       "contentName": "meta.embedded.block.markdown",
       "patterns": [ { "include": "text.html.markdown" } ]
+    },
+    {
+      "comment": "``` alone on its line: what closes a text in Markdown",
+      "match": "^\\s*(`{3,})\\s*$",
+      "captures": { "1": { "name": "punctuation.definition.fenced.soro" } }
     },
     { "include": "#comment" },
     {
