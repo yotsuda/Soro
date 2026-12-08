@@ -12,7 +12,11 @@ public sealed partial class Workbook
     /// <summary>The functions of text a formula calls.</summary>
     public static readonly string[] TextFunctions = ["text", "number", "span", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match"];
 
-    readonly Dictionary<string, Regex> _patterns = [];
+    // The patterns of `match`, each made once and compiled: a column of a log's rows runs one on every row (a million).
+    // Of every version of every book (a book is made again at each edit; a pattern is the same whoever asks), and asked
+    // for side by side. (Patterns typed one letter at a time are each one: past so many, they are let go.)
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Regex> _patterns = new();
+    const int MostPatterns = 500;
 
     Value TextFunction(CallExpr c, Ctx ctx)
     {
@@ -154,9 +158,10 @@ public sealed partial class Workbook
                 {
                     // `^` and `$` at the start and end of every line of the text: a row of a log with a stack trace under it holds
                     // several lines, and `(\d+)ms$` is meant for the end of its first one.
-                    try { rx = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Multiline, TimeSpan.FromSeconds(1)); }
+                    try { rx = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Compiled, TimeSpan.FromSeconds(1)); }
                     catch (ArgumentException e) { return Err("SR303", $"'{pattern}' is not a pattern: {e.Message}"); }
-                    _patterns[pattern] = rx;
+                    if (_patterns.Count >= MostPatterns) _patterns.Clear();
+                    rx = _patterns.GetOrAdd(pattern, rx);
                 }
                 try
                 {
