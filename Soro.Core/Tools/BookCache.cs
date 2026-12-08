@@ -7,34 +7,35 @@ namespace Soro;
 /// </summary>
 public sealed class BookInputs
 {
-    readonly Dictionary<string, (long Length, DateTime Written)> _files;
-    readonly string[] _patterns;
-    readonly string _dir;
+    readonly Workbook.ReadFiles[] _tables;
+    readonly string[] _foundNothing;
 
-    BookInputs(Dictionary<string, (long, DateTime)> files, string[] patterns, string dir) => (_files, _patterns, _dir) = (files, patterns, dir);
+    BookInputs(Workbook.ReadFiles[] tables, string[] foundNothing) => (_tables, _foundNothing) = (tables, foundNothing);
 
-    /// <summary>What the book read, as it is now. <paramref name="dir"/>: the folder the book's paths are from.</summary>
-    public static BookInputs Of(Workbook book, string dir)
+    /// <summary>
+    /// What the book read, as it was when it was read: kept by the units of its tables' rows (a table taken from the
+    /// version before, with what that version read), so the disk is not asked.
+    /// </summary>
+    public static BookInputs Of(Workbook book)
     {
-        var files = new Dictionary<string, (long, DateTime)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var file in book.Tables.SelectMany(t => t.FilesRead).Distinct(StringComparer.OrdinalIgnoreCase))
-            if (new FileInfo(file) is { Exists: true } info) files[file] = (info.Length, info.LastWriteTimeUtc);
-        return new BookInputs(files, Patterns(book, dir), dir);
+        var (tables, nothing) = book.WhatWasRead;
+        return new BookInputs([.. tables], [.. nothing]);
     }
 
     /// <summary>Whether every file the book read is as it was, and its patterns find the same files.</summary>
-    public bool Unchanged(Workbook book)
+    public bool Unchanged()
     {
-        foreach (var (file, (length, written)) in _files)
-            if (new FileInfo(file) is not { Exists: true } info || info.Length != length || info.LastWriteTimeUtc != written) return false;
-        return Patterns(book, _dir).SequenceEqual(_patterns);
+        foreach (var read in _tables)
+        {
+            foreach (var (file, length, written) in read.Files)
+                if (new FileInfo(file) is not { Exists: true } info || info.Length != length || info.LastWriteTimeUtc != written) return false;
+            foreach (var (pattern, found) in read.Listings)
+                if (!Workbook.Glob(pattern).Order(StringComparer.Ordinal).SequenceEqual(found)) return false;
+        }
+        foreach (var pattern in _foundNothing)
+            if (Workbook.Glob(pattern).Length > 0) return false;
+        return true;
     }
-
-    // What the book's patterns find now, written as one text per pattern: a file added or taken away is a change.
-    static string[] Patterns(Workbook book, string dir) =>
-        [.. book.Decl.Tables.SelectMany(t => (t.SourceFile ?? "").Split(',').Concat(t.Parts.Where(p => p.IsFile).Select(p => p.Source)))
-            .Select(p => p.Trim()).Where(p => p.Contains('*') || p.Contains('?'))
-            .Select(p => p + "\u0000" + string.Join("\u0000", Workbook.Glob(System.IO.Path.GetFullPath(System.IO.Path.Combine(dir, p))).Order(StringComparer.OrdinalIgnoreCase)))];
 }
 
 /// <summary>
@@ -80,7 +81,7 @@ public static class BookCache
             var kept = Books.FirstOrDefault(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase));
             if (kept != null && kept.Text == text)
             {
-                if (kept.Inputs.Unchanged(kept.Book)) { kept.Used = DateTime.UtcNow; return (kept.Book, kept.Made); }
+                if (kept.Inputs.Unchanged()) { kept.Used = DateTime.UtcNow; return (kept.Book, kept.Made); }
                 Books.Remove(kept);
             }
             if (!Making.TryGetValue(key, out making!))
@@ -116,6 +117,6 @@ public static class BookCache
         var dir = System.IO.Path.GetDirectoryName(full)!;
         // (Its files as they were read for it, read again when they changed on the disk: the same trees where they did not.)
         var book = new Workbook(text, dir, previous?.Sources, previous: previous);
-        return new Kept(full, text, book, BookInputs.Of(book, dir), DateTime.UtcNow);
+        return new Kept(full, text, book, BookInputs.Of(book), DateTime.UtcNow);
     }
 }

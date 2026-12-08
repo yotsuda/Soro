@@ -621,7 +621,8 @@ public sealed partial class Server(JsonRpc rpc)
             }
             doc.Book = book;
             doc.BookText = text;
-            doc.Inputs = BookInputs.Of(book, doc.Dir);
+            // (What it read, as its tables' units keep it: the disk is asked only when the editor asks whether it changed.)
+            doc.Inputs = BookInputs.Of(book);
             // (Calculated: one who asks for the book from here on is shown this one. Left until the end, a preview that
             // asked while the bookmarks of the files were still being told was told nothing at all.)
             lock (doc) if (doc.Calculating == mine) doc.CalculatingText = null;
@@ -695,7 +696,7 @@ public sealed partial class Server(JsonRpc rpc)
         string? going;
         lock (doc) going = doc.CalculatingText;
         if (going == doc.Text) return new { known = true };
-        if (doc.Book is { } book && doc.BookText == doc.Text && doc.Inputs?.Unchanged(book) == true) { await Republish(doc); return new { known = true }; }
+        if (doc.Book is { } book && doc.BookText == doc.Text && doc.Inputs?.Unchanged() == true) { await Republish(doc); return new { known = true }; }
         await Update(doc);
         return new { known = true };
     }

@@ -271,6 +271,29 @@ public sealed partial class Workbook
     /// </summary>
     public IReadOnlyCollection<string> ListedFolders { get { lock (_listedFolders) return [.. _listedFolders]; } }
 
+    /// <summary>
+    /// What a table read from its files, as it was when it was read: each file's size and time of writing (as its folder
+    /// listed it, or as it was asked when named), and the files each of its patterns (a full path) found, in order. Part of
+    /// what its rows came to (<see cref="FileRows"/>): a table whose rows are taken from the version before read what that
+    /// version read, so what a book read is known without asking the disk again (<see cref="BookInputs"/>).
+    /// </summary>
+    internal sealed record ReadFiles(IReadOnlyList<(string File, long Length, DateTime Written)> Files, IReadOnlyList<(string Pattern, string[] Found)> Listings);
+
+    // The patterns (full paths) that found no file: the tables of them have no rows, and a file that comes there later is
+    // a change.
+    readonly HashSet<string> _foundNothing = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What the book read, as it was when it was read: of each table that reads files, and the patterns that found none.</summary>
+    internal (IEnumerable<ReadFiles> Tables, IReadOnlyCollection<string> FoundNothing) WhatWasRead
+    {
+        get
+        {
+            lock (_foundNothing)
+                // (Of every table with a unit: the sources of a table of several too, which are not among the book's tables.)
+                return (_keyed.Values.Select(t => t.Rows?.Made).OfType<FileRows>().Select(r => r.Read).ToList(), [.. _foundNothing]);
+        }
+    }
+
     void LoadCsv(TableData t)
     {
         var pattern = t.Decl.SourceFile!;
@@ -284,6 +307,7 @@ public sealed partial class Workbook
         // what a file is made into is named by its size and time without asking each file again.)
         var listed = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
         FileInfo Listed(string file) => listed.TryGetValue(file, out var info) ? info : new FileInfo(file);
+        var listings = new List<(string Pattern, string[] Found)>();
         foreach (var part in parts)
         {
             var full = Path.GetFullPath(Path.Combine(BaseDir, part));
@@ -296,10 +320,12 @@ public sealed partial class Workbook
                 foreach (var f in infos) listed[f.FullName] = f;
                 of = [.. infos.Select(f => f.FullName)];
                 Array.Sort(of, StringComparer.Ordinal);
+                listings.Add((full, of));
             }
             else of = File.Exists(full) ? [full] : [];
             if (of.Length == 0)
             {
+                if (part.Contains('*') || part.Contains('?')) lock (_foundNothing) _foundNothing.Add(full);
                 Error("SR222", $"no file matches '{part}' (looked in {BaseDir})", t.Decl.At, t.Name);
                 return;
             }
@@ -374,7 +400,9 @@ public sealed partial class Workbook
 
         // The rows: those of the version before, when the table says the same of them and its files are the same trees.
         var green = new Green([.. t.Decl.Shape, .. files, .. trees]);
-        t.Rows = Kept(new RowsKey(t.Key!), green) ?? Make(new RowsKey(t.Key!), green, () => FileRowsOf(t, files, trees));
+        // (What it read, as it was, is part of what they come to: taken, they are of what the version before read.)
+        t.Rows = Kept(new RowsKey(t.Key!), green) ?? Make(new RowsKey(t.Key!), green, () => FileRowsOf(t, files, trees, new ReadFiles(
+            [.. files.Select(f => (File: f, Info: Listed(f))).Where(f => f.Info.Exists).Select(f => (f.File, f.Info.Length, f.Info.LastWriteTimeUtc))], listings)));
         var rows = (FileRows)t.Rows.Made!;
         if (rows.Header == null) return;
         t.RowCount = rows.Count;
@@ -396,9 +424,9 @@ public sealed partial class Workbook
     /// <see cref="Header"/> null: the files have no columns (an empty file, files of other columns), as was said. The
     /// record of a row is in its chunk (DESIGN.md §11.8: not an array of them all, made again for each version).
     /// </summary>
-    internal sealed record FileRows(int Count, List<Segment> Segments, string[]? Header, CsvFile? Outlined, int[]? RecordOf);
+    internal sealed record FileRows(int Count, List<Segment> Segments, string[]? Header, CsvFile? Outlined, int[]? RecordOf, ReadFiles Read);
 
-    FileRows FileRowsOf(TableData t, string[] files, CsvTree?[] trees)
+    FileRows FileRowsOf(TableData t, string[] files, CsvTree?[] trees, ReadFiles read)
     {
         var told = Progress.Value;
         bool named0 = t.Decl.ColumnNames != null || t.Decl.ReadsText;
@@ -430,7 +458,7 @@ public sealed partial class Workbook
             if (header == null)
             {
                 var twice = head.GroupBy(h => h).FirstOrDefault(g => g.Count() > 1);
-                if (twice != null) { Error("SR223", $"'{name}' has two columns named '{twice.Key}'", t.Decl.At, t.Name); return new FileRows(0, [], null, null, null); }
+                if (twice != null) { Error("SR223", $"'{name}' has two columns named '{twice.Key}'", t.Decl.At, t.Name); return new FileRows(0, [], null, null, null, read); }
                 header = head;
             }
             else if (!header.SequenceEqual(head))
@@ -459,9 +487,9 @@ public sealed partial class Workbook
                 firstRecord += chunk.Length;
             }
         }
-        if (header == null) return new FileRows(0, [], null, null, null);
+        if (header == null) return new FileRows(0, [], null, null, null, read);
         var large = files.Length == 1 && trees[0] is { } one ? _sources.OutlineOf(one) : null;
-        return new FileRows(count, segments, header, large, large == null ? null : [.. places]);
+        return new FileRows(count, segments, header, large, large == null ? null : [.. places], read);
     }
 
     /// <summary>

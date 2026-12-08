@@ -722,4 +722,32 @@ public class SourcesTests
         Assert.NotSame(written, BookCache.Get(path).Book);
         BookCache.Forget(path);
     }
+
+    [Fact]
+    public void What_a_book_read_is_kept_by_its_rows_and_is_asked_of_the_disk_only_when_wanted()
+    {
+        var dir = TestDirs.New();
+        Directory.CreateDirectory(Path.Combine(dir, "Logs"));
+        File.WriteAllText(Path.Combine(dir, "Logs", "a.log"), RequestLog(5));
+        const string text = "table log from Logs/*.log\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\ntable more from More/*.log\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n";
+        var first = new Workbook(text, dir);
+        // (A page of the book written again: its tables taken as they were, with what they read.)
+        var next = new Workbook(text + "page p\n  ```md\n  x\n  ```\n", dir, first.Sources, previous: first);
+        Assert.Same(first.WhatWasRead.Tables.First(), next.WhatWasRead.Tables.First());
+        var inputs = BookInputs.Of(next);
+        Assert.True(inputs.Unchanged());
+        // A file the pattern that found nothing finds now.
+        Directory.CreateDirectory(Path.Combine(dir, "More"));
+        File.WriteAllText(Path.Combine(dir, "More", "m.log"), RequestLog(1));
+        Assert.False(inputs.Unchanged());
+        File.Delete(Path.Combine(dir, "More", "m.log"));
+        Assert.True(inputs.Unchanged());
+        // A file written to, and one added.
+        File.AppendAllText(Path.Combine(dir, "Logs", "a.log"), RequestLog(1));
+        Assert.False(inputs.Unchanged());
+        var after = BookInputs.Of(new Workbook(text, dir));
+        Assert.True(after.Unchanged());
+        File.WriteAllText(Path.Combine(dir, "Logs", "b.log"), RequestLog(1));
+        Assert.False(after.Unchanged());
+    }
 }
