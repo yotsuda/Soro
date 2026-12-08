@@ -155,6 +155,34 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_column_made_again_whose_cells_come_to_what_they_were_is_read_as_it_was()
+    {
+        // (DESIGN.md §11.18: the formula said another way, to the same cells. The keys of the pivot by it, chunk by chunk,
+        // read the blocks of its cells: those of the version before, so they are taken as they were.)
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate();
+        // (Written with another blank: a statement of another text, so a column made again.)
+        string again = Book.Replace("col month = day.yearMonth", "col month =  day.yearMonth");
+        Assert.NotEqual(Book, again);
+        var after = desk.Calculate(again);
+        Assert.Empty(after.Diagnostics);
+        Assert.NotSame(before.Units[new CellsKey("items", "month")], after.Units[new CellsKey("items", "month")]);
+        Same(after, desk.Fresh(again));
+        int chunks = after.FindTable("items")!.Segments.Count;
+        Assert.True(chunks > 1);
+        Assert.Equal(chunks, after.Backdated);
+        var keys = after.Units.Where(u => u.Key is ChunkKey { What: ("keys", "month", -1, null) }).ToList();
+        Assert.Equal(chunks, keys.Count);
+        Assert.All(keys, u => Assert.Same(before.Units[u.Key], u.Value));
+
+        // Cells that come to something else: none is as it was.
+        string other = Book.Replace("col month = day.yearMonth", "col month = day.year");
+        var changed = desk.Calculate(other);
+        Same(changed, desk.Fresh(other));
+        Assert.Equal(0, changed.Backdated);
+    }
+
+    [Fact]
     public void A_condition_said_in_a_value_or_a_text_is_told_chunk_by_chunk()
     {
         // (DESIGN.md §11.12: where no row asks, the rows a condition keeps of a file's table are those of the chunks' units.)

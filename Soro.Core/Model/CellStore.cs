@@ -226,6 +226,53 @@ internal sealed class CellStore
         return _taken != null;
     }
 
+    /// <summary>
+    /// Once every cell is worked out (of a column made again, its formula changed): the block of each chunk whose cells
+    /// came to what they were in the version before is that block itself (DESIGN.md §11.18). What read the block there
+    /// reads the same block here, and is taken as it was. How many were.
+    /// </summary>
+    public int Backdate(CellStore before)
+    {
+        if (_layout.Chunks is not { } chunks) return 0;
+        // (Side by side: the cells of 1.46 million rows compared on one thread were a tenth of a version.)
+        var found = new Block?[chunks.Length];
+        Parallel.For(0, chunks.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, b =>
+        {
+            if (_taken?[b] == true || Volatile.Read(ref _blocks[b]) is not { Whole: true } now) return;
+            int was = before._layout.BlockOf(chunks[b]);
+            if (was >= 0 && before._blocks[was] is { Whole: true } block && Same(now, block)) found[b] = block;
+        });
+        int same = 0;
+        for (int b = 0; b < chunks.Length; b++)
+        {
+            if (found[b] is not { } block) continue;
+            Volatile.Write(ref _blocks[b], block);
+            (_taken ??= new bool[_blocks.Length])[b] = true;
+            same++;
+        }
+        return same;
+    }
+
+    // Whether two blocks hold the same cells: the same kinds, and the same of each (a number with the same digits after the
+    // point too: 1.0 is not shown as 1.00). A value of another kind is the same when it says it is.
+    static bool Same(Block a, Block b)
+    {
+        if (!a.Kinds.AsSpan().SequenceEqual(b.Kinds)) return false;
+        for (int i = 0; i < a.Kinds.Length; i++)
+        {
+            bool same = a.Kinds[i] switch
+            {
+                Text => string.Equals((string)a.Refs![i]!, (string)b.Refs![i]!, StringComparison.Ordinal),
+                Other => Equals(a.Refs![i], b.Refs![i]),
+                Day or Time => a.Longs![i] == b.Longs![i],
+                >= Number => a.Numbers![i] == b.Numbers![i] && a.Numbers[i].Scale == b.Numbers[i].Scale,
+                _ => true,
+            };
+            if (!same) return false;
+        }
+        return true;
+    }
+
     /// <summary>The block of a chunk's cells (of a file's table), as a thing to tell one from another by; null: none.</summary>
     public object? BlockOf(ChunkCells chunk) => _layout.BlockOf(chunk) is >= 0 and var b ? Volatile.Read(ref _blocks[b]) : null;
 

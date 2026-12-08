@@ -108,7 +108,16 @@ public sealed partial class Workbook
             Work(blocks[b].From, blocks[b].To);
         }
         if (beside >= 0) lock (ColumnsBeside) ColumnsBeside.Add((t.Name, c.Name, why, first, beside, clock.ElapsedMilliseconds));
+        // (A column made again, as when its formula changed: the blocks whose cells came to what they were in the version
+        // before are those blocks, and what read them there is taken. DESIGN.md §11.18.)
+        if (t.Key != null && _before?.GetValueOrDefault(new CellsKey(t.Key, c.Name)) is { Made: Cells { Values: var was } } && !ReferenceEquals(was, cells))
+            Interlocked.Add(ref _backdated, cells.Backdate(was));
     }
+
+    int _backdated;
+
+    /// <summary>How many blocks of cells of columns made again came to what they were, and are those of the version before.</summary>
+    internal int Backdated => _backdated;
 
     // The rows of a block of cells worked out by one thread.
     const int Block = 16384;
