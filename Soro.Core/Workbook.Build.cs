@@ -1097,11 +1097,53 @@ public sealed partial class Workbook
 
     sealed record Look(int[] Order, Dictionary<string, Value> Totals);
 
+    // The rows of a file's table a reader's filters let through, chunk by chunk, each a unit of its chunk: when the log
+    // grows, only its new chunks are asked. Null when they cannot be: the table has no chunks, or a filter speaks of the
+    // numbers of the whole column ("top 10", ">avg"), which a chunk alone does not tell.
+    List<int>? PassingByChunks(TableData t, List<ColumnFilter> filters)
+    {
+        if (t.Segments.Count == 0 || Ordered(t)) return null;
+        var columns = t.Shown;
+        bool whole = false;
+        var tests = filters.Select(f => (Column: columns[f.Column], Holds: CsvStore.Matcher(f, () => { whole = true; return [0m]; }))).ToList();
+        if (whole) return null;
+        var what = ("look", string.Join("\u001e", filters.Select(f => $"{columns[f.Column].Name}\u001f{f.Text}\u001f{(f.Values == null ? "\u0000" : string.Join("\u001f", f.Values))}")));
+        var rows = new List<int>();
+        foreach (var s in t.Segments)
+        {
+            var kept = OfChunk(t, s, what, () =>
+            {
+                var passing = new List<int>();
+                for (int i = 0; i < s.Cells.Rows.Length; i++)
+                {
+                    int r = s.FirstRow + i;
+                    At(t, r);
+                    bool all = true;
+                    // (A cell asked for as it is notes nothing: its column is noted, at this row.)
+                    foreach (var (column, holds) in tests)
+                    {
+                        Note(t, r, column);
+                        if (!holds(Plain(GetCell(t, r, column)))) { all = false; break; }
+                    }
+                    if (all) passing.Add(i);
+                }
+                return passing.ToArray();
+            });
+            foreach (int i in kept) rows.Add(s.FirstRow + i);
+        }
+        return rows;
+    }
+
     // The rows of a table a reader's filters let through, in the order of the column sorted by.
     int[] ViewedRows(TableData t, IReadOnlyList<ColumnFilter> filters, int? sortColumn, bool descending, int? around)
     {
         var columns = t.Shown;
         var wanted = filters.Where(f => f.Column >= 0 && f.Column < columns.Count && (f.Text.Trim().Length > 0 || f.Values != null)).ToList();
+        // What the look reads (its cells are asked for as they are, which notes nothing): the columns filtered and sorted
+        // by, and of a pivot that lists its rows in an order, every column.
+        foreach (var f in wanted) Note(t, columns[f.Column]);
+        if (sortColumn is { } sorting && sorting >= 0 && sorting < columns.Count) Note(t, columns[sorting]);
+        if (Ordered(t)) foreach (var listing in t.Columns) Note(t, listing);
         var texts = new Dictionary<int, string[]>();
         string[] Texts(int column) => texts.TryGetValue(column, out var known) ? known
             : texts[column] = [.. Enumerable.Range(0, t.RowCount).Select(r => Plain(GetCell(t, r, columns[column])))];
@@ -1124,7 +1166,7 @@ public sealed partial class Workbook
 
         // (Of a pivot with `sort` or `top`: among the rows it lists, in its order unless the reader sorts them.)
         var listed = Ordered(t) ? Listed(t) : null;
-        var shown = wanted.Count == 0 ? listed?.ToList() ?? [.. Enumerable.Range(0, t.RowCount)] : Passing(wanted, whole: false);
+        var shown = wanted.Count == 0 ? listed?.ToList() ?? [.. Enumerable.Range(0, t.RowCount)] : PassingByChunks(t, wanted) ?? Passing(wanted, whole: false);
         if (listed != null && wanted.Count > 0) { var keep = new HashSet<int>(listed); shown = [.. listed.Where(r => keep.Contains(r) && shown.Contains(r))]; }
         var keys = sortColumn is { } c && c >= 0 && c < columns.Count ? new List<(Column, bool)> { (columns[c], descending) } : [];
         var order = Sorted(t, shown, keys);

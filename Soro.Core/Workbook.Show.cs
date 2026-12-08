@@ -43,10 +43,18 @@ public sealed partial class Workbook
     void Show()
     {
         var taken = new HashSet<string>(_tables.Keys);
+        // Each a unit of the book (DESIGN.md §11.27): what it says of its table, and the rows and the columns of it. A chart
+        // split `by` a column, or a view, goes through every row: a word of a page typed did that again. (Its cells are
+        // asked for as they are, which notes nothing: every column of the table is noted, the few of a pivot.)
         foreach (var d in Decl.Views)
-            if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t && View(d, t) is { } view) Views.Add(view);
+            if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t
+                && Made(new LeafKey("view", d.Name, t.Key), new Green(d.At, d.Across, string.Join("\u001f", d.Show), d.Note, d.Stripes), () => { Note(t.Rows); foreach (var c in t.Columns) Note(t, c); return View(d, t); }) is { } view)
+                Views.Add(view);
         foreach (var d in Decl.Charts)
-            if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t && Draw(d, t) is { } chart) Charts.Add(chart);
+            if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t
+                && Made(new LeafKey("chart", d.Name, t.Key), new Green(d.At, d.Kind, d.Colors ?? Decl.Colors, d.Style ?? Decl.Style, string.Join("\u001f", d.Values), d.By, d.X, d.Note),
+                    () => { Note(t.Rows); foreach (var c in t.Columns) Note(t, c); return Draw(d, t); }) is { } chart)
+                Charts.Add(chart);
     }
 
     bool Named(string name, Statement? line, HashSet<string> taken)

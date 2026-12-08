@@ -227,6 +227,8 @@ public sealed partial class Workbook
         // The rows a place or a key names: asked of every row only when the book names some.
         if (marks.Places.Count > 0 || marks.Keys.Count > 0)
         {
+            // (A key is asked of its cells as they are, which notes nothing: its columns are noted.)
+            if (marks.Keys.Count > 0) foreach (var k in t.Keys) Note(t, k);
             var named = new Marks { Places = marks.Places, Keys = marks.Keys, Known = new bool?[t.RowCount], Named = marks.Named };
             for (int r = 0; r < t.RowCount; r++) marked[r] = IsMarked(t, r, named);
         }

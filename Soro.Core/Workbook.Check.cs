@@ -236,8 +236,15 @@ public sealed partial class Workbook
                 var c = t.Find(name);
                 if (c == null) { Error("SR205", $"'{t.Name}' has no column '{name}' to total (columns: {ColumnNames(t)})", t.Decl.At, t.Name); continue; }
 
-                var values = Enumerable.Range(0, t.RowCount).Select(r => Read(t, r, c)).ToList();
                 Value total;
+                // Of a file's table, added up chunk by chunk (DESIGN.md §11.27): when the log grows, only its new chunks.
+                // (Not all plain numbers of one unit: gone through row by row, which says what is wrong.)
+                if (t.Segments.Count > 0 && ByChunks("sum", t, c) is NumberValue byChunks)
+                {
+                    totals[name] = byChunks;
+                    continue;
+                }
+                var values = Enumerable.Range(0, t.RowCount).Select(r => Read(t, r, c)).ToList();
                 if (values.OfType<ErrorValue>().FirstOrDefault() is { } error) total = error;
                 else if (values.Any(v => v is EmptyValue))
                     total = Err("SR306", $"{values.Count(v => v is EmptyValue)} of the {values.Count} cells of '{name}' are empty, and an empty cell is not zero: total a column that says what they count as (col NAME = {name} ?? <value>)");

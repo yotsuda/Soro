@@ -422,6 +422,22 @@ public class IncrementalBookTests
         Assert.Same(looked.RowMap, Look(same).RowMap);
         // Another look of the same table is one of its own.
         Assert.Equal(1099, same.Viewed(same.FindTable("items")!, [new ColumnFilter(price, ">4000")]).RowCount);
+        // A value its column reads changed, the rows the same: let through again. (A cell asked for as it is notes nothing:
+        // a look that noted only the rows was taken, and showed the rows of the rate before.)
+        int taxed = same.FindTable("items")!.Shown.ToList().FindIndex(c => c.Name == "taxed");
+        TableData Dear(Workbook wb) => wb.Viewed(wb.FindTable("items")!, [new ColumnFilter(taxed, ">5000")], taxed);
+        Assert.Equal(554, Dear(same).RowCount);
+        foreach (var rate in new[] { "50%", "10%" })
+        {
+            string rated = paged.Replace("value rate = 10%", "value rate = " + rate);
+            var now = desk.Calculate(rated);
+            Assert.Equal(Dear(desk.Fresh(rated)).RowMap!, Dear(now).RowMap!);
+            // (The filter of the chunks too.)
+            Assert.Equal(desk.Fresh(rated).Viewed(desk.Fresh(rated).FindTable("items")!, [new ColumnFilter(taxed, ">5000")]).RowCount,
+                now.Viewed(now.FindTable("items")!, [new ColumnFilter(taxed, ">5000")]).RowCount);
+        }
+        same = desk.Calculate(paged);
+        Assert.Equal(looked.RowMap!, Look(same).RowMap!);
 
         // Row 2500's price 2600 becomes 9600: it is let through, first.
         desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
@@ -429,10 +445,84 @@ public class IncrementalBookTests
         var fresh = desk.Fresh(paged);
         Assert.Equal(Look(fresh).RowMap!, Look(after).RowMap!);
         Assert.Equal(2500, Look(after).RowMap![0]);
+        // The filter asked chunk by chunk: of the chunks, only the one the edit touched again.
+        var touched = after.FindTable("items")!.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
+        bool Filtered(object k) => k is ChunkKey { What: ValueTuple<string, string> { Item1: "look" } };
+        Assert.True(same.Units.Keys.Count(Filtered) > 1);
+        var asked = after.Units.Where(u => Filtered(u.Key) && !(same.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value))).Select(u => (ChunkKey)u.Key).ToList();
+        Assert.NotEmpty(asked);
+        Assert.All(asked, k => Assert.Same(touched, k.Chunk));
+        // A filter of the numbers of the whole column: asked of the whole table, to the same end.
+        TableData Top(Workbook wb) => wb.Viewed(wb.FindTable("items")!, [new ColumnFilter(price, "top 3")]);
+        Assert.Equal(Top(fresh).RowMap!, Top(after).RowMap!);
+        Assert.Contains(2500, Top(after).RowMap!);
 
         // A filter that cannot be read is said each time it is asked for, and keeps nothing.
         int id = after.FindTable("items")!.Shown.ToList().FindIndex(c => c.Name == "id");
         for (int i = 0; i < 2; i++) Assert.Throws<ArgumentException>(() => after.Viewed(after.FindTable("items")!, [new ColumnFilter(id, "top 3")]));
+    }
+
+    [Fact]
+    public void A_chart_and_a_view_are_taken_while_what_they_read_stays()
+    {
+        // (DESIGN.md §11.27: a chart split `by` a column goes through every row of its table; a word of a page did it again.)
+        string book = Book + "\n\nchart/line byQty from items\n  x month\n  y price\n  by qty\n\npivot grid from items\n  rows month, qty\n  col total = sum(price)\n\nview across from grid\n  across qty\n  show total\n";
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate(book);
+        Assert.Empty(before.Diagnostics.Where(d => d.Severity == Severity.Error));
+        var chart = before.Charts.Single(c => c.Name == "byQty");
+        Assert.Equal(7, chart.Series.Count);
+        Assert.Contains(before.Units.Keys, k => k is LeafKey { Kind: "chart" });
+
+        string paged = book + "\n\npage notes\n  ```md\n  a word\n  ```\n";
+        var same = desk.Calculate(paged);
+        Assert.Same(chart, same.Charts.Single(c => c.Name == "byQty"));
+        Assert.Same(before.Views.Single(), same.Views.Single());
+
+        // A price typed: drawn again, as from nothing.
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate(paged);
+        var fresh = desk.Fresh(paged);
+        Assert.NotSame(chart, after.Charts.Single(c => c.Name == "byQty"));
+        Assert.Equal(Drawn(fresh), Drawn(after));
+        Assert.Equal(fresh.Views.SelectMany(v => v.Rows.SelectMany(r => r)), after.Views.SelectMany(v => v.Rows.SelectMany(r => r)));
+        Same(after, fresh);
+
+        // The chart's line changed: drawn anew.
+        var other = desk.Calculate(paged.Replace("  y price\n  by qty", "  y taxed\n  by qty"));
+        Assert.Equal(Drawn(desk.Fresh(paged.Replace("  y price\n  by qty", "  y taxed\n  by qty"))), Drawn(other));
+        // A value the column drawn reads changed, the rows the same: drawn again. (A cell asked for as it is notes
+        // nothing: a chart that noted only the rows was taken, and drew the rate before.)
+        string rated = paged.Replace("  y price\n  by qty", "  y taxed\n  by qty").Replace("value rate = 10%", "value rate = 50%");
+        Assert.Equal(Drawn(desk.Fresh(rated)), Drawn(desk.Calculate(rated)));
+
+        static string Drawn(Workbook wb) => string.Join("; ", wb.Charts.Select(c => $"{c.Name}: {string.Join(",", c.Categories)} | {string.Join(" / ", c.Series.Select(s => $"{s.Name}={string.Join(",", s.Values)}"))}"));
+    }
+
+    [Fact]
+    public void A_total_of_a_files_table_is_added_up_chunk_by_chunk_to_what_the_rows_give()
+    {
+        // (DESIGN.md §11.27: the `total` of a log read every row of it again when the log grew.)
+        string book = Book.Replace("  check taxed > 0円\n", "  check taxed > 0円\n  total price, taxed\n") + "\n\ntable copy from items\n  total price, taxed\n";
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate(book);
+        string Totals(Workbook wb, string table) => string.Join(", ", wb.FindTable(table)!.Totals.OrderBy(t => t.Key).Select(t => $"{t.Key} = {wb.Format(t.Value)}"));
+        // (The copy is no file's: its total is the rows', one by one.)
+        Assert.Equal(Totals(before, "copy"), Totals(before, "items"));
+        Assert.Contains("price = 12,997,500", Totals(before, "items"));
+
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate(book);
+        Assert.Equal(Totals(after, "copy"), Totals(after, "items"));
+        Assert.Equal(Totals(desk.Fresh(book), "items"), Totals(after, "items"));
+        Assert.Contains("price = 13,004,500", Totals(after, "items"));
+
+        // A cell that is no number: said as the rows say it.
+        var cell = new CsvSheet(desk.Tree).Locate(3500, 2)!;
+        desk.Tree = desk.Tree.WithChange(cell.StartLine, cell.StartCharacter, cell.EndLine, cell.EndCharacter, "");
+        var empty = desk.Calculate(book);
+        Same(empty, desk.Fresh(book));
+        Assert.Equal(Totals(empty, "copy"), Totals(empty, "items"));
     }
 
     [Fact]

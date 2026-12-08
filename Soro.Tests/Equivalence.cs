@@ -57,7 +57,11 @@ static class Equivalence
         var y = b.Split('\n');
         int at = 0;
         while (at < x.Length && at < y.Length && x[at] == y[at]) at++;
-        string Near(string[] lines) => string.Join("\n", lines.Skip(Math.Max(0, at - 2)).Take(5).Select(l => l.Length > 400 ? l[..400] + "…" : l));
+        // (Of a long line, where the two part: the model of the preview is one line of thousands of letters.)
+        int from = 0;
+        if (at < x.Length && at < y.Length) while (from < x[at].Length && from < y[at].Length && x[at][from] == y[at][from]) from++;
+        string Cut(string l, int i) => l.Length <= 400 ? l : i == at && from > 200 ? "…" + l[(from - 200)..Math.Min(l.Length, from + 200)] + "…" : l[..400] + "…";
+        string Near(string[] lines) => string.Join("\n", lines.Select((l, i) => (l, i)).Skip(Math.Max(0, at - 2)).Take(5).Select(p => Cut(p.l, p.i)));
         Assert.Fail($"{what}: the book made from the one before is not the book calculated from nothing, at line {at + 1}.\nfrom nothing:\n{Near(x)}\nkept:\n{Near(y)}");
     }
 
