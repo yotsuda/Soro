@@ -109,15 +109,16 @@ internal sealed class CellStore
     }
 
     readonly Layout _layout;
-    readonly Block[] _blocks;
+    // (A block is made when a cell of it is first written: a store whose column is taken whole from the version before,
+    // or whose blocks are, makes none of its own.)
+    readonly Block?[] _blocks;
 
     public CellStore(int count) : this(Layout.One(count)) { }
 
     public CellStore(Layout layout)
     {
         _layout = layout;
-        _blocks = new Block[layout.Blocks];
-        for (int b = 0; b < _blocks.Length; b++) _blocks[b] = new Block(layout.End(b) - layout.Start(b));
+        _blocks = new Block?[layout.Blocks];
     }
 
     public static readonly CellStore Nothing = new(0);
@@ -132,52 +133,65 @@ internal sealed class CellStore
 
     public int Count => _layout.Count;
 
-    Block At(int row, out int at) => _blocks[_layout.Find(row, out at)];
+    // What the cell of a row holds, and its block (none yet: it holds nothing).
+    byte Kind(int row, out Block? block, out int at)
+    {
+        block = Volatile.Read(ref _blocks[_layout.Find(row, out at)]);
+        return block == null ? None : Volatile.Read(ref block.Kinds[at]);
+    }
+
+    // The block of a row, to write in: made by whoever comes first.
+    Block Writing(int row, out int at)
+    {
+        int b = _layout.Find(row, out at);
+        return Volatile.Read(ref _blocks[b])
+            ?? Interlocked.CompareExchange(ref _blocks[b], new Block(_layout.End(b) - _layout.Start(b)), null)
+            ?? _blocks[b]!;
+    }
 
     /// <summary>Whether the cell holds its value.</summary>
-    public bool Has(int row) => Volatile.Read(ref At(row, out int at).Kinds[at]) > Busy;
+    public bool Has(int row) => Kind(row, out _, out _) > Busy;
 
     /// <summary>Whether the cell is being worked out (a formula that reads it reads itself).</summary>
-    public bool IsBusy(int row) => Volatile.Read(ref At(row, out int at).Kinds[at]) == Busy;
+    public bool IsBusy(int row) => Kind(row, out _, out _) == Busy;
 
     /// <summary>The value of the cell; null until it holds one.</summary>
     public Value? this[int row]
     {
         get
         {
-            var block = At(row, out int at);
-            byte kind = Volatile.Read(ref block.Kinds[at]);
+            byte kind = Kind(row, out var block, out int at);
+            if (kind <= Busy) return null;
             return kind switch
             {
-                None or Busy => null,
                 Empty => EmptyValue.Instance,
-                Text => new TextValue((string)block.Refs![at]!),
-                Day => new DateValue(DateOnly.FromDayNumber((int)block.Longs![at])),
-                Time => new DateTimeValue(new DateTime(block.Longs![at] & TicksMask, (DateTimeKind)((ulong)block.Longs[at] >> 62))),
+                Text => new TextValue((string)block!.Refs![at]!),
+                Day => new DateValue(DateOnly.FromDayNumber((int)block!.Longs![at])),
+                Time => new DateTimeValue(new DateTime(block!.Longs![at] & TicksMask, (DateTimeKind)((ulong)block.Longs[at] >> 62))),
                 False => BoolValue.False,
                 True => BoolValue.True,
-                Other => (Value)block.Refs![at]!,
-                _ => Shapes.Value(block.Numbers![at], kind - Number),
+                Other => (Value)block!.Refs![at]!,
+                _ => Shapes.Value(block!.Numbers![at], kind - Number),
             };
         }
     }
 
     /// <summary>The error that started in the cell (not one read from another cell), if it holds one.</summary>
-    public ErrorValue? FailedAt(int row)
-    {
-        var block = At(row, out int at);
-        return Volatile.Read(ref block.Kinds[at]) == Other && block.Refs![at] is ErrorValue { Propagated: false } failed ? failed : null;
-    }
+    public ErrorValue? FailedAt(int row) =>
+        Kind(row, out var block, out int at) == Other && block!.Refs![at] is ErrorValue { Propagated: false } failed ? failed : null;
 
     /// <summary>The cell is being worked out.</summary>
-    public void Begin(int row) => Volatile.Write(ref At(row, out int at).Kinds[at], Busy);
+    public void Begin(int row) => Volatile.Write(ref Writing(row, out int at).Kinds[at], Busy);
 
     /// <summary>The cell was not worked out after all (given up, or not to be kept).</summary>
-    public void Abandon(int row) => Volatile.Write(ref At(row, out int at).Kinds[at], None);
+    public void Abandon(int row)
+    {
+        if (Kind(row, out var block, out int at) != None) Volatile.Write(ref block!.Kinds[at], None);
+    }
 
     public void Set(int row, Value v)
     {
-        var block = At(row, out int at);
+        var block = Writing(row, out int at);
         byte kind;
         switch (v)
         {
@@ -205,8 +219,8 @@ internal sealed class CellStore
         for (int b = 0; b < chunks.Length; b++)
         {
             int was = before._layout.BlockOf(chunks[b]);
-            if (was < 0 || !before._blocks[was].Whole) continue;
-            _blocks[b] = before._blocks[was];
+            if (was < 0 || before._blocks[was] is not { Whole: true } block) continue;
+            _blocks[b] = block;
             (_taken ??= new bool[_blocks.Length])[b] = true;
         }
         return _taken != null;
@@ -231,7 +245,8 @@ internal sealed class CellStore
         var failed = new List<int>();
         for (int b = 0; b < _blocks.Length; b++)
         {
-            var block = _blocks[b];
+            // (A block not made holds no cell, so none that failed.)
+            if (_blocks[b] is not { } block) continue;
             var of = block.Failed;
             if (of == null)
             {
