@@ -45,6 +45,9 @@ public sealed partial class Server(JsonRpc rpc)
         /// <summary>The calculation of the book that is going on or was last asked for: given up when the book is to be calculated anew.</summary>
         public CancellationTokenSource? Calculating { get; set; }
 
+        /// <summary>When the preview was last sent (<see cref="Environment.TickCount64"/>): one sent a moment ago holds the next back (see <see cref="PreviewPause"/>).</summary>
+        public long PreviewAt;
+
         /// <summary>How the reader looks at the book's tables in the preview: filtered and sorted, by table. Nothing of the book.</summary>
         public Dictionary<string, TableFilter> Views { get; } = [];
 
@@ -168,6 +171,13 @@ public sealed partial class Server(JsonRpc rpc)
 
     /// <summary>How long the data must rest before the books are calculated again, so a burst of typing is one calculation.</summary>
     public static TimeSpan DataPause { get; set; } = TimeSpan.FromMilliseconds(120);
+
+    /// <summary>
+    /// How long after a preview of a book the next waits: typed fast (a word of a ```md text), the versions in between are
+    /// not shown one by one, letter by letter; the newest is shown once the moment is over. One version after a pause is
+    /// shown at once.
+    /// </summary>
+    public static TimeSpan PreviewPause { get; set; } = TimeSpan.FromMilliseconds(250);
 
     static bool IsCsv(string uri) => uri.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
 
@@ -637,7 +647,10 @@ public sealed partial class Server(JsonRpc rpc)
                 message = d.Table == null ? d.Message : $"{d.Message} ({(d.Column == null ? d.Table : $"{d.Table}.{d.Column}")})",
             }).ToArray();
             await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri = doc.Uri, version = doc.Version, diagnostics });
-            await rpc.NotifyWithParameterObjectAsync("soro/preview", new { uri = doc.Uri, version = doc.Version, book = Model(doc, book) });
+            // The preview: at once, unless one was sent a moment ago (a text typed into fast): then the newest only, once
+            // the moment is over (DESIGN.md §11.31). The findings above go with every version.
+            if (Environment.TickCount64 - Interlocked.Read(ref doc.PreviewAt) >= PreviewPause.TotalMilliseconds) await SendPreview(doc, book);
+            else _ = PreviewLater(doc, book, mine);
             foreach (var sheet in _sheets.Values) await PublishSheet(sheet);
             _ = FileMarks(doc, book);
         }
@@ -646,6 +659,30 @@ public sealed partial class Server(JsonRpc rpc)
             lock (doc) if (doc.Calculating == mine) doc.CalculatingText = null;
             _gate.Release();
         }
+    }
+
+    // The preview of a book as it is now.
+    Task SendPreview(Document doc, Workbook book)
+    {
+        Interlocked.Exchange(ref doc.PreviewAt, Environment.TickCount64);
+        return rpc.NotifyWithParameterObjectAsync("soro/preview", new { uri = doc.Uri, version = doc.Version, book = Model(doc, book) });
+    }
+
+    // A preview held back while the text is typed on: sent once the moment is over, unless the book is to be calculated
+    // anew meanwhile (that calculation sends its own), or is closed.
+    async Task PreviewLater(Document doc, Workbook book, CancellationTokenSource mine)
+    {
+        long wait = (long)PreviewPause.TotalMilliseconds - (Environment.TickCount64 - Interlocked.Read(ref doc.PreviewAt));
+        if (wait > 0) await Task.Delay(TimeSpan.FromMilliseconds(wait));
+        await _gate.WaitAsync();
+        try
+        {
+            lock (doc) if (doc.Calculating != mine || !ReferenceEquals(doc.Book, book)) return;
+            if (!_documents.TryGetValue(doc.Uri, out var open) || open != doc) return;
+            await SendPreview(doc, book);
+        }
+        catch (Exception e) when (e is StreamJsonRpc.ConnectionLostException or ObjectDisposedException) { }
+        finally { _gate.Release(); }
     }
 
     public const string CalculateAgain = "Calculate again, no time limit";
@@ -1001,7 +1038,7 @@ public sealed partial class Server(JsonRpc rpc)
 
     async Task Republish(Document doc)
     {
-        if (doc.Book is { } book) await rpc.NotifyWithParameterObjectAsync("soro/preview", new { uri = doc.Uri, version = doc.Version, book = Model(doc, book) });
+        if (doc.Book is { } book) await SendPreview(doc, book);
     }
 
     static List<ColumnFilter> FiltersOf(JsonElement p) => !p.TryGetProperty("filters", out var filters) || filters.ValueKind != JsonValueKind.Array ? []
