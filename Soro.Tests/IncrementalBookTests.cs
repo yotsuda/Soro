@@ -146,6 +146,56 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void The_rows_of_keys_are_found_where_they_are_after_each_edit()
+    {
+        // The index is made from the one before (DESIGN.md §11.8): a key is found where its row is now, a key said twice
+        // is said, and once it is not, it is not.
+        string book = Book.Replace("table items from items.csv\n", "table items from items.csv\n  key id\n");
+        var desk = new Desk(Csv(5000));
+        void Holds(Workbook wb, string key, int row)
+        {
+            Assert.Equal(row, wb.FindRow(wb.FindTable("items")!, key));
+            Assert.Equal(row, desk.Fresh(book) is var fresh ? fresh.FindRow(fresh.FindTable("items")!, key) : -2);
+        }
+        var wb = desk.Calculate(book);
+        Holds(wb, "r4990", 4990);
+
+        // A row put in at the top: every row after it one further on.
+        desk.Tree = desk.Tree.WithChange(1, 0, 1, 0, "r-1,2027-01-15,1,0\n");
+        wb = desk.Calculate(book);
+        Same(wb, desk.Fresh(book));
+        Holds(wb, "r4990", 4991);
+        Holds(wb, "r-1", 0);
+
+        // A key typed over: the old one is gone, the new one found.
+        desk.Tree = desk.Tree.WithChange(2502, 0, 2502, 5, "x2500");
+        wb = desk.Calculate(book);
+        Holds(wb, "r2500", -1);
+        Holds(wb, "x2500", 2501);
+        Holds(wb, "r4990", 4991);
+
+        // Made the same as another's, it is said; made different again, it is not.
+        desk.Tree = desk.Tree.WithChange(2502, 0, 2502, 5, "r4990");
+        wb = desk.Calculate(book);
+        Same(wb, desk.Fresh(book));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR210");
+        desk.Tree = desk.Tree.WithChange(2502, 0, 2502, 5, "r2500");
+        wb = desk.Calculate(book);
+        Same(wb, desk.Fresh(book));
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR210");
+        Holds(wb, "r2500", 2501);
+        Holds(wb, "r4990", 4991);
+
+        // A row deleted: its key is gone, the rows after it one nearer.
+        desk.Tree = desk.Tree.WithChange(12, 0, 13, 0, "");
+        wb = desk.Calculate(book);
+        Same(wb, desk.Fresh(book));
+        Holds(wb, "r10", -1);
+        Holds(wb, "r11", 11);
+        Holds(wb, "r4990", 4990);
+    }
+
+    [Fact]
     public void Rows_added_and_deleted_keep_everything_in_step()
     {
         var desk = new Desk(Csv(3000));

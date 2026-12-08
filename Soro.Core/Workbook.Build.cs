@@ -1412,46 +1412,37 @@ public sealed partial class Workbook
     {
         var index = IndexOf(t);
         Note(index);
-        return ((Dictionary<string, int>)index.Made!).GetValueOrDefault(key, -1);
+        return ((KeyIndex)index.Made!).Find(key, t.CellLayout);
     }
 
     // The rows of a table by their keys: a unit, which reads the key columns (a key said twice is said here). Of a file's
-    // table, the keys of each chunk's rows are a unit of the chunk (DESIGN.md §11.5): put together here.
+    // table, the keys of each chunk's rows are a unit of the chunk (DESIGN.md §11.5), and the index is made from the one
+    // before with the keys of the chunks that changed (§11.8).
     Calc IndexOf(TableData t)
     {
         if (t.Index is { } known) return known;
         var green = new Green([.. t.Keys.Select(k => (object?)k.Name)]);
         string KeyOf(int r) => t.Keys.Count == 1 ? KeyText(Read(t, r, t.Keys[0])) : string.Join('\u001f', t.Keys.Select(c => KeyText(Read(t, r, c))));
-        Dictionary<string, int> Index()
+        void Twice(string k) => Error("SR210", $"the key '{k.Replace("\u001f", ", ")}' appears more than once in '{t.Name}'", t.Decl.At, t.Name);
+        KeyIndex Index()
         {
-            var index = new Dictionary<string, int>(t.RowCount);
-            void Put(string k, int r)
-            {
-                if (!index.TryAdd(k, r))
-                    Error("SR210", $"the key '{k.Replace("\u001f", ", ")}' appears more than once in '{t.Name}'", t.Decl.At, t.Name);
-            }
-            if (t.Segments.Count == 0)
-                for (int r = 0; r < t.RowCount; r++) Put(KeyOf(r), r);
-            else
-            {
-                Note(t.Rows);
-                var what = ("keys of rows", string.Join("|", t.Keys.Select(k => k.Name)));
-                foreach (var s in t.Segments)
+            if (t.Segments.Count == 0) return KeyIndex.All(t.RowCount, KeyOf, Twice);
+            Note(t.Rows);
+            var what = ("keys of rows", string.Join("|", t.Keys.Select(k => k.Name)));
+            var chunks = new List<(ChunkCells, string[])>(t.Segments.Count);
+            foreach (var s in t.Segments)
+                chunks.Add((s.Cells, OfChunk(t, s, what, () =>
                 {
-                    var keys = OfChunk(t, s, what, () =>
+                    var made = new string[s.Cells.Rows.Length];
+                    for (int i = 0; i < made.Length; i++)
                     {
-                        var made = new string[s.Cells.Rows.Length];
-                        for (int i = 0; i < made.Length; i++)
-                        {
-                            At(t, s.FirstRow + i);
-                            made[i] = KeyOf(s.FirstRow + i);
-                        }
-                        return made;
-                    });
-                    for (int i = 0; i < keys.Length; i++) Put(keys[i], s.FirstRow + i);
-                }
-            }
-            return index;
+                        At(t, s.FirstRow + i);
+                        made[i] = KeyOf(s.FirstRow + i);
+                    }
+                    return made;
+                })));
+            return (t.Key != null && _before?.GetValueOrDefault(new IndexKey(t.Key)) is { Done: true, Made: KeyIndex before } ? before.Then(chunks) : null)
+                ?? KeyIndex.All(chunks, Twice);
         }
         // (Of a table made to look at another after the book: no unit of the book, and nobody to say it to.)
         if (t.Key == null || t.Rows == null) return t.Index = new Calc("index", green) { Made = Index(), Done = true, Loose = true };
