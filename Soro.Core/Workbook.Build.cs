@@ -881,20 +881,27 @@ public sealed partial class Workbook
     int[] Chosen(TableData t, TableData source, Formula? where, List<(string Name, bool Descending)> sort)
     {
         var rows = new List<int>(source.RowCount);
-        bool said = false;
-        if (where != null) AllCellsOf(source, where.Root);
-        foreach (var (name, _) in sort) if (source.Find(name) is { } by) AllCellsOf(source, by);
-        for (int r = 0; r < source.RowCount; r++)
+        if (where != null)
         {
-            if (where == null) { rows.Add(r); continue; }
-            var v = Chooses(Eval(where.Root, RowCtx(source, r, where, null)));
-            if (v is BoolValue b) { if (b.B) rows.Add(r); continue; }
-            if (said) continue;
-            said = true;
-            Error("SR233", v is ErrorValue e
-                ? $"`where {where.Text}` cannot be told for the row {Quote(RowLabel(source, r))} of '{source.Name}': {e.Message}"
-                : $"`where {where.Text}` must come to true or false for each row of '{source.Name}', but it is {Kind(v)}", t.Decl.WhereAt, t.Name);
+            AllCellsOf(source, where.Root);
+            // Of a file's table, chunk by chunk, each a unit of its own (DESIGN.md §11.8): after an edit only the chunk
+            // it touched is gone through again. The first row that cannot be told is said once, of them all.
+            var parts = source.Segments.Count > 0
+                ? source.Segments.Select(s => (First: s.FirstRow, Of: OfChunk(source, s, ("where", where.Text), () => RowsKept(where, source, s.FirstRow, s.Cells.Rows.Length))))
+                : [(First: 0, Of: RowsKept(where, source, 0, source.RowCount))];
+            bool said = false;
+            foreach (var (first, of) in parts)
+            {
+                foreach (int r in of.Rows) rows.Add(first + r);
+                if (said || of.Untold < 0) continue;
+                said = true;
+                Error("SR233", of.Error is { } e
+                    ? $"`where {where.Text}` cannot be told for the row {Quote(RowLabel(source, first + of.Untold))} of '{source.Name}': {e}"
+                    : $"`where {where.Text}` must come to true or false for each row of '{source.Name}', but it is {of.Kind}", t.Decl.WhereAt, t.Name);
+            }
         }
+        else for (int r = 0; r < source.RowCount; r++) rows.Add(r);
+        foreach (var (name, _) in sort) if (source.Find(name) is { } by) AllCellsOf(source, by);
 
         var keys = new List<(Column Column, bool Descending)>();
         foreach (var (name, descending) in sort)
@@ -903,6 +910,27 @@ public sealed partial class Workbook
             else Error("SR205", $"'{source.Name}' has no column '{name}' to sort by (columns: {ColumnNames(source)})", t.Decl.SortAt, t.Name);
         }
         return Sorted(source, rows, keys);
+    }
+
+    // Which of some rows (from 0 there) a condition keeps, and the first it cannot tell (-1: none), with why: the error
+    // it came to, or what it came to that is neither true nor false.
+    sealed record Keeping(int[] Rows, int Untold, string? Error, string? Kind);
+
+    Keeping RowsKept(Formula where, TableData source, int first, int count)
+    {
+        var rows = new List<int>();
+        int untold = -1;
+        string? error = null, kind = null;
+        for (int i = 0; i < count; i++)
+        {
+            At(source, first + i);
+            var v = Chooses(Eval(where.Root, RowCtx(source, first + i, where, null)));
+            if (v is BoolValue b) { if (b.B) rows.Add(i); continue; }
+            if (untold >= 0) continue;
+            untold = i;
+            if (v is ErrorValue e) error = e.Message; else kind = Kind(v);
+        }
+        return new Keeping([.. rows], untold, error, kind);
     }
 
     // Rows of a table put in the order of some of its columns.
