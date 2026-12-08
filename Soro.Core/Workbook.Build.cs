@@ -1003,25 +1003,40 @@ public sealed partial class Workbook
         if (keys.Count == 0) return [.. rows];
 
         // Numbers by size, dates and months by time, text by its letters; a row without a value last, whichever way.
-        int Compare(Value a, Value b) => (a, b) switch
+        // (Each row's value of each key read once, by its place among the rows; the text of one written once, when it is
+        // first compared as text: a log's rows put in order by their times wrote each time out at every comparison.)
+        int n = rows.Count;
+        var values = new Value[keys.Count][];
+        var texts = new string?[keys.Count][];
+        for (int k = 0; k < keys.Count; k++)
         {
-            (NumberValue x, NumberValue y) => x.N.CompareTo(y.N),
+            values[k] = new Value[n];
+            texts[k] = new string?[n];
+            for (int i = 0; i < n; i++) values[k][i] = Read(source, rows[i], keys[k].Column);
+        }
+        string Text(int k, int i) => texts[k][i] ??= KeyText(values[k][i]);
+        int Compare(int k, int x, int y) => (values[k][x], values[k][y]) switch
+        {
+            (NumberValue a, NumberValue b) => a.N.CompareTo(b.N),
             (EmptyValue or ErrorValue, EmptyValue or ErrorValue) => 0,
-            _ => string.Compare(KeyText(a), KeyText(b), StringComparison.Ordinal),
+            _ => string.CompareOrdinal(Text(k, x), Text(k, y)),
         };
-        var values = keys.Select(k => rows.ToDictionary(r => r, r => Read(source, r, k.Column))).ToList();
-        return [.. rows.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((x, y) =>
+        var order = new int[n];
+        for (int i = 0; i < n; i++) order[i] = i;
+        Array.Sort(order, (x, y) =>
         {
             for (int k = 0; k < keys.Count; k++)
             {
-                Value a = values[k][x.r], b = values[k][y.r];
-                bool noA = a is EmptyValue or ErrorValue, noB = b is EmptyValue or ErrorValue;
+                bool noA = values[k][x] is EmptyValue or ErrorValue, noB = values[k][y] is EmptyValue or ErrorValue;
                 if (noA != noB) return noA ? 1 : -1;
-                int order = Compare(a, b);
-                if (order != 0) return keys[k].Descending ? -order : order;
+                int by = Compare(k, x, y);
+                if (by != 0) return keys[k].Descending ? -by : by;
             }
-            return x.i.CompareTo(y.i);       // rows that are alike stay in the order they had
-        })).Select(x => x.r)];
+            return x.CompareTo(y);       // rows that are alike stay in the order they had
+        });
+        var sorted = new int[n];
+        for (int i = 0; i < n; i++) sorted[i] = rows[order[i]];
+        return sorted;
     }
 
     // Some rows of a table, in an order, as a table of its own without a name: the same columns, each cell that of

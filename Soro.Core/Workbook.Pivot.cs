@@ -303,6 +303,9 @@ public sealed partial class Workbook
 
             if (column == null) return new NumberValue(t.Rows, Unit.None);
             if (t.Dirty) return null;
+            // Times: the first and the last of them, when they are all there is. (Anything else of them, or numbers among
+            // them, is gone through row by row, and said as it always was.)
+            if (t.Times > 0) return name is "min" or "max" && t.Count == 0 ? new DateTimeValue(name == "min" ? t.First : t.Last) : null;
             if (name == "count") return new NumberValue(t.Count, Unit.None);
             if (t.Count == 0)
             {
@@ -420,7 +423,9 @@ public sealed partial class Workbook
                     if (column == null) continue;
                     int row = piece.Row(i);
                     _wb.At(_file!, row);
-                    if (_wb.Read(_file!, row, column) is NumberValue n) totals[at].Add(n);
+                    var v = _wb.Read(_file!, row, column);
+                    if (v is NumberValue n) totals[at].Add(n);
+                    else if (v is DateTimeValue time) totals[at].Add(time.T);
                     else totals[at].Dirty = true;
                 }
                 return totals;

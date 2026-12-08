@@ -37,6 +37,13 @@ internal sealed class Calc(object key, object green)
     public bool Loose;
 
     /// <summary>
+    /// It read which line of its file a row of a file's table stands on, at its own row (`line()`): its rows' lines, not
+    /// only the rows. Its cells of a chunk that stayed are those of the version before only where the chunk starts on the
+    /// same line of the same file (DESIGN.md §11.21).
+    /// </summary>
+    public bool Lines;
+
+    /// <summary>
     /// The columns of a file's table whose cells it read at its own rows (DESIGN.md §11.9): not their units, which another
     /// version makes again while the blocks of their cells stay. Of what is known of a chunk, once it is made, with the
     /// block of the chunk's cells of each; of the cells of a column, which block each of its blocks read is that of the
@@ -646,16 +653,36 @@ public sealed partial class Workbook
                 || TableOf(column.Table)?.Find(column.Column) is not { } read) return;
             columns.Add(((CellsKey)now.Key, was, read.Cells));
         }
+        // Of one that read the lines its rows stand on (`line()`): where each chunk started in its file, there and here.
+        Dictionary<ChunkCells, (string? File, int Line)>? startedThere = null, startsHere = null;
+        if (old.Lines)
+        {
+            if (before.Rows.Made is not FileRows there) return;
+            startedThere = StartsOf(there.Segments);
+            startsHere = StartsOf(t.Segments);
+        }
         // The blocks of the chunks that stayed, as they are. (A chunk is the same rows when what was made of it is: with
         // another header, it is made again.)
         if (!c.Cells.Take(before.Values, chunk =>
         {
             foreach (var (_, was, now) in columns)
                 if (now.BlockOf(chunk) is not { } block || !ReferenceEquals(was.BlockOf(chunk), block)) return false;
-            return true;
+            return startedThere == null || startedThere.TryGetValue(chunk, out var there) && startsHere!.TryGetValue(chunk, out var here)
+                && there.File != null && there.Line == here.Line && string.Equals(there.File, here.File, StringComparison.Ordinal);
         })) return;
         foreach (var read in reads) unit.Read(read, false);
         foreach (var (key, _, _) in columns) unit.ReadCells(key);
+        if (old.Lines) unit.Lines = true;
+    }
+
+    // Where each chunk of a file's table starts: its file, and the line of its first record there. (Of a chunk that is in
+    // two places, no file: it is not told where it is.)
+    static Dictionary<ChunkCells, (string? File, int Line)> StartsOf(IReadOnlyList<Segment> segments)
+    {
+        var starts = new Dictionary<ChunkCells, (string?, int)>(segments.Count, ReferenceEqualityComparer.Instance);
+        foreach (var s in segments)
+            if (!starts.TryAdd(s.Cells, (s.File, s.Tree.LineOf(s.FirstRecord)))) starts[s.Cells] = (null, -1);
+        return starts;
     }
 
     // After the book is calculated: every column made now holds its cells, and which of them failed.

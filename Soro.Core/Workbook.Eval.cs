@@ -548,11 +548,17 @@ public sealed partial class Workbook
     // name of the source on the way, when there is one. Null: the row is written in the book, or is no row of a file
     // (a pivot's row stands for many).
     // (The rows of each table on the way are read: at the row being made, of the first, when it is that row. `line()`
-    // reads them whole: a chunk that stayed may stand on other lines.)
+    // reads them whole, as a chunk that stayed may stand on other lines; but at its own row of a file's table, it reads
+    // them there and notes that it read the lines (`Lines`): what of it a chunk keeps, the chunk's place keeps too.)
     (TableData? Table, int Row, string? Source) Under(TableData t, int row, bool whole = false)
     {
         string? source = null;
-        bool own = !whole && ReferenceEquals(t, _makingTable) && row == _makingRow;
+        bool own = ReferenceEquals(t, _makingTable) && row == _makingRow;
+        if (whole && own)
+        {
+            if (t.Source == null && t.Segments.Count > 0 && _making is { } making) making.Lines = true;
+            else own = false;
+        }
         while (row >= 0 && row < t.RowCount)
         {
             Note(t.Rows, own);

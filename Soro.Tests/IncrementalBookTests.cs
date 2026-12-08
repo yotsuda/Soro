@@ -187,11 +187,37 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void The_lines_of_the_rows_of_a_chunk_that_stayed_where_it_was_are_those_of_the_version_before()
+    {
+        // (DESIGN.md §11.21: `line()` reads the lines its rows stand on; a chunk that starts on the same line keeps them.)
+        string book = Book.Replace("col month = day.yearMonth", "col month = day.yearMonth\n  col at = line()\n  col far = at * 2");
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate(book);
+        Assert.Empty(before.Diagnostics);
+
+        // A cell typed: no row moved, so the lines far from it are those of the version before.
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate(book);
+        Same(after, desk.Fresh(book));
+        Assert.True(Taken(before, after, 10, "at"));
+        Assert.True(Taken(before, after, 4990, "at"));
+        Assert.True(Taken(before, after, 4990, "far"));
+
+        // A row put in near the top: every chunk under it stands on other lines, though most stayed as they were.
+        desk.Tree = desk.Tree.WithChange(3, 0, 3, 0, "x1,2027-01-15,100,1\n");
+        var moved = desk.Calculate(book);
+        Same(moved, desk.Fresh(book));
+        Assert.Equal("4,992", moved.Format(Cell(moved, 4990, "at")));
+        Assert.False(Taken(after, moved, 4990, "at"));
+        Assert.True(Taken(after, moved, 4990, "price"));
+    }
+
+    [Fact]
     public void A_pivot_counts_and_adds_up_under_a_condition_chunk_by_chunk()
     {
         // (DESIGN.md §11.20: `count(where …)` and `sum(col where …)` in a pivot, from the chunks' subtotals of the rows the
         // condition keeps; of the pivot's source, and of the rows a `where` of the pivot keeps of a file's table.)
-        string book = Book + """
+        string book = Book.Replace("col month = day.yearMonth", "col month = day.yearMonth\n  col stamp = datetime(day, \"10:00:00\")") + """
 
 
             value floor = 3000円
@@ -200,12 +226,15 @@ public class IncrementalBookTests
               rows month
               col dear = count(where taxed > floor)
               col dearSum = sum(price where taxed > floor and qty > 2)
+              col first = min(stamp)
+              col last = max(stamp where qty > 2)
 
             pivot keptByMonth from items
               where qty > 0
               rows month
               col dear = count(where taxed > floor)
               col many = sum(price where qty >= 3)
+              col first = min(stamp where qty >= 3)
             """;
         var desk = new Desk(Csv(5000));
         var before = desk.Calculate(book);
@@ -214,6 +243,9 @@ public class IncrementalBookTests
         var grouped = before.Units.Keys.OfType<ChunkKey>().Where(k => k.What is ValueTuple<string, string, string, string?, string?> { Item1: "grouped", Item5: not null }).ToList();
         Assert.Contains(grouped, k => k.What is ValueTuple<string, string, string, string?, string?> { Item3: "", Item4: null, Item5: "taxed > floor" });
         Assert.Contains(grouped, k => k.What is ValueTuple<string, string, string, string?, string?> { Item3: "price", Item4: "qty > 0", Item5: "qty >= 3" });
+        Assert.Contains(grouped, k => k.What is ValueTuple<string, string, string, string?, string?> { Item3: "stamp", Item4: "qty > 0", Item5: "qty >= 3" });
+        var dear = before.FindTable("dearByMonth")!;
+        Assert.Equal("2027-01-15 10:00:00", before.Format(before.GetCell(dear, 0, dear.Find("first")!)));
 
         // A cell typed: the same as from nothing, and only that chunk's subtotals made again.
         desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");

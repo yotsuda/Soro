@@ -95,13 +95,24 @@ internal sealed class ChunkCells(GreenRecord[] rows, int[] wide, int width, bool
 /// </summary>
 internal sealed record ChunkKeys(object[] Distinct, int[] FirstRow, int[] Local);
 
-/// <summary>Numbers added up for one group. <see cref="Dirty"/>: something in it is not a plain number of the one unit, so the rows must be gone through one by one.</summary>
+/// <summary>
+/// Numbers added up for one group, and times put in order (their first and last: `min(日時)`, `max(日時)`).
+/// <see cref="Dirty"/>: something in it is neither a plain number of the one unit nor a time, so the rows must be gone
+/// through one by one.
+/// </summary>
 internal struct GroupTotal
 {
     public bool Dirty, Percent;
     public decimal Sum, Min, Max;
-    public int Count, Rows;
+    public int Count, Rows, Times;
+    public DateTime First, Last;
     public Unit? Unit;
+
+    public void Add(DateTime t)
+    {
+        (First, Last) = Times == 0 ? (t, t) : (t < First ? t : First, t > Last ? t : Last);
+        Times++;
+    }
 
     public void Add(NumberValue n)
     {
@@ -117,6 +128,11 @@ internal struct GroupTotal
     {
         Rows += other.Rows;
         Dirty |= other.Dirty;
+        if (other.Times > 0)
+        {
+            (First, Last) = Times == 0 ? (other.First, other.Last) : (other.First < First ? other.First : First, other.Last > Last ? other.Last : Last);
+            Times += other.Times;
+        }
         if (other.Count == 0) return;
         if (Count > 0 && !Soro.Unit.Compatible(Unit!, other.Unit!)) { Dirty = true; return; }
         (Min, Max) = Count == 0 ? (other.Min, other.Max) : (Math.Min(Min, other.Min), Math.Max(Max, other.Max));
