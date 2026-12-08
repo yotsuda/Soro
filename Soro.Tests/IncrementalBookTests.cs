@@ -154,8 +154,19 @@ public class IncrementalBookTests
         Assert.Contains(made, k => k.What is ("where", "taxed > 3000円"));
         Assert.All(made, k => Assert.Same(touched, k.Chunk));
         Assert.True(after.Units.Keys.OfType<ChunkKey>().Count(k => !ReferenceEquals(k.Chunk, touched)) > made.Count);
-        // (A chunk changed: each of the others is looked at by itself.)
+        // (A chunk changed: the others of each kind are carried at once, DESIGN.md §11.22.)
         Assert.True(after.ChunksTaken.ChunksLookedAt > 0);
+        Assert.True(after.ChunksTaken.KindsCarried >= 5, $"{after.ChunksTaken}");
+
+        // Rows put at the end, as a log grows: the same as from nothing, and every chunk but the last two carried.
+        int end = desk.Tree.Text.Count(c => c == '\n');
+        desk.Tree = desk.Tree.WithChange(end, 0, end, 0, "r9000,2027-03-15,123,4\nr9001,2027-04-15,456,5\n");
+        var grown = desk.Calculate(book);
+        Same(grown, desk.Fresh(book));
+        Assert.Equal(5002, grown.FindTable("items")!.RowCount);
+        var segments = grown.FindTable("items")!.Segments;
+        foreach (var u in after.Units.Where(u => u.Key is ChunkKey k && segments.Take(segments.Count - 2).Any(s => ReferenceEquals(s.Cells, k.Chunk))))
+            Assert.Same(u.Value, grown.Units[u.Key]);
     }
 
     [Fact]
