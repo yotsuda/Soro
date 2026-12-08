@@ -883,6 +883,8 @@ public sealed partial class Workbook
     {
         var rows = new List<int>(source.RowCount);
         bool said = false;
+        if (where != null) AllCellsOf(source, where.Root);
+        foreach (var (name, _) in sort) if (source.Find(name) is { } by) AllCellsOf(source, by);
         for (int r = 0; r < source.RowCount; r++)
         {
             if (where == null) { rows.Add(r); continue; }

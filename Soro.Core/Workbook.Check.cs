@@ -54,6 +54,20 @@ public sealed partial class Workbook
         Show();
     }
 
+    // The columns a formula told for every row reads (a `where`, the key of a pivot), each worked out whole first: side
+    // by side where it can be, not one row after another as the formula asks. A column linked to the source's is the
+    // source's. (A `where` over the rows of 609 logs read four columns of patterns on one thread: 7.4 seconds.)
+    void AllCellsOf(TableData t, Expr e)
+    {
+        foreach (var name in Names(e)) if (t.Find(name) is { } c) AllCellsOf(t, c);
+    }
+
+    void AllCellsOf(TableData t, Column c)
+    {
+        while (c is { Kind: ColumnKind.Linked, LinkedTo: { } to, Joined: null } && t.Source is { } source) (t, c) = (source, to);
+        if (c.Raw is not FieldColumn && !IsAside(t, c)) AllCells(t, c);
+    }
+
     // Every cell of a column (not one left aside): none to work out when its unit was taken whole from the version
     // before, and none of the chunks whose cells it took from there. In blocks of rows: the first alone; then, when all
     // it read there was of its own row or already made, the others side by side (DESIGN.md §11.6); what is left, alone.
