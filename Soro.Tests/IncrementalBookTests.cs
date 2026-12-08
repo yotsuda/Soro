@@ -157,6 +157,18 @@ public class IncrementalBookTests
         Assert.Empty(before.Diagnostics);
         Assert.Equal(desk.Fresh(book).Embed(text), before.Embed(text));
         Assert.Contains(before.Units.Keys.OfType<ChunkKey>(), k => k.What is ("where", where));
+        // (The chunks side by side, DESIGN.md §11.13: all of them, as the condition reads only cells made already.)
+        Assert.True(before.ChunksBesides.Any(b => b.What is ("where", where) && b.Made == b.Of && b.Of > 1),
+            $"{before.FindTable("items")!.Segments.Count} chunks; beside: {string.Join("; ", before.ChunksBesides)}");
+
+        // A condition that makes something as it is told (the whole column added up, kept for every row that asks): the
+        // chunks that would make it are given up beside the others, and made alone, to the same end.
+        const string above = "price > avg(items.price)";
+        string averaged = book + "\nvalue above = count(items.id where " + above + ")\n";
+        var other = new Desk(Csv(5000)).Calculate(averaged);
+        Assert.Contains(other.ChunksBesides, b => b.What is ("where", above) && b.Made < b.Of);
+        Assert.Equal(new Desk(Csv(5000)).Fresh(averaged).Embed("{{ above }}"), other.Embed("{{ above }}"));
+        Assert.Equal("2,500", other.Embed("{{ above }}"));
 
         // Row 2500 (on line 2501) is kept now: its price 2600 becomes 9600. Only its chunk is told again.
         desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");

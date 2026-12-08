@@ -886,6 +886,7 @@ public sealed partial class Workbook
         if (where != null)
         {
             AllCellsOf(source, where.Root);
+            if (source.Segments.Count > 0) KeptBeside(source, where, where.Root);
             // Of a file's table, chunk by chunk, each a unit of its own (DESIGN.md §11.8): after an edit only the chunk
             // it touched is gone through again. The first row that cannot be told is said once, of them all.
             var parts = source.Segments.Count > 0
@@ -926,6 +927,10 @@ public sealed partial class Workbook
 
     Keeping KeptIn(TableData source, Segment s, Formula formula, Expr condition) =>
         OfChunk(source, s, ("where", formula.Slice(condition)), () => RowsKept(formula, condition, source, s.FirstRow, s.Cells.Rows.Length));
+
+    // (Those of all the chunks, side by side where they can be, before they are asked for one by one.)
+    void KeptBeside(TableData source, Formula formula, Expr condition) =>
+        ChunksBeside(source, ("where", formula.Slice(condition)), s => RowsKept(formula, condition, source, s.FirstRow, s.Cells.Rows.Length));
 
     Keeping RowsKept(Formula formula, Expr condition, TableData source, int first, int count)
     {

@@ -1007,6 +1007,7 @@ public sealed partial class Workbook
     {
         if (source.Segments.Count == 0) return null;
         AllCellsOf(source, condition);
+        KeptBeside(source, formula, condition);
         var chunks = new List<(int First, Keeping Of)>(source.Segments.Count);
         foreach (var s in source.Segments)
         {

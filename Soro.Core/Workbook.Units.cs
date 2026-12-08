@@ -314,6 +314,8 @@ public sealed partial class Workbook
     {
         if (t.Key == null || t.Rows == null) { if (t_beside != null) Alone($"working out what is known of a chunk of {t.Name}"); return make(); }
         var key = new ChunkKey(t.Key, what, s.Cells);
+        // (Beside others whose thread holds the lock: not waited for. See ChunksBesides.)
+        if (t_beside != null && _unitsHeldBeside && !Monitor.IsEntered(_units)) Alone($"reading {key} while the units are held");
         // (Under the lock of the units: asked for after the book is made too, by a view of a pivot of the file's table.)
         lock (_units)
         {
@@ -330,6 +332,67 @@ public sealed partial class Workbook
             return (T)unit.Made!;
         }
     }
+
+    // What is known of the chunks of a file's table, worked out side by side for those neither made yet nor taken from the
+    // version before (DESIGN.md §11.13): what OfChunk with the same `what` and `make` would make, each a unit of its own,
+    // made by one thread, that reads only what is made already. One that would do more (make or settle a unit, say
+    // something, work out a cell) is given up there, before it changes anything, and made alone when it is asked for.
+    void ChunksBeside<T>(TableData t, object what, Func<Segment, T> make)
+    {
+        if (t.Key == null || t.Rows == null || t.Segments.Count < 2 || t_beside != null) return;
+        var wanted = new List<(Segment Segment, ChunkKey Key)>();
+        lock (_units)
+            foreach (var s in t.Segments)
+            {
+                var key = new ChunkKey(t.Key, what, s.Cells);
+                if (!_units.ContainsKey(key) && KeptChunk(key) == null) wanted.Add((s, key));
+            }
+        if (wanted.Count < 2) return;
+        // (The units of the table's columns are settled first: a chunk reads the cells of its rows, and settling is making.)
+        foreach (var c in t.Columns) if (!IsAside(t, c) && !IsThrough(c)) Settle(t, c);
+        var made = new Calc?[wanted.Count];
+        // (A cell of the row a chunk is at may be worked out, as beside others in a column: what it reads is noted to
+        // stand-ins, put into the units when all are done, of the chunks given up too, whose cells stay worked out.)
+        var besides = new Beside[wanted.Count];
+        // (Asked for under the lock of the units, as what a text quotes is: a thread beside does not wait for it.)
+        bool held = Monitor.IsEntered(_units);
+        if (held) _unitsHeldBeside = true;
+        try
+        {
+            Parallel.For(0, wanted.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, i =>
+            {
+                var unit = new Calc(wanted[i].Key, "");
+                var was = new Making(t_book, t_unit, t_table, t_row);
+                (t_book, t_unit, t_table, t_row, t_beside) = (this, unit, null, -1, besides[i] = new Beside(t));
+                try
+                {
+                    unit.Made = make(wanted[i].Segment);
+                    unit.Done = true;
+                    made[i] = unit;
+                }
+                catch (NotBeside) { }
+                finally
+                {
+                    t_beside = null;
+                    Leave(was);
+                }
+            });
+        }
+        catch (AggregateException e) when (e.InnerExceptions.All(x => x is OperationCanceledException)) { throw new OperationCanceledException(_stop); }
+        catch (AggregateException e) when (e.InnerExceptions.Count == 1) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerExceptions[0]); }
+        finally { if (held) _unitsHeldBeside = false; }
+        foreach (var beside in besides) if (beside != null) Merge(beside);
+        lock (_units)
+            for (int i = 0; i < made.Length; i++)
+                if (made[i] is { } unit && _units.TryAdd(wanted[i].Key, unit)) Blocks(unit, wanted[i].Segment.Cells);
+        lock (ChunksBesides) ChunksBesides.Add((t.Name, what, made.Count(u => u != null), wanted.Count));
+    }
+
+    // Whether chunks are worked out side by side by a thread that holds the lock of the units.
+    volatile bool _unitsHeldBeside;
+
+    /// <summary>What was known of chunks worked out side by side: of which table, what, how many made so of how many wanted.</summary>
+    internal List<(string Table, object What, int Made, int Of)> ChunksBesides { get; } = [];
 
     // The unit of a chunk in the version before, when each unit it read is this version's too, and each block of cells
     // it read at its rows is the one this version's column holds for the chunk (taken from there, as it was): then it is
@@ -369,7 +432,10 @@ public sealed partial class Workbook
     // The unit being made reads at this row of the table as at its own (one of a chunk, going through the chunk's rows).
     void At(TableData t, int row)
     {
-        if (ReferenceEquals(t_book, this)) (t_table, t_row) = (t, row);
+        if (!ReferenceEquals(t_book, this)) return;
+        (t_table, t_row) = (t, row);
+        // (Of a chunk worked out beside others: its cells at this row may be worked out here.)
+        if (t_beside is { } beside && ReferenceEquals(beside.Table, t)) beside.Row = row;
     }
 
     // ---- the cells of a column ----

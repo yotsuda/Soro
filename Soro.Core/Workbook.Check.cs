@@ -170,14 +170,19 @@ public sealed partial class Workbook
         }
         catch (AggregateException e) when (e.InnerExceptions.All(x => x is OperationCanceledException)) { throw new OperationCanceledException(_stop); }
         catch (AggregateException e) when (e.InnerExceptions.Count == 1) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerExceptions[0]); }
-        foreach (var beside in done)
-            foreach (var (unit, stand) in beside.StandIns)
-            {
-                foreach (var (read, row) in stand.Reads) unit.Read(read, row);
-                foreach (var (column, _) in stand.Blocks ?? []) unit.ReadCells(column);
-                if (stand.Loose) unit.Loose = true;
-            }
+        foreach (var beside in done) Merge(beside);
         return why;
+    }
+
+    // What a thread beside others read, noted to its stand-ins: put into the units they stand for.
+    static void Merge(Beside beside)
+    {
+        foreach (var (unit, stand) in beside.StandIns)
+        {
+            foreach (var (read, row) in stand.Reads) unit.Read(read, row);
+            foreach (var (column, _) in stand.Blocks ?? []) unit.ReadCells(column);
+            if (stand.Loose) unit.Loose = true;
+        }
     }
 
     // The cells of a table's columns that failed (where an error started, not one read from another cell): one finding
