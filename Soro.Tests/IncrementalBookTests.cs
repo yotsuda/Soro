@@ -137,6 +137,10 @@ public class IncrementalBookTests
         Assert.Equal(0, same.ChunksTaken.ChunksLookedAt);
         Assert.True(same.ChunksTaken.KindsTaken >= 5, $"{same.ChunksTaken}");
         Assert.All(before.Units.Where(u => u.Key is ChunkKey), u => Assert.Same(u.Value, same.Units[u.Key]));
+        // What puts the chunks together (the pivot) reads each kind whole, not each chunk (DESIGN.md §11.19).
+        var pivot = same.Units.Single(u => u.Key is RowsKey { Table: "byMonth" }).Value;
+        Assert.Contains(pivot.Reads.Keys, r => r.Key is KindKey);
+        Assert.DoesNotContain(pivot.Reads.Keys, r => r.Key is ChunkKey);
 
         desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
         var after = desk.Calculate(book);

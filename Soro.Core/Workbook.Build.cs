@@ -112,26 +112,47 @@ public sealed partial class Workbook
         // (What a text quotes is worked out when it is shown: those of the version before are looked at then, with what
         // they read that this version has not made, as what is known of the chunks of a quote's `where`. The rest of that
         // version is not held.)
-        if (_before != null) _before = Quotes(_before);
-        // (And the kinds of chunks those are of: DESIGN.md §11.16.)
-        if (_kindsBefore != null)
-        {
-            var held = _before!.Keys.OfType<ChunkKey>().Select(k => (k.Table, k.What)).ToHashSet();
-            lock (_kinds) _kindsBefore = _kindsBefore.Where(k => held.Contains(k.Key)).ToDictionary();
-        }
+        if (_before != null) HoldQuotes(_before);
     }
 
-    // The quotes of the version before, and what they read (and that read) that this version has not made or taken.
-    Dictionary<object, Calc> Quotes(IReadOnlyDictionary<object, Calc> before)
+    // The quotes of the version before, and what they read (and that read) that this version has not made or taken: a
+    // unit, or the kind a chunk's unit is held by (DESIGN.md §11.19).
+    void HoldQuotes(IReadOnlyDictionary<object, Calc> before)
     {
         var held = new Dictionary<object, Calc>();
-        var next = new Stack<Calc>();
-        foreach (var (key, unit) in before) if (key is LeafKey { Kind: "quote" }) { held[key] = unit; next.Push(unit); }
-        while (next.TryPop(out var unit))
-            foreach (var read in unit.Reads.Keys)
-                if (!_units.ContainsKey(read.Key) && before.TryGetValue(read.Key, out var was) && ReferenceEquals(was, read) && held.TryAdd(read.Key, read))
-                    next.Push(read);
-        return held;
+        var kinds = new Dictionary<(string Table, object What), ChunkKind>();
+        var seen = new HashSet<Calc>();
+        // (What was read, to be looked at: held when this version has not made or taken it, and then what it read.)
+        var reads = new Stack<Calc>();
+        void ReadsOf(IEnumerable<Calc> of) { foreach (var read in of) reads.Push(read); }
+        foreach (var (key, unit) in before) if (key is LeafKey { Kind: "quote" }) { held[key] = unit; ReadsOf(unit.Reads.Keys); }
+        while (reads.TryPop(out var read))
+            switch (read.Key)
+            {
+                case ChunkKey chunk:
+                    if (ChunkNow(chunk) == null && _kindsBefore != null && _kindsBefore.TryGetValue((chunk.Table, chunk.What), out var holding)
+                        && holding.Chunks.TryGetValue(chunk.Chunk, out var was) && ReferenceEquals(was, read) && seen.Add(read))
+                    {
+                        kinds.TryAdd((chunk.Table, chunk.What), holding);
+                        ReadsOf(read.Reads.Keys);
+                    }
+                    break;
+                case KindKey k:
+                    bool made;
+                    lock (_kinds) made = _kinds.ContainsKey((k.Table, k.What));
+                    if (!made && _kindsBefore != null && _kindsBefore.TryGetValue((k.Table, k.What), out var kind) && ReferenceEquals(kind.Unit, read) && seen.Add(read))
+                    {
+                        kinds.TryAdd((k.Table, k.What), kind);
+                        ReadsOf(kind.Reads);
+                    }
+                    break;
+                default:
+                    if (!_units.ContainsKey(read.Key) && before.TryGetValue(read.Key, out var unit) && ReferenceEquals(unit, read) && held.TryAdd(read.Key, read))
+                        ReadsOf(read.Reads.Keys);
+                    break;
+            }
+        _before = held;
+        lock (_kinds) _kindsBefore = kinds;
     }
 
     CancellationToken _stop;
