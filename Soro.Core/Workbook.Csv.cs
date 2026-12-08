@@ -107,7 +107,7 @@ public sealed partial class Workbook
         // Of a large file the records are an outline: what a field holds is asked of the file, by the record's place in it.
         public string this[int row] => table.Outlined is { } file
             ? (table.Aside.Contains(position) ? file.Cell(table.RecordOf![row], position) : file.Column(position)[table.RecordOf![row]]).Trim()
-            : table.Records[row].Field(position).Trim();
+            : table.RecordAt(row).Field(position).Trim();
         public IEnumerator<string> GetEnumerator() => Enumerable.Range(0, Count).Select(r => this[r]).GetEnumerator();
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
@@ -289,8 +289,7 @@ public sealed partial class Workbook
         t.Rows = Kept(new RowsKey(t.Key!), green) ?? Make(new RowsKey(t.Key!), green, () => FileRowsOf(t, files, trees));
         var rows = (FileRows)t.Rows.Made!;
         if (rows.Header == null) return;
-        t.Records = rows.Records;
-        t.RowCount = rows.Records.Length;
+        t.RowCount = rows.Count;
         t.Segments = rows.Segments;
         t.Outlined = rows.Outlined;
         t.RecordOf = rows.RecordOf;
@@ -306,16 +305,17 @@ public sealed partial class Workbook
 
     /// <summary>
     /// The rows of a table that reads files, as they were read from the files' trees: the unit of its rows comes to this.
-    /// <see cref="Header"/> null: the files have no columns (an empty file, files of other columns), as was said.
+    /// <see cref="Header"/> null: the files have no columns (an empty file, files of other columns), as was said. The
+    /// record of a row is in its chunk (DESIGN.md §11.8: not an array of them all, made again for each version).
     /// </summary>
-    internal sealed record FileRows(GreenRecord[] Records, List<Segment> Segments, string[]? Header, CsvFile? Outlined, int[]? RecordOf);
+    internal sealed record FileRows(int Count, List<Segment> Segments, string[]? Header, CsvFile? Outlined, int[]? RecordOf);
 
     FileRows FileRowsOf(TableData t, string[] files, CsvTree?[] trees)
     {
         var told = Progress.Value;
         bool named0 = t.Decl.ColumnNames != null || t.Decl.ReadsText;
         string[]? header = null;
-        var records = new List<GreenRecord>();
+        int count = 0;
         var segments = new List<Segment>();
         var places = new List<int>();
         for (int i = 0; i < files.Length; i++)
@@ -342,7 +342,7 @@ public sealed partial class Workbook
             if (header == null)
             {
                 var twice = head.GroupBy(h => h).FirstOrDefault(g => g.Count() > 1);
-                if (twice != null) { Error("SR223", $"'{name}' has two columns named '{twice.Key}'", t.Decl.At, t.Name); return new FileRows([], [], null, null, null); }
+                if (twice != null) { Error("SR223", $"'{name}' has two columns named '{twice.Key}'", t.Decl.At, t.Name); return new FileRows(0, [], null, null, null); }
                 header = head;
             }
             else if (!header.SequenceEqual(head))
@@ -360,8 +360,8 @@ public sealed partial class Workbook
                 var cells = RowsOf(chunk, header.Length, header: c == 0 && !named);
                 foreach (int w in cells.Wide)
                     Error("SR223", $"'{name}' line {tree.LineOf(firstRecord + w) + 1} has {chunk[w].FieldCount} fields, but there are {header.Length} columns", t.Decl.At, t.Name);
-                segments.Add(new Segment(file, tree, chunk, firstRecord, cells, records.Count));
-                records.AddRange(cells.Rows);
+                segments.Add(new Segment(file, tree, chunk, firstRecord, cells, count));
+                count += cells.Rows.Length;
                 if (outlined != null)
                 {
                     // Where each row is in the file: the rows are the records RowsOf took (not the header, not blank, not too wide).
@@ -371,9 +371,9 @@ public sealed partial class Workbook
                 firstRecord += chunk.Length;
             }
         }
-        if (header == null) return new FileRows([], [], null, null, null);
+        if (header == null) return new FileRows(0, [], null, null, null);
         var large = files.Length == 1 && trees[0] is { } one ? _sources.OutlineOf(one) : null;
-        return new FileRows([.. records], segments, header, large, large == null ? null : [.. places]);
+        return new FileRows(count, segments, header, large, large == null ? null : [.. places]);
     }
 
     /// <summary>

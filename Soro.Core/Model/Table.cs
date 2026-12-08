@@ -197,9 +197,16 @@ public sealed class TableData(TableDecl decl)
     /// <summary>The files the table reads its rows from (none: its rows are written in the book, or it is made from another table).</summary>
     public IReadOnlyList<string> FilesRead => Files;
 
-    /// <summary>For a table that reads CSV files: the record of each row, and the pieces of the files' trees the rows come from, in order.</summary>
-    internal GreenRecord[] Records = [];
+    /// <summary>For a table that reads CSV files: the pieces of the files' trees the rows come from, in order.</summary>
     internal List<Segment> Segments = [];
+
+    /// <summary>For a table that reads CSV files: the record of a row, in its chunk.</summary>
+    internal GreenRecord RecordAt(int row)
+    {
+        var layout = CellLayout;
+        int block = layout.Find(row, out int at);
+        return layout.Chunks![block].Rows[at];
+    }
 
     CellStore.Layout? _layout;
 
