@@ -45,6 +45,9 @@ public sealed partial class Server(JsonRpc rpc)
         /// <summary>The calculation of the book that is going on or was last asked for: given up when the book is to be calculated anew.</summary>
         public CancellationTokenSource? Calculating { get; set; }
 
+        /// <summary>Done when the calculation last asked for has ended (made the book, or was given up): what a request waits for (see <see cref="Settled"/>).</summary>
+        public Task Calculated { get; set; } = Task.CompletedTask;
+
         /// <summary>When the preview was last sent (<see cref="Environment.TickCount64"/>): one sent a moment ago holds the next back (see <see cref="PreviewPause"/>).</summary>
         public long PreviewAt;
 
@@ -557,11 +560,13 @@ public sealed partial class Server(JsonRpc rpc)
     async Task Update(Document doc, int? version = null, bool patient = false)
     {
         CancellationTokenSource mine;
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (doc)
         {
             doc.Calculating?.Cancel();
             mine = doc.Calculating = new CancellationTokenSource();
             doc.CalculatingText = doc.Text;
+            doc.Calculated = ended.Task;
         }
         await _gate.WaitAsync();
         try
@@ -601,10 +606,8 @@ public sealed partial class Server(JsonRpc rpc)
                             if (Interlocked.Read(ref sent) != 0) _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, end = true });
                         }
                     });
-                    // A book is nearly always calculated in a moment: that moment is waited out here, so that what the editor
-                    // asks next (the words to offer, a hover) is answered from the book as it now is, as before. Only a book
-                    // that takes longer lets the next message in while it goes on.
-                    Task.WaitAny([calculating], Patience);
+                    // (Not waited out here: the next message is heard while it goes on, a letter typed meanwhile too, which
+                    // gives this calculation up. What the editor asks of the book waits for it instead: see Settled.)
                     book = await calculating;
                 }
                 catch (OperationCanceledException)
@@ -664,6 +667,7 @@ public sealed partial class Server(JsonRpc rpc)
         {
             lock (doc) if (doc.Calculating == mine) doc.CalculatingText = null;
             _gate.Release();
+            ended.TrySetResult();
         }
     }
 
@@ -718,7 +722,19 @@ public sealed partial class Server(JsonRpc rpc)
     }
 
     Document? Find(JsonElement p) =>
-        p.TryGetProperty("uri", out var uri) && _documents.TryGetValue(uri.GetString() ?? "", out var doc) ? doc : null;
+        p.TryGetProperty("uri", out var uri) ? Settled(uri.GetString() ?? "") : null;
+
+    // An open book, once the calculation of its text as it stands has ended, for a moment at most (Patience): what the editor
+    // asks after a letter typed (the words to offer, a hover) is answered from the book as it now is. (The messages are
+    // heard while a book is calculated, so that letters typed on give it up: DESIGN.md §11.33. A request waits here instead.)
+    Document? Settled(string uri)
+    {
+        if (!_documents.TryGetValue(uri, out var doc)) return null;
+        Task? going;
+        lock (doc) going = doc.CalculatingText == doc.Text ? doc.Calculated : null;
+        going?.Wait(Patience);
+        return doc;
+    }
 
     /// <summary>The client asks for the book again: a preview panel just opened, or a CSV file changed on disk.</summary>
     [JsonRpcMethod("soro/refreshPreview")]
@@ -1663,7 +1679,7 @@ public sealed partial class Server(JsonRpc rpc)
     [JsonRpcMethod("textDocument/codeLens")]
     public object CodeLens(JsonElement p)
     {
-        if (!_documents.TryGetValue(p.GetProperty("textDocument").GetProperty("uri").GetString() ?? "", out var doc) || doc.Book is not { } book) return Array.Empty<object>();
+        if (Settled(p.GetProperty("textDocument").GetProperty("uri").GetString() ?? "") is not { } doc || doc.Book is not { } book) return Array.Empty<object>();
         var uri = doc.Uri;
         var lenses = new List<object>();
         void Lens(int line, string title, string command = "", params object[] arguments)
@@ -1748,7 +1764,7 @@ public sealed partial class Server(JsonRpc rpc)
     [JsonRpcMethod("textDocument/documentSymbol")]
     public object DocumentSymbol(JsonElement p)
     {
-        if (!_documents.TryGetValue(p.GetProperty("textDocument").GetProperty("uri").GetString()!, out var doc) || doc.Book is not { } book) return Array.Empty<object>();
+        if (Settled(p.GetProperty("textDocument").GetProperty("uri").GetString()!) is not { } doc || doc.Book is not { } book) return Array.Empty<object>();
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         object Symbol(string name, string detail, int kind, int line, IEnumerable<object>? children = null)
         {
@@ -1775,7 +1791,7 @@ public sealed partial class Server(JsonRpc rpc)
     public object? Definition(JsonElement p)
     {
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
-        if (!_documents.TryGetValue(uri, out var doc) || doc.Book is not { } book) return null;
+        if (Settled(uri) is not { } doc || doc.Book is not { } book) return null;
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
         if (at >= lines.Length) return null;
@@ -1982,7 +1998,7 @@ public sealed partial class Server(JsonRpc rpc)
     object? Offered(JsonElement p)
     {
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
-        if (!_documents.TryGetValue(uri, out var doc)) return null;
+        if (Settled(uri) is not { } doc) return null;
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
         if (at >= lines.Length) return null;
@@ -2478,7 +2494,7 @@ public sealed partial class Server(JsonRpc rpc)
     [JsonRpcMethod("textDocument/signatureHelp")]
     public object? SignatureHelp(JsonElement p)
     {
-        if (!_documents.TryGetValue(p.GetProperty("textDocument").GetProperty("uri").GetString()!, out var doc)) return null;
+        if (Settled(p.GetProperty("textDocument").GetProperty("uri").GetString()!) is not { } doc) return null;
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
         if (at >= lines.Length) return null;
@@ -2523,7 +2539,7 @@ public sealed partial class Server(JsonRpc rpc)
     [JsonRpcMethod("textDocument/hover")]
     public object? Hover(JsonElement p)
     {
-        if (!_documents.TryGetValue(p.GetProperty("textDocument").GetProperty("uri").GetString()!, out var doc) || doc.Book is not { } book) return null;
+        if (Settled(p.GetProperty("textDocument").GetProperty("uri").GetString()!) is not { } doc || doc.Book is not { } book) return null;
         int line = p.GetProperty("position").GetProperty("line").GetInt32() + 1;
 
         string? text = null;

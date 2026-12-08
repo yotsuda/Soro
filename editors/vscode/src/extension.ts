@@ -165,11 +165,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         latest.set(message.uri, message);
         const show = (): void => { for (const one of previews) if (one.uri === message.uri) one.panel.post({ type: 'book', book: message.book, words: words() }); };
         // The texts of the book (```md) are Markdown: VS Code's own Markdown makes HTML of them. What was made before is
-        // put in at once; a text that is new is shown as it is written for the moment it takes, and then again as HTML.
+        // put in at once. A text that is new (one typed on) is waited for, a moment at most (Markdown makes it in a few
+        // milliseconds): shown as it is written and then again as HTML, it changed twice at every key, and the text
+        // flickered all over. Only a text slower to make than that is shown as written meanwhile.
         const fresh = setTexts(message.book);
         forgetTexts();
-        show();
-        if (fresh.length > 0) {
+        if (fresh.length === 0) show();
+        else {
+            let shown = false;
+            const meanwhile = setTimeout(() => { if (latest.get(message.uri) === message) { shown = true; show(); } }, 150);
             void Promise.all(fresh.map(async text => {
                 try {
                     const html = await vscode.commands.executeCommand<string>('markdown.api.render', text);
@@ -178,7 +182,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                     // the text is set again until the picture is in it.
                     if (html.includes('lys-fence-pending')) drawnLater(text, 0);
                 } catch { /* no Markdown here: it stays as written */ }
-            })).then(() => { if (latest.get(message.uri) === message && setTexts(message.book).length < fresh.length) show(); });
+            })).then(() => {
+                clearTimeout(meanwhile);
+                if (latest.get(message.uri) === message && (!shown || setTexts(message.book).length < fresh.length)) { setTexts(message.book); show(); }
+            });
         }
         void filesOf(message.uri);
     });

@@ -821,7 +821,13 @@
             list.append(item);
         }
         // The book's own texts (```md at the margin): what it is about, over every table.
-        summary.replaceChildren(title, list, ...(book.texts ? [textsOf(book.texts)] : []));
+        // (Given only what changed of it, the text standing where it is: see same.)
+        const shownTexts = summary.querySelector(':scope > .texts');
+        if (book.texts && shownTexts) {
+            same(shownTexts, textsOf(book.texts));
+            for (const n of [...summary.childNodes]) if (n !== shownTexts) n.remove();
+            shownTexts.before(title, list);
+        } else summary.replaceChildren(title, list, ...(book.texts ? [textsOf(book.texts)] : []));
         fitHead();
         slideHead(headGone);
     }
@@ -884,15 +890,40 @@
         for (const text of texts) {
             const one = el('div', 'text');
             if (text.html) one.append(cleaned(text.html)); else one.append(el('pre', '', text.text));
+            // (The line is the element's, not the handler's: a text shown again keeps its element, and takes the line it
+            // is on now, a line typed above it moving it. See same.)
+            one.dataset.line = text.line ?? '';
             one.addEventListener('click', e => {
                 const link = e.target.closest ? e.target.closest('a[href]') : null;
                 e.preventDefault();
                 if (link) vscode.postMessage({ type: 'openLink', url: link.getAttribute('href') });
-                else if (!String(window.getSelection())) vscode.postMessage({ type: 'reveal', line: text.line, quiet: true });
+                else if (!String(window.getSelection()) && one.dataset.line !== '') vscode.postMessage({ type: 'reveal', line: +one.dataset.line, quiet: true });
             });
             box.append(one);
         }
         return box;
+    }
+
+    // What is shown (`into`) is given the children of what was made anew (`from`), changing only what differs: the book is
+    // calculated again at every key, and texts put in afresh each time flickered all over (a score, a table, the lines
+    // laid out again). What has not changed stays as it is; an element of the same kind takes the attributes and the
+    // children of the new one; anything else is put in its place. (A handler of an element kept stays: what it needs to
+    // know of the moment is in the element's attributes, as a text's line is.)
+    function same(into, from) {
+        const now = [...into.childNodes], want = [...from.childNodes];
+        want.forEach((w, i) => {
+            const n = now[i];
+            if (!n) into.append(w);
+            else if (n.nodeType !== w.nodeType || n.nodeName !== w.nodeName || n.namespaceURI !== w.namespaceURI) n.replaceWith(w);
+            else if (n.isEqualNode(w)) return;
+            else if (n.nodeType !== Node.ELEMENT_NODE) n.nodeValue = w.nodeValue;
+            else {
+                for (const a of [...n.attributes]) if (!w.hasAttribute(a.name)) n.removeAttribute(a.name);
+                for (const a of [...w.attributes]) if (n.getAttribute(a.name) !== a.value) n.setAttribute(a.name, a.value);
+                same(n, w);
+            }
+        });
+        for (const n of now.slice(want.length)) n.remove();
     }
 
     // The texts of the table (or the chart) that is shown: right over the tabs, under the text of the book, so that
@@ -962,13 +993,14 @@
         tableTexts.hidden = !shown;
         // (The book is calculated again at every key: a text that is being read stays where it was scrolled to.)
         const scrolled = tableTexts.scrollTop;
-        tableTexts.replaceChildren(...(shown ? [...textsOf(shown).children] : []));
+        const made = shown ? textsOf(shown) : el('div', 'texts');
         // Whose words they are: the name of the table (as its tab has it) stands over them, small. No line parts them
         // from the text of the book: the name says where the one ends and the other begins.
         if (shown && !page) {
             const of = el('div', 'whose' + (chart ? '' : (book.tables.find(t => t.name === table) || {}).pivot ? ' pivot' : ''), table || '');
-            tableTexts.prepend(of);
+            made.prepend(of);
         }
+        same(tableTexts, made);
         tableTexts.scrollTop = scrolled;
         slideHead(headGone);
     }
