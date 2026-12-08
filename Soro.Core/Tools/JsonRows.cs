@@ -43,32 +43,15 @@ public static class JsonRows
     /// <summary>The column a line that holds no object is kept in.</summary>
     public const string LineColumn = "_line";
 
-    const string Prefix = "soro-rows-";
-
-    sealed record Made(string Csv, long Length, DateTime Written, string Columns);
     sealed record Seen(long Length, DateTime Written, string[] Keys);
 
-    // What was made of a file: read by itself, and read together with others (two places, so that a grid of the file
-    // and a book that reads it with others do not undo each other's).
-    static readonly Dictionary<string, Made> Known = new(StringComparer.OrdinalIgnoreCase);
-    // What was made of a file as it was before: something may still be reading it, so it is deleted one change later.
-    static readonly Dictionary<string, string> Before = new(StringComparer.OrdinalIgnoreCase);
-    static readonly Dictionary<string, Seen> KeysOf = new(StringComparer.OrdinalIgnoreCase);
-
-    static JsonRows() => AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-    {
-        lock (Known)
-            foreach (var file in Known.Values.Select(m => m.Csv).Concat(Before.Values).ToList()) Delete(file);
-    };
-
-    static void Delete(string file)
-    {
-        try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
+    // The keys of each file, as it stood when they were asked for: a file read with others is asked for the keys of all.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Seen> KeysOf = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The rows of a file of JSON as a CSV file (UTF-8, commas, the keys as its first line). Made once for the file as
-    /// it stands, and again when the file has changed. InvalidDataException when the file holds no object.
+    /// it stands (and kept: see MadeFiles), and again when the file has changed. InvalidDataException when the file
+    /// holds no object.
     /// <para>
     /// <paramref name="together"/>: the files it is read with as one table (`from logs/*.log`). Then each has the
     /// columns of them all, in the same order (the keys as they first come, file after file), so that their rows
@@ -80,77 +63,42 @@ public static class JsonRows
         path = Path.GetFullPath(path);
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
-        lock (Known)
-        {
-            bool alone = together is not { Count: > 1 };
-            var columns = new List<string>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var file in alone ? [path] : together!.Select(Path.GetFullPath).Where(Is))
-                foreach (var key in Keys(file))
-                    if (seen.Add(key)) columns.Add(key);
-            string place = alone ? path : path + "\n", said = string.Join("\n", columns);
-            if (Known.TryGetValue(place, out var made) && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Columns == said && File.Exists(made.Csv)) return made.Csv;
-            var csv = Path.Combine(Path.GetTempPath(), $"{Prefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
-            try { Write(path, csv, columns); }
-            catch { Delete(csv); throw; }
-            if (Before.Remove(place, out var old)) Delete(old);
-            if (made != null) Before[place] = made.Csv;
-            Known[place] = new Made(csv, info.Length, info.LastWriteTimeUtc, said);
-            return csv;
-        }
+        var columns = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in together is not { Count: > 1 } ? [path] : together.Select(Path.GetFullPath).Where(Is))
+            foreach (var key in Keys(file))
+                if (seen.Add(key)) columns.Add(key);
+        // (Its columns are what it is made as: read by itself and read with others, a file is made twice, each kept.)
+        return MadeFiles.Of(info, "json", string.Join("\n", columns), ".csv", csv => Write(path, csv, columns));
     }
 
     /// <summary>Whether what <see cref="Csv"/> made of a file is still the file as it stands on the disk.</summary>
-    public static bool IsCurrent(string path, string csv)
-    {
-        path = Path.GetFullPath(path);
-        var info = new FileInfo(path);
-        lock (Known) return Known.TryGetValue(path, out var made) && made.Csv == csv && info.Exists && made.Length == info.Length && made.Written == info.LastWriteTimeUtc;
-    }
+    public static bool IsCurrent(string path, string csv) => MadeFiles.IsOf(Path.GetFullPath(path), csv);
 
-    // The keys of a file, in the order they first come: gathered once for the file as it stands.
+    // The keys of a file, in the order they first come: gathered once for the file as it stands (and kept, as an array
+    // of JSON: a server that starts again does not read each file of a table through for them).
     static string[] Keys(string path)
     {
         var info = new FileInfo(path);
         if (KeysOf.TryGetValue(path, out var seen) && seen.Length == info.Length && seen.Written == info.LastWriteTimeUtc) return seen.Keys;
-        var keys = new List<string>();
-        var known = new HashSet<string>(StringComparer.Ordinal);
-        int rows = 0;
-        foreach (var row in Rows(path))
+        var kept = MadeFiles.Of(info, "keys", "", ".keys", file =>
         {
-            rows++;
-            foreach (var (name, _) in row)
-                if (known.Add(name)) keys.Add(name);
-        }
-        if (rows == 0 || keys.All(c => c == LineColumn))
-            throw new InvalidDataException($"{Path.GetFileName(path)} holds no rows of JSON: Soro reads lines that each hold one object ({{\"key\": …}}), or in a .json file one array of objects.");
-        KeysOf[path] = new Seen(info.Length, info.LastWriteTimeUtc, [.. keys]);
-        return [.. keys];
-    }
-
-    /// <summary>
-    /// Deletes what processes that are no more left in the temp folder (each about as large as the file it was made
-    /// of). Called when a server starts. Answers with how many were deleted.
-    /// </summary>
-    public static int SweepLeftovers()
-    {
-        int deleted = 0;
-        try
-        {
-            foreach (var file in Directory.EnumerateFiles(Path.GetTempPath(), Prefix + "*.csv"))
+            var keys = new List<string>();
+            var known = new HashSet<string>(StringComparer.Ordinal);
+            int rows = 0;
+            foreach (var row in Rows(path))
             {
-                var parts = Path.GetFileNameWithoutExtension(file)[Prefix.Length..].Split('-');
-                if (parts.Length != 2 || !int.TryParse(parts[0], out int process) || process == Environment.ProcessId) continue;
-                bool gone;
-                try { using var owner = System.Diagnostics.Process.GetProcessById(process); gone = owner.HasExited; }
-                catch (ArgumentException) { gone = true; }
-                catch (InvalidOperationException) { gone = true; }
-                if (!gone) continue;
-                try { File.Delete(file); deleted++; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                rows++;
+                foreach (var (name, _) in row)
+                    if (known.Add(name)) keys.Add(name);
             }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return deleted;
+            if (rows == 0 || keys.All(c => c == LineColumn))
+                throw new InvalidDataException($"{Path.GetFileName(path)} holds no rows of JSON: Soro reads lines that each hold one object ({{\"key\": …}}), or in a .json file one array of objects.");
+            File.WriteAllBytes(file, JsonSerializer.SerializeToUtf8Bytes(keys));
+        });
+        var all = JsonSerializer.Deserialize<string[]>(File.ReadAllBytes(kept))!;
+        KeysOf[path] = new Seen(info.Length, info.LastWriteTimeUtc, all);
+        return all;
     }
 
     // The file is gone over twice: once for the keys (the columns: see Keys), once here to write the rows.

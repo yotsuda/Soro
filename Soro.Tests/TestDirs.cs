@@ -16,6 +16,10 @@ static class TestDirs
         catch (UnauthorizedAccessException) { }
     }
 
+    // What the tests make of their files is kept apart from what a server keeps (see MadeFiles), and cleared with them.
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    internal static void KeepMadeFilesApart() => MadeFiles.Root = New();
+
     /// <summary>A new empty folder.</summary>
     public static string New()
     {

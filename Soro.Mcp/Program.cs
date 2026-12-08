@@ -9,4 +9,6 @@ builder.Services
     .AddMcpServer(o => o.ServerInstructions = Soro.Mcp.BookTools.Instructions)
     .WithStdioServerTransport()
     .WithToolsFromAssembly();
+// What is kept of the files books read, not used for long (see MadeFiles).
+_ = Task.Run(Soro.MadeFiles.Sweep);
 await builder.Build().RunAsync();

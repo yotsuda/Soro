@@ -182,7 +182,7 @@ public sealed partial class Server(JsonRpc rpc)
     {
         // What servers before this one left in the temp folder when they were killed (copies of unsaved files, each as
         // large as its file) is deleted, aside from the start: it must not hold the editor up.
-        System.Threading.Tasks.Task.Run(() => CsvStore.SweepLeftovers() + JsonRows.SweepLeftovers());
+        System.Threading.Tasks.Task.Run(() => CsvStore.SweepLeftovers() + MadeFiles.Sweep());
         return Capabilities;
     }
 

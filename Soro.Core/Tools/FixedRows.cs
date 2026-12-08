@@ -11,29 +11,11 @@ namespace Soro;
 /// places. The last column takes what is left of the line. The first line names the columns, unless the book names
 /// them (`names A, B, C`). Empty lines are left out, and lines that only rule the table off (----, ====).
 ///
-/// As rows of JSON are (see <see cref="JsonRows"/>), the rows are set out as a CSV file in the temp folder, and
+/// As rows of JSON are (see <see cref="JsonRows"/>), the rows are set out as a CSV file (kept: see MadeFiles), and
 /// everything that reads a CSV file reads that.
 /// </summary>
 public static class FixedRows
 {
-    const string Prefix = "soro-rows-";      // (JsonRows sweeps what is left of these when a server starts)
-
-    sealed record Made(string Csv, long Length, DateTime Written, string Shape);
-
-    static readonly Dictionary<string, Made> Known = new(StringComparer.OrdinalIgnoreCase);
-    static readonly Dictionary<string, string> Before = new(StringComparer.OrdinalIgnoreCase);
-
-    static FixedRows() => AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-    {
-        lock (Known)
-            foreach (var file in Known.Values.Select(m => m.Csv).Concat(Before.Values).ToList()) Delete(file);
-    };
-
-    static void Delete(string file)
-    {
-        try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
-
     /// <summary>What is said when something would write to such a file.</summary>
     public static string ReadOnly(string table) => $"The rows of '{table}' are read from a text file (by its columns at fixed places, or by a pattern), which Soro reads and does not write. Nothing was changed.";
 
@@ -46,14 +28,8 @@ public static class FixedRows
         path = Path.GetFullPath(path);
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
-        string shape = string.Join(",", widths) + "|" + (names == null ? "" : string.Join("\n", names));
-        // (What is known is looked at and kept under the lock; the disk is asked and the CSV written outside it, as the
-        // files of a table are asked for side by side.)
-        Made? made;
-        lock (Known) Known.TryGetValue(path, out made);
-        if (made != null && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Shape == shape && File.Exists(made.Csv)) return made.Csv;
-        var csv = Path.Combine(Path.GetTempPath(), $"{Prefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
-        try
+        string shape = string.Join(",", widths) + "|" + (names == null ? "-" : "+" + string.Join("\n", names));
+        return MadeFiles.Of(info, "fixed", shape, ".csv", csv =>
         {
             using var stream = new FileStream(csv, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 20);
             using var writer = new StreamWriter(stream, new UTF8Encoding(true), 1 << 16) { NewLine = "\n" };
@@ -71,16 +47,7 @@ public static class FixedRows
             if (names != null) Line(names);
             foreach (var line in Lines(path))
                 if (!IsRule(line)) Line(Cut(line, widths));
-        }
-        catch { Delete(csv); throw; }
-        lock (Known)
-        {
-            // (What was made of the file before may still be read: it is deleted one change later.)
-            if (Before.Remove(path, out var old)) Delete(old);
-            if (Known.TryGetValue(path, out var was)) Before[path] = was.Csv;
-            Known[path] = new Made(csv, info.Length, info.LastWriteTimeUtc, shape);
-        }
-        return csv;
+        });
     }
 
     /// <summary>The places a character takes in a font of one width: two for kana, kanji and full-width forms.</summary>

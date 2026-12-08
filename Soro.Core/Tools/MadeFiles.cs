@@ -1,0 +1,142 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Soro;
+
+/// <summary>
+/// What is made of a file so that it can be read as CSV (rows of JSON, columns at fixed places, a log by a pattern),
+/// kept on the disk from one run to the next: a server that starts again reads only the files that changed. (609 logs
+/// of 10.8 GB made 1.5 million rows: each start read them all again, to keep 1 % of their bytes.)
+///
+/// A made file is named by what it is made of and how: the file's path, its length and the time it was written, and
+/// what the book says of it (a pattern, widths, columns). So it never changes: a file that changes has another name,
+/// and what was made of it before stays for whoever still reads it, until it is swept. It is written under a name of
+/// its own and then moved to its name, so that two that make it at once (two servers, two threads) each get a whole
+/// one.
+/// </summary>
+public static class MadeFiles
+{
+    /// <summary>
+    /// What is made, as it is written. Made of the same file, another version of a maker must not be read as this one:
+    /// one more, whenever what a maker writes changes.
+    /// </summary>
+    const int Version = 1;
+
+    /// <summary>The folder they are kept in. (The tests keep theirs apart.)</summary>
+    internal static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Soro", "made");
+
+    /// <summary>Not used for so long, a made file is swept.</summary>
+    static readonly TimeSpan Unused = TimeSpan.FromDays(30);
+
+    /// <summary>All made files together, at most: past it, those used longest ago are swept.</summary>
+    const long MostBytes = 4L << 30;
+
+    // Of what this process was given: the length and the time of the file each was made of (see IsOf).
+    static readonly ConcurrentDictionary<string, (long Length, DateTime Written)> Given = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The file made of <paramref name="source"/> as it stands, by <paramref name="kind"/> (the maker) and
+    /// <paramref name="how"/> (all else its content depends on): the one kept, or made now by <paramref name="make"/>,
+    /// which writes the file whose path it is given.
+    /// </summary>
+    public static string Of(FileInfo source, string kind, string how, string ending, Action<string> make)
+    {
+        var made = Path.Combine(Root, Name(source, kind, how) + ending);
+        // (Made once in this process, whoever asks: the files of a table are asked for side by side, and each of them for
+        // the keys of all.)
+        lock (Making.GetOrAdd(made, _ => new object()))
+        {
+            if (File.Exists(made)) Used(made);
+            else
+            {
+                Directory.CreateDirectory(Root);
+                var temp = Temp(made);
+                try
+                {
+                    make(temp);
+                    File.Move(temp, made);
+                }
+                // (Another process made it meanwhile: the same, whole.)
+                catch (IOException) when (File.Exists(made)) { Delete(temp); }
+                catch { Delete(temp); throw; }
+            }
+        }
+        Given[made] = (source.Length, source.LastWriteTimeUtc);
+        return made;
+    }
+
+    static readonly ConcurrentDictionary<string, object> Making = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A file to write beside the made files (a piece of one being made): swept if left.</summary>
+    public static string Temp(string near) => $"{near}.{Environment.ProcessId}-{Guid.NewGuid():N}.tmp";
+
+    /// <summary>Whether <paramref name="made"/> was made of the file at <paramref name="path"/> as it stands now.</summary>
+    public static bool IsOf(string path, string made)
+    {
+        var info = new FileInfo(path);
+        return info.Exists && Given.TryGetValue(made, out var of) && of.Length == info.Length && of.Written == info.LastWriteTimeUtc && File.Exists(made);
+    }
+
+    static string Name(FileInfo source, string kind, string how)
+    {
+        // (The same file, however its path is written: on Windows, in any case.)
+        var path = OperatingSystem.IsWindows() ? source.FullName.ToUpperInvariant() : source.FullName;
+        var said = $"{Version}\n{kind}\n{path}\n{source.Length}\n{source.LastWriteTimeUtc.Ticks}\n{how}";
+        return $"{kind}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(said)).AsSpan(0, 16))}";
+    }
+
+    // A made file is used: so it is the last to be swept. (Its time of last access says so, told at most once a day: the
+    // files of a table are asked for at every version of a book. Not its time of writing: by that, one that is open is
+    // read again.)
+    static void Used(string made)
+    {
+        try
+        {
+            var now = DateTime.UtcNow;
+            if (now - File.GetLastAccessTimeUtc(made) > TimeSpan.FromDays(1)) File.SetLastAccessTimeUtc(made, now);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static void Delete(string file)
+    {
+        try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// Sweeps the made files not used for a month, then those used longest ago while all are past their most; and
+    /// what a process left half made (an hour old). Called when a server starts. Answers with how many were deleted.
+    /// </summary>
+    public static int Sweep()
+    {
+        int deleted = 0;
+        try
+        {
+            if (!Directory.Exists(Root)) return 0;
+            var now = DateTime.UtcNow;
+            var kept = new List<FileInfo>();
+            foreach (var file in new DirectoryInfo(Root).EnumerateFiles())
+            {
+                bool half = file.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
+                if (half ? now - file.LastWriteTimeUtc > TimeSpan.FromHours(1) : now - file.LastAccessTimeUtc > Unused) { if (Gone(file)) deleted++; }
+                else if (!half) kept.Add(file);
+            }
+            long bytes = kept.Sum(f => f.Length);
+            foreach (var file in kept.OrderBy(f => f.LastAccessTimeUtc))
+            {
+                if (bytes <= MostBytes) break;
+                bytes -= file.Length;
+                if (Gone(file)) deleted++;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return deleted;
+
+        static bool Gone(FileInfo file)
+        {
+            try { file.Delete(); return true; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        }
+    }
+}

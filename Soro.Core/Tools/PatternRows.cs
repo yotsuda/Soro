@@ -10,25 +10,13 @@ namespace Soro;
 /// in its last column (the lines of a stack trace under the line that says the error); one before the first row
 /// is a row of its own, in the last column. Empty lines between rows are left out.
 ///
-/// As for rows of JSON and columns at fixed places, the rows are set out as a CSV file in the temp folder, with a
+/// As for rows of JSON and columns at fixed places, the rows are set out as a CSV file (kept: see MadeFiles), with a
 /// line of names over them, and everything that reads a CSV file reads that. A row stands on the line of the CSV
 /// file that its first line of the text has (the lines that go on it are inside its last cell): so the line of a
 /// row is its line in the text. For reading: nothing is written back to such a file.
 /// </summary>
 public static class PatternRows
 {
-    const string Prefix = "soro-rows-";      // (JsonRows sweeps what is left of these when a server starts)
-
-    sealed record Made(string Csv, long Length, DateTime Written, string Pattern, string? Lines);
-
-    static readonly Dictionary<string, Made> Known = new(StringComparer.OrdinalIgnoreCase);
-
-    static PatternRows() => AppDomain.CurrentDomain.ProcessExit += (_, _) =>
-    {
-        lock (Known)
-            foreach (var made in Known.Values.ToList()) Delete(made.Csv);
-    };
-
     static void Delete(string file)
     {
         try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -67,7 +55,7 @@ public static class PatternRows
         return pattern;
     }
 
-    /// <summary>The rows of the file as a CSV file: made once for the file as it stands and the pattern, and again when either has changed.</summary>
+    /// <summary>The rows of the file as a CSV file: made once for the file as it stands and the pattern (and kept: see MadeFiles), and again when either has changed.</summary>
     public static string Csv(string path, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default) =>
         Csv(path, pattern, lines, along, stop, PieceBytes);
 
@@ -77,20 +65,22 @@ public static class PatternRows
         path = Path.GetFullPath(path);
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
-        Made? made;
-        lock (Known) Known.TryGetValue(path, out made);
-        // (The disk is asked outside the lock: the files of a table are asked for side by side, and on a disk far away each
-        // question takes a while.)
-        if (made != null && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Pattern == pattern && made.Lines == lines && File.Exists(made.Csv)) return made.Csv;
-        // (Made outside the lock: the files of a table are made side by side.)
+        return MadeFiles.Of(info, "pattern", $"{pattern}\n{(lines == null ? "-" : "+" + lines)}", ".csv", csv => Make(path, info, csv, pattern, lines, along, stop, pieceBytes));
+    }
+
+    // The CSV of the file as it was asked for: up to the length it had then (a log written on meanwhile is read again
+    // the next time, longer), so that what is made is what the name it is kept under says.
+    static void Make(string path, FileInfo info, string csv, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes)
+    {
         var names = Names(pattern);
         var (encoding, mark) = EncodingOf(path);
         var cuts = Cuts(path, encoding, mark, info.Length, pieceBytes);
         // The pieces of the file, side by side, each into a CSV file of its own; the first is the CSV of the whole, and the
         // others are put after it in their order.
         var parts = new string[cuts.Length];
-        for (int k = 0; k < parts.Length; k++) parts[k] = Path.Combine(Path.GetTempPath(), $"{Prefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
-        long read = 0;
+        parts[0] = csv;
+        for (int k = 1; k < parts.Length; k++) parts[k] = MadeFiles.Temp(csv);
+        long read = 0, end = info.Length;
         try
         {
             // Each piece: the lines before its first row (its head: they go on the row the pieces before it left open), then
@@ -99,8 +89,8 @@ public static class PatternRows
             var heads = new Head[cuts.Length];
             Parallel.For(0, cuts.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = stop }, k =>
             {
-                long to = k + 1 < cuts.Length ? cuts[k + 1] : long.MaxValue;
-                int room = (int)Math.Clamp(to == long.MaxValue ? info.Length - cuts[k] : to - cuts[k], 4096, 1 << 16);
+                long to = k + 1 < cuts.Length ? cuts[k + 1] : end;
+                int room = (int)Math.Clamp(to - cuts[k], 4096, 1 << 16);
                 using var stream = new FileStream(parts[k], FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, room);
                 using var writer = new StreamWriter(stream, new UTF8Encoding(k == 0), room) { NewLine = "\n" };
                 var piece = pieces[k] = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names);
@@ -139,7 +129,7 @@ public static class PatternRows
                     else
                     {
                         // (No row yet before it: its head is rows of their own, line by line, as one reader writes them.)
-                        using var again = new TextLines(path, encoding, cuts[k], k + 1 < cuts.Length ? cuts[k + 1] : long.MaxValue);
+                        using var again = new TextLines(path, encoding, cuts[k], k + 1 < cuts.Length ? cuts[k + 1] : end);
                         while (again.Next(out var line) && open.Kind(line, out var m) is var kind && kind != Line.Row) open.Take(line, kind, m);
                     }
                     if (!heads[k].Begun) continue;
@@ -150,17 +140,10 @@ public static class PatternRows
                 }
                 open.Close();
             }
-            for (int k = 1; k < parts.Length; k++) Delete(parts[k]);
         }
-        catch (AggregateException e) when (e.InnerExceptions.All(x => x is OperationCanceledException)) { foreach (var part in parts) Delete(part); throw new OperationCanceledException(stop); }
-        catch { foreach (var part in parts) Delete(part); throw; }
-        var csv = parts[0];
-        lock (Known)
-        {
-            if (Known.TryGetValue(path, out var before) && before.Csv != csv) Delete(before.Csv);
-            Known[path] = new Made(csv, info.Length, info.LastWriteTimeUtc, pattern, lines);
-        }
-        return csv;
+        catch (AggregateException e) when (e.InnerExceptions.All(x => x is OperationCanceledException)) { throw new OperationCanceledException(stop); }
+        // (The first is the made file's own, deleted by MadeFiles if it is not made.)
+        finally { for (int k = 1; k < parts.Length; k++) Delete(parts[k]); }
     }
 
     /// <summary>The bytes of a piece of a file read on its own: one of 2.6 GB took 33 seconds read through by one thread.</summary>
