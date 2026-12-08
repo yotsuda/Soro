@@ -84,9 +84,7 @@ public class IncrementalBookTests
     {
         var t = after.FindTable("items")!;
         var c = t.Find(column)!;
-        if (ReferenceEquals(c.Cells, before.FindTable("items")!.Find(column)!.Cells)) return true;
-        int s = t.Segments.FindIndex(x => x.FirstRow <= row && row < x.FirstRow + x.Cells.Rows.Length);
-        return c.TakenAt is { } at && at[s] >= 0;
+        return ReferenceEquals(c.Cells, before.FindTable("items")!.Find(column)!.Cells) || c.Cells.Taken(row);
     }
 
     [Fact]

@@ -457,7 +457,7 @@ public sealed partial class Workbook
         {
             // A column left aside keeps no cells: each is read when it is asked for. Nor one linked to its source's.
             if (IsAside(t, c) || IsThrough(c)) continue;
-            c.Cells = new CellStore(t.RowCount);
+            c.Cells = new CellStore(t.CellLayout);
         }
     }
 

@@ -9,6 +9,11 @@ namespace Soro;
 /// one of those (an error, a row, a month, a length of time) the value itself. A cell is made into a value each time it
 /// is read: the value dies young, where one kept for each cell lived on, and the collector copied every one of them.
 /// <para>
+/// In blocks, one for each chunk of the files a table reads (DESIGN.md §11.8), else one: a version of the book takes
+/// the block of a chunk that stayed as it is, from the version before, and makes only the others. A block taken is one
+/// whose every cell is worked out, and nothing is written to it again.
+/// </para>
+/// <para>
 /// Cells of different rows are written side by side (§11.6): what a cell holds is written before the byte that says
 /// so, and an array is made once, by whoever comes first.
 /// </para>
@@ -18,12 +23,102 @@ internal sealed class CellStore
     // What a row holds.
     const byte None = 0, Busy = 1, Empty = 2, Text = 3, Day = 4, Time = 5, False = 6, True = 7, Other = 8, Number = 16;
 
-    readonly byte[] _kinds;
-    object?[]? _refs;        // a text's string; a value of another kind
-    decimal[]? _numbers;
-    long[]? _longs;          // a day's number; a time's ticks and kind
+    /// <summary>
+    /// How the rows of a table are cut into blocks: where each begins, and the count last; of a file's table, the chunk
+    /// each is of. Of a version's table, for all its columns.
+    /// </summary>
+    internal sealed class Layout
+    {
+        // (For every so many rows, the block the first of them is in: a row is found from there in a step or two.)
+        const int Shift = 9;
+        readonly int[] _starts, _hint;
+        Dictionary<ChunkCells, int>? _byChunk;
 
-    public CellStore(int count) => _kinds = new byte[count];
+        Layout(int[] starts, ChunkCells[]? chunks)
+        {
+            _starts = starts;
+            Chunks = chunks;
+            int count = starts[^1];
+            _hint = new int[(count >> Shift) + 1];
+            for (int k = 0, b = 0; k < _hint.Length; k++)
+            {
+                while (b < starts.Length - 2 && (k << Shift) >= starts[b + 1]) b++;
+                _hint[k] = b;
+            }
+        }
+
+        public static Layout One(int count) => new([0, count], null);
+
+        /// <summary>A block for each chunk of a file's table; one, when the chunks are not all its rows.</summary>
+        public static Layout Of(List<Segment> segments, int count)
+        {
+            var starts = new int[segments.Count + 1];
+            for (int i = 0; i < segments.Count; i++)
+            {
+                if (segments[i].FirstRow != (i == 0 ? 0 : starts[i - 1] + segments[i - 1].Cells.Rows.Length)) return One(count);
+                starts[i] = segments[i].FirstRow;
+            }
+            starts[^1] = segments.Count == 0 ? 0 : segments[^1].FirstRow + segments[^1].Cells.Rows.Length;
+            return starts[^1] == count ? new(starts, [.. segments.Select(s => s.Cells)]) : One(count);
+        }
+
+        public int Count => _starts[^1];
+        public int Blocks => _starts.Length - 1;
+        public int Start(int block) => _starts[block];
+        public int End(int block) => _starts[block + 1];
+
+        /// <summary>Of a file's table: the chunk each block is of.</summary>
+        public ChunkCells[]? Chunks { get; }
+
+        /// <summary>The block of a chunk; -1: none.</summary>
+        public int BlockOf(ChunkCells chunk)
+        {
+            if (Chunks == null) return -1;
+            var by = Volatile.Read(ref _byChunk);
+            if (by == null)
+            {
+                by = new Dictionary<ChunkCells, int>(Chunks.Length, ReferenceEqualityComparer.Instance);
+                for (int i = 0; i < Chunks.Length; i++) by.TryAdd(Chunks[i], i);
+                Volatile.Write(ref _byChunk, by);
+            }
+            return by.GetValueOrDefault(chunk, -1);
+        }
+
+        public int Find(int row, out int at)
+        {
+            if (_starts.Length == 2) { at = row; return 0; }
+            int b = _hint[row >> Shift];
+            while (row >= _starts[b + 1]) b++;
+            at = row - _starts[b];
+            return b;
+        }
+    }
+
+    // The cells of one block.
+    sealed class Block(int count)
+    {
+        public readonly byte[] Kinds = new byte[count];
+        public object?[]? Refs;         // a text's string; a value of another kind
+        public decimal[]? Numbers;
+        public long[]? Longs;           // a day's number; a time's ticks and kind
+        public int[]? Failed;           // the rows (in it) that failed there, once every cell is worked out
+
+        public bool Whole => !Kinds.AsSpan().ContainsAnyInRange(None, Busy);
+
+        public T[] Lane<T>(ref T[]? lane) => Volatile.Read(ref lane) ?? Interlocked.CompareExchange(ref lane, new T[Kinds.Length], null) ?? lane!;
+    }
+
+    readonly Layout _layout;
+    readonly Block[] _blocks;
+
+    public CellStore(int count) : this(Layout.One(count)) { }
+
+    public CellStore(Layout layout)
+    {
+        _layout = layout;
+        _blocks = new Block[layout.Blocks];
+        for (int b = 0; b < _blocks.Length; b++) _blocks[b] = new Block(layout.End(b) - layout.Start(b));
+    }
 
     public static readonly CellStore Nothing = new(0);
 
@@ -35,76 +130,125 @@ internal sealed class CellStore
         return store;
     }
 
-    public int Count => _kinds.Length;
+    public int Count => _layout.Count;
+
+    Block At(int row, out int at) => _blocks[_layout.Find(row, out at)];
 
     /// <summary>Whether the cell holds its value.</summary>
-    public bool Has(int row) => Volatile.Read(ref _kinds[row]) > Busy;
+    public bool Has(int row) => Volatile.Read(ref At(row, out int at).Kinds[at]) > Busy;
 
     /// <summary>Whether the cell is being worked out (a formula that reads it reads itself).</summary>
-    public bool IsBusy(int row) => Volatile.Read(ref _kinds[row]) == Busy;
+    public bool IsBusy(int row) => Volatile.Read(ref At(row, out int at).Kinds[at]) == Busy;
 
     /// <summary>The value of the cell; null until it holds one.</summary>
     public Value? this[int row]
     {
         get
         {
-            byte kind = Volatile.Read(ref _kinds[row]);
+            var block = At(row, out int at);
+            byte kind = Volatile.Read(ref block.Kinds[at]);
             return kind switch
             {
                 None or Busy => null,
                 Empty => EmptyValue.Instance,
-                Text => new TextValue((string)_refs![row]!),
-                Day => new DateValue(DateOnly.FromDayNumber((int)_longs![row])),
-                Time => new DateTimeValue(new DateTime(_longs![row] & TicksMask, (DateTimeKind)((ulong)_longs[row] >> 62))),
+                Text => new TextValue((string)block.Refs![at]!),
+                Day => new DateValue(DateOnly.FromDayNumber((int)block.Longs![at])),
+                Time => new DateTimeValue(new DateTime(block.Longs![at] & TicksMask, (DateTimeKind)((ulong)block.Longs[at] >> 62))),
                 False => BoolValue.False,
                 True => BoolValue.True,
-                Other => (Value)_refs![row]!,
-                _ => Shapes.Value(_numbers![row], kind - Number),
+                Other => (Value)block.Refs![at]!,
+                _ => Shapes.Value(block.Numbers![at], kind - Number),
             };
         }
     }
 
     /// <summary>The error that started in the cell (not one read from another cell), if it holds one.</summary>
-    public ErrorValue? FailedAt(int row) =>
-        Volatile.Read(ref _kinds[row]) == Other && _refs![row] is ErrorValue { Propagated: false } failed ? failed : null;
+    public ErrorValue? FailedAt(int row)
+    {
+        var block = At(row, out int at);
+        return Volatile.Read(ref block.Kinds[at]) == Other && block.Refs![at] is ErrorValue { Propagated: false } failed ? failed : null;
+    }
 
     /// <summary>The cell is being worked out.</summary>
-    public void Begin(int row) => Volatile.Write(ref _kinds[row], Busy);
+    public void Begin(int row) => Volatile.Write(ref At(row, out int at).Kinds[at], Busy);
 
     /// <summary>The cell was not worked out after all (given up, or not to be kept).</summary>
-    public void Abandon(int row) => Volatile.Write(ref _kinds[row], None);
+    public void Abandon(int row) => Volatile.Write(ref At(row, out int at).Kinds[at], None);
 
     public void Set(int row, Value v)
     {
+        var block = At(row, out int at);
         byte kind;
         switch (v)
         {
             case EmptyValue: kind = Empty; break;
-            case TextValue t: Lane(ref _refs)[row] = t.S; kind = Text; break;
-            case DateValue d: Lane(ref _longs)[row] = d.D.DayNumber; kind = Day; break;
-            case DateTimeValue t: Lane(ref _longs)[row] = t.T.Ticks | (long)t.T.Kind << 62; kind = Time; break;
+            case TextValue t: block.Lane(ref block.Refs)[at] = t.S; kind = Text; break;
+            case DateValue d: block.Lane(ref block.Longs)[at] = d.D.DayNumber; kind = Day; break;
+            case DateTimeValue t: block.Lane(ref block.Longs)[at] = t.T.Ticks | (long)t.T.Kind << 62; kind = Time; break;
             case BoolValue b: kind = b.B ? True : False; break;
             case NumberValue n when Shapes.Of(n) is int shape:
-                Lane(ref _numbers)[row] = n.N;
+                block.Lane(ref block.Numbers)[at] = n.N;
                 kind = (byte)(Number + shape);
                 break;
-            default: Lane(ref _refs)[row] = v; kind = Other; break;
+            default: block.Lane(ref block.Refs)[at] = v; kind = Other; break;
         }
-        Volatile.Write(ref _kinds[row], kind);
+        Volatile.Write(ref block.Kinds[at], kind);
     }
 
-    /// <summary>The cells of <paramref name="count"/> rows of another store (of the version before), from its row <paramref name="from"/> to this one's <paramref name="to"/>.</summary>
-    public void CopyFrom(CellStore other, int from, int to, int count)
+    /// <summary>
+    /// The cells of the chunks that stayed, from the store of the version before (of a file's table): the block of each,
+    /// when every cell of it is worked out there. Whether any was.
+    /// </summary>
+    public bool Take(CellStore before)
     {
-        if (other._refs != null) Array.Copy(other._refs, from, Lane(ref _refs), to, count);
-        if (other._numbers != null) Array.Copy(other._numbers, from, Lane(ref _numbers), to, count);
-        if (other._longs != null) Array.Copy(other._longs, from, Lane(ref _longs), to, count);
-        Array.Copy(other._kinds, from, _kinds, to, count);
+        if (_layout.Chunks is not { } chunks) return false;
+        for (int b = 0; b < chunks.Length; b++)
+        {
+            int was = before._layout.BlockOf(chunks[b]);
+            if (was < 0 || !before._blocks[was].Whole) continue;
+            _blocks[b] = before._blocks[was];
+            (_taken ??= new bool[_blocks.Length])[b] = true;
+        }
+        return _taken != null;
+    }
+
+    // Which blocks were taken from the version before (null: none).
+    bool[]? _taken;
+
+    /// <summary>Whether the cell of a row is of a block taken from the version before.</summary>
+    public bool Taken(int row) => _taken?[_layout.Find(row, out _)] == true;
+
+    /// <summary>The rows of the blocks not taken from the version before: those whose cells are to be worked out here.</summary>
+    public IEnumerable<(int From, int To)> Made()
+    {
+        for (int b = 0; b < _blocks.Length; b++)
+            if (_taken?[b] != true) yield return (_layout.Start(b), _layout.End(b));
+    }
+
+    /// <summary>The rows whose cells failed there (an error that started in them), in order.</summary>
+    public int[] Failed()
+    {
+        var failed = new List<int>();
+        for (int b = 0; b < _blocks.Length; b++)
+        {
+            var block = _blocks[b];
+            var of = block.Failed;
+            if (of == null)
+            {
+                var list = new List<int>();
+                for (int i = 0; i < block.Kinds.Length; i++)
+                    if (Volatile.Read(ref block.Kinds[i]) == Other && block.Refs![i] is ErrorValue { Propagated: false }) list.Add(i);
+                of = [.. list];
+                // (Kept with the block once each of its cells is: a version that takes the block takes them too.)
+                if (block.Whole) block.Failed = of;
+            }
+            int start = _layout.Start(b);
+            foreach (int i in of) failed.Add(start + i);
+        }
+        return [.. failed];
     }
 
     const long TicksMask = (1L << 62) - 1;
-
-    T[] Lane<T>(ref T[]? lane) => Volatile.Read(ref lane) ?? Interlocked.CompareExchange(ref lane, new T[_kinds.Length], null) ?? lane!;
 
     // A number's unit and how it is shown, by a number of the process (so that the cells of one version are those of
     // the next as they are). (Units are few; past so many, a number is kept as the value it is.)

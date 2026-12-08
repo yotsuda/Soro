@@ -80,12 +80,14 @@ public sealed partial class Workbook
         {
             for (int at = from; at < to; at += Block) blocks.Add((at, Math.Min(at + Block, to)));
         }
-        if (c.TakenAt is { } takenAt)
+        // (Of the blocks not taken from the version before; next to each other, as one run.)
+        int start = -1, end = -1;
+        foreach (var (from, to) in cells.Made())
         {
-            for (int i = 0; i < t.Segments.Count; i++)
-                if (takenAt[i] < 0) Rows(t.Segments[i].FirstRow, t.Segments[i].FirstRow + t.Segments[i].Cells.Rows.Length);
+            if (from != end) { if (start >= 0) Rows(start, end); start = from; }
+            end = to;
         }
-        else Rows(0, t.RowCount);
+        if (start >= 0) Rows(start, end);
         void Work(int from, int to)
         {
             for (int r = from; r < to; r++)

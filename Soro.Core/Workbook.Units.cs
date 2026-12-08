@@ -390,7 +390,7 @@ public sealed partial class Workbook
     void Stayed(TableData t, Column c, Calc unit)
     {
         if (t.Segments.Count == 0 || _before?.GetValueOrDefault(unit.Key) is not { Done: true, Loose: false } old || !old.Green.Equals(unit.Green)) return;
-        if (old.Made is not Cells { Rows.Made: FileRows rows } before) return;
+        if (old.Made is not Cells { Rows.Made: FileRows } before) return;
         // What it read: its rows only at its own row (not `line()`, not an aggregate over them); each other unit the same
         // here, or, read only at its row, one that kept the same chunks of that one.
         var reads = new List<(Calc Calc, bool Row)>();
@@ -401,22 +401,9 @@ public sealed partial class Workbook
             if (now == null || !ReferenceEquals(now, read) && !(row && ReferenceEquals(now.From, read))) return;
             reads.Add((now, row));
         }
-        // (A chunk is the same rows when what was made of it is: with another header, it is made again.)
-        var where = new Dictionary<ChunkCells, int>(ReferenceEqualityComparer.Instance);
-        foreach (var s in rows.Segments) where.TryAdd(s.Cells, s.FirstRow);
-        bool any = false;
-        var takenAt = new int[t.Segments.Count];
-        for (int i = 0; i < t.Segments.Count; i++)
-        {
-            var s = t.Segments[i];
-            takenAt[i] = -1;
-            if (!where.TryGetValue(s.Cells, out int from)) continue;
-            c.Cells.CopyFrom(before.Values, from, s.FirstRow, s.Cells.Rows.Length);
-            takenAt[i] = from;
-            any = true;
-        }
-        if (!any) return;
-        c.TakenAt = takenAt;
+        // The blocks of the chunks that stayed, as they are. (A chunk is the same rows when what was made of it is: with
+        // another header, it is made again.)
+        if (!c.Cells.Take(before.Values)) return;
         // (The one before that is of no use any more: the versions are not held in a chain.)
         unit.From = old;
         old.From = null;
@@ -429,25 +416,8 @@ public sealed partial class Workbook
         if (c.Calc is not { Done: false } unit || ReferenceEquals(unit, Settling)) return;
         unit.Done = true;
         if (IsAside(t, c)) return;
-        var failed = new List<int>();
-        void Scan(int from, int to)
-        {
-            for (int r = from; r < to; r++)
-                if (c.Cells.FailedAt(r) != null) failed.Add(r);
-        }
-        // (Of the chunks whose cells were taken from the version before, the rows that failed there.)
-        if (c.TakenAt is { } takenAt && unit.From?.Made is Cells before)
-            for (int i = 0; i < t.Segments.Count; i++)
-            {
-                var s = t.Segments[i];
-                int count = s.Cells.Rows.Length;
-                if (takenAt[i] < 0) { Scan(s.FirstRow, s.FirstRow + count); continue; }
-                int at = Array.BinarySearch(before.Failed, takenAt[i]);
-                for (at = at < 0 ? ~at : at; at < before.Failed.Length && before.Failed[at] < takenAt[i] + count; at++)
-                    failed.Add(before.Failed[at] - takenAt[i] + s.FirstRow);
-            }
-        else Scan(0, c.Cells.Count);
-        unit.Made = new Cells(c.Cells, [.. failed], t.Rows!);
+        // (Of a block taken from the version before, the rows that failed there are kept with it.)
+        unit.Made = new Cells(c.Cells, c.Cells.Failed(), t.Rows!);
     }
 
     // ---- values ----

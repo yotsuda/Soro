@@ -64,17 +64,46 @@ public class CellStoreTests
     }
 
     [Fact]
-    public void The_cells_of_some_rows_are_taken_from_another()
+    public void The_block_of_a_chunk_that_stayed_is_taken_where_the_chunk_is_now()
     {
+        // Chunks of 3, 23 and 4 rows; after an edit, one put in front, the first gone, the third half worked out before.
         var values = All();
-        var before = new CellStore(values.Length);
-        for (int r = 0; r < values.Length; r++) before.Set(r, values[r]);
-        var now = new CellStore(values.Length + 5);
-        now.Set(0, new TextValue("mine"));
-        now.CopyFrom(before, 2, 5, values.Length - 2);
-        Same(new TextValue("mine"), now[0]);
-        Assert.False(now.Has(1));
-        for (int r = 2; r < values.Length; r++) Same(values[r], now[r + 3]);
+        ChunkCells Chunk(int rows) => new(new Soro.Syntax.GreenRecord[rows], [], 1, false);
+        static List<Segment> Segments(params ChunkCells[] chunks)
+        {
+            var list = new List<Segment>();
+            int row = 0;
+            foreach (var c in chunks) { list.Add(new Segment("f", null!, [], 0, c, row)); row += c.Rows.Length; }
+            return list;
+        }
+        ChunkCells a = Chunk(3), b = Chunk(values.Length), c = Chunk(4), d = Chunk(2);
+        var before = new CellStore(CellStore.Layout.Of(Segments(a, b, c), 3 + values.Length + 4));
+        for (int r = 0; r < values.Length; r++) before.Set(3 + r, values[r]);
+        before.Set(3 + values.Length, EmptyValue.Instance);
+
+        var now = new CellStore(CellStore.Layout.Of(Segments(d, b, c), 2 + values.Length + 4));
+        Assert.True(now.Take(before));
+        for (int r = 0; r < values.Length; r++) Same(values[r], now[2 + r]);
+        Assert.True(now.Taken(2));
+        // (Not the chunk put in, nor one whose cells were not all worked out.)
+        Assert.False(now.Taken(0));
+        Assert.False(now.Taken(2 + values.Length));
+        Assert.False(now.Has(2 + values.Length));
+        Assert.Equal([(0, 2), (2 + values.Length, 6 + values.Length)], now.Made());
+        // The rows that failed there, where they are now.
+        Assert.Equal([2 + values.Length - 2], now.Failed());
+    }
+
+    [Fact]
+    public void A_row_is_found_in_blocks_of_every_size()
+    {
+        int[] sizes = [1, 0, 700, 1, 1023, 2, 512, 511, 3000];
+        var rows = new List<Segment>();
+        int count = 0;
+        foreach (int n in sizes) { rows.Add(new Segment("f", null!, [], 0, new ChunkCells(new Soro.Syntax.GreenRecord[n], [], 1, false), count)); count += n; }
+        var store = new CellStore(CellStore.Layout.Of(rows, count));
+        for (int r = 0; r < count; r++) store.Set(r, new NumberValue(r, Unit.None));
+        for (int r = 0; r < count; r++) Assert.Equal(new NumberValue(r, Unit.None), store[r]);
     }
 
     [Fact]

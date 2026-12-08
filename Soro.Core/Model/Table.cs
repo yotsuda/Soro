@@ -53,12 +53,6 @@ public sealed class Column(string name, ColumnKind kind)
     /// <summary>Its cells, by type (see CellStore): which are worked out, which are being worked out, and what they hold.</summary>
     internal CellStore Cells = CellStore.Nothing;
 
-    /// <summary>
-    /// Of a column of a file's table whose cells were taken from the version before for the chunks that stayed: for each
-    /// segment of the table, the row its cells began at there (-1: worked out now). Null: none taken so.
-    /// </summary>
-    internal int[]? TakenAt;
-
     /// <summary>The unit of its cells (DESIGN.md §11.3): taken from the version of the book before, or made now.</summary>
     internal Calc? Calc;
 }
@@ -184,6 +178,18 @@ public sealed class TableData(TableDecl decl)
     /// <summary>For a table that reads CSV files: the record of each row, and the pieces of the files' trees the rows come from, in order.</summary>
     internal GreenRecord[] Records = [];
     internal List<Segment> Segments = [];
+
+    CellStore.Layout? _layout;
+
+    /// <summary>How the cells of its columns are cut into blocks: one for each chunk of a file's table, else one.</summary>
+    internal CellStore.Layout CellLayout
+    {
+        get
+        {
+            if (_layout == null || _layout.Count != RowCount) _layout = Segments.Count > 0 ? CellStore.Layout.Of(Segments, RowCount) : CellStore.Layout.One(RowCount);
+            return _layout;
+        }
+    }
 
     HashSet<ChunkCells>? _chunks;
 
