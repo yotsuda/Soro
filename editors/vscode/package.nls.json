@@ -27,5 +27,8 @@
   "icon.sum": "The book of a file (a sum sign)",
   "config.language": "The language of Soro's grids and messages. auto: the language VS Code itself speaks (Japanese with the Japanese language pack, English otherwise). ja or en: that language, whatever VS Code speaks. Takes effect in grids opened after the change.",
   "config.serverPath": "The path of the language server (soro-lsp). Empty: the one that comes with the extension.",
+  "config.serverGc": "How the language server collects its memory. server: a large book (a folder of logs) is calculated in about two thirds of the time, using more memory while it is. workstation: less memory, slower on large books. Takes effect when the window is reloaded.",
+  "config.serverGc.server": "Faster on large books; more memory (the heaps grow only under load).",
+  "config.serverGc.workstation": "Less memory; large books take longer.",
   "config.previewOpenOnOpen": "Open the preview beside a book (`.soro`) when it is opened. Not when its tab comes to the front again, not in a diff, and not again while the book stays open after its preview was closed."
 }

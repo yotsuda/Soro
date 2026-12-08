@@ -440,6 +440,19 @@
           "default": "",
           "description": "%config.serverPath%"
         },
+        "soro.server.gc": {
+          "type": "string",
+          "enum": [
+            "server",
+            "workstation"
+          ],
+          "enumDescriptions": [
+            "%config.serverGc.server%",
+            "%config.serverGc.workstation%"
+          ],
+          "default": "server",
+          "description": "%config.serverGc%"
+        },
         "soro.preview.openOnOpen": {
           "type": "boolean",
           "default": true,

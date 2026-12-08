@@ -274,6 +274,12 @@ Soro speaks the language VS Code speaks (Japanese with the Japanese language pac
   - `soro inspect FILE.csv` — what each column of a CSV file holds
   - `soro export BOOK.soro [OUT.xlsx]` — an Excel workbook that calculates the same
 
+The language server, the MCP server and the command line collect their memory with the
+server GC: a large book (a folder of logs of a million rows) is calculated in about two thirds
+of the time, with more memory while it is. To use less memory (many runs side by side, a
+small machine), start one with `DOTNET_gcServer=0`; in VS Code, set `soro.server.gc` to
+`workstation`.
+
 Samples are in [`samples/`](samples).
 
 ## Building

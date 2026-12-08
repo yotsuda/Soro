@@ -1,6 +1,8 @@
 {
   "Soro: the language server (soro-lsp) was not found. Build Soro.Lsp, or set soro.server.path.": "Soro: 言語サーバー（soro-lsp）が見つかりません。Soro.Lsp をビルドするか、soro.server.path を設定してください。",
-  "Open a book (.soro) to see its grid.": "本（.soro）を開くと、ここにグリッドが出ます。",
+  "Reload Window": "ウィンドウの再読み込み",
+  "Soro: the language server collects its memory as set once the window is reloaded.": "Soro: 言語サーバーのメモリの回収のしかたは、ウィンドウを再読み込みすると変わります。",
+  "Open a book (.soro) to see its grid.":"本（.soro）を開くと、ここにグリッドが出ます。",
   "{0} rows": "{0} 行",
   "{0} more rows": "ほかに {0} 行",
   "from {0}": "{0} から",

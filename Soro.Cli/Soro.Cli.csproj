@@ -4,6 +4,9 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>soro</AssemblyName>
     <RootNamespace>Soro.Cli</RootNamespace>
+    <!-- As in Soro.Lsp (DESIGN.md §11.7). DATAS starts it with one heap and adds more only under load, so many runs side
+         by side do not each take every core; DOTNET_gcServer=0 turns it off for a run. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

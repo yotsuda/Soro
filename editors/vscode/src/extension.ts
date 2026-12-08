@@ -109,7 +109,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         return undefined;
     }
 
-    const serverOptions: ServerOptions = { command: server, args: [] };
+    // How the server collects its memory (soro.server.gc): chosen when it starts, so a change takes a reload.
+    const gc = vscode.workspace.getConfiguration('soro').get<string>('server.gc') === 'workstation' ? '0' : '1';
+    const serverOptions: ServerOptions = { command: server, args: [], options: { env: { ...process.env, DOTNET_gcServer: gc } } };
+    context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(async change => {
+        if (!change.affectsConfiguration('soro.server.gc')) return;
+        const reload = t('Reload Window');
+        if (await vscode.window.showInformationMessage(t('Soro: the language server collects its memory as set once the window is reloaded.'), reload) === reload)
+            void vscode.commands.executeCommand('workbench.action.reloadWindow');
+    }));
     // The server is sent the CSV files open in the editor too, each change as the range it replaced:
     // it keeps them as trees that read again only what changed, and calculates the books from them
     // as they stand here, before anything is saved.
