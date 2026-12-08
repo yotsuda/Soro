@@ -103,9 +103,23 @@ public sealed partial class Workbook
         Build();
         Evaluate();
         _stop = default;
-        // (What a text quotes is worked out when it is shown: those of the version before are looked at then. The rest of
-        // that version is not held.)
-        _before = _before?.Where(u => u.Key is LeafKey { Kind: "quote" }).ToDictionary();
+        // (What a text quotes is worked out when it is shown: those of the version before are looked at then, with what
+        // they read that this version has not made, as what is known of the chunks of a quote's `where`. The rest of that
+        // version is not held.)
+        if (_before != null) _before = Quotes(_before);
+    }
+
+    // The quotes of the version before, and what they read (and that read) that this version has not made or taken.
+    Dictionary<object, Calc> Quotes(IReadOnlyDictionary<object, Calc> before)
+    {
+        var held = new Dictionary<object, Calc>();
+        var next = new Stack<Calc>();
+        foreach (var (key, unit) in before) if (key is LeafKey { Kind: "quote" }) { held[key] = unit; next.Push(unit); }
+        while (next.TryPop(out var unit))
+            foreach (var read in unit.Reads.Keys)
+                if (!_units.ContainsKey(read.Key) && before.TryGetValue(read.Key, out var was) && ReferenceEquals(was, read) && held.TryAdd(read.Key, read))
+                    next.Push(read);
+        return held;
     }
 
     CancellationToken _stop;

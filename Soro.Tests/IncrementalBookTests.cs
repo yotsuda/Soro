@@ -161,6 +161,18 @@ public class IncrementalBookTests
         Assert.True(before.ChunksBesides.Any(b => b.What is ("where", where) && b.Made == b.Of && b.Of > 1),
             $"{before.FindTable("items")!.Segments.Count} chunks; beside: {string.Join("; ", before.ChunksBesides)}");
 
+        // A condition only a text says: a version that changes nothing takes the quote as it was, and what is known of the
+        // chunks of its condition (DESIGN.md §11.15), though nothing but the quote read them.
+        const string cheap = "price < 1000円";
+        const string quoting = "{{ count(items.id where " + cheap + ") }}";
+        string told1 = before.Embed(quoting);
+        var same = desk.Calculate(book);
+        Assert.Equal(told1, same.Embed(quoting));
+        var cheapChunks = same.Units.Where(u => u.Key is ChunkKey { What: ("where", cheap) }).ToList();
+        Assert.True(cheapChunks.Count > 1);
+        Assert.All(cheapChunks, u => Assert.Same(before.Units[u.Key], u.Value));
+        Assert.DoesNotContain(same.ChunksBesides, b => b.What is ("where", cheap));
+
         // A condition that makes something as it is told (the whole column added up, kept for every row that asks): the
         // chunks that would make it are given up beside the others, and made alone, to the same end.
         const string above = "price > avg(items.price)";
