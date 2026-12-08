@@ -131,6 +131,13 @@ public class IncrementalBookTests
         Assert.Contains(chunks, k => k.What is ValueTuple<string, CheckDecl> { Item1: "check" });
         Assert.Contains(chunks, k => k.What is ("where", "taxed > 3000円"));
 
+        // A version that changes nothing takes each kind of chunk whole, looking at no chunk by itself (DESIGN.md §11.16).
+        var same = desk.Calculate(book);
+        Same(same, desk.Fresh(book));
+        Assert.Equal(0, same.ChunksTaken.ChunksLookedAt);
+        Assert.True(same.ChunksTaken.KindsTaken >= 5, $"{same.ChunksTaken}");
+        Assert.All(before.Units.Where(u => u.Key is ChunkKey), u => Assert.Same(u.Value, same.Units[u.Key]));
+
         desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
         var after = desk.Calculate(book);
         Same(after, desk.Fresh(book));
@@ -143,6 +150,8 @@ public class IncrementalBookTests
         Assert.Contains(made, k => k.What is ("where", "taxed > 3000円"));
         Assert.All(made, k => Assert.Same(touched, k.Chunk));
         Assert.True(after.Units.Keys.OfType<ChunkKey>().Count(k => !ReferenceEquals(k.Chunk, touched)) > made.Count);
+        // (A chunk changed: each of the others is looked at by itself.)
+        Assert.True(after.ChunksTaken.ChunksLookedAt > 0);
     }
 
     [Fact]

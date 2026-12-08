@@ -99,6 +99,12 @@ public sealed partial class Workbook
         _tree = BookTree.Parse(text, previous?._tree);
         // (A copy: what the version before quotes is added to it as its texts are shown, by other threads.)
         if (previous != null) lock (previous._units) _before = new Dictionary<object, Calc>(previous._units);
+        if (previous != null)
+            lock (previous._kinds)
+            {
+                foreach (var kind in previous._kinds.Values) kind.Shared = true;
+                _kindsBefore = new(previous._kinds);
+            }
         foreach (var (at, inner, said) in _tree.Said) _said.Add((at, inner, said));
         Build();
         Evaluate();
@@ -107,6 +113,12 @@ public sealed partial class Workbook
         // they read that this version has not made, as what is known of the chunks of a quote's `where`. The rest of that
         // version is not held.)
         if (_before != null) _before = Quotes(_before);
+        // (And the kinds of chunks those are of: DESIGN.md §11.16.)
+        if (_kindsBefore != null)
+        {
+            var held = _before!.Keys.OfType<ChunkKey>().Select(k => (k.Table, k.What)).ToHashSet();
+            lock (_kinds) _kindsBefore = _kindsBefore.Where(k => held.Contains(k.Key)).ToDictionary();
+        }
     }
 
     // The quotes of the version before, and what they read (and that read) that this version has not made or taken.
