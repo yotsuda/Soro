@@ -226,6 +226,9 @@ internal sealed class CellStore
         return _taken != null;
     }
 
+    /// <summary>The block of a chunk's cells (of a file's table), as a thing to tell one from another by; null: none.</summary>
+    public object? BlockOf(ChunkCells chunk) => _layout.BlockOf(chunk) is >= 0 and var b ? Volatile.Read(ref _blocks[b]) : null;
+
     // Which blocks were taken from the version before (null: none).
     bool[]? _taken;
 

@@ -39,6 +39,21 @@ internal sealed class Calc(object key, object green)
     /// <summary>Of the cells of a column of a file's table: the unit of the version before whose cells it took for the chunks that stayed.</summary>
     public Calc? From;
 
+    /// <summary>
+    /// Of what is known of a chunk (DESIGN.md §11.9): the columns whose cells it read at its own rows, and once it is made,
+    /// the block of the chunk's cells it read of each (not the column's unit, which another version makes again while the
+    /// block stays). Null: none.
+    /// </summary>
+    public List<(CellsKey Column, object? Block)>? Blocks;
+
+    // (Read cell after cell: a column is one unit in a version, so one key, told by being the same one.)
+    public void ReadCells(CellsKey column)
+    {
+        Blocks ??= [];
+        foreach (var (known, _) in Blocks) if (ReferenceEquals(known, column)) return;
+        Blocks.Add((column, null));
+    }
+
     Calc? _last;
     bool _lastRow;
 
@@ -181,7 +196,9 @@ public sealed partial class Workbook
         for (; IsThrough(c) && t.Source != null && c.LinkedTo != null; (t, c) = (t.Source, c.LinkedTo)) Note(t.Rows, own);
         var unit = Settle(t, c);
         if (unit == null) { making.Loose = true; return; }
-        making.Read(unit, own);
+        // (What is known of a chunk, at the chunk's row: the block of the column's cells there, found once it is made.)
+        if (own && making.Key is ChunkKey) making.ReadCells((CellsKey)unit.Key);
+        else making.Read(unit, own);
     }
 
     // The unit of a key in the version before, when it is this version's too: its green the same, and all it read the
@@ -300,40 +317,50 @@ public sealed partial class Workbook
             // (Asked for by a way round while it is looked at: worked out, as nothing that reads it is to be taken.)
             if (_units.TryGetValue(key, out var unit) && ReferenceEquals(unit, Settling)) { if (t_beside != null) Alone($"working out {key}"); Note(null); return make(); }
             if (unit == null && t_beside != null) Alone($"making {key}");
-            unit ??= KeptChunk(key) ?? Make(key, "", () => make());
+            if (unit == null && (unit = KeptChunk(key)) == null)
+            {
+                unit = Make(key, "", () => make());
+                Blocks(unit, s.Cells);
+            }
             // (Read by another of the same chunk: as its own rows. By whatever puts the chunks together: whole.)
             Note(unit, row: _making?.Key is ChunkKey of && ReferenceEquals(of.Chunk, s.Cells) && of.Table == t.Key);
             return (T)unit.Made!;
         }
     }
 
-    // The unit of a chunk in the version before, when each unit it read is this version's too, or is one it read only at
-    // its own rows that this version's has copied the chunks of (From): then it is taken with its reads made this
-    // version's (the versions are not held in a chain).
+    // The unit of a chunk in the version before, when each unit it read is this version's too, and each block of cells
+    // it read at its rows is the one this version's column holds for the chunk (taken from there, as it was): then it is
+    // taken as it is (DESIGN.md §11.9). What it read is of this version, so the versions are not held in a chain.
     Calc? KeptChunk(ChunkKey key)
     {
         if (_before == null || !_before.TryGetValue(key, out var old) || !old.Done || old.Loose) return null;
         _units[key] = Settling;
-        var reads = new List<(Calc Calc, bool Row)>(old.Reads.Count);
-        bool moved = false;
-        foreach (var (read, row) in old.Reads)
-        {
-            var now = Current(read.Key);
-            if (!ReferenceEquals(now, read) && !(row && now != null && ReferenceEquals(now.From, read))) { _units.Remove(key); return null; }
-            moved |= !ReferenceEquals(now, read);
-            reads.Add((now!, row));
-        }
-        var unit = old;
-        if (moved)
-        {
-            unit = new Calc(key, old.Green) { Made = old.Made, Done = true, From = old };
-            foreach (var (read, row) in reads) unit.Read(read, row);
-            unit.Said.AddRange(old.Said);
-            old.From = null;
-        }
-        _units[key] = unit;
+        foreach (var read in old.Reads.Keys)
+            if (!ReferenceEquals(Current(read.Key), read)) { _units.Remove(key); return null; }
+        if (old.Blocks != null)
+            foreach (var (column, block) in old.Blocks)
+                if (!ReferenceEquals(BlockNow(column, key.Chunk), block)) { _units.Remove(key); return null; }
+        _units[key] = old;
         lock (_said) foreach (var said in old.Said) _said.Add(said);
-        return unit;
+        return old;
+    }
+
+    // The block of a chunk's cells a column holds in this version (settled first: it may take the block from the one
+    // before); null when it has none.
+    object? BlockNow(CellsKey column, ChunkCells chunk) =>
+        Current(column) != null && TableOf(column.Table)?.Find(column.Column) is { } c ? c.Cells.BlockOf(chunk) : null;
+
+    // Once what is known of a chunk is made: the blocks it read, of the columns it read at its rows. One it read whose
+    // cells have no block there (none is kept) makes it a unit not to be taken again.
+    void Blocks(Calc unit, ChunkCells chunk)
+    {
+        if (unit.Blocks is not { } blocks) return;
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            var block = TableOf(blocks[i].Column.Table)?.Find(blocks[i].Column.Column) is { } c ? c.Cells.BlockOf(chunk) : null;
+            if (block == null) { unit.Loose = true; return; }
+            blocks[i] = (blocks[i].Column, block);
+        }
     }
 
     // The unit being made reads at this row of the table as at its own (one of a chunk, going through the chunk's rows).

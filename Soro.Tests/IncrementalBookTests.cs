@@ -134,10 +134,10 @@ public class IncrementalBookTests
         desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
         var after = desk.Calculate(book);
         Same(after, desk.Fresh(book));
-        // Made again: those of the chunk the edit is in, and no other (the rest taken, as they were or with their reads
-        // made this version's).
+        // Made again: those of the chunk the edit is in, and no other (the rest taken as they were: they read the blocks
+        // of the columns' cells, which stayed, not the columns' units, which did not: DESIGN.md §11.9).
         var touched = after.FindTable("items")!.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
-        var made = after.Units.Where(u => u.Key is ChunkKey && !(before.Units.TryGetValue(u.Key, out var was) && (ReferenceEquals(was, u.Value) || ReferenceEquals(u.Value.From, was))))
+        var made = after.Units.Where(u => u.Key is ChunkKey && !(before.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value)))
             .Select(u => (ChunkKey)u.Key).ToList();
         Assert.NotEmpty(made);
         Assert.Contains(made, k => k.What is ("where", "taxed > 3000円"));
