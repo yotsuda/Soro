@@ -447,7 +447,7 @@ public class IncrementalBookTests
         Assert.Equal(2500, Look(after).RowMap![0]);
         // The filter asked chunk by chunk: of the chunks, only the one the edit touched again.
         var touched = after.FindTable("items")!.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
-        bool Filtered(object k) => k is ChunkKey { What: ValueTuple<string, string> { Item1: "look" } };
+        bool Filtered(object k) => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is "look" or "look sorted";
         Assert.True(same.Units.Keys.Count(Filtered) > 1);
         var asked = after.Units.Where(u => Filtered(u.Key) && !(same.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value))).Select(u => (ChunkKey)u.Key).ToList();
         Assert.NotEmpty(asked);
@@ -456,6 +456,18 @@ public class IncrementalBookTests
         TableData Top(Workbook wb) => wb.Viewed(wb.FindTable("items")!, [new ColumnFilter(price, "top 3")]);
         Assert.Equal(Top(fresh).RowMap!, Top(after).RowMap!);
         Assert.Contains(2500, Top(after).RowMap!);
+
+        // (DESIGN.md §11.28) Sorted chunk by chunk, and the chunks put together: as the whole table sorted, rows alike in
+        // the order they come (qty and month repeat), text by its letters (id), each way, with a filter and without.
+        Assert.Contains(after.Units.Keys, k => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is "look sorted");
+        var shown = after.FindTable("items")!.Shown.ToList();
+        foreach (var name in new[] { "qty", "month", "id", "price" })
+            foreach (var down in new[] { false, true })
+                foreach (ColumnFilter[] filters in new[] { [], new[] { new ColumnFilter(price, ">3000") } })
+                {
+                    int by = shown.FindIndex(c => c.Name == name);
+                    Assert.Equal(fresh.Viewed(fresh.FindTable("items")!, [.. filters], by, down).RowMap!, after.Viewed(after.FindTable("items")!, [.. filters], by, down).RowMap!);
+                }
 
         // A filter that cannot be read is said each time it is asked for, and keeps nothing.
         int id = after.FindTable("items")!.Shown.ToList().FindIndex(c => c.Name == "id");

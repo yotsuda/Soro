@@ -1102,36 +1102,112 @@ public sealed partial class Workbook
     // numbers of the whole column ("top 10", ">avg"), which a chunk alone does not tell.
     List<int>? PassingByChunks(TableData t, List<ColumnFilter> filters)
     {
-        if (t.Segments.Count == 0 || Ordered(t)) return null;
-        var columns = t.Shown;
-        bool whole = false;
-        var tests = filters.Select(f => (Column: columns[f.Column], Holds: CsvStore.Matcher(f, () => { whole = true; return [0m]; }))).ToList();
-        if (whole) return null;
-        var what = ("look", string.Join("\u001e", filters.Select(f => $"{columns[f.Column].Name}\u001f{f.Text}\u001f{(f.Values == null ? "\u0000" : string.Join("\u001f", f.Values))}")));
+        if (ChunkTests(t, filters) is not var (tests, said)) return null;
         var rows = new List<int>();
         foreach (var s in t.Segments)
         {
-            var kept = OfChunk(t, s, what, () =>
+            var kept = OfChunk(t, s, ("look", said), () =>
             {
                 var passing = new List<int>();
-                for (int i = 0; i < s.Cells.Rows.Length; i++)
-                {
-                    int r = s.FirstRow + i;
-                    At(t, r);
-                    bool all = true;
-                    // (A cell asked for as it is notes nothing: its column is noted, at this row.)
-                    foreach (var (column, holds) in tests)
-                    {
-                        Note(t, r, column);
-                        if (!holds(Plain(GetCell(t, r, column)))) { all = false; break; }
-                    }
-                    if (all) passing.Add(i);
-                }
+                for (int i = 0; i < s.Cells.Rows.Length; i++) if (Passes(t, s.FirstRow + i, tests)) passing.Add(i);
                 return passing.ToArray();
             });
             foreach (int i in kept) rows.Add(s.FirstRow + i);
         }
         return rows;
+    }
+
+    // The tests of a reader's filters a chunk can answer by itself, with what they say as text (a part of the key of the
+    // chunk's unit). Null when there are none such: the table has no chunks, it lists its rows in an order of its own,
+    // or a filter speaks of the numbers of the whole column ("top 10", ">avg").
+    (List<(Column Column, Func<string, bool> Holds)> Tests, string Said)? ChunkTests(TableData t, List<ColumnFilter> filters)
+    {
+        if (t.Segments.Count == 0 || Ordered(t)) return null;
+        var columns = t.Shown;
+        bool whole = false;
+        var tests = filters.Select(f => (Column: columns[f.Column], Holds: CsvStore.Matcher(f, () => { whole = true; return [0m]; }))).ToList();
+        if (whole) return null;
+        return (tests, string.Join("\u001e", filters.Select(f => $"{columns[f.Column].Name}\u001f{f.Text}\u001f{(f.Values == null ? "\u0000" : string.Join("\u001f", f.Values))}")));
+    }
+
+    bool Passes(TableData t, int r, List<(Column Column, Func<string, bool> Holds)> tests)
+    {
+        At(t, r);
+        // (A cell asked for as it is notes nothing: its column is noted, at this row.)
+        foreach (var (column, holds) in tests)
+        {
+            Note(t, r, column);
+            if (!holds(Plain(GetCell(t, r, column)))) return false;
+        }
+        return true;
+    }
+
+    // The rows of a chunk the filters let through, in the order of a column (a place in the chunk each), with the value
+    // of each in that column, and its text when it is not a number (what rows are put in order by).
+    sealed record SortedRun(int[] Rows, Value[] Values, string?[] Texts);
+
+    int SortOrder(Value a, string? textA, Value b, string? textB, bool descending)
+    {
+        // Numbers by size, dates and months by time, text by its letters; a row without a value last, whichever way (as Sorted).
+        bool noA = a is EmptyValue or ErrorValue, noB = b is EmptyValue or ErrorValue;
+        if (noA != noB) return noA ? 1 : -1;
+        if (noA) return 0;
+        int by = a is NumberValue x && b is NumberValue y ? x.N.CompareTo(y.N) : string.CompareOrdinal(textA ?? KeyText(a), textB ?? KeyText(b));
+        return descending ? -by : by;
+    }
+
+    // The rows of a file's table a reader's filters let through, in the order of one column, chunk by chunk (DESIGN.md
+    // §11.28): each chunk's rows put in order by a unit of its own, and the chunks' runs put together two by two. When the
+    // log grows, only its new chunks are put in order. Null when the filters cannot be told chunk by chunk.
+    int[]? SortedByChunks(TableData t, List<ColumnFilter> filters, Column by, bool descending)
+    {
+        if (ChunkTests(t, filters) is not var (tests, said)) return null;
+        var runs = new List<(int First, SortedRun Run)>();
+        int n = 0;
+        foreach (var s in t.Segments)
+        {
+            var run = OfChunk(t, s, ("look sorted", said, by.Name, descending), () =>
+            {
+                var passing = new List<int>();
+                for (int i = 0; i < s.Cells.Rows.Length; i++) if (Passes(t, s.FirstRow + i, tests)) passing.Add(i);
+                int count = passing.Count;
+                var values = new Value[count];
+                var texts = new string?[count];
+                for (int j = 0; j < count; j++)
+                {
+                    // (At its row: a read of the row it is at is one of its own, which the chunk alone answers.)
+                    At(t, s.FirstRow + passing[j]);
+                    values[j] = Read(t, s.FirstRow + passing[j], by);
+                    texts[j] = values[j] is NumberValue or EmptyValue or ErrorValue ? null : KeyText(values[j]);
+                }
+                var order = new int[count];
+                for (int j = 0; j < count; j++) order[j] = j;
+                Array.Sort(order, (x, y) => SortOrder(values[x], texts[x], values[y], texts[y], descending) is var o && o != 0 ? o : x.CompareTo(y));
+                return new SortedRun([.. order.Select(j => passing[j])], [.. order.Select(j => values[j])], [.. order.Select(j => texts[j])]);
+            });
+            runs.Add((s.FirstRow, run));
+            n += run.Rows.Length;
+        }
+
+        // The runs one after another (their rows as rows of the table), then put together two by two: a row before another
+        // that is alike stays before it, as the chunks come in the order of the rows.
+        var rows = new int[n];
+        var allValues = new Value[n];
+        var allTexts = new string?[n];
+        var bounds = new List<int> { 0 };
+        if (n == 0) return [];
+        int at = 0;
+        foreach (var (first, run) in runs)
+        {
+            for (int j = 0; j < run.Rows.Length; j++) (rows[at + j], allValues[at + j], allTexts[at + j]) = (first + run.Rows[j], run.Values[j], run.Texts[j]);
+            at += run.Rows.Length;
+            if (run.Rows.Length > 0) bounds.Add(at);
+        }
+        var merged = new int[n];
+        for (int i = 0; i < n; i++) merged[i] = i;
+        CsvStore.MergeRuns(merged, [.. bounds], (x, y) => SortOrder(allValues[x], allTexts[x], allValues[y], allTexts[y], descending) is var o && o != 0 ? o : rows[x].CompareTo(rows[y]));
+        for (int i = 0; i < n; i++) merged[i] = rows[merged[i]];
+        return merged;
     }
 
     // The rows of a table a reader's filters let through, in the order of the column sorted by.
@@ -1166,10 +1242,15 @@ public sealed partial class Workbook
 
         // (Of a pivot with `sort` or `top`: among the rows it lists, in its order unless the reader sorts them.)
         var listed = Ordered(t) ? Listed(t) : null;
-        var shown = wanted.Count == 0 ? listed?.ToList() ?? [.. Enumerable.Range(0, t.RowCount)] : PassingByChunks(t, wanted) ?? Passing(wanted, whole: false);
-        if (listed != null && wanted.Count > 0) { var keep = new HashSet<int>(listed); shown = [.. listed.Where(r => keep.Contains(r) && shown.Contains(r))]; }
-        var keys = sortColumn is { } c && c >= 0 && c < columns.Count ? new List<(Column, bool)> { (columns[c], descending) } : [];
-        var order = Sorted(t, shown, keys);
+        var keys = sortColumn is { } c && c >= 0 && c < columns.Count ? new List<(Column Column, bool Descending)> { (columns[c], descending) } : [];
+        // (Sorted chunk by chunk when it can be: a file's table, a filter each chunk tells by itself. DESIGN.md §11.28.)
+        var order = keys.Count == 1 && listed == null ? SortedByChunks(t, wanted, keys[0].Column, keys[0].Descending) : null;
+        if (order == null)
+        {
+            var shown = wanted.Count == 0 ? listed?.ToList() ?? [.. Enumerable.Range(0, t.RowCount)] : PassingByChunks(t, wanted) ?? Passing(wanted, whole: false);
+            if (listed != null && wanted.Count > 0) { var keep = new HashSet<int>(listed); shown = [.. listed.Where(r => keep.Contains(r) && shown.Contains(r))]; }
+            order = Sorted(t, shown, keys);
+        }
         if (around is { } about) order = [.. About(t, order, Math.Max(about, 0))];
         return order;
     }

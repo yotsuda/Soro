@@ -170,6 +170,16 @@ public sealed partial class CsvStore
         var bounds = new int[runs + 1];
         for (int i = 0; i <= runs; i++) bounds[i] = (int)((long)n * i / runs);
         Parallel.For(0, runs, i => rows.AsSpan(bounds[i], bounds[i + 1] - bounds[i]).Sort(compare));
+        MergeRuns(rows, bounds, compare);
+    }
+
+    /// <summary>
+    /// Runs of rows each in order (between <paramref name="bounds"/>, from 0 to the end) put together two by two, on all
+    /// the processors, into one run in order. (`compare` must never say two rows are equal.)
+    /// </summary>
+    internal static void MergeRuns(int[] rows, int[] bounds, Comparison<int> compare)
+    {
+        int n = rows.Length, runs = bounds.Length - 1;
 
         static void Merge(int[] source, int[] target, int a, int endA, int b, int endB, int at, Comparison<int> compare)
         {
@@ -206,7 +216,7 @@ public sealed partial class CsvStore
             });
             (from, to) = (to, from);
         }
-        if (!ReferenceEquals(from, rows)) Array.Copy(from, rows, n);
+        if (!ReferenceEquals(from, rows)) Array.Copy(from, rows, rows.Length);
     }
 
     // Rows put in the order of their keys; rows whose keys are equal stay in the file's order (they come in that order).
