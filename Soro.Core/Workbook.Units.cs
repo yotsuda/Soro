@@ -85,7 +85,17 @@ internal sealed record LeafKey(string Kind, object Of, string? Table = null);
 /// Which unit: what is known of one chunk of a file's table (DESIGN.md §11.5), <see cref="What"/> a value that says what
 /// (the keys of its rows, a column added up, …). The chunk is the same one as long as it stays in the file's tree.
 /// </summary>
-internal sealed record ChunkKey(string Table, object What, ChunkCells Chunk);
+internal sealed record ChunkKey(string Table, object What, ChunkCells Chunk)
+{
+    // (Looked up tens of thousands of times a version, by a `what` of several texts: its hash is worked out once.)
+    readonly int _hash = HashCode.Combine(Table, What, Chunk);
+
+    public override int GetHashCode() => _hash;
+
+    public bool Equals(ChunkKey? other) =>
+        ReferenceEquals(this, other) || other is not null && _hash == other._hash && ReferenceEquals(Chunk, other.Chunk)
+        && Table == other.Table && Equals(What, other.What);
+}
 
 /// <summary>A green of several parts, the same when each part is (<see cref="object.Equals(object?, object?)"/>; a statement or a declaration by being the same one).</summary>
 internal sealed class Green(params object?[] parts) : IEquatable<Green>
@@ -483,8 +493,9 @@ public sealed partial class Workbook
             if (_kinds.ContainsKey(at)) return false;
             _kinds[at] = kind;
         }
-        foreach (var chunk in kind.Chunks)
-            if (_units.TryAdd(chunk.Key, chunk)) lock (_said) foreach (var said in chunk.Said) _said.Add(said);
+        lock (_said)
+            foreach (var chunk in kind.Chunks)
+                if (_units.TryAdd(chunk.Key, chunk)) _said.AddRange(chunk.Said);
         Interlocked.Increment(ref _kindsTaken);
         return true;
     }

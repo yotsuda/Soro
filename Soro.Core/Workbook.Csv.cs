@@ -211,6 +211,7 @@ public sealed partial class Workbook
         // named twice is read once. (A file whose own name has a comma in it is found as it is written.)
         var parts = File.Exists(Path.GetFullPath(Path.Combine(BaseDir, pattern))) ? [pattern] : pattern.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
         var found = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // (The files a pattern found, as the folder listed them, with their sizes and times: the largest are read first, and
         // what a file is made into is named by its size and time without asking each file again.)
         var listed = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
@@ -232,7 +233,7 @@ public sealed partial class Workbook
                 Error("SR222", $"no file matches '{part}' (looked in {BaseDir})", t.Decl.At, t.Name);
                 return;
             }
-            foreach (var file in of) if (!found.Contains(file, StringComparer.OrdinalIgnoreCase)) found.Add(file);
+            foreach (var file in of) if (seen.Add(file)) found.Add(file);
         }
         string[] files = [.. found];
         if (SampleFiles.Value is int sample && files.Length > sample)

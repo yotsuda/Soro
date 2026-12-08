@@ -575,7 +575,8 @@ public sealed partial class Workbook
                 Keyed(part, $"{t.Key}/part {p.Alias}");
                 LoadCsv(part);
                 part.Rows ??= Stand(new RowsKey(part.Key!), new Green(p.At), []);
-                t.Files.AddRange(part.Files.Where(f => !t.Files.Contains(f, StringComparer.OrdinalIgnoreCase)));
+                var had = t.Files.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                t.Files.AddRange(part.Files.Where(had.Add));
             }
             else
             {
