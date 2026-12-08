@@ -12,22 +12,27 @@ public sealed partial class Workbook
     /// <summary>The functions of text a formula calls.</summary>
     public static readonly string[] TextFunctions = ["text", "number", "span", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match"];
 
-    // The patterns of `match`, each made once and compiled: a column of a log's rows runs one on every row (a million).
-    // Of every version of every book (a book is made again at each edit; a pattern is the same whoever asks), and asked
-    // for side by side. (Patterns typed one letter at a time are each one: past so many, they are let go.)
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Regex> _patterns = new();
+    // The patterns of `match`, compiled once for each thread: a column of a log's rows runs one on every row (a million),
+    // side by side (DESIGN.md §11.6). Of every version of every book (a book is made again at each edit; a pattern is the
+    // same whoever asks). One for each thread, as a Regex keeps one runner: threads that asked one Regex made a runner for
+    // nearly every match, 2.6 GB of them in one calculation of a book. (Patterns typed one letter at a time are each one:
+    // past so many, they are let go.)
+    [ThreadStatic] static Dictionary<string, Regex>? _patterns;
     const int MostPatterns = 500;
 
     Value TextFunction(CallExpr c, Ctx ctx)
     {
         string Written(int i) => ctx.Formula.Slice(c.Args[i]);
         ErrorValue Usage(string how) => Err("SR216", $"write {how}");
-        // The arguments, calculated. (An error in one is the answer.)
-        var args = new Value[c.Args.Count];
-        for (int i = 0; i < args.Length; i++)
+        // The arguments, calculated (an error in one is the answer): on the stack, as a column of a log calls one on
+        // every row. No function of text takes more than three; past them, a call is told how to write it.
+        var args = new Three();
+        int count = c.Args.Count;
+        for (int i = 0; i < count; i++)
         {
-            args[i] = Eval(c.Args[i], ctx);
-            if (args[i] is ErrorValue) return args[i];
+            var v = Eval(c.Args[i], ctx);
+            if (v is ErrorValue) return v;
+            if (i < 3) args[i] = v;
         }
         Value? TextOf(int i, out string s)
         {
@@ -42,15 +47,15 @@ public sealed partial class Workbook
             return Err("SR303", $"{c.Name} needs a whole number from 0 for '{Written(i)}', but it is {(args[i] is ErrorValue ? Kind(args[i]) : Format(args[i]))}");
         }
         // An empty cell stays empty: there is nothing in it to take apart or to read.
-        if (args.Length > 0 && args[0] is EmptyValue) return EmptyValue.Instance;
+        if (count > 0 && args[0] is EmptyValue) return EmptyValue.Instance;
 
         switch (c.Name)
         {
             case "text":
             {
-                if (args.Length is not (1 or 2)) return Usage("text(VALUE) or text(VALUE, \"FORMAT\"): the format as .NET writes one (\"yyyy-MM-dd HH\", \"0.00\")");
+                if (count is not (1 or 2)) return Usage("text(VALUE) or text(VALUE, \"FORMAT\"): the format as .NET writes one (\"yyyy-MM-dd HH\", \"0.00\")");
                 string? format = null;
-                if (args.Length == 2) { if (TextOf(1, out var f) is { } bad) return bad; format = f; }
+                if (count == 2) { if (TextOf(1, out var f) is { } bad) return bad; format = f; }
                 try
                 {
                     return new TextValue(args[0] switch
@@ -68,7 +73,7 @@ public sealed partial class Workbook
             }
             case "number":
             {
-                if (args.Length != 1) return Usage("number(TEXT)");
+                if (count != 1) return Usage("number(TEXT)");
                 if (args[0] is NumberValue) return args[0];
                 if (TextOf(0, out var s) is { } bad) return bad;
                 var plain = s.Trim().Replace(",", "");
@@ -77,7 +82,7 @@ public sealed partial class Workbook
             case "span":
             {
                 // A length of time a text writes: 4100ms, 2.5s, 10min, 1:30:00.
-                if (args.Length != 1) return Usage("span(TEXT): a length of time as it is written (4100ms, 2.5s, 0:01:30)");
+                if (count != 1) return Usage("span(TEXT): a length of time as it is written (4100ms, 2.5s, 0:01:30)");
                 if (args[0] is SpanValue) return args[0];
                 if (TextOf(0, out var s) is { } bad) return bad;
                 return TrySpan(s.Trim().Replace(" ", ""), out var span) ? new SpanValue(span) : Err("SR303", $"'{s}' is not a length of time (4100ms, 2.5s, 10min, 1:30:00)");
@@ -85,12 +90,12 @@ public sealed partial class Workbook
             case "date" or "datetime":
             {
                 bool day = c.Name == "date";
-                if (args.Length is not (1 or 2)) return Usage($"{c.Name}(TEXT) or {c.Name}(TEXT, \"FORMAT\"): the format as .NET writes one (\"dd/MM/yyyy HH:mm:ss\")");
+                if (count is not (1 or 2)) return Usage($"{c.Name}(TEXT) or {c.Name}(TEXT, \"FORMAT\"): the format as .NET writes one (\"dd/MM/yyyy HH:mm:ss\")");
                 if (day && args[0] is DateValue || !day && args[0] is DateTimeValue) return args[0];
                 if (day && args[0] is DateTimeValue whole) return new DateValue(DateOnly.FromDateTime(whole.T));
                 // A day and a time of day written apart: datetime(fileDate(), 時刻), the time as a log writes it (10:00:01.120).
-                if (!day && args[0] is DateValue && args.Length == 2 && args[1] is EmptyValue) return EmptyValue.Instance;
-                if (!day && args.Length == 2 && args[0] is DateValue on)
+                if (!day && args[0] is DateValue && count == 2 && args[1] is EmptyValue) return EmptyValue.Instance;
+                if (!day && count == 2 && args[0] is DateValue on)
                 {
                     if (TextOf(1, out var clock) is { } badClock) return badClock;
                     return TimeSpan.TryParse(clock.Trim(), CultureInfo.InvariantCulture, out var of) && of >= TimeSpan.Zero && of < TimeSpan.FromDays(1)
@@ -99,7 +104,7 @@ public sealed partial class Workbook
                 }
                 if (TextOf(0, out var s) is { } bad) return bad;
                 s = s.Trim();
-                if (args.Length == 2)
+                if (count == 2)
                 {
                     if (TextOf(1, out var format) is { } badFormat) return badFormat;
                     if (DateTime.TryParseExact(s, format, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var read))
@@ -113,7 +118,7 @@ public sealed partial class Workbook
             }
             case "len" or "trim" or "lower" or "upper":
             {
-                if (args.Length != 1) return Usage($"{c.Name}(TEXT)");
+                if (count != 1) return Usage($"{c.Name}(TEXT)");
                 if (TextOf(0, out var s) is { } bad) return bad;
                 return c.Name switch
                 {
@@ -125,7 +130,7 @@ public sealed partial class Workbook
             }
             case "left" or "right":
             {
-                if (args.Length != 2) return Usage($"{c.Name}(TEXT, COUNT)");
+                if (count != 2) return Usage($"{c.Name}(TEXT, COUNT)");
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (WholeOf(1, out var n) is { } badCount) return badCount;
                 n = Math.Min(n, s.Length);
@@ -133,7 +138,7 @@ public sealed partial class Workbook
             }
             case "mid":
             {
-                if (args.Length != 3) return Usage("mid(TEXT, FROM, COUNT): FROM counts from 1");
+                if (count != 3) return Usage("mid(TEXT, FROM, COUNT): FROM counts from 1");
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (WholeOf(1, out var from) is { } badFrom) return badFrom;
                 if (WholeOf(2, out var n) is { } badCount) return badCount;
@@ -142,7 +147,7 @@ public sealed partial class Workbook
             }
             case "replace":
             {
-                if (args.Length != 3) return Usage("replace(TEXT, OLD, NEW)");
+                if (count != 3) return Usage("replace(TEXT, OLD, NEW)");
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (TextOf(1, out var old) is { } badOld) return badOld;
                 if (args[2] is not (TextValue or EmptyValue)) return Err("SR303", $"replace puts a text in, but '{Written(2)}' is {Kind(args[2])}");
@@ -151,17 +156,18 @@ public sealed partial class Workbook
             case "match":
             {
                 // The part of a text a pattern finds: what its first group holds when it has one, else all it found.
-                if (args.Length != 2) return Usage("match(TEXT, \"PATTERN\"): a regular expression; with a group, what the group holds (match(内容, \"code=(\\d+)\"))");
+                if (count != 2) return Usage("match(TEXT, \"PATTERN\"): a regular expression; with a group, what the group holds (match(内容, \"code=(\\d+)\"))");
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (TextOf(1, out var pattern) is { } badPattern) return badPattern;
-                if (!_patterns.TryGetValue(pattern, out var rx))
+                var patterns = _patterns ??= [];
+                if (!patterns.TryGetValue(pattern, out var rx))
                 {
                     // `^` and `$` at the start and end of every line of the text: a row of a log with a stack trace under it holds
                     // several lines, and `(\d+)ms$` is meant for the end of its first one.
                     try { rx = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Compiled, TimeSpan.FromSeconds(1)); }
                     catch (ArgumentException e) { return Err("SR303", $"'{pattern}' is not a pattern: {e.Message}"); }
-                    if (_patterns.Count >= MostPatterns) _patterns.Clear();
-                    rx = _patterns.GetOrAdd(pattern, rx);
+                    if (patterns.Count >= MostPatterns) patterns.Clear();
+                    patterns[pattern] = rx;
                 }
                 try
                 {
@@ -175,4 +181,7 @@ public sealed partial class Workbook
         }
         return Err("SR216", $"unknown function '{c.Name}'");
     }
+
+    [System.Runtime.CompilerServices.InlineArray(3)]
+    struct Three { Value _first; }
 }

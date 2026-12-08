@@ -56,8 +56,8 @@ internal sealed class CellStore
                 Text => new TextValue((string)_refs![row]!),
                 Day => new DateValue(DateOnly.FromDayNumber((int)_longs![row])),
                 Time => new DateTimeValue(new DateTime(_longs![row] & TicksMask, (DateTimeKind)((ulong)_longs[row] >> 62))),
-                False => Falsehood,
-                True => Truth,
+                False => BoolValue.False,
+                True => BoolValue.True,
                 Other => (Value)_refs![row]!,
                 _ => Shapes.Value(_numbers![row], kind - Number),
             };
@@ -103,7 +103,6 @@ internal sealed class CellStore
     }
 
     const long TicksMask = (1L << 62) - 1;
-    static readonly BoolValue Truth = new(true), Falsehood = new(false);
 
     T[] Lane<T>(ref T[]? lane) => Volatile.Read(ref lane) ?? Interlocked.CompareExchange(ref lane, new T[_kinds.Length], null) ?? lane!;
 

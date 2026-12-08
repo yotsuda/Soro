@@ -139,7 +139,7 @@ public static partial class XlsxExport
                 catch (NotSupportedException e) { notes.Add($"The check `{check.Decl.Formula.Text}` is written as its result, not as a formula: {e.Message}."); }
                 sheet.Row([
                     Cell.Text(check.Decl.Formula.Text), Cell.Text(check.Table ?? ""),
-                    check.NotEvaluated > 0 && formula == null ? Cell.Blank : Cell.Of(wb, new BoolValue(check.Passed), 0, formula),
+                    check.NotEvaluated > 0 && formula == null ? Cell.Blank : Cell.Of(wb, BoolValue.Of(check.Passed), 0, formula),
                     Cell.Text(check.Decl.Warn ? "warn" : ""),
                 ]);
             }

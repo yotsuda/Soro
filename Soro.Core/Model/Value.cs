@@ -14,7 +14,14 @@ public sealed record DateTimeValue(DateTime T) : Value;
 
 /// <summary>A length of time: what lies between two days or two times. 1:30:00, 3d 04:00:00.</summary>
 public sealed record SpanValue(TimeSpan S) : Value;
-public sealed record BoolValue(bool B) : Value;
+/// <summary>True or false: the two of them, and no others (a `where` over a million rows makes one for each).</summary>
+public sealed record BoolValue : Value
+{
+    public static readonly BoolValue True = new(true), False = new(false);
+    public static BoolValue Of(bool b) => b ? True : False;
+    BoolValue(bool b) => B = b;
+    public bool B { get; }
+}
 
 /// <summary>An empty cell. It is not zero: arithmetic on it is an error until `??` gives it a value.</summary>
 public sealed record EmptyValue : Value

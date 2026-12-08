@@ -54,28 +54,33 @@ public sealed partial class Workbook
 
     void CountSecrets(TableData t)
     {
+        var raw = t.Columns.Where(c => c.Raw != null).ToList();
+        int rows = 0, first = -1;
+        string? kind = null;
+        var files = new HashSet<string>();
+        for (int r = 0; r < t.RowCount; r++)
         {
-            var raw = t.Columns.Where(c => c.Raw != null).ToList();
-            int rows = 0, first = -1;
-            string? kind = null;
-            var files = new HashSet<string>();
-            for (int r = 0; r < t.RowCount; r++)
+            if ((r & 4095) == 0) Alive();
+            foreach (var c in raw)
             {
-                if ((r & 4095) == 0) Alive();
-                foreach (var c in raw)
-                {
-                    var text = c.Raw![r];
-                    if (text.Length < 16 || !SecretWords.Any(w => text.Contains(w, StringComparison.OrdinalIgnoreCase)) || SecretIn(text) is not { } found) continue;
-                    rows++;
-                    kind ??= found;
-                    if (first < 0) first = r;
-                    if (RowPlace(t, r) is { } place) files.Add(place.File);
-                    break;
-                }
+                var text = c.Raw![r];
+                if (text.Length < 16 || !HasSecretWord(text) || SecretIn(text) is not { } found) continue;
+                rows++;
+                kind ??= found;
+                if (first < 0) first = r;
+                if (RowPlace(t, r) is { } place) files.Add(place.File);
+                break;
             }
-            if (rows > 0)
-                Say(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? RowLabel(t, first)}); they are masked where the table is shown, but they are in the files: tell whoever keeps them", 0, t.Name), t.Decl.At);
         }
+        if (rows > 0)
+            Say(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? RowLabel(t, first)}); they are masked where the table is shown, but they are in the files: tell whoever keeps them", 0, t.Name), t.Decl.At);
+    }
+
+    // (A loop, not a lambda: it is asked of every cell of every row.)
+    static bool HasSecretWord(string text)
+    {
+        foreach (var w in SecretWords) if (text.Contains(w, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 
     readonly Dictionary<TableData, (bool Secrets, HashSet<string> Columns)> _masks = [];

@@ -12,7 +12,7 @@ public class CellStoreTests
         new NumberValue(1200m, Yen), new NumberValue(0.25m, Unit.None, Percent: true), new NumberValue(2027m, Unit.None, Plain: true),
         new NumberValue(decimal.MaxValue, Unit.None), new DateValue(new DateOnly(2026, 12, 8)), new DateValue(DateOnly.MinValue),
         new DateTimeValue(new DateTime(2026, 12, 8, 10, 0, 1, 120)), new DateTimeValue(new DateTime(2026, 12, 8, 1, 2, 3, DateTimeKind.Utc)),
-        new DateTimeValue(DateTime.MaxValue), new BoolValue(true), new BoolValue(false), new MonthValue(2026, 12),
+        new DateTimeValue(DateTime.MaxValue), BoolValue.True, BoolValue.False, new MonthValue(2026, 12),
         new SpanValue(TimeSpan.FromMinutes(90)), new RowValue("顧客", 3), new ErrorValue("SR303", "not a number"),
         new ErrorValue("SR303", "read from elsewhere", Propagated: true),
     ];

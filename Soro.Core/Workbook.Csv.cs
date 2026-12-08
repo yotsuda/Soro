@@ -447,14 +447,21 @@ public sealed partial class Workbook
     void PrepareCsv(TableData t)
     {
         if (t.Segments.Count == 0) return;
-        var data = t.Columns.Where(c => c.Raw is FieldColumn).ToList();
+        var untyped = t.Columns.Where(c => c.Raw is FieldColumn && c.Type.Kind == TypeKind.Infer).ToList();
+        // A column of a large file that the book does not speak of is text: to know more, every row would have to be
+        // read. (To calculate with it, the book names it: `col NAME : number`, or uses it in a formula.)
+        foreach (var c in untyped.Where(c => t.Aside.Contains(((FieldColumn)c.Raw!).Field))) c.Type = new ColType(TypeKind.Text);
+        untyped.RemoveAll(c => t.Aside.Contains(((FieldColumn)c.Raw!).Field));
+        int[] fields = [.. untyped.Select(c => ((FieldColumn)c.Raw!).Field)];
+        // (The chunks side by side, each knowing its own: 1.46 million rows of 609 logs took 3.2 seconds read one chunk
+        // after another.)
+        if (t.Outlined == null && fields.Length > 0)
+            Parallel.ForEach(t.Segments.Select(s => s.Cells).Distinct(ReferenceEqualityComparer.Instance).Cast<ChunkCells>(),
+                new ParallelOptions { CancellationToken = _stop }, cells => { foreach (int field in fields) KindsOf(cells, field); });
 
-        foreach (var c in data.Where(c => c.Type.Kind == TypeKind.Infer))
+        foreach (var c in untyped)
         {
             int field = ((FieldColumn)c.Raw!).Field, mask = 0;
-            // A column of a large file that the book does not speak of is text: to know more, every row would have
-            // to be read. (To calculate with it, the book names it: `col NAME : number`, or uses it in a formula.)
-            if (t.Aside.Contains(field)) { c.Type = new ColType(TypeKind.Text); continue; }
             if (t.Outlined is { } file) mask = KindsOf(t, file, field);
             else foreach (var s in t.Segments) mask |= KindsOf(s.Cells, field);
             c.Type = new ColType((RawKind)mask switch
@@ -481,14 +488,18 @@ public sealed partial class Workbook
         return mask;
     });
 
+    // The kinds of text a chunk holds of a field: read until the column is text, whatever the other rows and chunks hold
+    // (a text, or two kinds), as the type is all that is asked of them. (A message is text at its first row.)
     static int KindsOf(ChunkCells cells, int field)
     {
-        if (cells.Kinds.TryGetValue(field, out int mask)) return mask;
+        lock (cells.Kinds) if (cells.Kinds.TryGetValue(field, out int known)) return known;
+        int mask = 0;
         foreach (var record in cells.Rows)
         {
             var text = record.Field(field).Trim();
             if (text.Length > 0) mask |= (int)KindOfRaw(text);
+            if ((mask & (int)RawKind.Text) != 0 || (mask & (mask - 1)) != 0) break;
         }
-        return cells.Kinds[field] = mask;
+        lock (cells.Kinds) return cells.Kinds[field] = mask;
     }
 }

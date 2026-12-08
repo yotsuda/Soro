@@ -195,7 +195,7 @@ public sealed partial class Workbook
             case DateTimeLit at: return new DateTimeValue(at.Value);
             case SpanLit span: return new SpanValue(span.Value);
             case MonthLit m: return new MonthValue(m.Year, m.Month);
-            case BoolLit b: return new BoolValue(b.Value);
+            case BoolLit b: return BoolValue.Of(b.Value);
             case EmptyLit: return EmptyValue.Instance;
 
             case PathExpr p:
@@ -209,7 +209,7 @@ public sealed partial class Workbook
             {
                 var v = Eval(u.Operand, ctx);
                 if (v is ErrorValue) return v;
-                if (u.Op == "not") return v is BoolValue b ? new BoolValue(!b.B) : Err("SR303", $"'not' needs true/false, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
+                if (u.Op == "not") return v is BoolValue b ? BoolValue.Of(!b.B) : Err("SR303", $"'not' needs true/false, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
                 if (v is EmptyValue) return EmptyOperand(u.Operand, ctx);
                 if (v is SpanValue less) return new SpanValue(-less.S);
                 return v is NumberValue n ? n with { N = -n.N } : Err("SR303", $"'-' needs a number, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
@@ -230,9 +230,13 @@ public sealed partial class Workbook
 
     static void Trace(Ctx ctx, Expr e, Value v)
     {
+        // (Loops, not lambdas, here and in Under: a lambda that took a local would be made on every reading of a path,
+        // traced or not.)
         if (ctx.Trace == null || v is ErrorValue) return;
         var text = ctx.Formula.Slice(e);
-        if (text.Length > 0 && !ctx.Trace.Any(t => t.Text == text)) ctx.Trace.Add((text, v));
+        if (text.Length == 0) return;
+        foreach (var (said, _) in ctx.Trace) if (said == text) return;
+        ctx.Trace.Add((text, v));
     }
 
     /// <summary>
@@ -240,7 +244,7 @@ public sealed partial class Workbook
     /// empty (`ms >= 1000` of a row without `ms`) does not hold, as a filter does not take what it cannot read. Not
     /// an empty cell read from a cell that failed. (A `check` stays strict: there an empty cell is said.)
     /// </summary>
-    internal static Value Chooses(Value v) => v is ErrorValue { Code: "SR301", Propagated: false } ? new BoolValue(false) : v;
+    internal static Value Chooses(Value v) => v is ErrorValue { Code: "SR301", Propagated: false } ? BoolValue.False : v;
 
     static ErrorValue EmptyOperand(Expr e, Ctx ctx)
     {
@@ -267,9 +271,11 @@ public sealed partial class Workbook
             bool within = false;
             if (_tables.TryGetValue(head, out var whole))
                 for (var c = ctx; c != null && !within; c = c.Outer) within = c.Table == whole;
+            // (A loop, not a lambda: one that took `head` would be made at the start of every reading of a path.)
             string of = joinedName.Name;
             for (var c = within ? null : ctx; c != null && found == null; c = c.Outer)
-                if (c.Table?.Columns.FirstOrDefault(x => x.Alias == head && x.OfName == of) is { } joinedColumn) (found, column, next) = (c, joinedColumn, 2);
+                foreach (var x in c.Table?.Columns ?? [])
+                    if (x.Alias == head && x.OfName == of) { (found, column, next) = (c, x, 2); break; }
         }
 
         if (found != null)
@@ -404,7 +410,7 @@ public sealed partial class Workbook
         {
             var eq = Equal(l, r);
             if (eq == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'");
-            return new BoolValue(eq.Value == (b.Op == "="));
+            return BoolValue.Of(eq.Value == (b.Op == "="));
         }
 
         // `内容 has "timeout"`: whether a text holds another somewhere, large and small letters alike (as a search does).
@@ -412,9 +418,9 @@ public sealed partial class Workbook
         if (b.Op == "has")
         {
             if (r is not TextValue part) return Err("SR303", $"`has` looks for a text, but in '{ctx.Formula.Slice(b)}' the right is {Kind(r)}: write it in quotes");
-            if (l is EmptyValue) return new BoolValue(false);
+            if (l is EmptyValue) return BoolValue.False;
             if (l is not TextValue whole) return Err("SR303", $"`has` looks in a text, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)}");
-            return new BoolValue(whole.S.Contains(part.S, StringComparison.OrdinalIgnoreCase));
+            return BoolValue.Of(whole.S.Contains(part.S, StringComparison.OrdinalIgnoreCase));
         }
 
         // Two texts put together: `level + ": " + message`. (An empty cell beside a text is no text at all: nothing is put
@@ -431,7 +437,7 @@ public sealed partial class Workbook
             // (A number of milliseconds against a length of time: what makes the one the other is said.)
             string hint = (l, r) is (NumberValue, SpanValue) or (SpanValue, NumberValue) ? ": a number becomes a length of time multiplied by one (`ms * 1ms`, `秒 * 1s`)" : "";
             if (order == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{hint}");
-            return new BoolValue(b.Op switch { "<" => order < 0, "<=" => order <= 0, ">" => order > 0, _ => order >= 0 });
+            return BoolValue.Of(b.Op switch { "<" => order < 0, "<=" => order <= 0, ">" => order > 0, _ => order >= 0 });
         }
 
         // Days, times and the lengths of time between them.
@@ -554,9 +560,16 @@ public sealed partial class Workbook
             source ??= t.PartAlias;
             if (t.Decl.IsPivot) return (null, -1, source);
             if (t.Source == null) return (t.Decl.SourceFile != null ? t : null, row, source);
-            if (t.Columns.FirstOrDefault(c => c.Joined != null)?.Joined is { } parts && parts.FirstOrDefault(p => p.Rows[row] >= 0) is { Table: not null } part)
-                (t, row) = (part.Table, part.Rows[row]);
-            else (t, row) = (t.Source, t.SourceRow(row));
+            // A table with `join`: the row of the first of its tables that has one; else the row of its source.
+            (TableData Table, int Row)? into = null;
+            foreach (var c in t.Columns)
+            {
+                if (c.Joined == null) continue;
+                foreach (var part in c.Joined)
+                    if (part.Rows[row] >= 0) { if (part.Table != null) into = (part.Table, part.Rows[row]); break; }
+                break;
+            }
+            (t, row) = into ?? (t.Source, t.SourceRow(row));
         }
         return (null, -1, source);
     }
@@ -584,34 +597,39 @@ public sealed partial class Workbook
         if (table == null || RowPlace(table, row) is not var (file, line)) return EmptyValue.Instance;
         // (The line as the file has it: of rows of JSON, and of a text whose columns the book names, the first row is the
         // first line; of a CSV file, the line under its names.)
-        bool headless = Headless(table, file);
-        string Up(string path, int levels) { for (int i = 0; i < levels && path.Length > 0; i++) path = Path.GetDirectoryName(path) ?? ""; return path; }
-        return c.Name switch
+        if (c.Name == "line") return new NumberValue(Headless(table, file) ? line : line + 1, Unit.None);
+        return OfFile(file, c.Name, up);
+    }
+
+    // What a function of the place says of a file is the same for every row of it, and the rows of a file stand together:
+    // what it said of the last file is kept, on each thread, and so made once for each file, not once for each row (a log
+    // of a million rows made a million copies of its name).
+    [ThreadStatic] static string? t_placeFile;
+    [ThreadStatic] static Dictionary<(string Name, int Up), Value>? t_placeOf;
+
+    static Value OfFile(string file, string name, int up)
+    {
+        var of = t_placeOf ??= [];
+        if (!ReferenceEquals(t_placeFile, file) && t_placeFile != file) { t_placeFile = file; of.Clear(); }
+        if (!of.TryGetValue((name, up), out var v)) of[(name, up)] = v = Said(file, name, up);
+        return v;
+
+        static Value Said(string file, string name, int up) => name switch
         {
             "file" => new TextValue(Path.GetFileName(file)),
             "stem" => new TextValue(Path.GetFileNameWithoutExtension(file)),
             "ext" => new TextValue(Path.GetExtension(file).TrimStart('.')),
             "path" => new TextValue(file),
             "folderPath" => new TextValue(Up(file, up)),
-            "folder" => new TextValue(Up(file, up) is { Length: > 0 } folder ? Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } name ? name : folder : ""),
+            "folder" => new TextValue(Up(file, up) is { Length: > 0 } folder ? Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } named ? named : folder : ""),
             // The day the name of the file says (2025-11-30_Orch1.log, 20251130.log), or else the name of a folder it is in.
-            "fileDate" => FileDate(file) is { } day ? new DateValue(day) : EmptyValue.Instance,
-            _ => new NumberValue(headless ? line : line + 1, Unit.None),
+            _ => DayOf(file) is { } day ? new DateValue(day) : EmptyValue.Instance,
         };
+
+        static string Up(string path, int levels) { for (int i = 0; i < levels && path.Length > 0; i++) path = Path.GetDirectoryName(path) ?? ""; return path; }
     }
 
     static readonly System.Text.RegularExpressions.Regex DayInName = new(@"(?<![0-9])(\d{4})-?(\d{2})-?(\d{2})(?![0-9])");
-
-    // (Asked of every row, and the rows of a file stand together: the last file's day is kept, on each thread.)
-    [ThreadStatic] static (string File, DateOnly? Day) t_lastDay;
-
-    static DateOnly? FileDate(string file)
-    {
-        if (ReferenceEquals(t_lastDay.File, file) || t_lastDay.File == file) return t_lastDay.Day;
-        var day = DayOf(file);
-        t_lastDay = (file, day);
-        return day;
-    }
 
     static DateOnly? DayOf(string file)
     {

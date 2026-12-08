@@ -1364,7 +1364,7 @@ public sealed partial class Workbook
             case TypeKind.Month:
                 return TryMonth(raw, out var m) ? m : Bad("a month like 2027-01");
             case TypeKind.Bool:
-                return raw is "true" or "false" ? new BoolValue(raw == "true") : Bad("true or false");
+                return raw is "true" or "false" ? BoolValue.Of(raw == "true") : Bad("true or false");
             case TypeKind.Ref:
             {
                 var target = type.Table!;

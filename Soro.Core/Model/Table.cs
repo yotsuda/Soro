@@ -86,7 +86,10 @@ internal sealed class ChunkCells(GreenRecord[] rows, int[] wide, int width, bool
     /// <summary>What the rows were picked for: the number of columns, and whether the chunk's first record is the header.</summary>
     public bool Fits(int columns, bool header) => width == columns && skipsHeader == header;
 
-    /// <summary>The kinds of text a column of the file holds here (bits of <see cref="Workbook.RawKind"/>), by its position.</summary>
+    /// <summary>
+    /// The kinds of text a column of the file holds here (bits of <see cref="Workbook.RawKind"/>), by its position: read
+    /// until it is text whatever the rest holds, so all of them only for a column of one kind.
+    /// </summary>
     public Dictionary<int, int> Kinds { get; } = new();
 }
 

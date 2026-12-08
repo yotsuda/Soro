@@ -206,7 +206,8 @@ public sealed partial class CsvFile
         bool cut = false;
         var file = new CsvFile(path, new FileInfo(path)) { _said = (encoding?.CodePage, separator) };
         using var stream = Read(path, 1);
-        var buffer = new byte[1 << 22];
+        // No larger than the file: a book of a folder of logs opens hundreds of small ones (4 MB for each was 2.4 GB).
+        var buffer = new byte[(int)Math.Clamp(stream.Length, 1, 1 << 22)];
         long at = 0, start = 0;
         int line = 0, startLine = 0, commas = 0;
         bool quoted = false, closing = false, fieldStart = true, any = false, first = true;
