@@ -73,7 +73,7 @@ public sealed partial class Workbook
     // it read there was of its own row or already made, the others side by side (DESIGN.md §11.6); what is left, alone.
     void AllCells(TableData t, Column c)
     {
-        if (t.RowCount == 0 || Settle(t, c) is { Done: true }) return;
+        if (t.RowCount == 0 || IsThrough(c) || Settle(t, c) is { Done: true }) return;
         var cells = c.Cells;
         var blocks = new List<(int From, int To)>();
         void Rows(int from, int to)
@@ -89,7 +89,7 @@ public sealed partial class Workbook
         void Work(int from, int to)
         {
             for (int r = from; r < to; r++)
-                if (cells[r] is null) GetCell(t, r, c);
+                if (!cells.Has(r)) GetCell(t, r, c);
         }
         var clock = System.Diagnostics.Stopwatch.StartNew();
         long first = 0, beside = -1;
@@ -127,7 +127,7 @@ public sealed partial class Workbook
     string? Besides(TableData t, Column c, List<(int From, int To)> blocks)
     {
         // (The units of the table's columns are settled first: a cell reads the cells of its row, and settling is making.)
-        foreach (var other in t.Columns) if (!IsAside(t, other)) Settle(t, other);
+        foreach (var other in t.Columns) if (!IsAside(t, other) && !IsThrough(other)) Settle(t, other);
         var cells = c.Cells;
         var done = new List<Beside>();
         // (One cell that may not be worked out beside others says the column is not one of its rows alone: the threads
@@ -147,7 +147,7 @@ public sealed partial class Workbook
                     {
                         for (int r = block.From; r < block.To && Volatile.Read(ref refused) == 0; r++)
                         {
-                            if (cells[r] is not null) continue;
+                            if (cells.Has(r)) continue;
                             beside.Row = r;
                             try { GetCell(t, r, c); }
                             catch (NotBeside no)
@@ -185,18 +185,18 @@ public sealed partial class Workbook
         foreach (var c in t.Columns)
         {
             if (c.Calc?.Made is not Cells { Failed.Length: > 0 } cells) continue;
-            foreach (var code in cells.Failed.GroupBy(r => ((ErrorValue)cells.Values[r]!).Code))
+            foreach (var code in cells.Failed.GroupBy(r => cells.Values.FailedAt(r)!.Code))
             {
                 int first = code.First(), count = code.Count();
                 var label = RowLabel(t, first);
                 var rows = count == 1 ? $"row {Quote(label)}" : $"{count} rows, first {Quote(label)}";
-                Error(code.Key, $"{((ErrorValue)cells.Values[first]!).Message} [{rows}]", c.Decl?.At ?? t.Decl.At, t.Name, c.Name);
+                Error(code.Key, $"{cells.Values.FailedAt(first)!.Message} [{rows}]", c.Decl?.At ?? t.Decl.At, t.Name, c.Name);
             }
             if (c.Raw is FieldColumn)
                 foreach (int r in cells.Failed)
                 {
                     if (DataErrors.Count >= MaxDataErrors) break;
-                    DataErrors.Add((t, r, c, (ErrorValue)cells.Values[r]!));
+                    DataErrors.Add((t, r, c, cells.Values.FailedAt(r)!));
                 }
         }
     }

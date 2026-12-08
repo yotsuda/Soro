@@ -58,6 +58,7 @@ public sealed partial class Workbook
     {
         // A column of a large file that the book does not speak of: read when asked for, kept nowhere, checked by nobody.
         if (IsAside(t, c)) return ParseData(c.Raw![row], c);
+        if (IsThrough(c)) return Through(t, row, c);
         var v = c.Cells[row];
         if (v is not null) return v;      // (not != : a value is a record, whose == asks Equals)
         // (The first time a cell of the column is asked for: its cells may be those of the version before.)
@@ -67,7 +68,8 @@ public sealed partial class Workbook
         _stop.ThrowIfCancellationRequested();
         // (Beside others: the cells of its own row only. Another row may be another thread's.)
         if (t_beside is { } beside && (!ReferenceEquals(t, beside.Table) || row != beside.Row)) Alone($"working out a cell of another row ({t.Name}.{c.Name})");
-        c.Busy[row] = true;
+        var cells = c.Cells;
+        cells.Begin(row);
         // What the cell reads is noted to its column's unit. (A column of a table without a key has none: what it reads is
         // of whoever asked.)
         Making? before = c.Calc is { Done: false } unit && !ReferenceEquals(unit, Settling) ? Enter(unit, t, row) : null;
@@ -82,38 +84,70 @@ public sealed partial class Workbook
                 _ => ApplyType(Eval(c.Decl!.Formula!.Root, RowCtx(t, row, c.Decl.Formula, null, c)), c),
             };
         }
+        catch
+        {
+            cells.Abandon(row);
+            throw;
+        }
         finally
         {
-            c.Busy[row] = false;
             if (before is { } was) Leave(was);
         }
 
         // (Asked for while its column is looked at, by a way round: not kept, as nothing noted what it read.)
-        if (!ReferenceEquals(c.Calc, Settling)) c.Cells[row] = v;
+        if (ReferenceEquals(c.Calc, Settling)) cells.Abandon(row);
+        else cells.Set(row, v);
         return v;
     }
 
-    // The cell a cell of a table made from another shows: of the table it is made from, or of the table the column came
-    // from by a `join` (empty where no row of it goes with this one). One step: that cell is that table's.
+    /// <summary>
+    /// A column of a table made from another that shows the source's column (not one that came by a `join`): it keeps
+    /// no cells. Its cell is the source's, at the row this one is there, read through it each time (DESIGN.md §11.7: a
+    /// table of 731,179 rows the book made of a log's rows kept a copy of each of its 13 columns, worked out on one thread).
+    /// </summary>
+    internal static bool IsThrough(Column c) => c is { Kind: ColumnKind.Linked, Joined: null };
+
+    // The cell a column linked to its source's shows: the source's (through all the tables between), at the row this one
+    // is there; empty where there is none.
+    Value Through(TableData t, int row, Column c)
+    {
+        if (Home(ref t, ref row, ref c) is { } none) return none;
+        if (!IsAside(t, c) && c.Cells.IsBusy(row)) return Err("SR305", $"'{t.Name}.{c.Name}' depends on itself");
+        var v = GetCell(t, row, c);
+        return v is ErrorValue e ? e with { Propagated = true } : v;
+    }
+
+    // The table, row and column a column linked to its source's stands for; or empty, when there is no such row.
+    static Value? Home(ref TableData t, ref int row, ref Column c)
+    {
+        while (IsThrough(c))
+        {
+            if (t.Source == null || c.LinkedTo == null) return EmptyValue.Instance;
+            row = t.SourceRow(row);
+            if (row < 0 || row >= t.Source.RowCount) return EmptyValue.Instance;
+            (t, c) = (t.Source, c.LinkedTo);
+        }
+        return null;
+    }
+
+    // The cell a cell of a column that came by a `join` shows: of the table it came from (empty where no row of it goes
+    // with this one).
     Value Linked(TableData t, int row, Column c)
     {
-        if (c.Joined is { } parts)
-        {
-            foreach (var (table, rows, column) in parts)
-                if (rows[row] >= 0) return Read(table, rows[row], column);
-            return EmptyValue.Instance;
-        }
-        if (t.Source == null || c.LinkedTo == null) return EmptyValue.Instance;
-        int at = t.SourceRow(row);
-        return at >= 0 && at < t.Source.RowCount ? Read(t.Source, at, c.LinkedTo) : EmptyValue.Instance;
+        foreach (var (table, rows, column) in c.Joined!)
+            if (rows[row] >= 0) return Read(table, rows[row], column);
+        return EmptyValue.Instance;
     }
+
+    // Whether the cell is being worked out (one that reads it reads itself).
+    static bool IsBusy(TableData t, int row, Column c) =>
+        (!IsThrough(c) || Home(ref t, ref row, ref c) == null) && !IsAside(t, c) && c.Cells.IsBusy(row);
 
     // Reading a cell from a formula: an error that started elsewhere is marked, so it is reported once.
     Value Read(TableData t, int row, Column c)
     {
         Note(t, row, c);
-        if (!IsAside(t, c) && c.Cells[row] is null && c.Busy[row])
-            return Err("SR305", $"'{t.Name}.{c.Name}' depends on itself");
+        if (IsBusy(t, row, c)) return Err("SR305", $"'{t.Name}.{c.Name}' depends on itself");
         var v = GetCell(t, row, c);
         return v is ErrorValue e ? e with { Propagated = true } : v;
     }

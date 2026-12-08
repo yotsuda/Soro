@@ -175,9 +175,13 @@ public sealed partial class Workbook
     void Note(TableData t, int row, Column c)
     {
         if (_making is not { } making) return;
+        bool own = ReferenceEquals(t, _makingTable) && row == _makingRow;
+        // (A column linked to its source's keeps no cells: what is read is the source's column, at the row the rows of
+        // each table between say. At the reader's own row when this is: they are its rows, wherever they stand there.)
+        for (; IsThrough(c) && t.Source != null && c.LinkedTo != null; (t, c) = (t.Source, c.LinkedTo)) Note(t.Rows, own);
         var unit = Settle(t, c);
         if (unit == null) { making.Loose = true; return; }
-        making.Read(unit, ReferenceEquals(t, _makingTable) && row == _makingRow);
+        making.Read(unit, own);
     }
 
     // The unit of a key in the version before, when it is this version's too: its green the same, and all it read the
@@ -343,7 +347,7 @@ public sealed partial class Workbook
     // What the cells of a column came to, and which rows of them failed there (an error that started in them, not one
     // read from another cell): found when the book is calculated, said by column. The rows they are of: for the cells
     // of a column of a file's table, which chunks of the files.
-    internal sealed record Cells(Value?[] Values, int[] Failed, Calc Rows);
+    internal sealed record Cells(CellStore Values, int[] Failed, Calc Rows);
 
     // What the cells of a column are made from: its kind and declaration, its type, and where its cells come from.
     static Green GreenOf(TableData t, Column c) => new(
@@ -357,6 +361,8 @@ public sealed partial class Workbook
     Calc? Settle(TableData t, Column c)
     {
         if (c.Calc != null) return ReferenceEquals(c.Calc, Settling) ? null : c.Calc;
+        // (A column linked to its source's has no cells, and no unit: what reads it reads the source's.)
+        if (IsThrough(c)) return null;
         if (t_beside != null) Alone($"settling the column {t.Name}.{c.Name}");
         if (t.Key == null || t.Rows == null) return null;
         // (What a column of data nobody typed holds is part of what its cells are made from: known before they are taken.)
@@ -367,7 +373,7 @@ public sealed partial class Workbook
         if (Kept(key, green) is { } kept)
         {
             // (A column left aside keeps no cells: each is read from the file when it is asked for.)
-            if (kept.Made is Cells { Values: var values } && values.Length == t.RowCount) c.Cells = values;
+            if (kept.Made is Cells { Values: var values } && values.Count == t.RowCount) c.Cells = values;
             c.Calc = kept;
             return kept;
         }
@@ -405,7 +411,7 @@ public sealed partial class Workbook
             var s = t.Segments[i];
             takenAt[i] = -1;
             if (!where.TryGetValue(s.Cells, out int from)) continue;
-            Array.Copy(before.Values, from, c.Cells, s.FirstRow, s.Cells.Rows.Length);
+            c.Cells.CopyFrom(before.Values, from, s.FirstRow, s.Cells.Rows.Length);
             takenAt[i] = from;
             any = true;
         }
@@ -427,7 +433,7 @@ public sealed partial class Workbook
         void Scan(int from, int to)
         {
             for (int r = from; r < to; r++)
-                if (c.Cells[r] is ErrorValue { Propagated: false }) failed.Add(r);
+                if (c.Cells.FailedAt(r) != null) failed.Add(r);
         }
         // (Of the chunks whose cells were taken from the version before, the rows that failed there.)
         if (c.TakenAt is { } takenAt && unit.From?.Made is Cells before)
@@ -440,7 +446,7 @@ public sealed partial class Workbook
                 for (at = at < 0 ? ~at : at; at < before.Failed.Length && before.Failed[at] < takenAt[i] + count; at++)
                     failed.Add(before.Failed[at] - takenAt[i] + s.FirstRow);
             }
-        else Scan(0, c.Cells.Length);
+        else Scan(0, c.Cells.Count);
         unit.Made = new Cells(c.Cells, [.. failed], t.Rows!);
     }
 

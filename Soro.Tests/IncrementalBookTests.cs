@@ -78,6 +78,17 @@ public class IncrementalBookTests
         return wb.GetCell(t, row, t.Find(column)!);
     }
 
+    // Whether a cell of the version after was taken from the one before, not worked out again: its column's cells taken
+    // whole, or those of its chunk. (A cell is made into a value each time it is read: the values are not the same objects.)
+    static bool Taken(Workbook before, Workbook after, int row, string column)
+    {
+        var t = after.FindTable("items")!;
+        var c = t.Find(column)!;
+        if (ReferenceEquals(c.Cells, before.FindTable("items")!.Find(column)!.Cells)) return true;
+        int s = t.Segments.FindIndex(x => x.FirstRow <= row && row < x.FirstRow + x.Cells.Rows.Length);
+        return c.TakenAt is { } at && at[s] >= 0;
+    }
+
     [Fact]
     public void After_a_cell_is_typed_the_rows_far_from_it_are_the_cells_calculated_before()
     {
@@ -92,12 +103,15 @@ public class IncrementalBookTests
         Assert.Equal("9,600 円", after.Format(Cell(after, 2500, "price")));
         Assert.Equal("10,560 円", after.Format(Cell(after, 2500, "taxed")));
 
-        // Far from the edit, the data and what is calculated from the row alone are the very same objects.
+        // Far from the edit, the data and what is calculated from the row alone are the cells of the version before.
         foreach (var column in new[] { "price", "day", "taxed", "month" })
         {
-            Assert.Same(Cell(before, 10, column), Cell(after, 10, column));
-            Assert.Same(Cell(before, 4990, column), Cell(after, 4990, column));
+            Assert.True(Taken(before, after, 10, column), $"{column} at 10 worked out again");
+            Assert.True(Taken(before, after, 4990, column), $"{column} at 4990 worked out again");
+            Assert.Equal(Cell(before, 10, column), Cell(after, 10, column));
         }
+        // (Near it, worked out again.)
+        Assert.False(Taken(before, after, 2500, "taxed"));
         // What reads other rows is calculated again: every share moved with the total.
         Assert.NotEqual(((NumberValue)Cell(before, 10, "share")).N, ((NumberValue)Cell(after, 10, "share")).N);
     }
@@ -291,7 +305,7 @@ public class IncrementalBookTests
         var after = desk.Calculate(eight);
         Assert.Equal("108 円", after.Format(Cell(after, 0, "taxed")));
         Same(after, desk.Fresh(eight));
-        Assert.Same(Cell(before, 0, "price"), Cell(after, 0, "price"));   // the data is still kept
+        Assert.True(Taken(before, after, 0, "price"));   // the data is still kept
 
         var formula = Book.Replace("price * (1 + rate)", "price * 2");
         Same(desk.Calculate(formula), desk.Fresh(formula));

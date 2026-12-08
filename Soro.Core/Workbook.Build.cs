@@ -453,12 +453,11 @@ public sealed partial class Workbook
 
     static void Allocate(TableData t)
     {
-        foreach (var c in t.Columns.Where(c => c.Cells.Length != t.RowCount))
+        foreach (var c in t.Columns.Where(c => c.Cells.Count != t.RowCount))
         {
-            // A column left aside keeps no cells: each is read when it is asked for.
-            if (IsAside(t, c)) continue;
-            c.Cells = new Value?[t.RowCount];
-            c.Busy = new bool[t.RowCount];
+            // A column left aside keeps no cells: each is read when it is asked for. Nor one linked to its source's.
+            if (IsAside(t, c) || IsThrough(c)) continue;
+            c.Cells = new CellStore(t.RowCount);
         }
     }
 
@@ -1103,8 +1102,7 @@ public sealed partial class Workbook
             var c = new Column(rowColumns[k]!.Name, ColumnKind.Data)
             {
                 Type = rowColumns[k]!.Type,
-                Cells = [.. Enumerable.Range(0, n).Select(g => values[g / step % values.Count])],
-                Busy = new bool[n],
+                Cells = CellStore.Of([.. Enumerable.Range(0, n).Select(g => values[g / step % values.Count])]),
                 // (Its cells are of the groups: the unit of the rows stands for them.)
                 Calc = t.Rows,
             };
@@ -1451,7 +1449,7 @@ public sealed partial class Workbook
     /// <summary>The name of a row for a message: its key, or its position when the table has none.</summary>
     public string RowLabel(TableData t, int row)
     {
-        if (t.Keys.Count == 0 || t.Keys.Any(k => k.Busy[row])) return $"row {row + 1}";
+        if (t.Keys.Count == 0 || t.Keys.Any(k => IsBusy(t, row, k))) return $"row {row + 1}";
         return string.Join(", ", t.Keys.Select(k => KeyText(Read(t, row, k))));
     }
 

@@ -50,8 +50,8 @@ public sealed class Column(string name, ColumnKind kind)
     /// <summary>For a pivot's cell column: which of the spread values it is (from 0); -1 for any other column.</summary>
     public int CellIndex { get; set; } = -1;
 
-    internal Value?[] Cells = [];
-    internal bool[] Busy = [];
+    /// <summary>Its cells, by type (see CellStore): which are worked out, which are being worked out, and what they hold.</summary>
+    internal CellStore Cells = CellStore.Nothing;
 
     /// <summary>
     /// Of a column of a file's table whose cells were taken from the version before for the chunks that stayed: for each
