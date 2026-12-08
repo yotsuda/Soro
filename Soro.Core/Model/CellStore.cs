@@ -210,16 +210,16 @@ internal sealed class CellStore
     }
 
     /// <summary>
-    /// The cells of the chunks that stayed, from the store of the version before (of a file's table): the block of each,
-    /// when every cell of it is worked out there. Whether any was.
+    /// The cells of the chunks that stayed, from the store of the version before (of a file's table): the block of each
+    /// that <paramref name="stays"/> says may be, when every cell of it is worked out there. Whether any was.
     /// </summary>
-    public bool Take(CellStore before)
+    public bool Take(CellStore before, Func<ChunkCells, bool> stays)
     {
         if (_layout.Chunks is not { } chunks) return false;
         for (int b = 0; b < chunks.Length; b++)
         {
             int was = before._layout.BlockOf(chunks[b]);
-            if (was < 0 || before._blocks[was] is not { Whole: true } block) continue;
+            if (was < 0 || before._blocks[was] is not { Whole: true } block || !stays(chunks[b])) continue;
             _blocks[b] = block;
             (_taken ??= new bool[_blocks.Length])[b] = true;
         }

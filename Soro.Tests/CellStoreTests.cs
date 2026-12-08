@@ -81,8 +81,13 @@ public class CellStoreTests
         for (int r = 0; r < values.Length; r++) before.Set(3 + r, values[r]);
         before.Set(3 + values.Length, EmptyValue.Instance);
 
+        // (Not one whose cells read others that did not stay.)
+        var refused = new CellStore(CellStore.Layout.Of(Segments(d, b, c), 2 + values.Length + 4));
+        Assert.False(refused.Take(before, _ => false));
+        Assert.False(refused.Taken(2));
+
         var now = new CellStore(CellStore.Layout.Of(Segments(d, b, c), 2 + values.Length + 4));
-        Assert.True(now.Take(before));
+        Assert.True(now.Take(before, _ => true));
         for (int r = 0; r < values.Length; r++) Same(values[r], now[2 + r]);
         Assert.True(now.Taken(2));
         // (Not the chunk put in, nor one whose cells were not all worked out.)
