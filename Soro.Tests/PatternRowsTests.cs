@@ -13,9 +13,12 @@ public class PatternRowsTests
     static string Log()
     {
         var text = new StringBuilder("started by hand\n   (no time on this line)\n\n");
+        // (Lines before the first row across several pieces, and under one row across many: more than fill its cell.)
+        for (int i = 0; i < 300; i++) text.Append(i % 9 == 0 ? "\n" : $"  前置き {i}\n");
         var rng = new Random(7);
         for (int i = 0; i < 3000; i++)
         {
+            if (i == 1500) for (int t = 0; t < 4000; t++) text.Append(t % 13 == 0 ? "\n\n" : t % 101 == 0 ? new string('x', 700) + "\n" : $"    body {t}\n");
             string end = (i % 7) switch { 0 => "\r\n", 3 => "\r", _ => "\n" };
             text.Append($"{10 + i / 3600 % 10:00}:{i / 60 % 60:00}:{i % 60:00}.{i % 1000:000} {(i % 5 == 0 ? "ERROR" : "INFO")} 要求 {i} を処理しました{end}");
             if (i % 11 == 0) for (int t = 0; t < rng.Next(1, 40); t++) text.Append($"   at Soro.Frame{t}.行{t}() in 場所{t}.cs:line {t}\n");

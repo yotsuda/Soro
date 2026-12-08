@@ -84,7 +84,7 @@ public static class PatternRows
         if (made != null && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Pattern == pattern && made.Lines == lines && File.Exists(made.Csv)) return made.Csv;
         // (Made outside the lock: the files of a table are made side by side.)
         var names = Names(pattern);
-        var (encoding, mark) = Head(path);
+        var (encoding, mark) = EncodingOf(path);
         var cuts = Cuts(path, encoding, mark, info.Length, pieceBytes);
         // The pieces of the file, side by side, each into a CSV file of its own; the first is the CSV of the whole, and the
         // others are put after it in their order.
@@ -93,16 +93,19 @@ public static class PatternRows
         long read = 0;
         try
         {
+            // Each piece: the lines before its first row (its head: they go on the row the pieces before it left open), then
+            // its rows, the last left open. The first piece starts with the file, with no row open.
+            var pieces = new Piece[cuts.Length];
+            var heads = new Head[cuts.Length];
             Parallel.For(0, cuts.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = stop }, k =>
             {
                 long to = k + 1 < cuts.Length ? cuts[k + 1] : long.MaxValue;
                 int room = (int)Math.Clamp(to == long.MaxValue ? info.Length - cuts[k] : to - cuts[k], 4096, 1 << 16);
                 using var stream = new FileStream(parts[k], FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, room);
                 using var writer = new StreamWriter(stream, new UTF8Encoding(k == 0), room) { NewLine = "\n" };
-                var piece = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names);
+                var piece = pieces[k] = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names);
+                var head = heads[k] = new Head();
                 if (k == 0) piece.Write(names);
-                // A piece is the lines from its first row on (the first piece: from the file's first line), to the next
-                // piece's first row: the lines that go on its last row may stand in the next piece, or beyond.
                 bool begun = k == 0;
                 long told = 0;
                 // (Every so many lines: how far the file has been read, of all its pieces, and whether to stop.)
@@ -112,29 +115,42 @@ public static class PatternRows
                     along?.Invoke(Interlocked.Add(ref read, of.Read - told), info.Length);
                     told = of.Read;
                 }
-                using (var own = new TextLines(path, encoding, cuts[k], to))
+                using var own = new TextLines(path, encoding, cuts[k], to);
+                for (int n = 1; own.Next(out var line); n++)
                 {
-                    for (int n = 1; own.Next(out var line); n++)
-                    {
-                        if ((n & 0x3FFF) == 0) Along(own);
-                        var kind = piece.Kind(line, out var m);
-                        if (!begun) { if (kind != Line.Row) continue; begun = true; }
-                        piece.Take(line, kind, m);
-                    }
-                    Along(own);
+                    if ((n & 0x3FFF) == 0) Along(own);
+                    var kind = piece.Kind(line, out var m);
+                    if (!begun && kind != Line.Row) { head.Add(kind, line); continue; }
+                    begun = true;
+                    piece.Take(line, kind, m);
                 }
-                if (begun && to != long.MaxValue)
-                    using (var after = new TextLines(path, encoding, to))
-                        while (after.Next(out var line) && piece.Kind(line, out var m) is var kind && kind != Line.Row) piece.Take(line, kind, m);
-                piece.Close();
+                Along(own);
+                head.Begun = begun;
             });
-            if (parts.Length > 1)
-                using (var whole = new FileStream(parts[0], FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 20))
-                    for (int k = 1; k < parts.Length; k++)
+            // Put together in their order, after the first piece: each head on the row left open, then the piece's rows.
+            using (var whole = new FileStream(parts[0], FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 16))
+            using (var writer = new StreamWriter(whole, new UTF8Encoding(false), 1 << 16) { NewLine = "\n" })
+            {
+                var open = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names);
+                open.Adopt(pieces[0]);
+                for (int k = 1; k < cuts.Length; k++)
+                {
+                    if (open.HasRow) open.Apply(heads[k]);
+                    else
                     {
-                        using (var part = new FileStream(parts[k], FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 20, FileOptions.SequentialScan)) part.CopyTo(whole);
-                        Delete(parts[k]);
+                        // (No row yet before it: its head is rows of their own, line by line, as one reader writes them.)
+                        using var again = new TextLines(path, encoding, cuts[k], k + 1 < cuts.Length ? cuts[k + 1] : long.MaxValue);
+                        while (again.Next(out var line) && open.Kind(line, out var m) is var kind && kind != Line.Row) open.Take(line, kind, m);
                     }
+                    if (!heads[k].Begun) continue;
+                    open.Close();
+                    writer.Flush();
+                    using (var part = new FileStream(parts[k], FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 16, FileOptions.SequentialScan)) part.CopyTo(whole);
+                    open.Adopt(pieces[k]);
+                }
+                open.Close();
+            }
+            for (int k = 1; k < parts.Length; k++) Delete(parts[k]);
         }
         catch (AggregateException e) when (e.InnerExceptions.All(x => x is OperationCanceledException)) { foreach (var part in parts) Delete(part); throw new OperationCanceledException(stop); }
         catch { foreach (var part in parts) Delete(part); throw; }
@@ -176,7 +192,8 @@ public static class PatternRows
         return [.. cuts];
     }
 
-    static (Encoding Encoding, int Mark) Head(string path)
+    // The encoding of the file, found from its first MB, and the bytes of its mark.
+    static (Encoding Encoding, int Mark) EncodingOf(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
         var head = new byte[(int)Math.Min(stream.Length, 1 << 20)];
@@ -185,6 +202,43 @@ public static class PatternRows
     }
 
     enum Line { Empty, Row, Other }
+
+    // The lines of a piece before its first row, as they go on the row left open before it: what such a line does to the
+    // row depends only on how much its last cell holds, and every line under a row adds a line break to it. So of the
+    // first lines (until they have added more line breaks than MostCarried, when the cell is full whatever it held) each
+    // is kept; of the rest, only how many there are.
+    sealed class Head
+    {
+        public bool Begun;                                              // whether a row starts in the piece
+        public readonly List<(Line Kind, string? Text, int Count)> First = [];   // (an empty line: Count of them; a line too long to go on a row: no Text)
+        int _breaks, _empties;
+        public long Others, Breaks, Trailing;                           // after those: lines that go on it, the line breaks they add, the empty lines after the last
+
+        bool Full => _breaks > MostCarried;
+
+        public void Add(Line kind, ReadOnlySpan<char> line)
+        {
+            if (!Full)
+            {
+                if (kind == Line.Empty)
+                {
+                    if (First.Count > 0 && First[^1].Kind == Line.Empty) First[^1] = First[^1] with { Count = First[^1].Count + 1 };
+                    else First.Add((Line.Empty, null, 1));
+                    _empties++;
+                }
+                else
+                {
+                    line = line.TrimEnd();
+                    First.Add((Line.Other, line.Length <= MostCarried ? line.ToString() : null, 1));
+                    _breaks += _empties + 1;
+                    _empties = 0;
+                }
+                return;
+            }
+            if (kind == Line.Empty) Trailing++;
+            else { Others++; Breaks += Trailing + 1; Trailing = 0; }
+        }
+    }
 
     // The rows of a piece of the file, as they are written into its CSV file.
     sealed class Piece(StreamWriter writer, Regex rx, Regex? only, string[] names)
@@ -245,6 +299,38 @@ public static class PatternRows
             }
         }
 
+        public bool HasRow => _row != null;
+
+        // The row another piece left open, to be written here.
+        public void Adopt(Piece other)
+        {
+            _row = other._row;
+            _carried.Clear().Append(other._carried);
+            _left = other._left;
+            _blanks = other._blanks;
+        }
+
+        // The head of the next piece, on the row open here: each of its first lines as it would be taken, then the rest
+        // at once (the cell is full by then: they add line breaks, and are left out).
+        public void Apply(Head head)
+        {
+            foreach (var (kind, text, count) in head.First)
+                if (kind == Line.Empty) _blanks += count;
+                else
+                {
+                    if (text != null && _carried.Length + text.Length <= MostCarried) _carried.Append('\n', _blanks + 1).Append(text);
+                    else { _carried.Append('\n', _blanks + 1); _left++; }
+                    _blanks = 0;
+                }
+            if (head.Others > 0)
+            {
+                _carried.Append('\n', checked((int)(_blanks + head.Breaks)));
+                _left += checked((int)head.Others);
+                _blanks = checked((int)head.Trailing);
+            }
+            else _blanks += checked((int)head.Trailing);
+        }
+
         public void Close()
         {
             if (_row != null)
@@ -290,7 +376,7 @@ public static class PatternRows
     // Every line of the file (the empty ones too), in its own encoding, without the blanks at its end.
     static IEnumerable<string> Lines(string path)
     {
-        var (encoding, mark) = Head(path);
+        var (encoding, mark) = EncodingOf(path);
         using var lines = new TextLines(path, encoding, mark);
         while (lines.Next(out var line)) yield return line.TrimEnd().ToString();
     }
