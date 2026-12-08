@@ -36,8 +36,15 @@ public static class PatternRows
 
     static Regex Compiled(string pattern) => new(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     // (For reading every line of a large file: compiled, once for a pattern.)
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Regex> Fast = new();
-    static Regex Reading(string pattern) => Fast.GetOrAdd(pattern, p => new Regex(p, RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1)));
+    // (One for each thread: a Regex keeps one runner, and the threads that read the pieces of a file side by side, asking
+    // one Regex, made a runner each for every line.)
+    [ThreadStatic] static Dictionary<string, Regex>? _fast;
+    static Regex Reading(string pattern)
+    {
+        _fast ??= [];
+        if (!_fast.TryGetValue(pattern, out var rx)) _fast[pattern] = rx = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+        return rx;
+    }
 
     /// <summary>
     /// The most of what goes on one row from the lines under it (a stack trace, the body of an answer): more is left
@@ -61,7 +68,11 @@ public static class PatternRows
     }
 
     /// <summary>The rows of the file as a CSV file: made once for the file as it stands and the pattern, and again when either has changed.</summary>
-    public static string Csv(string path, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default)
+    public static string Csv(string path, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default) =>
+        Csv(path, pattern, lines, along, stop, PieceBytes);
+
+    // (Pieces of another size: a test cuts a small file.)
+    internal static string Csv(string path, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes)
     {
         path = Path.GetFullPath(path);
         var info = new FileInfo(path);
@@ -72,88 +83,184 @@ public static class PatternRows
         // question takes a while.)
         if (made != null && made.Length == info.Length && made.Written == info.LastWriteTimeUtc && made.Pattern == pattern && made.Lines == lines && File.Exists(made.Csv)) return made.Csv;
         // (Made outside the lock: the files of a table are made side by side.)
+        var names = Names(pattern);
+        var (encoding, mark) = Head(path);
+        var cuts = Cuts(path, encoding, mark, info.Length, pieceBytes);
+        // The pieces of the file, side by side, each into a CSV file of its own; the first is the CSV of the whole, and the
+        // others are put after it in their order.
+        var parts = new string[cuts.Length];
+        for (int k = 0; k < parts.Length; k++) parts[k] = Path.Combine(Path.GetTempPath(), $"{Prefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
+        long read = 0;
+        try
         {
-            var rx = Reading(pattern);
-            var only = lines == null ? null : Reading(lines);
-            var names = Names(pattern);
-            var csv = Path.Combine(Path.GetTempPath(), $"{Prefix}{Environment.ProcessId}-{Guid.NewGuid():N}.csv");
-            try
+            Parallel.For(0, cuts.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = stop }, k =>
             {
-                using (var stream = new FileStream(csv, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 20))
-                using (var writer = new StreamWriter(stream, new UTF8Encoding(true), 1 << 16) { NewLine = "\n" })
+                long to = k + 1 < cuts.Length ? cuts[k + 1] : long.MaxValue;
+                int room = (int)Math.Clamp(to == long.MaxValue ? info.Length - cuts[k] : to - cuts[k], 4096, 1 << 16);
+                using var stream = new FileStream(parts[k], FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, room);
+                using var writer = new StreamWriter(stream, new UTF8Encoding(k == 0), room) { NewLine = "\n" };
+                var piece = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names);
+                if (k == 0) piece.Write(names);
+                // A piece is the lines from its first row on (the first piece: from the file's first line), to the next
+                // piece's first row: the lines that go on its last row may stand in the next piece, or beyond.
+                bool begun = k == 0;
+                long told = 0;
+                // (Every so many lines: how far the file has been read, of all its pieces, and whether to stop.)
+                void Along(TextLines of)
                 {
-                    void Write(IReadOnlyList<string> cells)
-                    {
-                        for (int c = 0; c < cells.Count; c++)
-                        {
-                            if (c > 0) writer.Write(',');
-                            var text = cells[c];
-                            if (text.AsSpan().IndexOfAny(",\"\r\n") < 0) writer.Write(text);
-                            else { writer.Write('"'); writer.Write(text.Replace("\"", "\"\"")); writer.Write('"'); }
-                        }
-                        writer.Write('\n');
-                    }
-                    Write(names);
-                    string[]? row = null;
-                    var carried = new StringBuilder();   // what goes on the row's last column, from the lines under it
-                    int left = 0;                        // lines under it left out (past MostCarried)
-                    int blanks = 0;                 // empty lines met since the last line of the row: on it if a line goes on it, else between rows
-                    void Close()
-                    {
-                        if (row != null)
-                        {
-                            // (The lines not read under a row are kept as line breaks inside its last cell, not as empty
-                            // records: a line each would be a record each, as many as the lines of the file, held in memory.
-                            // The cell is read trimmed, and the rows after it keep their lines.)
-                            carried.Append('\n', blanks);
-                            blanks = 0;
-                            if (carried.Length > 0 || left > 0) row[^1] += carried.ToString() + (left > 0 ? $"… {left:#,0} more lines left out" : "");      // (on a line left out: no line is added)
-                            Write(row);
-                        }
-                        row = null;
-                        carried.Clear();
-                        left = 0;
-                        for (; blanks > 0; blanks--) writer.Write('\n');
-                    }
-                    foreach (var line in Lines(path, along, stop))
-                    {
-                        // (A line `lines` does not find is as an empty one: it is not read, and the rows keep their lines.)
-                        bool wanted = true;
-                        if (only != null) { try { wanted = only.IsMatch(line); } catch (RegexMatchTimeoutException) { wanted = false; } }
-                        if (!wanted || line.Trim().Length == 0) { if (row != null) blanks++; else writer.Write('\n'); continue; }
-                        Match m;
-                        try { m = rx.Match(line); } catch (RegexMatchTimeoutException) { m = Match.Empty; }
-                        if (m.Success)
-                        {
-                            Close();
-                            row = [.. names.Select(n => m.Groups[n].Value.Trim())];
-                        }
-                        else if (row != null)
-                        {
-                            // (The lines a row keeps are counted as before, so that the rows after it keep their lines.)
-                            if (carried.Length + line.Length <= MostCarried) carried.Append('\n', blanks + 1).Append(line);
-                            else { carried.Append('\n', blanks + 1); left++; }
-                            blanks = 0;
-                        }
-                        else
-                        {
-                            // (Before the first row: a row of its own, the line in its last column.)
-                            var alone = new string[names.Length];
-                            Array.Fill(alone, "");
-                            alone[^1] = line;
-                            Write(alone);
-                        }
-                    }
-                    Close();
+                    stop.ThrowIfCancellationRequested();
+                    along?.Invoke(Interlocked.Add(ref read, of.Read - told), info.Length);
+                    told = of.Read;
                 }
-            }
-            catch { Delete(csv); throw; }
-            lock (Known)
+                using (var own = new TextLines(path, encoding, cuts[k], to))
+                {
+                    for (int n = 1; own.Next(out var line); n++)
+                    {
+                        if ((n & 0x3FFF) == 0) Along(own);
+                        var kind = piece.Kind(line, out var m);
+                        if (!begun) { if (kind != Line.Row) continue; begun = true; }
+                        piece.Take(line, kind, m);
+                    }
+                    Along(own);
+                }
+                if (begun && to != long.MaxValue)
+                    using (var after = new TextLines(path, encoding, to))
+                        while (after.Next(out var line) && piece.Kind(line, out var m) is var kind && kind != Line.Row) piece.Take(line, kind, m);
+                piece.Close();
+            });
+            if (parts.Length > 1)
+                using (var whole = new FileStream(parts[0], FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 20))
+                    for (int k = 1; k < parts.Length; k++)
+                    {
+                        using (var part = new FileStream(parts[k], FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1 << 20, FileOptions.SequentialScan)) part.CopyTo(whole);
+                        Delete(parts[k]);
+                    }
+        }
+        catch (AggregateException e) when (e.InnerExceptions.All(x => x is OperationCanceledException)) { foreach (var part in parts) Delete(part); throw new OperationCanceledException(stop); }
+        catch { foreach (var part in parts) Delete(part); throw; }
+        var csv = parts[0];
+        lock (Known)
+        {
+            if (Known.TryGetValue(path, out var before) && before.Csv != csv) Delete(before.Csv);
+            Known[path] = new Made(csv, info.Length, info.LastWriteTimeUtc, pattern, lines);
+        }
+        return csv;
+    }
+
+    /// <summary>The bytes of a piece of a file read on its own: one of 2.6 GB took 33 seconds read through by one thread.</summary>
+    const long PieceBytes = 64 << 20;
+
+    // Where the pieces of the file start: the first after the file's mark, each other at the start of a line, about
+    // so many bytes apart. Only where a line feed byte is a line feed whatever stands before it (UTF-8, an encoding of a
+    // byte a character); else one piece. (In Shift_JIS a broken first byte of two can take the line feed after it: read
+    // through, the two lines are one; cut there, two. A log of 2.6 GB read as Shift_JIS came out one byte apart.)
+    static long[] Cuts(string path, Encoding encoding, int mark, long length, long apart)
+    {
+        if (!(encoding is UTF8Encoding || encoding.IsSingleByte) || length < 2 * apart) return [mark];
+        var cuts = new List<long> { mark };
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
+        var buffer = new byte[1 << 16];
+        for (long near = apart; near < length; near += apart)
+        {
+            if (near <= cuts[^1]) continue;
+            stream.Position = near;
+            long at = -1;
+            for (int n; at < 0 && (n = stream.Read(buffer)) > 0;)
             {
-                if (Known.TryGetValue(path, out var before) && before.Csv != csv) Delete(before.Csv);
-                Known[path] = new Made(csv, info.Length, info.LastWriteTimeUtc, pattern, lines);
+                int i = buffer.AsSpan(0, n).IndexOf((byte)'\n');
+                if (i >= 0) at = stream.Position - n + i + 1;
             }
-            return csv;
+            if (at < 0 || at >= length) break;
+            cuts.Add(at);
+        }
+        return [.. cuts];
+    }
+
+    static (Encoding Encoding, int Mark) Head(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+        var head = new byte[(int)Math.Min(stream.Length, 1 << 20)];
+        int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        return CsvFile.EncodingAndMark(head.AsSpan(0, read));
+    }
+
+    enum Line { Empty, Row, Other }
+
+    // The rows of a piece of the file, as they are written into its CSV file.
+    sealed class Piece(StreamWriter writer, Regex rx, Regex? only, string[] names)
+    {
+        string[]? _row;
+        readonly StringBuilder _carried = new();   // what goes on the row's last column, from the lines under it
+        int _left;                                  // lines under it left out (past MostCarried)
+        int _blanks;                                // empty lines met since the last line of the row: on it if a line goes on it, else between rows
+
+        public void Write(IReadOnlyList<string> cells)
+        {
+            for (int c = 0; c < cells.Count; c++)
+            {
+                if (c > 0) writer.Write(',');
+                var text = cells[c];
+                if (text.AsSpan().IndexOfAny(",\"\r\n") < 0) writer.Write(text);
+                else { writer.Write('"'); writer.Write(text.Replace("\"", "\"\"")); writer.Write('"'); }
+            }
+            writer.Write('\n');
+        }
+
+        // What a line is: one the pattern finds (a row starts), one that is empty, or another. (A line `lines` does not
+        // find is as an empty one: it is not read, and the rows keep their lines. It is asked without a string for it.)
+        public Line Kind(ReadOnlySpan<char> line, out Match? m)
+        {
+            m = null;
+            line = line.TrimEnd();
+            bool wanted = true;
+            if (only != null) { try { wanted = only.IsMatch(line); } catch (RegexMatchTimeoutException) { wanted = false; } }
+            if (!wanted || line.IsWhiteSpace()) return Line.Empty;
+            try { m = rx.Match(line.ToString()); } catch (RegexMatchTimeoutException) { m = null; }
+            return m is { Success: true } ? Line.Row : Line.Other;
+        }
+
+        public void Take(ReadOnlySpan<char> line, Line kind, Match? m)
+        {
+            line = line.TrimEnd();
+            if (kind == Line.Empty) { if (_row != null) _blanks++; else writer.Write('\n'); }
+            else if (kind == Line.Row)
+            {
+                Close();
+                _row = [.. names.Select(n => m!.Groups[n].Value.Trim())];
+            }
+            else if (_row != null)
+            {
+                // (The lines a row keeps are counted as before, so that the rows after it keep their lines.)
+                if (_carried.Length + line.Length <= MostCarried) _carried.Append('\n', _blanks + 1).Append(line);
+                else { _carried.Append('\n', _blanks + 1); _left++; }
+                _blanks = 0;
+            }
+            else
+            {
+                // (Before the first row: a row of its own, the line in its last column.)
+                var alone = new string[names.Length];
+                Array.Fill(alone, "");
+                alone[^1] = line.ToString();
+                Write(alone);
+            }
+        }
+
+        public void Close()
+        {
+            if (_row != null)
+            {
+                // (The lines not read under a row are kept as line breaks inside its last cell, not as empty records: a
+                // line each would be a record each, as many as the lines of the file, held in memory. The cell is read
+                // trimmed, and the rows after it keep their lines.)
+                _carried.Append('\n', _blanks);
+                _blanks = 0;
+                if (_carried.Length > 0 || _left > 0) _row[^1] += _carried.ToString() + (_left > 0 ? $"… {_left:#,0} more lines left out" : "");      // (on a line left out: no line is added)
+                Write(_row);
+            }
+            _row = null;
+            _carried.Clear();
+            _left = 0;
+            for (; _blanks > 0; _blanks--) writer.Write('\n');
         }
     }
 
@@ -180,26 +287,12 @@ public static class PatternRows
     /// <summary>Every line of the file, in its own encoding (for the kinds of lines a log has).</summary>
     public static IEnumerable<string> AllLines(string path) => Lines(path);
 
-    // Every line of the file (the empty ones too: a row keeps its line), in its own encoding. Every so many lines, how
-    // far into the file it has got (bytes read, of how many) is told, and whether to stop is asked.
-    static IEnumerable<string> Lines(string path, Action<long, long>? along = null, CancellationToken stop = default)
+    // Every line of the file (the empty ones too), in its own encoding, without the blanks at its end.
+    static IEnumerable<string> Lines(string path)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan);
-        var head = new byte[(int)Math.Min(stream.Length, 1 << 20)];
-        int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
-        var encoding = CsvFile.EncodingOfText(head.AsSpan(0, read));
-        stream.Position = 0;
-        using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: true, 1 << 16);
-        long length = stream.Length;
-        for (int n = 1; reader.ReadLine() is { } line; n++)
-        {
-            if ((n & 0x3FFF) == 0)
-            {
-                stop.ThrowIfCancellationRequested();
-                along?.Invoke(stream.Position, length);
-            }
-            yield return line.TrimEnd();
-        }
+        var (encoding, mark) = Head(path);
+        using var lines = new TextLines(path, encoding, mark);
+        while (lines.Next(out var line)) yield return line.TrimEnd().ToString();
     }
 
     // A time at the start of a line, as logs write it, and a level in brackets after it.

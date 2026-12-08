@@ -100,6 +100,9 @@ public sealed partial class CsvFile
     /// <summary>The encoding of a text, found from its start as a CSV file's is.</summary>
     internal static Encoding EncodingOfText(ReadOnlySpan<byte> head) => Detect(head).Item1;
 
+    /// <summary>The encoding of a text, and how many bytes of a mark of it stand at its start.</summary>
+    internal static (Encoding Encoding, int Mark) EncodingAndMark(ReadOnlySpan<byte> head) => Detect(head);
+
     static (Encoding, int Skip) Detect(ReadOnlySpan<byte> head)
     {
         if (head.Length >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF) return (Encoding.UTF8, 3);
@@ -121,11 +124,17 @@ public sealed partial class CsvFile
         // UTF-8 when nearly all of what is not ASCII reads as UTF-8. Not "all": a log may hold a few
         // broken bytes, and they must not turn the whole file into another encoding. Text in
         // Shift_JIS read as UTF-8 breaks at almost every character, so the two are far apart.
+        // (What breaks is bytes that do not read, not the character that stands for them: a log of what a program sent
+        // held its binary bodies as that character, written in UTF-8, on every other line. Counted as broken, it made
+        // 32 logs of 609 Shift_JIS, their Japanese unreadable, and three times as long to read.)
         int other = 0, broken = 0;
-        foreach (var rune in Encoding.UTF8.GetString(head[..end]).EnumerateRunes())
+        for (var rest = head[..end]; ;)
         {
-            if (rune.Value == 0xFFFD) broken++;
-            else if (rune.Value >= 0x80) other++;
+            int at = rest.IndexOfAnyInRange((byte)0x80, (byte)0xFF);
+            if (at < 0) break;
+            rest = rest[at..];
+            if (System.Text.Rune.DecodeFromUtf8(rest, out _, out int used) == System.Buffers.OperationStatus.Done) other++; else broken++;
+            rest = rest[used..];
         }
         if (broken * 10 <= other || broken == 0) return (Encoding.UTF8, 0);
 
