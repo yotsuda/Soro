@@ -80,13 +80,48 @@ public class ColumnsBesideTests
         var dir = TestDirs.New();
         var csv = Path.Combine(dir, "sales.csv");
         File.WriteAllText(csv, Csv(), new UTF8Encoding(false));
-        var first = new Workbook(Book, dir);
-        // One cell of the file changes (in a block worked out beside others): what read it is worked out again.
+        string book = Book + "\n\ntable bigs from sales\n  where big and region != \"east\"\n";
+        var first = new Workbook(book, dir);
+        // One cell of the file changes (in a block worked out beside others): what read it is worked out again, the rows
+        // a `where` told side by side too (what it read was noted by the threads).
         File.WriteAllText(csv, Csv(changed: 30_000), new UTF8Encoding(false));
         File.SetLastWriteTimeUtc(csv, DateTime.UtcNow.AddSeconds(5));
-        var after = new Workbook(Book, dir, previous: first);
-        var fresh = new Workbook(Book, dir);
+        var after = new Workbook(book, dir, previous: first);
+        var fresh = new Workbook(book, dir);
         Assert.Equal(Cells(fresh), Cells(after));
         Assert.Equal("99", after.Format(after.GetCell(after.FindTable("sales")!, 29_999, after.FindTable("sales")!.Find("qty")!)));
+        Assert.Equal(Ids(fresh, "bigs"), Ids(after, "bigs"));
+        Assert.NotEqual(Ids(first, "bigs"), Ids(after, "bigs"));
+    }
+
+    static List<string> Ids(Workbook wb, string table)
+    {
+        var t = wb.FindTable(table)!;
+        return [.. Enumerable.Range(0, t.RowCount).Select(r => wb.Format(wb.GetCell(t, r, t.Find("id")!)).Replace(",", ""))];
+    }
+
+    [Fact]
+    public void A_row_a_where_cannot_tell_is_said_once_the_first_in_order()
+    {
+        // Rows 45,000 and 60,000 divide by zero (of a condition over cells worked out side by side): the first is said.
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "sales.csv"), Csv(), new UTF8Encoding(false));
+        var wb = new Workbook(Book + "\n\ntable some from sales\n  where 1 / ((id - 45000) * (id - 60000)) > 0\n", dir);
+        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR233");
+        Assert.Contains("row 45000", said.Message);
+        Assert.Equal(44_999 + 10_000, wb.FindTable("some")!.RowCount);
+    }
+
+    [Fact]
+    public void The_rows_that_seem_to_hold_a_secret_are_counted_in_every_block()
+    {
+        var dir = TestDirs.New();
+        var text = new StringBuilder("id,note\n");
+        for (int i = 1; i <= Rows; i++) text.Append($"{i},{(i is 20_000 or 50_000 or 69_000 ? "password=hunter2hunter2" : "nothing to see here at all")}\n");
+        File.WriteAllText(Path.Combine(dir, "notes.csv"), text.ToString(), new UTF8Encoding(false));
+        var wb = new Workbook("table notes from notes.csv\n  mask secrets\n", dir);
+        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR227");
+        Assert.StartsWith("3 rows of 'notes' in 1 files seem to hold a secret (a password or key written out, the first at", said.Message);
+        Assert.Contains("20001", said.Message.Replace(",", ""));
     }
 }
