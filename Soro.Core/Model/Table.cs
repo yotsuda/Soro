@@ -157,6 +157,28 @@ public sealed class TableData(TableDecl decl)
     /// <summary>The row of the table this one is made from that a row of this one is.</summary>
     public int SourceRow(int row) => RowMap == null ? row : RowMap[row];
 
+    // (Whether its rows are some of the source's, each once, in their order: 0 not yet looked at, 1 so, -1 not.)
+    int _inOrder;
+
+    /// <summary>Whether its rows are some of its source's, each once, in the order they are there.</summary>
+    internal bool InSourceOrder
+    {
+        get
+        {
+            if (_inOrder == 0)
+            {
+                bool so = true;
+                if (RowMap is { } map)
+                    for (int i = 0; i < map.Length && so; i++) so = map[i] >= (i == 0 ? 0 : map[i - 1] + 1);
+                _inOrder = so ? 1 : -1;
+            }
+            return _inOrder > 0;
+        }
+    }
+
+    /// <summary>Of a table whose rows are some of its source's in their order: the row a row of the source is (-1: none).</summary>
+    internal int RowOf(int sourceRow) => RowMap == null ? sourceRow : Array.BinarySearch(RowMap, sourceRow) is >= 0 and var at ? at : -1;
+
     /// <summary>Where the rows come from, for the report: file names or the source table.</summary>
     public string Origin { get; internal set; } = "";
 

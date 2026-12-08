@@ -1410,9 +1410,26 @@ public sealed partial class Workbook
     /// <summary>The row with a key (the parts of a key of several columns joined with U+001F), or -1.</summary>
     internal int FindRow(TableData t, string key)
     {
+        // A table that keeps some of its source's rows, in their order, by the source's keys: its rows are found there.
+        // (No index of its own, made again each time its rows are: DESIGN.md §11.8. Not when the source says a key twice,
+        // which the table says too, of its rows.)
+        if (KeyedAsSource(t) is { } source)
+        {
+            Note(t.Rows);
+            int r = FindRow(source, key);
+            return r < 0 ? -1 : t.RowOf(r);
+        }
         var index = IndexOf(t);
         Note(index);
         return ((KeyIndex)index.Made!).Find(key, t.CellLayout);
+    }
+
+    TableData? KeyedAsSource(TableData t)
+    {
+        if (t.Source is not { } source || t.Segments.Count > 0 || t.Keys.Count != source.Keys.Count || !t.InSourceOrder) return null;
+        for (int k = 0; k < t.Keys.Count; k++)
+            if (!IsThrough(t.Keys[k]) || !ReferenceEquals(t.Keys[k].LinkedTo, source.Keys[k])) return null;
+        return KeyedAsSource(source) is null && IndexOf(source).Made is KeyIndex { Twice: true } ? null : source;
     }
 
     // The rows of a table by their keys: a unit, which reads the key columns (a key said twice is said here). Of a file's

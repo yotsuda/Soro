@@ -207,6 +207,51 @@ public class WorkbookTests
     }
 
     [Fact]
+    public void A_table_of_some_rows_of_another_finds_its_rows_by_the_keys_it_took()
+    {
+        // Kept in their order, found through the source's keys (DESIGN.md §11.8); put in another order, by its own.
+        var wb = Book("""
+            table t
+              key id
+              col a
+              - x, 1
+              - y, 2
+              - z, 3
+
+            table big from t
+              where a >= 2
+
+            table down from t
+              sort a desc
+
+            table use
+              col who : big
+              col whom : down
+              - y, x
+              - x, z
+            """);
+        Assert.Equal(["SR310"], Codes(wb));
+        Assert.Equal(new RowValue("big", 0), Cell(wb, "use", 0, "who"));
+        Assert.Equal(new RowValue("down", 2), Cell(wb, "use", 0, "whom"));
+        Assert.IsType<ErrorValue>(Cell(wb, "use", 1, "who"));
+        Assert.Equal(new RowValue("down", 0), Cell(wb, "use", 1, "whom"));
+
+        // A key the source says twice is said of the table that keeps both rows too.
+        var twice = Book("""
+            table t
+              key id
+              col a
+              - x, 1
+              - x, 2
+              - z, 3
+
+            table big from t
+              where a < 3
+            """);
+        Assert.Equal(["SR210", "SR210"], Codes(twice));
+    }
+
+    [Fact]
     public void Columns_that_depend_on_each_other_are_reported()
     {
         var wb = Book("""

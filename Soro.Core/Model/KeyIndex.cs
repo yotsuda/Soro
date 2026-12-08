@@ -12,8 +12,11 @@ internal sealed class KeyIndex
     readonly Dictionary<string, (ChunkCells? Chunk, int At)> _base;
     readonly Dictionary<string, (ChunkCells? Chunk, int At)>? _added;
     readonly HashSet<string>? _gone;
-    // (A key said twice keeps one row in the base: which, once that row goes, only the index made all at once knows.)
-    bool Twice { get; init; }
+    /// <summary>
+    /// Whether a key is said more than once. (It keeps one row in the base: which, once that row goes, only the index made
+    /// all at once knows.)
+    /// </summary>
+    public bool Twice { get; private init; }
 
     /// <summary>Of a file's table: the keys of the rows of each chunk.</summary>
     public IReadOnlyDictionary<ChunkCells, string[]>? Chunks { get; }
@@ -34,12 +37,13 @@ internal sealed class KeyIndex
     public static KeyIndex All(int rows, Func<int, string> keyOf, Action<string> twice)
     {
         var index = new Dictionary<string, (ChunkCells?, int)>(rows);
+        bool said = false;
         for (int r = 0; r < rows; r++)
         {
             var k = keyOf(r);
-            if (!index.TryAdd(k, (null, r))) twice(k);
+            if (!index.TryAdd(k, (null, r))) { twice(k); said = true; }
         }
-        return new(index, null, null, null);  // (of no chunks: made all at once each time)
+        return new(index, null, null, null) { Twice = said };  // (of no chunks: made all at once each time)
     }
 
     public static KeyIndex All(IReadOnlyList<(ChunkCells Chunk, string[] Keys)> chunks, Action<string> twice)
