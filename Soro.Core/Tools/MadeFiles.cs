@@ -47,7 +47,11 @@ public static class MadeFiles
         // the keys of all.)
         lock (Making.GetOrAdd(made, _ => new object()))
         {
-            if (File.Exists(made)) Used(made);
+            // (Seen there and said to be used today, by this process: a made file does not change, and it is swept only
+            // when it is a month unused or among the least used of too many. Not asked of the disk again: a book asks for
+            // the files of its tables at every version, 609 of them, three times each.)
+            if (Seen.TryGetValue(made, out var seen) && DateTime.UtcNow - seen < TimeSpan.FromDays(1)) { }
+            else if (File.Exists(made)) Used(made);
             else
             {
                 Directory.CreateDirectory(Root);
@@ -56,6 +60,7 @@ public static class MadeFiles
                 {
                     make(temp);
                     File.Move(temp, made);
+                    Seen[made] = DateTime.UtcNow;
                 }
                 // (Another process made it meanwhile: the same, whole.)
                 catch (IOException) when (File.Exists(made)) { Delete(temp); }
@@ -94,10 +99,18 @@ public static class MadeFiles
         try
         {
             var now = DateTime.UtcNow;
-            if (now - File.GetLastAccessTimeUtc(made) > TimeSpan.FromDays(1)) File.SetLastAccessTimeUtc(made, now);
+            var last = File.GetLastAccessTimeUtc(made);
+            if (now - last > TimeSpan.FromDays(1)) File.SetLastAccessTimeUtc(made, last = now);
+            Seen[made] = last;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
+
+    // The made files this process has seen, each with the time it was last said to be used then.
+    static readonly ConcurrentDictionary<string, DateTime> Seen = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>As a process that starts: nothing seen yet. (A test, of what happens on another day.)</summary>
+    internal static void Forget() => Seen.Clear();
 
     static void Delete(string file)
     {
@@ -135,7 +148,7 @@ public static class MadeFiles
 
         static bool Gone(FileInfo file)
         {
-            try { file.Delete(); return true; }
+            try { file.Delete(); Seen.TryRemove(file.FullName, out _); return true; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         }
     }

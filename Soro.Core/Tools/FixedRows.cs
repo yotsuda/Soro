@@ -23,10 +23,13 @@ public static class FixedRows
     /// The rows of the file as a CSV file: made once for the file as it stands and the widths that are said, and again
     /// when either has changed. <paramref name="names"/>: the names of the columns, when the first line is not them.
     /// </summary>
-    public static string Csv(string path, IReadOnlyList<int> widths, IReadOnlyList<string>? names = null)
+    public static string Csv(string path, IReadOnlyList<int> widths, IReadOnlyList<string>? names = null) =>
+        Csv(new FileInfo(Path.GetFullPath(path)), widths, names);
+
+    /// <summary>The same, of a file as a folder listed it (its length and time as the listing says: not asked again).</summary>
+    public static string Csv(FileInfo info, IReadOnlyList<int> widths, IReadOnlyList<string>? names = null)
     {
-        path = Path.GetFullPath(path);
-        var info = new FileInfo(path);
+        var path = info.FullName;
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
         string shape = string.Join(",", widths) + "|" + (names == null ? "-" : "+" + string.Join("\n", names));
         return MadeFiles.Of(info, "fixed", shape, ".csv", csv =>

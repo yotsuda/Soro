@@ -57,13 +57,19 @@ public static class PatternRows
 
     /// <summary>The rows of the file as a CSV file: made once for the file as it stands and the pattern (and kept: see MadeFiles), and again when either has changed.</summary>
     public static string Csv(string path, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default) =>
-        Csv(path, pattern, lines, along, stop, PieceBytes);
+        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, PieceBytes);
+
+    /// <summary>The same, of a file as a folder listed it (its length and time as the listing says: not asked again).</summary>
+    public static string Csv(FileInfo file, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default) =>
+        Csv(file, pattern, lines, along, stop, PieceBytes);
 
     // (Pieces of another size: a test cuts a small file.)
-    internal static string Csv(string path, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes)
+    internal static string Csv(string path, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes) =>
+        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, pieceBytes);
+
+    static string Csv(FileInfo info, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes)
     {
-        path = Path.GetFullPath(path);
-        var info = new FileInfo(path);
+        var path = info.FullName;
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
         return MadeFiles.Of(info, "pattern", $"{pattern}\n{(lines == null ? "-" : "+" + lines)}", ".csv", csv => Make(path, info, csv, pattern, lines, along, stop, pieceBytes));
     }

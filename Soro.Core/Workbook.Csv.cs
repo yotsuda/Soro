@@ -132,7 +132,7 @@ public sealed partial class Workbook
     }
 
     // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern); null: none.
-    static string? TextRows(TableData t, string file, Action<long, long>? along = null, CancellationToken stop = default) =>
+    static string? TextRows(TableData t, FileInfo file, Action<long, long>? along = null, CancellationToken stop = default) =>
         t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop) : null;
 
     /// <summary>
@@ -196,8 +196,10 @@ public sealed partial class Workbook
         // named twice is read once. (A file whose own name has a comma in it is found as it is written.)
         var parts = File.Exists(Path.GetFullPath(Path.Combine(BaseDir, pattern))) ? [pattern] : pattern.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
         var found = new List<string>();
-        // (The sizes of the files a pattern found, as the folder listed them: the largest are read first.)
-        var listed = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        // (The files a pattern found, as the folder listed them, with their sizes and times: the largest are read first, and
+        // what a file is made into is named by its size and time without asking each file again.)
+        var listed = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
+        FileInfo Listed(string file) => listed.TryGetValue(file, out var info) ? info : new FileInfo(file);
         foreach (var part in parts)
         {
             var full = Path.GetFullPath(Path.Combine(BaseDir, part));
@@ -205,7 +207,7 @@ public sealed partial class Workbook
             if (part.Contains('*') || part.Contains('?'))
             {
                 var infos = GlobFiles(full);
-                foreach (var f in infos) listed[f.FullName] = f.Length;
+                foreach (var f in infos) listed[f.FullName] = f;
                 of = [.. infos.Select(f => f.FullName)];
                 Array.Sort(of, StringComparer.Ordinal);
             }
@@ -252,7 +254,7 @@ public sealed partial class Workbook
             var name = Path.GetFileName(files[0]);
             var along = told == null ? null : (Action<long, long>)((at, of) =>
                 told((int)(at * 1000 / Math.Max(of, 1)), 1000, $"{t.Name}: reading {name} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB)"));
-            try { trees[0] = _sources.Tree(files[0], outline: true, together: files, rows: TextRows(t, files[0], along, _stop)); }
+            try { trees[0] = _sources.Tree(files[0], outline: true, together: files, rows: TextRows(t, Listed(files[0]), along, _stop)); }
             catch (InvalidDataException e) { unread[0] = e; }
         }
         else
@@ -265,12 +267,12 @@ public sealed partial class Workbook
                 told(Volatile.Read(ref done), files.Length, $"{t.Name}: reading {Path.GetFileName(file)} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB; {Volatile.Read(ref done):#,0} of {files.Length:#,0} files read)");
             // The largest first, each taken as a reader is free: taken in the order of their names, a file of 2.6 GB among
             // 609 was begun late and read alone for 35 seconds after the rest were done.
-            var order = Enumerable.Range(0, files.Length).OrderByDescending(i => listed.GetValueOrDefault(files[i])).ToArray();
+            var order = Enumerable.Range(0, files.Length).OrderByDescending(i => listed.GetValueOrDefault(files[i])?.Length ?? 0).ToArray();
             try
             {
                 Parallel.ForEach(Partitioner.Create(order, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, i =>
                 {
-                    try { trees[i] = _sources.Tree(files[i], together: files, rows: TextRows(t, files[i], Along(files[i]), _stop)); }
+                    try { trees[i] = _sources.Tree(files[i], together: files, rows: TextRows(t, Listed(files[i]), Along(files[i]), _stop)); }
                     catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { unread[i] = e; }
                     int now = Interlocked.Increment(ref done);
                     told?.Invoke(now, files.Length, $"{t.Name}: read {now:#,0} of {files.Length:#,0} files ({Path.GetFileName(files[i])})");

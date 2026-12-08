@@ -78,8 +78,11 @@ public class MadeFilesTests
         Assert.False(File.Exists(old));
         Assert.False(File.Exists(half));
         Assert.True(File.Exists(used));
-        // (Used again, a file is told so: the last to be swept.)
+        // (Used again on another day, a file is told so: the last to be swept. Within a day, a process tells it once.)
         File.SetLastAccessTimeUtc(used, DateTime.UtcNow.AddDays(-20));
+        MadeFiles.Of(source, "test", "used", ".csv", _ => throw new InvalidOperationException("kept: not made again"));
+        Assert.True(DateTime.UtcNow - File.GetLastAccessTimeUtc(used) > TimeSpan.FromDays(19));
+        MadeFiles.Forget();
         MadeFiles.Of(source, "test", "used", ".csv", _ => throw new InvalidOperationException("kept: not made again"));
         Assert.True(DateTime.UtcNow - File.GetLastAccessTimeUtc(used) < TimeSpan.FromHours(1));
     }
