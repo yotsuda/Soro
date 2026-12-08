@@ -45,6 +45,7 @@ public sealed partial class Workbook
     // (Said as a unit is made: it is the unit's to say again when a version after takes it.)
     void Say(Diagnostic said, Statement? at)
     {
+        if (t_beside != null) Alone($"saying {said.Code}");
         lock (_said)
         {
             _said.Add((at, 0, said));

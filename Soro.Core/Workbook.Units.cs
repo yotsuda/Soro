@@ -117,11 +117,41 @@ public sealed partial class Workbook
     Making Enter(Calc unit, TableData? table, int row)
     {
         var before = new Making(t_book, t_unit, t_table, t_row);
+        if (t_beside is { } beside) unit = beside.For(unit);
         (t_book, t_unit, t_table, t_row) = (this, unit, table, row);
         return before;
     }
 
     static void Leave(Making before) => (t_book, t_unit, t_table, t_row) = (before.Book, before.Calc, before.Table, before.Row);
+
+    // ---- the cells of a column worked out side by side (DESIGN.md §11.6) ----
+
+    // Of a thread that works out cells of a column beside others: the table and the row it may work out cells of, and
+    // for each unit it notes reads to, a stand-in of its own (the record of a unit's reads is not written by two at
+    // once). The stand-ins' reads are put into the units when the threads are done.
+    sealed class Beside(TableData table)
+    {
+        public TableData Table => table;
+        public int Row = -1;
+        public readonly Dictionary<Calc, Calc> StandIns = new(ReferenceEqualityComparer.Instance);
+
+        public Calc For(Calc unit)
+        {
+            if (!StandIns.TryGetValue(unit, out var stand)) StandIns[unit] = stand = new Calc(unit.Key, unit.Green);
+            return stand;
+        }
+    }
+
+    [ThreadStatic] static Beside? t_beside;
+
+    // What a cell worked out beside others may not do: make a unit, or settle one, or say something (in the order the
+    // threads come to it), or work out a cell of another row. The cell is given up there, and worked out after, alone.
+    sealed class NotBeside(string what) : Exception(what);
+
+    static void Alone(string what)
+    {
+        if (t_beside != null) throw new NotBeside(what);
+    }
 
     // The tables of the calculation by their keys: those of the book by their names, and those it makes of its own
     // (a source of a table of several, the rows a pivot's `where` keeps, a table between) by names of their own.
@@ -154,6 +184,7 @@ public sealed partial class Workbook
     // same units here. What it said is said again.
     Calc? Kept(object key, object green)
     {
+        if (t_beside != null) Alone($"taking {key} from the version before");
         if (_before == null || !_before.TryGetValue(key, out var old) || !old.Done || old.Loose || !old.Green.Equals(green)) return null;
         _units[key] = Settling;
         bool same = true;
@@ -193,6 +224,7 @@ public sealed partial class Workbook
     // A unit made now: what is read meanwhile is noted to it, and what is said.
     Calc Make(object key, object green, Func<object?> make)
     {
+        if (t_beside != null) Alone($"making {key}");
         var unit = new Calc(key, green);
         _units[key] = unit;
         var before = Enter(unit, null, -1);
@@ -215,6 +247,7 @@ public sealed partial class Workbook
     // that keeps them all, as they are): the one before when it read the same units, else one now that reads these.
     Calc Stand(object key, object green, IEnumerable<Calc?> reads)
     {
+        if (t_beside != null) Alone($"making {key}");
         if (Kept(key, green) is { } kept) return kept;
         var unit = new Calc(key, green);
         foreach (var read in reads)
@@ -228,6 +261,7 @@ public sealed partial class Workbook
     // with what it reads noted to it, and that noted to each unit that asks (Recall). It is of this version alone.
     Calc Remember(Func<object?> make)
     {
+        Alone("keeping a part of a calculation (an index, the order of a window)");
         var memo = new Calc("memo", "");
         var before = Enter(memo, null, -1);
         try { memo.Made = make(); }
@@ -254,13 +288,14 @@ public sealed partial class Workbook
     // unit (made to look at another), only made.
     T OfChunk<T>(TableData t, Segment s, object what, Func<T> make)
     {
-        if (t.Key == null || t.Rows == null) return make();
+        if (t.Key == null || t.Rows == null) { if (t_beside != null) Alone($"working out what is known of a chunk of {t.Name}"); return make(); }
         var key = new ChunkKey(t.Key, what, s.Cells);
         // (Under the lock of the units: asked for after the book is made too, by a view of a pivot of the file's table.)
         lock (_units)
         {
             // (Asked for by a way round while it is looked at: worked out, as nothing that reads it is to be taken.)
-            if (_units.TryGetValue(key, out var unit) && ReferenceEquals(unit, Settling)) { Note(null); return make(); }
+            if (_units.TryGetValue(key, out var unit) && ReferenceEquals(unit, Settling)) { if (t_beside != null) Alone($"working out {key}"); Note(null); return make(); }
+            if (unit == null && t_beside != null) Alone($"making {key}");
             unit ??= KeptChunk(key) ?? Make(key, "", () => make());
             // (Read by another of the same chunk: as its own rows. By whatever puts the chunks together: whole.)
             Note(unit, row: _making?.Key is ChunkKey of && ReferenceEquals(of.Chunk, s.Cells) && of.Table == t.Key);
@@ -322,6 +357,7 @@ public sealed partial class Workbook
     Calc? Settle(TableData t, Column c)
     {
         if (c.Calc != null) return ReferenceEquals(c.Calc, Settling) ? null : c.Calc;
+        if (t_beside != null) Alone($"settling the column {t.Name}.{c.Name}");
         if (t.Key == null || t.Rows == null) return null;
         // (What a column of data nobody typed holds is part of what its cells are made from: known before they are taken.)
         if (c.Kind == ColumnKind.Data && c.Type.Kind == TypeKind.Infer && c.Raw != null) c.Type = InferType(c.Raw);
@@ -413,6 +449,7 @@ public sealed partial class Workbook
     Calc? Settle(ValueSlot slot)
     {
         if (slot.Calc != null) return ReferenceEquals(slot.Calc, Settling) ? null : slot.Calc;
+        if (t_beside != null) Alone($"settling the value {slot.Decl.Name}");
         var key = new ValueKey(slot.Decl.Name);
         slot.Calc = Settling;
         if (Kept(key, slot.Decl) is { } kept)

@@ -65,6 +65,8 @@ public sealed partial class Workbook
 
         // (A cell to work out: here it is seen that the book is not to be calculated any further.)
         _stop.ThrowIfCancellationRequested();
+        // (Beside others: the cells of its own row only. Another row may be another thread's.)
+        if (t_beside is { } beside && (!ReferenceEquals(t, beside.Table) || row != beside.Row)) Alone($"working out a cell of another row ({t.Name}.{c.Name})");
         c.Busy[row] = true;
         // What the cell reads is noted to its column's unit. (A column of a table without a key has none: what it reads is
         // of whoever asked.)

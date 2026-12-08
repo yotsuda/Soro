@@ -79,6 +79,10 @@ public sealed partial class Workbook
             _keys = spread == null ? rowColumns : [.. rowColumns, spread];
             // (What a key is read from: noted whole, as the chunks may give it without reading a cell.)
             foreach (var key in _keys) wb.Note(source, key);
+            // (A key worked out from a formula: all its cells first, side by side where they can be, not one chunk after
+            // another as the chunks ask. A pivot that stands before its table in the book is grouped before the table's
+            // columns are worked out.)
+            foreach (var key in _keys) if (key.Raw is not FieldColumn && !IsAside(source, key)) wb.AllCells(source, key);
 
             bool chunked = source.Segments.Count > 0;
             var sets = new (List<Value>, Dictionary<Value, int>)[_keys.Length];

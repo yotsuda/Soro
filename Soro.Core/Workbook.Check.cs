@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using Soro.Syntax;
 
@@ -54,22 +55,112 @@ public sealed partial class Workbook
     }
 
     // Every cell of a column (not one left aside): none to work out when its unit was taken whole from the version
-    // before, and none of the chunks whose cells it took from there.
+    // before, and none of the chunks whose cells it took from there. In blocks of rows: the first alone; then, when all
+    // it read there was of its own row or already made, the others side by side (DESIGN.md §11.6); what is left, alone.
     void AllCells(TableData t, Column c)
     {
         if (t.RowCount == 0 || Settle(t, c) is { Done: true }) return;
         var cells = c.Cells;
+        var blocks = new List<(int From, int To)>();
+        void Rows(int from, int to)
+        {
+            for (int at = from; at < to; at += Block) blocks.Add((at, Math.Min(at + Block, to)));
+        }
+        if (c.TakenAt is { } takenAt)
+        {
+            for (int i = 0; i < t.Segments.Count; i++)
+                if (takenAt[i] < 0) Rows(t.Segments[i].FirstRow, t.Segments[i].FirstRow + t.Segments[i].Cells.Rows.Length);
+        }
+        else Rows(0, t.RowCount);
         void Work(int from, int to)
         {
             for (int r = from; r < to; r++)
                 if (cells[r] is null) GetCell(t, r, c);
         }
-        if (c.TakenAt is { } takenAt)
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        long first = 0, beside = -1;
+        string? why = null;
+        for (int b = 0; b < blocks.Count; b++)
         {
-            for (int i = 0; i < t.Segments.Count; i++)
-                if (takenAt[i] < 0) Work(t.Segments[i].FirstRow, t.Segments[i].FirstRow + t.Segments[i].Cells.Rows.Length);
+            // (Not under the lock of the units, which a thread beside may wait for: inside what is known of a chunk.)
+            if (b == 1 && blocks.Count > 2 && OfItsRow(c) && !Monitor.IsEntered(_units))
+            {
+                first = clock.ElapsedMilliseconds;
+                why = Besides(t, c, blocks.GetRange(1, blocks.Count - 1));
+                beside = clock.ElapsedMilliseconds - first;
+            }
+            Work(blocks[b].From, blocks[b].To);
         }
-        else Work(0, t.RowCount);
+        if (beside >= 0) lock (ColumnsBeside) ColumnsBeside.Add((t.Name, c.Name, why, first, beside, clock.ElapsedMilliseconds));
+    }
+
+    // The rows of a block of cells worked out by one thread.
+    const int Block = 16384;
+
+    /// <summary>
+    /// The columns whose cells were worked out side by side, in the order they were: whether a cell said they could not
+    /// all be, and how long the first block (alone), the blocks side by side and the whole took, in ms.
+    /// </summary>
+    internal List<(string Table, string Column, string? Refused, long First, long Beside, long All)> ColumnsBeside { get; } = [];
+
+    // Whether the cells of a column worked out so far read only cells of their own row, or what was already made.
+    static bool OfItsRow(Column c) =>
+        c.Calc is { Loose: false } unit && unit.Reads.All(read => read.Value || read.Key.Done);
+
+    // Blocks of the cells of a column, side by side. Each thread notes what its cells read to stand-ins of its own, put
+    // into the units after; a cell that may not be worked out beside others is given up, for the pass alone after.
+    // (What stopped them, when something did.)
+    string? Besides(TableData t, Column c, List<(int From, int To)> blocks)
+    {
+        // (The units of the table's columns are settled first: a cell reads the cells of its row, and settling is making.)
+        foreach (var other in t.Columns) if (!IsAside(t, other)) Settle(t, other);
+        var cells = c.Cells;
+        var done = new List<Beside>();
+        // (One cell that may not be worked out beside others says the column is not one of its rows alone: the threads
+        // stop there, and the rest is worked out alone. Given up cell by cell, a column of a million cost one exception each.)
+        int refused = 0;
+        string? why = null;
+        try
+        {
+            Parallel.ForEach(Partitioner.Create(blocks, EnumerablePartitionerOptions.NoBuffering),
+                new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop },
+                () => new Beside(t),
+                (block, loop, beside) =>
+                {
+                    var was = new Making(t_book, t_unit, t_table, t_row);
+                    (t_book, t_unit, t_table, t_row, t_beside) = (this, null, null, -1, beside);
+                    try
+                    {
+                        for (int r = block.From; r < block.To && Volatile.Read(ref refused) == 0; r++)
+                        {
+                            if (cells[r] is not null) continue;
+                            beside.Row = r;
+                            try { GetCell(t, r, c); }
+                            catch (NotBeside no)
+                            {
+                                if (Interlocked.Exchange(ref refused, 1) == 0) why = $"row {r}: {no.Message}";
+                                loop.Stop();
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        t_beside = null;
+                        Leave(was);
+                    }
+                    return beside;
+                },
+                beside => { lock (done) done.Add(beside); });
+        }
+        catch (AggregateException e) when (e.InnerExceptions.All(x => x is OperationCanceledException)) { throw new OperationCanceledException(_stop); }
+        catch (AggregateException e) when (e.InnerExceptions.Count == 1) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerExceptions[0]); }
+        foreach (var beside in done)
+            foreach (var (unit, stand) in beside.StandIns)
+            {
+                foreach (var (read, row) in stand.Reads) unit.Read(read, row);
+                if (stand.Loose) unit.Loose = true;
+            }
+        return why;
     }
 
     // The cells of a table's columns that failed (where an error started, not one read from another cell): one finding
