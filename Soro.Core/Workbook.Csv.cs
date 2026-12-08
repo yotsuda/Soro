@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO.Enumeration;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Soro.Syntax;
@@ -151,23 +152,37 @@ public sealed partial class Workbook
         var root = string.Join(Path.DirectorySeparatorChar, parts[..first]);
         if (root.Length == 0 || root.EndsWith(':')) root += Path.DirectorySeparatorChar;
         var found = new List<FileInfo>();
+        // Each folder is listed once, its files and its folders together (a book asks at every version: 57 folders, each
+        // asked whether it is there, for its files, and for its folders, was half of a version that changed nothing). A
+        // name is matched as the listing of a folder by a pattern matches it.
         void Walk(DirectoryInfo dir, int i)
         {
-            if (!dir.Exists) return;
-            var part = parts[i];
-            bool last = i == parts.Length - 1;
             try
             {
-                if (part == "**")
-                {
-                    if (last) { found.AddRange(dir.GetFiles("*", SearchOption.AllDirectories)); return; }
-                    Walk(dir, i + 1);
-                    foreach (var sub in dir.GetDirectories()) Walk(sub, i);
-                }
-                else if (last) found.AddRange(dir.GetFiles(part));
-                else foreach (var sub in dir.GetDirectories(part)) Walk(sub, i + 1);
+                if (parts[i] == "**" && i == parts.Length - 1) { found.AddRange(dir.GetFiles("*", SearchOption.AllDirectories)); return; }
+                Take(dir.GetFileSystemInfos(), i);
             }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }
+        }
+        void Take(FileSystemInfo[] listed, int i)
+        {
+            var part = parts[i];
+            bool last = i == parts.Length - 1;
+            if (part == "**")
+            {
+                // (Any folders below: none, so the next part is said of this folder; or one more.)
+                if (last) { foreach (var e in listed) if (e is FileInfo f) found.Add(f); else if (e is DirectoryInfo sub) Walk(sub, i); return; }
+                Take(listed, i + 1);
+                foreach (var e in listed) if (e is DirectoryInfo sub) Walk(sub, i);
+                return;
+            }
+            var expression = FileSystemName.TranslateWin32Expression(part);
+            foreach (var e in listed)
+            {
+                if (!FileSystemName.MatchesWin32Expression(expression, e.Name, ignoreCase: !OperatingSystem.IsLinux())) continue;
+                if (last) { if (e is FileInfo f) found.Add(f); }
+                else if (e is DirectoryInfo sub) Walk(sub, i + 1);
+            }
         }
         Walk(new DirectoryInfo(root), first);
         return [.. found.DistinctBy(f => f.FullName, StringComparer.OrdinalIgnoreCase)];
