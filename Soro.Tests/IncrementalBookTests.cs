@@ -447,7 +447,7 @@ public class IncrementalBookTests
         Assert.Equal(2500, Look(after).RowMap![0]);
         // The filter asked chunk by chunk: of the chunks, only the one the edit touched again.
         var touched = after.FindTable("items")!.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
-        bool Filtered(object k) => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is "look" or "look sorted";
+        bool Filtered(object k) => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is "look" or ValueTuple<string, string> { Item1: "look sorted" };
         Assert.True(same.Units.Keys.Count(Filtered) > 1);
         var asked = after.Units.Where(u => Filtered(u.Key) && !(same.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value))).Select(u => (ChunkKey)u.Key).ToList();
         Assert.NotEmpty(asked);
@@ -459,7 +459,7 @@ public class IncrementalBookTests
 
         // (DESIGN.md §11.28) Sorted chunk by chunk, and the chunks put together: as the whole table sorted, rows alike in
         // the order they come (qty and month repeat), text by its letters (id), each way, with a filter and without.
-        Assert.Contains(after.Units.Keys, k => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is "look sorted");
+        Assert.Contains(after.Units.Keys, k => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is ValueTuple<string, string> { Item1: "look sorted" });
         var shown = after.FindTable("items")!.Shown.ToList();
         foreach (var name in new[] { "qty", "month", "id", "price" })
             foreach (var down in new[] { false, true })
@@ -472,6 +472,40 @@ public class IncrementalBookTests
         // A filter that cannot be read is said each time it is asked for, and keeps nothing.
         int id = after.FindTable("items")!.Shown.ToList().FindIndex(c => c.Name == "id");
         for (int i = 0; i < 2; i++) Assert.Throws<ArgumentException>(() => after.Viewed(after.FindTable("items")!, [new ColumnFilter(id, "top 3")]));
+    }
+
+    [Fact]
+    public void A_table_sorted_from_a_files_table_is_put_in_order_chunk_by_chunk()
+    {
+        // (DESIGN.md §11.29: a table chosen from a file's table and sorted was put in order again, every row it keeps, when
+        // the file changed.)
+        string book = Book + "\n\ntable dear from items\n  where price > 3000円\n  sort qty, month desc\n";
+        var desk = new Desk(Csv(5000));
+        // As the rows say: qty (i % 7) up, then month (1 + i % 9) down, rows alike in the order of the file.
+        List<string> Expected(IEnumerable<int> kept) => [.. kept.OrderBy(i => i % 7).ThenByDescending(i => 1 + i % 9).ThenBy(i => i).Select(i => "r" + i)];
+        List<string> Ids(Workbook wb)
+        {
+            var t = wb.FindTable("dear")!;
+            return [.. Enumerable.Range(0, t.RowCount).Select(r => wb.Format(wb.GetCell(t, r, t.Find("id")!)))];
+        }
+        bool Sorting(object k) => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is ValueTuple<string, string> { Item1: "sorted" };
+        var before = desk.Calculate(book);
+        Assert.Equal(Expected(Enumerable.Range(2901, 2099)), Ids(before));
+        Assert.True(before.Units.Keys.Count(Sorting) > 1);
+
+        // Row 2500's price 2600 becomes 9600: kept, in its place; of the chunks, only the one the edit touched is put in order again.
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate(book);
+        Assert.Equal(Expected(Enumerable.Range(2901, 2099).Prepend(2500)), Ids(after));
+        Equivalence.Same(desk.Fresh(book), after, "a cell of a sorted table's source changed");
+        var touched = after.FindTable("items")!.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
+        var sorted = after.Units.Where(u => Sorting(u.Key) && !(before.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value))).Select(u => (ChunkKey)u.Key).ToList();
+        Assert.NotEmpty(sorted);
+        Assert.All(sorted, k => Assert.Same(touched, k.Chunk));
+
+        // Without `where`, and one way only: as the rows say.
+        string all = Book + "\n\ntable dear from items\n  sort qty desc\n";
+        Assert.Equal([.. Enumerable.Range(0, 5000).OrderByDescending(i => i % 7).ThenBy(i => i).Select(i => "r" + i)], Ids(desk.Calculate(all)));
     }
 
     [Fact]

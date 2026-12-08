@@ -961,6 +961,10 @@ public sealed partial class Workbook
             if (source.Find(name) is { } c) keys.Add((c, descending));
             else Error("SR205", $"'{source.Name}' has no column '{name}' to sort by (columns: {ColumnNames(source)})", t.Decl.SortAt, t.Name);
         }
+        // (Of a file's table, chunk by chunk, each chunk's rows kept put in order by a unit of its own: DESIGN.md §11.29.)
+        if (keys.Count > 0 && source.Segments.Count > 0)
+            return SortedByChunks(source, ("sorted", where == null ? "" : where.Slice(where.Root)), keys,
+                s => where == null ? [.. Enumerable.Range(0, s.Cells.Rows.Length)] : KeptIn(source, s, where).Rows);
         return Sorted(source, rows, keys);
     }
 
@@ -1142,9 +1146,9 @@ public sealed partial class Workbook
         return true;
     }
 
-    // The rows of a chunk the filters let through, in the order of a column (a place in the chunk each), with the value
-    // of each in that column, and its text when it is not a number (what rows are put in order by).
-    sealed record SortedRun(int[] Rows, Value[] Values, string?[] Texts);
+    // The rows of a chunk, in the order of some columns (a place in the chunk each), with the value of each in each
+    // column, and its text when it is not a number: what rows are put in order by.
+    sealed record SortedRun(int[] Rows, Value[][] Values, string?[][] Texts);
 
     int SortOrder(Value a, string? textA, Value b, string? textB, bool descending)
     {
@@ -1156,57 +1160,80 @@ public sealed partial class Workbook
         return descending ? -by : by;
     }
 
-    // The rows of a file's table a reader's filters let through, in the order of one column, chunk by chunk (DESIGN.md
-    // §11.28): each chunk's rows put in order by a unit of its own, and the chunks' runs put together two by two. When the
-    // log grows, only its new chunks are put in order. Null when the filters cannot be told chunk by chunk.
-    int[]? SortedByChunks(TableData t, List<ColumnFilter> filters, Column by, bool descending)
+    int SortOrder(Value[][] values, string?[][] texts, int x, int y, List<(Column Column, bool Descending)> keys)
     {
-        if (ChunkTests(t, filters) is not var (tests, said)) return null;
+        for (int k = 0; k < keys.Count; k++)
+            if (SortOrder(values[k][x], texts[k][x], values[k][y], texts[k][y], keys[k].Descending) is var o && o != 0) return o;
+        return 0;
+    }
+
+    // The rows of a file's table a reader's filters let through, in the order of a column, chunk by chunk (DESIGN.md
+    // §11.28). Null when the filters cannot be told chunk by chunk.
+    int[]? SortedByChunks(TableData t, List<ColumnFilter> filters, List<(Column Column, bool Descending)> keys) =>
+        ChunkTests(t, filters) is var (tests, said)
+            ? SortedByChunks(t, ("look sorted", said), keys, s => [.. Enumerable.Range(0, s.Cells.Rows.Length).Where(i => Passes(t, s.FirstRow + i, tests))])
+            : null;
+
+    // Some rows of a file's table in the order of some of its columns, chunk by chunk (DESIGN.md §11.28, §11.29): each
+    // chunk's rows (`rowsOf`: places in the chunk, in order; `said`: what tells them, a part of the key) put in order by a
+    // unit of its own, and the chunks' runs put together two by two. When the log grows, only its new chunks are put in order.
+    int[] SortedByChunks(TableData t, object said, List<(Column Column, bool Descending)> keys, Func<Segment, int[]> rowsOf)
+    {
+        var what = (said, string.Join("\u001f", keys.Select(k => $"{k.Column.Name}\u001e{k.Descending}")));
         var runs = new List<(int First, SortedRun Run)>();
         int n = 0;
         foreach (var s in t.Segments)
         {
-            var run = OfChunk(t, s, ("look sorted", said, by.Name, descending), () =>
+            var run = OfChunk(t, s, what, () =>
             {
-                var passing = new List<int>();
-                for (int i = 0; i < s.Cells.Rows.Length; i++) if (Passes(t, s.FirstRow + i, tests)) passing.Add(i);
-                int count = passing.Count;
-                var values = new Value[count];
-                var texts = new string?[count];
+                var rows = rowsOf(s);
+                int count = rows.Length;
+                var values = new Value[keys.Count][];
+                var texts = new string?[keys.Count][];
+                for (int k = 0; k < keys.Count; k++) (values[k], texts[k]) = (new Value[count], new string?[count]);
                 for (int j = 0; j < count; j++)
                 {
                     // (At its row: a read of the row it is at is one of its own, which the chunk alone answers.)
-                    At(t, s.FirstRow + passing[j]);
-                    values[j] = Read(t, s.FirstRow + passing[j], by);
-                    texts[j] = values[j] is NumberValue or EmptyValue or ErrorValue ? null : KeyText(values[j]);
+                    At(t, s.FirstRow + rows[j]);
+                    for (int k = 0; k < keys.Count; k++)
+                    {
+                        var v = values[k][j] = Read(t, s.FirstRow + rows[j], keys[k].Column);
+                        texts[k][j] = v is NumberValue or EmptyValue or ErrorValue ? null : KeyText(v);
+                    }
                 }
                 var order = new int[count];
                 for (int j = 0; j < count; j++) order[j] = j;
-                Array.Sort(order, (x, y) => SortOrder(values[x], texts[x], values[y], texts[y], descending) is var o && o != 0 ? o : x.CompareTo(y));
-                return new SortedRun([.. order.Select(j => passing[j])], [.. order.Select(j => values[j])], [.. order.Select(j => texts[j])]);
+                Array.Sort(order, (x, y) => SortOrder(values, texts, x, y, keys) is var o && o != 0 ? o : x.CompareTo(y));
+                return new SortedRun([.. order.Select(j => rows[j])], [.. values.Select(v => order.Select(j => v[j]).ToArray())], [.. texts.Select(v => order.Select(j => v[j]).ToArray())]);
             });
             runs.Add((s.FirstRow, run));
             n += run.Rows.Length;
         }
+        if (n == 0) return [];
 
         // The runs one after another (their rows as rows of the table), then put together two by two: a row before another
         // that is alike stays before it, as the chunks come in the order of the rows.
-        var rows = new int[n];
-        var allValues = new Value[n];
-        var allTexts = new string?[n];
+        var all = new int[n];
+        var allValues = new Value[keys.Count][];
+        var allTexts = new string?[keys.Count][];
+        for (int k = 0; k < keys.Count; k++) (allValues[k], allTexts[k]) = (new Value[n], new string?[n]);
         var bounds = new List<int> { 0 };
-        if (n == 0) return [];
         int at = 0;
         foreach (var (first, run) in runs)
         {
-            for (int j = 0; j < run.Rows.Length; j++) (rows[at + j], allValues[at + j], allTexts[at + j]) = (first + run.Rows[j], run.Values[j], run.Texts[j]);
+            for (int j = 0; j < run.Rows.Length; j++) all[at + j] = first + run.Rows[j];
+            for (int k = 0; k < keys.Count; k++)
+            {
+                Array.Copy(run.Values[k], 0, allValues[k], at, run.Rows.Length);
+                Array.Copy(run.Texts[k], 0, allTexts[k], at, run.Rows.Length);
+            }
             at += run.Rows.Length;
             if (run.Rows.Length > 0) bounds.Add(at);
         }
         var merged = new int[n];
         for (int i = 0; i < n; i++) merged[i] = i;
-        CsvStore.MergeRuns(merged, [.. bounds], (x, y) => SortOrder(allValues[x], allTexts[x], allValues[y], allTexts[y], descending) is var o && o != 0 ? o : rows[x].CompareTo(rows[y]));
-        for (int i = 0; i < n; i++) merged[i] = rows[merged[i]];
+        CsvStore.MergeRuns(merged, [.. bounds], (x, y) => SortOrder(allValues, allTexts, x, y, keys) is var o && o != 0 ? o : all[x].CompareTo(all[y]));
+        for (int i = 0; i < n; i++) merged[i] = all[merged[i]];
         return merged;
     }
 
@@ -1244,7 +1271,7 @@ public sealed partial class Workbook
         var listed = Ordered(t) ? Listed(t) : null;
         var keys = sortColumn is { } c && c >= 0 && c < columns.Count ? new List<(Column Column, bool Descending)> { (columns[c], descending) } : [];
         // (Sorted chunk by chunk when it can be: a file's table, a filter each chunk tells by itself. DESIGN.md §11.28.)
-        var order = keys.Count == 1 && listed == null ? SortedByChunks(t, wanted, keys[0].Column, keys[0].Descending) : null;
+        var order = keys.Count == 1 && listed == null ? SortedByChunks(t, wanted, keys) : null;
         if (order == null)
         {
             var shown = wanted.Count == 0 ? listed?.ToList() ?? [.. Enumerable.Range(0, t.RowCount)] : PassingByChunks(t, wanted) ?? Passing(wanted, whole: false);
