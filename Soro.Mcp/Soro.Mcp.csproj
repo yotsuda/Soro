@@ -4,6 +4,8 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>soro-mcp</AssemblyName>
     <RootNamespace>Soro.Mcp</RootNamespace>
+    <!-- As in Soro.Lsp: the columns are worked out side by side, and one heap's blocking collections stop them all (DESIGN.md §11.7). -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

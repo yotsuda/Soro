@@ -4,6 +4,9 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>soro-lsp</AssemblyName>
     <RootNamespace>Soro.Lsp</RootNamespace>
+    <!-- The columns of a large book are worked out on several threads at once, and a blocking collection of one heap
+         stops them all: server GC took a log book of 1.46 million rows in 9.5–11.3 s against 15.3–18.8 s (DESIGN.md §11.7). -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
