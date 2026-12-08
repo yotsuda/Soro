@@ -1,3 +1,5 @@
+using Soro.Syntax;
+
 namespace Soro;
 
 public sealed partial class Workbook
@@ -23,6 +25,51 @@ public sealed partial class Workbook
         readonly Column[] _keys;          // the `rows` columns, then the `cols` column if there is one
         readonly string _name;
         readonly Grouping _g;
+
+        // The source's rows chunk by chunk (DESIGN.md §11.10): of a file's table, its chunks; of the rows a condition keeps
+        // of one (`KeptBy`), the chunks of that table, each with the rows it keeps there. The units of a chunk are of the
+        // file's table and read its columns (`_of`: the keys there) at its rows. Null: the source has no chunks.
+        readonly TableData? _file;
+        readonly Formula? _where;
+        readonly Column[] _of = [];
+        Piece[]? _pieces;
+
+        // A chunk of the file's table, the rows the source has of it (from 0 there; null: all), and the source's row of
+        // the first of them.
+        readonly record struct Piece(Segment Segment, int[]? Kept, int First)
+        {
+            public int Count => Kept?.Length ?? Segment.Cells.Rows.Length;
+            public int Row(int i) => Segment.FirstRow + (Kept?[i] ?? i);
+        }
+
+        static (TableData? File, Formula? Where, Column[] Of) Chunks(TableData source, Column[] keys)
+        {
+            if (source.Segments.Count > 0) return (source, null, keys);
+            if (source.KeptBy is { } where && source.Source is { Segments.Count: > 0 } file && keys.All(k => Linked(file, k) != null))
+                return (file, where, [.. keys.Select(k => Linked(file, k)!)]);
+            return (null, null, []);
+        }
+
+        static Column? Linked(TableData file, Column c) => IsThrough(c) && c.LinkedTo is { } to && file.Columns.Contains(to) ? to : null;
+
+        // (Each chunk's kept rows are its unit's: asked for again, it is the one this version has.)
+        Piece[] Pieces()
+        {
+            if (_pieces != null) return _pieces;
+            var pieces = new Piece[_file!.Segments.Count];
+            for (int s = 0, first = 0; s < pieces.Length; s++)
+            {
+                var segment = _file.Segments[s];
+                pieces[s] = new Piece(segment, Kept(segment), first);
+                first += pieces[s].Count;
+            }
+            return _pieces = pieces;
+        }
+
+        int[]? Kept(Segment s) => _where == null ? null : _wb.KeptIn(_file!, s, _where).Rows;
+
+        // The column of the file's table a column of the source is (null: none, as it is calculated in the source).
+        Column? InFile(Column c) => _where == null ? c : Linked(_file!, c);
 
         /// <summary>The groups found, of no version of the book: the values, and where each row of the source goes.</summary>
         internal sealed class Grouping
@@ -68,6 +115,7 @@ public sealed partial class Workbook
         public PivotGroups(Workbook wb, string name, TableData source, Column[] keys, Grouping found)
         {
             (_wb, _name, _source, _keys, _g) = (wb, name, source, keys, found);
+            if (found.Chunked) (_file, _where, _of) = Chunks(source, keys);
         }
 
         /// <summary>The groups of the source by the `rows` columns, and the `cols` column if there is one: worked out now.</summary>
@@ -84,7 +132,8 @@ public sealed partial class Workbook
             // columns are worked out.)
             foreach (var key in _keys) wb.AllCellsOf(source, key);
 
-            bool chunked = source.Segments.Count > 0;
+            (_file, _where, _of) = Chunks(source, _keys);
+            bool chunked = _file != null;
             var sets = new (List<Value>, Dictionary<Value, int>)[_keys.Length];
             ChunkKeys[][] chunkKeys = [];
             int[][][] final = [];
@@ -99,13 +148,15 @@ public sealed partial class Workbook
             }
             else
             {
-                int segments = source.Segments.Count;
+                var pieces = Pieces();
+                int segments = pieces.Length;
                 chunkKeys = new ChunkKeys[segments][];
                 final = new int[segments][][];
                 for (int s = 0; s < segments; s++)
                 {
-                    Tell(source.Segments[s].FirstRow, "grouping");
-                    chunkKeys[s] = [.. _keys.Select(key => KeysOf(source.Segments[s], key))];
+                    Tell(pieces[s].First, "grouping");
+                    chunkKeys[s] = new ChunkKeys[_keys.Length];
+                    for (int k = 0; k < _keys.Length; k++) chunkKeys[s][k] = KeysOf(pieces[s].Segment, k);
                     final[s] = new int[_keys.Length][];
                 }
 
@@ -121,7 +172,7 @@ public sealed partial class Workbook
                         for (int d = 0; d < keys.Distinct.Length; d++)
                         {
                             if (valueOf.ContainsKey(keys.Distinct[d])) continue;
-                            var value = wb.Read(source, source.Segments[s].FirstRow + keys.FirstRow[d], _keys[k]);
+                            var value = wb.Read(source, pieces[s].First + keys.FirstRow[d], _keys[k]);
                             valueOf[keys.Distinct[d]] = value;
                             if (seen.Add(GroupKey(value))) values.Add(value);
                         }
@@ -143,30 +194,35 @@ public sealed partial class Workbook
             };
         }
 
-        // The keys of a grouping column in one chunk: a column of the data by the text of its cell (whatever type the text
-        // is read as: so where it is in the file is part of what this is), a calculated one by its value.
-        ChunkKeys KeysOf(Segment s, Column key) =>
-            _wb.OfChunk(_source, s, ("keys", key.Name, key.Raw is FieldColumn of ? of.Field : -1), () =>
+        // The keys of a grouping column in one chunk, at the rows the source has of it (their places among those): a column
+        // of the data by the text of its cell (whatever type the text is read as: so where it is in the file is part of
+        // what this is), a calculated one by its value.
+        ChunkKeys KeysOf(Segment s, int k)
+        {
+            var key = _of[k];
+            return _wb.OfChunk(_file!, s, ("keys", key.Name, key.Raw is FieldColumn of ? of.Field : -1, _where?.Text), () =>
             {
-                var rows = s.Cells.Rows;
+                var piece = new Piece(s, Kept(s), 0);
                 var index = new Dictionary<object, int>();
                 var distinct = new List<object>();
                 var firstRow = new List<int>();
-                var local = new int[rows.Length];
-                for (int i = 0; i < rows.Length; i++)
+                var local = new int[piece.Count];
+                for (int i = 0; i < local.Length; i++)
                 {
-                    _wb.At(_source, s.FirstRow + i);
-                    object k = key.Raw is FieldColumn field ? field[s.FirstRow + i] : GroupKey(_wb.Read(_source, s.FirstRow + i, key));
-                    if (!index.TryGetValue(k, out int at))
+                    int row = piece.Row(i);
+                    _wb.At(_file!, row);
+                    object found = key.Raw is FieldColumn field ? field[row] : GroupKey(_wb.Read(_file!, row, key));
+                    if (!index.TryGetValue(found, out int at))
                     {
-                        at = index[k] = distinct.Count;
-                        distinct.Add(k);
+                        at = index[found] = distinct.Count;
+                        distinct.Add(found);
                         firstRow.Add(i);
                     }
                     local[i] = at;
                 }
                 return new ChunkKeys([.. distinct], [.. firstRow], local);
             });
+        }
 
         // ---- the lists of rows ----
 
@@ -199,15 +255,15 @@ public sealed partial class Workbook
 
                 if (_g.Chunked)
                 {
-                    for (int s = 0; s < _source.Segments.Count; s++)
+                    var pieces = Pieces();
+                    for (int s = 0; s < pieces.Length; s++)
                     {
-                        var segment = _source.Segments[s];
-                        Tell(segment.FirstRow, "sorting out");
-                        for (int i = 0; i < segment.Cells.Rows.Length; i++)
+                        Tell(pieces[s].First, "sorting out");
+                        for (int i = 0; i < pieces[s].Count; i++)
                         {
                             int g = 0;
                             for (int k = 0; k < RowKeys; k++) g = g * Sets[k].Values.Count + _g.Final[s][k][_g.ChunkKeys[s][k].Local[i]];
-                            Put(segment.FirstRow + i, g, Across == null ? 0 : _g.Final[s][RowKeys][_g.ChunkKeys[s][RowKeys].Local[i]]);
+                            Put(pieces[s].First + i, g, Across == null ? 0 : _g.Final[s][RowKeys][_g.ChunkKeys[s][RowKeys].Local[i]]);
                         }
                     }
                 }
@@ -237,6 +293,7 @@ public sealed partial class Workbook
         {
             if (!_g.Chunked || name is not ("sum" or "count" or "avg" or "min" or "max") || column == null && name != "count") return null;
             // (Added up once for the pivot: what is read is noted for each column of it that asks.)
+            if (column != null && InFile(column) == null) return null;
             if (column != null) _wb.Note(_source, column);
             if (Totals(column) is not { } totals) return null;
             var t = totals[group * Slots + (cell >= 0 ? cell : Slots - 1)];
@@ -264,15 +321,16 @@ public sealed partial class Workbook
 
             GroupTotal[]? totals = new GroupTotal[RowCount * Slots];
             var sizes = new int[_keys.Length];
-            for (int s = 0; s < _source.Segments.Count && totals != null; s++)
+            var pieces = Pieces();
+            for (int s = 0; s < pieces.Length && totals != null; s++)
             {
-                Tell(_source.Segments[s].FirstRow, column == null ? "counting" : $"adding up {column.Name} over");
+                Tell(pieces[s].First, column == null ? "counting" : $"adding up {column.Name} over");
                 long combinations = 1;
                 for (int k = 0; k < _keys.Length; k++) combinations *= sizes[k] = _g.ChunkKeys[s][k].Distinct.Length;
                 if (combinations > MaxLocalGroups) { totals = null; break; }
                 if (combinations == 0) continue;
 
-                var local = LocalTotals(s, column);
+                var local = LocalTotals(pieces[s].Segment, column == null ? null : InFile(column));
                 for (int i = 0; i < local.Length; i++)
                 {
                     if (local[i].Rows == 0) continue;
@@ -298,24 +356,27 @@ public sealed partial class Workbook
 
         // One chunk's rows counted, and one of its columns added up, for each combination of keys the chunk holds: a unit
         // of the chunk, which reads its keys (units of the chunk too) and the column's cells there.
-        GroupTotal[] LocalTotals(int s, Column? column)
+        // (The column is the file's table's.)
+        GroupTotal[] LocalTotals(Segment segment, Column? column)
         {
-            var segment = _source.Segments[s];
-            var what = ("grouped", string.Join("|", _keys.Select(k => $"{k.Name}@{(k.Raw is FieldColumn f ? f.Field : -1)}")), column?.Name ?? "");
-            return _wb.OfChunk(_source, segment, what, () =>
+            var what = ("grouped", string.Join("|", _of.Select(k => $"{k.Name}@{(k.Raw is FieldColumn f ? f.Field : -1)}")), column?.Name ?? "", _where?.Text);
+            return _wb.OfChunk(_file!, segment, what, () =>
             {
-                var keys = _keys.Select(key => KeysOf(segment, key)).ToArray();
+                var piece = new Piece(segment, Kept(segment), 0);
+                var keys = new ChunkKeys[_of.Length];
+                for (int k = 0; k < keys.Length; k++) keys[k] = KeysOf(segment, k);
                 long combinations = 1;
                 foreach (var k in keys) combinations *= k.Distinct.Length;
                 var totals = new GroupTotal[combinations];
-                for (int i = 0; i < segment.Cells.Rows.Length; i++)
+                for (int i = 0; i < piece.Count; i++)
                 {
                     int at = 0;
                     for (int k = 0; k < keys.Length; k++) at = at * keys[k].Distinct.Length + keys[k].Local[i];
                     totals[at].Rows++;
                     if (column == null) continue;
-                    _wb.At(_source, segment.FirstRow + i);
-                    if (_wb.Read(_source, segment.FirstRow + i, column) is NumberValue n) totals[at].Add(n);
+                    int row = piece.Row(i);
+                    _wb.At(_file!, row);
+                    if (_wb.Read(_file!, row, column) is NumberValue n) totals[at].Add(n);
                     else totals[at].Dirty = true;
                 }
                 return totals;

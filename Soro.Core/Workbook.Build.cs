@@ -501,6 +501,7 @@ public sealed partial class Workbook
                 var taken = Taking(source, (int[])rows.Made!);
                 Keyed(taken, $"{t.Key}/where");
                 taken.Rows = rows;
+                if (source.Segments.Count > 0) taken.KeptBy = t.Decl.Where;
                 t.Source = source = taken;
             }
             Pivot(t, source);
@@ -519,6 +520,7 @@ public sealed partial class Workbook
             var (where, sort, among) = OwnColumns(t, source);
             t.Rows = Choosing(t.Key!, t, source, among, where, sort, t.Decl.Top);
             t.RowMap = (int[])t.Rows.Made!;
+            if (where != null && sort.Count == 0 && t.Decl.Top == null && ReferenceEquals(among, source) && source.Segments.Count > 0) t.KeptBy = where;
         }
         else t.Rows = Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), [source.Rows]);
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
@@ -887,7 +889,7 @@ public sealed partial class Workbook
             // Of a file's table, chunk by chunk, each a unit of its own (DESIGN.md §11.8): after an edit only the chunk
             // it touched is gone through again. The first row that cannot be told is said once, of them all.
             var parts = source.Segments.Count > 0
-                ? source.Segments.Select(s => (First: s.FirstRow, Of: OfChunk(source, s, ("where", where.Text), () => RowsKept(where, source, s.FirstRow, s.Cells.Rows.Length))))
+                ? source.Segments.Select(s => (First: s.FirstRow, Of: KeptIn(source, s, where)))
                 : [(First: 0, Of: RowsKept(where, source, 0, source.RowCount))];
             bool said = false;
             foreach (var (first, of) in parts)
@@ -915,6 +917,11 @@ public sealed partial class Workbook
     // Which of some rows (from 0 there) a condition keeps, and the first it cannot tell (-1: none), with why: the error
     // it came to, or what it came to that is neither true nor false.
     sealed record Keeping(int[] Rows, int Untold, string? Error, string? Kind);
+
+    // Which rows of a chunk of a file's table a condition keeps: a unit of the chunk. (The key is the condition's text, of
+    // the chunk and not of a table that keeps them: tables that choose from one source by one condition read one unit.)
+    Keeping KeptIn(TableData source, Segment s, Formula where) =>
+        OfChunk(source, s, ("where", where.Text), () => RowsKept(where, source, s.FirstRow, s.Cells.Rows.Length));
 
     Keeping RowsKept(Formula where, TableData source, int first, int count)
     {

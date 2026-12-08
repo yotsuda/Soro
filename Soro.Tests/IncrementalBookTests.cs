@@ -125,7 +125,7 @@ public class IncrementalBookTests
         var before = desk.Calculate(book);
         Assert.Empty(before.Diagnostics);
         var chunks = before.Units.Keys.OfType<ChunkKey>().ToList();
-        Assert.Contains(chunks, k => k.What is ("keys", "month", -1));
+        Assert.Contains(chunks, k => k.What is ("keys", "month", -1, null));
         Assert.Contains(chunks, k => k.What is ("subtotal", "price"));
         Assert.Contains(chunks, k => k.What is ("keys of rows", "id"));
         Assert.Contains(chunks, k => k.What is ValueTuple<string, CheckDecl> { Item1: "check" });
@@ -324,6 +324,59 @@ public class IncrementalBookTests
         Assert.All(second.Checks, c => Assert.True(c.Passed));
         CellsAgree(second);
         Assert.Equal(10, second.FindTable("byMonth")!.RowCount);
+    }
+
+    [Fact]
+    public void A_pivot_of_the_rows_a_condition_keeps_is_grouped_chunk_by_chunk_too()
+    {
+        // (DESIGN.md §11.10: the rows `where` keeps are, chunk by chunk of the file, those the chunk keeps.)
+        const string where = "price > 2000円";
+        string book = Pivots + $"""
+
+
+            pivot dear from items
+              where {where}
+              rows month
+              cols kind
+              cell sum(price)
+              col total = sum(price)
+              col total2 = sum(price where true)
+              col n = count()
+              col n2 = count(where true)
+              col most = max(price)
+              col most2 = max(price where true)
+              check total = total2
+              check n = n2
+              check most = most2
+            """;
+        static bool Kept(ChunkKey k) => k.What is System.Runtime.CompilerServices.ITuple t && t[t.Length - 1] is where;
+        var desk = new Desk(KindsCsv(4000));
+        var before = desk.Calculate(book);
+        Assert.Empty(before.Diagnostics);
+        Assert.All(before.Checks, c => Assert.True(c.Passed));
+        Assert.Contains(before.Units.Keys.OfType<ChunkKey>(), k => k.What is ("keys", "month", -1, where));
+        Assert.Contains(before.Units.Keys.OfType<ChunkKey>(), k => Kept(k) && k.What is System.Runtime.CompilerServices.ITuple g && g[0] is "grouped");
+        Same(before, desk.Fresh(book));
+
+        // A price typed over: of the pivot's units of the chunks, only those of the chunk it is in are made again.
+        desk.Tree = desk.Tree.WithChange(2001, desk.Tree[2001].ContentLength - 1, 2001, desk.Tree[2001].ContentLength, "9");
+        var after = desk.Calculate(book);
+        Same(after, desk.Fresh(book));
+        Assert.All(after.Checks, c => Assert.True(c.Passed));
+        var touched = after.FindTable("items")!.Segments.Single(s => s.FirstRow <= 2000 && 2000 < s.FirstRow + s.Cells.Rows.Length).Cells;
+        var made = after.Units.Where(u => u.Key is ChunkKey k && Kept(k) && !(before.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value)))
+            .Select(u => (ChunkKey)u.Key).ToList();
+        Assert.NotEmpty(made);
+        Assert.All(made, k => Assert.Same(touched, k.Chunk));
+        Assert.True(after.Units.Keys.OfType<ChunkKey>().Count(k => Kept(k) && !ReferenceEquals(k.Chunk, touched)) > made.Count);
+
+        // Rows gone and put in, and a price that the condition no longer keeps: as a calculation that kept nothing.
+        desk.Tree = desk.Tree.WithChange(3000, 0, 3200, 0, "");
+        desk.Tree = desk.Tree.WithChange(10, 0, 10, 0, "x,2027-11-15,b,5000\n");
+        desk.Tree = desk.Tree.WithChange(2501, desk.Tree[2501].ContentLength - 4, 2501, desk.Tree[2501].ContentLength, "1");
+        var third = desk.Calculate(book);
+        Same(third, desk.Fresh(book));
+        Assert.All(third.Checks, c => Assert.True(c.Passed));
     }
 
     [Fact]

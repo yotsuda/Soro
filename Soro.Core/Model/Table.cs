@@ -179,6 +179,13 @@ public sealed class TableData(TableDecl decl)
     /// <summary>Of a table whose rows are some of its source's in their order: the row a row of the source is (-1: none).</summary>
     internal int RowOf(int sourceRow) => RowMap == null ? sourceRow : Array.BinarySearch(RowMap, sourceRow) is >= 0 and var at ? at : -1;
 
+    /// <summary>
+    /// Of a table whose rows are those a condition keeps of a file's table (its source), in their order: the condition.
+    /// Its rows are then, chunk by chunk of the files, the rows the chunk keeps, each chunk's a unit of the chunk
+    /// (DESIGN.md §11.10).
+    /// </summary>
+    internal Syntax.Formula? KeptBy { get; set; }
+
     /// <summary>Where the rows come from, for the report: file names or the source table.</summary>
     public string Origin { get; internal set; } = "";
 
