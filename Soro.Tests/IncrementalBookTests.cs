@@ -405,6 +405,37 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_table_as_the_reader_filtered_and_sorted_it_is_taken_while_what_it_reads_stays()
+    {
+        // (DESIGN.md §11.26: the preview filtered and sorted a table again after every version, every row of it.)
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate();
+        int price = before.FindTable("items")!.Shown.ToList().FindIndex(c => c.Name == "price");
+        TableData Look(Workbook wb) => wb.Viewed(wb.FindTable("items")!, [new ColumnFilter(price, ">4000")], price, descending: true);
+        var looked = Look(before);
+        Assert.Equal(Enumerable.Range(3901, 1099).Reverse(), looked.RowMap!);
+        Assert.Contains(before.Units.Keys, k => k is LeafKey { Kind: "looked" });
+
+        // A page written: the rows of the look are those of the version before.
+        string paged = Book + "\n\npage notes\n  ```md\n  a word\n  ```\n";
+        var same = desk.Calculate(paged);
+        Assert.Same(looked.RowMap, Look(same).RowMap);
+        // Another look of the same table is one of its own.
+        Assert.Equal(1099, same.Viewed(same.FindTable("items")!, [new ColumnFilter(price, ">4000")]).RowCount);
+
+        // Row 2500's price 2600 becomes 9600: it is let through, first.
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate(paged);
+        var fresh = desk.Fresh(paged);
+        Assert.Equal(Look(fresh).RowMap!, Look(after).RowMap!);
+        Assert.Equal(2500, Look(after).RowMap![0]);
+
+        // A filter that cannot be read is said each time it is asked for, and keeps nothing.
+        int id = after.FindTable("items")!.Shown.ToList().FindIndex(c => c.Name == "id");
+        for (int i = 0; i < 2; i++) Assert.Throws<ArgumentException>(() => after.Viewed(after.FindTable("items")!, [new ColumnFilter(id, "top 3")]));
+    }
+
+    [Fact]
     public void The_rows_of_keys_are_found_where_they_are_after_each_edit()
     {
         // The index is made from the one before (DESIGN.md §11.8): a key is found where its row is now, a key said twice

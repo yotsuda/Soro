@@ -109,14 +109,15 @@ public sealed partial class Workbook
         Build();
         Evaluate();
         _stop = default;
-        // (What a text quotes is worked out when it is shown, and the rows a table marks when they are asked for: those of
-        // the version before are looked at then, with what they read that this version has not made, as what is known of
-        // the chunks of a quote's `where` or a mark's condition. The rest of that version is not held.)
+        // (What a text quotes is worked out when it is shown, the rows a table marks when they are asked for, and a table
+        // as a reader filtered or sorted it when the preview shows it: those of the version before are looked at then,
+        // with what they read that this version has not made, as what is known of the chunks of a quote's `where` or a
+        // mark's condition. The rest of that version is not held.)
         if (_before != null) HoldQuotes(_before);
     }
 
-    // The quotes and the marked rows of the version before, and what they read (and that read) that this version has not
-    // made or taken: a unit, or the kind a chunk's unit is held by (DESIGN.md §11.19, §11.25).
+    // The quotes, the marked rows and the looks of the version before, and what they read (and that read) that this
+    // version has not made or taken: a unit, or the kind a chunk's unit is held by (DESIGN.md §11.19, §11.25, §11.26).
     void HoldQuotes(IReadOnlyDictionary<object, Calc> before)
     {
         var held = new Dictionary<object, Calc>();
@@ -125,7 +126,7 @@ public sealed partial class Workbook
         // (What was read, to be looked at: held when this version has not made or taken it, and then what it read.)
         var reads = new Stack<Calc>();
         void ReadsOf(IEnumerable<Calc> of) { foreach (var read in of) reads.Push(read); }
-        foreach (var (key, unit) in before) if (key is LeafKey { Kind: "quote" or "marked" }) { held[key] = unit; ReadsOf(unit.Reads.Keys); }
+        foreach (var (key, unit) in before) if (key is LeafKey { Kind: "quote" or "marked" or "looked" }) { held[key] = unit; ReadsOf(unit.Reads.Keys); }
         while (reads.TryPop(out var read))
             switch (read.Key)
             {
@@ -1062,6 +1063,43 @@ public sealed partial class Workbook
     /// <para><paramref name="around"/>: of those rows, in that order, only the marked ones, each with so many rows before and after it (0: alone; null: all the rows).</para>
     public TableData Viewed(TableData t, IReadOnlyList<ColumnFilter> filters, int? sortColumn = null, bool descending = false, int? around = null)
     {
+        // A unit of the book (DESIGN.md §11.26): the rows and the totals of a way of looking at a table, taken from the
+        // version before while what they read stays (a word of a page typed: the filter is not asked of every row again).
+        // The filters and the sort by the names of the columns, not by their places among those shown.
+        var columns = t.Shown;
+        string Name(int c) => c >= 0 && c < columns.Count ? columns[c].Name : "";
+        if (t.Key == null || !ReferenceEquals(TableOf(t.Key), t)) return Looked(t, ViewedRows(t, filters, sortColumn, descending, around));
+        var key = new LeafKey("looked", (string.Join("\u001e", filters.Select(f => $"{Name(f.Column)}\u001f{f.Text}\u001f{(f.Values == null ? "\u0000" : string.Join("\u001f", f.Values))}")),
+            sortColumn is { } by ? Name(by) : null, descending, around), t.Key);
+        Look made;
+        lock (_units)
+        {
+            try
+            {
+                made = Made(key, new Green(key), () =>
+                {
+                    Note(t.Rows);
+                    var order = ViewedRows(t, filters, sortColumn, descending, around);
+                    return new Look(order, Looked(t, order).Totals);
+                });
+            }
+            catch
+            {
+                // (A filter that cannot be read: nothing is kept of it.)
+                if (_units.TryGetValue(key, out var unit) && !unit.Done) _units.Remove(key);
+                throw;
+            }
+        }
+        var looked = Taking(t, made.Order);
+        foreach (var (name, total) in made.Totals) looked.Totals[name] = total;
+        return looked;
+    }
+
+    sealed record Look(int[] Order, Dictionary<string, Value> Totals);
+
+    // The rows of a table a reader's filters let through, in the order of the column sorted by.
+    int[] ViewedRows(TableData t, IReadOnlyList<ColumnFilter> filters, int? sortColumn, bool descending, int? around)
+    {
         var columns = t.Shown;
         var wanted = filters.Where(f => f.Column >= 0 && f.Column < columns.Count && (f.Text.Trim().Length > 0 || f.Values != null)).ToList();
         var texts = new Dictionary<int, string[]>();
@@ -1091,7 +1129,7 @@ public sealed partial class Workbook
         var keys = sortColumn is { } c && c >= 0 && c < columns.Count ? new List<(Column, bool)> { (columns[c], descending) } : [];
         var order = Sorted(t, shown, keys);
         if (around is { } about) order = [.. About(t, order, Math.Max(about, 0))];
-        return Looked(t, order);
+        return order;
     }
 
     // Some rows of a table in an order, as a table of their own, with the totals of those rows.
