@@ -565,7 +565,7 @@ public sealed partial class Workbook
             own = false;
             source ??= t.PartAlias;
             if (t.Decl.IsPivot) return (null, -1, source);
-            if (t.Source == null) return (t.Decl.SourceFile != null ? t : null, row, source);
+            if (t.Source is not { } from) return (t.Decl.SourceFile != null ? t : null, row, source);
             // A table with `join`: the row of the first of its tables that has one; else the row of its source.
             (TableData Table, int Row)? into = null;
             foreach (var c in t.Columns)
@@ -575,7 +575,7 @@ public sealed partial class Workbook
                     if (part.Rows[row] >= 0) { if (part.Table != null) into = (part.Table, part.Rows[row]); break; }
                 break;
             }
-            (t, row) = into ?? (t.Source, t.SourceRow(row));
+            (t, row) = into ?? (from, t.SourceRow(row));
         }
         return (null, -1, source);
     }
