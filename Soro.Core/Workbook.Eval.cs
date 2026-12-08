@@ -736,10 +736,11 @@ public sealed partial class Workbook
 
         if (pivot != null)
         {
-            // In a pivot, a plain column over a row or a cell comes from the chunks' subtotals. The
-            // list of the rows behind it is made only when that cannot be: a condition, a formula,
-            // or a cell among them that is empty or failed and has to be named.
-            if (call.By.Count == 0 && call.Where == null && (call.Arg == null || direct != null) && pivot.Quick(call.Name, direct, ctx.Row, ctx.Cell) is { } quick) return quick;
+            // In a pivot, a plain column over a row or a cell comes from the chunks' subtotals, of the rows a condition
+            // keeps when there is one (DESIGN.md §11.20). The list of the rows behind it is made only when that cannot
+            // be: a formula, a condition that cannot be told chunk by chunk, or a cell among them that is empty or failed
+            // and has to be named.
+            if (call.By.Count == 0 && (call.Arg == null || direct != null) && pivot.Quick(call.Name, direct, ctx.Row, ctx.Cell, ctx.Formula, call.Where) is { } quick) return quick;
             rows = pivot.Rows(ctx.Row, ctx.Cell);
         }
 

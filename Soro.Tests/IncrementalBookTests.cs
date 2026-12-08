@@ -187,6 +187,85 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_pivot_counts_and_adds_up_under_a_condition_chunk_by_chunk()
+    {
+        // (DESIGN.md §11.20: `count(where …)` and `sum(col where …)` in a pivot, from the chunks' subtotals of the rows the
+        // condition keeps; of the pivot's source, and of the rows a `where` of the pivot keeps of a file's table.)
+        string book = Book + """
+
+
+            value floor = 3000円
+
+            pivot dearByMonth from items
+              rows month
+              col dear = count(where taxed > floor)
+              col dearSum = sum(price where taxed > floor and qty > 2)
+
+            pivot keptByMonth from items
+              where qty > 0
+              rows month
+              col dear = count(where taxed > floor)
+              col many = sum(price where qty >= 3)
+            """;
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate(book);
+        Assert.Empty(before.Diagnostics);
+        Same(before, desk.Fresh(book));
+        var grouped = before.Units.Keys.OfType<ChunkKey>().Where(k => k.What is ValueTuple<string, string, string, string?, string?> { Item1: "grouped", Item5: not null }).ToList();
+        Assert.Contains(grouped, k => k.What is ValueTuple<string, string, string, string?, string?> { Item3: "", Item4: null, Item5: "taxed > floor" });
+        Assert.Contains(grouped, k => k.What is ValueTuple<string, string, string, string?, string?> { Item3: "price", Item4: "qty > 0", Item5: "qty >= 3" });
+
+        // A cell typed: the same as from nothing, and only that chunk's subtotals made again.
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate(book);
+        Same(after, desk.Fresh(book));
+        var touched = after.FindTable("items")!.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
+        foreach (var key in grouped.Where(k => after.FindTable("items")!.Segments.Any(s => ReferenceEquals(s.Cells, k.Chunk))))
+            Assert.Same(before.Units[key], after.Units[key]);
+        Assert.Contains(after.Units.Keys.OfType<ChunkKey>(), k => ReferenceEquals(k.Chunk, touched) && k.What is ValueTuple<string, string, string, string?, string?> { Item1: "grouped", Item5: "taxed > floor" });
+
+        // The value the condition reads changed: every chunk counted again, as from nothing.
+        string lower = book.Replace("value floor = 3000円", "value floor = 2000円");
+        var moved = desk.Calculate(lower);
+        Same(moved, desk.Fresh(lower));
+        Assert.NotEqual(before.Format(before.GetCell(before.FindTable("dearByMonth")!, 0, before.FindTable("dearByMonth")!.Find("dear")!)),
+            moved.Format(moved.GetCell(moved.FindTable("dearByMonth")!, 0, moved.FindTable("dearByMonth")!.Find("dear")!)));
+
+        // A condition that is not true or false on some row: said as it always was.
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "x");
+        string wrong = book.Replace("count(where taxed > floor)\n  col dearSum", "count(where price)\n  col dearSum");
+        Assert.NotEqual(book, wrong);
+        var failed = desk.Calculate(wrong);
+        Same(failed, desk.Fresh(wrong));
+        Assert.NotEmpty(failed.Diagnostics);
+    }
+
+    [Fact]
+    public void After_a_secret_is_typed_only_its_chunk_is_looked_through_for_secrets()
+    {
+        // (DESIGN.md §11.20: the rows that seem to hold a secret are counted chunk by chunk.)
+        const string book = "table items from items.csv\n  mask secrets\n";
+        var csv = new StringBuilder("id,note\n");
+        for (int i = 0; i < 5000; i++) csv.Append('r').Append(i).Append(',').Append(i % 1000 == 7 ? "password=hunter2hunter2" : "nothing here at all").Append('\n');
+        var desk = new Desk(csv.ToString());
+        var before = desk.Calculate(book);
+        Assert.StartsWith("5 rows of 'items'", Assert.Single(before.Diagnostics).Message);
+        var secrets = before.Units.Where(u => u.Key is ChunkKey { What: ValueTuple<string, string> { Item1: "secrets" } }).ToList();
+        Assert.Equal(before.FindTable("items")!.Segments.Count, secrets.Count);
+
+        // Row 2500 is on line 2501: "nothing" becomes "pwd=zzzzzz".
+        desk.Tree = desk.Tree.WithChange(2501, 6, 2501, 13, "pwd=zzzzzz");
+        var after = desk.Calculate(book);
+        Same(after, desk.Fresh(book));
+        Assert.StartsWith("6 rows of 'items'", Assert.Single(after.Diagnostics).Message);
+        // (The chunk the edit is in is another chunk; every other is as it was, and so is what was found in it.)
+        var now = after.FindTable("items")!.Segments.Select(s => s.Cells).ToHashSet(ReferenceEqualityComparer.Instance);
+        Assert.Equal(secrets.Count - 1, secrets.Count(u => now.Contains(((ChunkKey)u.Key).Chunk)));
+        foreach (var (key, unit) in secrets)
+            if (now.Contains(((ChunkKey)key).Chunk)) Assert.Same(unit, after.Units[key]);
+    }
+
+    [Fact]
     public void A_condition_said_in_a_value_or_a_text_is_told_chunk_by_chunk()
     {
         // (DESIGN.md §11.12: where no row asks, the rows a condition keeps of a file's table are those of the chunks' units.)
@@ -447,7 +526,8 @@ public class IncrementalBookTests
               check n = n2
               check most = most2
             """;
-        static bool Kept(ChunkKey k) => k.What is System.Runtime.CompilerServices.ITuple t && t[t.Length - 1] is where;
+        // (The pivot's own condition: the fourth of what the keys and the subtotals of a chunk are.)
+        static bool Kept(ChunkKey k) => k.What is System.Runtime.CompilerServices.ITuple { Length: >= 4 } t && t[3] is where;
         var desk = new Desk(KindsCsv(4000));
         var before = desk.Calculate(book);
         Assert.Empty(before.Diagnostics);

@@ -89,9 +89,11 @@ public sealed partial class Workbook
             public List<int>[][]? Cells;
         }
 
-        // A column added up for every row and cell of the pivot, by the column's name (none: the rows counted). Of this
-        // version: the column may be calculated otherwise in the next, while the groups are the same.
-        readonly Dictionary<string, GroupTotal[]?> _totals = new();
+        // A column added up for every row and cell of the pivot, by the column's name (none: the rows counted) and the
+        // text of the condition it is added up under (none: every row). Of this version: the column may be calculated
+        // otherwise in the next, while the groups are the same. Each kept as a part of a calculation, with what it read,
+        // noted to every unit that asks (not only the first).
+        readonly Dictionary<(string Column, string? Where), Calc> _totals = new();
 
         public (List<Value> Values, Dictionary<Value, int> Index)[] Sets => _g.Sets;
         public (List<Value> Values, Dictionary<Value, int> Index)? Across => _g.Across;
@@ -289,13 +291,14 @@ public sealed partial class Workbook
         /// subtotals. Null when it cannot be had that way: then the rows are gone through, and
         /// whatever is wrong with them is reported as it always was. A null column is `count()`.
         /// </summary>
-        public Value? Quick(string name, Column? column, int group, int cell)
+        public Value? Quick(string name, Column? column, int group, int cell, Formula formula, Expr? where = null)
         {
             if (!_g.Chunked || name is not ("sum" or "count" or "avg" or "min" or "max") || column == null && name != "count") return null;
             // (Added up once for the pivot: what is read is noted for each column of it that asks.)
             if (column != null && InFile(column) == null) return null;
+            if (where != null && !OfTheFile(where)) return null;
             if (column != null) _wb.Note(_source, column);
-            if (Totals(column) is not { } totals) return null;
+            if (Totals(column, formula, where) is not { } totals) return null;
             var t = totals[group * Slots + (cell >= 0 ? cell : Slots - 1)];
 
             if (column == null) return new NumberValue(t.Rows, Unit.None);
@@ -313,12 +316,37 @@ public sealed partial class Workbook
             return new NumberValue(name switch { "sum" => t.Sum, "avg" => t.Sum / t.Count, "min" => t.Min, _ => t.Max }, t.Unit!, t.Percent);
         }
 
-        // A column added up for every row and cell of the pivot: the chunks' subtotals, put where their keys belong.
-        GroupTotal[]? Totals(Column? column)
+        // Whether a condition of an aggregate over the pivot's rows means on a row of the file's table what it means on the
+        // source's (DESIGN.md §11.20): every column it names is one of the file's, through the source, and it adds up
+        // nothing itself (which, over the file's table, would be over other rows).
+        bool OfTheFile(Expr where)
         {
-            var name = column?.Name ?? "";
-            lock (_totals) if (_totals.TryGetValue(name, out var known)) return known;
+            if (Aggregate(where) != null) return false;
+            if (_where == null) return true;
+            foreach (var name in Names(where))
+                if (_source.Find(name) is { } c ? InFile(c)?.Name != name : _file!.Find(name) != null) return false;
+            return true;
+        }
 
+        // A column added up for every row and cell of the pivot: the chunks' subtotals, put where their keys belong.
+        GroupTotal[]? Totals(Column? column, Formula formula, Expr? where)
+        {
+            var key = (column?.Name ?? "", where == null ? null : formula.Slice(where));
+            Calc? known;
+            lock (_totals) _totals.TryGetValue(key, out known);
+            if (known != null) _wb.Recall(known);
+            else
+            {
+                // (The rows the condition keeps, of all the chunks side by side, before each chunk asks for its own.)
+                if (where != null) { _wb.AllCellsOf(_file!, where); _wb.KeptBeside(_file!, formula, where); }
+                known = _wb.Remember(() => TotalsNow(column, formula, where));
+                lock (_totals) _totals[key] = known;
+            }
+            return (GroupTotal[]?)known.Made;
+        }
+
+        GroupTotal[]? TotalsNow(Column? column, Formula formula, Expr? where)
+        {
             GroupTotal[]? totals = new GroupTotal[RowCount * Slots];
             var sizes = new int[_keys.Length];
             var pieces = Pieces();
@@ -330,7 +358,7 @@ public sealed partial class Workbook
                 if (combinations > MaxLocalGroups) { totals = null; break; }
                 if (combinations == 0) continue;
 
-                var local = LocalTotals(pieces[s].Segment, column == null ? null : InFile(column));
+                if (LocalTotals(pieces[s].Segment, column == null ? null : InFile(column), formula, where) is not { } local) { totals = null; break; }
                 for (int i = 0; i < local.Length; i++)
                 {
                     if (local[i].Rows == 0) continue;
@@ -351,25 +379,41 @@ public sealed partial class Workbook
                     if (Across != null) totals[group * Slots + cell].Add(local[i]);
                 }
             }
-            lock (_totals) return _totals[name] = totals;
+            return totals;
         }
 
-        // One chunk's rows counted, and one of its columns added up, for each combination of keys the chunk holds: a unit
-        // of the chunk, which reads its keys (units of the chunk too) and the column's cells there.
+        // One chunk's rows counted, and one of its columns added up, for each combination of keys the chunk holds, of the
+        // rows a condition keeps when there is one: a unit of the chunk, which reads its keys (units of the chunk too), the
+        // rows the condition keeps there (another) and the column's cells there. Null: the condition cannot be told on a
+        // row of the chunk (the rows are gone through, and what is wrong said as it always was).
         // (The column is the file's table's.)
-        GroupTotal[] LocalTotals(Segment segment, Column? column)
+        GroupTotal[]? LocalTotals(Segment segment, Column? column, Formula formula, Expr? where)
         {
-            var what = ("grouped", string.Join("|", _of.Select(k => $"{k.Name}@{(k.Raw is FieldColumn f ? f.Field : -1)}")), column?.Name ?? "", _where?.Text);
-            return _wb.OfChunk(_file!, segment, what, () =>
+            var what = ("grouped", string.Join("|", _of.Select(k => $"{k.Name}@{(k.Raw is FieldColumn f ? f.Field : -1)}")), column?.Name ?? "", _where?.Text, where == null ? null : formula.Slice(where));
+            return _wb.OfChunk<GroupTotal[]?>(_file!, segment, what, () =>
             {
                 var piece = new Piece(segment, Kept(segment), 0);
+                // (Of the chunk's rows, from 0 there, in order: as the pivot's own condition keeps them.)
+                int[]? passing = null;
+                if (where != null)
+                {
+                    var kept = _wb.KeptIn(_file!, segment, formula, where);
+                    if (kept.Untold >= 0) return null;
+                    passing = kept.Rows;
+                }
                 var keys = new ChunkKeys[_of.Length];
                 for (int k = 0; k < keys.Length; k++) keys[k] = KeysOf(segment, k);
                 long combinations = 1;
                 foreach (var k in keys) combinations *= k.Distinct.Length;
                 var totals = new GroupTotal[combinations];
-                for (int i = 0; i < piece.Count; i++)
+                for (int i = 0, p = 0; i < piece.Count; i++)
                 {
+                    if (passing != null)
+                    {
+                        int local = piece.Kept?[i] ?? i;
+                        while (p < passing.Length && passing[p] < local) p++;
+                        if (p == passing.Length || passing[p] != local) continue;
+                    }
                     int at = 0;
                     for (int k = 0; k < keys.Length; k++) at = at * keys[k].Distinct.Length + keys[k].Local[i];
                     totals[at].Rows++;
