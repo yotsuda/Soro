@@ -767,7 +767,14 @@ public sealed partial class Workbook
         }
 
         // (Of cumsum, prev and next, `where` says which rows count: the row asking need not be one of them. See Window.)
-        if (call.Where != null && !window)
+        if (call.Where != null && !window && rows is AllRows && ctx.Table == null && KeptByChunks(call.Where, ctx.Formula, source) is { } chunks)
+        {
+            if (call.Name == "count" && call.Arg == null) return new NumberValue(chunks.Sum(c => c.Of.Rows.Length), Unit.None);
+            var kept = new List<int>();
+            foreach (var (first, of) in chunks) foreach (int r in of.Rows) kept.Add(first + r);
+            rows = kept;
+        }
+        else if (call.Where != null && !window)
         {
             var kept = new List<int>();
             foreach (int r in rows)
@@ -990,6 +997,24 @@ public sealed partial class Workbook
                 if (Read(source, r, added) is NumberValue { Unit.IsAny: false } first) return zero with { Unit = first.Unit };
         }
         return result;
+    }
+
+    // The rows of a file's table a condition keeps, said where no row asks (a `value`, a check, a text): chunk by chunk,
+    // each the unit of its chunk that a table's `where` of the same text reads too (DESIGN.md §11.12), so that after an
+    // edit only the chunk it touched is gone through again. Null when the source has no chunks, or a row of it cannot be
+    // told: then the rows are gone through one by one, and what is wrong is said as it always was.
+    List<(int First, Keeping Of)>? KeptByChunks(Expr condition, Formula formula, TableData source)
+    {
+        if (source.Segments.Count == 0) return null;
+        AllCellsOf(source, condition);
+        var chunks = new List<(int First, Keeping Of)>(source.Segments.Count);
+        foreach (var s in source.Segments)
+        {
+            var of = KeptIn(source, s, formula, condition);
+            if (of.Untold >= 0) return null;
+            chunks.Add((s.FirstRow, of));
+        }
+        return chunks;
     }
 
     // A whole column of a CSV table, added up chunk by chunk: the subtotal of a chunk is a unit of its own (DESIGN.md

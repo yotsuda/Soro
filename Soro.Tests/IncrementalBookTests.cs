@@ -146,6 +146,39 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_condition_said_in_a_value_or_a_text_is_told_chunk_by_chunk()
+    {
+        // (DESIGN.md §11.12: where no row asks, the rows a condition keeps of a file's table are those of the chunks' units.)
+        const string where = "price > 3000円";
+        string book = Book + "\n\nvalue dear = sum(items.price where " + where + ")\n";
+        const string text = "{{ count(items.id where " + where + ") }} and {{ dear }}";
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate(book);
+        Assert.Empty(before.Diagnostics);
+        Assert.Equal(desk.Fresh(book).Embed(text), before.Embed(text));
+        Assert.Contains(before.Units.Keys.OfType<ChunkKey>(), k => k.What is ("where", where));
+
+        // Row 2500 (on line 2501) is kept now: its price 2600 becomes 9600. Only its chunk is told again.
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate(book);
+        Assert.Equal(desk.Fresh(book).Embed(text), after.Embed(text));
+        Assert.NotEqual(before.Embed(text), after.Embed(text));
+        var touched = after.FindTable("items")!.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
+        var told = after.Units.Where(u => u.Key is ChunkKey { What: ("where", where) } && !(before.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value)))
+            .Select(u => (ChunkKey)u.Key).ToList();
+        Assert.NotEmpty(told);
+        Assert.All(told, k => Assert.Same(touched, k.Chunk));
+
+        // A row it cannot tell (an empty price): as the rows gone through one by one say.
+        var price = new CsvSheet(desk.Tree).Locate(3500, 2)!;
+        desk.Tree = desk.Tree.WithChange(price.StartLine, price.StartCharacter, price.EndLine, price.EndCharacter, "");
+        var third = desk.Calculate(book);
+        var fresh = desk.Fresh(book);
+        Assert.Equal(fresh.Embed(text), third.Embed(text));
+        Same(third, fresh);
+    }
+
+    [Fact]
     public void The_rows_of_keys_are_found_where_they_are_after_each_edit()
     {
         // The index is made from the one before (DESIGN.md §11.8): a key is found where its row is now, a key said twice

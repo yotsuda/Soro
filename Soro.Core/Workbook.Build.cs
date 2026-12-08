@@ -890,7 +890,7 @@ public sealed partial class Workbook
             // it touched is gone through again. The first row that cannot be told is said once, of them all.
             var parts = source.Segments.Count > 0
                 ? source.Segments.Select(s => (First: s.FirstRow, Of: KeptIn(source, s, where)))
-                : [(First: 0, Of: RowsKept(where, source, 0, source.RowCount))];
+                : [(First: 0, Of: RowsKept(where, where.Root, source, 0, source.RowCount))];
             bool said = false;
             foreach (var (first, of) in parts)
             {
@@ -920,10 +920,14 @@ public sealed partial class Workbook
 
     // Which rows of a chunk of a file's table a condition keeps: a unit of the chunk. (The key is the condition's text, of
     // the chunk and not of a table that keeps them: tables that choose from one source by one condition read one unit.)
-    Keeping KeptIn(TableData source, Segment s, Formula where) =>
-        OfChunk(source, s, ("where", where.Text), () => RowsKept(where, source, s.FirstRow, s.Cells.Rows.Length));
+    // A condition is said in a formula: the whole of it (a table's `where`), or a part (an aggregate's, said where no row
+    // asks: in a `value`, a check, a text). Read of the source's rows and of the book's values, it means what its text says.
+    Keeping KeptIn(TableData source, Segment s, Formula where) => KeptIn(source, s, where, where.Root);
 
-    Keeping RowsKept(Formula where, TableData source, int first, int count)
+    Keeping KeptIn(TableData source, Segment s, Formula formula, Expr condition) =>
+        OfChunk(source, s, ("where", formula.Slice(condition)), () => RowsKept(formula, condition, source, s.FirstRow, s.Cells.Rows.Length));
+
+    Keeping RowsKept(Formula formula, Expr condition, TableData source, int first, int count)
     {
         var rows = new List<int>();
         int untold = -1;
@@ -931,7 +935,7 @@ public sealed partial class Workbook
         for (int i = 0; i < count; i++)
         {
             At(source, first + i);
-            var v = Chooses(Eval(where.Root, RowCtx(source, first + i, where, null)));
+            var v = Chooses(Eval(condition, RowCtx(source, first + i, formula, null)));
             if (v is BoolValue b) { if (b.B) rows.Add(i); continue; }
             if (untold >= 0) continue;
             untold = i;
