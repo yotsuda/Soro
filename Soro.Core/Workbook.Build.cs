@@ -121,7 +121,7 @@ public sealed partial class Workbook
     void HoldQuotes(IReadOnlyDictionary<object, Calc> before)
     {
         var held = new Dictionary<object, Calc>();
-        var kinds = new Dictionary<(string Table, object What), ChunkKind>();
+        var kinds = new Dictionary<KindKey, ChunkKind>();
         var seen = new HashSet<Calc>();
         // (What was read, to be looked at: held when this version has not made or taken it, and then what it read.)
         var reads = new Stack<Calc>();
@@ -131,19 +131,19 @@ public sealed partial class Workbook
             switch (read.Key)
             {
                 case ChunkKey chunk:
-                    if (ChunkNow(chunk) == null && _kindsBefore != null && _kindsBefore.TryGetValue((chunk.Table, chunk.What), out var holding)
+                    if (ChunkNow(chunk) == null && _kindsBefore != null && _kindsBefore.TryGetValue(chunk.Kind, out var holding)
                         && holding.Chunks.TryGetValue(chunk.Chunk, out var was) && ReferenceEquals(was, read) && seen.Add(read))
                     {
-                        kinds.TryAdd((chunk.Table, chunk.What), holding);
+                        kinds.TryAdd(chunk.Kind, holding);
                         ReadsOf(read.Reads.Keys);
                     }
                     break;
                 case KindKey k:
                     bool made;
-                    lock (_kinds) made = _kinds.ContainsKey((k.Table, k.What));
-                    if (!made && _kindsBefore != null && _kindsBefore.TryGetValue((k.Table, k.What), out var kind) && ReferenceEquals(kind.Unit, read) && seen.Add(read))
+                    lock (_kinds) made = _kinds.ContainsKey(k);
+                    if (!made && _kindsBefore != null && _kindsBefore.TryGetValue(k, out var kind) && ReferenceEquals(kind.Unit, read) && seen.Add(read))
                     {
-                        kinds.TryAdd((k.Table, k.What), kind);
+                        kinds.TryAdd(k, kind);
                         ReadsOf(kind.Reads);
                     }
                     break;

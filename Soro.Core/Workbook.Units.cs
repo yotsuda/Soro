@@ -74,7 +74,15 @@ internal sealed class Calc(object key, object green)
 }
 
 /// <summary>Which unit: the cells of a column of a table (by the table's key: its name, or the name of a table of its own the book makes).</summary>
-internal sealed record CellsKey(string Table, string Column);
+internal sealed record CellsKey(string Table, string Column)
+{
+    // (Looked up for each block of cells a chunk's unit read, when the units of a kind are carried: worked out once.)
+    readonly int _hash = HashCode.Combine(Table, Column);
+
+    public override int GetHashCode() => _hash;
+
+    public bool Equals(CellsKey? other) => ReferenceEquals(this, other) || other is not null && _hash == other._hash && Table == other.Table && Column == other.Column;
+}
 
 /// <summary>Which unit: the rows of a table.</summary>
 internal sealed record RowsKey(string Table);
@@ -96,6 +104,11 @@ internal sealed record ChunkKey(string Table, object What, ChunkCells Chunk)
 {
     // (Looked up tens of thousands of times a version, by a `what` of several texts: its hash is worked out once.)
     readonly int _hash = HashCode.Combine(Table, What, Chunk);
+
+    // (The kind it is of, by which the chunks of one kind are held together: its hash worked out once too.)
+    readonly KindKey _kind = new(Table, What);
+
+    internal KindKey Kind => _kind;
 
     public override int GetHashCode() => _hash;
 
@@ -271,9 +284,9 @@ public sealed partial class Workbook
                 return ChunkNow(k) ?? (TableOf(k.Table) is { } of && of.HasChunk(k.Chunk) ? KeptChunk(k) : null);
             case KindKey k:
                 // (The kind this version has; else the one before, when it can be taken whole: DESIGN.md §11.19.)
-                lock (_kinds) if (_kinds.TryGetValue((k.Table, k.What), out var kind)) return kind.Unit;
-                if (!TakeKind(k.Table, k.What)) return null;
-                lock (_kinds) return _kinds.TryGetValue((k.Table, k.What), out var taken) ? taken.Unit : null;
+                lock (_kinds) if (_kinds.TryGetValue(k, out var kind)) return kind.Unit;
+                if (!TakeKind(k)) return null;
+                lock (_kinds) return _kinds.TryGetValue(k, out var taken) ? taken.Unit : null;
             default:
                 return _units.GetValueOrDefault(key) is { } unit && !ReferenceEquals(unit, Settling) ? unit : null;
         }
@@ -441,9 +454,9 @@ public sealed partial class Workbook
     {
         if (ChunkBefore(key) is not { Done: true, Loose: false } old) return null;
         // (Of a kind of chunk whose units were all taken at once: DESIGN.md §11.16.)
-        if (TakeKind(key.Table, key.What) && ReferenceEquals(ChunkNow(key), old)) return old;
+        if (TakeKind(key.Kind) && ReferenceEquals(ChunkNow(key), old)) return old;
         // (Of a kind carried: what stayed of it is in this version's kind; the rest is made.)
-        lock (_kinds) if (_kindsCarried.Contains((key.Table, key.What))) return ReferenceEquals(ChunkNow(key), old) ? old : null;
+        lock (_kinds) if (_kindsCarried.Contains(key.Kind)) return ReferenceEquals(ChunkNow(key), old) ? old : null;
         Interlocked.Increment(ref _chunksLookedAt);
         _units[key] = Settling;
         foreach (var read in old.Reads.Keys)
@@ -490,22 +503,22 @@ public sealed partial class Workbook
     // The unit of a chunk this version has (made or taken), or the version before had; null: none.
     Calc? ChunkNow(ChunkKey key)
     {
-        lock (_kinds) return _kinds.TryGetValue((key.Table, key.What), out var kind) && kind.Chunks.TryGetValue(key.Chunk, out var unit) ? unit : null;
+        lock (_kinds) return _kinds.TryGetValue(key.Kind, out var kind) && kind.Chunks.TryGetValue(key.Chunk, out var unit) ? unit : null;
     }
 
     // The unit of the kind that holds a chunk's unit in this version; null: none holds it.
     Calc? KindHolding(ChunkKey key, Calc unit)
     {
         lock (_kinds)
-            return _kinds.TryGetValue((key.Table, key.What), out var kind) && kind.Chunks.TryGetValue(key.Chunk, out var held) && ReferenceEquals(held, unit) ? kind.Unit : null;
+            return _kinds.TryGetValue(key.Kind, out var kind) && kind.Chunks.TryGetValue(key.Chunk, out var held) && ReferenceEquals(held, unit) ? kind.Unit : null;
     }
 
     Calc? ChunkBefore(ChunkKey key) =>
-        _kindsBefore != null && _kindsBefore.TryGetValue((key.Table, key.What), out var kind) && kind.Chunks.TryGetValue(key.Chunk, out var unit) ? unit : null;
+        _kindsBefore != null && _kindsBefore.TryGetValue(key.Kind, out var kind) && kind.Chunks.TryGetValue(key.Chunk, out var unit) ? unit : null;
 
-    readonly Dictionary<(string Table, object What), ChunkKind> _kinds = [];
-    Dictionary<(string Table, object What), ChunkKind>? _kindsBefore;
-    readonly HashSet<(string Table, object What)> _kindsLookedAt = [];
+    readonly Dictionary<KindKey, ChunkKind> _kinds = [];
+    Dictionary<KindKey, ChunkKind>? _kindsBefore;
+    readonly HashSet<KindKey> _kindsLookedAt = [];
 
     // A unit of a chunk made or taken now, put in its kind (a kind taken from the version before is copied first); kept
     // among the version's units when the table has no kind (no rows).
@@ -513,17 +526,17 @@ public sealed partial class Workbook
     {
         if (TableOf(key.Table) is not { } t) { _units[key] = unit; return; }
         if (_units.TryGetValue(key, out var there) && (ReferenceEquals(there, unit) || ReferenceEquals(there, Settling))) _units.Remove(key);
-        var at = (key.Table, key.What);
+        var at = key.Kind;
         lock (_kinds)
         {
-            if (!_kinds.TryGetValue(at, out var kind) || !ReferenceEquals(kind.Rows, t.Rows)) _kinds[at] = kind = new ChunkKind(new KindKey(key.Table, key.What), t.Rows!);
+            if (!_kinds.TryGetValue(at, out var kind) || !ReferenceEquals(kind.Rows, t.Rows)) _kinds[at] = kind = new ChunkKind(key.Kind, t.Rows!);
             else if (kind.Shared) _kinds[at] = kind = kind.Copy();
             kind.Chunks[key.Chunk] = unit;
             kind.Said.AddRange(unit.Said);
             if (!unit.Done || unit.Loose) kind.Loose = true;
             // (A chunk of another kind read, as the totals of a chunk read its keys: that kind, which is taken whole or not.)
             foreach (var read in unit.Reads.Keys)
-                kind.Reads.Add(read.Key is ChunkKey of && _kinds.TryGetValue((of.Table, of.What), out var other) && !ReferenceEquals(other, kind)
+                kind.Reads.Add(read.Key is ChunkKey of && _kinds.TryGetValue(of.Kind, out var other) && !ReferenceEquals(other, kind)
                     && other.Chunks.TryGetValue(of.Chunk, out var held) && ReferenceEquals(held, read) ? other.Unit : read);
             if (unit.Blocks != null)
                 foreach (var (column, _) in unit.Blocks)
@@ -536,14 +549,13 @@ public sealed partial class Workbook
     // each unit read and each column read at the rows are this version's too. When what is not is only the rows, the
     // columns or other kinds (a file grew, a cell was typed), the chunks that stayed are carried into this version's kind
     // at once (Carry), and false. Else false: each chunk is looked at.
-    bool TakeKind(string table, object what)
+    bool TakeKind(KindKey at)
     {
-        var at = (table, what);
         ChunkKind? kind;
         lock (_kinds)
             if (_kindsBefore == null || !_kindsLookedAt.Add(at) || _kinds.ContainsKey(at) || !_kindsBefore.TryGetValue(at, out kind) || kind.Loose)
                 return false;
-        if (TableOf(table) is not { } t) return false;
+        if (TableOf(at.Table) is not { } t) return false;
         bool whole = ReferenceEquals(t.Rows, kind.Rows);
         // (Another kind read: taken or carried first, so that its chunks are there to be looked at.)
         foreach (var read in kind.Reads)
@@ -577,7 +589,7 @@ public sealed partial class Workbook
     // each of a chunk the table still has, whose units of other kinds it read are those this version has for the chunk,
     // and whose blocks of cells it read are the blocks here. (What else the kind read was found the same by TakeKind.) Under
     // one lock, by looking up, as KeptChunk would find them one by one; the other chunks are made.
-    void Carry(TableData t, (string Table, object What) at, ChunkKind before)
+    void Carry(TableData t, KindKey at, ChunkKind before)
     {
         var stores = new Dictionary<CellsKey, CellStore?>();
         foreach (var (column, _) in before.Columns) stores[column] = TableOf(column.Table)?.Find(column.Column)?.Cells;
@@ -587,17 +599,28 @@ public sealed partial class Workbook
         {
             if (_kinds.ContainsKey(at)) return;
             var kind = new ChunkKind(before.Key, t.Rows!);
+            kind.Chunks.EnsureCapacity(before.Chunks.Count);
+            // What a unit that stays puts among what the kind reads, found as it is looked at: a chunk of another kind as
+            // that kind, which is taken whole or not; anything else as it is.
+            var reads = new List<Calc>();
             bool Stays(Calc unit, ChunkCells chunk)
             {
+                reads.Clear();
                 foreach (var read in unit.Reads.Keys)
                     switch (read.Key)
                     {
                         case ChunkKey of:
-                            var holding = (of.Table, of.What).Equals(at) ? kind : _kinds.GetValueOrDefault((of.Table, of.What));
+                            bool own = of.Kind.Equals(at);
+                            var holding = own ? kind : _kinds.GetValueOrDefault(of.Kind);
                             if (holding == null || !holding.Chunks.TryGetValue(of.Chunk, out var now) || !ReferenceEquals(now, read)) return false;
+                            reads.Add(own ? read : holding.Unit);
                             break;
                         case KindKey of:
-                            if (!_kinds.TryGetValue((of.Table, of.What), out var other) || !ReferenceEquals(other.Unit, read)) return false;
+                            if (!_kinds.TryGetValue(of, out var other) || !ReferenceEquals(other.Unit, read)) return false;
+                            reads.Add(read);
+                            break;
+                        default:
+                            reads.Add(read);
                             break;
                     }
                 foreach (var (column, block) in unit.Blocks ?? [])
@@ -610,11 +633,12 @@ public sealed partial class Workbook
                 looked++;
                 if (!Stays(unit, chunk)) continue;
                 kind.Chunks[chunk] = unit;
-                kind.Said.AddRange(unit.Said);
-                said.AddRange(unit.Said);
-                foreach (var read in unit.Reads.Keys)
-                    kind.Reads.Add(read.Key is ChunkKey of && !(of.Table, of.What).Equals(at) && _kinds.TryGetValue((of.Table, of.What), out var other)
-                        && other.Chunks.TryGetValue(of.Chunk, out var held) && ReferenceEquals(held, read) ? other.Unit : read);
+                if (unit.Said.Count > 0)
+                {
+                    kind.Said.AddRange(unit.Said);
+                    said.AddRange(unit.Said);
+                }
+                foreach (var read in reads) kind.Reads.Add(read);
                 foreach (var (column, _) in unit.Blocks ?? [])
                     if (!kind.Columns.ContainsKey(column))
                         kind.Columns[column] = TableOf(column.Table)?.Find(column.Column)?.Calc is { } c && !ReferenceEquals(c, Settling) ? c : null;
@@ -627,7 +651,7 @@ public sealed partial class Workbook
         Interlocked.Increment(ref _kindsCarriedCount);
     }
 
-    readonly HashSet<(string Table, object What)> _kindsCarried = [];
+    readonly HashSet<KindKey> _kindsCarried = [];
     int _kindsTaken, _chunksLookedAt, _kindsCarriedCount;
 
     /// <summary>
