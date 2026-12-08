@@ -366,6 +366,45 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_quote_not_asked_for_in_one_version_is_taken_in_the_next()
+    {
+        // (DESIGN.md §11.32: a version whose preview was not shown, typed on fast, asked for no quote; the next counted every
+        // quote of the whole file again, a second and more of a log of a million rows.)
+        const string cheap = "price < 1000円";
+        const string quoting = "{{ count(items.id where " + cheap + ") }}";
+        var desk = new Desk(Csv(5000));
+        var first = desk.Calculate();
+        string told = first.Embed(quoting);
+        Assert.Equal("900", told);
+        bool Quote(object k) => k is LeafKey { Kind: "quote" };
+        var quote = first.Units.Single(u => Quote(u.Key));
+
+        // One version that shows nothing, then one that does: the quote of the first, and what it read of the chunks.
+        desk.Calculate();
+        var third = desk.Calculate();
+        Assert.Equal(told, third.Embed(quoting));
+        Assert.Same(quote.Value, third.Units[quote.Key]);
+        var chunks = third.Units.Where(u => u.Key is ChunkKey { What: ("where", cheap) }).ToList();
+        Assert.True(chunks.Count > 1);
+        Assert.All(chunks, u => Assert.Same(first.Units[u.Key], u.Value));
+
+        // A row it counts changed in the version that showed nothing: counted again, as from nothing.
+        void Price(int row, string price)
+        {
+            var at = new CsvSheet(desk.Tree).Locate(row, 2)!;
+            desk.Tree = desk.Tree.WithChange(at.StartLine, at.StartCharacter, at.EndLine, at.EndCharacter, price);
+        }
+        Price(100, "1200");      // (counted no more)
+        desk.Calculate();
+        Price(3000, "800");      // (counted now)
+        desk.Calculate();
+        Price(4000, "");         // (a row it cannot tell)
+        desk.Calculate();
+        var last = desk.Calculate();
+        Assert.Equal(desk.Fresh().Embed(quoting), last.Embed(quoting));
+    }
+
+    [Fact]
     public void The_rows_a_table_marks_are_a_unit_taken_while_its_marks_and_rows_stay_and_told_chunk_by_chunk()
     {
         // (DESIGN.md §11.25: the grid of a file marks the rows a book marks after every version; they were asked of every row.)

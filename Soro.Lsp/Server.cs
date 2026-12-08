@@ -177,7 +177,10 @@ public sealed partial class Server(JsonRpc rpc)
     /// not shown one by one, letter by letter; the newest is shown once the moment is over. One version after a pause is
     /// shown at once.
     /// </summary>
-    public static TimeSpan PreviewPause { get; set; } = TimeSpan.FromMilliseconds(250);
+    public static TimeSpan PreviewPause { get; set; } = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>How long a book is calculated before the editor is told how its reading goes (a bar in a notice).</summary>
+    public static TimeSpan ProgressAfter { get; set; } = TimeSpan.FromMilliseconds(500);
 
     static bool IsCsv(string uri) => uri.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
 
@@ -577,13 +580,16 @@ public sealed partial class Server(JsonRpc rpc)
                 {
                     // How the reading goes is sent to the editor (a bar while a book of many files opens), at most a few times
                     // a second; and each step gives the book its time again.
-                    long sent = 0;
+                    long sent = 0, began = Environment.TickCount64;
                     var calculating = Task.Run(() =>
                     {
                         Workbook.Progress.Value = (done, of, what) =>
                         {
                             if (!patient) try { limit.CancelAfter(CalculationLimit); } catch (ObjectDisposedException) { }
                             long now = Environment.TickCount64;
+                            // (A book calculated in a moment, as one is after a letter typed, shows no bar: it came and went at
+                            // every letter. Only one that has gone on for a while is told.)
+                            if (now - began < ProgressAfter.TotalMilliseconds) return;
                             if (now - Interlocked.Read(ref sent) < 200 && done != of) return;
                             Interlocked.Exchange(ref sent, now);
                             _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, done, of, what });
