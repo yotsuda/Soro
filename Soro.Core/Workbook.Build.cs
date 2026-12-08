@@ -109,14 +109,14 @@ public sealed partial class Workbook
         Build();
         Evaluate();
         _stop = default;
-        // (What a text quotes is worked out when it is shown: those of the version before are looked at then, with what
-        // they read that this version has not made, as what is known of the chunks of a quote's `where`. The rest of that
-        // version is not held.)
+        // (What a text quotes is worked out when it is shown, and the rows a table marks when they are asked for: those of
+        // the version before are looked at then, with what they read that this version has not made, as what is known of
+        // the chunks of a quote's `where` or a mark's condition. The rest of that version is not held.)
         if (_before != null) HoldQuotes(_before);
     }
 
-    // The quotes of the version before, and what they read (and that read) that this version has not made or taken: a
-    // unit, or the kind a chunk's unit is held by (DESIGN.md §11.19).
+    // The quotes and the marked rows of the version before, and what they read (and that read) that this version has not
+    // made or taken: a unit, or the kind a chunk's unit is held by (DESIGN.md §11.19, §11.25).
     void HoldQuotes(IReadOnlyDictionary<object, Calc> before)
     {
         var held = new Dictionary<object, Calc>();
@@ -125,7 +125,7 @@ public sealed partial class Workbook
         // (What was read, to be looked at: held when this version has not made or taken it, and then what it read.)
         var reads = new Stack<Calc>();
         void ReadsOf(IEnumerable<Calc> of) { foreach (var read in of) reads.Push(read); }
-        foreach (var (key, unit) in before) if (key is LeafKey { Kind: "quote" }) { held[key] = unit; ReadsOf(unit.Reads.Keys); }
+        foreach (var (key, unit) in before) if (key is LeafKey { Kind: "quote" or "marked" }) { held[key] = unit; ReadsOf(unit.Reads.Keys); }
         while (reads.TryPop(out var read))
             switch (read.Key)
             {

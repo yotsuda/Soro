@@ -920,10 +920,10 @@ public sealed partial class Server(JsonRpc rpc)
     //
     // A CSV file's own grid marks the rows that a book bookmarks (`mark` under a table that reads the file), as it
     // shows what a book cannot read in the file: of every book that is open, and every table of it, together; each
-    // mark says whose it is. They are found after the book is calculated, in a while and by the way: a table's rows are
-    // gone through a stretch at a time, between which whatever else is asked is answered, and a book that has been
-    // calculated anew meanwhile ends the going through. (A mark by a condition means asking the condition of every
-    // row; one that names its row is found at once.)
+    // mark says whose it is. They are found after the book is calculated, in a while and by the way: the marked rows of
+    // a table (a unit of the book: taken from the version before while its marks and its rows stay, DESIGN.md §11.25)
+    // are put at their places a stretch at a time, between which whatever else is asked is answered, and a book that
+    // has been calculated anew meanwhile ends the going through.
 
     // By book (its URI): by file (its path): the lines of the file (from 1) that are marked, each with who marks it.
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, Dictionary<int, string>>> _fileMarks = new();
@@ -964,14 +964,18 @@ public sealed partial class Server(JsonRpc rpc)
                 foreach (var t in marking)
                 {
                     string who = $"{Path.GetFileName(doc.Path)}: {t.Name}";
-                    for (int r = 0; r < t.RowCount; r++)
+                    await Task.Yield();
+                    if (!ReferenceEquals(doc.Book, book)) return;       // calculated anew meanwhile: that book finds its own
+                    // (The marked rows are a unit of the book: of a version whose marks and rows stayed, those of the one before.)
+                    var marked = book.MarkedRows(t);
+                    for (int i = 0; i < marked.Length; i++)
                     {
-                        if (r % Math.Max(MarkStretch, 1) == 0)
+                        if (i > 0 && i % Math.Max(MarkStretch, 1) == 0)
                         {
                             await Task.Yield();
-                            if (!ReferenceEquals(doc.Book, book)) return;       // calculated anew meanwhile: that book finds its own
+                            if (!ReferenceEquals(doc.Book, book)) return;
                         }
-                        if (!book.IsMarked(t, r) || book.PlaceOf(t, r) is not var (file, line) || !open.Contains(file)) continue;
+                        if (book.PlaceOf(t, marked[i]) is not var (file, line) || !open.Contains(file)) continue;
                         if (!found.TryGetValue(file, out var lines)) found[file] = lines = [];
                         lines[line + 1] = who;
                     }

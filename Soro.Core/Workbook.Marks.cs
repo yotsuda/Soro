@@ -150,6 +150,13 @@ public sealed partial class Workbook
         // (A table looked at through a filter or a sort: the row of the table itself.)
         (t, row) = Named(t, row);
         if (MarksOf(t) is not { } marks || row < 0 || row >= t.RowCount) return false;
+        // (The marked rows found already: looked up among them.)
+        if (marks.All is { } all) return Array.BinarySearch(all, row) >= 0;
+        return IsMarked(t, row, marks);
+    }
+
+    bool IsMarked(TableData t, int row, Marks marks)
+    {
         if (row < marks.Known.Length && marks.Known[row] is { } known) return known;
         bool marked = false;
         if (marks.Places.Count > 0)
@@ -196,19 +203,46 @@ public sealed partial class Workbook
         return (named, conditions);
     }
 
-    /// <summary>The marked rows of a table, in its own order: found once, and kept.</summary>
+    /// <summary>
+    /// The marked rows of a table, in its own order: a unit of the book (DESIGN.md §11.25), made when they are first
+    /// asked for (the grid of a file marks them, a reader asks for the marked rows alone), and taken from the version
+    /// before while its `mark` lines, its rows and what their conditions read stay. A condition is asked of a file's table
+    /// chunk by chunk, each the unit a `where` of the same text reads too: when the log grows, only its new chunks.
+    /// </summary>
     public int[] MarkedRows(TableData t)
     {
         t = Named(t, 0).Table;
         if (MarksOf(t) is not { } marks) return [];
         if (marks.All != null) return marks.All;
-        var rows = new List<int>();
-        for (int r = 0; r < t.RowCount; r++)
+        // (A table of no unit of its own, made to look at another: worked out, not kept.)
+        if (t.Key == null || !ReferenceEquals(TableOf(t.Key), t)) return marks.All = MarkedNow(t, marks);
+        var green = new Green([.. BookMarks.Concat(MarksUnder(t)).Select(m => m.At)]);
+        lock (_units) return marks.All = Made(new LeafKey("marked", t.Key, t.Name), green, () => MarkedNow(t, marks));
+    }
+
+    int[] MarkedNow(TableData t, Marks marks)
+    {
+        Note(t.Rows);
+        var marked = new bool[t.RowCount];
+        // The rows a place or a key names: asked of every row only when the book names some.
+        if (marks.Places.Count > 0 || marks.Keys.Count > 0)
         {
-            if ((r & 0xfff) == 0) Alive();
-            if (IsMarked(t, r)) rows.Add(r);
+            var named = new Marks { Places = marks.Places, Keys = marks.Keys, Known = new bool?[t.RowCount], Named = marks.Named };
+            for (int r = 0; r < t.RowCount; r++) marked[r] = IsMarked(t, r, named);
         }
-        return marks.All = [.. rows];
+        // The rows a condition holds for: of a file's table, the rows its chunks keep; else (or when a row of it cannot
+        // be told) asked of each row.
+        foreach (var condition in marks.Conditions)
+        {
+            if (KeptByChunks(condition.Root, condition, t) is { } chunks)
+                foreach (var (first, of) in chunks) foreach (int r in of.Rows) marked[first + r] = true;
+            else
+                for (int r = 0; r < t.RowCount; r++)
+                    if (!marked[r] && Eval(condition.Root, new Ctx(t, r, null, condition, null)) is BoolValue { B: true }) marked[r] = true;
+        }
+        var rows = new List<int>();
+        for (int r = 0; r < marked.Length; r++) if (marked[r]) rows.Add(r);
+        return [.. rows];
     }
 
     /// <summary>

@@ -23,26 +23,32 @@ interface BookMessage { uri: string; version: number; book: unknown }
 interface BookText { text: string; line: number; shown?: string | null; html?: string }
 
 // The HTML of each text that was made, by the text: a book is sent again at every key, and its texts are mostly the same.
+// Only what the books shown now have is kept (forgetTexts): a text typed on leaves one behind at every key.
 const textHtml = new Map<string, string>();
 
-/** Puts the HTML that is known into the texts of a book (its own, its tables', its charts'); answers with the texts whose HTML is not known yet. */
+/** Each text of a book (its own, its tables', its charts', its pages'), as it is shown: with what it quotes put in. */
+function* textsOf(book: unknown): Generator<BookText> {
+    const whole = book as { texts?: BookText[] | null; tables?: unknown[]; charts?: unknown[]; pages?: unknown[] | null } | null;
+    for (const holder of [whole, ...(whole?.tables ?? []), ...(whole?.charts ?? []), ...(whole?.pages ?? [])])
+        yield* (holder as { texts?: BookText[] | null } | null)?.texts ?? [];
+}
+const written = (text: BookText): string => text.shown ?? text.text;
+
+/** Puts the HTML that is known into the texts of a book; answers with the texts whose HTML is not known yet. */
 function setTexts(book: unknown): string[] {
     const missing = new Set<string>();
-    const of = (holder: unknown): void => {
-        for (const text of (holder as { texts?: BookText[] | null } | null)?.texts ?? []) {
-            // (What is set is the text with what it quotes of the book put in: other numbers, another HTML.)
-            const written = text.shown ?? text.text;
-            const html = textHtml.get(written);
-            if (html === undefined) missing.add(written); else text.html = html;
-        }
-    };
-    const whole = book as { tables?: unknown[]; charts?: unknown[]; pages?: unknown[] | null } | null;
-    of(whole);
-    for (const table of whole?.tables ?? []) of(table);
-    for (const chart of whole?.charts ?? []) of(chart);
-    for (const page of whole?.pages ?? []) of(page);
-    if (textHtml.size > 2000) textHtml.clear();
+    for (const text of textsOf(book)) {
+        const html = textHtml.get(written(text));
+        if (html === undefined) missing.add(written(text)); else text.html = html;
+    }
     return [...missing];
+}
+
+/** Lets go of the HTML of texts no book shown now has (of a version typed over, of a book closed). */
+function forgetTexts(): void {
+    const used = new Set<string>();
+    for (const message of latest.values()) for (const text of textsOf(message.book)) used.add(written(text));
+    for (const text of textHtml.keys()) if (!used.has(text)) textHtml.delete(text);
 }
 
 let client: LanguageClient | undefined;
@@ -161,6 +167,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         // The texts of the book (```md) are Markdown: VS Code's own Markdown makes HTML of them. What was made before is
         // put in at once; a text that is new is shown as it is written for the moment it takes, and then again as HTML.
         const fresh = setTexts(message.book);
+        forgetTexts();
         show();
         if (fresh.length > 0) {
             void Promise.all(fresh.map(async text => {
@@ -659,6 +666,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             // A book whose preview is still open stays open to the server (which calculates the books that are open): its text is opened again.
             if ([...previews].some(one => one.uri === closed)) { void vscode.workspace.openTextDocument(document.uri); return; }
             latest.delete(closed);
+            forgetTexts();
             if (foldersOf.delete(closed)) watchOutside();
         }),
         { dispose: () => { foldersOf.clear(); watchOutside(); } },

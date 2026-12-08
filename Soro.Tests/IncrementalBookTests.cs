@@ -366,6 +366,45 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void The_rows_a_table_marks_are_a_unit_taken_while_its_marks_and_rows_stay_and_told_chunk_by_chunk()
+    {
+        // (DESIGN.md §11.25: the grid of a file marks the rows a book marks after every version; they were asked of every row.)
+        string book = Book.Replace("  check taxed > 0円\n", "  check taxed > 0円\n  mark taxed > 3300円\n");
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate(book);
+        var marked = before.MarkedRows(before.FindTable("items")!);
+        // (taxed = (100 + i) × 1.1 > 3300: the rows from 2901.)
+        Assert.Equal(Enumerable.Range(2901, 2099), marked);
+        Assert.Contains(before.Units.Keys, k => k is LeafKey { Kind: "marked" });
+        Assert.Contains(before.Units.Keys.OfType<ChunkKey>(), k => k.What is ("where", "taxed > 3300円"));
+
+        // The book's text changed elsewhere (a page): the marked rows are those of the version before.
+        string paged = book + "\n\npage notes\n  ```md\n  a word\n  ```\n";
+        var same = desk.Calculate(paged);
+        Assert.Same(marked, same.MarkedRows(same.FindTable("items")!));
+        Assert.True(same.IsMarked(same.FindTable("items")!, 2901));
+        Assert.False(same.IsMarked(same.FindTable("items")!, 2900));
+
+        // Row 2500 is marked now (its price 2600 becomes 9600): only its chunk is told again.
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate(paged);
+        var now = after.MarkedRows(after.FindTable("items")!);
+        var fresh = desk.Fresh(paged);
+        Assert.Equal(fresh.MarkedRows(fresh.FindTable("items")!), now);
+        Assert.Contains(2500, now);
+        var touched = after.FindTable("items")!.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
+        var told = after.Units.Where(u => u.Key is ChunkKey { What: ("where", "taxed > 3300円") } && !(same.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value)))
+            .Select(u => (ChunkKey)u.Key).ToList();
+        Assert.NotEmpty(told);
+        Assert.All(told, k => Assert.Same(touched, k.Chunk));
+
+        // The mark changed: found anew.
+        string other = paged.Replace("mark taxed > 3300円", "mark taxed > 5400円");
+        var changed = desk.Calculate(other);
+        Assert.Equal(Enumerable.Range(4810, 190).Prepend(2500), changed.MarkedRows(changed.FindTable("items")!));
+    }
+
+    [Fact]
     public void The_rows_of_keys_are_found_where_they_are_after_each_edit()
     {
         // The index is made from the one before (DESIGN.md §11.8): a key is found where its row is now, a key said twice
