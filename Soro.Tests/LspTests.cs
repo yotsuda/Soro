@@ -423,6 +423,36 @@ public class LspTests
     }
 
     [Fact]
+    public async Task A_client_that_tells_of_changes_is_given_the_folders_to_watch_and_what_it_tells_is_listed_again()
+    {
+        // (DESIGN.md §11.17: what a pattern finds is kept until the client tells of a change under its folder.)
+        var dir = TestDirs.New();
+        Directory.CreateDirectory(Path.Combine(dir, "logs"));
+        File.WriteAllText(Path.Combine(dir, "logs", "a.csv"), "n\n1\n2\n");
+        string uri = UriOf(Path.Combine(dir, "book.soro"));
+        const string book = "table runs from logs/*.csv\n";
+        var (rpc, client) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { }, initializationOptions = new { tellsFileChanges = true } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+        int Rows(JsonElement preview) => preview.GetProperty("book").GetProperty("tables")[0].GetProperty("rowCount").GetInt32();
+        Assert.Equal(2, Rows(Take(client.Previews)));
+        var files = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/book/files", new { uri });
+        Assert.Equal([Path.Combine(dir, "logs")], files.GetProperty("folders").EnumerateArray().Select(f => new Uri(f.GetString()!).LocalPath));
+
+        // A file put in the folder, told with the asking: found.
+        var added = Path.Combine(dir, "logs", "b.csv");
+        File.WriteAllText(added, "n\n3\n");
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/refreshPreview", new { uri, changed = new[] { UriOf(added) } });
+        Assert.Equal(3, Rows(Take(client.Previews)));
+
+        // The window back to the front: anything may have changed.
+        File.WriteAllText(Path.Combine(dir, "logs", "c.csv"), "n\n4\n");
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/refreshPreview", new { uri, all = true });
+        Assert.Equal(4, Rows(Take(client.Previews)));
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task A_marked_row_says_whether_a_line_names_it_and_which_conditions_mark_it()
     {
         const string book = """

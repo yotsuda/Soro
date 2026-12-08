@@ -121,7 +121,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     // The server is sent the CSV files open in the editor too, each change as the range it replaced:
     // it keeps them as trees that read again only what changed, and calculates the books from them
     // as they stand here, before anything is saved.
-    const clientOptions: LanguageClientOptions = { documentSelector: [{ language: 'soro' }, { pattern: '**/*.csv' }] };
+    // (`tellsFileChanges`: the folders the books' patterns list are watched here and each change told: see watchListed.)
+    const clientOptions: LanguageClientOptions = { documentSelector: [{ language: 'soro' }, { pattern: '**/*.csv' }], initializationOptions: { tellsFileChanges: true } };
     client = new LanguageClient('soro', 'Soro', serverOptions, clientOptions);
 
     // A text whose score Lily# was still drawing is set again, a few times, further and further apart; when the
@@ -186,14 +187,32 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         for (const folder of wanted) {
             if (outside.has(folder)) continue;
             const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn}'));
-            outside.set(folder, vscode.Disposable.from(watch, watch.onDidChange(recalculate), watch.onDidCreate(recalculate), watch.onDidDelete(recalculate)));
+            outside.set(folder, vscode.Disposable.from(watch, watch.onDidChange(changedAt), watch.onDidCreate(changedAt), watch.onDidDelete(changedAt)));
+        }
+    };
+    // The folders a book's patterns list, with the folders under them (`from logs/**/*.log`): watched whole, each file and
+    // folder in them, for as long as a book that lists them is open. Each change is told to the server when the books are
+    // asked for again, and until one is, the server keeps what the patterns found there (DESIGN.md §11.17). A folder
+    // watched from now on is told as changed once: something may have changed there since the server listed it.
+    const listedOf = new Map<string, string[]>();          // by book
+    const listing = new Map<string, vscode.Disposable>();  // by folder
+    const watchListed = (): void => {
+        const wanted = new Set([...listedOf.values()].flat());
+        for (const [folder, watch] of listing) if (!wanted.has(folder)) { watch.dispose(); listing.delete(folder); }
+        for (const folder of wanted) {
+            if (listing.has(folder)) continue;
+            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '**/*'));
+            listing.set(folder, vscode.Disposable.from(watch, watch.onDidChange(changedAt), watch.onDidCreate(changedAt), watch.onDidDelete(changedAt)));
+            changedAt(vscode.Uri.file(folder));
         }
     };
     const filesOf = async (uri: string): Promise<void> => {
-        const answer = await client?.sendRequest<{ files: string[] } | null>('soro/book/files', { uri }).then(a => a, () => null);
+        const answer = await client?.sendRequest<{ files: string[]; folders?: string[] } | null>('soro/book/files', { uri }).then(a => a, () => null);
         if (!answer) return;
         foldersOf.set(uri, [...new Set(answer.files.map(f => vscode.Uri.parse(f)).filter(f => !vscode.workspace.getWorkspaceFolder(f)).map(f => path.dirname(f.fsPath)))]);
         watchOutside();
+        listedOf.set(uri, (answer.folders ?? []).map(f => vscode.Uri.parse(f).fsPath));
+        watchListed();
     };
     // A large CSV file is shown from its start while the rest is read: how far that has come, and when it is done.
     client.onNotification('soro/store/reading', (m: { uri: string; read: number; length: number; rows: number }) => sheetEditor?.reading(m));
@@ -206,14 +225,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
 
     // A CSV file that is not open here may be changed by another program (Excel, git, a script):
     // when one changes, or the window comes back to the front, the open books are calculated again.
+    // What changed is told with the asking (`changed`; `all` when the window comes back: anything may have changed).
     let pending: NodeJS.Timeout | undefined;
-    const recalculate = (): void => {
+    const changed = new Set<string>();
+    let changedAll = false;
+    const recalculate = (all = false): void => {
+        changedAll ||= all;
         clearTimeout(pending);
         pending = setTimeout(() => {
+            const told = changedAll ? { all: true } : { changed: [...changed] };
+            changed.clear();
+            changedAll = false;
             for (const document of vscode.workspace.textDocuments)
-                if (document.languageId === 'soro') void client?.sendRequest('soro/refreshPreview', { uri: document.uri.toString() });
+                if (document.languageId === 'soro') void client?.sendRequest('soro/refreshPreview', { uri: document.uri.toString(), ...told });
         }, 200);
     };
+    const changedAt = (uri: vscode.Uri): void => { changed.add(uri.toString()); recalculate(); };
     const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn}');
 
     // The words: Japanese on a Japanese system, even while VS Code itself is in English (see l10n.ts).
@@ -635,8 +662,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             if (foldersOf.delete(closed)) watchOutside();
         }),
         { dispose: () => { foldersOf.clear(); watchOutside(); } },
-        vscode.window.onDidChangeWindowState(state => { if (state.focused) recalculate(); }),
-        watcher, watcher.onDidChange(recalculate), watcher.onDidCreate(recalculate), watcher.onDidDelete(recalculate),
+        vscode.window.onDidChangeWindowState(state => { if (state.focused) recalculate(true); }),
+        watcher, watcher.onDidChange(changedAt), watcher.onDidCreate(changedAt), watcher.onDidDelete(changedAt),
+        { dispose: () => { for (const watch of listing.values()) watch.dispose(); listing.clear(); } },
     );
 
     // The extension starts with VS Code (to ask, once, about Claude Code: see offerMcpToClaudeCode), but its server is

@@ -79,6 +79,57 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         }
         return rows != null ? CsvFile.ReadTree(rows).Text : Tree(path).Text;
     }
+
+    /// <summary>
+    /// Whether whoever keeps these sources tells of every change to the files under the folders the patterns of a book
+    /// list (<see cref="Changed"/>), as an editor that watches them does: then what a pattern found is kept until a change
+    /// under its folder is told, and a calculation does not list the folders again (DESIGN.md §11.17). Else each one does.
+    /// </summary>
+    public bool Told { get; init; }
+
+    readonly Dictionary<string, (string Folder, FileInfo[] Files)> _found = new(StringComparer.OrdinalIgnoreCase);
+    // (Counted up at each change told: a listing that was going on while one was told is not kept.)
+    long _changes;
+
+    // The files a pattern finds (`list`), kept while nothing under its folder is told to have changed. None found: not kept
+    // (a folder not there yet is not watched).
+    internal FileInfo[] Found(string pattern, string folder, Func<FileInfo[]> list)
+    {
+        if (!Told) return list();
+        long changes;
+        lock (_found)
+        {
+            if (_found.TryGetValue(pattern, out var kept)) return kept.Files;
+            changes = _changes;
+        }
+        var files = list();
+        lock (_found) if (_changes == changes && files.Length > 0) _found[pattern] = (folder, files);
+        return files;
+    }
+
+    /// <summary>
+    /// Told that files or folders changed (written, made, deleted, renamed): what the patterns found in the folders they
+    /// are in, or in folders under them, is listed again. Null: anything may have changed.
+    /// </summary>
+    public void Changed(IEnumerable<string>? paths)
+    {
+        lock (_found)
+        {
+            _changes++;
+            if (paths == null) { _found.Clear(); return; }
+            foreach (var path in paths)
+            {
+                var full = Path.GetFullPath(path);
+                foreach (var (pattern, (folder, _)) in _found.ToArray())
+                    if (Within(full, folder) || Within(folder, full)) _found.Remove(pattern);
+            }
+        }
+    }
+
+    // Whether a path is a folder or that folder, or is in it or under it.
+    static bool Within(string path, string folder) =>
+        path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+        && (path.Length == folder.Length || folder[^1] is '\\' or '/' || path[folder.Length] is '\\' or '/');
 }
 
 public sealed partial class Workbook
@@ -142,6 +193,16 @@ public sealed partial class Workbook
     /// </summary>
     internal static string[] Glob(string full) => [.. GlobFiles(full).Select(f => f.FullName)];
 
+    // The folder a pattern lists, and the folders under it (the part before the first `*` or `?`); null: not a pattern.
+    internal static string? FolderOf(string full)
+    {
+        var parts = full.Replace('\\', '/').Split('/');
+        int first = Array.FindIndex(parts, p => p.Contains('*') || p.Contains('?'));
+        if (first < 0) return null;
+        var root = string.Join(Path.DirectorySeparatorChar, parts[..first]);
+        return root.Length == 0 || root.EndsWith(':') ? root + Path.DirectorySeparatorChar : root;
+    }
+
     // The files a pattern names, as the folders list them: with their sizes, which the listing gives without asking each
     // file (the largest of a table's files is read first).
     internal static FileInfo[] GlobFiles(string full)
@@ -149,8 +210,7 @@ public sealed partial class Workbook
         var parts = full.Replace('\\', '/').Split('/');
         int first = Array.FindIndex(parts, p => p.Contains('*') || p.Contains('?'));
         if (first < 0) return File.Exists(full) ? [new FileInfo(full)] : [];
-        var root = string.Join(Path.DirectorySeparatorChar, parts[..first]);
-        if (root.Length == 0 || root.EndsWith(':')) root += Path.DirectorySeparatorChar;
+        var root = FolderOf(full)!;
         var found = new List<FileInfo>();
         // Each folder is listed once, its files and its folders together (a book asks at every version: 57 folders, each
         // asked whether it is there, for its files, and for its folders, was half of a version that changed nothing). A
@@ -203,6 +263,14 @@ public sealed partial class Workbook
     /// <summary>Of a book made with <see cref="SampleFiles"/>: the tables that read fewer files than they name (`raw: 3 of 609 files`); empty when none.</summary>
     public List<string> Sampled { get; } = [];
 
+    readonly HashSet<string> _listedFolders = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The folders the book's patterns list, with the folders under them: what is to be watched for the book to be told
+    /// of a file made, written or deleted there (<see cref="BookSources.Changed"/>).
+    /// </summary>
+    public IReadOnlyCollection<string> ListedFolders { get { lock (_listedFolders) return [.. _listedFolders]; } }
+
     void LoadCsv(TableData t)
     {
         var pattern = t.Decl.SourceFile!;
@@ -222,7 +290,9 @@ public sealed partial class Workbook
             string[] of;
             if (part.Contains('*') || part.Contains('?'))
             {
-                var infos = GlobFiles(full);
+                var folder = FolderOf(full)!;
+                lock (_listedFolders) _listedFolders.Add(folder);
+                var infos = _sources.Found(full, folder, () => GlobFiles(full));
                 foreach (var f in infos) listed[f.FullName] = f;
                 of = [.. infos.Select(f => f.FullName)];
                 Array.Sort(of, StringComparer.Ordinal);

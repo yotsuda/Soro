@@ -395,6 +395,8 @@ public sealed partial class Server
                 _ = rpc.NotifyWithParameterObjectAsync("soro/store/saving", new { uri, done, total });
             });
         }
+        // (Written here: the books are told before they are calculated again, not when the watcher says it. DESIGN.md §11.17.)
+        foreach (var doc in _documents.Values) doc.Sources.Changed([path ?? store.Path]);
         // (Saved: the tab of a table that reads it, in a book's preview, loses its mark of unsaved changes.)
         _ = PreviewsAgain();
         return Changed(store, true, "");

@@ -178,13 +178,19 @@ public sealed partial class Server(JsonRpc rpc)
     // ---- lifecycle ----
 
     [JsonRpcMethod("initialize")]
-    public object Initialize(JsonElement _)
+    public object Initialize(JsonElement p)
     {
+        // A client that watches the folders a book's patterns list (`soro/book/files` says which) and tells of each change
+        // with `soro/refreshPreview` (DESIGN.md §11.17): what the patterns find is kept until it does.
+        _told = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("initializationOptions", out var options) && options.ValueKind == JsonValueKind.Object
+            && options.TryGetProperty("tellsFileChanges", out var tells) && tells.ValueKind == JsonValueKind.True;
         // What servers before this one left in the temp folder when they were killed (copies of unsaved files, each as
         // large as its file) is deleted, aside from the start: it must not hold the editor up.
         System.Threading.Tasks.Task.Run(() => CsvStore.SweepLeftovers() + MadeFiles.Sweep());
         return Capabilities;
     }
+
+    bool _told;
 
     static object Capabilities => new
     {
@@ -227,7 +233,7 @@ public sealed partial class Server(JsonRpc rpc)
             _sheets[uri] = sheet;
             return SheetChanged(sheet);
         }
-        var doc = new Document { Uri = uri, Path = PathOf(uri), Version = version, Text = text, Sources = new BookSources(OpenTree) };
+        var doc = new Document { Uri = uri, Path = PathOf(uri), Version = version, Text = text, Sources = new BookSources(OpenTree) { Told = _told } };
         _documents[uri] = doc;
         return Update(doc);
     }
@@ -677,6 +683,11 @@ public sealed partial class Server(JsonRpc rpc)
         // (`known` false: the book is not open here yet, as when a preview that VS Code brought back asks before the
         // book's text has been handed over. The one who asked asks again.)
         if (Find(p) is not { } doc) return new { known = false };
+        // What changed on the disk, told with the asking (so it is known before the book is calculated): `changed`, the
+        // paths; `all`, anything may have (the window came back to the front). What the patterns found there is listed again.
+        if (p.TryGetProperty("all", out var all) && all.ValueKind == JsonValueKind.True) doc.Sources.Changed(null);
+        else if (p.TryGetProperty("changed", out var changed) && changed.ValueKind == JsonValueKind.Array)
+            doc.Sources.Changed([.. changed.EnumerateArray().Select(c => c.GetString()).OfType<string>().Select(PathOf)]);
         // Nothing to calculate anew: the book is being calculated from this text now (a preview that opened as it
         // began: given up and begun again, a book of many files took twice as long), or it was, and nothing it reads has
         // changed since (the window came back to the front: a book of a million rows was calculated again for minutes).
@@ -732,7 +743,8 @@ public sealed partial class Server(JsonRpc rpc)
     {
         if (Find(p) is not { Book: { } book }) return null;
         if (!p.TryGetProperty("table", out var named) || named.ValueKind != JsonValueKind.String)
-            return new { files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray(), inBook = false };
+            // (`folders`: those the patterns list, with the folders under them, to be watched: DESIGN.md §11.17.)
+            return new { files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray(), folders = book.ListedFolders.Select(f => new Uri(f).AbsoluteUri).ToArray(), inBook = false };
         var table = book.FindTable(named.GetString() ?? "");
         // `unsaved`: those of them that are open in a grid with changes that are not saved (what a save is for).
         return new
