@@ -568,7 +568,18 @@ public sealed partial class Workbook
 
     static readonly System.Text.RegularExpressions.Regex DayInName = new(@"(?<![0-9])(\d{4})-?(\d{2})-?(\d{2})(?![0-9])");
 
+    // (Asked of every row, and the rows of a file stand together: the last file's day is kept, on each thread.)
+    [ThreadStatic] static (string File, DateOnly? Day) t_lastDay;
+
     static DateOnly? FileDate(string file)
+    {
+        if (ReferenceEquals(t_lastDay.File, file) || t_lastDay.File == file) return t_lastDay.Day;
+        var day = DayOf(file);
+        t_lastDay = (file, day);
+        return day;
+    }
+
+    static DateOnly? DayOf(string file)
     {
         for (string? at = file; !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at))
         {
