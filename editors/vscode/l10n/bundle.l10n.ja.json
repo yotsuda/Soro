@@ -194,6 +194,7 @@
   "A table of this book · rows from {0}": "この本の表 · 行は {0} から",
   "A pivot of this book · made from {0}": "この本のピボット · {0} から作る",
   "ƒ calculated by the book: {0}": "ƒ 本が計算する列: {0}",
+  "● not saved yet: {0} (what is typed here is in its grid until it is saved there)": "● まだ保存していません: {0}（ここで打った値は、そのグリッドで保存するまで、ファイルには書かれません）",
   "The file itself · what is typed here is saved to it": "ファイルそのもの · ここで打ったものはこのファイルに保存される",
   "The file itself · to be read": "ファイルそのもの · 読むだけ",
   "Read by {0}": "{0} が読んでいる",

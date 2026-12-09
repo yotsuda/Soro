@@ -252,9 +252,12 @@ export class GridPanel {
     }
 
     /** Brings the grid to the front of its pane; the keys stay where they are. */
-    reveal(): void {
-        // In the pane it is in, said by name: without one, an editor of a file is opened once more in the first pane.
-        this.panel.reveal(this.panel.viewColumn, true);
+    /** Brought to the front: of the pane it is in, or of another it is moved to (`to`). */
+    reveal(to?: vscode.ViewColumn): void {
+        // In the pane it is in, said by name: without one, an editor of a file is opened once more in the pane in front
+        // (a second preview of a book over its CSV file: one just opened has no pane yet, a moment after it is made).
+        const pane = to ?? this.panel.viewColumn;
+        if (pane !== undefined) this.panel.reveal(pane, true);
     }
 
     /** The pane the grid is in. */
@@ -383,6 +386,7 @@ export function words(): Record<string, string> {
         whereTable: t('A table of this book · rows from {0}'),
         wherePivot: t('A pivot of this book · made from {0}'),
         whereCalc: t('ƒ calculated by the book: {0}'),
+        whereUnsaved: t('● not saved yet: {0} (what is typed here is in its grid until it is saved there)'),
         whereFile: t('The file itself · what is typed here is saved to it'),
         whereFileRead: t('The file itself · to be read'),
         whereReadBy: t('Read by {0}'),

@@ -8,6 +8,7 @@ import { GridHandlers, GridPanel, Said, STRIPES, stripes, words } from './grid';
 import { SheetEditor } from './sheetEditor';
 import { addMcpToClaudeCode, offerMcpToChat, offerMcpToClaudeCode, removeMcpFromClaudeCode } from './mcp';
 import { addPivot, openBookOf } from './pivot';
+import { openInPane, paneBesides, previewKeepsOff, textPane } from './panes';
 import { askColumns, ColumnsSaid } from './fixedWidth';
 
 /** A change to a document: the text from one position to another becomes `text`. */
@@ -529,18 +530,28 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         for (const tab of e.closed) {
             const uri = tab.input instanceof vscode.TabInputText ? tab.input.uri.toString() : undefined;
             if (uri && !open.has(uri)) { shownBooks.delete(uri); closedPreviews.delete(uri); }
+            // (A preview closed is no more being opened: asked for again, at once, it is opened again.)
+            if (tab.input instanceof vscode.TabInputCustom && tab.input.viewType === PREVIEW) previewOpening.delete(tab.input.uri.toString());
         }
     };
+    // A book's text and its preview are never in one pane: the text opened where its preview is (or the two brought back
+    // so with the window) sends the preview to another pane, the keys staying in the text.
+    const apart = (editor: vscode.TextEditor | undefined): void => {
+        if (!editor?.viewColumn || editor.document.languageId !== 'soro') return;
+        const uri = editor.document.uri.toString();
+        for (const one of previews) if (one.uri === uri && one.panel.column === editor.viewColumn) void moveOff(one, [editor.viewColumn]);
+    };
     context.subscriptions.push(
-        vscode.window.onDidChangeActiveTextEditor(bookShown),
+        vscode.window.onDidChangeActiveTextEditor(editor => { apart(editor); bookShown(editor); }),
         vscode.window.tabGroups.onDidChangeTabs(forgetClosedBooks),
         vscode.workspace.onDidCloseTextDocument(d => shownBooks.delete(d.uri.toString())));
+    apart(vscode.window.activeTextEditor);
     bookShown(vscode.window.activeTextEditor);
 
     context.subscriptions.push(
-        vscode.commands.registerCommand('soro.openPreview', (given?: unknown) => {
+        vscode.commands.registerCommand('soro.openPreview', (given?: unknown, avoid?: vscode.ViewColumn[]) => {
             // Nothing that goes wrong here is to pass unseen: a press that does nothing tells nobody anything.
-            try { openBook(context, given); }
+            try { openBook(context, given, Array.isArray(avoid) ? avoid : []); }
             catch (e) { void vscode.window.showErrorMessage(t('Soro: the preview could not be opened: {0}', e instanceof Error ? e.stack ?? e.message : String(e))); }
         }),
         vscode.commands.registerCommand('soro.openGrid', (given?: unknown) => openSheet(context, given)),
@@ -858,7 +869,7 @@ function watchDisk(uri: string | undefined): void {
 
 // ---- the tables of a book ----
 
-function openBook(context: vscode.ExtensionContext, given?: unknown): void {
+function openBook(context: vscode.ExtensionContext, given?: unknown, avoid: vscode.ViewColumn[] = []): void {
     // Which book: the one whose button was pressed (VS Code hands the file over), else the one the keys are in,
     // else the one in view. With the keys in a grid (a page, not a text editor) there is no "active text editor".
     const isBook = (document: vscode.TextDocument): boolean => document.languageId === 'soro' || document.uri.path.toLowerCase().endsWith('.soro');
@@ -872,32 +883,57 @@ function openBook(context: vscode.ExtensionContext, given?: unknown): void {
     }
     // A preview of the book that is open is brought to the front, where another tab may lie over it; else one is opened
     // beside the text: an editor of the book's file, which VS Code hands to resolvePreview below.
+    // The preview is never in the pane of the book's text, nor in those it is told to keep off (the CSV file's grid, from
+    // its button): it is in another pane, made when there is none.
+    const keepOff = [textPane(uri), ...avoid, ...previewKeepsOff.get(uri) ?? []];
+    previewKeepsOff.delete(uri);
     const open = [...previews].find(one => one.uri === uri);
-    if (open) { book = open; open.panel.reveal(); void showBook(open); return; }
+    if (open) {
+        book = open;
+        if (open.panel.column !== undefined && keepOff.includes(open.panel.column)) void moveOff(open, keepOff);
+        else open.panel.reveal();
+        void showBook(open);
+        return;
+    }
     // (Asked twice while it is being opened, by itself as the book opens and by a command after: it is opened once.
     // Opened beside a preview not drawn yet, a second one stood beside the first.)
+    // The panes a second asking keeps it off are kept (the button of a CSV file's grid asks after the book, opening, has
+    // asked by itself): once it is open, it is moved off them.
+    // (A preview closed while it was being opened is asked for afresh: its tab closed, it is no more being opened.)
     const asked = previewOpening.get(uri);
-    if (asked !== undefined && Date.now() - asked < 3000) return;
-    previewOpening.set(uri, Date.now());
-    void Promise.resolve(vscode.commands.executeCommand('vscode.openWith', vscode.Uri.parse(uri), PREVIEW, { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }))
-        .finally(() => previewOpening.delete(uri));
+    if (asked !== undefined && Date.now() - asked.at < 3000) { asked.keepOff.push(...avoid); return; }
+    const opening = { at: Date.now(), keepOff };
+    previewOpening.set(uri, opening);
+    void openInPane(paneBesides(keepOff), pane => vscode.commands.executeCommand('vscode.openWith', vscode.Uri.parse(uri), PREVIEW, { viewColumn: pane, preserveFocus: true }))
+        .then(() => undefined, () => undefined)
+        .finally(() => {
+            if (previewOpening.get(uri) === opening) previewOpening.delete(uri);
+            const shown = [...previews].find(one => one.uri === uri);
+            if (shown?.panel.column !== undefined && opening.keepOff.includes(shown.panel.column)) void moveOff(shown, opening.keepOff);
+        });
+}
+/** A preview moved to a pane that is none of these. */
+function moveOff(preview: Preview, keepOff: (vscode.ViewColumn | undefined)[]): Promise<void> {
+    return openInPane(paneBesides(keepOff), async pane => preview.panel.reveal(pane));
 }
 
 const PREVIEW = 'soro.preview';
 const ROWS = 'soro.rows';
-/** The books whose preview is being opened, and since when. */
-const previewOpening = new Map<string, number>();
+/** The books whose preview is being opened: since when, and the panes it is to keep off. */
+const previewOpening = new Map<string, { at: number; keepOff: (vscode.ViewColumn | undefined)[] }>();
 
 /** A preview of a book in a panel VS Code made for it (opened, split off another, or brought back with the window). */
 function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPanel: vscode.WebviewPanel): void {
     const self = { uri } as Preview;
     const of = (): string => self.uri;
-    // Where a file of the book is opened: not in the preview's pane, but where the book's text is, or the first pane that is another.
+    // Where a CSV file of the book is opened to be changed, in front, where it is seen: in a pane of the grids of CSV files
+    // (one that holds one already: they are opened together there), never in the preview's pane nor in the book's text's;
+    // with none, in a pane of its own.
     const beside = (): vscode.ViewColumn => {
-        const text = vscode.window.visibleTextEditors.find(e => e.document.uri.toString() === of());
-        const preview = self.panel.column;
-        return text?.viewColumn && text.viewColumn !== preview ? text.viewColumn
-            : vscode.window.tabGroups.all.map(g => g.viewColumn).find(c => c !== preview) ?? vscode.ViewColumn.One;
+        const keepOff = [self.panel.column, textPane(of())];
+        const grids = vscode.window.tabGroups.all.find(g => !keepOff.includes(g.viewColumn)
+            && g.tabs.some(tab => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === SheetEditor.viewType));
+        return grids?.viewColumn ?? paneBesides(keepOff);
     };
     const handlers: GridHandlers = {
         key: of,
@@ -1022,9 +1058,10 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             const most = 8;
             if (answer.files.length > most)
                 return { message: t('The book reads {0} files: too many to open at once (the most is {1}). Ctrl+click a file name in the book to open one.', answer.files.length, most), bad: true };
-            const column = beside();
+            // (In one pane: made for the first, when it is to be a new one, and the others put there with it.)
+            let column = beside();
             for (const file of answer.files)
-                await vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(file), { viewColumn: column, preserveFocus: true, preview: false });
+                await openInPane(column, pane => { column = pane; return vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(file), { viewColumn: pane, preserveFocus: true, preview: false }); });
             return undefined;
         },
         closed: () => {

@@ -4,6 +4,7 @@ import { t } from './l10n';
 import { LanguageClient } from 'vscode-languageclient/node';
 import { GridHandlers, GridPanel, Said, words } from './grid';
 import { booksOf } from './pivot';
+import { openInPane } from './panes';
 
 /** What the server says after something was done to a file: whether it was, and the file's size and header now. */
 interface Answer { ok: boolean; message: string; rows: number; total: number; columns: number; header: string[]; changed: boolean }
@@ -96,22 +97,16 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
     /**
      * What a table of a book changes in the file it reads, from the book's preview: made in the file's own grid, which
      * is what holds the file here (the change shows there, the file is marked as changed, Undo and Save are its own).
-     * A file that is not open is opened for it, beside the preview and without taking the keys.
+     * A file that is not open is opened for it, in front of the pane it is given (where it is seen: what is changed
+     * stays in it, unsaved, until it is saved there), without taking the keys.
      */
     async table(uri: vscode.Uri, ops: unknown[], column: vscode.ViewColumn | undefined): Promise<Said | undefined> {
         const key = uri.toString();
         let document = this.documents.get(key);
         if (!document) {
-            // What was in front of that pane (the book's text, as a rule) is put in front again once the file is open:
-            // a tab opened behind the others is not read by VS Code until it is looked at, and there would be no file to change.
-            const front = vscode.window.tabGroups.all.find(group => group.viewColumn === column)?.activeTab;
-            await vscode.commands.executeCommand('vscode.openWith', uri, SheetEditor.viewType, { viewColumn: column, preserveFocus: true, preview: false });
+            await openInPane(column ?? vscode.ViewColumn.Active, pane => vscode.commands.executeCommand('vscode.openWith', uri, SheetEditor.viewType, { viewColumn: pane, preserveFocus: true, preview: false }));
             for (let i = 0; i < 60 && !(document = this.documents.get(key)); i++) await new Promise(r => setTimeout(r, 100));
             if (!document) return { message: t('{0} could not be opened to change it.', path.basename(uri.fsPath)), bad: true };
-            if (front?.input instanceof vscode.TabInputText)
-                await vscode.window.showTextDocument(front.input.uri, { viewColumn: column, preserveFocus: true, preview: front.isPreview });
-            else if (front?.input instanceof vscode.TabInputCustom)
-                await vscode.commands.executeCommand('vscode.openWith', front.input.uri, front.input.viewType, { viewColumn: column, preserveFocus: true, preview: front.isPreview });
         }
         const file = document;
         const answer = await this.ask<Answer | null>('table', file, { ops });

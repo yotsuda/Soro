@@ -1512,6 +1512,70 @@ public class LspTests
         Assert.Equal(["a,2,x", "b,1,", "c,2,"], now.EnumerateArray().Select(row => string.Join(",", row.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
     }
 
+    // A change from the preview is in the file's grid, unsaved, until it is saved there: the preview says so above the
+    // tables, naming the file, and says it no more once it is saved.
+    [Fact]
+    public async Task The_preview_names_the_files_of_the_book_that_have_changes_not_saved()
+    {
+        var dir = TestDirs.New();
+        var csv = Path.Combine(dir, "items.csv");
+        File.WriteAllText(csv, "id,qty\na,1\n");
+        string file = UriOf(csv), book = UriOf(Path.Combine(dir, "book.soro"));
+        var (rpc, client) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri = file });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from items.csv\n  col qty : int\n" } });
+        JsonElement Next(Func<JsonElement, bool> wanted)
+        {
+            for (var end = DateTime.UtcNow.AddSeconds(15); DateTime.UtcNow < end;)
+                if (client.Previews.TryTake(out var one, 200) && one.GetProperty("uri").GetString() == book && wanted(one.GetProperty("book"))) return one.GetProperty("book");
+            throw new TimeoutException("no such preview");
+        }
+        static bool Names(JsonElement model, string? name) => model.TryGetProperty("unsaved", out var u) && u.ValueKind == JsonValueKind.Array
+            ? name != null && u.EnumerateArray().Select(e => e.GetString()).SequenceEqual([name]) : name == null;
+        Assert.True(Names(Next(m => m.GetProperty("tables").GetArrayLength() == 1), null));
+
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/set", new { uri = file, row = 0, column = 1, value = "2" });
+        Next(m => Names(m, "items.csv"));
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/save", new { uri = file });
+        Next(m => Names(m, null));
+    }
+
+    // A file the book reads from the disk (too large to be handed over from its grid) is not changed from the preview:
+    // the change would stay in its grid, and the preview show the value it had until the file is saved.
+    [Fact]
+    public async Task A_file_too_large_for_the_book_to_read_from_its_grid_is_not_changed_from_the_preview()
+    {
+        var dir = TestDirs.New();
+        var csv = Path.Combine(dir, "big.csv");
+        using (var w = new StreamWriter(csv))
+        {
+            w.Write("id,qty,note\n");
+            var note = new string('x', 200);
+            for (int i = 0; w.BaseStream.Length < (17L << 20); i++) w.Write($"r{i},1,{note}\n");
+        }
+        File.WriteAllText(Path.Combine(dir, "small.csv"), "id,qty\na,1\n");
+        string book = UriOf(Path.Combine(dir, "book.soro"));
+        var (rpc, _) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table big from big.csv\n  col qty : int\ntable small from small.csv\n  col qty : int\n" } });
+        async Task<JsonElement> Set(string table)
+        {
+            for (int i = 0; i < 200; i++)
+            {
+                var rows = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri = book, table, from = 0, count = 1 });
+                if (rows.ValueKind == JsonValueKind.Object && rows.GetProperty("total").GetInt32() > 0) break;
+                await Task.Delay(50);
+            }
+            return await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/set", new { uri = book, table, row = 0, column = 1, value = "5" });
+        }
+        var big = await Set("big");
+        Assert.False(big.GetProperty("ok").GetBoolean());
+        Assert.Contains("big.csv is too large", big.GetProperty("message").GetString());
+        // (A file small enough is changed: what refuses is the size.)
+        Assert.True((await Set("small")).GetProperty("ok").GetBoolean());
+    }
+
     [Fact]
     public async Task The_rows_a_book_bookmarks_are_marked_in_the_grid_of_the_file_they_are_in_with_whose_they_are()
     {

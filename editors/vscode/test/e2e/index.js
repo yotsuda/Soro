@@ -108,7 +108,8 @@ async function run(clipboardWorks) {
         // With the keys in the grid of the CSV file (no text editor is the active one), the button of the book's
         // title bar still opens it: VS Code hands the book over, and the book is in view.
         await vscode.window.tabGroups.close(previewTab());
-        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.Two });
+        // (In its own pane: the book is in another, and stays in view.)
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
         // (Whether the grid has the keys by now depends on the window being in front: the press is to work either way.)
         await new Promise(r => setTimeout(r, 400));
         await vscode.commands.executeCommand('soro.openPreview', vscode.Uri.file(path.join(first, 'actual.soro')));
@@ -774,6 +775,65 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openPreview');
     });
 
+    await step('a book, its preview and its CSV files are each in a pane of their own; the files changed from the preview open together in one', async () => {
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-panes-'));
+        fs.writeFileSync(path.join(place, 'orders.csv'), 'shop,amount\ns1,10\ns2,20\n');
+        fs.writeFileSync(path.join(place, 'shops.csv'), 'shop,city\ns1,Tokyo\ns2,Osaka\n');
+        const bookPath = path.join(place, 'orders.soro');
+        fs.writeFileSync(bookPath, 'table orders from orders.csv\n  col amount : int\ntable shops from shops.csv\n');
+        const orders = vscode.Uri.file(path.join(place, 'orders.csv')), shops = vscode.Uri.file(path.join(place, 'shops.csv'));
+        const all = () => vscode.window.tabGroups.all.flatMap(g => g.tabs);
+        const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+        const gridTab = uri => all().find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.sheet' && same(t.input.uri.fsPath, uri.fsPath));
+        const previewTab = () => all().find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview' && same(t.input.uri.fsPath, bookPath));
+        const textTab = () => all().find(t => t.input instanceof vscode.TabInputText && same(t.input.uri.fsPath, bookPath));
+        // (What each pane holds, for a failure to say: the one in front marked *.)
+        const panes = () => vscode.window.tabGroups.all.map(g => `${g.viewColumn}: ${g.tabs.map(t => (t.isActive ? '*' : '') + t.label + (t.input instanceof vscode.TabInputCustom ? `[${t.input.viewType}]` : '[text]')).join(', ')}`).join(' | ');
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+
+        // From the button of the CSV file's grid: the file, the book and its preview, in three panes.
+        await vscode.commands.executeCommand('vscode.open', orders, { viewColumn: vscode.ViewColumn.One });
+        await until('the grid of the file', () => api.editor(orders.toString()));
+        await vscode.commands.executeCommand('soro.openBook', orders);
+        await until('the book and its preview', () => textTab() && previewTab());
+        await new Promise(r => setTimeout(r, 1000));
+        const three = [gridTab(orders), textTab(), previewTab()].map(t => t.group.viewColumn);
+        assert.strictEqual(new Set(three).size, 3, `the panes of the file, the book and the preview (${panes()})`);
+        assert.ok(gridTab(orders).isActive && textTab().isActive && previewTab().isActive, `each is in front of its pane (${panes()})`);
+
+        // A CSV file changed from the preview, not open: opened in front of a pane that is not the preview's nor the
+        // book's: the one of the grid open already, both together there.
+        await vscode.window.tabGroups.close(gridTab(orders));
+        const preview = await until('the preview', () => api.preview(vscode.Uri.file(bookPath).toString()));
+        await preview.ready();
+        await until('the rows of the book', async () => { const a = await preview.rows(0, 10, 'shops'); return a && a.total === 2; });
+        // Made from the pane of the preview in front: VS Code may put a copy of the preview into the pane it makes (see panes.openInPane).
+        await vscode.commands.executeCommand(`workbench.action.focus${['First', 'Second', 'Third'][previewTab().group.viewColumn - 1]}EditorGroup`);
+        let said = await preview.set(0, 1, 'Nagoya', 'shops');
+        assert.ok(!said || !said.bad, JSON.stringify(said));
+        const first = await until('the file opened to be changed', () => gridTab(shops));
+        // (A moment for a copy VS Code puts there to show.)
+        await new Promise(r => setTimeout(r, 1000));
+        assert.ok(gridTab(shops).isActive, `the file opened to be changed is in front of its pane, where it is seen (${panes()})`);
+        assert.strictEqual(all().filter(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview' && same(t.input.uri.fsPath, bookPath)).length, 1, `one preview of the book (${panes()})`);
+        assert.ok(![textTab().group.viewColumn, previewTab().group.viewColumn].includes(first.group.viewColumn), 'not in the pane of the book, nor of the preview');
+        said = await preview.set(0, 1, '15', 'orders');
+        assert.ok(!said || !said.bad, JSON.stringify(said));
+        const second = await until('the other file opened to be changed', () => gridTab(orders));
+        assert.strictEqual(second.group.viewColumn, gridTab(shops).group.viewColumn, `the grids of the files are opened together in one pane (${panes()})`);
+        // The preview says the files are not saved yet.
+        await until('the preview to name the files not saved', () => { const b = api.shown(vscode.Uri.file(bookPath).toString()); return b && b.unsaved && b.unsaved.length === 2; });
+
+        // The book's text opened in the pane of its preview: the preview goes to another pane.
+        const previewPane = previewTab().group.viewColumn;
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(bookPath), { viewColumn: previewPane, preview: false });
+        await until('the preview to be moved off the pane of the text', () => previewTab() && previewTab().group.viewColumn !== previewPane);
+        await vscode.commands.executeCommand('workbench.action.files.saveAll');
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+    });
+
     await step('the texts of a book (```md) reach its preview as HTML, made by VS Code\'s own Markdown', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-text-'));
         fs.writeFileSync(path.join(place, 'data.csv'), 'id,kind,amount\na,tool,300\nb,server,1200\n');
@@ -1011,6 +1071,11 @@ async function run(clipboardWorks) {
     await step('the shade of every other row is chosen, kept as a setting, and told to the grids that are open', async () => {
         // With no grid in view (a text editor alone): it is the setting that is chosen, the shade of every grid without its own.
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        // (The book opened opens its preview, in a pane of its own, a moment after: it is closed, for the text to be alone.)
+        const previewOfBook = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview' && t.input.uri.toString() === bookDoc.uri.toString());
+        await until('the preview the book opens', previewOfBook);
+        await vscode.window.tabGroups.close(previewOfBook());
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
         assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'violet'), { grid: false, value: 'violet' });
         assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'violet');

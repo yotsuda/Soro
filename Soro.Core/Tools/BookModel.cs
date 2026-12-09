@@ -11,6 +11,9 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
 {
     public List<SolveModel>? Solves { get; init; }
 
+    /// <summary>The names of the files the book reads that have changes in their grids that are not saved (none: null).</summary>
+    public List<string>? Unsaved { get; init; }
+
     /// <param name="viewed">A table as a reader looks at it (filtered, sorted): shown in place of the table, under its name, with what was asked of it.</param>
     /// <param name="outlined">A pivot laid out as an outline as a reader has filtered it: shown as itself, without the rows that are left out.</param>
     public static BookModel Build(Workbook wb, int maxRows = 500, Func<TableData, (TableData Shown, TableFilter Filter)?>? viewed = null,

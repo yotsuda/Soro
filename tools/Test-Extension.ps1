@@ -5,11 +5,13 @@
 #
 # The clipboard is used by the tests (a paste reads it); its text is put back at the end.
 #
-# Usage: pwsh tools/Test-Extension.ps1 [-TimeoutSeconds 180]
+# Usage: pwsh tools/Test-Extension.ps1 [-TimeoutSeconds 180] [-Build]
 # Build first: the solution (the server is taken from editors/vscode/server if tools/Package-And-Install.ps1
 # put one there, else from Soro.Lsp's Debug build) and `npm run build` in editors/vscode.
+# -Build: the server of Soro.Lsp's Debug build is used, though one is in editors/vscode/server (made by an earlier
+# package, and older than the code being tested): the profile of the run is told its path (soro.server.path).
 
-param([int]$TimeoutSeconds = 180)
+param([int]$TimeoutSeconds = 180, [switch]$Build)
 
 $ErrorActionPreference = 'Stop'
 $extension = Join-Path $PSScriptRoot '..\editors\vscode' | Resolve-Path
@@ -28,6 +30,12 @@ Get-ChildItem ([System.IO.Path]::GetTempPath()) -Directory -Filter 'soro-e2e-*' 
 $scratch = Join-Path ([System.IO.Path]::GetTempPath()) "soro-e2e-vscode-$PID"
 $result = Join-Path $scratch 'result.txt'
 New-Item -ItemType Directory $scratch -Force | Out-Null
+if ($Build) {
+    $server = Join-Path $PSScriptRoot '..\Soro.Lsp\bin\Debug\net10.0\soro-lsp.exe' | Resolve-Path
+    $settings = Join-Path $scratch 'user\User'
+    New-Item -ItemType Directory $settings -Force | Out-Null
+    @{ 'soro.server.path' = "$server" } | ConvertTo-Json | Set-Content (Join-Path $settings 'settings.json') -Encoding utf8
+}
 
 $exitCode = 1
 $env:SORO_E2E_RESULT = $result

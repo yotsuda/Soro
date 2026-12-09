@@ -766,6 +766,8 @@
             // (Of a pivot every column but those it groups by is calculated: its line says where it is made from.)
             const calculated = t.pivot ? [] : t.columns.filter(c => c.kind === 'computed').map(c => c.name);
             if (calculated.length) where.append(el('span', 'calc', say('whereCalc', calculated.join(', '))));
+            // (What is typed here goes into the file's grid, and stays there until it is saved: said, for it is not seen here.)
+            if (book.unsaved && book.unsaved.length) where.append(el('span', 'unsaved', say('whereUnsaved', book.unsaved.join(', '))));
         } else if (!book && whereFile) {
             where.className = 'file';
             where.append(el('span', 'what', say(whereFile.readOnly ? 'whereFileRead' : 'whereFile')));

@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { LanguageClient } from 'vscode-languageclient/node';
 import { isJapanese, t } from './l10n';
 import { Said } from './grid';
+import { openInPane, paneBesides, previewKeepsOff, textPane } from './panes';
 
 /**
  * "Add a Pivot": a book (.soro) made beside a CSV file, with one pivot chosen from what the file's columns
@@ -20,11 +21,18 @@ export async function addPivot(client: LanguageClient, csv: vscode.Uri, column?:
     for (let n = 1; fs.existsSync(target); n++) target = path.join(dir, `${base}-pivot${n > 1 ? n : ''}.soro`);
     fs.writeFileSync(target, advice.book, 'utf8');
 
-    // The book where the CSV file is, and its preview beside it.
-    const document = await vscode.workspace.openTextDocument(target);
-    await vscode.window.showTextDocument(document, { viewColumn: column ?? vscode.ViewColumn.Active, preview: false });
-    await vscode.commands.executeCommand('soro.openPreview');
+    await showBook(await vscode.workspace.openTextDocument(target), column);
     return { message: advice.message, bad: false };
+}
+
+// The book, its preview and the CSV file each in a pane of their own: the file stays where it is, the book's text is
+// where it is open already (when that is not the file's pane), else in another pane, and the preview in a third.
+async function showBook(document: vscode.TextDocument, column: vscode.ViewColumn | undefined): Promise<void> {
+    const csv = column ?? vscode.window.tabGroups.activeTabGroup.viewColumn;
+    const open = textPane(document.uri.toString());
+    previewKeepsOff.set(document.uri.toString(), [csv]);
+    await openInPane(open !== undefined && open !== csv ? open : paneBesides([csv]), pane => vscode.window.showTextDocument(document, { viewColumn: pane, preview: false }));
+    await vscode.commands.executeCommand('soro.openPreview', document.uri, [csv]);
 }
 
 /** The books (.soro) beside a CSV file that read it: a `table NAME from FILE` line that names the file (`*` stands for any letters). */
@@ -50,8 +58,8 @@ export function booksOf(csv: vscode.Uri): string[] {
 }
 
 /**
- * From a CSV file's grid to its book: the book beside it that reads it is opened where the file is, with its
- * preview beside. With several, one is chosen; with none, one is made (a pivot chosen from the file's columns).
+ * From a CSV file's grid to its book: the book beside it that reads it is opened, with its preview, each in a pane of
+ * its own beside the file's. With several, one is chosen; with none, one is made (a pivot chosen from the file's columns).
  */
 export async function openBookOf(client: LanguageClient, csv: vscode.Uri, column?: vscode.ViewColumn): Promise<Said | undefined> {
     if (csv.scheme !== 'file') return { message: t('A pivot is made for a file on the disk.'), bad: true };
@@ -65,8 +73,6 @@ export async function openBookOf(client: LanguageClient, csv: vscode.Uri, column
         if (picked === another) return addPivot(client, csv, column);
         book = books[books.map(b => path.basename(b)).indexOf(picked)];
     }
-    const document = await vscode.workspace.openTextDocument(book);
-    await vscode.window.showTextDocument(document, { viewColumn: column ?? vscode.ViewColumn.Active, preview: false });
-    await vscode.commands.executeCommand('soro.openPreview', document.uri);
+    await showBook(await vscode.workspace.openTextDocument(book), column);
     return undefined;
 }

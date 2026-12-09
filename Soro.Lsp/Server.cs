@@ -969,7 +969,10 @@ public sealed partial class Server(JsonRpc rpc)
         for (int i = 0; i < model.Tables.Count; i++)
             if (!model.Tables[i].Pivot && !model.Tables[i].View && book.FindTable(model.Tables[i].Name) is { } table && Unsaved(table))
                 model.Tables[i] = model.Tables[i] with { Changed = true };
-        return model;
+        // And the book says, above its tables, which of its files have them: a change made here is in the file's grid
+        // until it is saved there.
+        var unsaved = book.DataFiles.Where(Changed).Select(Path.GetFileName).OfType<string>().ToList();
+        return unsaved.Count == 0 ? model : model with { Unsaved = unsaved };
     }
 
     // ---- the rows a book bookmarks, shown in the grids of the files it reads ----
@@ -1314,9 +1317,21 @@ public sealed partial class Server(JsonRpc rpc)
     bool AsText(string file) => _sheets.Values.Any(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase))
         && !_stores.Values.Any(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase));
 
+    bool TooLargeToHand(string file)
+    {
+        long size = _stores.Values.FirstOrDefault(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase))?.Size
+            ?? (File.Exists(file) ? new FileInfo(file).Length : 0);
+        return size > _large;
+    }
+
+    public const string TooLarge = "{0} is too large for the book to read from its grid: a change made here would not show in the preview until the file is saved. Change it in the file's own grid, and save it.";
+
     object Answer(GridChange change)
     {
         var inGrid = change.Ops.Select(o => o.File).Distinct(StringComparer.OrdinalIgnoreCase).Where(f => !AsText(f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // A file the book reads from the disk, not from its grid (too large to be handed over: see OpenTree), would take
+        // a change into its grid and not show it here until it is saved: it is changed in its own grid, where it shows.
+        if (change.Ok && inGrid.FirstOrDefault(TooLargeToHand) is { } large) return Answer(GridChange.Refuse(string.Format(TooLarge, Path.GetFileName(large))));
         return new
         {
             ok = change.Ok,
