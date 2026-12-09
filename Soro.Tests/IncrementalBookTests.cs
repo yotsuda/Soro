@@ -501,6 +501,28 @@ public class IncrementalBookTests
         AsOverTheWholeTable(back, 6003);
         Equivalence.Same(desk.Fresh(KeyedBook), back, "a key moved back");
 
+        // A key of a0 in the chunk far in comes before all the others: the rows of a0 of each chunk before it, apart from
+        // the other chunks' until now, are not now (that chunk's come about theirs), though no row comes among theirs. Then
+        // one in a chunk after it, before that one: so too the chunks between them, of a version that put a0 in order. Where
+        // their answers are is told now, not taken from the version before, when there was none to tell (DESIGN.md §11.58).
+        (int Line, int From, string Key) A0Key(Segment s)
+        {
+            int j = Enumerable.Range(s.FirstRow, s.Cells.Rows.Length).First(j => Thread(j) == "a0");
+            return (j + 1, $"r{j},{(j % 3 == 1 ? "true" : "false")},a0,{j},".Length, $"{j / 8}");
+        }
+        var (one, other) = (A0Key(far), A0Key(now[now.Count - 2]));
+        desk.Tree = desk.Tree.WithChange(one.Line, one.From, one.Line, one.From + one.Key.Length, "-1");
+        var spanned = desk.Calculate(KeyedBook);
+        AsOverTheWholeTable(spanned, 6003);
+        Equivalence.Same(desk.Fresh(KeyedBook), spanned, "a chunk's rows came about others'");
+        desk.Tree = desk.Tree.WithChange(other.Line, other.From, other.Line, other.From + other.Key.Length, "-2");
+        var spannedMore = desk.Calculate(KeyedBook);
+        AsOverTheWholeTable(spannedMore, 6003);
+        Equivalence.Same(desk.Fresh(KeyedBook), spannedMore, "another chunk's rows came about others'");
+        desk.Tree = desk.Tree.WithChange(other.Line, other.From, other.Line, other.From + 2, other.Key);
+        desk.Tree = desk.Tree.WithChange(one.Line, one.From, one.Line, one.From + 2, one.Key);
+        Equivalence.Same(desk.Fresh(KeyedBook), desk.Calculate(KeyedBook), "and back");
+
         // A row of a2 whose next is of its own chunk, before the chunk far in: the key there, made the same as that row's,
         // comes between them now (a key the same, in the order of the rows). The answer came from outside where it did not.
         var a2 = Enumerable.Range(0, 6000).Where(j => Thread(j) == "a2").OrderBy(A2Key).ThenBy(j => j).ToList();
