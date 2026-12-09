@@ -78,6 +78,12 @@ internal sealed class Calc(object key, object green)
         read.Add((key, unit));
     }
 
+    /// <summary>
+    /// Of the cells of a column of a file's table: what each window took at the first of its rows of a chunk, for the
+    /// others there (Workbook.WindowTook, DESIGN.md §11.59). Null: none.
+    /// </summary>
+    public object? Windows;
+
     public void Carry(ChunkCells chunk, object what, Value value)
     {
         Carried ??= new(ReferenceEqualityComparer.Instance);

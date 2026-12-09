@@ -159,7 +159,14 @@ public sealed partial class Workbook
     static bool OverChunks(CallExpr call, TableData t) =>
         call is { Name: "prev" or "next", Arg: not null }
         && t is { Key: not null, Rows: not null, Segments.Count: > 0 } && t.CellLayout.Chunks != null
-        && call.By.All(name => t.Find(name) != null) && (call.Sort == null || t.Find(call.Sort) != null);
+        && AllFound(call.By, t) && (call.Sort == null || t.Find(call.Sort) != null);
+
+    // (Asked at every row of a window's cells: without a closure. DESIGN.md §11.59.)
+    static bool AllFound(IReadOnlyList<string> names, TableData t)
+    {
+        foreach (var name in names) if (t.Find(name) == null) return false;
+        return true;
+    }
 
     // The group a value of a column of `by` puts a row in, and the kind of value it is; null, one it does not say here.
     // As Aggregate matches them (DESIGN.md §11.52): the first column by its index (Matching), where an empty cell is not
@@ -195,30 +202,39 @@ public sealed partial class Workbook
     // it always was).
     Value? WindowByChunks(CallExpr call, Ctx ctx)
     {
-        if (ctx.Table is not { } t || ctx.Pivot != null || !OverChunks(call, t)) return null;
+        if (ctx.Table is not { } t || ctx.Pivot != null) return null;
         if (_making is not { Key: CellsKey } making || !ReferenceEquals(_makingTable, t) || _makingRow != ctx.Row) return null;
-        // (Beside others, as a cell of a column worked out side by side: once the index is made, by the block of the column
-        // worked out alone first. What a cell reads and what came to it are noted to its stand-in, and merged: DESIGN.md §11.54.)
-        if (t_beside != null) lock (_windowIndexes) if (!_windowIndexes.ContainsKey((t, call))) Alone("making the index of a window over the chunks of a file's table");
-        if (WindowIndexOf(t, call, ctx.Formula) is not { } index) return null;
+        // (What the unit took at the first of its rows of this chunk; or, at the first, taken now. DESIGN.md §11.59.)
+        if (WindowTook.Of(making, call, ctx.Row) is not { } took)
+        {
+            if (!OverChunks(call, t)) return null;
+            // (Beside others, as a cell of a column worked out side by side: once the index is made, by the block of the column
+            // worked out alone first. What a cell reads and what came to it are noted to its stand-in, and merged: DESIGN.md §11.54.)
+            if (t_beside != null) lock (_windowIndexes) if (!_windowIndexes.ContainsKey((t, call))) Alone("making the index of a window over the chunks of a file's table");
+            if (WindowIndexOf(t, call, ctx.Formula) is not { } index) return null;
+            int at = t.CellLayout.Find(ctx.Row, out _);
+            var segment = t.Segments[at];
+            took = new WindowTook(call, index, at, segment, WindowChunkOf(t, segment, call, ctx.Formula));
+            WindowTook.Keep(making, took);
+            making.Carry(segment.Cells, new WindowCarry(call, ctx.Formula, null), BoolValue.True);
+        }
         // (Which rows the table has: those of this chunk, and what came from outside it, said below.)
         Note(t.Rows, row: true);
-        int k = t.CellLayout.Find(ctx.Row, out int i);
-        var s = t.Segments[k];
-        var chunk = WindowChunkOf(t, s, call, ctx.Formula);
-        making.Carry(s.Cells, new WindowCarry(call, ctx.Formula, null), BoolValue.True);
+        var (s, k, chunk) = (took.Segment, took.K, took.Known);
+        int i = ctx.Row - s.FirstRow;
         string group = chunk.Groups?[i] ?? "";
         if (call.Sort != null)
         {
             // (In the order of the keys, the rows of another chunk may come among those of this one: then the answer is
             // looked for among all the rows of the group, and where it is, carried for the chunk; its value is read from
             // there, as a cell reads another's. DESIGN.md §11.57.)
-            bool apart = Apart(t, index, k, group)!.Value;
-            making.Carry(s.Cells, new WindowCarry(call, ctx.Formula, group, Came.Apart), BoolValue.Of(apart));
-            if (!apart)
+            if (!took.Carried.TryGetValue((group, Came.Apart), out var apartly))
+                apartly = took.Carry(making, ctx.Formula, group, Came.Apart, BoolValue.Of(Apart(t, took.Index, k, group)!.Value));
+            if (apartly is BoolValue { B: false })
             {
-                var answers = AcrossOf(t, index, call, ctx.Formula, k);
-                making.Carry(s.Cells, new WindowCarry(call, ctx.Formula, null, Came.Across), answers);
+                if (!took.Carried.TryGetValue((null, Came.Across), out var across))
+                    across = took.Carry(making, ctx.Formula, null, Came.Across, AcrossOf(t, took.Index, call, ctx.Formula, k));
+                var answers = (Answers)across;
                 var place = answers.Of[i];
                 return place.Chunk == null ? EmptyValue.Instance : answers.Came[i] ?? Eval(call.Arg!, ctx.Inner(t, place.Row));
             }
@@ -243,9 +259,44 @@ public sealed partial class Workbook
             int j = call.Name == "next" ? (found >= 0 ? found + 1 : ~found) : (found >= 0 ? found - 1 : ~found - 1);
             if (j >= 0 && j < rows.Length) return Eval(call.Arg!, ctx.Inner(t, s.FirstRow + rows[j]));
         }
-        var beyond = Beyond(t, index, call, ctx.Formula, k, group);
-        making.Carry(s.Cells, new WindowCarry(call, ctx.Formula, group, Came.Beyond), beyond);
-        return beyond;
+        if (took.Carried.TryGetValue((group, Came.Beyond), out var beyond)) return beyond;
+        return took.Carry(making, ctx.Formula, group, Came.Beyond, Beyond(t, took.Index, call, ctx.Formula, k, group));
+    }
+
+    // What the cells of a column (a unit) took for a window at the first of their rows of a chunk, for the others there
+    // (DESIGN.md §11.59): the version's index, what the chunk knows, and what came to it from outside, each carried once.
+    // All are the same at every row of the chunk in a version: the index and the chunk's unit are one a version, and of
+    // what is carried, the first value stays. One for each window of the unit, of the chunk it was asked at last.
+    sealed class WindowTook(CallExpr call, WindowIndex index, int k, Segment segment, WindowChunk known)
+    {
+        public WindowIndex Index => index;
+        public int K => k;
+        public Segment Segment => segment;
+        public WindowChunk Known => known;
+        public readonly Dictionary<(string? Group, Came What), Value> Carried = [];
+
+        public static WindowTook? Of(Calc making, CallExpr call, int row)
+        {
+            if (making.Windows is List<WindowTook> took)
+                foreach (var w in took)
+                    if (ReferenceEquals(w.Call, call)) return row >= w.Segment.FirstRow && row < w.Segment.FirstRow + w.Segment.Cells.Rows.Length ? w : null;
+            return null;
+        }
+
+        public static void Keep(Calc making, WindowTook now)
+        {
+            var took = (List<WindowTook>)(making.Windows ??= new List<WindowTook>());
+            took.RemoveAll(w => ReferenceEquals(w.Call, now.Call));
+            took.Add(now);
+        }
+
+        CallExpr Call => call;
+
+        public Value Carry(Calc making, Formula formula, string? group, Came what, Value value)
+        {
+            making.Carry(segment.Cells, new WindowCarry(call, formula, group, what), value);
+            return Carried[(group, what)] = value;
+        }
     }
 
     // What a chunk knows for a window: a unit of the chunk, which the windows of the same `by` and `where` share.
@@ -259,7 +310,7 @@ public sealed partial class Workbook
             int count = s.Cells.Rows.Length;
             var groups = by.Length == 0 ? null : new string[count];
             var counting = new Dictionary<string, List<int>>();
-            var kinds = new HashSet<string>();
+            var kinds = new HashSet<(int By, string Kind)>();
             var keys = sort == null ? null : new Value[count];
             for (int i = 0; i < count; i++)
             {
@@ -269,7 +320,7 @@ public sealed partial class Workbook
                 for (int b = 0; b < by.Length; b++)
                 {
                     if (GroupOf(Read(t, row, by[b]), b == 0) is not { } of) return UntoldChunk;
-                    if (of.Kind != null) kinds.Add($"{b}:{of.Kind}");
+                    if (of.Kind != null) kinds.Add((b, of.Kind));
                     group = b == 0 ? of.Group : group + "\u001f" + of.Group;
                 }
                 if (groups != null) groups[i] = group;
@@ -277,7 +328,7 @@ public sealed partial class Workbook
                 {
                     var key = Read(t, row, sort!);
                     if (SortKind(key) is not { } kind) return UntoldChunk;
-                    kinds.Add("s:" + kind);
+                    kinds.Add((-1, kind));
                     keys[i] = key;
                 }
                 if (call.Where != null)
@@ -292,7 +343,7 @@ public sealed partial class Workbook
             if (keys != null)
             {
                 // (Keys that cannot all be compared here: Order cannot put them in order.)
-                if (!KindsMatch([.. kinds.Where(k => k.StartsWith("s:", StringComparison.Ordinal)).Select(k => k[2..])])) return UntoldChunk;
+                if (!KindsMatch([.. kinds.Where(k => k.By < 0).Select(k => k.Kind)])) return UntoldChunk;
                 int InOrder(int a, int b) => Before(keys[a], a, keys[b], b);
                 foreach (var list in counting.Values) list.Sort(InOrder);
                 var all = new Dictionary<string, List<int>>();
@@ -309,7 +360,7 @@ public sealed partial class Workbook
                     ordered[group] = [.. list];
                 }
             }
-            return new WindowChunk(groups, counting.ToDictionary(p => p.Key, p => p.Value.ToArray()), [.. kinds.Order(StringComparer.Ordinal)], false, keys, ordered);
+            return new WindowChunk(groups, counting.ToDictionary(p => p.Key, p => p.Value.ToArray()), [.. kinds.Select(k => (k.By < 0 ? "s:" : $"{k.By}:") + k.Kind).Order(StringComparer.Ordinal)], false, keys, ordered);
         });
     }
 
