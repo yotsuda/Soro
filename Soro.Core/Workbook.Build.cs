@@ -89,9 +89,16 @@ public sealed partial class Workbook
     /// <para>
     /// <paramref name="previous"/>: the version of the book before this one (as an editor has it, or the book a scenario
     /// or a test is of): what did not change of its text is not read again, and what it calculated of what did not change
-    /// is not calculated again (DESIGN.md §11).
+    /// is not calculated again (DESIGN.md §11). A version given up halfway is one all the same (see <paramref name="begun"/>).
     /// </para>
-    public Workbook(string text, string baseDir, BookSources? sources = null, CancellationToken stop = default, Workbook? previous = null)
+    /// <para>
+    /// <paramref name="begun"/>: given the version as soon as it is begun, before anything is calculated. Given up
+    /// (<paramref name="stop"/>), what it made to the end is still of use: given to the next as its version before, the
+    /// next takes it, and the rest from the version before it (DESIGN.md §11.37). A letter typed while a book of many
+    /// rows is calculated gave up all it had made, and the next began again where that one had.
+    /// </para>
+    public Workbook(string text, string baseDir, BookSources? sources = null, CancellationToken stop = default, Workbook? previous = null,
+        Action<Workbook>? begun = null)
     {
         _sources = sources ?? new BookSources();
         BaseDir = baseDir;
@@ -102,21 +109,29 @@ public sealed partial class Workbook
         // nothing was asked of it: a version whose preview was not shown (typed on fast: DESIGN.md §11.31, §11.32) made none
         // of them, and the next counted every quote of the whole log again. Each is taken only if what it read stays. A
         // version shown asked for what it wanted: what it held and did not ask for is let go (a quote typed over, §11.34).)
+        // (Of a version given up, §11.37: what it did not make to the end is not taken, and the unit of the version before
+        // it is, when there is one. Its kind of chunks the same: one that holds a unit made halfway is not taken whole.)
         bool unasked = false;
         if (previous != null)
             lock (previous._units)
             {
-                _before = new Dictionary<object, Calc>(previous._units);
+                var before = new Dictionary<object, Calc>(previous._units);
                 unasked = !previous._asked;
-                if (unasked && previous._before is { } held) foreach (var (key, unit) in held) ((Dictionary<object, Calc>)_before).TryAdd(key, unit);
+                if (unasked && previous._before is { } held)
+                    foreach (var (key, unit) in held)
+                        if (!before.TryGetValue(key, out var newer) || !newer.Done) before[key] = unit;
+                _before = before;
             }
         if (previous != null)
             lock (previous._kinds)
             {
                 foreach (var kind in previous._kinds.Values) kind.Shared = true;
                 _kindsBefore = new(previous._kinds);
-                if (unasked && previous._kindsBefore is { } held) foreach (var (key, kind) in held) _kindsBefore.TryAdd(key, kind);
+                if (unasked && previous._kindsBefore is { } held)
+                    foreach (var (key, kind) in held)
+                        if (!_kindsBefore.TryGetValue(key, out var newer) || newer.Loose && !kind.Loose) _kindsBefore[key] = kind;
             }
+        begun?.Invoke(this);
         foreach (var (at, inner, said) in _tree.Said) _said.Add((at, inner, said));
         Build();
         Evaluate();

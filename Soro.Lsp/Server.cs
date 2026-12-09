@@ -29,6 +29,13 @@ public sealed partial class Server(JsonRpc rpc)
         public int Version { get; set; }
         public string Text { get; set; } = "";
         public Workbook? Book { get; set; }
+
+        /// <summary>
+        /// The version last given up halfway, newer than <see cref="Book"/> (a letter typed on while it was calculated, or
+        /// too long): the next is calculated from it, taking what it made to the end (DESIGN.md §11.37). Null once a
+        /// version is calculated to the end.
+        /// </summary>
+        public Workbook? Unfinished { get; set; }
         public string Dir => System.IO.Path.GetDirectoryName(Path) ?? ".";
 
         /// <summary>The text <see cref="Book"/> was calculated from, and what it read as it was then: asked again with
@@ -568,6 +575,7 @@ public sealed partial class Server(JsonRpc rpc)
             // one before: what neither its lines nor the files it read changed is taken as it was (DESIGN.md §11.3), a mark
             // or a word of a text in a moment, a cell typed in a file with the rows about it.
             Workbook book;
+            Workbook? begun = null;
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(mine.Token))
             {
                 if (!patient) limit.CancelAfter(CalculationLimit);
@@ -589,7 +597,7 @@ public sealed partial class Server(JsonRpc rpc)
                             Interlocked.Exchange(ref sent, now);
                             _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, done, of, what });
                         };
-                        try { return new Workbook(text, doc.Dir, doc.Sources, limit.Token, doc.Book); }
+                        try { return new Workbook(text, doc.Dir, doc.Sources, limit.Token, doc.Unfinished ?? doc.Book, b => begun = b); }
                         finally
                         {
                             Workbook.Progress.Value = null;
@@ -602,6 +610,8 @@ public sealed partial class Server(JsonRpc rpc)
                 }
                 catch (OperationCanceledException)
                 {
+                    // (Given up, by a letter typed on or by the time it took: what it made to the end is the next one's.)
+                    if (begun != null) doc.Unfinished = begun;
                     if (mine.IsCancellationRequested) return;
                     // Too long: said on the book's first line and in a notice, and what was shown before stays.
                     string said = $"Calculating this book was given up after {CalculationLimit.TotalSeconds:N0} seconds. Something in it makes very much: a pivot over a column of very many values, a join that pairs every row with every row, a file of very many rows read whole. Take the last change back, make it smaller, or calculate it again with no time limit.";
@@ -629,6 +639,7 @@ public sealed partial class Server(JsonRpc rpc)
                 }
             }
             doc.Book = book;
+            doc.Unfinished = null;
             doc.BookText = text;
             // (What it read, as its tables' units keep it: the disk is asked only when the editor asks whether it changed.)
             doc.Inputs = BookInputs.Of(book);

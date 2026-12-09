@@ -405,6 +405,32 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void What_a_version_given_up_made_to_the_end_is_taken_by_the_next()
+    {
+        // (DESIGN.md §11.37: a letter typed while a book was calculated gave up all it had made, and the next began again
+        // where that one had: typed on, a book of many rows was never made at all until the typing stopped.)
+        var desk = new Desk(Csv(50_000));
+        var first = desk.Calculate();
+        string book = Book.Replace("value rate = 10%", "value rate = 11%");
+        // Given up later and later, until it is made to the end: the latest one given up, with the most made.
+        Workbook? most = null;
+        for (int ms = 2; ms <= 4096; ms *= 2)
+        {
+            Workbook? begun = null;
+            using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(ms));
+            try { _ = new Workbook(book, desk.Dir, desk.Sources, soon.Token, first, b => begun = b); break; }      // (made to the end: too late)
+            catch (OperationCanceledException) { most = begun; }
+        }
+        Assert.NotNull(most);
+        // What it made to the end that the first had not: taken by the next, which is as a book made from nothing.
+        var made = most!.Units.Where(u => u.Value.Done && !(first.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value))).ToList();
+        Assert.NotEmpty(made);
+        var next = new Workbook(book, desk.Dir, desk.Sources, default, most);
+        Assert.All(made, u => Assert.Same(u.Value, next.Units[u.Key]));
+        Same(next, desk.Fresh(book));
+    }
+
+    [Fact]
     public void A_quote_typed_over_is_not_held_once_a_version_is_shown()
     {
         // (DESIGN.md §11.34: what a version held and never asked for was handed on whether or not it was shown, and a quote
