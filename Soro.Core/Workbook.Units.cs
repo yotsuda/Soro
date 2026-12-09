@@ -426,6 +426,8 @@ public sealed partial class Workbook
     {
         if (t.Key == null || t.Rows == null) { if (t_beside != null) Alone($"working out what is known of a chunk of {t.Name}"); return make(); }
         var key = new ChunkKey(t.Key, what, s.Cells);
+        // (The columns it read before, made again now, worked out first: outside the lock of the units, so side by side.)
+        if (!Monitor.IsEntered(_units)) SettledFor(key.Kind);
         // (Beside others whose thread holds the lock: not waited for. See ChunksBesides.)
         if (t_beside != null && _unitsHeldBeside && !Monitor.IsEntered(_units)) Alone($"reading {key} while the units are held");
         // (Under the lock of the units: asked for after the book is made too, by a view of a pivot of the file's table.)
@@ -638,6 +640,8 @@ public sealed partial class Workbook
             if (_kindsBefore == null || !_kindsLookedAt.Add(at) || _kinds.ContainsKey(at) || !_kindsBefore.TryGetValue(at, out kinds))
                 return false;
         if (TableOf(at.Table) is not { } t) return false;
+        // (The columns they read, made again now, worked out first: their blocks are compared, DESIGN.md §11.50.)
+        SettledFor(at);
         // (Of the kinds of the versions before, newest first: the first that can be taken whole; else the first whose
         // chunks that stayed can be carried, DESIGN.md §11.41.)
         ChunkKind? carried = null;
@@ -749,6 +753,28 @@ public sealed partial class Workbook
     /// </summary>
     internal (int KindsTaken, int ChunksLookedAt, int KindsCarried) ChunksTaken => (_kindsTaken, _chunksLookedAt, _kindsCarriedCount);
 
+    // A column whose blocks are to be compared, made again in this version: its cells worked out first, so that the blocks
+    // that came to what they were are those of the version before when they are compared (DESIGN.md §11.50). Not while one
+    // of its cells is being worked out (a book whose columns read each other), nor beside others.
+    void Settled(CellsKey column)
+    {
+        if (t_beside != null || TableOf(column.Table) is not { } t || t.Find(column.Column) is not { } c || Volatile.Read(ref c.Working) > 0) return;
+        if (Settle(t, c) is { Done: false }) AllCells(t, c);
+    }
+
+    readonly HashSet<KindKey> _kindsSettled = [];
+
+    // Before what is known of a chunk of a kind is taken or made: the columns the kind read in the versions before,
+    // worked out first (once a version for a kind).
+    void SettledFor(KindKey kind)
+    {
+        if (t_beside != null || _kindsBefore?.GetValueOrDefault(kind) is not { } befores) return;
+        lock (_kindsSettled) if (!_kindsSettled.Add(kind)) return;
+        var columns = new List<CellsKey>();
+        foreach (var before in befores) foreach (var (column, _) in before.Columns) if (!columns.Contains(column)) columns.Add(column);
+        foreach (var column in columns) Settled(column);
+    }
+
     // The block of a chunk's cells a column holds in this version (settled first: it may take the block from the one
     // before); null when it has none.
     object? BlockNow(CellsKey column, ChunkCells chunk) =>
@@ -847,6 +873,8 @@ public sealed partial class Workbook
         var columns = new List<(CellsKey Key, Calc Now, CellStore Was, CellStore Here)>();
         foreach (var (column, read) in old.CellsRead ?? [])
         {
+            // (Made again now: worked out first, its blocks that came to what they were those of the version before.)
+            Settled(column);
             if (read.Made is not Cells { Values: var was } || Current(column) is not { } now
                 || TableOf(column.Table)?.Find(column.Column) is not { } here) return false;
             columns.Add((column, now, was, here.Cells));

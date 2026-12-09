@@ -31,6 +31,9 @@ public sealed class Column(string name, ColumnKind kind)
     public ColType Type { get; set; } = ColType.Infer;
     public ColDecl? Decl { get; set; }
 
+    /// <summary>How many of its cells are being worked out now (on any thread): DESIGN.md §11.50.</summary>
+    internal int Working;
+
     /// <summary>The text of each cell as written, for a data column. For a CSV file it is read from the record when asked, not copied.</summary>
     public IReadOnlyList<string>? Raw { get; set; }
 

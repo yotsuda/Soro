@@ -70,6 +70,7 @@ public sealed partial class Workbook
         if (t_beside is { } beside && (!ReferenceEquals(t, beside.Table) || row != beside.Row)) Alone($"working out a cell of another row ({t.Name}.{c.Name})");
         var cells = c.Cells;
         cells.Begin(row);
+        Interlocked.Increment(ref c.Working);
         // What the cell reads is noted to its column's unit. (A column of a table without a key has none: what it reads is
         // of whoever asked.)
         Making? before = c.Calc is { Done: false } unit && !ReferenceEquals(unit, Settling) ? Enter(unit, t, row) : null;
@@ -91,6 +92,7 @@ public sealed partial class Workbook
         }
         finally
         {
+            Interlocked.Decrement(ref c.Working);
             if (before is { } was) Leave(was);
         }
 

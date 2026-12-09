@@ -326,6 +326,33 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void What_reads_a_column_made_again_is_taken_once_its_cells_came_to_what_they_were()
+    {
+        // (DESIGN.md §11.50: the blocks of a column made again come back to those of the version before when it is worked
+        // out whole. What compares them before then, a table chosen by it, the pivot by a column read from it, a column
+        // that reads it at its rows, saw new blocks, and was made again.)
+        string book = Book.Replace("check taxed > 0円", "check taxed > 0円\n  col dear = taxed > 3000円\n  col level = if(dear, \"high\", \"low\")")
+            + "\n\ntable high from items\n  where dear\n\npivot byLevel from items\n  rows level\n  col n = count()\n";
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate(book);
+        Assert.Empty(before.Diagnostics);
+        string again = book.Replace("col taxed = price * (1 + rate)", "col taxed =  price * (1 + rate)");
+        Assert.NotEqual(book, again);
+        var after = desk.Calculate(again);
+        Equivalence.Same(desk.Fresh(again), after, "a column made again to the same cells");
+        int chunks = after.FindTable("items")!.Segments.Count;
+        Assert.True(chunks > 1);
+        // Only taxed is worked out again; dear and level, which read it at their rows, take their cells as they were.
+        Assert.Equal(chunks, after.Backdated);
+        foreach (var column in new[] { "dear", "level" })
+            Assert.All(after.FindTable("items")!.Segments, s => Assert.True(Taken(before, after, s.FirstRow, column), $"{column} at {s.FirstRow}"));
+        // What the table chosen by dear and the pivot by level know of each chunk: as it was.
+        var chunked = after.Units.Where(u => u.Key is ChunkKey { What: ("where", "dear") or ("keys", "level", -1, null) }).ToList();
+        Assert.Equal(2 * chunks, chunked.Count);
+        Assert.All(chunked, u => Assert.Same(before.Units[u.Key], u.Value));
+    }
+
+    [Fact]
     public void The_lines_of_the_rows_of_a_chunk_that_stayed_where_it_was_are_those_of_the_version_before()
     {
         // (DESIGN.md §11.21: `line()` reads the lines its rows stand on; a chunk that starts on the same line keeps them.)
