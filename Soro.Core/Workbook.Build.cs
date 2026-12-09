@@ -119,7 +119,10 @@ public sealed partial class Workbook
                 unasked = !previous._asked;
                 if (unasked && previous._before is { } held)
                     foreach (var (key, unit) in held)
-                        if (!before.TryGetValue(key, out var newer) || !newer.Done) before[key] = unit;
+                        // (The one before's unit, when the newer made nothing of its own, or is made only in part and the
+                        // one before is whole and of the same green: taken whole. Else the newer: its blocks are taken.)
+                        if (!before.TryGetValue(key, out var newer) || !newer.Done && (newer.Made == null || unit.Done && unit.Green.Equals(newer.Green)))
+                            before[key] = unit;
                 _before = before;
             }
         if (previous != null)
@@ -133,8 +136,16 @@ public sealed partial class Workbook
             }
         begun?.Invoke(this);
         foreach (var (at, inner, said) in _tree.Said) _said.Add((at, inner, said));
-        Build();
-        Evaluate();
+        try
+        {
+            Build();
+            Evaluate();
+        }
+        catch (OperationCanceledException)
+        {
+            GaveUp();
+            throw;
+        }
         _stop = default;
         // (What a text quotes is worked out when it is shown, the rows a table marks when they are asked for, and a table
         // as a reader filtered or sorted it when the preview shows it: those of the version before are looked at then,

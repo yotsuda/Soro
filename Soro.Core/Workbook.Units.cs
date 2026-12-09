@@ -739,8 +739,9 @@ public sealed partial class Workbook
     // here, and each column it read at its own rows holds the same block for the chunk here as there (DESIGN.md §11.9).
     void Stayed(TableData t, Column c, Calc unit)
     {
-        if (t.Segments.Count == 0 || _before?.GetValueOrDefault(unit.Key) is not { Done: true, Loose: false } old || !old.Green.Equals(unit.Green)) return;
-        if (old.Made is not Cells { Rows.Made: FileRows } before) return;
+        // (Of a version given up halfway, a column made only in part: its blocks whose cells are all worked out, DESIGN.md §11.39.)
+        if (t.Segments.Count == 0 || _before?.GetValueOrDefault(unit.Key) is not { Loose: false, Made: Cells { Rows.Made: FileRows } before } old
+            || !old.Green.Equals(unit.Green)) return;
         var reads = new List<Calc>();
         foreach (var (read, row) in old.Reads)
         {
@@ -787,6 +788,19 @@ public sealed partial class Workbook
         foreach (var s in segments)
             if (!starts.TryAdd(s.Cells, (s.File, s.Tree.LineOf(s.FirstRecord)))) starts[s.Cells] = (null, -1);
         return starts;
+    }
+
+    // Of a version given up halfway (DESIGN.md §11.39): each column made only in part keeps its cells with its unit, which
+    // is not done. The next version takes the blocks of it whose cells are all worked out (Stayed), never the column whole
+    // (Kept). (Typed on while a heavy column was calculated, each letter began it again from nothing: 20 letters in 3.2
+    // seconds, and the preview did not change until a second and more after the last.)
+    void GaveUp()
+    {
+        foreach (var t in _keyed.Values)
+            if (t.Rows != null)
+                foreach (var c in t.Columns)
+                    if (c.Calc is { Done: false, Made: null } unit && !ReferenceEquals(unit, Settling) && !IsAside(t, c) && c.Cells is { } cells)
+                        unit.Made = new Cells(cells, cells.Failed(), t.Rows);
     }
 
     // After the book is calculated: every column made now holds its cells, and which of them failed.

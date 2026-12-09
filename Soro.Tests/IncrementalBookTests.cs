@@ -431,6 +431,44 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void The_blocks_a_column_given_up_halfway_worked_out_are_taken_by_the_next()
+    {
+        // (DESIGN.md §11.39: typed on while a heavy column was calculated, each letter began it again from nothing.)
+        // The rows of a high price read `rate2`, those of the first blocks do not: worked out side by side (§11.6), what
+        // they read is the column's only when it is put in, given up too.
+        var desk = new Desk(Csv(100_000));
+        string Of(string rate2) => Book.Replace("value rate = 10%", "value rate = 10%\nvalue rate2 = " + rate2)
+            .Replace("col taxed = price * (1 + rate)", "col taxed = if(price > 60000円, price * (1 + rate2), price * (1 + rate))");
+        var first = desk.Calculate();
+        string book = Of("5%");
+        // Given up later and later, until it is made to the end: the latest one given up.
+        Workbook? most = null;
+        for (int ms = 2; ms <= 8192; ms *= 2)
+        {
+            Workbook? begun = null;
+            using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(ms));
+            try { _ = new Workbook(book, desk.Dir, desk.Sources, soon.Token, first, b => begun = b); break; }
+            catch (OperationCanceledException) { most = begun; }
+        }
+        Assert.NotNull(most);
+        object? BlockOf(Workbook w, ChunkCells chunk) => w.FindTable("items")!.Find("taxed")!.Cells.BlockOf(chunk);
+        int Taken(Workbook next) =>
+            next.FindTable("items")!.Segments.Select(s => s.Cells).Distinct().Count(chunk => BlockOf(next, chunk) is { } b && ReferenceEquals(b, BlockOf(most!, chunk)));
+
+        // The same book: the blocks worked out there are taken, and it is as a book made from nothing.
+        var same = new Workbook(book, desk.Dir, desk.Sources, default, most);
+        Same(same, desk.Fresh(book));
+        int taken = Taken(same);
+        Assert.True(taken > 0, "no block taken");
+
+        // `rate2` changed: no block whose rows read it is taken (each of a price over 60,000 is worked out again).
+        string other = Of("6%");
+        var next = new Workbook(other, desk.Dir, desk.Sources, default, most);
+        Same(next, desk.Fresh(other));
+        Assert.True(Taken(next) <= taken, $"taken {Taken(next)} of {taken}");
+    }
+
+    [Fact]
     public void A_quote_typed_over_is_not_held_once_a_version_is_shown()
     {
         // (DESIGN.md §11.34: what a version held and never asked for was handed on whether or not it was shown, and a quote

@@ -179,7 +179,12 @@ public sealed partial class Workbook
         }
         catch (AggregateException e) when (e.InnerExceptions.All(x => x is OperationCanceledException)) { throw new OperationCanceledException(_stop); }
         catch (AggregateException e) when (e.InnerExceptions.Count == 1) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e.InnerExceptions[0]); }
-        foreach (var beside in done) Merge(beside);
+        finally
+        {
+            // (Given up too: what the cells worked out read is the column's, for the next version to take their blocks by.
+            // Every thread has ended by now: Parallel.ForEach waits for them. DESIGN.md §11.39.)
+            foreach (var beside in done) Merge(beside);
+        }
         return why;
     }
 
