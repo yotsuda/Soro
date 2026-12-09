@@ -97,9 +97,12 @@ public class LspTests
             await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version }, contentChanges = new[] { new { text = Book(version) } } });
         var shown = new List<int>();
         while (client.Previews.TryTake(out var p, TimeSpan.FromSeconds(3))) { shown.Add(p.GetProperty("version").GetInt32()); if (shown[^1] == 8) break; }
-        // (The messages are heard while a version is calculated: those typed meanwhile give it up, and only the last is shown.)
+        // (The messages are heard while a version is calculated: those typed meanwhile give it up. Not each of the six is
+        // shown, as they were one by one; one given up may be the next's start and be done soon, so not only the last:
+        // DESIGN.md §11.39.)
         Assert.Equal(8, shown[^1]);
-        Assert.True(shown.Count <= 2, $"shown {string.Join(", ", shown)} (one version takes {one} ms)");
+        Assert.Equal(shown.Order(), shown);
+        Assert.True(shown.Count < 6, $"shown {string.Join(", ", shown)} (one version takes {one} ms)");
     }
 
     [Fact]
@@ -126,8 +129,10 @@ public class LspTests
         while (client.Previews.TryTake(out var p, TimeSpan.FromSeconds(5))) { shown.Add(p.GetProperty("version").GetInt32()); if (shown[^1] == 7) break; }
         long at = clock.ElapsedMilliseconds;
         await Task.WhenAll(asked);
+        // (Not each of the six, as when each question held up the next letter: see the test above.)
         Assert.Equal(7, shown[^1]);
-        Assert.True(shown.Count <= 2, $"shown {string.Join(", ", shown)} in {at} ms");
+        Assert.Equal(shown.Order(), shown);
+        Assert.True(shown.Count < 6, $"shown {string.Join(", ", shown)} in {at} ms");
     }
 
     [Fact]
