@@ -109,8 +109,9 @@ public sealed partial class Workbook
         // nothing was asked of it: a version whose preview was not shown (typed on fast: DESIGN.md §11.31, §11.32) made none
         // of them, and the next counted every quote of the whole log again. Each is taken only if what it read stays. A
         // version shown asked for what it wanted: what it held and did not ask for is let go (a quote typed over, §11.34).)
-        // (Of a version given up, §11.37: what it did not make to the end is not taken, and the unit of the version before
-        // it is, when there is one. Its kind of chunks the same: one that holds a unit made halfway is not taken whole.)
+        // (Of a version given up, §11.37, §11.39: its units, and those of the version before it where it has none or made
+        // one of nothing. Its kinds of chunks, and those of the version before it where it has none: a kind that holds a
+        // unit made halfway is not taken whole, and the units of its chunks are looked at one by one.)
         bool unasked = false;
         if (previous != null)
             lock (previous._units)
@@ -119,10 +120,10 @@ public sealed partial class Workbook
                 unasked = !previous._asked;
                 if (unasked && previous._before is { } held)
                     foreach (var (key, unit) in held)
-                        // (The one before's unit, when the newer made nothing of its own, or is made only in part and the
-                        // one before is whole and of the same green: taken whole. Else the newer: its blocks are taken.)
-                        if (!before.TryGetValue(key, out var newer) || !newer.Done && (newer.Made == null || unit.Done && unit.Green.Equals(newer.Green)))
-                            before[key] = unit;
+                        // (The one before's unit only where the newer has none, or one that made nothing: a column made in
+                        // part holds the blocks worked out, which the next takes. One before of the same green is not
+                        // taken whole for that: what it read is another's, a value changed. DESIGN.md §11.39.)
+                        if (!before.TryGetValue(key, out var newer) || !newer.Done && newer.Made == null) before[key] = unit;
                 _before = before;
             }
         if (previous != null)
@@ -132,7 +133,7 @@ public sealed partial class Workbook
                 _kindsBefore = new(previous._kinds);
                 if (unasked && previous._kindsBefore is { } held)
                     foreach (var (key, kind) in held)
-                        if (!_kindsBefore.TryGetValue(key, out var newer) || newer.Loose && !kind.Loose) _kindsBefore[key] = kind;
+                        _kindsBefore.TryAdd(key, kind);
             }
         begun?.Invoke(this);
         foreach (var (at, inner, said) in _tree.Said) _said.Add((at, inner, said));

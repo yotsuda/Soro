@@ -469,6 +469,33 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_column_given_up_after_a_value_it_reads_changed_is_taken_block_by_block()
+    {
+        // (DESIGN.md §11.39: the column of the same green, whole in the version before the one given up, hid the one made
+        // in part there: it read the value as it was, and nothing was taken. Typed on, each letter began it again.)
+        var desk = new Desk(Csv(100_000));
+        var first = desk.Calculate();
+        string book = Book.Replace("value rate = 10%", "value rate = 11%");
+        Workbook? most = null;
+        for (int ms = 2; ms <= 8192; ms *= 2)
+        {
+            Workbook? begun = null;
+            using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(ms));
+            try { _ = new Workbook(book, desk.Dir, desk.Sources, soon.Token, first, b => begun = b); break; }
+            catch (OperationCanceledException) { if (begun!.FindTable("items")!.Find("taxed")!.Cells.Taken(0) is false) most = begun; }
+        }
+        Assert.NotNull(most);
+        // Given up once more, at once: the one after takes the blocks from the first given up, through the second.
+        Workbook? again = null;
+        try { _ = new Workbook(book, desk.Dir, desk.Sources, new CancellationToken(true), most, b => again = b); } catch (OperationCanceledException) { }
+        var next = new Workbook(book, desk.Dir, desk.Sources, default, again ?? most);
+        object? BlockOf(Workbook w, ChunkCells chunk) => w.FindTable("items")!.Find("taxed")!.Cells.BlockOf(chunk);
+        int taken = next.FindTable("items")!.Segments.Select(s => s.Cells).Distinct().Count(chunk => BlockOf(next, chunk) is { } b && ReferenceEquals(b, BlockOf(most!, chunk)));
+        Assert.True(taken > 0, "no block taken");
+        Same(next, desk.Fresh(book));
+    }
+
+    [Fact]
     public void A_quote_typed_over_is_not_held_once_a_version_is_shown()
     {
         // (DESIGN.md §11.34: what a version held and never asked for was handed on whether or not it was shown, and a quote
