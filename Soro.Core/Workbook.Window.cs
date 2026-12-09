@@ -82,18 +82,51 @@ public sealed partial class Workbook
     // With `sort`: of each group, the first and the last row that counts of each chunk that has one, each in order; of a
     // chunk and a group, whether it is apart from the others; of a group that is not, all its rows that count, in order;
     // and the answer on a row of another chunk. Each told once.
-    sealed class WindowIndex(WindowChunk[] chunks, Dictionary<string, List<int>> having, Dictionary<string, (Edge[] Firsts, Edge[] Lasts)>? ends)
+    // (The first row of each chunk: in another version, the same chunks at the same rows are put in the same order.)
+    sealed class WindowIndex(WindowChunk[] chunks, Dictionary<string, List<int>> having, Dictionary<string, (Edge[] Firsts, Edge[] Lasts)>? ends, int[] at)
     {
         public WindowChunk[] Chunks => chunks;
         public Dictionary<string, List<int>> Having => having;
         public Dictionary<string, (Edge[] Firsts, Edge[] Lasts)>? Ends => ends;
+        public int[] At => at;
         public readonly Dictionary<(int Chunk, string Group), Value> Beyond = [];
         public readonly Dictionary<(int Chunk, string Group), bool> Apart = [];
-        public readonly Dictionary<string, Edge[]> All = [];
+        public Dictionary<string, Edge[]> All = [];
         public readonly Dictionary<int, Value> Answers = [];
+
+        // Whether this index, of the version before, is of the same chunks at the same rows.
+        public bool Of(WindowChunk[] now, IReadOnlyList<Segment> segments) =>
+            chunks.Length == now.Length && Enumerable.Range(0, now.Length).All(k => ReferenceEquals(chunks[k], now[k]) && at[k] == segments[k].FirstRow);
+
+        // Of the same chunks in another version: what it put in order and whether a chunk is apart, as they are; what is
+        // worked out at rows (the answers, what came from beyond), told again, as the cells it reads may not be the same.
+        public WindowIndex Again()
+        {
+            var again = new WindowIndex(chunks, having, ends, at);
+            lock (Beyond)
+            {
+                again.All = new(All);
+                foreach (var (k, apart) in Apart) again.Apart[k] = apart;
+            }
+            return again;
+        }
     }
 
     readonly Dictionary<(TableData Table, CallExpr Call), WindowIndex?> _windowIndexes = [];
+
+    // The indexes of windows with `sort` of the version before, by the table's name and the call (the same one in a version
+    // that keeps the column's formula); and those it was handed, of a window it made none of (a version given up). What
+    // the index puts in order is of its chunks alone: when they are the same, it is taken, not put in order again.
+    Dictionary<(string Table, CallExpr Call), WindowIndex>? _windowsBefore;
+
+    static Dictionary<(string Table, CallExpr Call), WindowIndex> WindowsHanded(Workbook previous)
+    {
+        var handed = previous._windowsBefore == null ? new Dictionary<(string, CallExpr), WindowIndex>() : new(previous._windowsBefore);
+        lock (previous._windowIndexes)
+            foreach (var ((t, call), index) in previous._windowIndexes)
+                if (index?.Ends != null) handed[(t.Name, call)] = index;
+        return handed;
+    }
     readonly HashSet<(TableData Table, CallExpr Call)> _windowsIndexed = [];
 
     // A window that may be worked out over the chunks: prev or next, in the order of the rows or of a column (`sort`), over
@@ -296,7 +329,9 @@ public sealed partial class Workbook
                 if (told && call.Sort != null)
                     told = KindsMatch([.. chunks.SelectMany(c => c.Kinds).Where(k => k.StartsWith("s:", StringComparison.Ordinal)).Select(k => k[2..])]);
                 Dictionary<string, (Edge[] Firsts, Edge[] Lasts)>? ends = null;
-                if (told && call.Sort != null)
+                if (told && call.Sort != null && _windowsBefore?.GetValueOrDefault((t.Name, call)) is { } before && before.Of(chunks, t.Segments))
+                    index = before.Again();
+                else if (told && call.Sort != null)
                 {
                     ends = [];
                     foreach (var (group, list) in having)
@@ -314,7 +349,7 @@ public sealed partial class Workbook
                         ends[group] = (firsts, lasts);
                     }
                 }
-                if (told) index = new WindowIndex(chunks, having, ends);
+                if (told) index ??= new WindowIndex(chunks, having, ends, [.. t.Segments.Select(s => s.FirstRow)]);
             }
             finally { Leave(was); }
         }
@@ -379,7 +414,7 @@ public sealed partial class Workbook
         if (row >= 0)
         {
             var was = Enter(new Calc("window beyond", ""), null, -1);
-            try { value = Eval(call.Arg!, new Ctx(t, row, null, formula, null)); }
+            try { value = AnswerAt(t, call, formula, row); }
             finally { Leave(was); }
         }
         lock (index.Beyond) index.Beyond[(k, group)] = value;
@@ -437,6 +472,11 @@ public sealed partial class Workbook
         return j >= 0 && j < all.Length ? all[j].Row : -1;
     }
 
+    // The window's answer on a row, from outside the chunk asking: a plain column read from its cell, as Aggregate reads it
+    // (`direct`); anything more worked out there.
+    Value AnswerAt(TableData t, CallExpr call, Formula formula, int row) =>
+        call.Arg is PathExpr { Segs: [NameSeg only] } && t.Find(only.Name) is { } column ? Read(t, row, column) : Eval(call.Arg!, new Ctx(t, row, null, formula, null));
+
     // The answer on a row of another chunk (empty: no row), told once a version. What it reads is noted to none: it is
     // carried as a value.
     Value Answer(TableData t, WindowIndex index, CallExpr call, Formula formula, int row)
@@ -445,7 +485,7 @@ public sealed partial class Workbook
         lock (index.Beyond) if (index.Answers.TryGetValue(row, out var known)) return known;
         Value value;
         var was = Enter(new Calc("window beyond", ""), null, -1);
-        try { value = Eval(call.Arg!, new Ctx(t, row, null, formula, null)); }
+        try { value = AnswerAt(t, call, formula, row); }
         finally { Leave(was); }
         lock (index.Beyond) index.Answers[row] = value;
         return value;

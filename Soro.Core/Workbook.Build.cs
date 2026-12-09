@@ -128,6 +128,7 @@ public sealed partial class Workbook
                 _kindsBefore = Handed(previous._kinds, unasked ? previous._kindsBefore : null, previous._kindsReplaced);
                 _kindsReplaced = Own(previous._kinds);
             }
+        if (previous != null) _windowsBefore = WindowsHanded(previous);
         begun?.Invoke(this);
         foreach (var (at, inner, said) in _tree.Said) _said.Add((at, inner, said));
         try
