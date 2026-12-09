@@ -678,7 +678,10 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 #summary:has(+ .texts.of-table:not([hidden]):not(.page)) .texts { padding-bottom: calc(0.75em - 4px); }
 #summary:has(.texts) + .texts.of-table:not(.page) { padding-top: calc(0.75em - 4px); }
 .texts.of-table { background: var(--vscode-editor-background); }
-.texts .text { cursor: default; line-height: 1.5; color: var(--vscode-foreground); }
+/* (A text is read, and a part of it copied: it is selected as text is, though the rest of the page is not. A click
+   that selects nothing leads to its line of the book.) */
+.texts { user-select: text; }
+.texts .text { cursor: text; line-height: 1.5; color: var(--vscode-foreground); }
 .texts .text + .text { margin-top: 6px; }
 .texts h1, .texts h2, .texts h3, .texts h4, .texts h5, .texts h6 { margin: 6px 0 4px; font-weight: 600; line-height: 1.25; }
 .texts h1 { font-size: 1.35em; }
