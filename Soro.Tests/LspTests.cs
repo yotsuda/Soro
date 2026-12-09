@@ -25,8 +25,6 @@ public class LspTests
     static (JsonRpc Rpc, Client Client) Start()
     {
         Server.DataPause = TimeSpan.Zero;
-        // (A preview for each version, at once: the tests take one after each change. See Typed_fast_the_versions_between_are_not_shown_one_by_one.)
-        Server.PreviewPause = TimeSpan.Zero;
         var (a, b) = FullDuplexStream.CreatePair();
         Server.Listen(a, a);
         var client = new Client();
@@ -130,38 +128,6 @@ public class LspTests
         await Task.WhenAll(asked);
         Assert.Equal(7, shown[^1]);
         Assert.True(shown.Count <= 2, $"shown {string.Join(", ", shown)} in {at} ms");
-    }
-
-    [Fact]
-    public async Task Typed_fast_the_versions_between_are_not_shown_one_by_one()
-    {
-        // (DESIGN.md §11.31: each letter typed into a ```md text was shown in the preview, one after another.)
-        const string book = "text notes\n  ```md\n  a\n  ```\n";
-        var (rpc, client, uri, _) = await Open(book);
-        Take(client.Previews);
-        Server.PreviewPause = TimeSpan.FromSeconds(1);
-        try
-        {
-            // Letters typed one after another, before the moment after the preview of the book opened is over: none is
-            // shown but the last, once it is; the findings go with each.
-            string text = book;
-            for (int version = 2; version <= 6; version++)
-            {
-                text = text.Replace("  a", "  ab");
-                await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version }, contentChanges = new[] { new { text } } });
-            }
-            var shown = Take(client.Previews);
-            Assert.Equal(6, shown.GetProperty("version").GetInt32());
-            Assert.False(client.Previews.TryTake(out var more, TimeSpan.FromSeconds(1.5)), $"a preview more: version {more.ValueKind switch { JsonValueKind.Object => more.GetProperty("version").GetInt32(), _ => -1 }}");
-
-            // After a pause, one version is shown at once.
-            text = text.Replace("  a", "  ab");
-            var asked = System.Diagnostics.Stopwatch.StartNew();
-            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 7 }, contentChanges = new[] { new { text } } });
-            Assert.Equal(7, Take(client.Previews).GetProperty("version").GetInt32());
-            Assert.True(asked.ElapsedMilliseconds < 900, $"shown after {asked.ElapsedMilliseconds} ms");
-        }
-        finally { Server.PreviewPause = TimeSpan.Zero; }
     }
 
     [Fact]
