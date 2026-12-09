@@ -1170,6 +1170,18 @@ public sealed partial class Server(JsonRpc rpc)
         // its number whatever is shown with it (as a spreadsheet's filter keeps the numbers of the rows down its left).
         bool looked = book.FindTable(t.Name) is { } whole && !ReferenceEquals(whole, t);
         var rows = new List<object>(Math.Max(count, 0));
+        // (`at`, of a row of a table that reads its file itself: the file (its place in `files`, with the version of the
+        // file's grid the book read it in) and the row there. A cell typed is said by it, which the book calculating again
+        // (filtering, sorting again) does not change: DESIGN.md §11.45.)
+        var files = new List<(string Path, CsvTree Tree)>();
+        int[]? At(int r)
+        {
+            if ((looked ? book.FindTable(t.Name) : t) is not { Source: null } own || own.Decl.SourceFile == null || own.Decl.IsPivot
+                || book.RowPlace(t, r) is not var (file, line) || book.TreeRead(file) is not { } tree) return null;
+            int at = files.FindIndex(f => ReferenceEquals(f.Tree, tree));
+            if (at < 0) { at = files.Count; files.Add((file, tree)); }
+            return [at, tree.RecordAtLine(line).Record - 1];
+        }
         for (int r = from; r < from + count; r++)
         {
             var cells = new string[t.Shown.Count];
@@ -1190,9 +1202,9 @@ public sealed partial class Server(JsonRpc rpc)
             object? markBy = null;
             if (marked && book.WhyMarked(t, r) is var (named, by))
                 markBy = new { named, by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
-            rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, number = (looked ? t.SourceRow(r) : r) + 1, place = book.PlaceName(t, r), cells, errors, state = states.GetValueOrDefault(r), mark = marked, markBy });
+            rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, number = (looked ? t.SourceRow(r) : r) + 1, place = book.PlaceName(t, r), cells, errors, state = states.GetValueOrDefault(r), mark = marked, markBy, at = At(r) });
         }
-        return new { from, total = t.RowCount, table = t.Name, rows };
+        return new { from, total = t.RowCount, table = t.Name, rows, files = files.Select(f => new { path = f.Path, read = ReadIn(f.Path, f.Tree) }).ToArray() };
     }
 
     /// <summary>
@@ -1291,10 +1303,19 @@ public sealed partial class Server(JsonRpc rpc)
     // changed in its own grid (`stores`: the file and the changes, see CsvStore.Table), which is what holds the file in
     // VS Code: there the change shows, is marked as unsaved, undone and saved. Only a CSV file that is open as text and
     // in no grid is changed as text.
+    // The version of its grid a change's rows were read in: of the tree the grid handed the book; null when the book read
+    // the file from the disk (no grid had it, or it was too large to be handed over).
+    int? ReadIn(TableOp op) => op.Of == null ? null : ReadIn(op.File, op.Of);
+
+    int? ReadIn(string file, CsvTree tree) => _stores.Values.FirstOrDefault(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase)) is { } store
+        ? store.VersionOf(tree) : null;
+
+    // Whether a file is open as text, and not in a grid: a change of it is an edit of its text.
+    bool AsText(string file) => _sheets.Values.Any(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase))
+        && !_stores.Values.Any(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase));
+
     object Answer(GridChange change)
     {
-        bool AsText(string file) => _sheets.Values.Any(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase))
-            && !_stores.Values.Any(s => string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase));
         var inGrid = change.Ops.Select(o => o.File).Distinct(StringComparer.OrdinalIgnoreCase).Where(f => !AsText(f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return new
         {
@@ -1312,7 +1333,8 @@ public sealed partial class Server(JsonRpc rpc)
             stores = change.Ops.Where(o => inGrid.Contains(o.File)).GroupBy(o => o.File, StringComparer.OrdinalIgnoreCase).Select(g => new
             {
                 uri = new Uri(g.Key).AbsoluteUri,
-                ops = g.Select(o => new { kind = o.Kind, line = o.Line, last = o.Last, field = o.Field, value = o.Value, fields = o.Fields }).ToArray(),
+                // (The version of the file's grid the book read the rows in, told by the tree it read: see TableOp.Read.)
+                ops = g.Select(o => new { kind = o.Kind, row = o.Row, last = o.Last, read = o.Read ?? ReadIn(o), field = o.Field, value = o.Value, fields = o.Fields }).ToArray(),
             }).ToArray(),
         };
     }
@@ -1343,7 +1365,14 @@ public sealed partial class Server(JsonRpc rpc)
         if (TableOf(p) is not var (book, t, doc)) return null;
         int column = p.GetProperty("column").GetInt32();
         if (column < 0 || column >= t.Shown.Count) return null;
-        return Answer(GridEditor.Set(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("row").GetInt32(), t.Shown[column].Name, p.GetProperty("value").GetString() ?? ""));
+        string value = p.GetProperty("value").GetString() ?? "";
+        // A row of a file, as the preview showed it (`at`: see TableRows), changed in the file's grid: by that row, not by
+        // its place among the rows shown, which the book calculated again may have given another row.
+        if (p.TryGetProperty("at", out var at) && at.ValueKind == JsonValueKind.Object && book.FindTable(t.Name) is { } own
+            && Path.GetFullPath(at.GetProperty("file").GetString() ?? "") is var file && !AsText(file))
+            return Answer(GridEditor.SetAt(book, own, file, at.GetProperty("row").GetInt32(),
+                at.TryGetProperty("read", out var read) && read.ValueKind == JsonValueKind.Number ? read.GetInt32() : null, t.Shown[column].Name, value));
+        return Answer(GridEditor.Set(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("row").GetInt32(), t.Shown[column].Name, value));
     }
 
     /// <summary>The edits that add a column to a table, by what was typed over the place for a new one in the preview. See GridEditor.AddColumn.</summary>

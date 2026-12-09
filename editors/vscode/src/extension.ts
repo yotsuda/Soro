@@ -915,7 +915,7 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             change('soro/table/paste', { uri: of(), table, row, column, text: await clipboard.readText(), rows, columns }, beside()),
         clear: (block, table) => change('soro/table/clear', { uri: of(), table, ...block }, beside()),
         // A cell of a table's data typed in the preview: written into its CSV file (or its line of the book).
-        set: (row, column, value, table) => change('soro/table/set', { uri: of(), table, row, column, value }, beside()),
+        set: (row, column, value, table, at) => change('soro/table/set', { uri: of(), table, row, column, value, at }, beside()),
         addColumn: (text, table) => change('soro/table/addColumn', { uri: of(), table, text }, beside()),
         column: (what, column, text, table) => change('soro/table/column', { uri: of(), table, what, column, text }, beside()),
         deleteRows: (firstRow, lastRow, table) => change('soro/table/deleteRows', { uri: of(), table, firstRow, lastRow }, beside()),

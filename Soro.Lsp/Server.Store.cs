@@ -356,8 +356,9 @@ public sealed partial class Server
     {
         var ops = p.GetProperty("ops").EnumerateArray().Select(o => new TableOp(store.Path, o.GetProperty("kind").GetString() ?? "")
         {
-            Line = o.TryGetProperty("line", out var line) ? line.GetInt32() : 0,
+            Row = o.TryGetProperty("row", out var row) ? row.GetInt32() : 0,
             Last = o.TryGetProperty("last", out var last) ? last.GetInt32() : 0,
+            Read = o.TryGetProperty("read", out var read) && read.ValueKind == JsonValueKind.Number ? read.GetInt32() : null,
             Field = o.TryGetProperty("field", out var field) ? field.GetInt32() : 0,
             Value = o.TryGetProperty("value", out var value) ? value.GetString() ?? "" : "",
             Fields = o.TryGetProperty("fields", out var fields) && fields.ValueKind == JsonValueKind.Array ? [.. fields.EnumerateArray().Select(f => f.GetString() ?? "")] : [],

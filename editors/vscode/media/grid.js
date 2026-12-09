@@ -554,7 +554,12 @@
                 schedule();
                 return;
             }
-            m.answer.rows.forEach((row, i) => cache.set(m.answer.from + i, row));
+            // (A row of a file a table reads says where it is there: what is typed into it is said so, see finish.)
+            const files = m.answer.files || [];
+            m.answer.rows.forEach((row, i) => {
+                if (row.at && files[row.at[0]]) row.at = { file: files[row.at[0]].path, row: row.at[1], read: files[row.at[0]].read ?? null };
+                cache.set(m.answer.from + i, row);
+            });
             schedule();
         } else if (m.type === 'fields') {
             if (m.table === table && canOpen) drawFields(m.fields);
@@ -3190,8 +3195,9 @@
             }
             const data = cache.get(r);
             if (data) { while (data.cells.length <= c) data.cells.push(''); data.cells[c] = value; }     // shown at once; the file's answer follows
+            // (A row of a file is said by its place there too: the book calculated again since may show another row here.)
             if (adding && adding.row === r && !isNew) adding.waiting.push({ column: c, value });
-            else send('set', { row: r, column: c, value });
+            else send('set', { row: r, column: c, value, at: data && data.at || undefined });
             if (isNew) { counted(told); rebuild(); resize(); }
         }
         // Tab: to the right, on along the rows; Enter: down (after Tabs, below where they started).

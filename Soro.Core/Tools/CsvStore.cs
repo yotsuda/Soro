@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Soro.Syntax;
 
 namespace Soro;
@@ -57,11 +58,80 @@ public sealed partial class CsvStore
     public int ColumnCount => _columns ?? Math.Max(_file.ColumnCount, _addedColumns);
     int? _columns;      // how many columns there are since columns were put in or taken out (the file tells of before)
 
-    /// <summary>Another number after every change of what the file holds here: typed, taken back, read again.</summary>
+    /// <summary>
+    /// Another number after every change of what the file holds here: typed, taken back, read again. No two versions of
+    /// any grids have the same number: a version said of a grid that was closed is no version of the one opened after it.
+    /// </summary>
     public int Version { get; private set; }
 
+    static int s_versions;
+    static int NextVersion() => Interlocked.Increment(ref s_versions);
+
+    /// <summary>The version that holds what the file on the disk holds: when it was read, or last saved.</summary>
+    public int DiskVersion { get; private set; }
+
     /// <summary>The whole of it as a tree, in memory, as it now stands (for a book, which calculates over every row).</summary>
-    public CsvTree WholeTree() => CsvTree.Parse(Text(0, RecordCount), Delimiter);
+    public CsvTree WholeTree()
+    {
+        var tree = CsvTree.Parse(Text(0, RecordCount), Delimiter);
+        _trees.AddOrUpdate(tree, new StrongBox<int>(Version));
+        return tree;
+    }
+
+    readonly ConditionalWeakTable<CsvTree, StrongBox<int>> _trees = new();
+
+    /// <summary>The version a tree <see cref="WholeTree"/> handed out is of; null for any other tree.</summary>
+    public int? VersionOf(CsvTree tree) => _trees.TryGetValue(tree, out var version) ? version.Value : null;
+
+    // ---- following a row from version to version (DESIGN.md §11.45) ----
+    //
+    // A book reads the file at one version, and asks for a change of it later, when the file may have changed (in its
+    // grid, or by a change asked before that the book has not read yet). Its rows are followed to where they are now.
+
+    // How the records moved at each version, in the order it was done: at Start, Removed records went out and Inserted came in.
+    readonly List<(int Version, int Start, int Removed, int Inserted)> _moves = [];
+    int _followedFrom;              // the oldest version a row is followed from (before it the file was read anew, or the moves are let go)
+    const int Followed = 256;       // how many moves are kept, the last ones
+
+    void Moved(int start, int removed, int inserted)
+    {
+        _moves.Add((Version, start, removed, inserted));
+        if (_moves.Count <= Followed * 2) return;
+        // (Let go of a version's moves all together: a row read at it is followed from no version before the next.)
+        int last = _moves[_moves.Count - Followed - 1].Version, old = 0;
+        while (old < _moves.Count && _moves[old].Version <= last) old++;
+        _moves.RemoveRange(0, old);
+        _followedFrom = last;
+    }
+
+    // The records are others from here on: no row of before is followed.
+    void Forgot()
+    {
+        _moves.Clear();
+        _followedFrom = Version;
+    }
+
+    /// <summary>
+    /// A row (from 0, under the header) of the file as it stood at a version, where it is now. A row rewritten where it
+    /// stood (a cell typed, a column put in) is the same row; -1 when it is there no more (taken out, or written over by
+    /// more or fewer rows), or the version is too old to tell. Version null: the file as it lies on the disk.
+    /// </summary>
+    public int RowNow(int row, int? version)
+    {
+        int from = version ?? DiskVersion;
+        if (from > Version || from < _followedFrom || row < 0) return -1;
+        int record = row + 1;
+        foreach (var (at, start, removed, inserted) in _moves)
+        {
+            if (at <= from || record < start) continue;
+            if (record >= start + removed) record += inserted - removed;
+            else if (removed != inserted) return -1;
+        }
+        return record < RecordCount ? record - 1 : -1;
+    }
+
+    /// <summary>Said when a row a change is about is not to be found any more.</summary>
+    public const string Gone = "The row was changed in the file's grid after the book read it (rows were put in or taken out there): nothing was changed. Do it again once the preview shows the file as it now is.";
 
     public bool CanUndo => _undo.Count > 0;
 
@@ -255,7 +325,9 @@ public sealed partial class CsvStore
 
     void Reset()
     {
-        Version++;
+        Version = NextVersion();
+        DiskVersion = Version;
+        Forgot();
         _pieces = _file.RecordCount > 0 ? [Run(0, _file.RecordCount)] : [];
         _undo.Clear();
         _redo.Clear();
@@ -407,7 +479,8 @@ public sealed partial class CsvStore
 
     void Done(List<Step> steps)
     {
-        Version++;
+        Version = NextVersion();
+        foreach (var step in steps) Moved(step.Start, Records(step.Removed), step.Inserted);
         // A change made after one was taken back starts from here: what was taken back cannot come again.
         if (_savedAt > _undo.Count) _savedAt = -1;
         _redo.Clear();
@@ -520,7 +593,7 @@ public sealed partial class CsvStore
     bool Back(Stack<List<Step>> from, Stack<List<Step>> to)
     {
         if (!from.TryPop(out var steps)) return false;
-        Version++;
+        Version = NextVersion();
         var opposite = new List<Step>();
         bool resized = false;
         // The last step first; the opposite steps are kept in the order they were made, to be taken back the same way.
@@ -531,6 +604,7 @@ public sealed partial class CsvStore
             resized |= back != step.Inserted;
             int? columns = step.Columns == null ? null : ColumnCount;
             opposite.Add(new Step(step.Start, back, Splice(step.Start, step.Inserted, step.Removed), columns));
+            Moved(step.Start, step.Inserted, back);
             if (step.Columns is { } before)
             {
                 // The columns are others now: a filter or an order by a column's place would be about another column.
@@ -595,6 +669,7 @@ public sealed partial class CsvStore
         foreach (var step in undo) _undo.Push(step);
         foreach (var step in redo) _redo.Push(step);
         _savedAt = _undo.Count;
+        DiskVersion = Version;
         // The file tells how many columns there are again.
         (_columns, _addedColumns) = (null, 0);
         Forget();
@@ -689,7 +764,8 @@ public sealed partial class CsvStore
             store.Count(join: false);
             // What it holds is not what the file holds: it counts as changed, with nothing to take back.
             store._savedAt = -1;
-            store.Version++;
+            store.Version = NextVersion();
+            store.Forgot();         // (and the disk's version is one no row is followed from: it holds other rows)
         }
         catch (Exception e) when (e is InvalidDataException or EndOfStreamException or FormatException)
         {

@@ -1428,6 +1428,90 @@ public class LspTests
         Assert.Contains("source", formula);
     }
 
+    // A change from the preview of a file open in its grid says which version of the grid the book read (DESIGN.md
+    // §11.45): a row put in there after the change was made, before it reaches the grid, does not turn it to another row.
+    // (Said as of the file on the disk, the change would go to b: row 1 there.)
+    [Fact]
+    public async Task A_change_from_the_preview_is_made_on_the_row_the_book_read_in_the_grid_of_its_file()
+    {
+        var dir = TestDirs.New();
+        var csv = Path.Combine(dir, "items.csv");
+        File.WriteAllText(csv, "id,qty\na,1\nb,2\n");
+        string file = UriOf(csv), book = UriOf(Path.Combine(dir, "book.soro"));
+        var (rpc, _) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri = file });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from items.csv\n  col qty : int\n" } });
+        Assert.True((await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/shape", new { uri = file, what = "insertRows", row = 0, count = 1 })).GetProperty("ok").GetBoolean());
+        // The book reads the grid as it now is: a is its row 1.
+        for (int i = 0; i < 100; i++)
+        {
+            var rows = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri = book, table = "items", from = 0, count = 10 });
+            if (rows.ValueKind == JsonValueKind.Object && rows.GetProperty("total").GetInt32() == 3) break;
+            await Task.Delay(50);
+        }
+        var set = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/set", new { uri = book, table = "items", row = 1, column = 1, value = "9" });
+        Assert.True(set.GetProperty("ok").GetBoolean(), set.GetProperty("message").GetString());
+        var ops = set.GetProperty("stores")[0].GetProperty("ops");
+        Assert.Equal(JsonValueKind.Number, ops[0].GetProperty("read").ValueKind);
+        // Another row put in, in the grid, while the change is on its way there.
+        Assert.True((await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/shape", new { uri = file, what = "insertRows", row = 0, count = 1 })).GetProperty("ok").GetBoolean());
+        var made = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/table", new { uri = file, ops });
+        Assert.True(made.GetProperty("ok").GetBoolean(), made.GetProperty("message").GetString());
+        var now = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri = file, from = 0, count = 10 })).GetProperty("rows");
+        Assert.Equal([",", ",", "a,9", "b,2"], now.EnumerateArray().Select(r => string.Join(",", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
+    }
+
+    // A row of a filtered preview, typed so that the filter lets it go: the book calculated again shows another row in its
+    // place. A cell of it typed next, while the preview still shows it there, is said by the row's place in the file
+    // (`at`), and goes to it, not to the row now in its place.
+    [Fact]
+    public async Task A_cell_typed_in_a_filtered_preview_goes_to_its_row_after_the_book_filtered_it_away()
+    {
+        var dir = TestDirs.New();
+        var csv = Path.Combine(dir, "items.csv");
+        File.WriteAllText(csv, "id,qty,note\na,1,\nb,1,\nc,2,\n");
+        string file = UriOf(csv), book = UriOf(Path.Combine(dir, "book.soro"));
+        var (rpc, _) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri = file });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from items.csv\n  col qty : int\n" } });
+        async Task<JsonElement> Rows(int total)
+        {
+            JsonElement rows = default;
+            for (int i = 0; i < 100; i++)
+            {
+                rows = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri = book, table = "items", from = 0, count = 10 });
+                if (rows.ValueKind == JsonValueKind.Object && rows.GetProperty("total").GetInt32() == total) break;
+                await Task.Delay(50);
+            }
+            Assert.Equal(total, rows.GetProperty("total").GetInt32());
+            return rows;
+        }
+        async Task Made(JsonElement set)
+        {
+            Assert.True(set.GetProperty("ok").GetBoolean(), set.GetProperty("message").GetString());
+            var made = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/table", new { uri = file, ops = set.GetProperty("stores")[0].GetProperty("ops") });
+            Assert.True(made.GetProperty("ok").GetBoolean(), made.GetProperty("message").GetString());
+        }
+        await Rows(3);
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/filter", new { uri = book, table = "items", filters = new object[] { new { column = 1, text = "=1" } } });
+        var shown = await Rows(2);                          // a and b
+        var place = shown.GetProperty("rows")[0].GetProperty("at");
+        var of = shown.GetProperty("files")[place[0].GetInt32()];
+        var at = new { file = of.GetProperty("path").GetString(), row = place[1].GetInt32(), read = of.TryGetProperty("read", out var r) && r.ValueKind == JsonValueKind.Number ? r.GetInt32() : (int?)null };
+        Assert.Equal(0, at.row);
+
+        await Made(await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/set", new { uri = book, table = "items", row = 0, column = 1, value = "2", at }));
+        await Rows(1);                                      // b alone: in a's place
+        // (Said by its place among the rows shown, the cell is b's now.)
+        var byPlace = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/set", new { uri = book, table = "items", row = 0, column = 2, value = "x" });
+        Assert.Equal(1, byPlace.GetProperty("stores")[0].GetProperty("ops")[0].GetProperty("row").GetInt32());
+        await Made(await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/set", new { uri = book, table = "items", row = 0, column = 2, value = "x", at }));
+        var now = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri = file, from = 0, count = 10 })).GetProperty("rows");
+        Assert.Equal(["a,2,x", "b,1,", "c,2,"], now.EnumerateArray().Select(row => string.Join(",", row.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
+    }
+
     [Fact]
     public async Task The_rows_a_book_bookmarks_are_marked_in_the_grid_of_the_file_they_are_in_with_whose_they_are()
     {

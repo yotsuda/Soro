@@ -285,6 +285,24 @@ public static partial class GridEditor
         return built.Ok ? built with { Message = "" } : built;
     }
 
+    /// <summary>
+    /// The value typed into a cell of a row the preview showed, said by the row's place in its file as the book read it
+    /// (at a version of the file's grid: <paramref name="read"/>, null for the file on the disk), not by its place among
+    /// the rows shown: the book calculated again since may have filtered and sorted the rows again, and put another row
+    /// there (DESIGN.md §11.45). Of a table that reads the file itself; written as the column reads it, as <see cref="Set"/> does.
+    /// </summary>
+    public static GridChange SetAt(Workbook wb, TableData t, string file, int fileRow, int? read, string columnName, string value)
+    {
+        if (t.Decl.IsPivot || t.Source != null || t.Decl.SourceFile == null) return GridChange.Refuse("The cell is not in a file the table reads.");
+        if (t.Find(columnName) is not { } column) return GridChange.Refuse("The cell is not in the table any more.");
+        if (!IsData(column)) return GridChange.Refuse($"'{column.Name}' is calculated: its formula is in the book.");
+        if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
+        int field = t.Columns.Where(c => c.Raw != null).ToList().IndexOf(column);
+        if (field < 0 || !t.Files.Contains(file, StringComparer.OrdinalIgnoreCase)) return GridChange.Refuse("The cell is not in the table any more.");
+        string written = Normalize(value, TypeOf(wb, t, column));
+        return new GridChange(true, "", []) { Ops = [new TableOp(file, TableOp.Set) { Row = fileRow, Read = read, Field = field, Value = written }] };
+    }
+
     // ---- a column, a table: what a spreadsheet makes by typing a name ----
 
     // The last line of a table's block in the book (from 0): the lines under its head that are set in from the margin.
@@ -441,7 +459,15 @@ public static partial class GridEditor
         foreach (var (file, line) in gone)
             if (cuts.Count > 0 && cuts[^1].File == file && cuts[^1].Last == line - 1) cuts[^1] = cuts[^1] with { Last = line };
             else cuts.Add(new LineCut(file, line, line));
-        return new GridChange(true, "", []) { Cuts = cuts, Ops = [.. cuts.Where(c => c.File != bookPath).Select(c => new TableOp(c.File, TableOp.DeleteLines) { Line = c.First, Last = c.Last })] };
+        return new GridChange(true, "", []) { Cuts = cuts, Ops = [.. cuts.Where(c => c.File != bookPath).Select(c => Read(wb, new TableOp(c.File, TableOp.DeleteRows), c.First, c.Last))] };
+    }
+
+    // A change of rows of a file, said as the book read the file: the rows of the lines (from 0) in the tree it read,
+    // and that tree, by which the file's grid is told which version of it that was (DESIGN.md §11.45).
+    static TableOp Read(Workbook wb, TableOp op, int line, int last)
+    {
+        if (wb.TreeRead(op.File) is not { } tree) return op with { Row = line - 1, Last = last - 1 };
+        return op with { Row = tree.RecordAtLine(line).Record - 1, Last = tree.RecordAtLine(last).Record - 1, Of = tree };
     }
 
     // Where the book names a column of a table: under the table and under what is made from it, after a dot behind
@@ -874,7 +900,7 @@ public static partial class GridEditor
             var text = string.Concat(added.Values.Select(cells => "\n" + string.Join(",", cells.Select(Quote))));
             edits.Add(new LineEdit(file, Math.Max(last, 0), last < 0 ? 0 : all[last].Length, last < 0 ? 0 : all[last].Length, last < 0 ? text[1..] : text));
         }
-        var ops = lines.SelectMany(l => l.Value.Select(f => new TableOp(l.Key.File, TableOp.Set) { Line = l.Key.Line, Field = f.Key, Value = f.Value }))
+        var ops = lines.SelectMany(l => l.Value.Select(f => Read(wb, new TableOp(l.Key.File, TableOp.Set) { Field = f.Key, Value = f.Value }, l.Key.Line, l.Key.Line)))
             .Concat(added.Values.Select(cells => new TableOp(data.Files[0], TableOp.Append) { Fields = cells })).ToList();
         return new GridChange(true, "", edits) { Ops = ops };
     }

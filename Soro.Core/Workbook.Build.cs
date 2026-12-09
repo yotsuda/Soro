@@ -584,6 +584,15 @@ public sealed partial class Workbook
         return (file, line);
     }
 
+    /// <summary>The tree this book read a CSV file as; null when it reads no such file.</summary>
+    public CsvTree? TreeRead(string file)
+    {
+        foreach (var t in Tables)
+            foreach (var s in t.Segments)
+                if (string.Equals(s.File, file, StringComparison.OrdinalIgnoreCase)) return s.Tree;
+        return null;
+    }
+
     static void Allocate(TableData t)
     {
         foreach (var c in t.Columns.Where(c => c.Cells.Count != t.RowCount))

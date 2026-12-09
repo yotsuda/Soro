@@ -4,15 +4,24 @@ namespace Soro;
 
 /// <summary>
 /// One change a book's table asks of the CSV file it reads (made in the book's preview): a cell, a row added or
-/// taken out, a column added, renamed or taken out. Rows are named by the line of the file they are written on
-/// (from 0, as the book read it), columns by their place in the file.
+/// taken out, a column added, renamed or taken out. Columns are named by their place in the file; rows by their place
+/// (from 0, under the header) in the file as the book read it, which may be older than the file now: the grid follows
+/// them to where they are now (DESIGN.md §11.45).
 /// </summary>
 public sealed record TableOp(string File, string Kind)
 {
-    public const string Set = "set", Append = "append", DeleteLines = "deleteLines", AddColumn = "addColumn", RenameColumn = "renameColumn", DeleteColumn = "deleteColumn";
+    public const string Set = "set", Append = "append", DeleteRows = "deleteRows", AddColumn = "addColumn", RenameColumn = "renameColumn", DeleteColumn = "deleteColumn";
 
-    public int Line { get; init; }
+    /// <summary>The row, and for rows taken out the last of them.</summary>
+    public int Row { get; init; }
     public int Last { get; init; }
+
+    /// <summary>The version of the file's grid the book read the rows in (<see cref="CsvStore.Version"/>); null: the file as it lies on the disk.</summary>
+    public int? Read { get; init; }
+
+    /// <summary>The tree the book read the file as: the server tells the grid's version by it. Not sent on.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public Syntax.CsvTree? Of { get; init; }
+
     public int Field { get; init; }
     public string Value { get; init; } = "";
     public string[] Fields { get; init; } = [];
@@ -50,20 +59,27 @@ public sealed partial class CsvStore
             return InsertColumn(ColumnCount, op.Value);
         }
 
-        // Rows taken out, from the end of the file to its start (so that taking some out does not move the others).
-        var cut = ops.Where(o => o.Kind == TableOp.DeleteLines).OrderByDescending(o => o.Line).ToList();
-        var rest = ops.Where(o => o.Kind != TableOp.DeleteLines).ToList();
+        // The rows where they are now, before anything is changed: what is changed here is no change the book has read.
+        // Rows taken out go from the end of the file to its start (so that taking some out does not move the others).
+        var now = new Dictionary<TableOp, (int Row, int Last)>();
+        foreach (var op in ops.Where(o => o.Kind is TableOp.Set or TableOp.DeleteRows))
+        {
+            // (Asked here and not through the server: the tree the book read tells the version.)
+            int? read = op.Read ?? (op.Of is { } of ? VersionOf(of) : null);
+            int row = RowNow(op.Row, read), last = op.Kind == TableOp.Set ? row : RowNow(op.Last, read);
+            if (row < 0 || last < 0 || last - row != (op.Kind == TableOp.Set ? 0 : op.Last - op.Row))
+                return SheetChange.Refuse(Gone);
+            now[op] = (row, last);
+        }
+        var cut = ops.Where(o => o.Kind == TableOp.DeleteRows).OrderByDescending(o => now[o].Row).ToList();
+        var rest = ops.Where(o => o.Kind != TableOp.DeleteRows).ToList();
         var result = Together(() =>
         {
             var said = new SheetChange(true, "", []);
             foreach (var op in rest)
             {
                 if (op.Kind == TableOp.Set)
-                {
-                    int row = RowAtLine(op.Line);
-                    if (row < 0) return SheetChange.Refuse("The row is not in the file any more. Nothing more was changed.");
-                    said = Change(row, 1, s => s.SetCell(0, op.Field, op.Value));
-                }
+                    said = Change(now[op].Row, 1, s => s.SetCell(0, op.Field, op.Value));
                 else if (op.Kind == TableOp.Append)
                 {
                     if (RecordCount == 0) return SheetChange.Refuse("The file has no header yet: name a column first.");
@@ -76,8 +92,7 @@ public sealed partial class CsvStore
             }
             foreach (var op in cut)
             {
-                int first = RowAtLine(op.Line), last = RowAtLine(op.Last);
-                if (first < 0 || last < first) return SheetChange.Refuse("The rows are not in the file any more. Nothing more was changed.");
+                var (first, last) = now[op];
                 _group!.Add(new Step(first + 1, 0, Splice(first + 1, last - first + 1, [])));
             }
             return said;

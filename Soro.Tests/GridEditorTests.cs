@@ -515,6 +515,109 @@ public class GridEditorTests
         Assert.Empty(GridEditor.AddColumn(own, ownPath, Typed, own.FindTable("items")!, "twice = qty * 2").Ops);
     }
 
+    // The preview names a row by the line the book read it on. Changed in its grid since (a row put in over it, before
+    // the book has read the file again), the file has another row on that line: a change from the preview, made then,
+    // is made on the row the reader meant, or not at all, and never on the row that is on that line now.
+    [Theory]
+    [InlineData("set")]
+    [InlineData("delete")]
+    public void A_change_from_the_preview_after_the_file_changed_in_its_grid_is_not_made_on_another_row(string what)
+    {
+        var (wb, csv, path) = OpenTyped();
+        var store = CsvStore.Open(csv, null);
+        Assert.True(store.InsertRows(0).Ok);                  // in the file's grid: the book has not read it yet
+        string before = Whole(store);
+        var items = wb.FindTable("items")!;
+        var change = what == "set" ? GridEditor.Set(wb, path, Typed, items, 0, "qty", "9") : GridEditor.DeleteRows(wb, path, Typed, items, 0, 0);
+        Assert.True(change.Ok, change.Message);
+        var made = store.Table(change.Ops);
+        string now = Whole(store);
+        // Row a, as the book shows it: given 9, or taken out; else nothing changed, and said why.
+        bool meant = what == "set" ? now == before.Replace("a,1,", "a,9,") : now == before.Replace("a,1,100,2027-01-05\n", "");
+        Assert.True(meant || !made.Ok && now == before, $"{(made.Ok ? "made" : "refused: " + made.Message)}\n{now}");
+    }
+
+    // Changes from the preview one after another, before the book has read the file again: each is made, on its row.
+    [Fact]
+    public void Changes_from_the_preview_one_after_another_are_each_made_before_the_book_reads_the_file_again()
+    {
+        var (wb, csv, path) = OpenTyped();
+        var store = CsvStore.Open(csv, null);
+        var items = wb.FindTable("items")!;
+        Assert.True(store.Table(GridEditor.Set(wb, path, Typed, items, 0, "qty", "9").Ops).Ok);
+        Assert.True(store.Table(GridEditor.Set(wb, path, Typed, items, 1, "qty", "8").Ops).Ok);
+        Assert.True(store.Table(GridEditor.Set(wb, path, Typed, items, 2, "qty", "7").Ops).Ok);     // a new row
+        Assert.True(store.Table(GridEditor.Set(wb, path, Typed, items, 0, "price", "1,500 円").Ops).Ok);
+        Assert.Equal("id,qty,price,when\na,9,1500,2027-01-05\nb,8,200,2027-01-06\n,7,,\n", Whole(store));
+    }
+
+    // A row taken out in the grid: a change of it from the preview is refused, and nothing is changed. A row put in and
+    // taken back, or taken out and put back: the rows are followed through Undo and Redo.
+    [Fact]
+    public void A_row_is_followed_through_Undo_and_Redo_and_a_change_of_a_row_taken_out_is_refused()
+    {
+        var (wb, csv, path) = OpenTyped();
+        var items = wb.FindTable("items")!;
+        GridChange SetB() => GridEditor.Set(wb, path, Typed, items, 1, "qty", "5");
+
+        var store = CsvStore.Open(csv, null);
+        Assert.True(store.InsertRows(0, 2).Ok);
+        Assert.True(store.Undo());
+        Assert.True(store.Redo());                          // two empty rows over a and b again
+        Assert.True(store.Table(SetB().Ops).Ok);
+        Assert.Equal("id,qty,price,when\n,,,\n,,,\na,1,100,2027-01-05\nb,5,200,2027-01-06\n", Whole(store));
+
+        store = CsvStore.Open(csv, null);
+        Assert.True(store.DeleteRows(1, 1).Ok);             // b, in the grid
+        string before = Whole(store);
+        var refused = store.Table(SetB().Ops);
+        Assert.False(refused.Ok);
+        Assert.Equal(CsvStore.Gone, refused.Message);
+        Assert.Equal(before, Whole(store));
+        Assert.True(store.Undo());                          // b is back: but it is not the row the book read, and is not taken for it
+        Assert.False(store.Table(SetB().Ops).Ok);
+    }
+
+    // A book that reads the file as its grid holds it (not saved) is told the version by the tree it read.
+    [Fact]
+    public void A_book_that_read_the_file_from_its_grid_has_its_rows_followed_from_that_version()
+    {
+        var (_, csv, path) = OpenTyped();
+        var store = CsvStore.Open(csv, null);
+        Assert.True(store.InsertRows(0).Ok);                // not saved: the disk has a and b on rows 0 and 1
+        var tree = store.WholeTree();
+        var wb = new Workbook(Typed, Path.GetDirectoryName(csv)!, new BookSources(p => string.Equals(p, csv, StringComparison.OrdinalIgnoreCase) ? tree : null));
+        Assert.True(store.InsertRows(0).Ok);                // and another, which the book has not read
+        var change = GridEditor.Set(wb, path, Typed, wb.FindTable("items")!, 1, "qty", "9");     // the book's row 1: a
+        Assert.True(store.Table(change.Ops).Ok);
+        Assert.Equal("id,qty,price,when\n,,,\n,,,\na,9,100,2027-01-05\nb,2,200,2027-01-06\n", Whole(store));
+    }
+
+    // The rows are followed back so many changes; from further back, a change is refused.
+    [Fact]
+    public void A_change_read_too_many_changes_ago_is_refused()
+    {
+        var (wb, csv, path) = OpenTyped();
+        var store = CsvStore.Open(csv, null);
+        for (int i = 0; i < 400; i++) Assert.True(store.SetCell(1, 3, $"v{i}").Ok);
+        Assert.True(store.Table(GridEditor.Set(wb, path, Typed, wb.FindTable("items")!, 0, "qty", "9").Ops).Ok);
+        for (int i = 0; i < 400; i++) Assert.True(store.SetCell(1, 3, $"w{i}").Ok);
+        Assert.False(store.Table(GridEditor.Set(wb, path, Typed, wb.FindTable("items")!, 0, "qty", "8").Ops).Ok);
+    }
+
+    // A version said of a grid that was closed is no version of the grid the file is opened in after it.
+    [Fact]
+    public void A_version_of_a_grid_closed_is_no_version_of_the_next()
+    {
+        var (_, csv, _) = OpenTyped();
+        var first = CsvStore.Open(csv, null);
+        Assert.True(first.InsertRows(0).Ok);
+        int said = first.Version;
+        var next = CsvStore.Open(csv, null);
+        for (int i = 0; i < 5; i++) Assert.True(next.SetCell(0, 3, $"v{i}").Ok);
+        Assert.Equal(-1, next.RowNow(1, said));
+    }
+
     [Fact]
     public void A_file_with_nothing_in_it_is_begun_in_its_grid_by_its_first_column_and_its_first_row()
     {
