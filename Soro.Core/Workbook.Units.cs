@@ -759,8 +759,13 @@ public sealed partial class Workbook
     void Settled(CellsKey column)
     {
         if (t_beside != null || TableOf(column.Table) is not { } t || t.Find(column.Column) is not { } c || Volatile.Read(ref c.Working) > 0) return;
+        // (Once a version: after the first, its cells are all there, and the blocks of the version before it came back to
+        // are taken. Asked again, AllCells would compare the blocks that changed once more.)
+        lock (_columnsSettled) if (!_columnsSettled.Add(c)) return;
         if (Settle(t, c) is { Done: false }) AllCells(t, c);
     }
+
+    readonly HashSet<Column> _columnsSettled = new(ReferenceEqualityComparer.Instance);
 
     readonly HashSet<KindKey> _kindsSettled = [];
 
