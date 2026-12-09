@@ -30,7 +30,7 @@ public sealed partial class Workbook
         // of one (`KeptBy`), the chunks of that table, each with the rows it keeps there. The units of a chunk are of the
         // file's table and read its columns (`_of`: the keys there) at its rows. Null: the source has no chunks.
         readonly TableData? _file;
-        readonly Formula? _where;
+        readonly Formula[] _where = [];
         readonly Column[] _of = [];
         Piece[]? _pieces;
 
@@ -42,15 +42,43 @@ public sealed partial class Workbook
             public int Row(int i) => Segment.FirstRow + (Kept?[i] ?? i);
         }
 
-        static (TableData? File, Formula? Where, Column[] Of) Chunks(TableData source, Column[] keys)
+        // (Of a source over a file's table in an order of its own, the chunks of that one too, DESIGN.md §11.48: what the
+        // groups are, and what they add up to, does not hang on the order.)
+        static (TableData? File, Formula[] Where, Column[] Of) Chunks(Workbook wb, TableData source, Column[] keys)
         {
-            if (source.Segments.Count > 0) return (source, null, keys);
-            if (source.KeptBy is { } where && source.Source is { Segments.Count: > 0 } file && keys.All(k => Linked(file, k) != null))
-                return (file, where, [.. keys.Select(k => Linked(file, k)!)]);
-            return (null, null, []);
+            if (wb.OverFile(source) is not { } under) return (null, [], []);
+            var of = keys.Select(k => Down(k) is { } to && ReferenceEquals(under.File.Find(k.Name), to) ? to : null).ToArray();
+            return of.Any(c => c == null) ? (null, [], []) : (under.File, under.Where, of!);
         }
 
-        static Column? Linked(TableData file, Column c) => IsThrough(c) && c.LinkedTo is { } to && file.Columns.Contains(to) ? to : null;
+        // (The conditions, as a unit of a chunk is told by: said of the columns of the file's table, by their names.)
+        string? WhereText => _where.Length == 0 ? null : string.Join(" & ", _where.Select(w => w.Text));
+
+        // From a place among the rows the chunks keep, in the order of the file, to the row of the source: null when they
+        // are the same (the source stands in the order of the file).
+        int[]? _places;
+        bool _placed;
+
+        int SourceRow(int place) => Places() is { } places ? places[place] : place;
+
+        int[]? Places()
+        {
+            if (!Volatile.Read(ref _placed))
+                lock (this)
+                    if (!_placed)
+                    {
+                        if (!ReferenceEquals(_file, _source) && !InFileOrder(_source))
+                        {
+                            var from = FromFile(_source, _file!);
+                            var pieces = Pieces();
+                            var places = new int[pieces.Sum(p => p.Count)];
+                            foreach (var piece in pieces) for (int i = 0; i < piece.Count; i++) places[piece.First + i] = from[piece.Row(i)];
+                            _places = places;
+                        }
+                        Volatile.Write(ref _placed, true);
+                    }
+            return _places;
+        }
 
         // (Each chunk's kept rows are its unit's: asked for again, it is the one this version has.)
         Piece[] Pieces()
@@ -66,10 +94,17 @@ public sealed partial class Workbook
             return _pieces = pieces;
         }
 
-        int[]? Kept(Segment s) => _where == null ? null : _wb.KeptIn(_file!, s, _where).Rows;
+        // (Those every condition keeps: each a unit of the chunk.)
+        int[]? Kept(Segment s)
+        {
+            if (_where.Length == 0) return null;
+            var kept = _wb.KeptIn(_file!, s, _where[0]).Rows;
+            for (int w = 1; w < _where.Length; w++) kept = [.. kept.Intersect(_wb.KeptIn(_file!, s, _where[w]).Rows)];
+            return kept;
+        }
 
         // The column of the file's table a column of the source is (null: none, as it is calculated in the source).
-        Column? InFile(Column c) => _where == null ? c : Linked(_file!, c);
+        Column? InFile(Column c) => Down(c) is { } to && ReferenceEquals(_file!.Find(c.Name), to) ? to : null;
 
         /// <summary>The groups found, of no version of the book: the values, and where each row of the source goes.</summary>
         internal sealed class Grouping
@@ -117,7 +152,7 @@ public sealed partial class Workbook
         public PivotGroups(Workbook wb, string name, TableData source, Column[] keys, Grouping found)
         {
             (_wb, _name, _source, _keys, _g) = (wb, name, source, keys, found);
-            if (found.Chunked) (_file, _where, _of) = Chunks(source, keys);
+            if (found.Chunked) (_file, _where, _of) = Chunks(wb, source, keys);
         }
 
         /// <summary>The groups of the source by the `rows` columns, and the `cols` column if there is one: worked out now.</summary>
@@ -134,7 +169,7 @@ public sealed partial class Workbook
             // columns are worked out.)
             foreach (var key in _keys) wb.AllCellsOf(source, key);
 
-            (_file, _where, _of) = Chunks(source, _keys);
+            (_file, _where, _of) = Chunks(wb, source, _keys);
             bool chunked = _file != null;
             var sets = new (List<Value>, Dictionary<Value, int>)[_keys.Length];
             ChunkKeys[][] chunkKeys = [];
@@ -174,10 +209,26 @@ public sealed partial class Workbook
                         for (int d = 0; d < keys.Distinct.Length; d++)
                         {
                             if (valueOf.ContainsKey(keys.Distinct[d])) continue;
-                            var value = wb.Read(source, pieces[s].First + keys.FirstRow[d], _keys[k]);
+                            var value = wb.Read(source, SourceRow(pieces[s].First + keys.FirstRow[d]), _keys[k]);
                             valueOf[keys.Distinct[d]] = value;
                             if (seen.Add(GroupKey(value))) values.Add(value);
                         }
+                    }
+                    // (Of a source in an order of its own: as they first appear in that order, not in the file's.)
+                    if (Places() is { } places)
+                    {
+                        var firstAt = new Dictionary<Value, int>();
+                        for (int s = 0; s < segments; s++)
+                        {
+                            var keys = chunkKeys[s][k];
+                            for (int i = 0; i < keys.Local.Length; i++)
+                            {
+                                var key = GroupKey(valueOf[keys.Distinct[keys.Local[i]]]);
+                                int row = places[pieces[s].First + i];
+                                if (!firstAt.TryGetValue(key, out int at) || row < at) firstAt[key] = row;
+                            }
+                        }
+                        values = [.. values.OrderBy(v => firstAt[GroupKey(v)])];
                     }
                     sets[k] = wb.Arrange(values, _keys[k]);
                     for (int s = 0; s < segments; s++)
@@ -202,7 +253,7 @@ public sealed partial class Workbook
         ChunkKeys KeysOf(Segment s, int k)
         {
             var key = _of[k];
-            return _wb.OfChunk(_file!, s, ("keys", key.Name, key.Raw is FieldColumn of ? of.Field : -1, _where?.Text), () =>
+            return _wb.OfChunk(_file!, s, ("keys", key.Name, key.Raw is FieldColumn of ? of.Field : -1, WhereText), () =>
             {
                 var piece = new Piece(s, Kept(s), 0);
                 var index = new Dictionary<object, int>();
@@ -265,9 +316,16 @@ public sealed partial class Workbook
                         {
                             int g = 0;
                             for (int k = 0; k < RowKeys; k++) g = g * Sets[k].Values.Count + _g.Final[s][k][_g.ChunkKeys[s][k].Local[i]];
-                            Put(pieces[s].First + i, g, Across == null ? 0 : _g.Final[s][RowKeys][_g.ChunkKeys[s][RowKeys].Local[i]]);
+                            Put(SourceRow(pieces[s].First + i), g, Across == null ? 0 : _g.Final[s][RowKeys][_g.ChunkKeys[s][RowKeys].Local[i]]);
                         }
                     }
+                    // (Put in the order of the file: of a source in an order of its own, the rows of each group in that.)
+                    if (_places != null)
+                        for (int g = 0; g < RowCount; g++)
+                        {
+                            rows[g].Sort();
+                            if (cells != null) foreach (var list in cells[g]) list.Sort();
+                        }
                 }
                 else
                 {
@@ -325,9 +383,8 @@ public sealed partial class Workbook
         bool OfTheFile(Expr where)
         {
             if (Aggregate(where) != null) return false;
-            if (_where == null) return true;
             foreach (var name in Names(where))
-                if (_source.Find(name) is { } c ? InFile(c)?.Name != name : _file!.Find(name) != null) return false;
+                if (_source.Find(name) is { } c ? InFile(c)?.Name != name : _file!.Find(name) != null && !ReferenceEquals(_file, _source)) return false;
             return true;
         }
 
@@ -392,7 +449,7 @@ public sealed partial class Workbook
         // (The column is the file's table's.)
         GroupTotal[]? LocalTotals(Segment segment, Column? column, Formula formula, Expr? where)
         {
-            var what = ("grouped", string.Join("|", _of.Select(k => $"{k.Name}@{(k.Raw is FieldColumn f ? f.Field : -1)}")), column?.Name ?? "", _where?.Text, where == null ? null : formula.Slice(where));
+            var what = ("grouped", string.Join("|", _of.Select(k => $"{k.Name}@{(k.Raw is FieldColumn f ? f.Field : -1)}")), column?.Name ?? "", WhereText, where == null ? null : formula.Slice(where));
             return _wb.OfChunk<GroupTotal[]?>(_file!, segment, what, () =>
             {
                 var piece = new Piece(segment, Kept(segment), 0);

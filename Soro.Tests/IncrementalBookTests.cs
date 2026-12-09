@@ -729,6 +729,60 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void What_is_chosen_grouped_and_marked_over_a_files_table_that_sorts_its_rows_is_worked_out_chunk_by_chunk()
+    {
+        // (DESIGN.md §11.48: the files table sorts its rows, so it has no chunks of its own. A table chosen from it, the
+        // pivots over them and its marks are still worked out in the chunks of the file under it; after an edit, only the
+        // chunk the edit touched is gone through again.)
+        string book = Book.Replace("check taxed > 0円", "check taxed > 0円\n  sort month desc\n  mark price > 5000円") +
+            "\n\ntable dear from items\n  where price > 3000円\n\npivot byQty from dear\n  rows qty\n  col n = count()\n  col most = max(price)\n";
+        var desk = new Desk(Csv(5000));
+        string Of(object k) => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is string kind ? kind : "";
+        List<string> Ids(Workbook wb, string name)
+        {
+            var t = wb.FindTable(name)!;
+            return [.. Enumerable.Range(0, t.RowCount).Select(r => wb.Format(wb.GetCell(t, r, t.Find("id")!)))];
+        }
+        // (month is 1 + i % 9: the latest month first, the rows of one month in the order of the file.)
+        List<string> Expected(IEnumerable<int> kept) => [.. kept.OrderByDescending(i => 1 + i % 9).ThenBy(i => i).Select(i => "r" + i)];
+
+        var before = desk.Calculate(book);
+        Assert.DoesNotContain(before.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(Expected(Enumerable.Range(2901, 2099)), Ids(before, "dear"));
+        // (price is 100 + i: over 5000円 from row 4901.)
+        Assert.Equal(99, before.MarkedRows(before.FindTable("items")!).Count());
+        foreach (var kind in new[] { "where", "keys", "grouped" }) Assert.True(before.Units.Keys.Count(k => Of(k) == kind) > 1, kind);
+
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate(book);
+        Assert.Equal(Expected(Enumerable.Range(2901, 2099).Prepend(2500)), Ids(after, "dear"));
+        Equivalence.Same(desk.Fresh(book), after, "a cell of a files table that sorts its rows changed, under a table chosen from it and pivots");
+        var touched = after.FindTable("items")!.Own.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
+        var again = after.Units.Where(u => Of(u.Key) is "where" or "keys" or "grouped" && !(before.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value))).Select(u => (ChunkKey)u.Key).ToList();
+        Assert.NotEmpty(again);
+        Assert.All(again, k => Assert.Same(touched, k.Chunk));
+
+        // What the pivots come to is not of the order: the same as of the book that does not sort.
+        string Cells(Workbook wb, string name)
+        {
+            var t = wb.FindTable(name)!;
+            return string.Join("\n", Enumerable.Range(0, t.RowCount).Select(r => string.Join(",", t.Columns.Select(c => wb.Format(wb.GetCell(t, r, c))))));
+        }
+        var unsorted = desk.Calculate(book.Replace("\n  sort month desc", ""));
+        foreach (var pivot in new[] { "byQty", "byMonth" }) Assert.Equal(Cells(unsorted, pivot), Cells(after, pivot));
+        // The rows behind a row of a pivot are those of its table with that qty, in the table's order (by month: not the
+        // order of the file).
+        var dear = after.FindTable("dear")!;
+        var byQty = after.FindTable("byQty")!;
+        for (int g = 0; g < byQty.RowCount; g++)
+        {
+            string qty = after.Format(after.GetCell(byQty, g, byQty.Find("qty")!));
+            var expected = Enumerable.Range(0, dear.RowCount).Where(r => after.Format(after.GetCell(dear, r, dear.Find("qty")!)) == qty).ToList();
+            Assert.Equal(expected, byQty.Groups!.Rows(g));
+        }
+    }
+
+    [Fact]
     public void A_chart_and_a_view_are_taken_while_what_they_read_stays()
     {
         // (DESIGN.md §11.27: a chart split `by` a column goes through every row of its table; a word of a page did it again.)

@@ -658,7 +658,7 @@ public sealed partial class Workbook
                 var taken = Taking(source, (int[])rows.Made!);
                 Keyed(taken, $"{t.Key}/where");
                 taken.Rows = rows;
-                if (source.Segments.Count > 0) taken.KeptBy = t.Decl.Where;
+                (taken.Keeps, taken.KeptBy) = (true, t.Decl.Where);
                 t.Source = source = taken;
             }
             Pivot(t, source);
@@ -683,9 +683,11 @@ public sealed partial class Workbook
             var (where, sort, among) = OwnColumns(t, source);
             t.Rows = Choosing(t.Key!, t, source, among, where, sort, t.Decl.Top);
             t.RowMap = (int[])t.Rows.Made!;
-            if (where != null && sort.Count == 0 && t.Decl.Top == null && ReferenceEquals(among, source) && source.Segments.Count > 0) t.KeptBy = where;
+            // (Chosen by a condition of the source's columns and put in an order: what does not hang on the order is worked
+            // out in the chunks of the file's table under it, §11.48.)
+            if (t.Decl.Top == null && ReferenceEquals(among, source)) (t.Keeps, t.KeptBy) = (true, where);
         }
-        else t.Rows = Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), [source.Rows]);
+        else (t.Rows, t.Keeps) = (Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), [source.Rows]), true);
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
         foreach (var c in source.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
     }
@@ -1073,7 +1075,11 @@ public sealed partial class Workbook
     int[] Chosen(TableData t, TableData source, Formula? where, List<(string Name, bool Descending)> sort)
     {
         var rows = new List<int>(source.RowCount);
-        if (where != null)
+        // (A source over a file's table, in an order of its own: the condition seen in the chunks of that one, §11.48.)
+        if (where != null && source.Segments.Count == 0 && ReferenceEquals(source, t.Source) && OverFile(source) is { } under
+            && OfFile(where.Root, source, under.File) && KeptOver(source, under.File, where, where.Root) is { } over)
+            rows = over;
+        else if (where != null)
         {
             AllCellsOf(source, where.Root);
             if (source.Segments.Count > 0) KeptBeside(source, where, where.Root);
@@ -1187,6 +1193,79 @@ public sealed partial class Workbook
 
     // Some rows of a table, in an order, as a table of its own without a name: the same columns, each cell that of
     // its row there. (What a pivot's `where` keeps; what a reader's filter shows.)
+    // ---- the file's table under a table (DESIGN.md §11.48) ----
+
+    /// <summary>
+    /// The file's table a table's rows are rows of, and the conditions that keep them there (each said of the columns of
+    /// the table it keeps rows of, which are the file's table's by the same names): when the rows are those of a file's
+    /// table the conditions keep, in any order. Null when they are not: a pivot, a `top` or a `join` on the way, or a
+    /// condition that reads a column a table on the way calculates itself, or the rows around (`avg(x)`, `prev`).
+    /// </summary>
+    internal (TableData File, Formula[] Where)? OverFile(TableData t)
+    {
+        if (t.Segments.Count > 0) return (t, []);
+        if (!t.Keeps || t.Source is not { } source || OverFile(source) is not { } under) return null;
+        if (t.KeptBy is not { } where) return under;
+        return OfFile(where.Root, source, under.File) ? (under.File, [.. under.Where, where]) : null;
+    }
+
+    // Whether a condition said of a table's columns means the same said of the file's table under it, row by row: what it
+    // reads of the table is the file's columns by their names, and it reads no other row.
+    static bool OfFile(Expr condition, TableData t, TableData file) =>
+        Aggregate(condition) == null && Names(condition).All(n => t.Find(n) is not { } c || Down(c) is { } to && ReferenceEquals(file.Find(n), to));
+
+    /// <summary>The column of the file's table a column of a table over it is, through the tables between (null: one calculated on the way).</summary>
+    internal static Column? Down(Column c)
+    {
+        while (c.LinkedTo is { } to) { if (!IsThrough(c)) return null; c = to; }
+        return c.Kind == ColumnKind.Linked ? null : c;
+    }
+
+    /// <summary>Of a table over a file's table (<see cref="OverFile"/>): the row there a row of it is.</summary>
+    internal static int FileRow(TableData t, int row)
+    {
+        while (t.Segments.Count == 0) { row = t.SourceRow(row); t = t.Source!; }
+        return row;
+    }
+
+    /// <summary>Of a table over a file's table: for each row of that one, the row of this one it is (-1: none). Made once, when asked for.</summary>
+    internal static int[] FromFile(TableData t, TableData file)
+    {
+        if (Volatile.Read(ref t.FromFile) is { } known) return known;
+        var rows = new int[file.RowCount];
+        Array.Fill(rows, -1);
+        for (int r = 0; r < t.RowCount; r++) rows[FileRow(t, r)] = r;
+        Volatile.Write(ref t.FromFile, rows);
+        return rows;
+    }
+
+    /// <summary>Of a table over a file's table: whether its rows stand in the order they have there (nothing on the way sorts them).</summary>
+    internal static bool InFileOrder(TableData t)
+    {
+        for (; t.Segments.Count == 0; t = t.Source!) if (t.Decl.Sort.Count > 0) return false;
+        return true;
+    }
+
+    // The rows of a table over a file's table that a condition of its columns keeps, in its order. The condition is seen
+    // in the chunks of the file's table, each chunk's a unit (shared with every table that keeps rows there by that text),
+    // and the table's rows are gone through once for their rows there: no row of it is calculated. Null when a row of the
+    // file cannot be told: then the table's rows are asked one by one, and what is wrong is said of them.
+    List<int>? KeptOver(TableData t, TableData file, Formula formula, Expr condition)
+    {
+        AllCellsOf(file, condition);
+        KeptBeside(file, formula, condition);
+        var kept = new bool[file.RowCount];
+        foreach (var s in file.Segments)
+        {
+            var of = KeptIn(file, s, formula, condition);
+            if (of.Untold >= 0) return null;
+            foreach (int r in of.Rows) kept[s.FirstRow + r] = true;
+        }
+        var rows = new List<int>();
+        for (int r = 0; r < t.RowCount; r++) if (kept[FileRow(t, r)]) rows.Add(r);
+        return rows;
+    }
+
     TableData Taking(TableData source, int[] rows)
     {
         var kept = new TableData(new TableDecl(source.Name, source.Decl.At) { SourceTable = source.Name }) { Source = source, Origin = source.Name, RowMap = rows, RowCount = rows.Length };

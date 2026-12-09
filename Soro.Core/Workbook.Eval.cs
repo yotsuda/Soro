@@ -1012,7 +1012,11 @@ public sealed partial class Workbook
     // told: then the rows are gone through one by one, and what is wrong is said as it always was.
     List<(int First, Keeping Of)>? KeptByChunks(Expr condition, Formula formula, TableData source)
     {
-        if (source.Segments.Count == 0) return null;
+        // (A table over a file's table, in an order of its own: seen in the chunks of that one, its rows there taken back
+        // to its own, DESIGN.md §11.48.)
+        if (source.Segments.Count == 0)
+            return OverFile(source) is { } under && OfFile(condition, source, under.File) && KeptOver(source, under.File, formula, condition) is { } rows
+                ? [(0, new Keeping([.. rows], -1, null, null))] : null;
         AllCellsOf(source, condition);
         KeptBeside(source, formula, condition);
         var chunks = new List<(int First, Keeping Of)>(source.Segments.Count);
@@ -1031,7 +1035,11 @@ public sealed partial class Workbook
     // always did.
     Value? ByChunks(string name, TableData source, Column column)
     {
-        if (source.Segments.Count == 0 || name is not ("sum" or "count" or "avg" or "min" or "max")) return null;
+        // (A table that has all the rows of a file's table, in an order of its own: added up there, DESIGN.md §11.48.)
+        if (source.Segments.Count == 0)
+            return OverFile(source) is { File: var file, Where.Length: 0 } && Down(column) is { } to && ReferenceEquals(file.Find(column.Name), to) && file != source
+                ? ByChunks(name, file, to) : null;
+        if (name is not ("sum" or "count" or "avg" or "min" or "max")) return null;
         // (The cells of a chunk added up before are not read again: the column is read whole all the same.)
         Note(source, column);
 

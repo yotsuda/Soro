@@ -243,8 +243,9 @@ public sealed partial class Workbook
 
                 Value total;
                 // Of a file's table, added up chunk by chunk (DESIGN.md §11.27): when the log grows, only its new chunks.
-                // (Not all plain numbers of one unit: gone through row by row, which says what is wrong.)
-                if (t.Segments.Count > 0 && ByChunks("sum", t, c) is NumberValue byChunks)
+                // (Not all plain numbers of one unit: gone through row by row, which says what is wrong. A table that has the
+                // rows of a file's table in an order of its own, the same: §11.48.)
+                if (ByChunks("sum", t, c) is NumberValue byChunks)
                 {
                     totals[name] = byChunks;
                     continue;

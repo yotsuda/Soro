@@ -196,11 +196,16 @@ public sealed class TableData(TableDecl decl)
     internal int RowOf(int sourceRow) => RowMap == null ? sourceRow : Array.BinarySearch(RowMap, sourceRow) is >= 0 and var at ? at : -1;
 
     /// <summary>
-    /// Of a table whose rows are those a condition keeps of a file's table (its source), in their order: the condition.
-    /// Its rows are then, chunk by chunk of the files, the rows the chunk keeps, each chunk's a unit of the chunk
-    /// (DESIGN.md §11.10).
+    /// Whether the rows are those of its source that <see cref="KeptBy"/> keeps (all of them when it is null), in any
+    /// order: chosen by `where` and `sort` alone, not by `top`, a `join` or a column of its own (DESIGN.md §11.48). What
+    /// does not hang on the order of the rows is then worked out in the chunks of the file's table under it (see
+    /// Workbook.OverFile), chunk by chunk (§11.10).
     /// </summary>
+    internal bool Keeps { get; set; }
     internal Syntax.Formula? KeptBy { get; set; }
+
+    /// <summary>Of a table over a file's table (Workbook.OverFile): for each row of that one, the row here (-1: none). Made when asked for.</summary>
+    internal int[]? FromFile;
 
     /// <summary>Where the rows come from, for the report: file names or the source table.</summary>
     public string Origin { get; internal set; } = "";
