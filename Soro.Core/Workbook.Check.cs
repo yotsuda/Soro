@@ -195,6 +195,9 @@ public sealed partial class Workbook
         {
             foreach (var (read, row) in stand.Reads) unit.Read(read, row);
             foreach (var (column, read) in stand.CellsRead ?? []) unit.ReadCells(column, read);
+            // (A window over the chunks: the chunks read at the rows, and what came to them from outside, DESIGN.md §11.54.)
+            foreach (var (chunk, read) in stand.ChunksRead ?? []) foreach (var (key, of) in read) unit.ReadChunk(chunk, key, of);
+            foreach (var (chunk, carried) in stand.Carried ?? []) foreach (var (what, value) in carried) unit.Carry(chunk, what, value);
             if (stand.Loose) unit.Loose = true;
             if (stand.Lines) unit.Lines = true;
         }

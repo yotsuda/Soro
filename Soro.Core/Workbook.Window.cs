@@ -85,7 +85,9 @@ public sealed partial class Workbook
     {
         if (ctx.Table is not { } t || ctx.Pivot != null || !OverChunks(call, t)) return null;
         if (_making is not { Key: CellsKey } making || !ReferenceEquals(_makingTable, t) || _makingRow != ctx.Row) return null;
-        Alone("a window over the chunks of a file's table");
+        // (Beside others, as a cell of a column worked out side by side: once the index is made, by the block of the column
+        // worked out alone first. What a cell reads and what came to it are noted to its stand-in, and merged: DESIGN.md §11.54.)
+        if (t_beside != null) lock (_windowIndexes) if (!_windowIndexes.ContainsKey((t, call))) Alone("making the index of a window over the chunks of a file's table");
         if (WindowIndexOf(t, call, ctx.Formula) is not { } index) return null;
         // (Which rows the table has: those of this chunk, and what came from outside it, said below.)
         Note(t.Rows, row: true);

@@ -297,6 +297,31 @@ public class IncrementalBookTests
         AsTheRowsSay(back, 5003);
     }
 
+    [Fact]
+    public void A_window_over_the_chunks_is_worked_out_side_by_side_and_what_each_thread_read_is_kept()
+    {
+        // (DESIGN.md §11.54: the cells of a window over the chunks were worked out on one thread. Beside others now, what a
+        // cell read of its chunk and what came to it from outside is noted to its thread's stand-in, and merged.)
+        var desk = new Desk(Log(52000));
+        var before = desk.Calculate(Windows);
+        Assert.DoesNotContain(before.Diagnostics, d => d.Severity == Severity.Error);
+        foreach (var column in new[] { "answer", "asked", "after" })
+            Assert.Contains(before.ColumnsBeside, b => b.Table == "items" && b.Column == column && b.Refused == null);
+
+        // The first answer of a chunk far in: the answers on the last rows of its thread in the chunk before came from it.
+        var segments = before.FindTable("items")!.Segments;
+        var far = segments[segments.Count / 2];
+        int border = Enumerable.Range(far.FirstRow, far.Cells.Rows.Length).First(j => j % 3 == 1);
+        int from = $"r{border},true,{Thread(border)},".Length;
+        desk.Tree = desk.Tree.WithChange(border + 1, from, border + 1, from + $"{border}".Length, "9999");
+        var crossed = desk.Calculate(Windows);
+        Equivalence.Same(desk.Fresh(Windows), crossed, "what came to a chunk worked out side by side changed");
+        var t = crossed.FindTable("items")!;
+        var second = t.Segments[segments.Count / 2 - 1];
+        int asking = Enumerable.Range(second.FirstRow, second.Cells.Rows.Length).Last(j => Thread(j) == Thread(border));
+        Assert.Equal("9,999", crossed.Format(crossed.GetCell(t, asking, t.Find("answer")!)));
+    }
+
     static string Grouped(int rows)
     {
         var sb = new StringBuilder("id,res,thr,n,num,day,g\n");
