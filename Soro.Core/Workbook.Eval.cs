@@ -726,6 +726,9 @@ public sealed partial class Workbook
         else if (ctx.Table != null) { source = ctx.Table; rows = new AllRows(source.RowCount); }
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)");
 
+        // (prev and next on a row of a file's table: of its chunk, and what came from outside it, DESIGN.md §11.49.)
+        if (window && WindowByChunks(call, ctx) is { } chunked) return chunked;
+
         // (Which rows the table has is read: an aggregate over them is of them all, not of the row asking.)
         Note(source.Rows);
         if (call.Arg == null && call.Name != "count") return Err("SR216", $"'{call.Name}' needs something to work on: {call.Name}(COLUMN)");

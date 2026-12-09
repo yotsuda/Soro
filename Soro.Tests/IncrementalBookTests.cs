@@ -169,6 +169,134 @@ public class IncrementalBookTests
             Assert.Same(u.Value, grown.Units[u.Key]);
     }
 
+    // A log of requests and answers on four threads (and on a fifth near the top only): row i answers when i % 3 is 1.
+    static string Log(int rows)
+    {
+        var sb = new StringBuilder("id,res,thr,n\n");
+        for (int i = 0; i < rows; i++) sb.Append(LogLine(i));
+        return sb.ToString();
+    }
+
+    static string LogLine(int i) => $"r{i},{(i % 3 == 1 ? "true" : "false")},{Thread(i)},{i}\n";
+
+    static string Thread(int i) => i < 100 && i % 10 == 0 ? "z" : "a" + i % 4;
+
+    const string Windows = """
+        table items from items.csv
+          col answer = next(n where res by thr)
+          col asked = prev(n where res = false by thr)
+          col after = next(n)
+          col wait = (answer ?? n) - n
+
+        pivot slow from items
+          rows thr
+          col most = max(wait)
+        """;
+
+    [Fact]
+    public void Prev_and_next_over_a_files_table_are_worked_out_chunk_by_chunk_and_what_came_from_outside_a_chunk_is_compared_as_a_value()
+    {
+        // (DESIGN.md §11.49: a window over the rows of a log was worked out again over every row when the log grew.)
+        var desk = new Desk(Log(5000));
+        // As the rows say: the first row after (the last before) of the same thread that counts.
+        string Expected(int rows, int i, string column)
+        {
+            string thread = Thread(i);
+            IEnumerable<int> after = Enumerable.Range(i + 1, rows - i - 1).Where(j => Thread(j) == thread);
+            IEnumerable<int> before = Enumerable.Range(0, i).Reverse().Where(j => Thread(j) == thread);
+            int? found = column switch
+            {
+                "answer" => after.Where(j => j % 3 == 1).Cast<int?>().FirstOrDefault(),
+                "asked" => before.Where(j => j % 3 != 1).Cast<int?>().FirstOrDefault(),
+                _ => i + 1 < rows ? i + 1 : null,
+            };
+            return found is { } j ? $"{N(j):#,0}" : "";
+        }
+        var edited = new HashSet<int>();
+        int N(int j) => edited.Contains(j) ? 9999 : j;
+        void AsTheRowsSay(Workbook wb, int rows)
+        {
+            Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+            var t = wb.FindTable("items")!;
+            Assert.Equal(rows, t.RowCount);
+            foreach (int i in new[] { 0, 1, 10, 50, 2499, 2500, 2501, rows - 5, rows - 2, rows - 1 }.Concat(Enumerable.Range(0, rows).Where(i => i % 97 == 0)))
+                foreach (var column in new[] { "answer", "asked", "after" })
+                    Assert.True(Expected(rows, i, column) == wb.Format(wb.GetCell(t, i, t.Find(column)!)), $"{column} at {i}: {wb.Format(wb.GetCell(t, i, t.Find(column)!))}, not {Expected(rows, i, column)}");
+        }
+        bool Window(object k) => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is "window";
+
+        var before = desk.Calculate(Windows);
+        AsTheRowsSay(before, 5000);
+        var segments = before.FindTable("items")!.Segments;
+        Assert.True(segments.Count > 2, $"{segments.Count} chunks");
+        // One for each chunk of each `by` and `where`: the two windows of `thr` share none, `next(n)` has its own.
+        Assert.Equal(3 * segments.Count, before.Units.Keys.Count(Window));
+
+        // Row 2500's n becomes 9999: the windows of its chunk are worked out again, and those of the chunks before it,
+        // whose answers on their last rows came from it; far from it, the cells are those of the version before.
+        desk.Tree = desk.Tree.WithChange(2501, 14, 2501, 18, "9999");
+        var after = desk.Calculate(Windows);
+        edited.Add(2500);
+        AsTheRowsSay(after, 5000);
+        Equivalence.Same(desk.Fresh(Windows), after, "a cell under windows changed");
+        foreach (var column in new[] { "answer", "asked", "after", "wait" })
+        {
+            Assert.True(Taken(before, after, 10, column), $"{column} at 10 worked out again");
+            Assert.True(Taken(before, after, 4990, column), $"{column} at 4990 worked out again");
+        }
+        var touched = after.FindTable("items")!.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
+        var again = after.Units.Where(u => Window(u.Key) && !(before.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value))).Select(u => (ChunkKey)u.Key).ToList();
+        Assert.All(again, k => Assert.Same(touched, k.Chunk));
+        // (Most of the cells are not worked out again at all: not even to come to what they were, DESIGN.md §11.18.)
+        Assert.True(after.Backdated < segments.Count, $"{after.Backdated} blocks worked out again to what they were");
+
+        // The first answer of the third chunk: the answer on the last rows of its thread in the chunk before it came from
+        // there. That chunk did not change, but what came to it did: its cells are worked out again.
+        var third = segments[2];
+        int border = Enumerable.Range(third.FirstRow, third.Cells.Rows.Length).First(j => j % 3 == 1);
+        int from = $"r{border},true,{Thread(border)},".Length;
+        desk.Tree = desk.Tree.WithChange(border + 1, from, border + 1, from + $"{border}".Length, "9999");
+        edited.Add(border);
+        var crossed = desk.Calculate(Windows);
+        AsTheRowsSay(crossed, 5000);
+        Equivalence.Same(desk.Fresh(Windows), crossed, "what came to a chunk from the next changed");
+        var second = crossed.FindTable("items")!.Segments[1];
+        int asking = Enumerable.Range(second.FirstRow, second.Cells.Rows.Length).Last(j => Thread(j) == Thread(border));
+        Assert.Equal("9,999", crossed.Format(crossed.GetCell(crossed.FindTable("items")!, asking, crossed.FindTable("items")!.Find("answer")!)));
+        Assert.False(Taken(after, crossed, asking, "answer"));
+        Assert.True(Taken(after, crossed, 10, "answer"));
+        desk.Tree = desk.Tree.WithChange(border + 1, from, border + 1, from + 4, $"{border}");
+        edited.Remove(border);
+        var restored = desk.Calculate(Windows);
+
+        // The log grows: the same as from nothing, and the cells of the chunks before the last two are those of the
+        // version before, and so is what the pivot knows of them.
+        int end = desk.Tree.Text.Count(c => c == '\n');
+        desk.Tree = desk.Tree.WithChange(end, 0, end, 0, LogLine(5000) + LogLine(5001) + LogLine(5002));
+        var grown = desk.Calculate(Windows);
+        AsTheRowsSay(grown, 5003);
+        Equivalence.Same(desk.Fresh(Windows), grown, "the log grew under windows");
+        var now = grown.FindTable("items")!.Segments;
+        foreach (var column in new[] { "answer", "asked", "after", "wait" })
+            foreach (var s in now.Take(now.Count - 2))
+                Assert.True(Taken(restored, grown, s.FirstRow, column), $"{column} at {s.FirstRow} worked out again");
+        foreach (var u in restored.Units.Where(u => u.Key is ChunkKey k && now.Take(now.Count - 2).Any(s => ReferenceEquals(s.Cells, k.Chunk))))
+            Assert.Same(u.Value, grown.Units[u.Key]);
+
+        // A condition that is neither true nor false on a row (res is text now): worked out over the whole table, and
+        // what is wrong said as it always was; and back.
+        // (Row 5001, on the line after the last there was: its res is false.)
+        int line = end + 1;
+        desk.Tree = desk.Tree.WithChange(line, 6, line, 11, "maybe");
+        var wrong = desk.Calculate(Windows);
+        Equivalence.Same(desk.Fresh(Windows), wrong, "a condition of a window that cannot be told");
+        Assert.Contains(wrong.Diagnostics, d => d.Severity == Severity.Error);
+        desk.Tree = desk.Tree.WithChange(line, 6, line, 11, "false");
+        var back = desk.Calculate(Windows);
+        Equivalence.Same(desk.Fresh(Windows), back, "a condition of a window told again");
+        AsTheRowsSay(back, 5003);
+    }
+
     [Fact]
     public void A_column_made_again_whose_cells_come_to_what_they_were_is_read_as_it_was()
     {

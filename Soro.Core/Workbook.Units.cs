@@ -58,6 +58,34 @@ internal sealed class Calc(object key, object green)
     /// </summary>
     public List<(CellsKey Column, object Block)>? BlocksRead;
 
+    /// <summary>
+    /// Of the cells of a column of a file's table: what is known of a chunk (its unit) that they read at their rows there,
+    /// by the chunk (DESIGN.md §11.49). Not the kind: another chunk changes that. Null: none.
+    /// </summary>
+    public Dictionary<ChunkCells, List<(ChunkKey Key, Calc Unit)>>? ChunksRead;
+
+    /// <summary>
+    /// Of the cells of a column of a file's table: what came to the rows of a chunk from outside it, by the chunk, each with
+    /// what it is (what of a window over the chunks); told again in another version and compared as a value (§11.49).
+    /// </summary>
+    public Dictionary<ChunkCells, List<(object What, Value Value)>>? Carried;
+
+    public void ReadChunk(ChunkCells chunk, ChunkKey key, Calc unit)
+    {
+        ChunksRead ??= new(ReferenceEqualityComparer.Instance);
+        if (!ChunksRead.TryGetValue(chunk, out var read)) ChunksRead[chunk] = read = [];
+        foreach (var (known, _) in read) if (known.Equals(key)) return;
+        read.Add((key, unit));
+    }
+
+    public void Carry(ChunkCells chunk, object what, Value value)
+    {
+        Carried ??= new(ReferenceEqualityComparer.Instance);
+        if (!Carried.TryGetValue(chunk, out var carried)) Carried[chunk] = carried = [];
+        foreach (var (known, _) in carried) if (known.Equals(what)) return;
+        carried.Add((what, value));
+    }
+
     // (Read cell after cell: a column is one unit in a version, so one key, told by being the same one.)
     public void ReadCells(CellsKey column, Calc unit)
     {
@@ -251,6 +279,9 @@ public sealed partial class Workbook
     {
         if (_making is not { } making) return;
         bool own = ReferenceEquals(t, _makingTable) && row == _makingRow;
+        // (Another row of the same chunk of a file's table: its cells are of the same block, which is what is compared.
+        // A window over the chunks reads there what comes next: DESIGN.md §11.49.)
+        bool chunk = !own && row >= 0 && _makingRow >= 0 && ReferenceEquals(t, _makingTable) && t.Segments.Count > 0 && SameChunk(t, row, _makingRow);
         // (A column linked to its source's keeps no cells: what is read is the source's column, at the row the rows of
         // each table between say. At the reader's own row when this is: they are its rows, wherever they stand there.)
         for (; IsThrough(c) && t.Source != null && c.LinkedTo != null; (t, c) = (t.Source, c.LinkedTo)) Note(t.Rows, own);
@@ -258,8 +289,15 @@ public sealed partial class Workbook
         if (unit == null) { making.Loose = true; return; }
         // (At its own row, of a file's table: the column's cells there, which are of a block, not the column's unit,
         // which another version makes again while the block stays: DESIGN.md §11.9.)
-        if (own && t.Segments.Count > 0) making.ReadCells((CellsKey)unit.Key, unit);
+        if ((own || chunk) && t.Segments.Count > 0) making.ReadCells((CellsKey)unit.Key, unit);
         else making.Read(unit, own);
+    }
+
+    // Whether two rows of a file's table are of one chunk (one block of its cells).
+    static bool SameChunk(TableData t, int a, int b)
+    {
+        var layout = t.CellLayout;
+        return layout.Chunks != null && a < layout.Count && b < layout.Count && layout.Find(a, out _) == layout.Find(b, out _);
     }
 
     // The unit of a key in the version before, when it is this version's too: its green the same, and all it read the
@@ -279,6 +317,7 @@ public sealed partial class Workbook
             if (same && old.CellsRead != null)
                 foreach (var (column, read) in old.CellsRead)
                     if (!ReferenceEquals(Current(column), read)) { same = false; break; }
+            if (same && !ChunkReadsSame(old, null)) same = false;
             _units.Remove(key);
             if (!same) continue;
             _units[key] = old;
@@ -405,6 +444,9 @@ public sealed partial class Workbook
             // (Read by another of the same chunk: as its own rows. By another chunk's: as it is. By whatever puts the chunks
             // together: the kind, read whole, so that it is taken in one look when the kind is: DESIGN.md §11.19.)
             if (_making?.Key is ChunkKey of) Note(unit, row: ReferenceEquals(of.Chunk, s.Cells) && of.Table == t.Key);
+            // (By a cell of the table at a row of the chunk: the chunk's unit, for its cells there, DESIGN.md §11.49.)
+            else if (_making is { Key: CellsKey } cell && ReferenceEquals(_makingTable, t) && _makingRow >= s.FirstRow && _makingRow < s.FirstRow + s.Cells.Rows.Length)
+                cell.ReadChunk(s.Cells, key, unit);
             else Note(KindHolding(key, unit) ?? unit);
             return (T)unit.Made!;
         }
@@ -819,18 +861,51 @@ public sealed partial class Workbook
         }
         // The blocks of the chunks that stayed, as they are. (A chunk is the same rows when what was made of it is: with
         // another header, it is made again.)
+        var taken = new List<ChunkCells>();
         if (!c.Cells.Take(before.Values, chunk =>
         {
             foreach (var (_, _, was, here) in columns)
                 if (here.BlockOf(chunk) is not { } block || !ReferenceEquals(was.BlockOf(chunk), block)) return false;
-            return startedThere == null || startedThere.TryGetValue(chunk, out var there) && startsHere!.TryGetValue(chunk, out var at)
-                && there.File != null && there.Line == at.Line && string.Equals(there.File, at.File, StringComparison.Ordinal);
+            if (startedThere != null && !(startedThere.TryGetValue(chunk, out var there) && startsHere!.TryGetValue(chunk, out var at)
+                && there.File != null && there.Line == at.Line && string.Equals(there.File, at.File, StringComparison.Ordinal))) return false;
+            if (!ChunkReadsSame(old, chunk)) return false;
+            taken.Add(chunk);
+            return true;
         })) return false;
         foreach (var read in reads) unit.Read(read, false);
         foreach (var (key, now, _, _) in columns) unit.ReadCells(key, now);
         if (old.Lines) unit.Lines = true;
+        // (What the cells of the chunks taken read of their chunks, and what came to them from outside: theirs here too.)
+        foreach (var chunk in taken)
+        {
+            if (old.ChunksRead?.GetValueOrDefault(chunk) is { } read) foreach (var (key, of) in read) unit.ReadChunk(chunk, key, of);
+            if (old.Carried?.GetValueOrDefault(chunk) is { } carried) foreach (var (what, value) in carried) unit.Carry(chunk, what, value);
+        }
         return true;
     }
+
+    // What the cells of a column read of the chunks of their file's table (DESIGN.md §11.49), of one chunk or of all: each
+    // unit of a chunk the very one here, and each value that came from outside a chunk the same when it is told again.
+    bool ChunkReadsSame(Calc old, ChunkCells? only)
+    {
+        IEnumerable<KeyValuePair<ChunkCells, List<T>>> Of<T>(Dictionary<ChunkCells, List<T>> all) =>
+            only == null ? all : all.TryGetValue(only, out var one) ? [new(only, one)] : [];
+        if (old.ChunksRead != null)
+            foreach (var (_, read) in Of(old.ChunksRead))
+                foreach (var (key, unit) in read)
+                    if (!ReferenceEquals(Current(key), unit)) return false;
+        if (old.Carried == null) return true;
+        if (old.Key is not CellsKey { Table: var name } || TableOf(name) is not { } t) return false;
+        foreach (var (chunk, carried) in Of(old.Carried))
+            foreach (var (what, value) in carried)
+                if (CarriedNow(t, what, chunk) is not { } now || !SameValue(value, now)) return false;
+        return true;
+    }
+
+    // Whether two values are the same as the cells that hold them would be (DESIGN.md §11.18): a number with the same
+    // digits after the point too.
+    static bool SameValue(Value a, Value b) =>
+        a is NumberValue x && b is NumberValue y ? x == y && x.N.Scale == y.N.Scale : Equals(a, b);
 
     // Where each chunk of a file's table starts: its file, and the line of its first record there. (Of a chunk that is in
     // two places, no file: it is not told where it is.)

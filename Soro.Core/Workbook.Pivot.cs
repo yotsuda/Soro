@@ -47,8 +47,13 @@ public sealed partial class Workbook
         static (TableData? File, Formula[] Where, Column[] Of) Chunks(Workbook wb, TableData source, Column[] keys)
         {
             if (wb.OverFile(source) is not { } under) return (null, [], []);
-            var of = keys.Select(k => Down(k) is { } to && ReferenceEquals(under.File.Find(k.Name), to) ? to : null).ToArray();
-            return of.Any(c => c == null) ? (null, [], []) : (under.File, under.Where, of!);
+            var of = new Column[keys.Length];
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (Down(keys[i]) is not { } to || !ReferenceEquals(under.File.Find(keys[i].Name), to)) return (null, [], []);
+                of[i] = to;
+            }
+            return (under.File, under.Where, of);
         }
 
         // (The conditions, as a unit of a chunk is told by: said of the columns of the file's table, by their names.)
