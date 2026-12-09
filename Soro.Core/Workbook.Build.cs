@@ -118,13 +118,15 @@ public sealed partial class Workbook
             lock (previous._units)
             {
                 unasked = !previous._asked;
-                _before = Handed(previous._units, unasked ? previous._before : null);
+                _before = Handed(previous._units, unasked ? previous._before : null, previous._replaced);
+                _replaced = Own(previous._units);
             }
         if (previous != null)
             lock (previous._kinds)
             {
                 foreach (var kind in previous._kinds.Values) kind.Shared = true;
-                _kindsBefore = Handed(previous._kinds, unasked ? previous._kindsBefore : null);
+                _kindsBefore = Handed(previous._kinds, unasked ? previous._kindsBefore : null, previous._kindsReplaced);
+                _kindsReplaced = Own(previous._kinds);
             }
         begun?.Invoke(this);
         foreach (var (at, inner, said) in _tree.Said) _said.Add((at, inner, said));
@@ -144,24 +146,48 @@ public sealed partial class Workbook
         // with what they read that this version has not made, as what is known of the chunks of a quote's `where` or a
         // mark's condition. The rest of that version is not held.)
         if (_before != null) HoldQuotes(_before);
+        _replaced = NotTaken(_replaced, _units);
+        lock (_kinds) _kindsReplaced = NotTaken(_kindsReplaced, _kinds);
     }
 
     // The quotes, the marked rows and the looks of the version before, and what they read (and that read) that this
     // version has not made or taken: a unit, or the kind a chunk's unit is held by (DESIGN.md §11.19, §11.25, §11.26).
-    // What a version hands on of what it made (and of what it was handed, when that is handed on too): by key, its own
-    // first, then those it was handed, newest first, each once. (Not a unit being looked at: of a version given up.)
-    static Dictionary<TKey, T[]> Handed<TKey, T>(IReadOnlyDictionary<TKey, T> made, IReadOnlyDictionary<TKey, T[]>? held)
+    // What a version hands on of what it made: by key, its own first; then those it was handed, when that is handed on
+    // too, newest first; then those of the version before it that it did not take (§11.42). Each once. (Not a unit
+    // being looked at: of a version given up.)
+    static Dictionary<TKey, T[]> Handed<TKey, T>(IReadOnlyDictionary<TKey, T> made, IReadOnlyDictionary<TKey, T[]>? held, IReadOnlyDictionary<TKey, T>? replaced)
         where TKey : notnull where T : class
     {
-        var handed = new Dictionary<TKey, T[]>(made.Count + (held?.Count ?? 0));
-        foreach (var (key, unit) in made)
+        var handed = new Dictionary<TKey, List<T>>(made.Count + (held?.Count ?? 0));
+        void Add(TKey key, T unit)
         {
-            if (ReferenceEquals(unit, Settling)) continue;
-            handed[key] = held?.GetValueOrDefault(key) is { } older ? [unit, .. older.Where(o => !ReferenceEquals(o, unit))] : [unit];
+            if (ReferenceEquals(unit, Settling)) return;
+            if (!handed.TryGetValue(key, out var list)) handed[key] = list = [];
+            foreach (var known in list) if (ReferenceEquals(known, unit)) return;
+            list.Add(unit);
         }
-        if (held != null)
-            foreach (var (key, older) in held) handed.TryAdd(key, older);
-        return handed;
+        foreach (var (key, unit) in made) Add(key, unit);
+        if (held != null) foreach (var (key, older) in held) foreach (var unit in older) Add(key, unit);
+        if (replaced != null) foreach (var (key, unit) in replaced) Add(key, unit);
+        return handed.ToDictionary(h => h.Key, h => h.Value.ToArray());
+    }
+
+    // A version's own units (or kinds), as they are now: the one after it hands on those of them it does not take.
+    static Dictionary<TKey, T> Own<TKey, T>(IReadOnlyDictionary<TKey, T> made) where TKey : notnull where T : class
+    {
+        var own = new Dictionary<TKey, T>(made.Count);
+        foreach (var (key, unit) in made) if (!ReferenceEquals(unit, Settling)) own[key] = unit;
+        return own;
+    }
+
+    // Of the units of the version before, those this one did not take: made again, or none of their key here.
+    static Dictionary<TKey, T>? NotTaken<TKey, T>(IReadOnlyDictionary<TKey, T>? before, IReadOnlyDictionary<TKey, T> now) where TKey : notnull where T : class
+    {
+        if (before == null) return null;
+        var gone = new Dictionary<TKey, T>();
+        foreach (var (key, unit) in before)
+            if (!now.TryGetValue(key, out var mine) || !ReferenceEquals(mine, unit)) gone[key] = unit;
+        return gone;
     }
 
     // The quotes, the marked rows and the looks of the versions before, and what they read (and that read) that this

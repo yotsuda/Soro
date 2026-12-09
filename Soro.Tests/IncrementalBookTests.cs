@@ -521,6 +521,26 @@ public class IncrementalBookTests
         Same(back, new Workbook(book, desk.Dir, desk.Sources));
     }
 
+    [Theory]
+    [InlineData("a formula", "col taxed = price * (1 + rate)", "col taxed = price * (2 + rate)")]
+    [InlineData("a value", "value rate = 10%", "value rate = 8%")]
+    public void A_line_changed_back_after_the_version_between_was_made_takes_what_it_was(string what, string from, string to)
+    {
+        // (DESIGN.md §11.42: changed, the book calculated and shown, then changed back: the columns of the version before
+        // the one between, which that one made again, are handed on one version further, and taken.)
+        var desk = new Desk(Csv(20_000));
+        var first = desk.Calculate();
+        desk.Calculate(Book.Replace(from, to)).Embed("{{ sum(items.taxed) }}");
+        var back = desk.Calculate();
+        var key = new CellsKey("items", "taxed");
+        Assert.True(ReferenceEquals(back.Units[key], first.Units[key]), $"{what}: taxed not taken");
+        Same(back, desk.Fresh(Book));
+        // (One version further only: changed twice, the first is let go.)
+        desk.Calculate(Book.Replace(from, to));
+        desk.Calculate(Book.Replace(from, to).Replace("(", "( "));
+        Assert.False(ReferenceEquals(desk.Calculate().Units[key], first.Units[key]), $"{what}: held two versions on");
+    }
+
     [Fact]
     public void A_quote_typed_over_is_not_held_once_a_version_is_shown()
     {
@@ -532,7 +552,8 @@ public class IncrementalBookTests
         for (int i = 2; i <= 20; i++) { last = desk.Calculate(); last.Embed("{{ count(items.id where price < " + i + ") }}"); }
         var held = (System.Collections.IEnumerable)typeof(Workbook).GetField("_before", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(last)!;
         int quotes = held.Cast<object>().Count(e => e.GetType().GetProperty("Key")!.GetValue(e) is LeafKey { Kind: "quote" });
-        Assert.True(quotes <= 1, $"held {quotes} quotes");
+        // (The last one, and the one before it, handed on one version further to be taken if it is written back: §11.42.)
+        Assert.True(quotes <= 2, $"held {quotes} quotes");
     }
 
     [Fact]

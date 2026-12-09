@@ -155,6 +155,11 @@ public sealed partial class Workbook
     // of each, after it, those of the versions before that one handed on (given up, or not shown), newest first. Which
     // is this version's is told where it is taken, by what it is made of and what it read (DESIGN.md §11.41).
     IReadOnlyDictionary<object, Calc[]>? _before;
+    // Of the version before: its own units, until this one is made; then those of them this one did not take (made again,
+    // or none of its key): handed on to the next with this one's, one version further. A line changed and changed back
+    // takes what it was, after the book between was shown (DESIGN.md §11.42). Its kinds of chunks the same.
+    IReadOnlyDictionary<object, Calc>? _replaced;
+    IReadOnlyDictionary<KindKey, ChunkKind>? _kindsReplaced;
     readonly Dictionary<object, Calc> _units = [];
     // Whether a quote, the marked rows of a table or a look was asked of this version (under _units' lock): a version
     // shown. What it held of the one before and did not ask for then is let go; that of a version never shown is
