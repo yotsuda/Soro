@@ -131,7 +131,7 @@ public static class TextReport
     /// <summary>How long the book took to calculate, and how many rows it read from files: a sense of the scale.</summary>
     public static string Took(Workbook wb, TimeSpan took, DateTime? since = null)
     {
-        long read = wb.Tables.Where(t => t.FilesRead.Count > 0).Sum(t => (long)t.RowCount);
+        long read = wb.Tables.Where(t => t.FilesRead.Count > 0).Sum(t => (long)t.Own.RowCount);
         // (A book kept calculated, its files as they were: when it was calculated, and that nothing was read again.)
         if (since is { } made)
         {

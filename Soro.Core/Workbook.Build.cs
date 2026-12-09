@@ -294,14 +294,23 @@ public sealed partial class Workbook
         {
             if (t.Decl.Joins.Count > 0)
                 Error("SR240", $"a `join` is written in a table made from another: write `table NAME from {t.Name}`, and the `join` under it", t.Decl.Joins[0].At, t.Name);
-            if (t.Decl.Top != null)
-                Error("SR225", $"`top` keeps the first rows of a table made from another, or of a pivot: write `table NAME from {t.Name}` with `sort` and `top`", t.Decl.TopAt, t.Name);
-            // (`where` and `sort` too: the rows of this table are those of its file, one for one, in their order. Said, not
-            // passed over: the table would be shown as if they were applied.)
-            if (t.Decl.Sort.Count > 0)
-                Error("SR225", $"`sort` orders the rows of a table made from another, or of a pivot: '{t.Name}' has the rows of its file, in their order. Write `table NAME from {t.Name}` with the `sort` under it", t.Decl.SortAt, t.Name);
-            if (t.Decl.Where != null)
-                Error("SR225", $"`where` keeps some rows of a table made from another, or of a pivot: '{t.Name}' has every row of its file. Write `table NAME from {t.Name}` with the `where` under it", t.Decl.WhereAt, t.Name);
+            // `where`, `sort`, `top` under it: two tables, one seen (DESIGN.md §11.47). The rows of the file (or the book), with
+            // every column calculated in their order, are a table without a name; this one is made from it, as one made
+            // from another is: some of those rows, in another order, the columns those of the table under it.
+            if (t.Decl.Where != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null)
+            {
+                var reads = Reading(t);
+                t.Reads = reads;
+                t.Source = reads;
+                t.Origin = reads.Origin;
+                t.Files = reads.Files;
+                Choose(t, reads);
+                foreach (var c in t.Columns) c.Decl = c.LinkedTo!.Decl;
+                t.Keys.AddRange(reads.Keys.Select(k => t.Find(k.Name)!));
+                Allocate(t);
+                t.Built = true;
+                continue;
+            }
             if (t.Decl.SourceFile != null) LoadCsv(t); else LoadInline(t);
             // (Rows written in the book are said all by the statements; a file that is not there, by the table's.)
             t.Rows ??= Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), []);
@@ -594,7 +603,7 @@ public sealed partial class Workbook
     public CsvTree? TreeRead(string file)
     {
         foreach (var t in Tables)
-            foreach (var s in t.Segments)
+            foreach (var s in t.Own.Segments)
                 if (string.Equals(s.File, file, StringComparison.OrdinalIgnoreCase)) return s.Tree;
         return null;
     }
@@ -661,8 +670,14 @@ public sealed partial class Workbook
         // `join`: the rows of the source, each beside the rows of other tables that go with it. They are a table between
         // the two, without a name: what `where` and `sort` are said of, and what this table shows the columns of.
         if (t.Decl.Joins.Count > 0) t.Source = source = Join(t, source);
+        Choose(t, source);
+        if (t.Decl.Keys.Count == 0) t.Keys.AddRange(source.Keys.Select(k => t.Find(k.Name)!));
+    }
 
-        // The same rows as the source (or those `where` keeps, in the order `sort` gives), with more columns.
+    // The rows of a table made from another: the same as the source's (or those `where` keeps, in the order `sort` gives,
+    // so many as `top` says), each column one of the source's.
+    void Choose(TableData t, TableData source)
+    {
         if (t.Decl.Where != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null)
         {
             var (where, sort, among) = OwnColumns(t, source);
@@ -673,7 +688,33 @@ public sealed partial class Workbook
         else t.Rows = Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), [source.Rows]);
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
         foreach (var c in source.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
-        if (t.Decl.Keys.Count == 0) t.Keys.AddRange(source.Keys.Select(k => t.Find(k.Name)!));
+    }
+
+    // The table without a name under one that reads a file (or has rows in the book) and chooses some of them: it reads
+    // them as such a table does, chunk by chunk, with the table's columns, its key and what it masks. Not the lines that
+    // choose (`where`, `sort`, `top`): a change of them leaves what it read as it was. Nor how the table is shown, its
+    // checks and totals: those are of the rows chosen.
+    TableData Reading(TableData t)
+    {
+        var d = t.Decl;
+        var decl = new TableDecl(d.Name, d.At)
+        {
+            SourceFile = d.SourceFile, Widths = d.Widths, Pattern = d.Pattern, Lines = d.Lines, ColumnNames = d.ColumnNames,
+            MaskSecrets = d.MaskSecrets, ReadOnly = d.ReadOnly,
+        };
+        decl.Shape.AddRange(d.Shape.Where(s => s != d.WhereAt && s != d.SortAt && s != d.TopAt));
+        decl.Keys.AddRange(d.Keys);
+        decl.Cols.AddRange(d.Cols);
+        decl.Masked.AddRange(d.Masked);
+        decl.Rows.AddRange(d.Rows);
+        var reads = new TableData(decl);
+        Keyed(reads, $"{t.Key}/file");
+        if (decl.SourceFile != null) LoadCsv(reads); else LoadInline(reads);
+        reads.Rows ??= Stand(new RowsKey(reads.Key!), new Green([.. decl.Shape]), []);
+        ApplyDeclarations(reads);
+        PrepareCsv(reads);
+        reads.Built = true;
+        return reads;
     }
 
     // `table NAME from web.log as web, db.csv as db`: the rows of several sources, one under another, as a table without

@@ -207,6 +207,16 @@ public sealed class TableData(TableDecl decl)
 
     public TableData? Source { get; internal set; }
 
+    /// <summary>
+    /// Of a table that reads a file (or has rows in the book) and chooses some of them (`where`, `sort`, `top`): the table
+    /// without a name that reads them, with its columns, which this one is made from (DESIGN.md §11.47). A column, a row
+    /// or a cell of its data is changed there. Null for any other table.
+    /// </summary>
+    public TableData? Reads { get; internal set; }
+
+    /// <summary>The table whose rows are those of its file, one for one: itself, or the one it <see cref="Reads"/>.</summary>
+    public TableData Own => Reads ?? this;
+
     /// <summary>For one of the sources of a table that has several (`from web.log as web, …`): the name it has there.</summary>
     internal string? PartAlias { get; set; }
 

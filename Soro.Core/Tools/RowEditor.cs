@@ -27,7 +27,7 @@ public static class RowEditor
     public static (bool Written, string Message) Apply(string bookText, string baseDir, string tableName, IReadOnlyList<RowOp> ops)
     {
         var wb = new Workbook(bookText, baseDir);
-        var t = wb.FindTable(tableName);
+        var t = wb.FindTable(tableName)?.Own;       // (its rows are changed in the table that reads its file: §11.47)
         if (t == null) return (false, $"No table '{tableName}' in the book (tables: {string.Join(", ", wb.Tables.Select(x => x.Name))}).");
         if (t.Source != null) return (false, $"'{t.Name}' is made from '{t.Source.Name}': change the rows there.");
         if (t.Decl.SourceFile == null) return (false, $"The rows of '{t.Name}' are written in the book: change them there.");

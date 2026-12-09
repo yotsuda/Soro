@@ -135,7 +135,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **`show 日付, 金*, *`** under a table says which of its columns are shown, and in what order
   (`*` stands for any letters), and **`hide 原価, *コード`** which are not;
   the others are still there to calculate with (and are hidden columns in the Excel workbook).
-- **`where`** and **`sort`** under a table made from another take some of its rows, in an order
+- **`where`** and **`sort`** under a table made from another, or under one that reads a file, take some of its rows, in an order
   (`table 今年 from 売上` / `where 日付.year = 2027` / `sort 金額 desc`), by the source's columns or by
   those the table itself calculates for each row; a cell typed in such a
   table still goes to its row of the file.

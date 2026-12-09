@@ -1534,6 +1534,40 @@ public class LspTests
         Assert.Equal(["a,2,x", "b,1,", "c,2,"], now.EnumerateArray().Select(row => string.Join(",", row.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
     }
 
+    // A table that reads its file and chooses some of its rows in an order of its own (DESIGN.md §11.47): each row shown is
+    // said by its place in the file (`at`), and a cell typed there goes to that line.
+    [Fact]
+    public async Task A_cell_typed_in_a_table_that_sorts_the_rows_of_its_file_goes_to_its_line_of_the_file()
+    {
+        var dir = TestDirs.New();
+        var csv = Path.Combine(dir, "items.csv");
+        File.WriteAllText(csv, "id,qty\na,1\nb,1\nc,2\n");
+        string file = UriOf(csv), book = UriOf(Path.Combine(dir, "book.soro"));
+        var (rpc, _) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri = file });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = book, languageId = "soro", version = 1, text = "table items from items.csv\n  col qty : int\n  where qty = 1\n  sort id desc\n" } });
+        JsonElement shown = default;
+        for (int i = 0; i < 100; i++)
+        {
+            shown = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri = book, table = "items", from = 0, count = 10 });
+            if (shown.ValueKind == JsonValueKind.Object && shown.GetProperty("total").GetInt32() == 2) break;
+            await Task.Delay(50);
+        }
+        // b, then a: b is the file's second row.
+        Assert.Equal(["b", "a"], shown.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("cells")[0].GetString()));
+        var place = shown.GetProperty("rows")[0].GetProperty("at");
+        Assert.Equal(1, place[1].GetInt32());
+        var of = shown.GetProperty("files")[place[0].GetInt32()];
+        var at = new { file = of.GetProperty("path").GetString(), row = place[1].GetInt32(), read = of.TryGetProperty("read", out var r) && r.ValueKind == JsonValueKind.Number ? r.GetInt32() : (int?)null };
+        var set = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/set", new { uri = book, table = "items", row = 0, column = 1, value = "5", at });
+        Assert.True(set.GetProperty("ok").GetBoolean(), set.GetProperty("message").GetString());
+        var made = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/table", new { uri = file, ops = set.GetProperty("stores")[0].GetProperty("ops") });
+        Assert.True(made.GetProperty("ok").GetBoolean(), made.GetProperty("message").GetString());
+        var now = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri = file, from = 0, count = 10 })).GetProperty("rows");
+        Assert.Equal(["a,1", "b,5", "c,2"], now.EnumerateArray().Select(row => string.Join(",", row.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
+    }
+
     // A change from the preview is in the file's grid, unsaved, until it is saved there: the preview says so above the
     // tables, naming the file, and says it no more once it is saved.
     [Fact]

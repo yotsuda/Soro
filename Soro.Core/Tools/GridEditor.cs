@@ -293,6 +293,7 @@ public static partial class GridEditor
     /// </summary>
     public static GridChange SetAt(Workbook wb, TableData t, string file, int fileRow, int? read, string columnName, string value)
     {
+        t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
         if (t.Decl.IsPivot || t.Source != null || t.Decl.SourceFile == null) return GridChange.Refuse("The cell is not in a file the table reads.");
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The cell is not in the table any more.");
         if (!IsData(column)) return GridChange.Refuse($"'{column.Name}' is calculated: its formula is in the book.");
@@ -321,6 +322,7 @@ public static partial class GridEditor
     /// </summary>
     public static GridChange AddColumn(Workbook wb, string bookPath, string bookText, TableData t, string typed)
     {
+        t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
         typed = typed.Trim();
         if (typed.Length == 0) return GridChange.Refuse("");
         if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: what it calculates is chosen over it, or written in the book.");
@@ -381,6 +383,7 @@ public static partial class GridEditor
     /// </summary>
     public static GridChange SetType(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string type)
     {
+        t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
         type = type.Trim();
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
         if (t.Decl.IsPivot || t.Source != null) return GridChange.Refuse($"The type of '{column.Name}' is said where its data is: in '{(t.Source ?? t).Name}'.");
@@ -552,6 +555,7 @@ public static partial class GridEditor
     /// </summary>
     public static GridChange Rename(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string name)
     {
+        t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
         name = name.Trim();
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
         if (name.Length == 0 || name == column.Name) return GridChange.Refuse("");
@@ -594,6 +598,7 @@ public static partial class GridEditor
     /// </summary>
     public static GridChange DeleteColumn(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
     {
+        t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
         if (t.Decl.IsPivot || column.Kind == ColumnKind.Linked) return GridChange.Refuse($"'{column.Name}' is a column of '{(t.Source ?? t).Name}': delete it there (here it can be hidden).");
         if (t.Keys.Contains(column)) return GridChange.Refuse($"'{column.Name}' is the key of '{t.Name}': its rows are named by it.");

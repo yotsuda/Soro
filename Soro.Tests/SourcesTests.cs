@@ -503,11 +503,44 @@ public class SourcesTests
         Assert.Equal("9", wb.Format(wb.Values.Single(v => v.Name == "all").Value));
         Assert.Null(wb.Levels(wb.FindTable("byRep")!));
         Assert.Equal(2, wb.FindTable("big")!.RowCount);
-        Assert.Contains(new Workbook("table o from o.csv\n  top 3\n", dir).Diagnostics, d => d.Code == "SR225" && d.Message.Contains("`top` keeps the first rows"));
-        // `sort` and `where` under a table that reads a file: said, with the way to write them (not passed over in silence).
-        var said = new Workbook("table o from o.csv\n  sort rep\n  where qty > 0\n", dir).Diagnostics;
-        Assert.Contains(said, d => d.Code == "SR225" && d.Line == 2 && d.Message.Contains("`sort` orders the rows") && d.Message.Contains("table NAME from o"));
-        Assert.Contains(said, d => d.Code == "SR225" && d.Line == 3 && d.Message.Contains("`where` keeps some rows"));
+        // (A table that reads a file keeps its first rows too: DESIGN.md §11.47.)
+        Assert.Equal(3, new Workbook("table o from o.csv\n  top 3\n", dir).FindTable("o")!.RowCount);
+    }
+
+    // A table that reads a file chooses some of its rows, in an order of its own (DESIGN.md §11.47). Its columns are
+    // calculated in the file's order; a table made from it, a formula over it and its total have the rows it chose.
+    // Each row is still its line of the file: changed there by its key, and by its place in the file from the preview.
+    [Fact]
+    public void A_table_that_reads_a_file_takes_where_sort_and_top_and_its_rows_stay_lines_of_the_file()
+    {
+        var dir = TestDirs.New();
+        var csv = Path.Combine(dir, "o.csv");
+        File.WriteAllText(csv, Orders);
+        const string book = "table o from o.csv\n  key id\n  col qty : int\n  col run = (prev(run) ?? 0) + qty\n  where qty < 100\n  sort qty desc\n  top 3\n  total qty\n\n" +
+            "table p from o\n\nvalue all = sum(o.qty)\n";
+        var wb = new Workbook(book, dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var o = wb.FindTable("o")!;
+        string Ids(TableData t) => string.Join(" ", Enumerable.Range(0, t.RowCount).Select(r => wb.Format(wb.GetCell(t, r, t.Find("id")!))));
+        // (qty 3, 100, 5, 1, 50, 7: under 100, the largest first, three of them.)
+        Assert.Equal("5 6 3", Ids(o));
+        Assert.Equal("5 6 3", Ids(wb.FindTable("p")!));
+        Assert.Equal("62", wb.Format(wb.Values.Single(v => v.Name == "all").Value));
+        Assert.Equal("62", wb.Format(o.Totals["qty"]));
+        // (`run` adds up in the order of the file: 3, 103, 108, 109, 159…)
+        Assert.Equal("159", wb.Format(wb.GetCell(o, 0, o.Find("run")!)));
+        Assert.Equal(5, wb.RowPlace(o, 0)!.Value.Line);
+
+        // From the preview, by the row's place in the file (id 6 is its sixth row).
+        var typed = GridEditor.SetAt(wb, o, csv, 5, null, "qty", "8");
+        Assert.True(typed.Ok, typed.Message);
+        Assert.Equal(5, typed.Ops!.Single().Row);
+        // By its key.
+        var path = Path.Combine(dir, "book.soro");
+        File.WriteAllText(path, book);
+        var (written, message) = RowEditor.Apply(path, "o", [new RowOp("set", "6", "qty", "9")]);
+        Assert.True(written, message);
+        Assert.Contains("6,c,lamp,9", File.ReadAllText(csv));
     }
 
     [Fact]

@@ -47,7 +47,7 @@ public sealed partial class Workbook
             {
                 // (The first row is named by its file, by its path when another table reads a file of that name.)
                 foreach (var files in Tables.Where(other => other.FilesRead.Count > 0)) Note(files.Rows);
-                CountSecrets(t);
+                CountSecrets(t.Own);
                 return null;
             });
     }

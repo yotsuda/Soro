@@ -59,7 +59,7 @@ public static class Variants
         var files = new Dictionary<string, CsvTree>(StringComparer.OrdinalIgnoreCase);
         foreach (var given in tables ?? [])
         {
-            if (wb.FindTable(given.Table) is not { } table) return (null, $"'{given.Table}' is not a table of the book (rows are given as TABLE: COLUMN, COLUMN)");
+            if (wb.FindTable(given.Table)?.Own is not { } table) return (null, $"'{given.Table}' is not a table of the book (rows are given as TABLE: COLUMN, COLUMN)");
             if (table.Decl.IsPivot || table.Decl.SourceTable != null) return (null, $"'{given.Table}' is made from another table: give the rows to the table it is made from");
             var own = table.Columns.Where(c => c.Kind == ColumnKind.Data).Select(c => c.Name).ToList();
             if (given.Columns.FirstOrDefault(c => !own.Contains(c)) is { } unknown) return (null, $"'{given.Table}' has no column '{unknown}' to give rows by (its columns: {string.Join(", ", own)})");

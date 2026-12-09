@@ -1179,7 +1179,7 @@ public sealed partial class Server(JsonRpc rpc)
         var files = new List<(string Path, CsvTree Tree)>();
         int[]? At(int r)
         {
-            if ((looked ? book.FindTable(t.Name) : t) is not { Source: null } own || own.Decl.SourceFile == null || own.Decl.IsPivot
+            if ((looked ? book.FindTable(t.Name) : t)?.Own is not { Source: null } own || own.Decl.SourceFile == null || own.Decl.IsPivot
                 || book.RowPlace(t, r) is not var (file, line) || book.TreeRead(file) is not { } tree) return null;
             int at = files.FindIndex(f => ReferenceEquals(f.Tree, tree));
             if (at < 0) { at = files.Count; files.Add((file, tree)); }

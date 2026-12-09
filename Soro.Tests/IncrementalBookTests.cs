@@ -700,6 +700,35 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_files_table_that_sorts_its_own_rows_puts_them_in_order_chunk_by_chunk()
+    {
+        // (DESIGN.md §11.47: `where` and `sort` under the table that reads the file. Its rows are put in order as those of
+        // a table made from it are, chunk by chunk; what it reads and calculates, as before.)
+        string book = Book.Replace("check taxed > 0円", "check taxed > 0円\n  where price > 3000円\n  sort qty, month desc");
+        var desk = new Desk(Csv(5000));
+        List<string> Expected(IEnumerable<int> kept) => [.. kept.OrderBy(i => i % 7).ThenByDescending(i => 1 + i % 9).ThenBy(i => i).Select(i => "r" + i)];
+        List<string> Ids(Workbook wb)
+        {
+            var t = wb.FindTable("items")!;
+            return [.. Enumerable.Range(0, t.RowCount).Select(r => wb.Format(wb.GetCell(t, r, t.Find("id")!)))];
+        }
+        bool Sorting(object k) => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is ValueTuple<string, string> { Item1: "sorted" };
+        var before = desk.Calculate(book);
+        Assert.DoesNotContain(before.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(Expected(Enumerable.Range(2901, 2099)), Ids(before));
+        Assert.True(before.Units.Keys.Count(Sorting) > 1);
+
+        desk.Tree = desk.Tree.WithChange(2501, 17, 2501, 18, "9");
+        var after = desk.Calculate(book);
+        Assert.Equal(Expected(Enumerable.Range(2901, 2099).Prepend(2500)), Ids(after));
+        Equivalence.Same(desk.Fresh(book), after, "a cell of a files table that sorts its rows changed");
+        var touched = after.FindTable("items")!.Own.Segments.Single(s => s.FirstRow <= 2500 && 2500 < s.FirstRow + s.Cells.Rows.Length).Cells;
+        var sorted = after.Units.Where(u => Sorting(u.Key) && !(before.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value))).Select(u => (ChunkKey)u.Key).ToList();
+        Assert.NotEmpty(sorted);
+        Assert.All(sorted, k => Assert.Same(touched, k.Chunk));
+    }
+
+    [Fact]
     public void A_chart_and_a_view_are_taken_while_what_they_read_stays()
     {
         // (DESIGN.md §11.27: a chart split `by` a column goes through every row of its table; a word of a page did it again.)
