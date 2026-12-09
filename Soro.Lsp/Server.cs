@@ -22,6 +22,20 @@ namespace Soro.Lsp;
 /// </summary>
 public sealed partial class Server(JsonRpc rpc)
 {
+    /// <summary>
+    /// A calculation of an open book: of which text, how it is given up (a letter typed on, the time it took), and when the
+    /// book may be asked of again: settled once it is made (before the findings and the preview go out) or given up.
+    /// </summary>
+    sealed class Calculation(string text)
+    {
+        readonly TaskCompletionSource _settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public string Text => text;
+        public CancellationTokenSource Stop { get; } = new();
+        public Task Settled => _settled.Task;
+        public void Settle() => _settled.TrySetResult();
+    }
+
     sealed class Document
     {
         public required string Uri { get; init; }
@@ -43,17 +57,11 @@ public sealed partial class Server(JsonRpc rpc)
         public string? BookText { get; set; }
         public BookInputs? Inputs { get; set; }
 
-        /// <summary>The text a calculation going on now is of (null: none goes on).</summary>
-        public string? CalculatingText { get; set; }
-
         /// <summary>Where the book reads its CSV files, kept from calculation to calculation: an unchanged file is read once.</summary>
         public required BookSources Sources { get; init; }
 
         /// <summary>The calculation of the book that is going on or was last asked for: given up when the book is to be calculated anew.</summary>
-        public CancellationTokenSource? Calculating { get; set; }
-
-        /// <summary>Done when the calculation last asked for has ended (made the book, or was given up): what a request waits for (see <see cref="Settled"/>).</summary>
-        public Task Calculated { get; set; } = Task.CompletedTask;
+        public Calculation? Calculating { get; set; }
 
         /// <summary>How the reader looks at the book's tables in the preview: filtered and sorted, by table. Nothing of the book.</summary>
         public Dictionary<string, TableFilter> Views { get; } = [];
@@ -556,27 +564,24 @@ public sealed partial class Server(JsonRpc rpc)
     // Patient: asked for from the notice of a book given up, so calculated with no limit (typing on still gives it up).
     async Task Update(Document doc, int? version = null, bool patient = false)
     {
-        CancellationTokenSource mine;
-        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Calculation mine;
         lock (doc)
         {
-            doc.Calculating?.Cancel();
-            mine = doc.Calculating = new CancellationTokenSource();
-            doc.CalculatingText = doc.Text;
-            doc.Calculated = ended.Task;
+            doc.Calculating?.Stop.Cancel();
+            mine = doc.Calculating = new Calculation(doc.Text);
         }
         await _gate.WaitAsync();
         try
         {
             if (version is { } v && v != doc.Version) return;
-            if (mine.IsCancellationRequested) return;       // asked for anew since: that one calculates it
+            if (mine.Stop.IsCancellationRequested) return;       // asked for anew since: that one calculates it
             var text = doc.Text;
             // The CSV files open in the editor are read as they stand there, saved or not. The book is calculated from the
             // one before: what neither its lines nor the files it read changed is taken as it was (DESIGN.md §11.3), a mark
             // or a word of a text in a moment, a cell typed in a file with the rows about it.
             Workbook book;
             Workbook? begun = null;
-            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(mine.Token))
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(mine.Stop.Token))
             {
                 if (!patient) limit.CancelAfter(CalculationLimit);
                 try
@@ -612,7 +617,7 @@ public sealed partial class Server(JsonRpc rpc)
                 {
                     // (Given up, by a letter typed on or by the time it took: what it made to the end is the next one's.)
                     if (begun != null) doc.Unfinished = begun;
-                    if (mine.IsCancellationRequested) return;
+                    if (mine.Stop.IsCancellationRequested) return;
                     // Too long: said on the book's first line and in a notice, and what was shown before stays.
                     string said = $"Calculating this book was given up after {CalculationLimit.TotalSeconds:N0} seconds. Something in it makes very much: a pivot over a column of very many values, a join that pairs every row with every row, a file of very many rows read whole. Take the last change back, make it smaller, or calculate it again with no time limit.";
                     await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new
@@ -645,7 +650,7 @@ public sealed partial class Server(JsonRpc rpc)
             doc.Inputs = BookInputs.Of(book);
             // (Calculated: one who asks for the book from here on is shown this one. Left until the end, a preview that
             // asked while the bookmarks of the files were still being told was told nothing at all.)
-            lock (doc) if (doc.Calculating == mine) doc.CalculatingText = null;
+            mine.Settle();
 
             var lines = text.Replace("\r\n", "\n").Split('\n');
             var diagnostics = Variants.All(book).Select(d => new
@@ -666,9 +671,8 @@ public sealed partial class Server(JsonRpc rpc)
         }
         finally
         {
-            lock (doc) if (doc.Calculating == mine) doc.CalculatingText = null;
+            mine.Settle();
             _gate.Release();
-            ended.TrySetResult();
         }
     }
 
@@ -702,32 +706,33 @@ public sealed partial class Server(JsonRpc rpc)
         return new { start = new { line = index, character = start }, end = new { line = index, character = Math.Max(text.TrimEnd().Length, start) } };
     }
 
-    // (A request that changes the book or its files: answered in the order asked, the messages after it waiting. See Asked.)
-    Document? Find(JsonElement p) =>
-        p.TryGetProperty("uri", out var uri) ? Settled(uri.GetString() ?? "").GetAwaiter().GetResult() : null;
+    // What is asked of an open book waits until what is calculated of it is settled, for a moment at most (Patience): what
+    // the editor asks after a letter typed is answered from the book as it now is. Two kinds of request wait two ways.
 
-    // (A request that only reads, asked as letters are typed (the words to offer, a hover, the rows the preview shows): the
-    // messages after it are heard while it waits. See Settled.)
+    // A request that changes the book or its files (a paste, a column added, a solve): the messages after it wait with it,
+    // so that what is asked is done in the order asked, of the book the reader was shown. It waits for the calculation
+    // going on when it was asked (none begins meanwhile: the messages wait).
+    Document? Find(JsonElement p)
+    {
+        if (!p.TryGetProperty("uri", out var uri) || !_documents.TryGetValue(uri.GetString() ?? "", out var doc)) return null;
+        doc.Calculating?.Settled.Wait(Patience);
+        return doc;
+    }
+
+    // A request that only reads, asked as letters are typed (the words to offer, a hover, the rows the preview shows): the
+    // messages after it are heard while it waits (DESIGN.md §11.35). The editor asks for the words to offer at every
+    // letter, and a request that held the messages up made each letter's book in turn again. A letter typed meanwhile
+    // gives the calculation up and begins another: that one is waited for in its turn.
     Task<Document?> Asked(JsonElement p) =>
         p.TryGetProperty("uri", out var uri) ? Settled(uri.GetString() ?? "") : Task.FromResult<Document?>(null);
 
-    // An open book, once what is calculated of it has ended, for a moment at most (Patience): what the editor asks after a
-    // letter typed is answered from the book as it now is. The messages are heard while a book is calculated, so that
-    // letters typed on give it up (DESIGN.md §11.33); and while a request waits here, if it is awaited (§11.35): the editor
-    // asks for the words to offer at every letter, and a request that held the messages up made each letter's book in
-    // turn again. A letter typed meanwhile starts another calculation: it is waited for in its turn.
     async Task<Document?> Settled(string uri)
     {
         if (!_documents.TryGetValue(uri, out var doc)) return null;
         long until = Environment.TickCount64 + (long)Patience.TotalMilliseconds;
-        while (true)
-        {
-            Task? going;
-            lock (doc) going = doc.CalculatingText != null ? doc.Calculated : null;
-            long left = until - Environment.TickCount64;
-            if (going == null || going.IsCompleted || left <= 0) return doc;
+        while (doc.Calculating is { Settled: { IsCompleted: false } going } && until - Environment.TickCount64 is > 0 and var left)
             await Task.WhenAny(going, Task.Delay((int)left)).ConfigureAwait(false);
-        }
+        return doc;
     }
 
     /// <summary>The client asks for the book again: a preview panel just opened, or a CSV file changed on disk.</summary>
@@ -746,9 +751,7 @@ public sealed partial class Server(JsonRpc rpc)
         // began: given up and begun again, a book of many files took twice as long), or it was, and nothing it reads has
         // changed since (the window came back to the front: a book of a million rows was calculated again for minutes).
         // The preview is told what there is.
-        string? going;
-        lock (doc) going = doc.CalculatingText;
-        if (going == doc.Text) return new { known = true };
+        if (doc.Calculating is { Settled.IsCompleted: false } going && going.Text == doc.Text) return new { known = true };
         if (doc.Book is { } book && doc.BookText == doc.Text && doc.Inputs?.Unchanged() == true) { await Republish(doc); return new { known = true }; }
         await Update(doc);
         return new { known = true };
