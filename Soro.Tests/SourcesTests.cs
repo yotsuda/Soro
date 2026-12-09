@@ -504,6 +504,10 @@ public class SourcesTests
         Assert.Null(wb.Levels(wb.FindTable("byRep")!));
         Assert.Equal(2, wb.FindTable("big")!.RowCount);
         Assert.Contains(new Workbook("table o from o.csv\n  top 3\n", dir).Diagnostics, d => d.Code == "SR225" && d.Message.Contains("`top` keeps the first rows"));
+        // `sort` and `where` under a table that reads a file: said, with the way to write them (not passed over in silence).
+        var said = new Workbook("table o from o.csv\n  sort rep\n  where qty > 0\n", dir).Diagnostics;
+        Assert.Contains(said, d => d.Code == "SR225" && d.Line == 2 && d.Message.Contains("`sort` orders the rows") && d.Message.Contains("table NAME from o"));
+        Assert.Contains(said, d => d.Code == "SR225" && d.Line == 3 && d.Message.Contains("`where` keeps some rows"));
     }
 
     [Fact]

@@ -296,6 +296,12 @@ public sealed partial class Workbook
                 Error("SR240", $"a `join` is written in a table made from another: write `table NAME from {t.Name}`, and the `join` under it", t.Decl.Joins[0].At, t.Name);
             if (t.Decl.Top != null)
                 Error("SR225", $"`top` keeps the first rows of a table made from another, or of a pivot: write `table NAME from {t.Name}` with `sort` and `top`", t.Decl.TopAt, t.Name);
+            // (`where` and `sort` too: the rows of this table are those of its file, one for one, in their order. Said, not
+            // passed over: the table would be shown as if they were applied.)
+            if (t.Decl.Sort.Count > 0)
+                Error("SR225", $"`sort` orders the rows of a table made from another, or of a pivot: '{t.Name}' has the rows of its file, in their order. Write `table NAME from {t.Name}` with the `sort` under it", t.Decl.SortAt, t.Name);
+            if (t.Decl.Where != null)
+                Error("SR225", $"`where` keeps some rows of a table made from another, or of a pivot: '{t.Name}' has every row of its file. Write `table NAME from {t.Name}` with the `where` under it", t.Decl.WhereAt, t.Name);
             if (t.Decl.SourceFile != null) LoadCsv(t); else LoadInline(t);
             // (Rows written in the book are said all by the statements; a file that is not there, by the table's.)
             t.Rows ??= Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), []);
