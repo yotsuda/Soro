@@ -217,7 +217,7 @@ public sealed partial class Workbook
         // (A table of no unit of its own, made to look at another: worked out, not kept.)
         if (t.Key == null || !ReferenceEquals(TableOf(t.Key), t)) return marks.All = MarkedNow(t, marks);
         var green = new Green([.. BookMarks.Concat(MarksUnder(t)).Select(m => m.At)]);
-        lock (_units) return marks.All = Made(new LeafKey("marked", t.Key, t.Name), green, () => MarkedNow(t, marks));
+        lock (_units) { _asked = true; return marks.All = Made(new LeafKey("marked", t.Key, t.Name), green, () => MarkedNow(t, marks)); }
     }
 
     int[] MarkedNow(TableData t, Marks marks)

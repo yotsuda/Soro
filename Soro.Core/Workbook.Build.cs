@@ -98,21 +98,24 @@ public sealed partial class Workbook
         _stop = stop;
         _tree = BookTree.Parse(text, previous?._tree);
         // (A copy: what the version before quotes is added to it as its texts are shown, by other threads.)
-        // (What the version before held of the one before it for its quotes, its marked rows and its looks, and was never
-        // asked for, is held on: a version whose preview was not shown (typed on fast: DESIGN.md §11.31, §11.32) made none
-        // of them, and the next counted every quote of the whole log again. Each is taken only if what it read stays.)
+        // (What the version before held of the one before it for its quotes, its marked rows and its looks is held on when
+        // nothing was asked of it: a version whose preview was not shown (typed on fast: DESIGN.md §11.31, §11.32) made none
+        // of them, and the next counted every quote of the whole log again. Each is taken only if what it read stays. A
+        // version shown asked for what it wanted: what it held and did not ask for is let go (a quote typed over, §11.34).)
+        bool unasked = false;
         if (previous != null)
             lock (previous._units)
             {
                 _before = new Dictionary<object, Calc>(previous._units);
-                if (previous._before is { } held) foreach (var (key, unit) in held) ((Dictionary<object, Calc>)_before).TryAdd(key, unit);
+                unasked = !previous._asked;
+                if (unasked && previous._before is { } held) foreach (var (key, unit) in held) ((Dictionary<object, Calc>)_before).TryAdd(key, unit);
             }
         if (previous != null)
             lock (previous._kinds)
             {
                 foreach (var kind in previous._kinds.Values) kind.Shared = true;
                 _kindsBefore = new(previous._kinds);
-                if (previous._kindsBefore is { } held) foreach (var (key, kind) in held) _kindsBefore.TryAdd(key, kind);
+                if (unasked && previous._kindsBefore is { } held) foreach (var (key, kind) in held) _kindsBefore.TryAdd(key, kind);
             }
         foreach (var (at, inner, said) in _tree.Said) _said.Add((at, inner, said));
         Build();
@@ -1087,6 +1090,7 @@ public sealed partial class Workbook
         Look made;
         lock (_units)
         {
+            _asked = true;
             try
             {
                 made = Made(key, new Green(key), () =>

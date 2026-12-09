@@ -177,7 +177,7 @@ public sealed partial class Workbook
     // is the question, and what the tables hide.
     string Quoted(string question)
     {
-        lock (_units) return Made(new LeafKey("quote", question), new Green(question, Hiding), () => QuotedNow(question));
+        lock (_units) { _asked = true; return Made(new LeafKey("quote", question), new Green(question, Hiding), () => QuotedNow(question)); }
     }
 
 

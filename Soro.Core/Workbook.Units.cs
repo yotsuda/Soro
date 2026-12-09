@@ -153,6 +153,10 @@ public sealed partial class Workbook
     // Those of the version before, by their keys (until this one is made; what a text quotes looks there later too).
     IReadOnlyDictionary<object, Calc>? _before;
     readonly Dictionary<object, Calc> _units = [];
+    // Whether a quote, the marked rows of a table or a look was asked of this version (under _units' lock): a version
+    // shown. What it held of the one before and did not ask for then is let go; that of a version never shown is
+    // handed on to the next (DESIGN.md §11.32, §11.34).
+    bool _asked;
 
     // Of a unit being looked at: what it reads is not looked at as it (a unit that reads itself, by a way round, is made anew).
     static readonly Calc Settling = new("settling", "");

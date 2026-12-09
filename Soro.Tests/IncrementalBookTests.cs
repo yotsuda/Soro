@@ -405,6 +405,20 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_quote_typed_over_is_not_held_once_a_version_is_shown()
+    {
+        // (DESIGN.md §11.34: what a version held and never asked for was handed on whether or not it was shown, and a quote
+        // typed on left one behind at every key, held for good with what it read.)
+        var desk = new Desk(Csv(5000));
+        desk.Calculate().Embed("{{ count(items.id where price < 1) }}");
+        Workbook last = null!;
+        for (int i = 2; i <= 20; i++) { last = desk.Calculate(); last.Embed("{{ count(items.id where price < " + i + ") }}"); }
+        var held = (System.Collections.IEnumerable)typeof(Workbook).GetField("_before", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(last)!;
+        int quotes = held.Cast<object>().Count(e => e.GetType().GetProperty("Key")!.GetValue(e) is LeafKey { Kind: "quote" });
+        Assert.True(quotes <= 1, $"held {quotes} quotes");
+    }
+
+    [Fact]
     public void The_rows_a_table_marks_are_a_unit_taken_while_its_marks_and_rows_stay_and_told_chunk_by_chunk()
     {
         // (DESIGN.md §11.25: the grid of a file marks the rows a book marks after every version; they were asked of every row.)
