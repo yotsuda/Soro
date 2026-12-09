@@ -297,6 +297,84 @@ public class IncrementalBookTests
         AsTheRowsSay(back, 5003);
     }
 
+    static string Grouped(int rows)
+    {
+        var sb = new StringBuilder("id,res,thr,n,num,day,g\n");
+        for (int i = 0; i < rows; i++) sb.Append(GroupedLine(i));
+        return sb.ToString();
+    }
+
+    // (A number written with digits after the point on some rows: the same amount. Some rows of g empty.)
+    static string GroupedLine(int i) =>
+        $"r{i},{(i % 3 == 1 ? "true" : "false")},{Thread(i)},{i},{i % 5}{(i % 7 == 0 ? ".0" : "")},2026-01-{i % 3 + 1:00},{(i % 13 == 0 ? "" : "g" + i % 4)}\n";
+
+    const string GroupedBook = """
+        table items from items.csv
+          col gx = if(n < 1600, g, g ?? "")
+          col mixed = if(n = 777, 1, thr)
+          col byNum = next(n by num)
+          col byDay = prev(n by day)
+          col byTwo = next(n where res by thr, num)
+          col byEmpty = next(n by gx)
+          col byEmptyToo = prev(n by thr, gx)
+          col byMixed = next(n by mixed)
+
+        table copy from items
+          col byNum2 = next(n by num)
+          col byDay2 = prev(n by day)
+          col byTwo2 = next(n where res by thr, num)
+          col byEmpty2 = next(n by gx)
+          col byEmptyToo2 = prev(n by thr, gx)
+          col byMixed2 = next(n by mixed)
+        """;
+
+    [Fact]
+    public void A_window_by_numbers_dates_or_several_columns_is_worked_out_chunk_by_chunk_as_over_the_whole_table()
+    {
+        // (DESIGN.md §11.52: `by` matches rows as Aggregate does. A table made from the file's has no chunks: its windows
+        // are worked out over the whole table, as they always were, and say what the file's should.)
+        var desk = new Desk(Grouped(3000));
+        string[] columns = ["byNum", "byDay", "byTwo", "byEmpty", "byEmptyToo", "byMixed"];
+        void AsOverTheWholeTable(Workbook wb, int rows)
+        {
+            var t = wb.FindTable("items")!;
+            var copy = wb.FindTable("copy")!;
+            Assert.Equal(rows, t.RowCount);
+            Assert.Equal(rows, copy.RowCount);
+            for (int i = 0; i < rows; i++)
+                foreach (var column in columns)
+                {
+                    var (chunked, whole) = (wb.GetCell(t, i, t.Find(column)!), wb.GetCell(copy, i, copy.Find(column + "2")!));
+                    Assert.True(Same(chunked, whole), $"{column} at {i}: {wb.Format(chunked)}, not {wb.Format(whole)}");
+                }
+        }
+        // (What is wrong names the table it was looked for in.)
+        static bool Same(Value a, Value b) => a is ErrorValue x && b is ErrorValue y ? x.Code == y.Code && x.Message == y.Message.Replace("'copy'", "'items'") : a.Equals(b);
+        bool Window(object k, string by) => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is "window" && (string)what[1]! == by;
+
+        var before = desk.Calculate(GroupedBook);
+        AsOverTheWholeTable(before, 3000);
+        var segments = before.FindTable("items")!.Segments;
+        Assert.True(segments.Count > 2, $"{segments.Count} chunks");
+        // Worked out chunk by chunk: by a number, a date, two columns, an empty cell that is (or is not) the empty text.
+        foreach (var by in new[] { "num", "day", "thr,num", "gx", "thr,gx" })
+            Assert.Equal(segments.Count, before.Units.Keys.Count(k => Window(k, by)));
+        // A column of texts and a number: Aggregate cannot match them, and says so, over the whole table.
+        var mixed = (ErrorValue)before.GetCell(before.FindTable("items")!, 10, before.FindTable("items")!.Find("byMixed")!);
+        Assert.Equal("SR303", mixed.Code);
+
+        // The log grows: the cells of the chunks before the last two are those of the version before.
+        int end = desk.Tree.Text.Count(c => c == '\n');
+        desk.Tree = desk.Tree.WithChange(end, 0, end, 0, GroupedLine(3000) + GroupedLine(3001) + GroupedLine(3002));
+        var grown = desk.Calculate(GroupedBook);
+        AsOverTheWholeTable(grown, 3003);
+        Equivalence.Same(desk.Fresh(GroupedBook), grown, "the log grew under windows by numbers, dates and two columns");
+        var now = grown.FindTable("items")!.Segments;
+        foreach (var column in columns.SkipLast(1))
+            foreach (var s in now.Take(now.Count - 2))
+                Assert.True(Taken(before, grown, s.FirstRow, column), $"{column} at {s.FirstRow} worked out again");
+    }
+
     [Fact]
     public void A_column_made_again_whose_cells_come_to_what_they_were_is_read_as_it_was()
     {

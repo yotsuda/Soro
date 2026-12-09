@@ -11,12 +11,13 @@ public sealed partial class Workbook
     // of a chunk after it (of `prev`, the last of one before). What came from outside is told again in another version and
     // compared as a value, so that the cells of a chunk that stayed are those of the version before.
 
-    // What a chunk knows for the windows of one `by` and one `where`: the group of each row (none without `by`), and of
-    // each group the rows that count, from 0 in the chunk, in order. Untold: a row whose group is not a text or empty, or
-    // whose condition is neither true nor false (then the windows are worked out over the whole table, as they were).
-    sealed record WindowChunk(string[]? Groups, Dictionary<string, int[]> Counting, bool Untold);
+    // What a chunk knows for the windows of one `by` and one `where`: the group of each row (none without `by`), of each
+    // group the rows that count, from 0 in the chunk, in order, and the kinds of value each column of `by` holds there.
+    // Untold: a row whose group cannot be said here (a cell that failed, a row of a table), or whose condition is neither
+    // true nor false (then the windows are worked out over the whole table, as they were).
+    sealed record WindowChunk(string[]? Groups, Dictionary<string, int[]> Counting, string[] Kinds, bool Untold);
 
-    static readonly WindowChunk UntoldChunk = new(null, [], true);
+    static readonly WindowChunk UntoldChunk = new(null, [], [], true);
 
     // What came to a chunk from outside it, for a window: whether the window was worked out over the chunks (no group),
     // or what came for a group. (The call is the same one in a version that keeps the column's formula.)
@@ -41,21 +42,42 @@ public sealed partial class Workbook
     readonly Dictionary<(TableData Table, CallExpr Call), WindowIndex?> _windowIndexes = [];
     readonly HashSet<(TableData Table, CallExpr Call)> _windowsIndexed = [];
 
-    // A window that may be worked out over the chunks: prev or next in the order of the rows, by no more than one column,
-    // over a file's table whose chunks are its blocks.
+    // A window that may be worked out over the chunks: prev or next in the order of the rows, over a file's table whose
+    // chunks are its blocks.
     static bool OverChunks(CallExpr call, TableData t) =>
-        call is { Name: "prev" or "next", Sort: null, Arg: not null, By.Count: <= 1 }
+        call is { Name: "prev" or "next", Sort: null, Arg: not null }
         && t is { Key: not null, Rows: not null, Segments.Count: > 0 } && t.CellLayout.Chunks != null
-        && (call.By.Count == 0 || t.Find(call.By[0]) != null);
+        && call.By.All(name => t.Find(name) != null);
 
-    // The group a value of `by` puts a row in, as the index of a column matches them (Matching): an empty cell is not the
-    // empty text. Null: one it does not say here.
-    static string? GroupOf(Value v) => v switch
+    // The group a value of a column of `by` puts a row in, and the kind of value it is; null, one it does not say here.
+    // As Aggregate matches them (DESIGN.md §11.52): the first column by its index (Matching), where an empty cell is not
+    // the empty text; the others row by row (Equal), where it is. A number by its amount, whatever its digits after the
+    // point; a date by the moment it starts, as a date and time is. Kinds that cannot be matched with one another are
+    // said by the index (KindsMatch), as Aggregate would say them.
+    static (string Group, string? Kind)? GroupOf(Value v, bool first) => v switch
     {
-        TextValue text => "t" + text.S,
-        EmptyValue => "e",
+        TextValue text => ("t" + text.S, "text"),
+        EmptyValue => (first ? "e" : "t", null),
+        NumberValue n => ("n" + Amount(n.N), MatchKind(n, n)),
+        DateValue or DateTimeValue => ("T" + Moment(v)!.Value.Ticks, "moment"),
+        MonthValue m => ($"m{m.Year}-{m.Month}", "month"),
+        SpanValue s => ("s" + s.S.Ticks, "span"),
+        BoolValue b => (b.B ? "b1" : "b0", "bool"),
         _ => null,
     };
+
+    // A number's amount as text, the same for 2 and 2.00.
+    static string Amount(decimal n)
+    {
+        var s = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (s.Contains('.')) s = s.TrimEnd('0').TrimEnd('.');
+        return s == "-0" ? "0" : s;
+    }
+
+    // Whether the kinds a column of `by` holds can all be matched with one another, as Matching asks of an index: the same
+    // kind, or numbers of one unit with numbers of none. (Then Equal, row by row, matches them too, and says nothing wrong.)
+    static bool KindsMatch(HashSet<string> kinds) =>
+        kinds.Count <= 1 || kinds.Count == 2 && kinds.Contains("number") && kinds.All(k => k.StartsWith("number", StringComparison.Ordinal));
 
     // The cell of a window on the row of a cell being worked out, over the chunks; null when it cannot be (worked out as
     // it always was).
@@ -87,22 +109,25 @@ public sealed partial class Workbook
     // What a chunk knows for a window: a unit of the chunk, which the windows of the same `by` and `where` share.
     WindowChunk WindowChunkOf(TableData t, Segment s, CallExpr call, Formula formula)
     {
-        var by = call.By.Count == 0 ? null : t.Find(call.By[0])!;
-        return OfChunk(t, s, ("window", by?.Name ?? "", call.Where == null ? "" : formula.Slice(call.Where)), () =>
+        var by = call.By.Select(name => t.Find(name)!).ToArray();
+        return OfChunk(t, s, ("window", string.Join(",", call.By), call.Where == null ? "" : formula.Slice(call.Where)), () =>
         {
             int count = s.Cells.Rows.Length;
-            var groups = by == null ? null : new string[count];
+            var groups = by.Length == 0 ? null : new string[count];
             var counting = new Dictionary<string, List<int>>();
+            var kinds = new HashSet<string>();
             for (int i = 0; i < count; i++)
             {
                 int row = s.FirstRow + i;
                 At(t, row);
                 string group = "";
-                if (by != null)
+                for (int b = 0; b < by.Length; b++)
                 {
-                    if (GroupOf(Read(t, row, by)) is not { } of) return UntoldChunk;
-                    groups![i] = group = of;
+                    if (GroupOf(Read(t, row, by[b]), b == 0) is not { } of) return UntoldChunk;
+                    if (of.Kind != null) kinds.Add($"{b}:{of.Kind}");
+                    group = b == 0 ? of.Group : group + "\u001f" + of.Group;
                 }
+                if (groups != null) groups[i] = group;
                 if (call.Where != null)
                 {
                     if (Chooses(Eval(call.Where, RowCtx(t, row, formula, null))) is not BoolValue b) return UntoldChunk;
@@ -111,7 +136,7 @@ public sealed partial class Workbook
                 if (!counting.TryGetValue(group, out var list)) counting[group] = list = [];
                 list.Add(i);
             }
-            return new WindowChunk(groups, counting.ToDictionary(p => p.Key, p => p.Value.ToArray()), false);
+            return new WindowChunk(groups, counting.ToDictionary(p => p.Key, p => p.Value.ToArray()), [.. kinds.Order(StringComparer.Ordinal)], false);
         });
     }
 
@@ -144,6 +169,12 @@ public sealed partial class Workbook
                         if (!having.TryGetValue(group, out var list)) having[group] = list = [];
                         list.Add(k);
                     }
+                }
+                // (Kinds of value in a column of `by` that cannot be matched with one another: Aggregate says so.)
+                for (int b = 0; b < call.By.Count && told; b++)
+                {
+                    string of = $"{b}:";
+                    told = KindsMatch([.. chunks.SelectMany(c => c.Kinds).Where(k => k.StartsWith(of, StringComparison.Ordinal)).Select(k => k[of.Length..])]);
                 }
                 if (told) index = new WindowIndex(chunks, having);
             }

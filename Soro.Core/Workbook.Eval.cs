@@ -762,7 +762,8 @@ public sealed partial class Workbook
             if (col == null) return Err("SR213", $"'{source.Name}' has no column '{name}' to match by (columns: {ColumnNames(source)})");
             var here = Eval(new PathExpr([new NameSeg(name)], 0, 0), ctx.Quiet());
             if (here is ErrorValue) return here;
-            group?.Append(KeyText(here)).Append('\u001f');
+            // (An empty cell is not the empty text, as the index matches them: its window is another, DESIGN.md §11.52.)
+            group?.Append(here is EmptyValue ? "\u0000" : KeyText(here)).Append('\u001f');
             // Over a whole table, the rows that match are looked up, not searched for: each row of
             // this table asks the same question of the other one.
             if (rows is AllRows && Matching(source, col, here) is { } found) { rows = found; continue; }
