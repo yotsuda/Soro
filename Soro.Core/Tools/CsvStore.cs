@@ -442,9 +442,19 @@ public sealed partial class CsvStore
         }
     }
 
-    /// <summary>Gives one cell a value, as typed. Rows here and below are the rows shown (all of them, without a filter).</summary>
-    public SheetChange SetCell(int row, int column, string value) =>
-        row < 0 || row >= ShownCount ? SheetChange.Refuse("The cell is not in the file any more.") : Change(Actual(row), 1, s => s.SetCell(0, column, value));
+    /// <summary>
+    /// Gives one cell a value, as typed. Rows here and below are the rows shown (all of them, without a filter). The row
+    /// under the last, while every row is shown in the file's order, is a new row: the cell typed adds it.
+    /// </summary>
+    public SheetChange SetCell(int row, int column, string value)
+    {
+        if (row >= 0 && row < ShownCount) return Change(Actual(row), 1, s => s.SetCell(0, column, value));
+        if (row != ShownCount || _view != null) return SheetChange.Refuse("The cell is not in the file any more.");
+        if (RecordCount == 0) return SheetChange.Refuse("The file has no header yet: there is nothing to put rows under.");
+        // (Written after the last row, which may lack its line break: that row is part of the change, as in Paste.)
+        int before = row > 0 ? 1 : 0;
+        return Change(row - before, before, s => s.SetCell(before, column, value));
+    }
 
     /// <summary>Pastes a block with its top left cell at a row and a column: see <see cref="CsvSheet.Paste"/>.</summary>
     public SheetChange Paste(int row, int column, string clipboard, int selectedRows = 1, int selectedColumns = 1)

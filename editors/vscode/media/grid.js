@@ -141,6 +141,12 @@
     const asked = new Set();          // pages asked for since what is shown last changed
     let selection = null;             // { r0, c0, r1, c1 }: from the anchor to the active cell
     let cursorRow = -1;               // the row the editor's cursor is on
+    // The row under the last, typed into: its first cell typed adds it. It is a row of the table here at once (with the
+    // row under it to type the next into), and what is typed into it before the file or the book has it waits (sent at
+    // once, it would add the row again). { row, waiting: [{ column, value }] }
+    let adding = null;
+    let told = 0;                     // the rows the table has, as the file or the book last said
+    let tabbed = null;                // the active cell, reached by Tab from a column: { r, c, from }
 
     // ---- the rows behind a row of a pivot ----
     //
@@ -423,7 +429,12 @@
     // in their own order (a new row of a filtered table might not be among those shown).
     // (Not of a table that reads several files: a new row, or a new column, would not know which file it is of.)
     const ofOneFile = t => !/, /.test(t.origin || '');
-    function grows() { const t = shownTable(); return !!t && !!t.typed && !t.filter && t.columns.length > 0 && ofOneFile(t); }
+    // Whether the table has a row under its last to type a new one into: a file's grid while every row is shown in the
+    // file's order, a book's table typed into that reads one file and is not filtered or sorted.
+    function grows() {
+        if (editable) return columns > 0 && filtered.size === 0 && !sorted;
+        const t = shownTable(); return !!t && !!t.typed && !t.filter && t.columns.length > 0 && ofOneFile(t);
+    }
     function isNewRow(r) { return !vis && r === tableRows && grows(); }
 
     function send(type, payload) {
@@ -513,6 +524,9 @@
             useKept();
             kinds = types = lines = formulas = [];
             totals = null;
+            adding = null;
+            counted(rows);
+            rebuild();
             fresh();
             layout();
         } else if (m.type === 'changed') {
@@ -522,6 +536,8 @@
             const grew = m.columns !== columns || m.header.some((name, i) => name !== header[i]);
             ({ rows, columns, header } = m);
             fileRows = m.total ?? rows;
+            counted(rows);
+            rebuild();
             while (widths.length < columns) widths.push(96);
             // Other rows are shown now (a filter): nothing of what was shown is at its place any more.
             if (m.reset) { cache.clear(); selection = null; view.scrollTop = 0; }
@@ -586,6 +602,8 @@
             filtered = new Set(m.columns);
             applied = { texts: filterTexts.slice(), values: filterValues.slice() };
             markFilters();
+            // (A file's grid filtered has no row to type a new one into; unfiltered it has it again.)
+            if (editable) { rebuild(); resize(); draw(); }
         } else if (m.type === 'filterRefused') {
             // What was asked could not be read: the rows are filtered as before, so the conditions are
             // put back to what they were. Not under the hands of someone typing into a box under a
@@ -612,6 +630,8 @@
                 if (data && data.cells[lastTyped.c] === lastTyped.value) { data.cells[lastTyped.c] = lastTyped.before; draw(); }
             }
             lastTyped = null;
+            // (Nor was the row typed under the last added: what waited to be typed into it is dropped with it.)
+            if (m.bad && adding) { cache.delete(adding.row); adding = null; counted(told); rebuild(); resize(); draw(); }
             showMessage(m.message, m.bad);
         }
     });
@@ -681,7 +701,8 @@
             const before = columns;
             if (t.name !== table) vscode.postMessage({ type: 'tab', table: t.name });
             table = t.name;
-            tableRows = t.rowCount;
+            if (!same) adding = null;
+            counted(t.rowCount);
             tableStripes = t.stripes || null;
             shade();
             // A table of the book is filtered and sorted here as a file's grid is (a view and a chart are not).
@@ -1787,15 +1808,16 @@
         }
 
         // After the last column of a table whose cells are typed: the place for a new column. What is typed there
-        // is its name, or NAME = FORMULA.
+        // is its name; in a book, or NAME = FORMULA.
         const shown = shownTable();
-        if (shown && shown.typed && !shown.filter && ofOneFile(shown)) {
+        if (editable && columns > 0 || shown && shown.typed && !shown.filter && ofOneFile(shown)) {
             const add = el('div', 'cell add', '+');
             add.title = say('addColumn');
             add.addEventListener('mousedown', e => {
                 e.preventDefault();
                 e.stopPropagation();
-                askText(say('addColumn'), say('addColumnAbout'), '', text => { if (text.trim()) send('addColumn', { text }); });
+                if (editable) askText(say('addColumn'), say('columnName'), '', text => { if (text.trim()) shape('insertColumn', { column: columns, name: text }); });
+                else askText(say('addColumn'), say('addColumnAbout'), '', text => { if (text.trim()) send('addColumn', { text }); });
             });
             head.append(add);
         }
@@ -1965,7 +1987,7 @@
             // (A table of a book counts its rows down the left (`number`), and says where each is written when the number is
             // pointed at (`place`): the line in the file starts again in each file and skips what the table leaves out. The
             // grid of a CSV file has no `number`: there the line of the file is the count.)
-            const number = el('div', 'num-cell', data && !node ? String(data.number ?? data.line) : isNewRow(r) ? '+' : '');
+            const number = el('div', 'num-cell', isNewRow(r) ? '+' : data && !node ? String(data.number ?? data.line ?? '') : '');
             if (data && !node && data.place) number.title = data.place;
             if (isNewRow(r)) { row.classList.add('new'); number.title = say('newRow'); }
             // (In the grid of a CSV file: marked by a book that is open, and it says which book and which table.)
@@ -2288,13 +2310,16 @@
             ArrowLeft: [0, command ? -columns : -1], ArrowRight: [0, command ? columns : 1],
             PageUp: [-page, 0], PageDown: [page, 0],
             Home: [command ? -rows : 0, -columns], End: [command ? rows : 0, columns],
-            Tab: [0, e.shiftKey ? -1 : 1],
         };
         const move = moves[key];
-        if (move) {
+        if (key === 'Tab' && !command) {
+            const [r, c] = tab(selection.r1, selection.c1, e.shiftKey);
+            select(r, c, r, c);
+            bringIntoView(r, c);
+        } else if (move) {
             const next = clamp({ r0: 0, c0: 0, r1: selection.r1 + move[0], c1: selection.c1 + move[1] });
             // With Shift the block grows from where it started; without, the active cell moves alone.
-            if (e.shiftKey && key !== 'Tab') select(selection.r0, selection.c0, next.r1, next.c1);
+            if (e.shiftKey) select(selection.r0, selection.c0, next.r1, next.c1);
             else select(next.r1, next.c1, next.r1, next.c1);
             bringIntoView(next.r1, next.c1);
         } else if (command && key === 'a') {
@@ -2307,8 +2332,9 @@
         } else if (key === 'Delete' || key === 'Backspace') {
             send('clear', { block: block() });
         } else if (typed(selection.c1) && key === 'Enter') {
-            // As in a spreadsheet: Enter goes to the cell below (Shift: above) and types nothing. F2 is the key that opens a cell.
-            const next = clamp({ r0: 0, c0: 0, r1: selection.r1 + (e.shiftKey ? -1 : 1), c1: selection.c1 });
+            // As in a spreadsheet: Enter goes to the cell below (Shift: above) and types nothing; after Tabs, below the
+            // cell they started from. F2 is the key that opens a cell.
+            const next = clamp({ r0: 0, c0: 0, r1: selection.r1 + (e.shiftKey ? -1 : 1), c1: entered(selection.r1, selection.c1) });
             select(next.r1, next.c1, next.r1, next.c1);
             bringIntoView(next.r1, next.c1);
         } else if (key === 'Enter' || key === 'F2') {
@@ -3119,6 +3145,36 @@
         }
     }
 
+    // Tab as in a spreadsheet's table: to the cell on the right, from the last cell of a row to the first of the next
+    // (from the last row to the row under it, when there is one to type a new row into), Shift+Tab back the same way.
+    // The cell it goes to, which remembers the column the Tabs started from, for Enter.
+    function tab(r, c, back) {
+        const [nr, nc] = back ? (c > 0 ? [r, c - 1] : r > 0 ? [r - 1, columns - 1] : [r, c])
+            : (c < columns - 1 ? [r, c + 1] : r < rows - 1 ? [r + 1, 0] : [r, c]);
+        const from = nr !== r ? nc : tabbed && tabbed.r === r && tabbed.c === c ? tabbed.from : c;
+        tabbed = { r: nr, c: nc, from };
+        return [nr, nc];
+    }
+
+    // The column Enter goes down in: the one the Tabs that reached this cell started from, else its own.
+    function entered(r, c) {
+        const from = tabbed && tabbed.r === r && tabbed.c === c ? tabbed.from : c;
+        tabbed = null;
+        return from;
+    }
+
+    // The rows the table has, as the file or the book says. When it has the row typed under its last, what was typed
+    // into that row meanwhile is written now; until then the row is one of the table here all the same.
+    function counted(count) {
+        told = count;
+        if (adding && count > adding.row) {
+            const { row, waiting } = adding;
+            adding = null;
+            for (const w of waiting) send('set', { row, column: w.column, value: w.value });
+        }
+        tableRows = adding ? Math.max(count, adding.row + 1) : count;
+    }
+
     // Ends the typing: the value goes to the file (or not), and the active cell moves on as in a spreadsheet.
     function finish(keep, down = 0, right = 0) {
         const { r, c, box, before, typed } = typing;
@@ -3126,12 +3182,21 @@
         const value = box.value;
         box.remove();
         if (keep && typed && value !== before) {
+            lastTyped = { r, c, value, before };
+            const isNew = isNewRow(r);
+            if (isNew) {
+                adding = { row: r, waiting: [] };
+                cache.set(r, { cells: new Array(columns).fill('') });
+            }
             const data = cache.get(r);
             if (data) { while (data.cells.length <= c) data.cells.push(''); data.cells[c] = value; }     // shown at once; the file's answer follows
-            lastTyped = { r, c, value, before };
-            send('set', { row: r, column: c, value });
+            if (adding && adding.row === r && !isNew) adding.waiting.push({ column: c, value });
+            else send('set', { row: r, column: c, value });
+            if (isNew) { counted(told); rebuild(); resize(); }
         }
-        const next = clamp({ r0: 0, c0: 0, r1: r + down, c1: c + right });
+        // Tab: to the right, on along the rows; Enter: down (after Tabs, below where they started).
+        const [nr, nc] = right ? tab(r, c, right < 0) : [r + down, down ? entered(r, c) : c];
+        const next = clamp({ r0: 0, c0: 0, r1: nr, c1: nc });
         selection = { r0: next.r1, c0: next.c1, r1: next.r1, c1: next.c1 };
         bringIntoView(next.r1, next.c1);
         draw();

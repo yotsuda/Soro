@@ -42,6 +42,33 @@ public class CsvStoreShapeTests
         Assert.Equal("id,name,amount\n1,apple,100\n,new,\n3,fig,300\n4,plum,400\n,,\n", File.ReadAllText(path));
     }
 
+    [Theory]
+    [InlineData("id,name,amount\n1,apple,100\n")]
+    [InlineData("id,name,amount\n1,apple,100")]          // the last row without its line break
+    [InlineData("id,name,amount\r\n1,apple,100\r\n")]
+    public void A_cell_typed_under_the_last_row_adds_a_row(string data)
+    {
+        var (store, _) = Open(data);
+        var br = data.Contains('\r') ? "\r\n" : "\n";
+        Assert.True(store.SetCell(store.RowCount, 1, "pear, big").Ok);
+        Assert.Equal(2, store.RowCount);
+        Assert.True(store.SetCell(1, 2, "200").Ok);                 // the next cell of the row, now a row of the file
+        Assert.Equal($"id,name,amount{br}1,apple,100{br},\"pear, big\",200" + (data.EndsWith('0') ? "" : br), Now(store));
+        Assert.True(store.SetCell(store.RowCount, 0, "").Ok);       // nothing typed: no row
+        Assert.Equal(2, store.RowCount);
+        Assert.True(store.Undo() && store.Undo());
+        Assert.Equal(data, Now(store));
+    }
+
+    [Fact]
+    public void Under_a_filter_no_row_is_added_by_typing_under_the_last()
+    {
+        var (store, _) = Open(Data);
+        store.Filter([new ColumnFilter(1, "=fig")]);
+        Assert.False(store.SetCell(store.ShownCount, 1, "new").Ok);
+        Assert.False(store.SetCell(store.ShownCount + 1, 1, "new").Ok);
+    }
+
     [Fact]
     public void Under_a_filter_the_rows_shown_are_taken_out_and_no_rows_are_put_in()
     {

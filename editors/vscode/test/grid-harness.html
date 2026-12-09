@@ -50,7 +50,9 @@
 <script>
     const query = new URLSearchParams(location.search);
     if (query.has('dark')) { document.documentElement.classList.add('dark'); addEventListener('DOMContentLoaded', () => document.body.classList.add('vscode-dark')); }
-    const total = +(query.get('rows') || 100000);
+    let total = +(query.get('rows') || 100000);
+    const typedRows = new Map();        // rows typed under the last, as the file now has them
+    window.__sent = [];                 // every message the page sent, to be looked at
     const header = ['日付', '科目', '支払先', '金額', '担当', 'メモ'];
     // ?cols=500: a wide table (the columns after the sixth hold "row:column").
     const wide = Math.max(+(query.get('cols') || 6), 6);
@@ -117,7 +119,22 @@
     window.acquireVsCodeApi = () => ({
         postMessage(m) {
             const post = message => window.postMessage(message, '*');
+            window.__sent.push(m);
             if (bookName) { answerBook(m, post); return; }
+            // A cell typed into the row under the last adds the row, as the server does: a moment later (?slow=ms), so that
+            // what is typed meanwhile is seen to wait for it.
+            // (Whether it adds a row is told when the message comes, as the server tells it: two that come before the
+            // first is done add two rows.)
+            if (m.type === 'set' && (m.row === total || typedRows.has(m.row))) {
+                const adds = m.row === total;
+                setTimeout(() => {
+                    const r = adds ? total++ : m.row;
+                    if (adds) typedRows.set(r, { line: r + 2, cells: header.map(() => '') });
+                    typedRows.get(r).cells[m.column] = m.value;
+                    post({ type: 'changed', rows: total, total, columns: header.length, header });
+                }, +(query.get('slow') || 300));
+                return;
+            }
             if (m.type === 'ready') {
                 if (query.has('kept')) post({ type: 'kept', widths: { '': { '科目': 300 } } });
                 post({ type: 'layout', words, layout: { rows: total, columns: header.length, header, widths: header.map((_, c) => [10, 8, 14, 6, 4, 12][c] || 9), numbers: header.map((_, c) => c === 3), editable: query.has('edit'), encoding: 'utf-8', delimiter: ',', encodingKey: 'utf-8', encodings: ['utf-8', 'utf-16le', 'utf-16be', 'shift_jis', 'euc-jp', 'gb18030', 'big5', 'euc-kr', 'windows-1252'], saidEncoding: false, saidDelimiter: query.has('said') } });
@@ -137,7 +154,7 @@
         } else if (m.type === 'rows') {
                 document.title = `rows asked ${++requests} times`;
                 const rows = [];
-                for (let r = m.from; r < Math.min(m.from + m.count, total); r++) rows.push(row(r));
+                for (let r = m.from; r < Math.min(m.from + m.count, total); r++) rows.push(typedRows.get(r) || row(r));
                 setTimeout(() => post({ type: 'rows', answer: { from: m.from, total, rows } }), 15);
             } else {
                 post({ type: 'say', message: 'sent: ' + JSON.stringify(m), bad: false });

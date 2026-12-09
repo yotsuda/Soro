@@ -285,31 +285,37 @@ public sealed class CsvSheet(CsvTree tree)
             else added.Add(string.Join(tree.Delimiter, Enumerable.Range(0, columns).Select(f => fields.TryGetValue(f, out var v) ? Quote(v) : "")));
         }
 
-        if (added.Count > 0)
-        {
-            // After the last record; the file's last line break stays the last.
-            var last = tree.RecordCount == 0 ? null : tree[tree.RecordCount - 1];
-            var br = LineBreak;
-            if (last == null || last.Newlines > 0 && last.Text.EndsWith('\n'))
-                edits.Add(new RangeEdit(tree.Newlines, 0, tree.Newlines, 0, string.Concat(added.Select(a => a + br))));
-            else
-            {
-                var (line, character) = At(last, tree.LineOf(tree.RecordCount - 1), last.Text.Length);
-                edits.Add(new RangeEdit(line, character, line, character, string.Concat(added.Select(a => br + a))));
-            }
-        }
+        if (added.Count > 0) Append(added, edits);
 
         var message = $"Pasted {block.Count} × {width}: {written} cells written" + (added.Count > 0 ? $", {added.Count} rows added." : ".");
         return new SheetChange(true, message, edits);
     }
 
-    /// <summary>Gives one cell a value, as it was typed: quoted when it needs quotes, nothing else done to it.</summary>
+    /// <summary>
+    /// Gives one cell a value, as it was typed: quoted when it needs quotes, nothing else done to it. A cell of the row
+    /// under the last (at the count of rows) adds that row at the end of the file.
+    /// </summary>
     public SheetChange SetCell(int row, int column, string value)
     {
-        if (row < 0 || row >= RowCount || column < 0) return SheetChange.Refuse("The cell is not in the file any more.");
+        if (row < 0 || row > RowCount || column < 0) return SheetChange.Refuse("The cell is not in the file any more.");
         var edits = new List<RangeEdit>();
-        Set(row, new SortedDictionary<int, string> { [column] = value }, edits);
+        if (row < RowCount) Set(row, new SortedDictionary<int, string> { [column] = value }, edits);
+        else if (value.Length > 0) Append([string.Join(tree.Delimiter, Enumerable.Range(0, Math.Max(ColumnCount, column + 1)).Select(f => f == column ? Quote(value) : ""))], edits);
         return new SheetChange(true, "", edits);
+    }
+
+    // The edit that writes records after the last; the file's last line break stays the last.
+    void Append(List<string> added, List<RangeEdit> edits)
+    {
+        var last = tree.RecordCount == 0 ? null : tree[tree.RecordCount - 1];
+        var br = LineBreak;
+        if (last == null || last.Newlines > 0 && last.Text.EndsWith('\n'))
+            edits.Add(new RangeEdit(tree.Newlines, 0, tree.Newlines, 0, string.Concat(added.Select(a => a + br))));
+        else
+        {
+            var (line, character) = At(last, tree.LineOf(tree.RecordCount - 1), last.Text.Length);
+            edits.Add(new RangeEdit(line, character, line, character, string.Concat(added.Select(a => br + a))));
+        }
     }
 
     /// <summary>Empties a block of cells (a cut, or Delete). Rows and columns from 0, both ends included.</summary>
