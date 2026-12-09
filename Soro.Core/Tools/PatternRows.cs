@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -96,7 +97,8 @@ public static class PatternRows
             Parallel.For(0, cuts.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = stop }, k =>
             {
                 long to = k + 1 < cuts.Length ? cuts[k + 1] : end;
-                int room = (int)Math.Clamp(to - cuts[k], 4096, 1 << 16);
+                // (Less than the large objects' heap takes: what the writer holds is three bytes a character. DESIGN.md §11.59.)
+                int room = (int)Math.Clamp(to - cuts[k], 4096, 1 << 14);
                 using var stream = new FileStream(parts[k], FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, room);
                 using var writer = new StreamWriter(stream, new UTF8Encoding(k == 0), room) { NewLine = "\n" };
                 var piece = pieces[k] = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names);
@@ -185,9 +187,11 @@ public static class PatternRows
     static (Encoding Encoding, int Mark) EncodingOf(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
-        var head = new byte[(int)Math.Min(stream.Length, 1 << 20)];
-        int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
-        return CsvFile.EncodingAndMark(head.AsSpan(0, read));
+        // (Lent by the pool: a table of many files asks this of each. DESIGN.md §11.59.)
+        int most = (int)Math.Min(stream.Length, 1 << 20);
+        var head = ArrayPool<byte>.Shared.Rent(most);
+        try { return CsvFile.EncodingAndMark(head.AsSpan(0, stream.ReadAtLeast(head.AsSpan(0, most), most, throwOnEndOfStream: false))); }
+        finally { ArrayPool<byte>.Shared.Return(head); }
     }
 
     enum Line { Empty, Row, Other }

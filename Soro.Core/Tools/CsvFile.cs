@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using Soro.Syntax;
 
@@ -207,7 +208,8 @@ public sealed partial class CsvFile
         var file = new CsvFile(path, new FileInfo(path)) { _said = (encoding?.CodePage, separator) };
         using var stream = Read(path, 1);
         // No larger than the file: a book of a folder of logs opens hundreds of small ones (4 MB for each was 2.4 GB).
-        var buffer = new byte[(int)Math.Clamp(stream.Length, 1, 1 << 22)];
+        // (Lent by the pool, and given back when the file is gone over: a table of many files opens many. DESIGN.md §11.59.)
+        var buffer = ArrayPool<byte>.Shared.Rent((int)Math.Clamp(stream.Length, 1, 1 << 22));
         long at = 0, start = 0;
         int line = 0, startLine = 0, commas = 0;
         bool quoted = false, closing = false, fieldStart = true, any = false, first = true;
@@ -303,6 +305,7 @@ public sealed partial class CsvFile
             // Only the start was asked for: the records that end in it are all there is, for now.
             if (at >= head && at < file._length) { cut = true; break; }
         }
+        ArrayPool<byte>.Shared.Return(buffer);
         if (cut)
         {
             file._lineEnd = startLine;
