@@ -732,6 +732,28 @@ public class LspTests
         rpc.Dispose();
     }
 
+    // A block may have several `show` and `hide` lines: a column one of them names already is not offered on another
+    // (shown and hidden, or shown twice, it would be said against itself). Those of another block do not count.
+    [Fact]
+    public async Task After_show_and_hide_the_columns_another_show_or_hide_of_the_block_names_are_not_offered()
+    {
+        // (Joined, not one literal: the blank the cursor stands after, at the end of a line, is kept.)
+        string[] lines = ["table items from items.csv", "  key id", "  col price : 円", "  col twice = price * 2", "  hide note", "  show id, ", "  hide ", "  // show price",
+            "view v from items", "  show "];
+        var (rpc, _, uri, _) = await Open(string.Join("\n", lines));
+        async Task<List<string>> At(string text)
+        {
+            int line = Array.IndexOf(lines, text);
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line, character = text.Length } });
+            return answer.ValueKind != JsonValueKind.Array ? [] : [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()!)];
+        }
+        // (`note` is hidden by the line above; `id`, on this line, as before. A line put out of the book by // says nothing.)
+        Assert.Equal(["price", "twice"], await At("  show id, "));
+        Assert.Equal(["price", "twice"], await At("  hide "));
+        // The view is another block: the table's lines do not count there.
+        Assert.Equal(["id", "price", "note", "twice"], await At("  show "));
+    }
+
     [Fact]
     public async Task What_can_be_written_at_the_cursor_is_offered()
     {

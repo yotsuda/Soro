@@ -2478,6 +2478,12 @@ public sealed partial class Server(JsonRpc rpc)
         // `col` names one column, then says its type or its formula: the list is for the name only. The others take a list.
         if (word is "col" or "across" or "by" or "x" or "cols" ? rest.Any(c => !Lexer.IsNameChar(c)) : rest.Split(',')[^1].Trim().Any(c => !Lexer.IsNameChar(c) && c != '*')) return null;
         var listed = rest.Split(',').SkipLast(1).Select(n => n.Trim().Split(' ')[0]).ToHashSet();
+        // After `show` and `hide`: nor those another `show` or `hide` line of the block names (a block may have several,
+        // and a column both shown and hidden is said twice over, once against itself).
+        if (word is "show" or "hide")
+            for (int other = head + 1; other < lines.Length && (lines[other].Length == 0 || char.IsWhiteSpace(lines[other][0]) || lines[other].StartsWith("//", StringComparison.Ordinal)); other++)
+                if (other != at && System.Text.RegularExpressions.Regex.Match(lines[other], @"^\s+(?:show|hide)\s+(.*)$") is { Success: true } said)
+                    listed.UnionWith(said.Groups[1].Value.Split("//")[0].Split(',').Select(n => n.Trim()).Where(n => n.Length > 0));
         var source = Source();
         IEnumerable<object> Sums(TableData? of)
         {
