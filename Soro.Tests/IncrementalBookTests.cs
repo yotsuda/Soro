@@ -404,6 +404,130 @@ public class IncrementalBookTests
                 Assert.True(Taken(before, grown, s.FirstRow, column), $"{column} at {s.FirstRow} worked out again");
     }
 
+    static string Keyed(int rows)
+    {
+        var sb = new StringBuilder("id,res,thr,n,at,num\n");
+        for (int i = 0; i < rows; i++) sb.Append(KeyedLine(i));
+        return sb.ToString();
+    }
+
+    // The key a thread's rows are sorted by: a0 in the order of the rows, a few the same; a1 the other way; a2 in order
+    // but for one row in fifty, thrown anywhere, so that rows of other chunks come among those of each; a3 in order, some
+    // with digits after the point; z all the same. And a key of only five values, over the whole table.
+    static int A2Key(int i) => i % 200 == 2 ? i * 7919 % 6000 / 8 : i / 8;
+
+    static string KeyedLine(int i)
+    {
+        string at = Thread(i) switch
+        {
+            "a0" => $"{i / 8}",
+            "a1" => $"{100000 - i}",
+            "a2" => $"{A2Key(i)}",
+            "a3" => $"{i / 8}{(i % 7 == 0 ? ".0" : "")}",
+            _ => "5",
+        };
+        return $"r{i},{(i % 3 == 1 ? "true" : "false")},{Thread(i)},{i},{at},{i % 5}\n";
+    }
+
+    const string KeyedBook = """
+        table items from items.csv
+          col up = next(n by thr sort at)
+          col down = prev(n where res by thr sort at)
+          col byNum = prev(n sort num)
+          col never = next(n where n < 0 by thr sort at)
+
+        table copy from items
+          col up2 = next(n by thr sort at)
+          col down2 = prev(n where res by thr sort at)
+          col byNum2 = prev(n sort num)
+          col never2 = next(n where n < 0 by thr sort at)
+        """;
+
+    [Fact]
+    public void A_window_with_sort_is_worked_out_chunk_by_chunk_as_over_the_whole_table()
+    {
+        // (DESIGN.md §11.57: in the order of a key, the rows of another chunk may come among a chunk's. A table made from
+        // the file's has no chunks: its windows are worked out over the whole table, as they always were.)
+        var desk = new Desk(Keyed(6000));
+        string[] columns = ["up", "down", "byNum", "never"];
+        void AsOverTheWholeTable(Workbook wb, int rows)
+        {
+            var t = wb.FindTable("items")!;
+            var copy = wb.FindTable("copy")!;
+            Assert.Equal(rows, t.RowCount);
+            for (int i = 0; i < rows; i++)
+                foreach (var column in columns)
+                {
+                    var (chunked, whole) = (wb.GetCell(t, i, t.Find(column)!), wb.GetCell(copy, i, copy.Find(column + "2")!));
+                    Assert.True(Same(chunked, whole), $"{column} at {i} ({Thread(i)}): {wb.Format(chunked)}, not {wb.Format(whole)}");
+                }
+        }
+        static bool Same(Value a, Value b) => a is ErrorValue x && b is ErrorValue y ? x.Code == y.Code && x.Message == y.Message.Replace("'copy'", "'items'") : a.Equals(b);
+        bool Window(object k, string by) => k is ChunkKey { What: System.Runtime.CompilerServices.ITuple what } && what[0] is "window" && (string)what[1]! == by;
+
+        var before = desk.Calculate(KeyedBook);
+        Assert.DoesNotContain(before.Diagnostics, d => d.Severity == Severity.Error);
+        AsOverTheWholeTable(before, 6000);
+        var segments = before.FindTable("items")!.Segments;
+        Assert.True(segments.Count > 3, $"{segments.Count} chunks");
+        // Worked out chunk by chunk: three conditions by thread, one over the whole table.
+        Assert.Equal(3 * segments.Count, before.Units.Keys.Count(k => Window(k, "thr sort at")));
+        Assert.Equal(segments.Count, before.Units.Keys.Count(k => Window(k, " sort num")));
+
+        // The log grows (by rows of the threads in order, and of the one the other way): the cells of the chunks before
+        // the last two are those of the version before, a2's too, whose rows come among those of other chunks.
+        int end = desk.Tree.Text.Count(c => c == '\n');
+        desk.Tree = desk.Tree.WithChange(end, 0, end, 0, KeyedLine(6000) + KeyedLine(6001) + KeyedLine(6003));
+        var grown = desk.Calculate(KeyedBook);
+        AsOverTheWholeTable(grown, 6003);
+        Equivalence.Same(desk.Fresh(KeyedBook), grown, "the log grew under windows with sort");
+        var now = grown.FindTable("items")!.Segments;
+        foreach (var column in new[] { "up", "down", "never" })
+            foreach (var s in now.Take(now.Count - 2))
+                Assert.True(Taken(before, grown, s.FirstRow, column), $"{column} at {s.FirstRow} worked out again");
+
+        // A key of a2 in a chunk far in comes before all the others: the first row in order of its thread. What came to
+        // the rows of other chunks before it changed (their next is it now); and back.
+        var far = now[now.Count / 2];
+        int row = Enumerable.Range(far.FirstRow, far.Cells.Rows.Length).First(j => Thread(j) == "a2");
+        int line = row + 1, from = $"r{row},{(row % 3 == 1 ? "true" : "false")},a2,{row},".Length;
+        string key = $"{A2Key(row)}";
+        desk.Tree = desk.Tree.WithChange(line, from, line, from + key.Length, "-1");
+        var moved = desk.Calculate(KeyedBook);
+        AsOverTheWholeTable(moved, 6003);
+        Equivalence.Same(desk.Fresh(KeyedBook), moved, "a key moved among the chunks");
+        desk.Tree = desk.Tree.WithChange(line, from, line, from + 2, key);
+        var back = desk.Calculate(KeyedBook);
+        AsOverTheWholeTable(back, 6003);
+        Equivalence.Same(desk.Fresh(KeyedBook), back, "a key moved back");
+
+        // A row of a2 whose next is of its own chunk, before the chunk far in: the key there, made the same as that row's,
+        // comes between them now (a key the same, in the order of the rows). The answer came from outside where it did not.
+        var a2 = Enumerable.Range(0, 6000).Where(j => Thread(j) == "a2").OrderBy(A2Key).ThenBy(j => j).ToList();
+        int ChunkOf(int j) => now.FindLastIndex(s => s.FirstRow <= j);
+        int p = Enumerable.Range(0, a2.Count - 1).First(q => ChunkOf(a2[q]) == ChunkOf(a2[q + 1]) && ChunkOf(a2[q]) < ChunkOf(row) && A2Key(a2[q + 1]) > A2Key(a2[q])
+            && !a2.Any(j => j != row && A2Key(j) == A2Key(a2[q]) && j > a2[q] && j < row));
+        desk.Tree = desk.Tree.WithChange(line, from, line, from + key.Length, $"{A2Key(a2[p])}");
+        var between = desk.Calculate(KeyedBook);
+        AsOverTheWholeTable(between, 6003);
+        Equivalence.Same(desk.Fresh(KeyedBook), between, "a key came between a row and its answer in its chunk");
+        var items = between.FindTable("items")!;
+        Assert.Equal($"{row:N0}", between.Format(between.GetCell(items, a2[p], items.Find("up")!)));
+        desk.Tree = desk.Tree.WithChange(line, from, line, from + $"{A2Key(a2[p])}".Length, key);
+        Equivalence.Same(desk.Fresh(KeyedBook), desk.Calculate(KeyedBook), "and back");
+
+        // A key that is empty: over the whole table, and what is wrong said as it always was; and back.
+        desk.Tree = desk.Tree.WithChange(line, from, line, from + key.Length, "");
+        var empty = desk.Calculate(KeyedBook);
+        AsOverTheWholeTable(empty, 6003);
+        Equivalence.Same(desk.Fresh(KeyedBook), empty, "an empty key");
+        Assert.Contains(empty.Diagnostics, d => d.Severity == Severity.Error);
+        desk.Tree = desk.Tree.WithChange(line, from, line, from, key);
+        var told = desk.Calculate(KeyedBook);
+        AsOverTheWholeTable(told, 6003);
+        Equivalence.Same(desk.Fresh(KeyedBook), told, "a key told again");
+    }
+
     [Fact]
     public void A_column_made_again_whose_cells_come_to_what_they_were_is_read_as_it_was()
     {
