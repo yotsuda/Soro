@@ -44,20 +44,26 @@ internal sealed class Calc(object key, object green)
     public bool Lines;
 
     /// <summary>
-    /// The columns of a file's table whose cells it read at its own rows (DESIGN.md §11.9): not among its reads, as another
-    /// version makes their units again while the blocks of their cells stay. Of what is known of a chunk, once it is
-    /// made, with the block of the chunk's cells of each; of the cells of a column, with the unit of the column read
-    /// (which block each of its blocks read is that of the same chunk, there: of whichever version it is taken from,
-    /// DESIGN.md §11.41). Null: none.
+    /// The columns of a file's table whose cells it read at its own rows (DESIGN.md §11.9), each with the unit of the
+    /// column read: not among its reads, as another version makes their units again while the blocks of their cells
+    /// stay. Of the cells of a column, which block each of its blocks read is that of the same chunk in the column read
+    /// (of whichever version it is taken from, DESIGN.md §11.41). Of what is known of a chunk, until it is made: then
+    /// <see cref="BlocksRead"/>. Null: none.
     /// </summary>
-    public List<(CellsKey Column, object? Block)>? Blocks;
+    public List<(CellsKey Column, Calc Unit)>? CellsRead;
+
+    /// <summary>
+    /// Of what is known of a chunk, once it is made: the block of the chunk's cells of each column it read at its rows.
+    /// (Not the units of the columns: the chunk's unit is kept over versions, and so would their cells be.) Null: none.
+    /// </summary>
+    public List<(CellsKey Column, object Block)>? BlocksRead;
 
     // (Read cell after cell: a column is one unit in a version, so one key, told by being the same one.)
     public void ReadCells(CellsKey column, Calc unit)
     {
-        Blocks ??= [];
-        foreach (var (known, _) in Blocks) if (ReferenceEquals(known, column)) return;
-        Blocks.Add((column, unit));
+        CellsRead ??= [];
+        foreach (var (known, _) in CellsRead) if (ReferenceEquals(known, column)) return;
+        CellsRead.Add((column, unit));
     }
 
     Calc? _last;
@@ -270,8 +276,8 @@ public sealed partial class Workbook
             foreach (var read in old.Reads.Keys)
                 if (!ReferenceEquals(Current(read.Key), read)) { same = false; break; }
             // (A column read at its own rows: the same when its unit is the very one read there.)
-            if (same && old.Blocks != null)
-                foreach (var (column, read) in old.Blocks)
+            if (same && old.CellsRead != null)
+                foreach (var (column, read) in old.CellsRead)
                     if (!ReferenceEquals(Current(column), read)) { same = false; break; }
             _units.Remove(key);
             if (!same) continue;
@@ -483,8 +489,8 @@ public sealed partial class Workbook
             bool same = true;
             foreach (var read in old.Reads.Keys)
                 if (!ReferenceEquals(Current(read.Key), read)) { same = false; break; }
-            if (same && old.Blocks != null)
-                foreach (var (column, block) in old.Blocks)
+            if (same && old.BlocksRead != null)
+                foreach (var (column, block) in old.BlocksRead)
                     if (!ReferenceEquals(BlockNow(column, key.Chunk), block)) { same = false; break; }
             _units.Remove(key);
             if (!same) continue;
@@ -572,8 +578,8 @@ public sealed partial class Workbook
             foreach (var read in unit.Reads.Keys)
                 kind.Reads.Add(read.Key is ChunkKey of && _kinds.TryGetValue(of.Kind, out var other) && !ReferenceEquals(other, kind)
                     && other.Chunks.TryGetValue(of.Chunk, out var held) && ReferenceEquals(held, read) ? other.Unit : read);
-            if (unit.Blocks != null)
-                foreach (var (column, _) in unit.Blocks)
+            if (unit.BlocksRead != null)
+                foreach (var (column, _) in unit.BlocksRead)
                     if (!kind.Columns.ContainsKey(column))
                         kind.Columns[column] = TableOf(column.Table)?.Find(column.Column)?.Calc is { } c && !ReferenceEquals(c, Settling) ? c : null;
         }
@@ -664,7 +670,7 @@ public sealed partial class Workbook
                             reads.Add(read);
                             break;
                     }
-                foreach (var (column, block) in unit.Blocks ?? [])
+                foreach (var (column, block) in unit.BlocksRead ?? [])
                     if (stores.GetValueOrDefault(column) is not { } cells || !ReferenceEquals(cells.BlockOf(chunk), block)) return false;
                 return true;
             }
@@ -680,7 +686,7 @@ public sealed partial class Workbook
                     said.AddRange(unit.Said);
                 }
                 foreach (var read in reads) kind.Reads.Add(read);
-                foreach (var (column, _) in unit.Blocks ?? [])
+                foreach (var (column, _) in unit.BlocksRead ?? [])
                     if (!kind.Columns.ContainsKey(column))
                         kind.Columns[column] = TableOf(column.Table)?.Find(column.Column)?.Calc is { } c && !ReferenceEquals(c, Settling) ? c : null;
             }
@@ -710,13 +716,15 @@ public sealed partial class Workbook
     // cells have no block there (none is kept) makes it a unit not to be taken again.
     void Blocks(Calc unit, ChunkCells chunk)
     {
-        if (unit.Blocks is not { } blocks) return;
-        for (int i = 0; i < blocks.Count; i++)
+        if (unit.CellsRead is not { } columns) return;
+        unit.CellsRead = null;
+        var blocks = new List<(CellsKey Column, object Block)>(columns.Count);
+        foreach (var (column, _) in columns)
         {
-            var block = TableOf(blocks[i].Column.Table)?.Find(blocks[i].Column.Column) is { } c ? c.Cells.BlockOf(chunk) : null;
-            if (block == null) { unit.Loose = true; return; }
-            blocks[i] = (blocks[i].Column, block);
+            if ((TableOf(column.Table)?.Find(column.Column) is { } c ? c.Cells.BlockOf(chunk) : null) is not { } block) { unit.Loose = true; return; }
+            blocks.Add((column, block));
         }
+        unit.BlocksRead = blocks;
     }
 
     // The unit being made reads at this row of the table as at its own (one of a chunk, going through the chunk's rows).
@@ -795,9 +803,9 @@ public sealed partial class Workbook
         }
         // The columns it read at its rows: their cells there, and here (settled: they may take blocks of their own).
         var columns = new List<(CellsKey Key, Calc Now, CellStore Was, CellStore Here)>();
-        foreach (var (column, read) in old.Blocks ?? [])
+        foreach (var (column, read) in old.CellsRead ?? [])
         {
-            if (read is not Calc { Made: Cells { Values: var was } } || Current(column) is not { } now
+            if (read.Made is not Cells { Values: var was } || Current(column) is not { } now
                 || TableOf(column.Table)?.Find(column.Column) is not { } here) return false;
             columns.Add((column, now, was, here.Cells));
         }

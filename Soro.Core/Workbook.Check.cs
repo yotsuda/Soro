@@ -194,7 +194,7 @@ public sealed partial class Workbook
         foreach (var (unit, stand) in beside.StandIns)
         {
             foreach (var (read, row) in stand.Reads) unit.Read(read, row);
-            foreach (var (column, read) in stand.Blocks ?? []) unit.ReadCells(column, (Calc)read!);
+            foreach (var (column, read) in stand.CellsRead ?? []) unit.ReadCells(column, read);
             if (stand.Loose) unit.Loose = true;
             if (stand.Lines) unit.Lines = true;
         }
