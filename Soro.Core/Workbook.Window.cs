@@ -153,6 +153,9 @@ public sealed partial class Workbook
             if (_windowIndexes.TryGetValue(at, out var known)) return known;
             if (!_windowsIndexed.Add(at)) return null;
         }
+        // (The column it answers with, worked out first, side by side, when that cannot read a cell being worked out: a cell
+        // of a window beside others reads it at other rows, which it may not work out, DESIGN.md §11.55.)
+        if (call.Arg is PathExpr { Segs: [NameSeg answer] } && t.Find(answer.Name) is { } column && Free(t, column, [])) AllCells(t, column);
         WindowIndex? index = null;
         if (OverChunks(call, t) && t.CellLayout.Chunks is { } blocks && new HashSet<ChunkCells>(blocks, ReferenceEqualityComparer.Instance).Count == blocks.Length)
         {
@@ -185,6 +188,33 @@ public sealed partial class Workbook
         lock (_windowIndexes) _windowIndexes[at] = index;
         return index;
     }
+
+    // Whether all the cells of a column can be worked out now without reading one that is being worked out: what it reads,
+    // all the way down, is columns of its own table, none of which is being worked out (only those hold a cell being
+    // worked out). False where that cannot be told here: another table (a linked column, a path through a key), a name
+    // that is not a column (a value of the book), an expression it does not know.
+    static bool Free(TableData t, Column c, HashSet<Column> seen)
+    {
+        if (!seen.Add(c)) return true;
+        if (Volatile.Read(ref c.Working) > 0) return false;
+        return c.Kind switch
+        {
+            ColumnKind.Data => true,
+            ColumnKind.Computed => c.Decl?.Formula is { } f && Free(t, f.Root, seen),
+            _ => false,
+        };
+    }
+
+    static bool Free(TableData t, Expr e, HashSet<Column> seen) => e switch
+    {
+        NumberLit or TextLit or DateLit or DateTimeLit or SpanLit or MonthLit or BoolLit or EmptyLit => true,
+        UnaryExpr u => Free(t, u.Operand, seen),
+        BinaryExpr b => Free(t, b.Left, seen) && Free(t, b.Right, seen),
+        PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) is { } c && Free(t, c, seen),
+        CallExpr call => call.Args.All(a => Free(t, a, seen)) && (call.Arg == null || Free(t, call.Arg, seen)) && (call.Where == null || Free(t, call.Where, seen))
+            && call.By.Concat(call.Sort == null ? [] : [call.Sort]).All(name => t.Find(name) is { } c && Free(t, c, seen)),
+        _ => false,
+    };
 
     // What comes to a chunk from outside it for a group: `x` on the first row that counts of a chunk after it (of `prev`,
     // the last of one before); empty when there is none. Told once a version.

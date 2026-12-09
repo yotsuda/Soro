@@ -303,10 +303,14 @@ public class IncrementalBookTests
         // (DESIGN.md §11.54: the cells of a window over the chunks were worked out on one thread. Beside others now, what a
         // cell read of its chunk and what came to it from outside is noted to its thread's stand-in, and merged.)
         var desk = new Desk(Log(52000));
-        var before = desk.Calculate(Windows);
+        // (A window that answers with a column after it, not worked out yet: worked out first, as it reads no cell being
+        // worked out, DESIGN.md §11.55.)
+        string book = Windows.Replace("  col wait", "  col ahead = next(twice where res by thr)\n  col twice = n * 2\n  col wait");
+        var before = desk.Calculate(book);
         Assert.DoesNotContain(before.Diagnostics, d => d.Severity == Severity.Error);
-        foreach (var column in new[] { "answer", "asked", "after" })
+        foreach (var column in new[] { "answer", "asked", "after", "ahead" })
             Assert.Contains(before.ColumnsBeside, b => b.Table == "items" && b.Column == column && b.Refused == null);
+        Equivalence.Same(desk.Fresh(book), before, "a window that answers with a column after it");
 
         // The first answer of a chunk far in: the answers on the last rows of its thread in the chunk before came from it.
         var segments = before.FindTable("items")!.Segments;
