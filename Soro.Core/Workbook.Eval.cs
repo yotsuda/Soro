@@ -812,7 +812,9 @@ public sealed partial class Workbook
             // The row after it: what comes next (the time until the next line, of the line before a silence; with `where`,
             // the next answer after a request).
             if (call.Name == "next") return after >= w.Counting.Length ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]]));
-            rows = [.. w.Counting.Take(found >= 0 ? found + 1 : ~found).Select(p => w.Order[p])];
+            int upTo = found >= 0 ? found + 1 : ~found;
+            if (Cumsum(call, ctx, source, w, group!.ToString(), direct, upTo) is { } summed) return summed;
+            rows = [.. w.Counting.Take(upTo).Select(p => w.Order[p])];
         }
 
         if (call.Name == "count" && call.Arg == null) return new NumberValue(rows.Count, Unit.None);
@@ -887,6 +889,111 @@ public sealed partial class Workbook
             if (b.B) counting.Add(i);
         }
         return new WindowRows(order, places, [.. counting]);
+    }
+
+    // The sums of cumsum, place by place in the order of its window, for a call and a group: each the one before and the
+    // next row that counts, where adding all of them up again on each row went over the rows a number of times that grows
+    // as the square of theirs (DESIGN.md §11.51). Added in the order the rows were added in, so to the same digits, and with
+    // the same mistakes said. Worked out only as far as a row asks: the rows it reads are those its own sum reads, so a row
+    // after it whose cells read this sum (a stock that orders more when it runs low) is no loop.
+    sealed class CumsumRows
+    {
+        public readonly Calc Memo = new("memo", "") { Done = true };   // what was read to add them up
+        public readonly List<Value?> Sums = [];   // [k]: the sum of the first k rows that count; null: not told here
+        public bool Filling;
+        public Value? Wrong;                       // the first that failed: the sum of each place from it on
+        public int Empties, FirstEmpty = -1, Count;
+        public bool Spans = true, Percent = true, Overflowed, UnitLooked;
+        public decimal Ticks, Total;
+        public NumberValue? First;
+        public Unit Unit = Unit.Any;
+        public Unit? Fix;                          // the unit a sum of plain numbers is said in, from the column added up
+        public ErrorValue? NotNumbers;             // where adding them as numbers stopped
+    }
+    readonly Dictionary<(CallExpr Call, TableData Table, string Group), CumsumRows> _cumsums = new();
+
+    // The sum of the first upTo rows that count; null when it is to be added up as before (asked again while it is being
+    // worked out, or too large a number).
+    Value? Cumsum(CallExpr call, Ctx ctx, TableData source, WindowRows w, string group, Column? direct, int upTo)
+    {
+        if (t_beside != null) Alone("adding up the rows before this one");
+        CumsumRows? s;
+        lock (_cumsums)
+            if (!_cumsums.TryGetValue((call, source, group), out s)) _cumsums[(call, source, group)] = s = new CumsumRows();
+        lock (s)
+        {
+            if (s.Sums.Count <= upTo && !s.Filling && !s.Overflowed)
+            {
+                s.Filling = true;
+                var before = Enter(s.Memo, null, -1);
+                try { AddUp(s, call, ctx, source, w, direct, upTo); }
+                finally { Leave(before); s.Filling = false; }
+            }
+            Recall(s.Memo);
+            return upTo < s.Sums.Count ? s.Sums[upTo] : null;
+        }
+    }
+
+    void AddUp(CumsumRows s, CallExpr call, Ctx ctx, TableData source, WindowRows w, Column? direct, int upTo)
+    {
+        var text = ctx.Formula.Slice(call.Arg!);
+        if (s.Sums.Count == 0) s.Sums.Add(SumSoFar(s, call, source, text, 0));
+        while (s.Sums.Count <= upTo)
+        {
+            int k = s.Sums.Count;
+            if (s.Wrong == null)
+            {
+                int r = w.Order[w.Counting[k - 1]];
+                var v = direct != null ? Read(source, r, direct) : Eval(call.Arg!, ctx.Inner(source, r));
+                if (v is ErrorValue) s.Wrong = v;
+                else if (v is EmptyValue) { if (s.Empties++ == 0) s.FirstEmpty = r; }
+                else
+                {
+                    s.Count++;
+                    if (v is SpanValue span) s.Ticks += span.S.Ticks; else s.Spans = false;
+                    // (As Combine adds them: the first that is not a number, or not of a unit the first one's goes with, stops it.)
+                    if (s.NotNumbers == null)
+                    {
+                        if (v is not NumberValue n) s.NotNumbers = Err("SR303", $"cumsum needs numbers, but '{text}' is {Kind(v)}");
+                        else if (s.First != null && !Unit.Compatible(s.First.Unit, n.Unit)) s.NotNumbers = Err("SR302", $"cumsum cannot mix {Kind(s.First)} and {Kind(n)} in '{text}'");
+                        else
+                        {
+                            s.First ??= n;
+                            if (s.Unit.IsAny && !n.Unit.IsAny) s.Unit = n.Unit;
+                            s.Percent &= n.Percent;
+                            try { s.Total += n.N; }
+                            catch (OverflowException) { s.Overflowed = true; return; }
+                        }
+                    }
+                }
+            }
+            s.Sums.Add(SumSoFar(s, call, source, text, k));
+        }
+    }
+
+    // What AggregateOver came to over the first k rows that count.
+    Value? SumSoFar(CumsumRows s, CallExpr call, TableData source, string text, int k)
+    {
+        if (s.Wrong != null) return s.Wrong;
+        if (s.Empties > 0)
+            return Err("SR306", $"{s.Empties} of the {k} values of '{text}' are empty (the first is row {Quote(RowLabel(source, s.FirstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} != empty' to leave them out");
+        if (s.Count > 0 && s.Spans) return s.Ticks is >= long.MinValue and <= long.MaxValue ? new SpanValue(TimeSpan.FromTicks((long)s.Ticks)) : null;
+        if (s.NotNumbers != null) return s.NotNumbers;
+        var sum = s.Count == 0 ? new NumberValue(0, Unit.Any) : new NumberValue(s.Total, s.Unit, s.Percent);
+        if (!sum.Unit.IsAny) return sum;
+        // (A sum of plain numbers is said in the unit of the column it adds up, as AggregateOver has it: looked for once.)
+        if (!s.UnitLooked)
+        {
+            s.UnitLooked = true;
+            if (call.Arg is PathExpr { Segs: [.., NameSeg last] } && source.Find(last.Name) is { } added)
+            {
+                if (added.Type is { Kind: TypeKind.Unit, Unit: { } unit }) s.Fix = unit;
+                else
+                    for (int r = 0; r < source.RowCount; r++)
+                        if (Read(source, r, added) is NumberValue { Unit.IsAny: false } first) { s.Fix = first.Unit; break; }
+            }
+        }
+        return s.Fix is { } fix ? sum with { Unit = fix } : sum;
     }
 
     // ---- matching `by` ----
