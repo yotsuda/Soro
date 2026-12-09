@@ -44,19 +44,20 @@ internal sealed class Calc(object key, object green)
     public bool Lines;
 
     /// <summary>
-    /// The columns of a file's table whose cells it read at its own rows (DESIGN.md §11.9): not their units, which another
-    /// version makes again while the blocks of their cells stay. Of what is known of a chunk, once it is made, with the
-    /// block of the chunk's cells of each; of the cells of a column, which block each of its blocks read is that of the
-    /// same chunk. Null: none.
+    /// The columns of a file's table whose cells it read at its own rows (DESIGN.md §11.9): not among its reads, as another
+    /// version makes their units again while the blocks of their cells stay. Of what is known of a chunk, once it is
+    /// made, with the block of the chunk's cells of each; of the cells of a column, with the unit of the column read
+    /// (which block each of its blocks read is that of the same chunk, there: of whichever version it is taken from,
+    /// DESIGN.md §11.41). Null: none.
     /// </summary>
     public List<(CellsKey Column, object? Block)>? Blocks;
 
     // (Read cell after cell: a column is one unit in a version, so one key, told by being the same one.)
-    public void ReadCells(CellsKey column)
+    public void ReadCells(CellsKey column, Calc unit)
     {
         Blocks ??= [];
         foreach (var (known, _) in Blocks) if (ReferenceEquals(known, column)) return;
-        Blocks.Add((column, null));
+        Blocks.Add((column, unit));
     }
 
     Calc? _last;
@@ -150,8 +151,10 @@ public sealed partial class Workbook
 {
     // ---- the units of a version of the book (DESIGN.md §11.3) ----
 
-    // Those of the version before, by their keys (until this one is made; what a text quotes looks there later too).
-    IReadOnlyDictionary<object, Calc>? _before;
+    // Those of the version before, by their keys (until this one is made; what a text quotes looks there later too): and
+    // of each, after it, those of the versions before that one handed on (given up, or not shown), newest first. Which
+    // is this version's is told where it is taken, by what it is made of and what it read (DESIGN.md §11.41).
+    IReadOnlyDictionary<object, Calc[]>? _before;
     readonly Dictionary<object, Calc> _units = [];
     // Whether a quote, the marked rows of a table or a look was asked of this version (under _units' lock): a version
     // shown. What it held of the one before and did not ask for then is let go; that of a version never shown is
@@ -244,7 +247,7 @@ public sealed partial class Workbook
         if (unit == null) { making.Loose = true; return; }
         // (At its own row, of a file's table: the column's cells there, which are of a block, not the column's unit,
         // which another version makes again while the block stays: DESIGN.md §11.9.)
-        if (own && t.Segments.Count > 0) making.ReadCells((CellsKey)unit.Key);
+        if (own && t.Segments.Count > 0) making.ReadCells((CellsKey)unit.Key, unit);
         else making.Read(unit, own);
     }
 
@@ -253,19 +256,25 @@ public sealed partial class Workbook
     Calc? Kept(object key, object green)
     {
         if (t_beside != null) Alone($"taking {key} from the version before");
-        if (_before == null || !_before.TryGetValue(key, out var old) || !old.Done || old.Loose || !old.Green.Equals(green)) return null;
-        _units[key] = Settling;
-        bool same = true;
-        foreach (var read in old.Reads.Keys)
-            if (!ReferenceEquals(Current(read.Key), read)) { same = false; break; }
-        // (A column read at its own rows: the same when its unit is the very one of the version before.)
-        if (same && old.Blocks != null)
-            foreach (var (column, _) in old.Blocks)
-                if (!_before.TryGetValue(column, out var was) || !ReferenceEquals(Current(column), was)) { same = false; break; }
-        if (!same) { _units.Remove(key); return null; }
-        _units[key] = old;
-        lock (_said) foreach (var said in old.Said) _said.Add(said);
-        return old;
+        if (_before == null || !_before.TryGetValue(key, out var olds)) return null;
+        foreach (var old in olds)
+        {
+            if (!old.Done || old.Loose || !old.Green.Equals(green)) continue;
+            _units[key] = Settling;
+            bool same = true;
+            foreach (var read in old.Reads.Keys)
+                if (!ReferenceEquals(Current(read.Key), read)) { same = false; break; }
+            // (A column read at its own rows: the same when its unit is the very one read there.)
+            if (same && old.Blocks != null)
+                foreach (var (column, read) in old.Blocks)
+                    if (!ReferenceEquals(Current(column), read)) { same = false; break; }
+            _units.Remove(key);
+            if (!same) continue;
+            _units[key] = old;
+            lock (_said) foreach (var said in old.Said) _said.Add(said);
+            return old;
+        }
+        return null;
     }
 
     // This version's unit of a key, taken or made (nothing is calculated for it that this version would not calculate):
@@ -456,21 +465,29 @@ public sealed partial class Workbook
     // taken as it is (DESIGN.md §11.9). What it read is of this version, so the versions are not held in a chain.
     Calc? KeptChunk(ChunkKey key)
     {
-        if (ChunkBefore(key) is not { Done: true, Loose: false } old) return null;
+        var olds = ChunksBefore(key);
+        if (olds.Count == 0) return null;
         // (Of a kind of chunk whose units were all taken at once: DESIGN.md §11.16.)
-        if (TakeKind(key.Kind) && ReferenceEquals(ChunkNow(key), old)) return old;
+        if (TakeKind(key.Kind) && ChunkNow(key) is { } taken && olds.Contains(taken)) return taken;
         // (Of a kind carried: what stayed of it is in this version's kind; the rest is made.)
-        lock (_kinds) if (_kindsCarried.Contains(key.Kind)) return ReferenceEquals(ChunkNow(key), old) ? old : null;
-        Interlocked.Increment(ref _chunksLookedAt);
-        _units[key] = Settling;
-        foreach (var read in old.Reads.Keys)
-            if (!ReferenceEquals(Current(read.Key), read)) { _units.Remove(key); return null; }
-        if (old.Blocks != null)
-            foreach (var (column, block) in old.Blocks)
-                if (!ReferenceEquals(BlockNow(column, key.Chunk), block)) { _units.Remove(key); return null; }
-        lock (_said) foreach (var said in old.Said) _said.Add(said);
-        ToKind(key, old);
-        return old;
+        lock (_kinds) if (_kindsCarried.Contains(key.Kind)) return ChunkNow(key) is { } carried && olds.Contains(carried) ? carried : null;
+        foreach (var old in olds)
+        {
+            Interlocked.Increment(ref _chunksLookedAt);
+            _units[key] = Settling;
+            bool same = true;
+            foreach (var read in old.Reads.Keys)
+                if (!ReferenceEquals(Current(read.Key), read)) { same = false; break; }
+            if (same && old.Blocks != null)
+                foreach (var (column, block) in old.Blocks)
+                    if (!ReferenceEquals(BlockNow(column, key.Chunk), block)) { same = false; break; }
+            _units.Remove(key);
+            if (!same) continue;
+            lock (_said) foreach (var said in old.Said) _said.Add(said);
+            ToKind(key, old);
+            return old;
+        }
+        return null;
     }
 
     // ---- the chunks of one kind, taken at once (DESIGN.md §11.16) ----
@@ -517,11 +534,19 @@ public sealed partial class Workbook
             return _kinds.TryGetValue(key.Kind, out var kind) && kind.Chunks.TryGetValue(key.Chunk, out var held) && ReferenceEquals(held, unit) ? kind.Unit : null;
     }
 
-    Calc? ChunkBefore(ChunkKey key) =>
-        _kindsBefore != null && _kindsBefore.TryGetValue(key.Kind, out var kind) && kind.Chunks.TryGetValue(key.Chunk, out var unit) ? unit : null;
+    // The units of a chunk of the versions before that may be taken (made to the end, of nothing loose), newest first.
+    List<Calc> ChunksBefore(ChunkKey key)
+    {
+        var olds = new List<Calc>();
+        if (_kindsBefore?.GetValueOrDefault(key.Kind) is { } kinds)
+            foreach (var kind in kinds)
+                if (kind.Chunks.TryGetValue(key.Chunk, out var unit) && unit is { Done: true, Loose: false } && !olds.Contains(unit)) olds.Add(unit);
+        return olds;
+    }
 
     readonly Dictionary<KindKey, ChunkKind> _kinds = [];
-    Dictionary<KindKey, ChunkKind>? _kindsBefore;
+    // (Of the version before, and of those it was handed: newest first, as the units, DESIGN.md §11.41.)
+    Dictionary<KindKey, ChunkKind[]>? _kindsBefore;
     readonly HashSet<KindKey> _kindsLookedAt = [];
 
     // A unit of a chunk made or taken now, put in its kind (a kind taken from the version before is copied first); kept
@@ -555,38 +580,45 @@ public sealed partial class Workbook
     // at once (Carry), and false. Else false: each chunk is looked at.
     bool TakeKind(KindKey at)
     {
-        ChunkKind? kind;
+        ChunkKind[]? kinds;
         lock (_kinds)
-            if (_kindsBefore == null || !_kindsLookedAt.Add(at) || _kinds.ContainsKey(at) || !_kindsBefore.TryGetValue(at, out kind) || kind.Loose)
+            if (_kindsBefore == null || !_kindsLookedAt.Add(at) || _kinds.ContainsKey(at) || !_kindsBefore.TryGetValue(at, out kinds))
                 return false;
         if (TableOf(at.Table) is not { } t) return false;
-        bool whole = ReferenceEquals(t.Rows, kind.Rows);
-        // (Another kind read: taken or carried first, so that its chunks are there to be looked at.)
-        foreach (var read in kind.Reads)
+        // (Of the kinds of the versions before, newest first: the first that can be taken whole; else the first whose
+        // chunks that stayed can be carried, DESIGN.md §11.41.)
+        ChunkKind? carried = null;
+        foreach (var kind in kinds)
         {
-            if (ReferenceEquals(Current(read.Key), read)) continue;
-            if (read.Key is not KindKey) return false;
-            whole = false;
+            if (kind.Loose) continue;
+            bool whole = ReferenceEquals(t.Rows, kind.Rows), other = false;
+            // (Another kind read: taken or carried first, so that its chunks are there to be looked at.)
+            foreach (var read in kind.Reads)
+            {
+                if (ReferenceEquals(Current(read.Key), read)) continue;
+                if (read.Key is not KindKey) { other = true; break; }
+                whole = false;
+            }
+            if (!other)
+                foreach (var (column, unit) in kind.Columns)
+                {
+                    if (unit == null) { other = true; break; }
+                    if (!ReferenceEquals(Current(column), unit)) whole = false;
+                }
+            if (other) continue;
+            if (!whole) { carried ??= kind; continue; }
+            lock (_kinds)
+            {
+                if (_kinds.ContainsKey(at)) return false;
+                _kinds[at] = kind;
+            }
+            // (The units under it come with it: none is looked at, or copied.)
+            lock (_said) _said.AddRange(kind.Said);
+            Interlocked.Increment(ref _kindsTaken);
+            return true;
         }
-        foreach (var (column, unit) in kind.Columns)
-        {
-            if (unit == null) return false;
-            if (!ReferenceEquals(Current(column), unit)) whole = false;
-        }
-        if (!whole)
-        {
-            Carry(t, at, kind);
-            return false;
-        }
-        lock (_kinds)
-        {
-            if (_kinds.ContainsKey(at)) return false;
-            _kinds[at] = kind;
-        }
-        // (The units under it come with it: none is looked at, or copied.)
-        lock (_said) _said.AddRange(kind.Said);
-        Interlocked.Increment(ref _kindsTaken);
-        return true;
+        if (carried != null) Carry(t, at, carried);
+        return false;
     }
 
     // The chunks of a kind of the version before that stayed, carried into this version's kind at once (DESIGN.md §11.22):
@@ -739,30 +771,36 @@ public sealed partial class Workbook
     // here, and each column it read at its own rows holds the same block for the chunk here as there (DESIGN.md §11.9).
     void Stayed(TableData t, Column c, Calc unit)
     {
-        // (Of a version given up halfway, a column made only in part: its blocks whose cells are all worked out, DESIGN.md §11.39.)
-        if (t.Segments.Count == 0 || _before?.GetValueOrDefault(unit.Key) is not { Loose: false, Made: Cells { Rows.Made: FileRows } before } old
-            || !old.Green.Equals(unit.Green)) return;
+        // (Of a version given up halfway, a column made only in part: its blocks whose cells are all worked out, DESIGN.md
+        // §11.39. Of the units of the versions before, the newest that takes any.)
+        if (t.Segments.Count == 0 || _before?.GetValueOrDefault(unit.Key) is not { } olds) return;
+        foreach (var old in olds)
+            if (old is { Loose: false, Made: Cells { Rows.Made: FileRows } before } && old.Green.Equals(unit.Green) && Stayed(t, c, unit, old, before)) return;
+    }
+
+    bool Stayed(TableData t, Column c, Calc unit, Calc old, Cells before)
+    {
         var reads = new List<Calc>();
         foreach (var (read, row) in old.Reads)
         {
-            if (ReferenceEquals(read, before.Rows)) { if (!row) return; continue; }
+            if (ReferenceEquals(read, before.Rows)) { if (!row) return false; continue; }
             var now = Current(read.Key);
-            if (!ReferenceEquals(now, read)) return;
+            if (!ReferenceEquals(now, read)) return false;
             reads.Add(now);
         }
         // The columns it read at its rows: their cells there, and here (settled: they may take blocks of their own).
-        var columns = new List<(CellsKey Key, CellStore Was, CellStore Now)>();
-        foreach (var (column, _) in old.Blocks ?? [])
+        var columns = new List<(CellsKey Key, Calc Now, CellStore Was, CellStore Here)>();
+        foreach (var (column, read) in old.Blocks ?? [])
         {
-            if (_before.GetValueOrDefault(column)?.Made is not Cells { Values: var was } || Current(column) is not { } now
-                || TableOf(column.Table)?.Find(column.Column) is not { } read) return;
-            columns.Add(((CellsKey)now.Key, was, read.Cells));
+            if (read is not Calc { Made: Cells { Values: var was } } || Current(column) is not { } now
+                || TableOf(column.Table)?.Find(column.Column) is not { } here) return false;
+            columns.Add((column, now, was, here.Cells));
         }
         // Of one that read the lines its rows stand on (`line()`): where each chunk started in its file, there and here.
         Dictionary<ChunkCells, (string? File, int Line)>? startedThere = null, startsHere = null;
         if (old.Lines)
         {
-            if (before.Rows.Made is not FileRows there) return;
+            if (before.Rows.Made is not FileRows there) return false;
             startedThere = StartsOf(there.Segments);
             startsHere = StartsOf(t.Segments);
         }
@@ -770,14 +808,15 @@ public sealed partial class Workbook
         // another header, it is made again.)
         if (!c.Cells.Take(before.Values, chunk =>
         {
-            foreach (var (_, was, now) in columns)
-                if (now.BlockOf(chunk) is not { } block || !ReferenceEquals(was.BlockOf(chunk), block)) return false;
-            return startedThere == null || startedThere.TryGetValue(chunk, out var there) && startsHere!.TryGetValue(chunk, out var here)
-                && there.File != null && there.Line == here.Line && string.Equals(there.File, here.File, StringComparison.Ordinal);
-        })) return;
+            foreach (var (_, _, was, here) in columns)
+                if (here.BlockOf(chunk) is not { } block || !ReferenceEquals(was.BlockOf(chunk), block)) return false;
+            return startedThere == null || startedThere.TryGetValue(chunk, out var there) && startsHere!.TryGetValue(chunk, out var at)
+                && there.File != null && there.Line == at.Line && string.Equals(there.File, at.File, StringComparison.Ordinal);
+        })) return false;
         foreach (var read in reads) unit.Read(read, false);
-        foreach (var (key, _, _) in columns) unit.ReadCells(key);
+        foreach (var (key, now, _, _) in columns) unit.ReadCells(key, now);
         if (old.Lines) unit.Lines = true;
+        return true;
     }
 
     // Where each chunk of a file's table starts: its file, and the line of its first record there. (Of a chunk that is in

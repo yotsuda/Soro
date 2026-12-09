@@ -71,6 +71,42 @@ public class BookTreeTests
     }
 
     [Fact]
+    public void A_statement_let_go_and_written_again_is_the_one_it_was()
+    {
+        // (DESIGN.md §11.41: a formula changed and changed back is the column it was, not one read anew from the tree in between.)
+        var first = BookTree.Parse(Book);
+        var changed = BookTree.Parse(Book.Replace("amount * (1 + rate)", "amount * (2 + rate)"), first);
+        var back = BookTree.Parse(Book, changed);
+        Assert.NotSame(first.Book.Tables[0].Cols[1], changed.Book.Tables[0].Cols[1]);
+        Assert.Same(first.Book.Tables[0].Cols[1], back.Book.Tables[0].Cols[1]);
+        Assert.Equal(first.LineOf(first.Book.Tables[0].Cols[1].At), back.LineOf(back.Book.Tables[0].Cols[1].At));
+    }
+
+    [Fact]
+    public void Lines_of_one_text_let_go_and_written_again_are_each_its_own_statement()
+    {
+        var text = "table t\n  key k\n  - a\n  - a\n";
+        var first = BookTree.Parse(text);
+        var back = BookTree.Parse(text, BookTree.Parse("table t\n  key k\n", first));
+        var rows = back.Book.Tables[0].Rows;
+        Assert.NotSame(rows[0].At, rows[1].At);
+        Assert.Equal([3, 4], rows.Select(r => back.LineOf(r.At)));
+        Assert.Equal(first.Book.Tables[0].Rows.Select(r => r.At).ToHashSet(), rows.Select(r => r.At).ToHashSet());
+    }
+
+    [Fact]
+    public void A_statement_let_go_is_kept_only_a_while()
+    {
+        // (The last LetGo.Most of them: a burst of typing lets go a text at every letter.)
+        var tree = BookTree.Parse("value x = 1\n");
+        var gone = tree.Book.Values[0];
+        tree = BookTree.Parse("value x = 2\n", tree);
+        Assert.Same(gone, BookTree.Parse("value x = 1\n", tree).Book.Values[0]);
+        for (int i = 0; i < LetGo.Most + 1; i++) tree = BookTree.Parse($"value x = {i + 3}\n", tree);
+        Assert.NotSame(gone, BookTree.Parse("value x = 1\n", tree).Book.Values[0]);
+    }
+
+    [Fact]
     public void What_cannot_be_read_is_said_at_its_line_also_in_a_text()
     {
         var tree = BookTree.Parse("value x = 1\n\ntable t from data.csv\n  ```md\n  fine\n fewer\n  ```\n");

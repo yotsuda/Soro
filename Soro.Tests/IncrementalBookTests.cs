@@ -496,6 +496,32 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void Columns_changed_and_changed_back_while_calculated_are_taken_whole()
+    {
+        // (DESIGN.md §11.41: the formulas of two columns changed, the version given up while the first was worked out, then
+        // changed back: both are the columns of the version before it, whole. Their statements were let go by the version
+        // given up and given back to the next: read anew from that one's tree, they were other columns.)
+        var desk = new Desk(Csv(100_000));
+        const string book = "table items from items.csv\n  col price : 円\n  col a = price * 2\n  col b = price * 3\n";
+        var first = new Workbook(book, desk.Dir, desk.Sources);
+        string changed = book.Replace("price * 2", "price * 4").Replace("price * 3", "price * 5");
+        Calc? UnitOf(Workbook w, string column) => w.Units.GetValueOrDefault(new CellsKey("items", column));
+        Workbook? between = null;
+        for (int ms = 1; ms <= 4096 && between == null; ms = ms < 64 ? ms + 1 : ms * 2)
+        {
+            Workbook? begun = null;
+            using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(ms));
+            try { _ = new Workbook(changed, desk.Dir, desk.Sources, soon.Token, first, b => begun = b); break; }
+            catch (OperationCanceledException) { if (UnitOf(begun!, "a") is { Done: false } && UnitOf(begun!, "b") != null) between = begun; }
+        }
+        Assert.NotNull(between);
+        var back = new Workbook(book, desk.Dir, desk.Sources, default, between);
+        Assert.True(ReferenceEquals(UnitOf(back, "a"), UnitOf(first, "a")), "a not taken whole");
+        Assert.True(ReferenceEquals(UnitOf(back, "b"), UnitOf(first, "b")), "b not taken whole");
+        Same(back, new Workbook(book, desk.Dir, desk.Sources));
+    }
+
+    [Fact]
     public void A_quote_typed_over_is_not_held_once_a_version_is_shown()
     {
         // (DESIGN.md §11.34: what a version held and never asked for was handed on whether or not it was shown, and a quote

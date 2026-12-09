@@ -110,7 +110,7 @@ public sealed partial class Workbook
         if (beside >= 0) lock (ColumnsBeside) ColumnsBeside.Add((t.Name, c.Name, why, first, beside, clock.ElapsedMilliseconds));
         // (A column made again, as when its formula changed: the blocks whose cells came to what they were in the version
         // before are those blocks, and what read them there is taken. DESIGN.md §11.18.)
-        if (t.Key != null && _before?.GetValueOrDefault(new CellsKey(t.Key, c.Name)) is { Made: Cells { Values: var was } } && !ReferenceEquals(was, cells))
+        if (t.Key != null && _before?.GetValueOrDefault(new CellsKey(t.Key, c.Name))?.FirstOrDefault(u => u.Made is Cells)?.Made is Cells { Values: var was } && !ReferenceEquals(was, cells))
             Interlocked.Add(ref _backdated, cells.Backdate(was));
     }
 
@@ -194,7 +194,7 @@ public sealed partial class Workbook
         foreach (var (unit, stand) in beside.StandIns)
         {
             foreach (var (read, row) in stand.Reads) unit.Read(read, row);
-            foreach (var (column, _) in stand.Blocks ?? []) unit.ReadCells(column);
+            foreach (var (column, read) in stand.Blocks ?? []) unit.ReadCells(column, (Calc)read!);
             if (stand.Loose) unit.Loose = true;
             if (stand.Lines) unit.Lines = true;
         }

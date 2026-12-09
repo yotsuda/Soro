@@ -31,6 +31,8 @@ public static class BookParser
                 if (!kept.TryGetValue(s.Text, out var same)) kept[s.Text] = same = new Queue<Statement>();
                 same.Enqueue(s);
             }
+        // (Of the versions before that: what they let go, a while. DESIGN.md §11.41.)
+        var letGo = previous?.LetGo ?? new LetGo();
         var statements = new List<Statement>();
         var at = new Dictionary<Statement, int>();
         for (int i = 0; i < lines.Length; i++)
@@ -52,13 +54,16 @@ public static class BookParser
                 written = StripComment(lines[i]).TrimEnd();
                 if (written.Trim().Length == 0) continue;
             }
-            var statement = kept.TryGetValue(written, out var same) && same.Count > 0 ? same.Dequeue() : new Statement(written);
+            var statement = kept.TryGetValue(written, out var same) && same.Count > 0 ? same.Dequeue()
+                : letGo.Take(written, at) ?? new Statement(written);
             statements.Add(statement);
             at[statement] = first + 1;
         }
+        foreach (var left in kept.Values)
+            foreach (var s in left) letGo.Add(s);
         var reader = new Reader();
         foreach (var s in statements) reader.Read(s);
-        return new BookTree(text, statements, at, reader.Book, reader.Said);
+        return new BookTree(text, statements, at, reader.Book, reader.Said, letGo);
     }
 
     static bool IsFence(string line) => line.TrimStart().StartsWith("```", StringComparison.Ordinal);

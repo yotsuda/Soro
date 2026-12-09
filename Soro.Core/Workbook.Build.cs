@@ -109,31 +109,22 @@ public sealed partial class Workbook
         // nothing was asked of it: a version whose preview was not shown (typed on fast: DESIGN.md §11.31, §11.32) made none
         // of them, and the next counted every quote of the whole log again. Each is taken only if what it read stays. A
         // version shown asked for what it wanted: what it held and did not ask for is let go (a quote typed over, §11.34).)
-        // (Of a version given up, §11.37, §11.39: its units, and those of the version before it where it has none or made
-        // one of nothing. Its kinds of chunks, and those of the version before it where it has none: a kind that holds a
-        // unit made halfway is not taken whole, and the units of its chunks are looked at one by one.)
+        // (Of a version given up, §11.37, §11.39, or not shown: its units, and after each those it was handed of its key,
+        // newest first; and those it was handed of keys it has none of. Its kinds of chunks the same. Which is taken is told
+        // where it is, by what it is made of and what it read: a column made in part of another formula, in the version
+        // given up, does not hide the one of the version before it, whole, when the formula is changed back. §11.41.)
         bool unasked = false;
         if (previous != null)
             lock (previous._units)
             {
-                var before = new Dictionary<object, Calc>(previous._units);
                 unasked = !previous._asked;
-                if (unasked && previous._before is { } held)
-                    foreach (var (key, unit) in held)
-                        // (The one before's unit only where the newer has none, or one that made nothing: a column made in
-                        // part holds the blocks worked out, which the next takes. One before of the same green is not
-                        // taken whole for that: what it read is another's, a value changed. DESIGN.md §11.39.)
-                        if (!before.TryGetValue(key, out var newer) || !newer.Done && newer.Made == null) before[key] = unit;
-                _before = before;
+                _before = Handed(previous._units, unasked ? previous._before : null);
             }
         if (previous != null)
             lock (previous._kinds)
             {
                 foreach (var kind in previous._kinds.Values) kind.Shared = true;
-                _kindsBefore = new(previous._kinds);
-                if (unasked && previous._kindsBefore is { } held)
-                    foreach (var (key, kind) in held)
-                        _kindsBefore.TryAdd(key, kind);
+                _kindsBefore = Handed(previous._kinds, unasked ? previous._kindsBefore : null);
             }
         begun?.Invoke(this);
         foreach (var (at, inner, said) in _tree.Said) _said.Add((at, inner, said));
@@ -157,42 +148,71 @@ public sealed partial class Workbook
 
     // The quotes, the marked rows and the looks of the version before, and what they read (and that read) that this
     // version has not made or taken: a unit, or the kind a chunk's unit is held by (DESIGN.md §11.19, §11.25, §11.26).
-    void HoldQuotes(IReadOnlyDictionary<object, Calc> before)
+    // What a version hands on of what it made (and of what it was handed, when that is handed on too): by key, its own
+    // first, then those it was handed, newest first, each once. (Not a unit being looked at: of a version given up.)
+    static Dictionary<TKey, T[]> Handed<TKey, T>(IReadOnlyDictionary<TKey, T> made, IReadOnlyDictionary<TKey, T[]>? held)
+        where TKey : notnull where T : class
     {
-        var held = new Dictionary<object, Calc>();
-        var kinds = new Dictionary<KindKey, ChunkKind>();
+        var handed = new Dictionary<TKey, T[]>(made.Count + (held?.Count ?? 0));
+        foreach (var (key, unit) in made)
+        {
+            if (ReferenceEquals(unit, Settling)) continue;
+            handed[key] = held?.GetValueOrDefault(key) is { } older ? [unit, .. older.Where(o => !ReferenceEquals(o, unit))] : [unit];
+        }
+        if (held != null)
+            foreach (var (key, older) in held) handed.TryAdd(key, older);
+        return handed;
+    }
+
+    // The quotes, the marked rows and the looks of the versions before, and what they read (and that read) that this
+    // version has not made or taken: a unit, or the kind a chunk's unit is held by (DESIGN.md §11.19, §11.25, §11.26).
+    void HoldQuotes(IReadOnlyDictionary<object, Calc[]> before)
+    {
+        var held = new Dictionary<object, List<Calc>>();
+        var kinds = new Dictionary<KindKey, List<ChunkKind>>();
         var seen = new HashSet<Calc>();
+        void Hold<TKey, T>(Dictionary<TKey, List<T>> into, TKey key, T what) where TKey : notnull
+        {
+            if (!into.TryGetValue(key, out var list)) into[key] = list = [];
+            list.Add(what);
+        }
         // (What was read, to be looked at: held when this version has not made or taken it, and then what it read.)
         var reads = new Stack<Calc>();
         void ReadsOf(IEnumerable<Calc> of) { foreach (var read in of) reads.Push(read); }
-        foreach (var (key, unit) in before) if (key is LeafKey { Kind: "quote" or "marked" or "looked" }) { held[key] = unit; ReadsOf(unit.Reads.Keys); }
+        foreach (var (key, units) in before)
+            if (key is LeafKey { Kind: "quote" or "marked" or "looked" })
+                foreach (var unit in units)
+                    if (seen.Add(unit)) { Hold(held, key, unit); ReadsOf(unit.Reads.Keys); }
         while (reads.TryPop(out var read))
             switch (read.Key)
             {
                 case ChunkKey chunk:
-                    if (ChunkNow(chunk) == null && _kindsBefore != null && _kindsBefore.TryGetValue(chunk.Kind, out var holding)
-                        && holding.Chunks.TryGetValue(chunk.Chunk, out var was) && ReferenceEquals(was, read) && seen.Add(read))
+                    if (ChunkNow(chunk) == null && _kindsBefore?.GetValueOrDefault(chunk.Kind) is { } holding
+                        && holding.FirstOrDefault(k => k.Chunks.TryGetValue(chunk.Chunk, out var was) && ReferenceEquals(was, read)) is { } kind && seen.Add(read))
                     {
-                        kinds.TryAdd(chunk.Kind, holding);
+                        if (!kinds.TryGetValue(chunk.Kind, out var list) || !list.Contains(kind)) Hold(kinds, chunk.Kind, kind);
                         ReadsOf(read.Reads.Keys);
                     }
                     break;
                 case KindKey k:
                     bool made;
                     lock (_kinds) made = _kinds.ContainsKey(k);
-                    if (!made && _kindsBefore != null && _kindsBefore.TryGetValue(k, out var kind) && ReferenceEquals(kind.Unit, read) && seen.Add(read))
+                    if (!made && _kindsBefore?.GetValueOrDefault(k)?.FirstOrDefault(of => ReferenceEquals(of.Unit, read)) is { } whole && seen.Add(read))
                     {
-                        kinds.TryAdd(k, kind);
-                        ReadsOf(kind.Reads);
+                        if (!kinds.TryGetValue(k, out var list) || !list.Contains(whole)) Hold(kinds, k, whole);
+                        ReadsOf(whole.Reads);
                     }
                     break;
                 default:
-                    if (!_units.ContainsKey(read.Key) && before.TryGetValue(read.Key, out var unit) && ReferenceEquals(unit, read) && held.TryAdd(read.Key, read))
+                    if (!_units.ContainsKey(read.Key) && before.TryGetValue(read.Key, out var units) && units.Contains(read) && seen.Add(read))
+                    {
+                        Hold(held, read.Key, read);
                         ReadsOf(read.Reads.Keys);
+                    }
                     break;
             }
-        _before = held;
-        lock (_kinds) _kindsBefore = kinds;
+        _before = held.ToDictionary(h => h.Key, h => h.Value.ToArray());
+        lock (_kinds) _kindsBefore = kinds.ToDictionary(h => h.Key, h => h.Value.ToArray());
     }
 
     CancellationToken _stop;
@@ -1765,7 +1785,7 @@ public sealed partial class Workbook
                     }
                     return made;
                 })));
-            return (t.Key != null && _before?.GetValueOrDefault(new IndexKey(t.Key)) is { Done: true, Made: KeyIndex before } ? before.Then(chunks) : null)
+            return (t.Key != null && _before?.GetValueOrDefault(new IndexKey(t.Key))?.FirstOrDefault(u => u.Done)?.Made is KeyIndex before ? before.Then(chunks) : null)
                 ?? KeyIndex.All(chunks, Twice);
         }
         // (Of a table made to look at another after the book: no unit of the book, and nobody to say it to.)
