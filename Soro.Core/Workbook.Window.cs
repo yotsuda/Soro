@@ -16,17 +16,41 @@ public sealed partial class Workbook
     // Untold: a row whose group cannot be said here (a cell that failed, a row of a table), or whose condition is neither
     // true nor false (then the windows are worked out over the whole table, as they were).
     // With `sort` (DESIGN.md §11.57): the key of each row, the rows that count in the order of the keys (a key the same, in
-    // the order of the rows, as the window sorts them), and of each group its first and last row in that order.
+    // the order of the rows, as the window sorts them), and of each group all its rows in that order.
     sealed record WindowChunk(string[]? Groups, Dictionary<string, int[]> Counting, string[] Kinds, bool Untold,
-        Value[]? Keys = null, Dictionary<string, (int First, int Last)>? Spans = null);
+        Value[]? Keys = null, Dictionary<string, int[]>? Ordered = null);
 
     static readonly WindowChunk UntoldChunk = new(null, [], [], true);
 
-    // A row in the order of a window with `sort`: its key, then where it is in the table. (Keys that can be compared:
-    // the index has seen to it.)
-    readonly record struct Edge(Value Key, int Row)
+    // A row in the order of a window with `sort`: its key, then where it is in the table; and the chunk it is of. (Keys
+    // that can be compared: the index has seen to it.)
+    readonly record struct Edge(Value Key, int Row, int Chunk = -1)
     {
         public static int Compare(Edge a, Edge b) => Before(a.Key, a.Row, b.Key, b.Row);
+    }
+
+    // Where the answer on a row of a window with `sort` is: a row (from 0) of a chunk, and where it is in this version's
+    // table; none, no chunk. (Compared as Answers says.)
+    readonly record struct AnswerPlace(ChunkCells? Chunk, int I, int Row);
+
+    // Of a chunk whose rows of some group are not apart from other chunks', where the answer on each of its rows is (a
+    // row of a group that is apart: unset, as it is said otherwise), and the answer, where it is of another chunk (of
+    // this one, worked out by the cell, which reads it). Carried as a value: the same, place by place and answer by answer.
+    sealed record Answers(AnswerPlace[] Of, Value?[] Came) : Value
+    {
+        // (Of the same chunk: an answer of another chunk the same when it is the same value, wherever it is now; one of this
+        // chunk, the same row of it; none, none.)
+        public bool Equals(Answers? other)
+        {
+            if (other is null || Of.Length != other.Of.Length) return false;
+            for (int i = 0; i < Of.Length; i++)
+            {
+                if (Came[i] is { } a) { if (other.Came[i] is not { } b || !SameValue(a, b)) return false; }
+                else if (other.Came[i] != null || (Of[i].Chunk == null) != (other.Of[i].Chunk == null) || Of[i].I != other.Of[i].I) return false;
+            }
+            return true;
+        }
+        public override int GetHashCode() => Of.Length;
     }
 
     static int Before(Value a, int ra, Value b, int rb) => Order(a, b) is int o && o != 0 ? o : ra.CompareTo(rb);
@@ -61,27 +85,26 @@ public sealed partial class Workbook
     //   Beyond   for a group, the row that counts of another chunk next to them
     // and with `sort` (DESIGN.md §11.57):
     //   Apart    for a group, whether no row that counts of another chunk comes among them
-    //   Across   of a group that is not, for a row (from 0 in the chunk), whether its answer is a row of another chunk
-    //   Answer   and if it is, the answer
-    enum Came { Chunks, Beyond, Apart, Across, Answer }
+    //   Across   of the groups that are not (no group), where the answer on each row is: its value is read from its cell,
+    //            as a cell reads another's
+    enum Came { Chunks, Beyond, Apart, Across }
 
-    sealed class WindowCarry(CallExpr call, Formula formula, string? group, Came came = Came.Chunks, int row = -1)
+    sealed class WindowCarry(CallExpr call, Formula formula, string? group, Came came = Came.Chunks)
     {
         public CallExpr Call => call;
         public Formula Formula => formula;
         public string? Group => group;
         public Came What => came;
-        public int Row => row;
         public override bool Equals(object? other) =>
-            other is WindowCarry w && ReferenceEquals(w.Call, call) && w.Group == group && w.What == came && w.Row == row;
-        public override int GetHashCode() => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(call), group, came, row);
+            other is WindowCarry w && ReferenceEquals(w.Call, call) && w.Group == group && w.What == came;
+        public override int GetHashCode() => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(call), group, came);
     }
 
     // Of a version, for one window over a file's table: what each chunk knows, of each group the chunks that have rows
     // that count (in order), and what came from outside each chunk for a group, told once.
     // With `sort`: of each group, the first and the last row that counts of each chunk that has one, each in order; of a
     // chunk and a group, whether it is apart from the others; of a group that is not, all its rows that count, in order;
-    // and the answer on a row of another chunk. Each told once.
+    // and of a chunk, where the answers on its rows of such groups are. Each told once.
     // (The first row of each chunk: in another version, the same chunks at the same rows are put in the same order.)
     sealed class WindowIndex(WindowChunk[] chunks, Dictionary<string, List<int>> having, Dictionary<string, (Edge[] Firsts, Edge[] Lasts)>? ends, int[] at)
     {
@@ -90,24 +113,22 @@ public sealed partial class Workbook
         public Dictionary<string, (Edge[] Firsts, Edge[] Lasts)>? Ends => ends;
         public int[] At => at;
         public readonly Dictionary<(int Chunk, string Group), Value> Beyond = [];
-        public readonly Dictionary<(int Chunk, string Group), bool> Apart = [];
+        public Dictionary<(int Chunk, string Group), bool> Apart = [];
         public Dictionary<string, Edge[]> All = [];
-        public readonly Dictionary<int, Value> Answers = [];
+        public Dictionary<int, AnswerPlace[]> Places = [];
+        public readonly Dictionary<int, Answers> Across = [];
 
         // Whether this index, of the version before, is of the same chunks at the same rows.
         public bool Of(WindowChunk[] now, IReadOnlyList<Segment> segments) =>
             chunks.Length == now.Length && Enumerable.Range(0, now.Length).All(k => ReferenceEquals(chunks[k], now[k]) && at[k] == segments[k].FirstRow);
 
-        // Of the same chunks in another version: what it put in order and whether a chunk is apart, as they are; what is
-        // worked out at rows (the answers, what came from beyond), told again, as the cells it reads may not be the same.
+        // Of the same chunks in another version: what it put in order, whether a chunk is apart and where the answers are,
+        // as they are (all of the chunks alone); what is worked out at rows (what came from beyond, the answers of other
+        // chunks), told again, as the cells it reads may not be the same.
         public WindowIndex Again()
         {
             var again = new WindowIndex(chunks, having, ends, at);
-            lock (Beyond)
-            {
-                again.All = new(All);
-                foreach (var (k, apart) in Apart) again.Apart[k] = apart;
-            }
+            lock (Beyond) (again.All, again.Apart, again.Places) = (new(All), new(Apart), new(Places));
             return again;
         }
     }
@@ -186,19 +207,16 @@ public sealed partial class Workbook
         if (call.Sort != null)
         {
             // (In the order of the keys, the rows of another chunk may come among those of this one: then the answer is
-            // looked for among all the rows of the group, and whether it came from outside is carried row by row.
-            // DESIGN.md §11.57.)
+            // looked for among all the rows of the group, and where it is, carried for the chunk; its value is read from
+            // there, as a cell reads another's. DESIGN.md §11.57.)
             bool apart = Apart(t, index, k, group)!.Value;
-            making.Carry(s.Cells, new WindowCarry(call, ctx.Formula, group, Came.Apart), apart ? BoolValue.True : BoolValue.False);
+            making.Carry(s.Cells, new WindowCarry(call, ctx.Formula, group, Came.Apart), BoolValue.Of(apart));
             if (!apart)
             {
-                int answer = Across(t, index, call, k, i, group);
-                bool outside = answer < s.FirstRow || answer >= s.FirstRow + s.Cells.Rows.Length;
-                making.Carry(s.Cells, new WindowCarry(call, ctx.Formula, group, Came.Across, i), outside ? BoolValue.True : BoolValue.False);
-                if (!outside) return Eval(call.Arg!, ctx.Inner(t, answer));
-                var came = Answer(t, index, call, ctx.Formula, answer);
-                making.Carry(s.Cells, new WindowCarry(call, ctx.Formula, group, Came.Answer, i), came);
-                return came;
+                var answers = AcrossOf(t, index, call, ctx.Formula, k);
+                making.Carry(s.Cells, new WindowCarry(call, ctx.Formula, null, Came.Across), answers);
+                var place = answers.Of[i];
+                return place.Chunk == null ? EmptyValue.Instance : answers.Came[i] ?? Eval(call.Arg!, ctx.Inner(t, place.Row));
             }
             var keys = chunk.Keys!;
             if (chunk.Counting.TryGetValue(group, out var sorted))
@@ -266,23 +284,28 @@ public sealed partial class Workbook
                 if (!counting.TryGetValue(group, out var list)) counting[group] = list = [];
                 list.Add(i);
             }
-            Dictionary<string, (int First, int Last)>? spans = null;
+            Dictionary<string, int[]>? ordered = null;
             if (keys != null)
             {
                 // (Keys that cannot all be compared here: Order cannot put them in order.)
                 if (!KindsMatch([.. kinds.Where(k => k.StartsWith("s:", StringComparison.Ordinal)).Select(k => k[2..])])) return UntoldChunk;
                 int InOrder(int a, int b) => Before(keys[a], a, keys[b], b);
                 foreach (var list in counting.Values) list.Sort(InOrder);
-                spans = [];
+                var all = new Dictionary<string, List<int>>();
                 for (int i = 0; i < count; i++)
                 {
                     string group = groups?[i] ?? "";
-                    spans[group] = spans.TryGetValue(group, out var span)
-                        ? (InOrder(i, span.First) < 0 ? i : span.First, InOrder(i, span.Last) > 0 ? i : span.Last)
-                        : (i, i);
+                    if (!all.TryGetValue(group, out var list)) all[group] = list = [];
+                    list.Add(i);
+                }
+                ordered = [];
+                foreach (var (group, list) in all)
+                {
+                    list.Sort(InOrder);
+                    ordered[group] = [.. list];
                 }
             }
-            return new WindowChunk(groups, counting.ToDictionary(p => p.Key, p => p.Value.ToArray()), [.. kinds.Order(StringComparer.Ordinal)], false, keys, spans);
+            return new WindowChunk(groups, counting.ToDictionary(p => p.Key, p => p.Value.ToArray()), [.. kinds.Order(StringComparer.Ordinal)], false, keys, ordered);
         });
     }
 
@@ -425,9 +448,9 @@ public sealed partial class Workbook
     static (Edge First, Edge Last)? Ends(TableData t, WindowIndex index, int k, string group)
     {
         var chunk = index.Chunks[k];
-        if (chunk.Spans is not { } spans || !spans.TryGetValue(group, out var span)) return null;
+        if (chunk.Ordered is not { } ordered || !ordered.TryGetValue(group, out var rows)) return null;
         int at = t.Segments[k].FirstRow;
-        return (new Edge(chunk.Keys![span.First], at + span.First), new Edge(chunk.Keys![span.Last], at + span.Last));
+        return (new Edge(chunk.Keys![rows[0]], at + rows[0]), new Edge(chunk.Keys![rows[^1]], at + rows[^1]));
     }
 
     // Of a window with `sort`, whether no row that counts of another chunk comes among a chunk's rows of a group: the
@@ -448,48 +471,81 @@ public sealed partial class Workbook
         return apart;
     }
 
-    // Of a window with `sort`, of a group whose rows of a chunk are not apart, the answer on a row of it (from 0 in the
-    // chunk): the row that counts, among all those of the group, before it (of next, after it); -1: there is none.
-    static int Across(TableData t, WindowIndex index, CallExpr call, int k, int i, string group)
+    // Of a window with `sort`, of a group, all its rows that count, in order: put together from those of each chunk once a
+    // version (or taken with the index, of the same chunks).
+    static Edge[] AllOf(TableData t, WindowIndex index, string group)
     {
-        Edge[]? all;
         lock (index.Beyond)
-            if (!index.All.TryGetValue(group, out all))
+        {
+            if (index.All.TryGetValue(group, out var all)) return all;
+            var rows = new List<Edge>();
+            foreach (int c in index.Having.GetValueOrDefault(group) ?? [])
             {
-                var rows = new List<Edge>();
-                foreach (int c in index.Having.GetValueOrDefault(group) ?? [])
-                {
-                    var (chunk, at) = (index.Chunks[c], t.Segments[c].FirstRow);
-                    foreach (int r in chunk.Counting[group]) rows.Add(new Edge(chunk.Keys![r], at + r));
-                }
-                all = [.. rows];
-                Array.Sort(all, Edge.Compare);
-                index.All[group] = all;
+                var (chunk, at) = (index.Chunks[c], t.Segments[c].FirstRow);
+                foreach (int r in chunk.Counting[group]) rows.Add(new Edge(chunk.Keys![r], at + r, c));
             }
-        var here = new Edge(index.Chunks[k].Keys![i], t.Segments[k].FirstRow + i);
-        int lo = Under(all, here, false);
-        int j = call.Name == "next" ? (lo < all.Length && all[lo].Row == here.Row ? lo + 1 : lo) : lo - 1;
-        return j >= 0 && j < all.Length ? all[j].Row : -1;
+            all = [.. rows];
+            Array.Sort(all, Edge.Compare);
+            return index.All[group] = all;
+        }
+    }
+
+    // Of a window with `sort`, of a chunk, where the answer on each of its rows of a group not apart is, and the answers
+    // that are of another chunk: read there, noted to none, as they are carried as values. Told once a version.
+    Answers AcrossOf(TableData t, WindowIndex index, CallExpr call, Formula formula, int k)
+    {
+        lock (index.Beyond) if (index.Across.TryGetValue(k, out var known)) return known;
+        var places = PlacesOf(t, index, call, k);
+        var came = new Value?[places.Length];
+        var own = t.Segments[k].Cells;
+        var was = Enter(new Calc("window beyond", ""), null, -1);
+        try
+        {
+            for (int i = 0; i < places.Length; i++)
+                if (places[i].Chunk is { } of && !ReferenceEquals(of, own)) came[i] = AnswerAt(t, call, formula, places[i].Row);
+        }
+        finally { Leave(was); }
+        var answers = new Answers(places, came);
+        lock (index.Beyond) index.Across[k] = answers;
+        return answers;
+    }
+
+    // Of a window with `sort`, of a chunk, where the answer on each of its rows of a group not apart is: the row that
+    // counts, among all those of the group, before it (of next, after it). The chunk's rows of the group, in order, walked
+    // beside all the group's: each answer is at or after the one before it. Told once a version (or taken with the index).
+    static AnswerPlace[] PlacesOf(TableData t, WindowIndex index, CallExpr call, int k)
+    {
+        lock (index.Beyond) if (index.Places.TryGetValue(k, out var known)) return known;
+        var chunk = index.Chunks[k];
+        int first = t.Segments[k].FirstRow;
+        var places = new AnswerPlace[chunk.Keys!.Length];
+        foreach (var (group, rows) in chunk.Ordered!)
+        {
+            if (Apart(t, index, k, group) != false) continue;
+            var all = AllOf(t, index, group);
+            // (The first that is not before the chunk's first row: the answers start about there.)
+            int p = Under(all, new Edge(chunk.Keys[rows[0]], first + rows[0]), false);
+            foreach (int i in rows)
+            {
+                var here = new Edge(chunk.Keys[i], first + i);
+                while (p < all.Length && Edge.Compare(all[p], here) < 0) p++;
+                // (p: the first that counts not before this row. Of next, after it: the one after when it is this row.)
+                int j = call.Name == "next" ? (p < all.Length && all[p].Row == here.Row ? p + 1 : p) : p - 1;
+                if (j >= 0 && j < all.Length)
+                {
+                    var e = all[j];
+                    places[i] = new AnswerPlace(t.Segments[e.Chunk].Cells, e.Row - t.Segments[e.Chunk].FirstRow, e.Row);
+                }
+            }
+        }
+        lock (index.Beyond) index.Places[k] = places;
+        return places;
     }
 
     // The window's answer on a row, from outside the chunk asking: a plain column read from its cell, as Aggregate reads it
     // (`direct`); anything more worked out there.
     Value AnswerAt(TableData t, CallExpr call, Formula formula, int row) =>
         call.Arg is PathExpr { Segs: [NameSeg only] } && t.Find(only.Name) is { } column ? Read(t, row, column) : Eval(call.Arg!, new Ctx(t, row, null, formula, null));
-
-    // The answer on a row of another chunk (empty: no row), told once a version. What it reads is noted to none: it is
-    // carried as a value.
-    Value Answer(TableData t, WindowIndex index, CallExpr call, Formula formula, int row)
-    {
-        if (row < 0) return EmptyValue.Instance;
-        lock (index.Beyond) if (index.Answers.TryGetValue(row, out var known)) return known;
-        Value value;
-        var was = Enter(new Calc("window beyond", ""), null, -1);
-        try { value = AnswerAt(t, call, formula, row); }
-        finally { Leave(was); }
-        lock (index.Beyond) index.Answers[row] = value;
-        return value;
-    }
 
     // What came to a chunk from outside it, told in this version; null: it cannot be.
     Value? CarriedNow(TableData t, object what, ChunkCells chunk)
@@ -499,21 +555,11 @@ public sealed partial class Workbook
         if (window.What == Came.Chunks) return index == null ? BoolValue.False : BoolValue.True;
         int k = t.CellLayout.BlockOf(chunk);
         if (index == null || k < 0) return null;
+        if (window.What == Came.Across) return window.Call.Sort == null ? null : AcrossOf(t, index, window.Call, window.Formula, k);
         string group = window.Group!;
         if (window.Call.Sort == null) return Beyond(t, index, window.Call, window.Formula, k, group);
         // (The chunk is the one the cells were worked out of, so its group is there; but say nothing when it is not.)
-        if (Ends(t, index, k, group) == null || window.Row >= index.Chunks[k].Keys!.Length) return null;
-        switch (window.What)
-        {
-            case Came.Apart: return Apart(t, index, k, group)!.Value ? BoolValue.True : BoolValue.False;
-            case Came.Beyond: return Beyond(t, index, window.Call, window.Formula, k, group);
-        }
-        // (Of a row of a group not apart: the answer, worked out as the cell would. Apart now, the cells are worked out
-        // again anyway: what came as whether it is apart is not what it was.)
-        if (Apart(t, index, k, group)!.Value) return null;
-        int answer = Across(t, index, window.Call, k, window.Row, group), first = t.Segments[k].FirstRow;
-        bool outside = answer < first || answer >= first + index.Chunks[k].Keys!.Length;
-        return window.What == Came.Across ? (outside ? BoolValue.True : BoolValue.False)
-            : outside ? Answer(t, index, window.Call, window.Formula, answer) : null;
+        if (Ends(t, index, k, group) == null) return null;
+        return window.What == Came.Apart ? BoolValue.Of(Apart(t, index, k, group)!.Value) : Beyond(t, index, window.Call, window.Formula, k, group);
     }
 }

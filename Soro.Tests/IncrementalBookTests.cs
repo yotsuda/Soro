@@ -516,6 +516,17 @@ public class IncrementalBookTests
         desk.Tree = desk.Tree.WithChange(line, from, line, from + $"{A2Key(a2[p])}".Length, key);
         Equivalence.Same(desk.Fresh(KeyedBook), desk.Calculate(KeyedBook), "and back");
 
+        // The answer of a2 on a row, from another chunk: its value changes, not where it is. The row asking reads it there.
+        int q = Enumerable.Range(0, a2.Count - 1).First(q => ChunkOf(a2[q]) != ChunkOf(a2[q + 1]) && ChunkOf(a2[q]) > 0 && ChunkOf(a2[q + 1]) > 0);
+        int answered = a2[q + 1], at = $"r{answered},{(answered % 3 == 1 ? "true" : "false")},a2,".Length;
+        desk.Tree = desk.Tree.WithChange(answered + 1, at, answered + 1, at + $"{answered}".Length, "99999");
+        var valued = desk.Calculate(KeyedBook);
+        AsOverTheWholeTable(valued, 6003);
+        Equivalence.Same(desk.Fresh(KeyedBook), valued, "the value of an answer from another chunk");
+        Assert.Equal("99,999", valued.Format(valued.GetCell(valued.FindTable("items")!, a2[q], valued.FindTable("items")!.Find("up")!)));
+        desk.Tree = desk.Tree.WithChange(answered + 1, at, answered + 1, at + 5, $"{answered}");
+        Equivalence.Same(desk.Fresh(KeyedBook), desk.Calculate(KeyedBook), "and its value back");
+
         // A key that is empty: over the whole table, and what is wrong said as it always was; and back.
         desk.Tree = desk.Tree.WithChange(line, from, line, from + key.Length, "");
         var empty = desk.Calculate(KeyedBook);
