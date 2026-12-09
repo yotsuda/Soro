@@ -3470,3 +3470,20 @@ Salsa では、頼まれなかった結果を残しておいても、要らな�
 
 テスト: `A_quote_typed_over_is_not_held_once_a_version_is_shown`（直す前は 19 個、直した後は 1 個以下）。§11.32 の `A_quote_not_asked_for_in_one_version_is_taken_in_the_next` も通る。
 
+
+### 11.35 読むだけの要求は、待つ間もメッセージを止めない（2026-12-09）
+
+§11.33 の後も、`Settled` は同期で待っていた。待っている間はメッセージを受ける糸が止まり、次の `didChange` は読まれなかった。
+- VS Code は、打つたびに補完を頼む（quick suggestions）。そのため、1 文字ごとに「通知 → 補完 → その版の計算を待つ」になり、版はまた一つずつ計算された。
+- テストで再現した: 30 万行の本で、毎版の後に補完を頼むと、6 版すべてを順に見せた（2 回とも）。
+- orchlogs は 1 版 20 ms なので、e2e では見えなかった。
+
+rust-analyzer では、要求はその時点の版で答え、書き込みが来れば要求の側が取り消される。ここでは、待つ間も次のメッセージを読ませ、新しい版の計算を待ち直す。
+
+直したこと:
+- `Settled` を async にした。計算中のものがあれば（`CalculatingText != null`）その終わりを待つ。待つ間に次の版が始まれば、それを待ち直す。合わせて最大 `Patience` まで待つ。
+- 読むだけの要求は `Asked`（async）を通る。補完・hover・signatureHelp・definition・codeLens・documentSymbol、プレビューの行・値・詳細・ファイル・Locate・Explain・ピボットの欄、refreshPreview がそうである。
+- 本やファイルを変える要求（貼り付け、列の追加、solve、書き出しなど）は、`Find`（同期で待つ）のままにした。クリックから来る操作なので、頼まれた順に答える。
+
+テスト: `Versions_typed_with_completion_asked_at_each_are_not_each_calculated`。直す前は 6 版すべてを順に見せ、直した後は最後の版だけ（2 版以内）を見せる。
+

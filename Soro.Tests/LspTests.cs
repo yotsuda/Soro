@@ -105,6 +105,34 @@ public class LspTests
     }
 
     [Fact]
+    public async Task Versions_typed_with_completion_asked_at_each_are_not_each_calculated()
+    {
+        // (DESIGN.md §11.35: the editor asks for the words to offer at every letter, and the question waited for that
+        // letter's book holding up the next: the versions were calculated one by one again.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "big.csv"), "n\n" + string.Concat(Enumerable.Range(0, 300_000).Select(i => $"{i}\n")));
+        string Book(int rate) => $"value rate = {rate}\ntable big from big.csv\n  col n : int\n  col x = n * rate\n  total x\n";
+        var uri = UriOf(Path.Combine(dir, "book.soro"));
+        var (rpc, client) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = Book(1) } });
+        Take(client.Previews);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var asked = new List<Task>();
+        for (int version = 2; version <= 7; version++)
+        {
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version }, contentChanges = new[] { new { text = Book(version) } } });
+            asked.Add(rpc.InvokeWithParameterObjectAsync<JsonElement?>("textDocument/completion", new { textDocument = new { uri }, position = new { line = 3, character = 16 } }));
+        }
+        var shown = new List<int>();
+        while (client.Previews.TryTake(out var p, TimeSpan.FromSeconds(5))) { shown.Add(p.GetProperty("version").GetInt32()); if (shown[^1] == 7) break; }
+        long at = clock.ElapsedMilliseconds;
+        await Task.WhenAll(asked);
+        Assert.Equal(7, shown[^1]);
+        Assert.True(shown.Count <= 2, $"shown {string.Join(", ", shown)} in {at} ms");
+    }
+
+    [Fact]
     public async Task Typed_fast_the_versions_between_are_not_shown_one_by_one()
     {
         // (DESIGN.md §11.31: each letter typed into a ```md text was shown in the preview, one after another.)

@@ -721,19 +721,32 @@ public sealed partial class Server(JsonRpc rpc)
         return new { start = new { line = index, character = start }, end = new { line = index, character = Math.Max(text.TrimEnd().Length, start) } };
     }
 
+    // (A request that changes the book or its files: answered in the order asked, the messages after it waiting. See Asked.)
     Document? Find(JsonElement p) =>
-        p.TryGetProperty("uri", out var uri) ? Settled(uri.GetString() ?? "") : null;
+        p.TryGetProperty("uri", out var uri) ? Settled(uri.GetString() ?? "").GetAwaiter().GetResult() : null;
 
-    // An open book, once the calculation of its text as it stands has ended, for a moment at most (Patience): what the editor
-    // asks after a letter typed (the words to offer, a hover) is answered from the book as it now is. (The messages are
-    // heard while a book is calculated, so that letters typed on give it up: DESIGN.md §11.33. A request waits here instead.)
-    Document? Settled(string uri)
+    // (A request that only reads, asked as letters are typed (the words to offer, a hover, the rows the preview shows): the
+    // messages after it are heard while it waits. See Settled.)
+    Task<Document?> Asked(JsonElement p) =>
+        p.TryGetProperty("uri", out var uri) ? Settled(uri.GetString() ?? "") : Task.FromResult<Document?>(null);
+
+    // An open book, once what is calculated of it has ended, for a moment at most (Patience): what the editor asks after a
+    // letter typed is answered from the book as it now is. The messages are heard while a book is calculated, so that
+    // letters typed on give it up (DESIGN.md §11.33); and while a request waits here, if it is awaited (§11.35): the editor
+    // asks for the words to offer at every letter, and a request that held the messages up made each letter's book in
+    // turn again. A letter typed meanwhile starts another calculation: it is waited for in its turn.
+    async Task<Document?> Settled(string uri)
     {
         if (!_documents.TryGetValue(uri, out var doc)) return null;
-        Task? going;
-        lock (doc) going = doc.CalculatingText == doc.Text ? doc.Calculated : null;
-        going?.Wait(Patience);
-        return doc;
+        long until = Environment.TickCount64 + (long)Patience.TotalMilliseconds;
+        while (true)
+        {
+            Task? going;
+            lock (doc) going = doc.CalculatingText != null ? doc.Calculated : null;
+            long left = until - Environment.TickCount64;
+            if (going == null || going.IsCompleted || left <= 0) return doc;
+            await Task.WhenAny(going, Task.Delay((int)left)).ConfigureAwait(false);
+        }
     }
 
     /// <summary>The client asks for the book again: a preview panel just opened, or a CSV file changed on disk.</summary>
@@ -742,7 +755,7 @@ public sealed partial class Server(JsonRpc rpc)
     {
         // (`known` false: the book is not open here yet, as when a preview that VS Code brought back asks before the
         // book's text has been handed over. The one who asked asks again.)
-        if (Find(p) is not { } doc) return new { known = false };
+        if (await Asked(p) is not { } doc) return new { known = false };
         // What changed on the disk, told with the asking (so it is known before the book is calculated): `changed`, the
         // paths; `all`, anything may have (the window came back to the front). What the patterns found there is listed again.
         if (p.TryGetProperty("all", out var all) && all.ValueKind == JsonValueKind.True) doc.Sources.Changed(null);
@@ -799,9 +812,9 @@ public sealed partial class Server(JsonRpc rpc)
     /// table it is made from). `inBook`: the rows of that table are written in the book itself.
     /// </summary>
     [JsonRpcMethod("soro/book/files")]
-    public object? BookFiles(JsonElement p)
+    public async Task<object?> BookFiles(JsonElement p)
     {
-        if (Find(p) is not { Book: { } book }) return null;
+        if (await Asked(p) is not { Book: { } book }) return null;
         if (!p.TryGetProperty("table", out var named) || named.ValueKind != JsonValueKind.String)
             // (`folders`: those the patterns list, with the folders under them, to be watched: DESIGN.md §11.17.)
             return new { files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray(), folders = book.ListedFolders.Select(f => new Uri(f).AbsoluteUri).ToArray(), inBook = false };
@@ -833,9 +846,9 @@ public sealed partial class Server(JsonRpc rpc)
 
     /// <summary>How the cell under the pointer got its value: `row` counts the preview's rows from 0.</summary>
     [JsonRpcMethod("soro/explain")]
-    public object Explain(JsonElement p)
+    public async Task<object> Explain(JsonElement p)
     {
-        if (Find(p) is not { Book: { } book } doc) return new { text = "" };
+        if (await Asked(p) is not { Book: { } book } doc) return new { text = "" };
         var table = book.FindTable(p.GetProperty("table").GetString() ?? "");
         var column = ColumnOf(table, p);
         int row = TableRow(doc, book, table, p.GetProperty("row").GetInt32());
@@ -849,9 +862,9 @@ public sealed partial class Server(JsonRpc rpc)
     /// of the book with its formula. Lines and characters count from 0.
     /// </summary>
     [JsonRpcMethod("soro/locate")]
-    public object? Locate(JsonElement p)
+    public async Task<object?> Locate(JsonElement p)
     {
-        if (Find(p) is not { Book: { } book } doc) return null;
+        if (await Asked(p) is not { Book: { } book } doc) return null;
         var table = book.FindTable(p.GetProperty("table").GetString() ?? "");
         var column = ColumnOf(table, p);
         int row = TableRow(doc, book, table, p.GetProperty("row").GetInt32());
@@ -1107,9 +1120,9 @@ public sealed partial class Server(JsonRpc rpc)
 
     /// <summary>What a column of a table of the book holds, for the list its filter chooses from: of the rows the other columns' filters let through.</summary>
     [JsonRpcMethod("soro/table/values")]
-    public object? TableValues(JsonElement p)
+    public async Task<object?> TableValues(JsonElement p)
     {
-        if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
+        if (await Asked(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
         var (values, complete) = book.ValuesOf(table, p.GetProperty("column").GetInt32(), doc.Views.TryGetValue(table.Name, out var view) ? view.Filters : []);
         return new { values = values.Select(v => new { value = v.Value, count = v.Count }), complete };
     }
@@ -1120,10 +1133,10 @@ public sealed partial class Server(JsonRpc rpc)
     /// shows them, the cells that failed and why, and whether a check does not hold for it.
     /// </summary>
     [JsonRpcMethod("soro/table/rows")]
-    public object? TableRows(JsonElement p)
+    public async Task<object?> TableRows(JsonElement p)
     {
         // A view: its rows are text already.
-        if (Find(p) is { Book: { } shown } && Variants.Views(shown).FirstOrDefault(v => v.Name == (p.GetProperty("table").GetString() ?? "")) is { } view)
+        if (await Asked(p) is { Book: { } shown } && Variants.Views(shown).FirstOrDefault(v => v.Name == (p.GetProperty("table").GetString() ?? "")) is { } view)
         {
             int start = Math.Clamp(p.GetProperty("from").GetInt32(), 0, view.Rows.Count);
             int some = Math.Clamp(p.GetProperty("count").GetInt32(), 0, Math.Min(2000, view.Rows.Count - start));
@@ -1203,12 +1216,12 @@ public sealed partial class Server(JsonRpc rpc)
     /// opened: the source's columns, and at most 200 rows (`total` says how many there are).
     /// </summary>
     [JsonRpcMethod("soro/table/detail")]
-    public object? TableDetail(JsonElement p)
+    public async Task<object?> TableDetail(JsonElement p)
     {
         // (The row is counted among the rows the reader sees: with a filter or a sort on the pivot, it is another row of
         // the pivot itself, and it is that one whose rows stand behind it. Asked of the rows as looked at, a pivot that
         // was filtered opened nothing.)
-        if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } t
+        if (await Asked(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } t
             || book.Behind(t, TableRow(doc, book, t, p.GetProperty("row").GetInt32())) is not var (kept, behind)) return null;
         // A pivot with `where` is made of a table without a name (the rows the condition keeps): the rows are shown as
         // rows of the table that has the name, which is where they can be gone to.
@@ -1598,8 +1611,8 @@ public sealed partial class Server(JsonRpc rpc)
 
     /// <summary>What a pivot of the book is made of, as its lines say it, and the columns it could be made of (see PivotEditor).</summary>
     [JsonRpcMethod("soro/pivot/fields")]
-    public object? PivotFieldsOf(JsonElement p) =>
-        Find(p) is { Book: { } book } && PivotEditor.Fields(book, p.GetProperty("table").GetString() ?? "") is { } f
+    public async Task<object?> PivotFieldsOf(JsonElement p) =>
+        await Asked(p) is { Book: { } book } && PivotEditor.Fields(book, p.GetProperty("table").GetString() ?? "") is { } f
             ? new { source = f.Source, columns = f.Columns.Select(c => new { name = c.Name, number = c.Number }), rows = f.Rows, cols = f.Cols, function = f.Function, column = f.Column, formula = f.Formula, functions = PivotEditor.Functions }
             : null;
 
@@ -1677,9 +1690,9 @@ public sealed partial class Server(JsonRpc rpc)
     /// what a value and a total came to, whether a check holds, and over `widths` a way to say the columns again.
     /// </summary>
     [JsonRpcMethod("textDocument/codeLens")]
-    public object CodeLens(JsonElement p)
+    public async Task<object> CodeLens(JsonElement p)
     {
-        if (Settled(p.GetProperty("textDocument").GetProperty("uri").GetString() ?? "") is not { } doc || doc.Book is not { } book) return Array.Empty<object>();
+        if (await Settled(p.GetProperty("textDocument").GetProperty("uri").GetString() ?? "") is not { } doc || doc.Book is not { } book) return Array.Empty<object>();
         var uri = doc.Uri;
         var lenses = new List<object>();
         void Lens(int line, string title, string command = "", params object[] arguments)
@@ -1762,9 +1775,9 @@ public sealed partial class Server(JsonRpc rpc)
     }
 
     [JsonRpcMethod("textDocument/documentSymbol")]
-    public object DocumentSymbol(JsonElement p)
+    public async Task<object> DocumentSymbol(JsonElement p)
     {
-        if (Settled(p.GetProperty("textDocument").GetProperty("uri").GetString()!) is not { } doc || doc.Book is not { } book) return Array.Empty<object>();
+        if (await Settled(p.GetProperty("textDocument").GetProperty("uri").GetString()!) is not { } doc || doc.Book is not { } book) return Array.Empty<object>();
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         object Symbol(string name, string detail, int kind, int line, IEnumerable<object>? children = null)
         {
@@ -1788,10 +1801,10 @@ public sealed partial class Server(JsonRpc rpc)
     /// (`月次.実績`, or a name alone under a table, or under what is made from one) to its `col` or `key` line.
     /// </summary>
     [JsonRpcMethod("textDocument/definition")]
-    public object? Definition(JsonElement p)
+    public async Task<object?> Definition(JsonElement p)
     {
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
-        if (Settled(uri) is not { } doc || doc.Book is not { } book) return null;
+        if (await Settled(uri) is not { } doc || doc.Book is not { } book) return null;
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
         if (at >= lines.Length) return null;
@@ -1979,9 +1992,9 @@ public sealed partial class Server(JsonRpc rpc)
     /// is called, …) say what is offered; the order is by the names alone.
     /// </summary>
     [JsonRpcMethod("textDocument/completion")]
-    public object? Completion(JsonElement p)
+    public async Task<object?> Completion(JsonElement p)
     {
-        if (Offered(p) is not { } offered) return null;
+        if (await Offered(p) is not { } offered) return null;
         var items = System.Text.Json.JsonSerializer.SerializeToNode(offered);
         if (items is System.Text.Json.Nodes.JsonArray list)
             foreach (var item in list)
@@ -1995,10 +2008,10 @@ public sealed partial class Server(JsonRpc rpc)
         return items;
     }
 
-    object? Offered(JsonElement p)
+    async Task<object?> Offered(JsonElement p)
     {
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
-        if (Settled(uri) is not { } doc) return null;
+        if (await Settled(uri) is not { } doc) return null;
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
         if (at >= lines.Length) return null;
@@ -2492,9 +2505,9 @@ public sealed partial class Server(JsonRpc rpc)
 
     /// <summary>Inside the brackets of what a formula calls: what it is given, the one being written marked.</summary>
     [JsonRpcMethod("textDocument/signatureHelp")]
-    public object? SignatureHelp(JsonElement p)
+    public async Task<object?> SignatureHelp(JsonElement p)
     {
-        if (Settled(p.GetProperty("textDocument").GetProperty("uri").GetString()!) is not { } doc) return null;
+        if (await Settled(p.GetProperty("textDocument").GetProperty("uri").GetString()!) is not { } doc) return null;
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
         if (at >= lines.Length) return null;
@@ -2537,9 +2550,9 @@ public sealed partial class Server(JsonRpc rpc)
 
     /// <summary>On the line of a calculated column or a `value`: how its first row, or the value, came out.</summary>
     [JsonRpcMethod("textDocument/hover")]
-    public object? Hover(JsonElement p)
+    public async Task<object?> Hover(JsonElement p)
     {
-        if (Settled(p.GetProperty("textDocument").GetProperty("uri").GetString()!) is not { } doc || doc.Book is not { } book) return null;
+        if (await Settled(p.GetProperty("textDocument").GetProperty("uri").GetString()!) is not { } doc || doc.Book is not { } book) return null;
         int line = p.GetProperty("position").GetProperty("line").GetInt32() + 1;
 
         string? text = null;
