@@ -1373,44 +1373,29 @@
         // (Bars lying, scrolled: where they were scrolled to, after it is drawn anew, as when it is dragged.)
         const was = chartBox.querySelector('.across'), scrolled = was ? was.scrollTop : 0;
         drawChartNow();
-        showChartView();
         const across = chartBox.querySelector('.across');
         if (across && scrolled) across.scrollTop = scrolled;
-        chartBox.classList.toggle('pannable', !!(scaled() || chartView || across && across.scrollHeight > across.clientHeight));
+        chartBox.classList.toggle('pannable', !!(scaled() && scaled().k > 1 && !chartAxis?.down || across && across.scrollHeight > across.clientHeight));
     }
 
     // ---- a chart nearer and farther ----
 
-    // Ctrl and the wheel over a chart: the drawing larger or smaller, what is under the pointer staying under it. The part of
-    // it shown is its `viewBox`: the marks, the lines and the texts are made larger together, as a picture is looked at
-    // nearer. Never smaller than the whole. Ctrl+0: the whole again. Of one chart: another shown is shown whole.
-    let chartView = null;             // { name, k, x, y }: the chart, how many times larger, the drawing's place at the top left
     // A chart standing up (bars, lines, areas) is looked at nearer across alone: its rows spread wider than the frame, the
     // numbers up the side as they were. `chartScale` is how much wider and how far it is slid; `chartAxis` where the plot
     // is in the drawing last drawn.
     let chartScale = null;            // { name, k, off }: k times as wide, slid by off (of the wider plot's pixels)
     let chartAxis = null;             // { name, root, left, plotW, n }
     function scaled() { return chartScale && chart && chartScale.name === chart.name ? chartScale : null; }
-    function chartDrawn() { return chartBox.hidden || chartBox.classList.contains('numbers') ? null : chartBox.querySelector(':scope > svg, .across > svg, .pie > svg'); }
-    function showChartView() {
-        const drawn = chartDrawn();
-        if (!drawn) return;
-        if (!chartView || !chart || chartView.name !== chart.name || chartView.k === 1) { chartView = null; drawn.removeAttribute('viewBox'); return; }
-        const w = drawn.width.baseVal.value, h = drawn.height.baseVal.value, k = chartView.k;
-        // (Kept within the drawing: the frame made smaller since, or the drawing shorter, does not show what is past it.)
-        chartView.x = Math.min(Math.max(chartView.x, 0), w - w / k);
-        chartView.y = Math.min(Math.max(chartView.y, 0), h - h / k);
-        drawn.setAttribute('viewBox', `${chartView.x} ${chartView.y} ${w / k} ${h / k}`);
-    }
     // Ctrl and the wheel over a chart standing up: wider or narrower across, what is under the pointer staying under it.
-    // Narrower than the frame it is not: back to it, it is the chart as it is drawn by itself again. Wider, up to a row
-    // 120 pixels wide (and four times the frame at least, for a chart of few rows).
+    // Narrower than the frame it is not: the whole is in it as it is drawn by itself. Wider, only until every name along
+    // the bottom fits beside the next and a bar is a finger wide (`need`, of a row): no wider is of use, and a chart
+    // whose names fit already is not made wider at all (DESIGN.md §11.74).
     function scaleChart(nearer, e) {
         const a = chartAxis;
         if (!a || !a.root || !chart || a.name !== chart.name || !a.root.isConnected) return false;
         if (a.down) return scaleDown(a, nearer, e);
         const was = scaled() || { k: 1, off: 0 };
-        const most = Math.max(4, a.n * 120 / a.plotW);
+        const most = Math.max(1, a.n * a.need / a.plotW);
         let k = Math.min(Math.max(was.k * (nearer ? 1.1 : 1 / 1.1), 1), most);
         if (k < 1.04) k = 1;
         if (k === was.k) return true;
@@ -1422,29 +1407,15 @@
         showMessage(Math.round(k * 100) + '%', false);
         return true;
     }
-    function zoomChart(next, clientX, clientY) {
-        const drawn = chartDrawn();
-        if (!drawn) return false;
-        next = Math.min(Math.max(next, 1), 20);
-        if (next < 1.04) next = 1;
-        const was = chartView && chartView.name === chart.name ? chartView : { k: 1, x: 0, y: 0 };
-        if (next === was.k) return true;
-        const w = drawn.width.baseVal.value, h = drawn.height.baseVal.value, box = drawn.getBoundingClientRect();
-        // The place under the pointer, as a part of the frame across and down, and in the drawing's places.
-        const fx = Math.min(Math.max((clientX - box.left) / box.width, 0), 1), fy = Math.min(Math.max((clientY - box.top) / box.height, 0), 1);
-        const ux = was.x + fx * w / was.k, uy = was.y + fy * h / was.k;
-        chartView = { name: chart.name, k: next, x: ux - fx * w / next, y: uy - fy * h / next };
-        chartTip.hidden = true;
-        showChartView();
-        showMessage(Math.round(next * 100) + '%', false);
-        return true;
-    }
-    // Bars lying: taller or shorter down, the row under the pointer staying under it (the frame scrolled to keep it there).
-    // Up to a row 120 pixels thick, and four times as thick at least.
+    // Bars lying: shorter down, to see the whole, the row under the pointer staying under it (the frame scrolled to keep
+    // it there). As drawn by itself each row is as thick as it is read at: no thicker. Thinner, down to all the rows in
+    // the frame, the bars thinner with them and the names on one another if they must (DESIGN.md §11.74).
     function scaleDown(a, nearer, e) {
         const was = scaled() || { k: 1 };
-        let k = Math.min(Math.max(was.k * (nearer ? 1.1 : 1 / 1.1), 1), Math.max(4, 120 / a.base));
-        if (k < 1.04) k = 1;
+        const least = Math.min(1, a.room / (a.n * a.base));
+        let k = Math.min(Math.max(was.k * (nearer ? 1.1 : 1 / 1.1), least), 1);
+        if (k > 0.96) k = 1;
+        else if (k < least * 1.04) k = least;
         if (k === was.k) return true;
         const y = drawingPoint(a.root, e).y, part = (y - a.topGap) / (a.n * a.band);
         const across = chartBox.querySelector('.across'), scrolled = across ? across.scrollTop : 0;
@@ -1456,14 +1427,13 @@
         showMessage(Math.round(k * 100) + '%', false);
         return true;
     }
-    // Held and moved, a chart goes with the hand: wider than the frame, across (a pie looked at nearer, the part of it
-    // shown); bars lying that are more than the frame holds, up and down (DESIGN.md §11.67).
+    // Held and moved, a chart goes with the hand: wider than the frame, across; bars lying that are more than the frame
+    // holds, up and down (DESIGN.md §11.67).
     let chartDrag = null, chartFrame = 0;
     chartBox.addEventListener('mousedown', e => {
         if (e.button !== 0 || !chart || chartBox.classList.contains('numbers') || !e.target.closest || !e.target.closest('svg')) return;
         const across = chartBox.querySelector('.across');
-        chartDrag = { x: e.clientX, y: e.clientY, moved: false, scale: scaled() ? { ...chartScale } : null,
-            view: chartView ? { ...chartView } : null, scrollTop: across ? across.scrollTop : 0 };
+        chartDrag = { x: e.clientX, y: e.clientY, moved: false, scale: scaled() ? { ...chartScale } : null, scrollTop: across ? across.scrollTop : 0 };
         e.preventDefault();
     });
     window.addEventListener('mousemove', e => {
@@ -1481,13 +1451,6 @@
             const per = a.root.width.baseVal.value / a.root.getBoundingClientRect().width;
             chartScale = { name: chart.name, k: d.scale.k, off: Math.min(Math.max(d.scale.off - dx * per, 0), a.plotW * (d.scale.k - 1)) };
             if (!chartFrame) chartFrame = requestAnimationFrame(() => { chartFrame = 0; drawChart(); });
-        } else if (d.view && chartView) {
-            const drawn = chartDrawn();
-            if (!drawn) return;
-            const box = drawn.getBoundingClientRect(), w = drawn.width.baseVal.value, h = drawn.height.baseVal.value;
-            chartView.x = d.view.x - dx * (w / d.view.k) / box.width;
-            chartView.y = d.view.y - dy * (h / d.view.k) / box.height;
-            showChartView();
         }
     });
     window.addEventListener('mouseup', () => { if (chartDrag) { chartDrag = null; chartBox.classList.remove('held'); } });
@@ -1621,7 +1584,9 @@
             root.append(svg('text', { x: left - 8, y: y(v) + 4, class: 'tick', 'text-anchor': 'end' }, tick(v)));
         }
         // The names along the bottom: every one when they fit side by side, else every second, third…
-        const widest = Math.max(...c.categories.map(wide)), every = Math.max(Math.ceil((widest + 10) / (lined && n > 1 ? (inner - 24) / (n - 1) : band)), 1);
+        const widest = Math.max(...c.categories.map(wide));
+        chartAxis.need = Math.max(widest + 10, 24);
+        const every = Math.max(Math.ceil((widest + 10) / (lined && n > 1 ? (inner - 24) / (n - 1) : band)), 1);
         c.categories.forEach((name, i) => {
             if (i % every === 0) root.append(svg('text', { x: x(i), y: height - 8, class: 'tick', 'text-anchor': 'middle' }, name));
         });
@@ -1761,12 +1726,19 @@
     function drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height) {
         const n = c.categories.length, count = series.length;
         const shape = CHART_SHAPES[c.style] || CHART_SHAPES.standard, thick = shape.bar / 24;
-        const each = (count === 1 ? 16 : Math.max(Math.min(12, 44 / count), 5)) * thick, group = count * each + (count - 1) * 2;
+        let each = (count === 1 ? 16 : Math.max(Math.min(12, 44 / count), 5)) * thick, gap = 2, group = count * each + (count - 1) * gap;
         const topGap = 10, bottom = 26;
         const base = Math.max(group + 10, Math.min((height - topGap - bottom) / n, group + 28));
-        // Taller than the frame (Ctrl and the wheel): the rows spread down, each as thick as before, and scrolled to.
-        const taller = scaled() && scaled().name === c.name ? scaled() : null;
-        const band = base * (taller ? taller.k : 1);
+        // Shorter (Ctrl and the wheel): the rows thinner, more of them in the frame, down to all; the bars thinner with
+        // them when the row has no room for them as they were.
+        const shorter = scaled() && scaled().name === c.name ? scaled() : null;
+        const band = base * (shorter ? shorter.k : 1);
+        if (band < group + 10) {
+            const f = band / (group + 10);
+            each *= f;
+            gap *= f;
+            group = count * each + (count - 1) * gap;
+        }
         const total = Math.max(n * band + topGap + bottom, height);
         if (total > height) width -= 14;        // (the bar to scroll by)
         // The names: as wide as the widest, up to a third of the frame (a longer one is cut, and told whole to the pointer).
@@ -1794,7 +1766,7 @@
             series.forEach((s, k) => {
                 const v = s.values[i];
                 if (v === null || v === undefined || v === 0) return;
-                const y0 = y(i) + (band - group) / 2 + k * (each + 2), x0 = Math.min(x(0), x(v)), w = Math.abs(x(v) - x(0)), r = Math.min(shape.round, each / 2, w);
+                const y0 = y(i) + (band - group) / 2 + k * (each + gap), x0 = Math.min(x(0), x(v)), w = Math.abs(x(v) - x(0)), r = Math.min(shape.round, each / 2, w);
                 // Square where it stands on the baseline, round where it ends.
                 const d = v > 0
                     ? `M${x0},${y0}H${x0 + w - r}Q${x0 + w},${y0} ${x0 + w},${y0 + r}V${y0 + each - r}Q${x0 + w},${y0 + each} ${x0 + w - r},${y0 + each}H${x0}Z`
@@ -1823,7 +1795,7 @@
         });
         over.addEventListener('mouseleave', () => { chartTip.hidden = true; hover.setAttribute('visibility', 'hidden'); });
         root.append(over);
-        chartAxis = { name: c.name, root, down: true, topGap, n, base, band };
+        chartAxis = { name: c.name, root, down: true, topGap, n, base, band, room: height - topGap - bottom };
         const box = el('div', 'across');
         box.append(root);
         chartBox.append(box);
@@ -2532,11 +2504,12 @@
         // Over a chart: the chart nearer and farther, at the pointer.
         // (Bars lying are made taller: their rows go down.)
         if (chart && chartBox.contains(e.target) && chart.kind !== 'pie' && !chartBox.classList.contains('numbers')) { scaleChart(e.deltaY < 0, e); return; }
-        if (chart && chartBox.contains(e.target) && zoomChart((chartView && chart && chartView.name === chart.name ? chartView.k : 1) * Math.pow(1.1, e.deltaY < 0 ? 1 : -1), e.clientX, e.clientY)) return;
+        // (A pie is drawn whole in its frame, and its parts say their numbers: it is not looked at nearer.)
+        if (chart && chartBox.contains(e.target) && chart.kind === 'pie' && !chartBox.classList.contains('numbers')) return;
         zoomTo(zoom * Math.pow(1.1, e.deltaY < 0 ? 1 : -1), e.clientX, e.clientY);
     }, { passive: false });
     window.addEventListener('keydown', e => {
-        if ((e.ctrlKey || e.metaKey) && e.key === '0' && chart && (chartView || chartScale)) { chartView = null; chartScale = null; drawChart(); showMessage('100%', false); e.preventDefault(); }
+        if ((e.ctrlKey || e.metaKey) && e.key === '0' && chart && chartScale) { chartScale = null; drawChart(); showMessage('100%', false); e.preventDefault(); }
         else if ((e.ctrlKey || e.metaKey) && e.key === '0' && zoom !== 1) { zoomTo(1, -1, -1); e.preventDefault(); }
         // Ctrl+Shift+Up and Down, on a chart: the kind before, the kind after. At the first and at the last it stays
         // (the order has two ends, so that a reader knows where in it the chart is).
