@@ -185,8 +185,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   whole numbers where a value says `: int`; one value that makes an equation hold is found when it
   is not. The preview shows how each solve stands, with a button that solves it.
 - **Sources of different shapes in one table**: `table all from web.log as web, db.csv as db` puts the
-  rows of several files (or tables) one under another, though their columns differ: `col time =
-  web.timestamp, db.日時` says what a column is in each. With `sort time`, the logs of several
+  rows of several files (or tables) one under another, though their columns differ: `col time`, and under it
+  `web = timestamp` and `db = 日時`, says what a column is in each. With `sort time`, the logs of several
   applications are read as one, by time. `file()`, `line()`, `source()` and their like say what each row
   is read from (in any table that reads files: also `from *.csv`), and `+` puts texts together.
 - **Bookmarks**: rows are marked by where they are written, at the margin of the book (`mark at

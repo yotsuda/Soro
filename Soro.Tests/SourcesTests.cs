@@ -21,9 +21,13 @@ public class SourcesTests
 
     const string Book = """
         table 全体 from app/web.log as web, db.csv as db
-          col 時刻 = web.timestamp, db.日時
+          col 時刻
+            web = timestamp
+            db = 日時
           col 元 = source()
-          col 内容 = web.level + ": " + web.message, db.エラー内容
+          col 内容
+            web = level + ": " + message
+            db = エラー内容
           col ファイル = file()
           col 行 = line()
           sort 時刻
@@ -56,14 +60,14 @@ public class SourcesTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.csv"), "when,what,extra\n2027-01-02,one,x\n");
         File.WriteAllText(Path.Combine(dir, "b.csv"), "when,what\n2027-01-01,two\n");
-        string book = "table b from b.csv\n  col loud = what + \"!\"\n\ntable all from a.csv as a, b as b2\n  col said = a.what, b2.loud\n  col of = source()\n  sort when\n";
+        string book = "table b from b.csv\n  col loud = what + \"!\"\n\ntable all from a.csv as a, b as b2\n  col said\n    a = what\n    b2 = loud\n  col of = source()\n  sort when\n";
         var wb = new Workbook(book, dir);
         Assert.Empty(wb.Diagnostics);
         // `said` and `of` as the table says them, then `when` and `what`, which both have; `extra` (one has it) is not there.
         Assert.Equal(["said", "of", "when", "what"], wb.FindTable("all")!.Columns.Select(c => c.Name));
         Assert.Equal(["two!|b2|2027-01-01|two", "one|a|2027-01-02|one"], Rows(wb, "all"));
-        // A source's own column by the column's name is that column: `col what = a.what, b2.what` changes nothing.
-        var same = new Workbook(book.Replace("col said = a.what, b2.loud", "col what = a.what, b2.what"), dir);
+        // A source's own column by the column's name is that column: `col what`, `a = what`, `b2 = what` changes nothing.
+        var same = new Workbook(book.Replace("col said\n    a = what\n    b2 = loud\n", "col what\n    a = what\n    b2 = what\n"), dir);
         Assert.Empty(same.Diagnostics);
         Assert.Equal(["two|b2|2027-01-01", "one|a|2027-01-02"], Rows(same, "all"));
     }
@@ -93,7 +97,10 @@ public class SourcesTests
     [Theory]
     [InlineData("table t from a.csv as a, b.csv\n", "'b.csv' has no name")]
     [InlineData("table t from a.csv as a, b.csv as a\n", "'a' names two sources")]
-    [InlineData("table t from a.csv as a, b.csv as b\n  col x = a.when\n  col y = a.when, b.when, 3\n", "the table has 2 sources and the column says 3 formulas")]
+    [InlineData("table t from a.csv as a, b.csv as b\n  col x = a.when\n  col y = a.when, b.when\n", "what a column is in each source is said on a line of its own under it, by the source's name: col y, and under it a = a.when; b = b.when")]
+    [InlineData("table t from a.csv as a, b.csv as b\n  col y = when\n    a = when\n", "'y' says one formula for every row on its own line")]
+    [InlineData("table t from a.csv as a, b.csv as b\n  col y\n    a = when\n    a = when\n", "what 'y' is in 'a' is said once")]
+    [InlineData("table t from a.csv as a, b.csv as b\n  col y\n    a = when\n", "'b' has no column 'y': say what 'y' is in it, on a line under `col y`: b = FORMULA")]
     public void What_is_not_written_so_is_said(string book, string says)
     {
         var dir = TestDirs.New();
@@ -110,7 +117,7 @@ public class SourcesTests
         Assert.Contains(new Workbook("table t from a.csv as a, z.csv as z\n", dir).Diagnostics, d => d.Code == "SR222" && d.Line == 1);
         Assert.Contains(new Workbook("table t from a.csv as a, nothing as z\n", dir).Diagnostics, d => d.Code == "SR201" && d.Message.Contains("unknown table 'nothing'"));
         File.WriteAllText(Path.Combine(dir, "b.csv"), "at\n2\n");
-        var wb = new Workbook("table t from a.csv as a, b.csv as b\n  col time = a.when, b.nope\n", dir);
+        var wb = new Workbook("table t from a.csv as a, b.csv as b\n  col time\n    a = when\n    b = nope\n", dir);
         Assert.Contains("#", Rows(wb, "t")[1]);
     }
 
@@ -118,9 +125,13 @@ public class SourcesTests
 
     const string Marked = """
         table 全体 from app/web.log as web, db.csv as db
-          col 時刻 = web.timestamp, db.日時
+          col 時刻
+            web = timestamp
+            db = 日時
           col 元 = source()
-          col 内容 = web.level + ": " + web.message, db.エラー内容
+          col 内容
+            web = level + ": " + message
+            db = エラー内容
           sort 時刻
           mark 内容 has "TIMEOUT"
 
@@ -264,7 +275,7 @@ public class SourcesTests
     public void A_mark_at_the_margin_marks_the_row_in_every_table_that_reads_the_file()
     {
         var dir = Logs();
-        string book = "mark at db.csv:3\n\ntable db from db.csv\n\ntable late from db\n  sort 日時 desc\n\ntable 全体 from app/web.log as web, db.csv as d\n  col 時刻 = web.timestamp, d.日時\n  sort 時刻\n\ntable rates\n  col a\n  - 1\n";
+        string book = "mark at db.csv:3\n\ntable db from db.csv\n\ntable late from db\n  sort 日時 desc\n\ntable 全体 from app/web.log as web, db.csv as d\n  col 時刻\n    web = timestamp\n    d = 日時\n  sort 時刻\n\ntable rates\n  col a\n  - 1\n";
         var wb = new Workbook(book, dir);
         Assert.Empty(wb.Diagnostics);
         Assert.Equal([1], wb.MarkedRows(wb.FindTable("db")!));

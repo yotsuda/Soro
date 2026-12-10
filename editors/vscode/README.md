@@ -169,13 +169,17 @@ puts several of them into one table, by time:
 ```
 table app from app.log
   pattern "^(?<time>\S+ \S+) \[(?<level>\w+)\] \[(?<thread>\w+)\] (?<message>.*)$"
-  col took = span(match(message, "(\d+ms)"))
+  col took = timespan(match(message, "(\d+ms)"))
   mark took >= 1s
 
 table all from app as app, db.csv as db
-  col time = app.time, db.at
+  col time
+    app = time
+    db = at
   col source = source()
-  col message = app.message, db.error
+  col message
+    app = message
+    db = error
   col line = line()
   sort time
 ```

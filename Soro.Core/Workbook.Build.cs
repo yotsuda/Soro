@@ -730,6 +730,8 @@ public sealed partial class Workbook
     {
         var parts = new List<TableData>();
         var mapped = t.Decl.Cols.Where(c => c.ByPart != null).ToList();
+        // For each source, the name a column of the table has in it, where that is not the column's own (see PartsBeside).
+        var beside = new List<Dictionary<string, string>>();
         for (int i = 0; i < t.Decl.Parts.Count; i++)
         {
             var p = t.Decl.Parts[i];
@@ -763,13 +765,28 @@ public sealed partial class Workbook
             }
             // Its columns are read under the table by its name too (web.timestamp), as those of a joined table are.
             foreach (var c in part.Columns) (c.Alias, c.OfName) = (p.Alias, c.Name);
+            var renamed = new Dictionary<string, string>();
             foreach (var column in mapped)
             {
-                // (The source's own column of that name, said as it is: `col 時刻 = web.時刻, db.日時`. It is the column.)
-                if (column.ByPart![i].Root is PathExpr { Segs: [NameSeg one] } && one.Name == column.Name && part.Find(column.Name) != null) continue;
+                // (The source's own column of that name, said as it is or not said: `web = 時刻` under `col 時刻`. It is the column.)
+                if (column.ByPart![i].Root is PathExpr { Segs: [NameSeg one] } && one.Name == column.Name)
+                {
+                    if (part.Find(column.Name) == null)
+                        Error("SR205", $"'{p.Alias}' has no column '{column.Name}': say what '{column.Name}' is in it, on a line under `col {column.Name}`: {p.Alias} = FORMULA", column.At, t.Name);
+                    continue;
+                }
                 if (column.ByPart[i].Root is PathExpr { Segs: [NameSeg by, NameSeg own] } && by.Name == p.Alias && own.Name == column.Name && part.Find(column.Name) != null) continue;
+                // (The source has a column of that name, which the formula reads: the column calculated beside it.)
+                if (part.Find(column.Name) != null)
+                {
+                    var other = column.PartsBeside![i];
+                    part.Decl.Cols.Add(other);
+                    renamed[column.Name] = other.Name;
+                    continue;
+                }
                 part.Decl.Cols.Add(column.Parts![i]);
             }
+            beside.Add(renamed);
             ApplyDeclarations(part);
             if (p.IsFile) PrepareCsv(part);
             part.PartAlias = p.Alias;
@@ -789,15 +806,16 @@ public sealed partial class Workbook
         between.Rows = Stand(new RowsKey(between.Key!), new Green([.. t.Decl.Shape]), parts.Select(p => p.Rows));
         // The columns the table says, in the order it says them; then those every source has by one name.
         var names = mapped.Select(c => c.Name).Distinct().ToList();
-        names.AddRange(first.Columns.Select(c => c.Name).Where(n => !names.Contains(n) && parts.All(p => p.Find(n) != null)));
+        names.AddRange(first.Columns.Select(c => c.Name).Where(n => !names.Contains(n) && !beside.Any(b => b.ContainsValue(n)) && parts.All(p => p.Find(n) != null)));
+        Column? In(int i, string name) => parts[i].Find(beside[i].GetValueOrDefault(name, name));
         foreach (var name in names)
         {
-            if (parts.Any(p => p.Find(name) == null)) continue;         // (a source that could not be read: said already)
-            var of = first.Find(name)!;
+            if (Enumerable.Range(0, parts.Count).Any(i => In(i, name) == null)) continue;         // (a source that could not be read: said already)
+            var of = In(0, name)!;
             between.Columns.Add(new Column(name, ColumnKind.Linked)
             {
                 LinkedTo = of, Type = of.Type,
-                Joined = [.. parts.Select((p, i) => (p, places[i], p.Find(name)!))],
+                Joined = [.. parts.Select((p, i) => (p, places[i], In(i, name)!))],
             });
         }
         Allocate(between);
@@ -1710,6 +1728,8 @@ public sealed partial class Workbook
         foreach (var d in t.Decl.Cols)
         {
             var type = ResolveType(d, t);
+            // (A column said in each source is calculated there, and stands here as the sources' columns: see Union.)
+            if (d.ByPart != null) { if (t.Find(d.Name) is { } said) said.Decl ??= d; continue; }
             var existing = t.Find(d.Name);
             if (d.Formula != null)
             {

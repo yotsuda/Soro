@@ -55,16 +55,23 @@ few and writes the book (it says so); the whole is read when the book is asked, 
 2. **One table for all of them**, the rows of each source one under another, by time:
    ```
    table 全体 from app/web.log as web, db.csv as db
-     col 時刻 = web.timestamp, db.日時
+     col 時刻
+       web = timestamp
+       db = 日時
      col 元 = source()
-     col 重さ = web.level, if(db.code = 0, "Info", "Error")
-     col 内容 = web.message, db.エラー内容
+     col 重さ
+       web = level
+       db = if(code = 0, "Info", "Error")
+     col 内容
+       web = message
+       db = エラー内容
      col ファイル = file()
      col 行 = line()
      sort 時刻
    ```
-   `col NAME = A, B`: what the column is in each source, in their order (any formula of that
-   source's columns). One formula alone: the same for every row. `source()`, `file()`, `line()`:
+   `col NAME` with a line for each source under it (`web = timestamp`): what the column is in that
+   source (any formula of its columns, by their names). A source with no line: its column of that
+   name. `col NAME = FORMULA` on one line: the same formula for every row. `source()`, `file()`, `line()`:
    where the row is from; keep `ファイル` and `行`, they are how you name a row later.
 3. **Check each time column is a time**: `soro_inspectFile` says `datetime` for it. Two sources may
    write times in two ways, as long as each is read as a time. One read as `text` (a way of writing

@@ -3,9 +3,13 @@
 book ログを時系列で
 
 table 全体 from app/web.log as web, db.csv as db
-  col 時刻 = web.timestamp, db.日時
+  col 時刻
+    web = timestamp
+    db = 日時
   col 元 = source()
-  col 内容 = web.level + ": " + web.message, db.エラー内容
+  col 内容
+    web = level + ": " + message
+    db = エラー内容
   col ファイル = file()
   col 行 = line()
   sort 時刻

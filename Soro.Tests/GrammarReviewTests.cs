@@ -106,4 +106,24 @@ public class GrammarReviewTests
         Assert.Contains(odd.Diagnostics, d => d.Code == "SR110" && d.Message.StartsWith("a chart is of one kind"));
         Assert.Equal(["bar", "line"], odd.Charts.Select(c => c.Kind));
     }
+
+    [Fact]
+    public void What_a_column_is_in_each_source_is_said_on_a_line_of_its_own_by_the_sources_name()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "when,level,text\n2027-01-02,warn,one\n");
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "at,code,text\n2027-01-01,500,two\n");
+        // In any order; a formula of the source's columns by their names; a source with no line: its column of that
+        // name; `: TYPE` on the column's line; a note before or after the lines.
+        string book = "table all from a.csv as a, b.csv as b\n  col time : date\n    b = at\n    a = when\n  col level\n    note how bad\n    a = upper(level)\n    b = if(code >= 500, \"ERROR\", \"INFO\")\n  col said\n    a = text + \"!\"\n    b = text\n  sort time\n";
+        var wb = new Workbook(book, dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var t = wb.FindTable("all")!;
+        string Row(int r) => string.Join("|", new[] { "time", "level", "said" }.Select(c => wb.Format(wb.GetCell(t, r, t.Find(c)!))));
+        Assert.Equal(["2027-01-01|ERROR|two", "2027-01-02|WARN|one!"], new[] { Row(0), Row(1) });
+        Assert.Equal("how bad", t.Decl.Cols.Single(c => c.Name == "level").Note);
+        // A line changed is read anew; the same text again is the same column.
+        var again = new Workbook(book.Replace("upper(level)", "lower(level)"), dir);
+        Assert.Equal("warn", again.Format(again.GetCell(again.FindTable("all")!, 1, again.FindTable("all")!.Find("level")!)));
+    }
 }

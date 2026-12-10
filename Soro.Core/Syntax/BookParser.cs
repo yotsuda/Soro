@@ -84,6 +84,24 @@ public static class BookParser
         public readonly List<(Statement, int, Diagnostic)> Said = [];
         object? _current;
         ColDecl? _lastCol;
+        // What a column of a table of several sources is in each of them, said on lines under it (`web = ts`): the column
+        // line they are of, and each source's formula by its name (DESIGN.md §11.97).
+        Statement? _bySourceAt;
+        readonly List<(string Source, Formula Formula, Statement At)> _bySource = [];
+
+        // The column again, with a formula for each source: the one said for it, else its column of the same name. Made
+        // once for the same lines (as a column with a note is).
+        ColDecl BySource(TableDecl table, ColDecl over)
+        {
+            var key = $"col by source\u0001{over.TypeText}\u0001{over.Note}\u0001" + string.Join("\u0002", _bySource.Select(b => $"{b.Source}={b.Formula.Text}"));
+            var said = _bySource.ToList();
+            return over.At.Read(key, () => new ColDecl(over.Name, over.At)
+            {
+                TypeText = over.TypeText,
+                Note = over.Note,
+                ByPart = [.. table.Parts.Select(p => said.FirstOrDefault(b => b.Source == p.Alias).Formula ?? ExprParser.Parse(over.Name))],
+            });
+        }
 
         void Say(Statement s, string code, string message, int inner = 0) => Said.Add((s, inner, new Diagnostic(code, Severity.Error, message, 0)));
 
@@ -418,6 +436,21 @@ public static class BookParser
             // (DESIGN.md §11.92: a pivot spreads a column as a view does, by `across`; `cols` was one letter from `col`.)
             if (keyword == "cols")
                 throw new SyntaxException($"a pivot spreads a column across, as a view does: across {rest.Trim()}");
+            // Further in, under a column of a table of several sources: what it is in one of them, by its name (`web = ts`).
+            if (indent >= 4 && _lastCol is { } over && table.Parts.Count > 1 && table.Parts.Any(p => p.Alias == keyword) && System.Text.RegularExpressions.Regex.IsMatch(rest, @"^=(?!=)"))
+            {
+                if (_bySourceAt != over.At)
+                {
+                    if (over.Formula != null) throw new SyntaxException($"'{over.Name}' says one formula for every row on its own line: write `col {over.Name}` alone, and under it what it is in each source");
+                    _bySourceAt = over.At;
+                    _bySource.Clear();
+                }
+                if (_bySource.Any(b => b.Source == keyword)) throw new SyntaxException($"what '{over.Name}' is in '{keyword}' is said once");
+                _bySource.Add((keyword, s.Read("formula", () => ExprParser.Parse(rest[1..].Trim())), s));
+                var made = BySource(table, over);
+                table.Cols[table.Cols.LastIndexOf(over)] = made;
+                return made;
+            }
 
             switch (keyword)
             {
@@ -463,8 +496,8 @@ public static class BookParser
 
                 case "col":
                 {
-                    int sources = table.Parts.Count;
-                    var col = s.Read($"col {sources}", () => Col(rest, s, sources));
+                    var sources = table.Parts.Select(p => p.Alias).ToList();
+                    var col = s.Read($"col {string.Join(",", sources)}", () => Col(rest, s, sources));
                     table.Cols.Add(col);
                     return col;
                 }
@@ -579,9 +612,11 @@ public static class BookParser
                     if (indent >= 4 && _lastCol != null)
                     {
                         var col = _lastCol;
-                        int sources = table.Parts.Count;
+                        var sources = table.Parts.Select(p => p.Alias).ToList();
                         string said = Words(col.At.Text).After;
-                        var noted = col.At.Read($"col {sources}\u0001{rest}", () => Col(said, col.At, sources, rest));
+                        var noted = col.At.Read($"col {string.Join(",", sources)}\u0001{rest}", () => Col(said, col.At, sources, rest));
+                        // (Said in each source on lines of its own, before or after the note: those kept.)
+                        if (_bySourceAt == col.At) noted = BySource(table, noted);
                         table.Cols[table.Cols.LastIndexOf(col)] = noted;
                         return noted;
                     }
@@ -733,8 +768,9 @@ public static class BookParser
     }
 
     // col NAME | col NAME : TYPE | col NAME = EXPRESSION | col NAME = EXPRESSION : TYPE
-    // `sources`: how many sources the table has (`from A as a, B as b`): a column may then say a formula for each.
-    static ColDecl Col(string rest, Statement s, int sources = 0, string? note = null)
+    // `sources`: the names of the sources the table has (`from A as a, B as b`), whose formulas for the column are said on
+    // lines under it (see BySource).
+    static ColDecl Col(string rest, Statement s, IReadOnlyList<string>? sources = null, string? note = null)
     {
         int k = 0;
         while (k < rest.Length && Lexer.IsNameChar(rest[k])) k++;
@@ -742,7 +778,6 @@ public static class BookParser
         var tail = rest[k..].Trim();
         string? type = null;
         Formula? formula = null;
-        List<Formula>? byPart = null;
 
         if (tail.StartsWith('='))
         {
@@ -753,10 +788,12 @@ public static class BookParser
                 type = expr[(colon + 1)..].Trim();
                 expr = expr[..colon];
             }
-            var each = sources > 1 ? SplitOutside(expr, ',') : [expr];
-            if (each.Count == 1) formula = ExprParser.Parse(expr.Trim());
-            else if (each.Count == sources) byPart = [.. each.Select(e => ExprParser.Parse(e.Trim()))];
-            else throw new SyntaxException($"the table has {sources} sources and the column says {each.Count} formulas: write one for each of them, in their order (col NAME = A, B), or one for every row");
+            // (Formulas one after another for the sources, in their order, as it was written once: DESIGN.md §11.97.)
+            var each = sources is { Count: > 1 } ? SplitOutside(expr, ',') : [expr];
+            if (each.Count > 1)
+                throw new SyntaxException($"what a column is in each source is said on a line of its own under it, by the source's name: col {name}{(type != null ? " : " + type : "")}, and under it "
+                    + string.Join("; ", sources!.Select((alias, i) => $"{alias} = {(i < each.Count ? each[i].Trim() : "…")}")));
+            formula = ExprParser.Parse(expr.Trim());
         }
         else if (tail.StartsWith(':'))
         {
@@ -766,7 +803,7 @@ public static class BookParser
         {
             throw new SyntaxException("write: col NAME : TYPE, or col NAME = EXPRESSION");
         }
-        return new ColDecl(name, s) { TypeText = type, Formula = formula, ByPart = byPart, Note = note };
+        return new ColDecl(name, s) { TypeText = type, Formula = formula, Note = note };
     }
 
     static CheckDecl Check(string rest, Statement s)

@@ -89,7 +89,7 @@ public sealed class ColDecl(string name, Statement at)
     public Formula? Formula { get; init; }
     /// <summary>
     /// In a table of several sources (`from web.log as web, db.csv as db`): a formula for each of them, in their order
-    /// (`col 時刻 = web.timestamp, db.日時`). Null: one formula for every row (<see cref="Formula"/>), or none.
+    /// (said on lines under the column: `web = timestamp`, `db = 日時`). Null: one formula for every row (<see cref="Formula"/>), or none.
     /// </summary>
     public List<Formula>? ByPart { get; init; }
     public string? Note { get; init; }
@@ -107,6 +107,22 @@ public sealed class ColDecl(string name, Statement at)
             if (ByPart == null) return null;
             if (_parts == null) Interlocked.CompareExchange(ref _parts, [.. ByPart.Select(f => new ColDecl(name, at) { Formula = f, TypeText = TypeText })], null);
             return _parts;
+        }
+    }
+
+    ColDecl[]? _partsBeside;
+
+    /// <summary>
+    /// The same, each under a name of its own: for a source that has a column of the column's name already, which the
+    /// formula reads (`a = upper(level)` under `col level`), made once as <see cref="Parts"/> are.
+    /// </summary>
+    public IReadOnlyList<ColDecl>? PartsBeside
+    {
+        get
+        {
+            if (ByPart == null) return null;
+            if (_partsBeside == null) Interlocked.CompareExchange(ref _partsBeside, [.. ByPart.Select((f, i) => new ColDecl($"{name} (source {i + 1})", at) { Formula = f, TypeText = TypeText })], null);
+            return _partsBeside;
         }
     }
 }
