@@ -322,6 +322,60 @@ public class LspTests
         rpc.Dispose();
     }
 
+    [Fact]
+    public async Task A_name_on_a_line_of_a_source_is_that_sources_column_to_go_to_and_to_rename()
+    {
+        const string book = """
+            table a
+              key k
+              col 日時 : text
+              - x, t1
+
+            table b
+              key k
+              col 時刻 : text
+              - y, t2
+
+            table 全体 from a as a, b as b
+              col 日時
+                a = 日時
+                b = 時刻
+              col n = 日時
+              col m = k
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        string bookPath = new Uri(uri.Replace("%3A", ":")).LocalPath;
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        async Task<int> From(int line, string word)
+        {
+            int at = lines[line - 1].IndexOf(word, StringComparison.Ordinal);
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/definition", new { textDocument = new { uri }, position = new { line = line - 1, character = at + 1 } });
+            return answer.ValueKind == JsonValueKind.Object ? answer.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() + 1 : 0;
+        }
+        Assert.Equal(3, await From(13, "日時"));    // a's 日時, not the line above that makes 全体's
+        Assert.Equal(8, await From(14, "時刻"));
+        Assert.Equal(1, await From(13, "a"));       // the alias: the source
+        Assert.Equal(12, await From(15, "日時"));   // in a formula of 全体: its own
+        Assert.Equal(2, await From(16, "k"));       // one every source has by its name: the first source's
+
+        // Renamed, each is the column of its own table: a's from the line of its source, 全体's not there.
+        object At(int line, string word) => new { line = line - 1, character = lines[line - 1].IndexOf(word, StringComparison.Ordinal) + 1 };
+        string Renamed(JsonElement edit) => Applied(edit, new() { [bookPath] = book.Replace("\r\n", "\n") })[bookPath];
+        string[] Changed(params (int Line, string From, string To)[] said)
+        {
+            var expected = (string[])lines.Clone();
+            foreach (var (line, from, to) in said) expected[line - 1] = expected[line - 1].Replace(from, to);
+            return expected;
+        }
+        Assert.Equal(Changed((3, "日時", "日付"), (13, "= 日時", "= 日付")), Renamed(await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/rename", new { textDocument = new { uri }, position = At(13, "日時"), newName = "日付" })).Split('\n'));
+        Assert.Equal(Changed((12, "日時", "いつ"), (15, "日時", "いつ")), Renamed(await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/rename", new { textDocument = new { uri }, position = At(15, "日時"), newName = "いつ" })).Split('\n'));
+        // One every source has by that name, not said by a `col` line: theirs, to rename in each.
+        var theirs = await Assert.ThrowsAsync<RemoteInvocationException>(() => rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/rename", new { textDocument = new { uri }, position = At(16, "k"), newName = "鍵" }));
+        Assert.Contains("of each source", theirs.Message);
+        Assert.Contains("rename", theirs.Message);
+        rpc.Dispose();
+    }
+
     // The texts of the files a rename's WorkspaceEdit changes, each as it is after its edits (by its path).
     static Dictionary<string, string> Applied(JsonElement edit, Dictionary<string, string> texts)
     {

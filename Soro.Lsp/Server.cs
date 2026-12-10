@@ -2075,6 +2075,11 @@ public sealed partial class Server(JsonRpc rpc)
                     return (new Place(written, span.From, span.To), t);
                 if (t.Cols.FirstOrDefault(c => c.Name == name) is { } col) return (new Place(book.LineOf(col.At)), t);
                 if (t.Keys.Contains(name)) return (new Place(Under(t, "key") ?? book.LineOf(t.At)), t);
+                // (Of a table made of several, a column each source has by that name: where the first that has it says
+                // it; the column is the table's all the same, DESIGN.md §11.97.)
+                if (t.Parts.Count > 0 && depth < 4)
+                    foreach (var part in t.Parts.Where(pt => !pt.IsFile))
+                        if (Column(Table(part.Source), name) is ({ } inSource, _)) return (inSource, t);
             }
             return null;
         }
@@ -2089,6 +2094,15 @@ public sealed partial class Server(JsonRpc rpc)
             .Where(t => t.Item1 <= at + 1).OrderBy(t => t.Item1).ToList();
         var around = tops.Count > 0 && (text.Length == 0 || char.IsWhiteSpace(text[0]) || tops[^1].Item1 == at + 1) ? tops[^1].Item2 : null;
         bool indented = text.Length > 0 && char.IsWhiteSpace(text[0]);
+        // A line of a source under a column of a table made of several (`    studio = 日時`, DESIGN.md §11.97): what
+        // its formula names is that source's (a column of the same name the table makes is another); the alias is the
+        // source.
+        if (indented && around is { Parts.Count: > 0 } && System.Text.RegularExpressions.Regex.Match(text, @"^\s+([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } sourceLine
+            && around.Parts.FirstOrDefault(pt => pt.Alias == sourceLine.Groups[1].Value) is { } part)
+        {
+            if (start < sourceLine.Length) return Line(part.IsFile ? part.At : Table(part.Source)?.At ?? part.At);
+            if (!part.IsFile && Column(Table(part.Source), word) is { } theirs) return Is(theirs);
+        }
         if (indented && Column(around, word) is { } under) return Is(under);
         if (Line(Table(word)?.At ?? decl.Views.FirstOrDefault(v => v.Name == word)?.At ?? decl.Charts.FirstOrDefault(c => c.Name == word)?.At
                 ?? decl.Values.FirstOrDefault(v => v.Name == word)?.At) is { } named) return named;

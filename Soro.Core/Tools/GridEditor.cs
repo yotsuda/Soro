@@ -508,6 +508,10 @@ public static partial class GridEditor
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         var heads = d.Tables.Where(x => made.Contains(x.Name)).Select(x => wb.LineOf(x.At))
             .Concat(d.Views.Where(v => made.Contains(v.Source)).Select(v => wb.LineOf(v.At))).Concat(d.Charts.Where(c => made.Contains(c.Source)).Select(c => wb.LineOf(c.At))).ToHashSet();
+        // (The table each head at the margin starts: a table made of several says, on a line of a source under a column,
+        // a formula of that source, DESIGN.md §11.97.)
+        var tableAt = d.Tables.GroupBy(x => wb.LineOf(x.At)).ToDictionary(g => g.Key, g => g.First());
+        TableDecl? block = null;
         bool own = false, fence = false;
         for (int i = 0; i < lines.Length; i++)
         {
@@ -515,7 +519,17 @@ public static partial class GridEditor
             if (line.TrimStart().StartsWith("```", StringComparison.Ordinal)) { fence = !fence; continue; }
             if (fence || line.Trim().Length == 0) continue;
             bool margin = !char.IsWhiteSpace(line[0]);
-            if (margin) own = heads.Contains(i + 1);
+            if (margin) { own = heads.Contains(i + 1); block = tableAt.GetValueOrDefault(i + 1); }
+            // `    studio = 日時`: what stands after `=` is the source's (mine when the source is this table or made from
+            // it), not the table's it is under; the alias before it is no column.
+            int sourceFrom = -1;
+            bool sourceMine = false;
+            if (!margin && block is { Parts.Count: > 0 } && System.Text.RegularExpressions.Regex.Match(line, @"^\s+([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } sourceLine
+                && block.Parts.FirstOrDefault(pt => pt.Alias == sourceLine.Groups[1].Value) is { } part)
+            {
+                sourceFrom = sourceLine.Length;
+                sourceMine = !part.IsFile && made.Contains(part.Source);
+            }
             string trimmed = line.TrimStart();
             if (trimmed.StartsWith("note ", StringComparison.Ordinal) || trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal)) continue;
             // (The rows a scenario or a test gives a table: `明細 show 品目, 数量`.)
@@ -561,7 +575,7 @@ public static partial class GridEditor
                 }
                 // (The word and the name at the head of a block are not columns: `table qty from …`.)
                 bool head = margin && line[..start].Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= 1;
-                bool mine = dotted ? of != null && made.Contains(of) : (own && !head) || gives;
+                bool mine = dotted ? of != null && made.Contains(of) : sourceFrom >= 0 ? start >= sourceFrom && sourceMine : (own && !head) || gives;
                 if (mine) found.Add((i, start, end));
             }
         }
@@ -580,8 +594,13 @@ public static partial class GridEditor
         name = name.Trim();
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
         if (name.Length == 0 || name == column.Name) return GridChange.Refuse("");
+        // (A table made of several: a column its `col` line says, with a line for each source, is its own; one every
+        // source has by that name is theirs, DESIGN.md §11.97.)
+        bool said = t.Decl.Parts.Count > 0 && t.Decl.Cols.Any(c => c.Name == column.Name);
+        if (t.Decl.Parts.Count > 0 && !said && column.Kind == ColumnKind.Linked)
+            return GridChange.Refuse($"'{column.Name}' is the column of that name of each source of '{t.Name}': rename it in each, or say it with a `col` line and a line for each source.");
         // (A pivot's own columns are its `col` lines; the others are of the table it is made from.)
-        if (t.Decl.IsPivot && !t.Decl.Cols.Any(c => c.Name == column.Name) || column.Kind == ColumnKind.Linked)
+        if (t.Decl.IsPivot && !t.Decl.Cols.Any(c => c.Name == column.Name) || column.Kind == ColumnKind.Linked && !said)
             return GridChange.Refuse($"'{column.Name}' is a column of '{(t.Source ?? t).Name}': rename it there.");
         if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' cannot be the name of a column the book names: letters and digits, no blanks.");
         if (t.Find(name) != null) return GridChange.Refuse($"'{t.Name}' has a column '{name}' already.");
