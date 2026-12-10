@@ -1331,7 +1331,7 @@
         showChartView();
         const across = chartBox.querySelector('.across');
         if (across && scrolled) across.scrollTop = scrolled;
-        chartBox.classList.toggle('pannable', !!(chartScale && chart && chartScale.name === chart.name || chartView || across && across.scrollHeight > across.clientHeight));
+        chartBox.classList.toggle('pannable', !!(scaled() || chartView || across && across.scrollHeight > across.clientHeight));
     }
 
     // ---- a chart nearer and farther ----
@@ -1340,10 +1340,12 @@
     // it shown is its `viewBox`: the marks, the lines and the texts are made larger together, as a picture is looked at
     // nearer. Never smaller than the whole. Ctrl+0: the whole again. Of one chart: another shown is shown whole.
     let chartView = null;             // { name, k, x, y }: the chart, how many times larger, the drawing's place at the top left
-    // A chart with an axis of numbers is looked at nearer along that axis alone: `chartScale` is the part of it shown,
-    // `chartAxis` where the axis is in the drawing last drawn (to tell the number under the pointer).
-    let chartScale = null;            // { name, low, high }
-    let chartAxis = null;             // { name, root, across, from, length, low, high, whole: [low, high] }
+    // A chart standing up (bars, lines, areas) is looked at nearer across alone: its rows spread wider than the frame, the
+    // numbers up the side as they were. `chartScale` is how much wider and how far it is slid; `chartAxis` where the plot
+    // is in the drawing last drawn.
+    let chartScale = null;            // { name, k, off }: k times as wide, slid by off (of the wider plot's pixels)
+    let chartAxis = null;             // { name, root, left, plotW, n }
+    function scaled() { return chartScale && chart && chartScale.name === chart.name ? chartScale : null; }
     function chartDrawn() { return chartBox.hidden || chartBox.classList.contains('numbers') ? null : chartBox.querySelector(':scope > svg, .across > svg, .pie > svg'); }
     function showChartView() {
         const drawn = chartDrawn();
@@ -1355,26 +1357,24 @@
         chartView.y = Math.min(Math.max(chartView.y, 0), h - h / k);
         drawn.setAttribute('viewBox', `${chartView.x} ${chartView.y} ${w / k} ${h / k}`);
     }
-    // Ctrl and the wheel over a chart with an axis of numbers: the axis stretched, the number under the pointer staying
-    // under it. Out to the whole, it is the chart as it is drawn by itself again.
+    // Ctrl and the wheel over a chart standing up: wider or narrower across, what is under the pointer staying under it.
+    // Narrower than the frame it is not: back to it, it is the chart as it is drawn by itself again. Wider, up to a row
+    // 120 pixels wide (and four times the frame at least, for a chart of few rows).
     function scaleChart(nearer, e) {
         const a = chartAxis;
         if (!a || !a.root || !chart || a.name !== chart.name || !a.root.isConnected) return false;
-        const p = drawingPoint(a.root, e);
-        const part = Math.min(Math.max(a.across ? (p.x - a.from) / a.length : (a.from - p.y) / a.length, 0), 1);
-        const at = a.low + part * (a.high - a.low), span = (a.high - a.low) / (nearer ? 1.1 : 1 / 1.1);
-        const [wholeLow, wholeHigh] = a.whole, wholeSpan = wholeHigh - wholeLow;
-        if (span >= wholeSpan * 0.999) chartScale = null;
-        else {
-            // (Never nearer than a thousandth of the whole; farther, kept within the whole.)
-            const s = Math.max(span, wholeSpan / 1000);
-            let low = at - part * s;
-            low = Math.min(Math.max(low, wholeLow), wholeHigh - s);
-            chartScale = { name: chart.name, low, high: low + s };
-        }
+        if (a.down) return scaleDown(a, nearer, e);
+        const was = scaled() || { k: 1, off: 0 };
+        const most = Math.max(4, a.n * 120 / a.plotW);
+        let k = Math.min(Math.max(was.k * (nearer ? 1.1 : 1 / 1.1), 1), most);
+        if (k < 1.04) k = 1;
+        if (k === was.k) return true;
+        const px = Math.min(Math.max(drawingPoint(a.root, e).x - a.left, 0), a.plotW);
+        const part = (px + was.off) / (a.plotW * was.k);
+        chartScale = k === 1 ? null : { name: chart.name, k, off: Math.min(Math.max(part * a.plotW * k - px, 0), a.plotW * (k - 1)) };
         chartTip.hidden = true;
         drawChart();
-        showMessage(Math.round(wholeSpan / ((chartScale ? chartScale.high - chartScale.low : wholeSpan)) * 100) + '%', false);
+        showMessage(Math.round(k * 100) + '%', false);
         return true;
     }
     function zoomChart(next, clientX, clientY) {
@@ -1394,13 +1394,30 @@
         showMessage(Math.round(next * 100) + '%', false);
         return true;
     }
-    // Held and moved, a chart goes with the hand: looked at nearer, along its axis of numbers (a pie, the part of it shown);
-    // bars lying that are more than the frame holds, up and down too (DESIGN.md §11.67).
+    // Bars lying: taller or shorter down, the row under the pointer staying under it (the frame scrolled to keep it there).
+    // Up to a row 120 pixels thick, and four times as thick at least.
+    function scaleDown(a, nearer, e) {
+        const was = scaled() || { k: 1 };
+        let k = Math.min(Math.max(was.k * (nearer ? 1.1 : 1 / 1.1), 1), Math.max(4, 120 / a.base));
+        if (k < 1.04) k = 1;
+        if (k === was.k) return true;
+        const y = drawingPoint(a.root, e).y, part = (y - a.topGap) / (a.n * a.band);
+        const across = chartBox.querySelector('.across'), scrolled = across ? across.scrollTop : 0;
+        chartScale = k === 1 ? null : { name: chart.name, k, off: 0 };
+        chartTip.hidden = true;
+        drawChart();
+        const now = chartBox.querySelector('.across');
+        if (now && chartAxis && chartAxis.down) now.scrollTop = scrolled + (a.topGap + part * a.n * chartAxis.band) - y;
+        showMessage(Math.round(k * 100) + '%', false);
+        return true;
+    }
+    // Held and moved, a chart goes with the hand: wider than the frame, across (a pie looked at nearer, the part of it
+    // shown); bars lying that are more than the frame holds, up and down (DESIGN.md §11.67).
     let chartDrag = null, chartFrame = 0;
     chartBox.addEventListener('mousedown', e => {
         if (e.button !== 0 || !chart || chartBox.classList.contains('numbers') || !e.target.closest || !e.target.closest('svg')) return;
         const across = chartBox.querySelector('.across');
-        chartDrag = { x: e.clientX, y: e.clientY, moved: false, scale: chartScale && chartScale.name === chart.name ? { ...chartScale } : null,
+        chartDrag = { x: e.clientX, y: e.clientY, moved: false, scale: scaled() ? { ...chartScale } : null,
             view: chartView ? { ...chartView } : null, scrollTop: across ? across.scrollTop : 0 };
         e.preventDefault();
     });
@@ -1413,13 +1430,11 @@
         chartTip.hidden = true;
         chartBox.classList.add('held');
         const a = chartAxis, across = chartBox.querySelector('.across');
-        if (across && a && a.across) across.scrollTop = d.scrollTop - dy;
-        if (d.scale && a && a.root && chart && a.name === chart.name) {
-            // The numbers go with the hand: down the axis drawn upward, the part shown is of larger numbers.
-            const span = d.scale.high - d.scale.low, per = span / a.length;
-            const [wholeLow, wholeHigh] = a.whole;
-            const low = Math.min(Math.max(d.scale.low + (a.across ? -dx : dy) * per, wholeLow), wholeHigh - span);
-            chartScale = { name: chart.name, low, high: low + span };
+        if (across) across.scrollTop = d.scrollTop - dy;
+        if (d.scale && a && a.root && !a.down && chart && a.name === chart.name) {
+            // The rows go with the hand: dragged to the left, the later ones come into the frame.
+            const per = a.root.width.baseVal.value / a.root.getBoundingClientRect().width;
+            chartScale = { name: chart.name, k: d.scale.k, off: Math.min(Math.max(d.scale.off - dx * per, 0), a.plotW * (d.scale.k - 1)) };
             if (!chartFrame) chartFrame = requestAnimationFrame(() => { chartFrame = 0; drawChart(); });
         } else if (d.view && chartView) {
             const drawn = chartDrawn();
@@ -1519,16 +1534,8 @@
             const sums = sign => c.categories.map((_, i) => series.reduce((sum, s) => sum + (sign * (s.values[i] || 0) > 0 ? s.values[i] : 0), 0));
             [low, high] = [Math.min(0, ...sums(-1)), Math.max(0, ...sums(1))];
         }
-        let ticks = ticksOver(low, high);
+        const ticks = ticksOver(low, high);
         [low, high] = [ticks[0], ticks[ticks.length - 1]];
-        // Looked at nearer (Ctrl and the wheel): a part of the numbers' axis, the marks as thick and the texts as large as
-        // ever, the ticks those that fall in it (DESIGN.md §11.67).
-        const whole = [low, high];
-        if (chartScale && chartScale.name === c.name) {
-            [low, high] = [chartScale.low, chartScale.high];
-            const inside = ticksOver(low, high).filter(v => v >= low - (high - low) * 1e-9 && v <= high + (high - low) * 1e-9);
-            ticks = inside.length >= 2 ? inside : [low, high];
-        }
         const compact = Math.max(Math.abs(low), Math.abs(high)) >= 10000;
         const tick = v => compact ? v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString(undefined, { maximumFractionDigits: 4 });
         const full = v => v.toLocaleString(undefined, { maximumFractionDigits: 4 }) + (c.unit ? ' ' + c.unit : '');
@@ -1536,7 +1543,7 @@
         const measure = document.createElement('canvas').getContext('2d');
         measure.font = getComputedStyle(chartBox).font;
         const wide = text => measure.measureText(text).width;
-        if (c.kind === 'barh') { chartAxis = { pending: whole }; drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height); return; }
+        if (c.kind === 'barh') { chartAxis = null; drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height); return; }
         // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
         const ends = lined && series.length <= 4 ? series.map(s => {
             let last = n - 1;
@@ -1547,25 +1554,29 @@
         let right = 16;
         const plotH = height - topGap - bottom;
         const y = v => topGap + plotH - (v - low) / (high - low) * plotH;
-        let labelEnds = ends.length > 0 && ends.every(e => e === n - 1);
+        // Wider than the frame (Ctrl and the wheel): the rows spread across, slid as the reader slid them (DESIGN.md §11.67).
+        const wider = scaled() && scaled().name === c.name ? scaled() : null;
+        // (The names at the ends of the lines stand past the plot: wider than the frame, the ends are not in sight.)
+        let labelEnds = !wider && ends.length > 0 && ends.every(e => e === n - 1);
         if (labelEnds) {
             const at = series.map(s => y(s.values[n - 1])).sort((a, b) => a - b);
             labelEnds = at.every((v, i) => i === 0 || v - at[i - 1] >= 14);       // names that would sit on one another are left to the legend
         }
         if (labelEnds) right = Math.max(...series.map(s => wide(s.name))) + 18;
-        const plotW = width - left - right, band = plotW / n;
+        const plotW = width - left - right, inner = plotW * (wider ? wider.k : 1);
+        const off = wider ? Math.min(Math.max(wider.off, 0), inner - plotW) : 0, band = inner / n;
         // Bars stand in the middle of their share of the width; the points of a line go from edge to edge.
-        const x = lined ? i => left + 12 + (n === 1 ? (plotW - 24) / 2 : (plotW - 24) * i / (n - 1)) : i => left + band * (i + 0.5);
+        const x = lined ? i => left - off + 12 + (n === 1 ? (inner - 24) / 2 : (inner - 24) * i / (n - 1)) : i => left - off + band * (i + 0.5);
 
         const root = svg('svg', { width, height, role: 'img', 'aria-label': `${c.name}: ${c.kind}, ${series.map(s => s.name).join(', ')}` });
-        chartAxis = { name: c.name, root, across: false, from: topGap + plotH, length: plotH, low, high, whole };
+        chartAxis = { name: c.name, root, left, plotW, n };
         // The grid and the axis: hairlines, a step off the surface.
         for (const v of ticks) {
             if (v === 0 || shape.grid) root.append(svg('line', { x1: left, x2: left + plotW, y1: y(v), y2: y(v), class: v === 0 ? 'base' : 'grid' }));
             root.append(svg('text', { x: left - 8, y: y(v) + 4, class: 'tick', 'text-anchor': 'end' }, tick(v)));
         }
         // The names along the bottom: every one when they fit side by side, else every second, third…
-        const widest = Math.max(...c.categories.map(wide)), every = Math.max(Math.ceil((widest + 10) / (lined && n > 1 ? (plotW - 24) / (n - 1) : band)), 1);
+        const widest = Math.max(...c.categories.map(wide)), every = Math.max(Math.ceil((widest + 10) / (lined && n > 1 ? (inner - 24) / (n - 1) : band)), 1);
         c.categories.forEach((name, i) => {
             if (i % every === 0) root.append(svg('text', { x: x(i), y: height - 8, class: 'tick', 'text-anchor': 'middle' }, name));
         });
@@ -1655,9 +1666,9 @@
         const over = svg('rect', { x: left, y: topGap, width: plotW, height: plotH, fill: 'transparent' });
         over.addEventListener('mousemove', e => {
             const at = drawingPoint(root, e).x;
-            const i = Math.min(Math.max(lined && n > 1 ? Math.round((at - left - 12) / ((plotW - 24) / (n - 1))) : Math.floor((at - left) / band), 0), n - 1);
+            const i = Math.min(Math.max(lined && n > 1 ? Math.round((at - left + off - 12) / ((inner - 24) / (n - 1))) : Math.floor((at - left + off) / band), 0), n - 1);
             if (lined) { cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible'); }
-            else { hover.setAttribute('x', left + band * i); hover.setAttribute('width', band); hover.setAttribute('visibility', 'visible'); }
+            else { hover.setAttribute('x', left - off + band * i); hover.setAttribute('width', band); hover.setAttribute('visibility', 'visible'); }
             chartTip.replaceChildren(el('div', 'at', c.categories[i]));
             series.forEach((s, k) => {
                 const row = el('div', 'row');
@@ -1677,25 +1688,25 @@
         });
         over.addEventListener('mouseleave', () => { chartTip.hidden = true; cross.setAttribute('visibility', 'hidden'); hover.setAttribute('visibility', 'hidden'); });
         root.append(over);
-        clipMarks(root, left, topGap, plotW, plotH);
+        if (wider) clipAcross(root, left, plotW, height);
         chartBox.append(root);
     }
 
-    // Looked at nearer, the marks are cut at the edges of the plot: a bar taller than the part shown, a line that goes out
-    // of it. (Not when the whole is shown: a number over a bar, a point at the top, stand a little out of it as before.)
-    function clipMarks(root, x, y, w, h) {
-        if (!chartScale || !chart || chartScale.name !== chart.name) return;
+    // Wider than the frame, what is drawn of the rows is cut at the plot's left and right edges: the bars, the lines, the
+    // names along the bottom, the numbers over the bars. The numbers up the side and the lines across stay whole.
+    function clipAcross(root, x, w, h) {
         const NS = 'http://www.w3.org/2000/svg', id = 'plotclip';
         const clip = document.createElementNS(NS, 'clipPath'), rect = document.createElementNS(NS, 'rect');
         clip.setAttribute('id', id);
-        for (const [k, v] of [['x', x], ['y', y], ['width', w], ['height', h]]) rect.setAttribute(k, v);
+        for (const [k, v] of [['x', x], ['y', 0], ['width', w], ['height', h]]) rect.setAttribute(k, v);
         clip.append(rect);
         for (const one of [...root.children]) {
             const tag = one.tagName;
-            const mark = tag === 'path' || tag === 'circle' || tag === 'polyline'
-                || tag === 'rect' && one.getAttribute('fill') !== 'transparent' && !one.classList.contains('hover')
-                || tag === 'text' && one.classList.contains('label');
-            if (mark) one.setAttribute('clip-path', `url(#${id})`);
+            const across = tag === 'path' || tag === 'circle' || tag === 'polyline'
+                || tag === 'rect' && one.getAttribute('fill') !== 'transparent'
+                || tag === 'line' && one.classList.contains('cross')
+                || tag === 'text' && (one.classList.contains('label') || one.getAttribute('text-anchor') === 'middle');
+            if (across) one.setAttribute('clip-path', `url(#${id})`);
         }
         root.prepend(clip);
     }
@@ -1707,7 +1718,10 @@
         const shape = CHART_SHAPES[c.style] || CHART_SHAPES.standard, thick = shape.bar / 24;
         const each = (count === 1 ? 16 : Math.max(Math.min(12, 44 / count), 5)) * thick, group = count * each + (count - 1) * 2;
         const topGap = 10, bottom = 26;
-        let band = Math.max(group + 10, Math.min((height - topGap - bottom) / n, group + 28));
+        const base = Math.max(group + 10, Math.min((height - topGap - bottom) / n, group + 28));
+        // Taller than the frame (Ctrl and the wheel): the rows spread down, each as thick as before, and scrolled to.
+        const taller = scaled() && scaled().name === c.name ? scaled() : null;
+        const band = base * (taller ? taller.k : 1);
         const total = Math.max(n * band + topGap + bottom, height);
         if (total > height) width -= 14;        // (the bar to scroll by)
         // The names: as wide as the widest, up to a third of the frame (a longer one is cut, and told whole to the pointer).
@@ -1723,7 +1737,6 @@
         const plotW = width - left - right, plotH = n * band;
         const x = v => left + (v - low) / (high - low) * plotW, y = i => topGap + band * i;
         const root = svg('svg', { width, height: total, role: 'img', 'aria-label': `${c.name}: ${c.kind}, ${series.map(s => s.name).join(', ')}` });
-        chartAxis = { name: c.name, root, across: true, from: left, length: plotW, low, high, whole: chartAxis && chartAxis.pending || [low, high] };
         for (const v of ticks) {
             if (v === 0 || shape.grid) root.append(svg('line', { x1: x(v), x2: x(v), y1: topGap, y2: topGap + plotH, class: v === 0 ? 'base' : 'grid' }));
             root.append(svg('text', { x: x(v), y: topGap + plotH + 16, class: 'tick', 'text-anchor': 'middle' }, tick(v)));
@@ -1765,7 +1778,7 @@
         });
         over.addEventListener('mouseleave', () => { chartTip.hidden = true; hover.setAttribute('visibility', 'hidden'); });
         root.append(over);
-        clipMarks(root, left, topGap, plotW, plotH);
+        chartAxis = { name: c.name, root, down: true, topGap, n, base, band };
         const box = el('div', 'across');
         box.append(root);
         chartBox.append(box);
@@ -2415,6 +2428,7 @@
         if (!e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
         // Over a chart: the chart nearer and farther, at the pointer.
+        // (Bars lying are made taller: their rows go down.)
         if (chart && chartBox.contains(e.target) && chart.kind !== 'pie' && !chartBox.classList.contains('numbers')) { scaleChart(e.deltaY < 0, e); return; }
         if (chart && chartBox.contains(e.target) && zoomChart((chartView && chart && chartView.name === chart.name ? chartView.k : 1) * Math.pow(1.1, e.deltaY < 0 ? 1 : -1), e.clientX, e.clientY)) return;
         zoomTo(zoom * Math.pow(1.1, e.deltaY < 0 ? 1 : -1), e.clientX, e.clientY);
