@@ -1323,7 +1323,119 @@
         return ticks;
     }
 
+    // Drawn anew (a book calculated again, the frame made larger): as near as the reader had it (DESIGN.md §11.67).
     function drawChart() {
+        // (Bars lying, scrolled: where they were scrolled to, after it is drawn anew, as when it is dragged.)
+        const was = chartBox.querySelector('.across'), scrolled = was ? was.scrollTop : 0;
+        drawChartNow();
+        showChartView();
+        const across = chartBox.querySelector('.across');
+        if (across && scrolled) across.scrollTop = scrolled;
+        chartBox.classList.toggle('pannable', !!(chartScale && chart && chartScale.name === chart.name || chartView || across && across.scrollHeight > across.clientHeight));
+    }
+
+    // ---- a chart nearer and farther ----
+
+    // Ctrl and the wheel over a chart: the drawing larger or smaller, what is under the pointer staying under it. The part of
+    // it shown is its `viewBox`: the marks, the lines and the texts are made larger together, as a picture is looked at
+    // nearer. Never smaller than the whole. Ctrl+0: the whole again. Of one chart: another shown is shown whole.
+    let chartView = null;             // { name, k, x, y }: the chart, how many times larger, the drawing's place at the top left
+    // A chart with an axis of numbers is looked at nearer along that axis alone: `chartScale` is the part of it shown,
+    // `chartAxis` where the axis is in the drawing last drawn (to tell the number under the pointer).
+    let chartScale = null;            // { name, low, high }
+    let chartAxis = null;             // { name, root, across, from, length, low, high, whole: [low, high] }
+    function chartDrawn() { return chartBox.hidden || chartBox.classList.contains('numbers') ? null : chartBox.querySelector(':scope > svg, .across > svg, .pie > svg'); }
+    function showChartView() {
+        const drawn = chartDrawn();
+        if (!drawn) return;
+        if (!chartView || !chart || chartView.name !== chart.name || chartView.k === 1) { chartView = null; drawn.removeAttribute('viewBox'); return; }
+        const w = drawn.width.baseVal.value, h = drawn.height.baseVal.value, k = chartView.k;
+        // (Kept within the drawing: the frame made smaller since, or the drawing shorter, does not show what is past it.)
+        chartView.x = Math.min(Math.max(chartView.x, 0), w - w / k);
+        chartView.y = Math.min(Math.max(chartView.y, 0), h - h / k);
+        drawn.setAttribute('viewBox', `${chartView.x} ${chartView.y} ${w / k} ${h / k}`);
+    }
+    // Ctrl and the wheel over a chart with an axis of numbers: the axis stretched, the number under the pointer staying
+    // under it. Out to the whole, it is the chart as it is drawn by itself again.
+    function scaleChart(nearer, e) {
+        const a = chartAxis;
+        if (!a || !a.root || !chart || a.name !== chart.name || !a.root.isConnected) return false;
+        const p = drawingPoint(a.root, e);
+        const part = Math.min(Math.max(a.across ? (p.x - a.from) / a.length : (a.from - p.y) / a.length, 0), 1);
+        const at = a.low + part * (a.high - a.low), span = (a.high - a.low) / (nearer ? 1.1 : 1 / 1.1);
+        const [wholeLow, wholeHigh] = a.whole, wholeSpan = wholeHigh - wholeLow;
+        if (span >= wholeSpan * 0.999) chartScale = null;
+        else {
+            // (Never nearer than a thousandth of the whole; farther, kept within the whole.)
+            const s = Math.max(span, wholeSpan / 1000);
+            let low = at - part * s;
+            low = Math.min(Math.max(low, wholeLow), wholeHigh - s);
+            chartScale = { name: chart.name, low, high: low + s };
+        }
+        chartTip.hidden = true;
+        drawChart();
+        showMessage(Math.round(wholeSpan / ((chartScale ? chartScale.high - chartScale.low : wholeSpan)) * 100) + '%', false);
+        return true;
+    }
+    function zoomChart(next, clientX, clientY) {
+        const drawn = chartDrawn();
+        if (!drawn) return false;
+        next = Math.min(Math.max(next, 1), 20);
+        if (next < 1.04) next = 1;
+        const was = chartView && chartView.name === chart.name ? chartView : { k: 1, x: 0, y: 0 };
+        if (next === was.k) return true;
+        const w = drawn.width.baseVal.value, h = drawn.height.baseVal.value, box = drawn.getBoundingClientRect();
+        // The place under the pointer, as a part of the frame across and down, and in the drawing's places.
+        const fx = Math.min(Math.max((clientX - box.left) / box.width, 0), 1), fy = Math.min(Math.max((clientY - box.top) / box.height, 0), 1);
+        const ux = was.x + fx * w / was.k, uy = was.y + fy * h / was.k;
+        chartView = { name: chart.name, k: next, x: ux - fx * w / next, y: uy - fy * h / next };
+        chartTip.hidden = true;
+        showChartView();
+        showMessage(Math.round(next * 100) + '%', false);
+        return true;
+    }
+    // Held and moved, a chart goes with the hand: looked at nearer, along its axis of numbers (a pie, the part of it shown);
+    // bars lying that are more than the frame holds, up and down too (DESIGN.md §11.67).
+    let chartDrag = null, chartFrame = 0;
+    chartBox.addEventListener('mousedown', e => {
+        if (e.button !== 0 || !chart || chartBox.classList.contains('numbers') || !e.target.closest || !e.target.closest('svg')) return;
+        const across = chartBox.querySelector('.across');
+        chartDrag = { x: e.clientX, y: e.clientY, moved: false, scale: chartScale && chartScale.name === chart.name ? { ...chartScale } : null,
+            view: chartView ? { ...chartView } : null, scrollTop: across ? across.scrollTop : 0 };
+        e.preventDefault();
+    });
+    window.addEventListener('mousemove', e => {
+        const d = chartDrag;
+        if (!d) return;
+        const dx = e.clientX - d.x, dy = e.clientY - d.y;
+        if (!d.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+        d.moved = true;
+        chartTip.hidden = true;
+        chartBox.classList.add('held');
+        const a = chartAxis, across = chartBox.querySelector('.across');
+        if (across && a && a.across) across.scrollTop = d.scrollTop - dy;
+        if (d.scale && a && a.root && chart && a.name === chart.name) {
+            // The numbers go with the hand: down the axis drawn upward, the part shown is of larger numbers.
+            const span = d.scale.high - d.scale.low, per = span / a.length;
+            const [wholeLow, wholeHigh] = a.whole;
+            const low = Math.min(Math.max(d.scale.low + (a.across ? -dx : dy) * per, wholeLow), wholeHigh - span);
+            chartScale = { name: chart.name, low, high: low + span };
+            if (!chartFrame) chartFrame = requestAnimationFrame(() => { chartFrame = 0; drawChart(); });
+        } else if (d.view && chartView) {
+            const drawn = chartDrawn();
+            if (!drawn) return;
+            const box = drawn.getBoundingClientRect(), w = drawn.width.baseVal.value, h = drawn.height.baseVal.value;
+            chartView.x = d.view.x - dx * (w / d.view.k) / box.width;
+            chartView.y = d.view.y - dy * (h / d.view.k) / box.height;
+            showChartView();
+        }
+    });
+    window.addEventListener('mouseup', () => { if (chartDrag) { chartDrag = null; chartBox.classList.remove('held'); } });
+
+    // A place of the pointer in the places of a drawing, however near it is looked at.
+    function drawingPoint(root, e) { return new DOMPoint(e.clientX, e.clientY).matrixTransform(root.getScreenCTM().inverse()); }
+
+    function drawChartNow() {
         const c = chart, NS = 'http://www.w3.org/2000/svg';
         const svg = (tag, attrs, text) => {
             const node = document.createElementNS(NS, tag);
@@ -1407,8 +1519,16 @@
             const sums = sign => c.categories.map((_, i) => series.reduce((sum, s) => sum + (sign * (s.values[i] || 0) > 0 ? s.values[i] : 0), 0));
             [low, high] = [Math.min(0, ...sums(-1)), Math.max(0, ...sums(1))];
         }
-        const ticks = ticksOver(low, high);
+        let ticks = ticksOver(low, high);
         [low, high] = [ticks[0], ticks[ticks.length - 1]];
+        // Looked at nearer (Ctrl and the wheel): a part of the numbers' axis, the marks as thick and the texts as large as
+        // ever, the ticks those that fall in it (DESIGN.md §11.67).
+        const whole = [low, high];
+        if (chartScale && chartScale.name === c.name) {
+            [low, high] = [chartScale.low, chartScale.high];
+            const inside = ticksOver(low, high).filter(v => v >= low - (high - low) * 1e-9 && v <= high + (high - low) * 1e-9);
+            ticks = inside.length >= 2 ? inside : [low, high];
+        }
         const compact = Math.max(Math.abs(low), Math.abs(high)) >= 10000;
         const tick = v => compact ? v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString(undefined, { maximumFractionDigits: 4 });
         const full = v => v.toLocaleString(undefined, { maximumFractionDigits: 4 }) + (c.unit ? ' ' + c.unit : '');
@@ -1416,7 +1536,7 @@
         const measure = document.createElement('canvas').getContext('2d');
         measure.font = getComputedStyle(chartBox).font;
         const wide = text => measure.measureText(text).width;
-        if (c.kind === 'barh') { drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height); return; }
+        if (c.kind === 'barh') { chartAxis = { pending: whole }; drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height); return; }
         // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
         const ends = lined && series.length <= 4 ? series.map(s => {
             let last = n - 1;
@@ -1438,6 +1558,7 @@
         const x = lined ? i => left + 12 + (n === 1 ? (plotW - 24) / 2 : (plotW - 24) * i / (n - 1)) : i => left + band * (i + 0.5);
 
         const root = svg('svg', { width, height, role: 'img', 'aria-label': `${c.name}: ${c.kind}, ${series.map(s => s.name).join(', ')}` });
+        chartAxis = { name: c.name, root, across: false, from: topGap + plotH, length: plotH, low, high, whole };
         // The grid and the axis: hairlines, a step off the surface.
         for (const v of ticks) {
             if (v === 0 || shape.grid) root.append(svg('line', { x1: left, x2: left + plotW, y1: y(v), y2: y(v), class: v === 0 ? 'base' : 'grid' }));
@@ -1533,8 +1654,7 @@
         // Over the plot: the place the mouse is over, and what every series is there.
         const over = svg('rect', { x: left, y: topGap, width: plotW, height: plotH, fill: 'transparent' });
         over.addEventListener('mousemove', e => {
-            const box = root.getBoundingClientRect();
-            const at = e.clientX - box.left;
+            const at = drawingPoint(root, e).x;
             const i = Math.min(Math.max(lined && n > 1 ? Math.round((at - left - 12) / ((plotW - 24) / (n - 1))) : Math.floor((at - left) / band), 0), n - 1);
             if (lined) { cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible'); }
             else { hover.setAttribute('x', left + band * i); hover.setAttribute('width', band); hover.setAttribute('visibility', 'visible'); }
@@ -1557,7 +1677,27 @@
         });
         over.addEventListener('mouseleave', () => { chartTip.hidden = true; cross.setAttribute('visibility', 'hidden'); hover.setAttribute('visibility', 'hidden'); });
         root.append(over);
+        clipMarks(root, left, topGap, plotW, plotH);
         chartBox.append(root);
+    }
+
+    // Looked at nearer, the marks are cut at the edges of the plot: a bar taller than the part shown, a line that goes out
+    // of it. (Not when the whole is shown: a number over a bar, a point at the top, stand a little out of it as before.)
+    function clipMarks(root, x, y, w, h) {
+        if (!chartScale || !chart || chartScale.name !== chart.name) return;
+        const NS = 'http://www.w3.org/2000/svg', id = 'plotclip';
+        const clip = document.createElementNS(NS, 'clipPath'), rect = document.createElementNS(NS, 'rect');
+        clip.setAttribute('id', id);
+        for (const [k, v] of [['x', x], ['y', y], ['width', w], ['height', h]]) rect.setAttribute(k, v);
+        clip.append(rect);
+        for (const one of [...root.children]) {
+            const tag = one.tagName;
+            const mark = tag === 'path' || tag === 'circle' || tag === 'polyline'
+                || tag === 'rect' && one.getAttribute('fill') !== 'transparent' && !one.classList.contains('hover')
+                || tag === 'text' && one.classList.contains('label');
+            if (mark) one.setAttribute('clip-path', `url(#${id})`);
+        }
+        root.prepend(clip);
     }
 
     // Bars lying: the names down the left (each whole on its own line, so that long names and many of them are read),
@@ -1583,6 +1723,7 @@
         const plotW = width - left - right, plotH = n * band;
         const x = v => left + (v - low) / (high - low) * plotW, y = i => topGap + band * i;
         const root = svg('svg', { width, height: total, role: 'img', 'aria-label': `${c.name}: ${c.kind}, ${series.map(s => s.name).join(', ')}` });
+        chartAxis = { name: c.name, root, across: true, from: left, length: plotW, low, high, whole: chartAxis && chartAxis.pending || [low, high] };
         for (const v of ticks) {
             if (v === 0 || shape.grid) root.append(svg('line', { x1: x(v), x2: x(v), y1: topGap, y2: topGap + plotH, class: v === 0 ? 'base' : 'grid' }));
             root.append(svg('text', { x: x(v), y: topGap + plotH + 16, class: 'tick', 'text-anchor': 'middle' }, tick(v)));
@@ -1608,7 +1749,7 @@
         // Over the plot: the line the mouse is over, and what every series is there.
         const over = svg('rect', { x: 0, y: topGap, width, height: plotH, fill: 'transparent' });
         over.addEventListener('mousemove', e => {
-            const i = Math.min(Math.max(Math.floor((e.clientY - root.getBoundingClientRect().top - topGap) / band), 0), n - 1);
+            const i = Math.min(Math.max(Math.floor((drawingPoint(root, e).y - topGap) / band), 0), n - 1);
             hover.setAttribute('y', y(i));
             hover.setAttribute('visibility', 'visible');
             chartTip.replaceChildren(el('div', 'at', c.categories[i]));
@@ -1624,6 +1765,7 @@
         });
         over.addEventListener('mouseleave', () => { chartTip.hidden = true; hover.setAttribute('visibility', 'hidden'); });
         root.append(over);
+        clipMarks(root, left, topGap, plotW, plotH);
         const box = el('div', 'across');
         box.append(root);
         chartBox.append(box);
@@ -1655,6 +1797,7 @@
 
             // What is drawn, with what the style sheet gave each mark written on the mark itself.
             const body = drawn.cloneNode(true), from = [drawn, ...drawn.querySelectorAll('*')], to = [body, ...body.querySelectorAll('*')];
+            body.removeAttribute('viewBox');      // (the whole chart, however near it is looked at here)
             from.forEach((one, i) => {
                 const copy = to[i];
                 if (one === drawn) return;
@@ -2271,10 +2414,14 @@
     window.addEventListener('wheel', e => {
         if (!e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
+        // Over a chart: the chart nearer and farther, at the pointer.
+        if (chart && chartBox.contains(e.target) && chart.kind !== 'pie' && !chartBox.classList.contains('numbers')) { scaleChart(e.deltaY < 0, e); return; }
+        if (chart && chartBox.contains(e.target) && zoomChart((chartView && chart && chartView.name === chart.name ? chartView.k : 1) * Math.pow(1.1, e.deltaY < 0 ? 1 : -1), e.clientX, e.clientY)) return;
         zoomTo(zoom * Math.pow(1.1, e.deltaY < 0 ? 1 : -1), e.clientX, e.clientY);
     }, { passive: false });
     window.addEventListener('keydown', e => {
-        if ((e.ctrlKey || e.metaKey) && e.key === '0' && zoom !== 1) { zoomTo(1, -1, -1); e.preventDefault(); }
+        if ((e.ctrlKey || e.metaKey) && e.key === '0' && chart && (chartView || chartScale)) { chartView = null; chartScale = null; drawChart(); showMessage('100%', false); e.preventDefault(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key === '0' && zoom !== 1) { zoomTo(1, -1, -1); e.preventDefault(); }
         // Ctrl+Shift+Up and Down, on a chart: the kind before, the kind after. At the first and at the last it stays
         // (the order has two ends, so that a reader knows where in it the chart is).
         // Ctrl+Shift+Left and Right, on a chart: the colors before, the colors after (the book's line is written).
