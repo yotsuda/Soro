@@ -89,7 +89,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
                 Texts: TextsOf(wb, table.Decl.Texts)));
         }
 
-        var checks = wb.Checks.Select(c => new CheckModel(wb.LineOf(c.Decl.At), c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated)).ToList();
+        var checks = wb.Checks.Select(c => new CheckModel(wb.LineOf(c.Decl.At), c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated, c.Decl.Label)).ToList();
         var findings = Variants.All(wb).Select(d => new FindingModel(
             d.Severity switch { Severity.Error => "error", Severity.Warning => "warning", _ => "info" }, d.Code, d.Message, d.Line, d.Table, d.Column)).ToList();
         // A view is a table to the screen: its cells are text, and nothing in it is typed or calculated there.
@@ -173,5 +173,5 @@ public sealed record RowModel(string Id, List<CellModel> Cells, string? State, i
 
 public sealed record CellModel(string Text, string? Error);
 
-public sealed record CheckModel(int Line, string Text, string? Table, bool Warn, int Rows, int Failed, int NotEvaluated);
+public sealed record CheckModel(int Line, string Text, string? Table, bool Warn, int Rows, int Failed, int NotEvaluated, string? Label = null);
 public sealed record FindingModel(string Severity, string Code, string Message, int Line, string? Table, string? Column);

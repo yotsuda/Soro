@@ -766,7 +766,36 @@ public static class BookParser
     {
         bool warn = rest.EndsWith(" warn", StringComparison.Ordinal);
         if (warn) rest = rest[..^5].Trim();
-        return new CheckDecl(ExprParser.Parse(rest), warn, s);
+        // A label first (DESIGN.md §11.88): `check "合計がファイルと合う" sum(…) = sum(…)`. No mark between: a formula never
+        // goes on from a string with a name, a number, a date, a string or `(`. A string it does go on from (`"a" = x`,
+        // `"a" - x`) begins the formula, as it always did.
+        string? label = null;
+        if (rest.StartsWith('"') && rest.IndexOf('"', 1) is var close and > 0)
+        {
+            var after = rest[(close + 1)..].TrimStart();
+            if (after.Length > 0 && Begins(after))
+            {
+                label = rest[1..close].Trim();
+                if (label.Length == 0) throw new SyntaxException("a check's label says what must hold: write it between the quotes, or leave them out");
+                rest = after;
+            }
+        }
+        return new CheckDecl(ExprParser.Parse(rest), warn, s, label);
+    }
+
+    // Whether a formula begins here and does not go on from what stood before it.
+    static bool Begins(string text)
+    {
+        Token first;
+        try { first = Lexer.Tokenize(text)[0]; }
+        catch (SyntaxException) { return true; }   // (Not a formula at all: said so of the formula, not of the label.)
+        return first.Kind switch
+        {
+            Tok.Name => !ExprParser.GoesOn.Contains(first.Text),
+            Tok.Sym => first.Text == "(",
+            Tok.End => false,
+            _ => true,
+        };
     }
 
     /// <summary>

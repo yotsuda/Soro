@@ -77,7 +77,8 @@ public sealed record ValueDecl(string Name, Formula Formula, Statement At);
 /// fence, with its lines: its line is the one that opens it.
 /// </summary>
 public sealed record TextDecl(string Text, Statement At);
-public sealed record CheckDecl(Formula Formula, bool Warn, Statement At);
+/// <summary>A check: what must hold. <paramref name="Label"/>: what it is called where it is shown (`check "…" FORMULA`, DESIGN.md §11.88).</summary>
+public sealed record CheckDecl(Formula Formula, bool Warn, Statement At, string? Label = null);
 
 /// <summary>A column a table says (`col 金額 = 単価 * 数量`). One the book makes of another (of a source of a table of several) stands at that one's line.</summary>
 public sealed class ColDecl(string name, Statement at)

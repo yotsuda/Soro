@@ -930,7 +930,10 @@
             const ok = c.failed === 0 && c.notEvaluated === 0;
             if (ok) continue;
             const item = el('div', 'item ' + (c.failed > 0 && !c.warn ? 'error' : 'warning'));
-            item.append(el('span', 'mark', c.failed > 0 ? '✗' : '?'), el('code', '', c.text));
+            // (Said by its label when it has one, the formula over it: DESIGN.md §11.88.)
+            const said = c.label ? el('span', 'label', c.label) : el('code', '', c.text);
+            if (c.label) said.title = c.text;
+            item.append(el('span', 'mark', c.failed > 0 ? '✗' : '?'), said);
             if (c.table) item.append(el('span', 'where', c.failed > 0 ? `${c.table} · ${c.failed}/${c.rows}` : c.table));
             item.addEventListener('click', () => reveal(c.line));
             list.append(item);

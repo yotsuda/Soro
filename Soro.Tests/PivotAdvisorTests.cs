@@ -76,7 +76,7 @@ public class PivotAdvisorTests
         Assert.Contains("  col month = date.yearMonth", book);
         // payee has more names than kind, and both come again: the one with more names goes down, the months across.
         Assert.Contains("pivot summary from data\n  rows payee\n  cols month\n  cell sum(amount)\n  col total = sum(amount)\n  total cell, total", book.Replace("\r\n", "\n"));
-        Assert.Contains("check sum(summary.total) = sum(data.amount)", book);
+        Assert.Contains("check \"the pivot's total is the file's\" sum(summary.total) = sum(data.amount)", book);
         // id numbers the rows: it is not what is summed, and not what names them.
         Assert.DoesNotContain("id", book.Split('\n').Where(l => l.StartsWith("  ")).SelectMany(l => l.Split(' ', '(', ')')));
         var pivot = wb.Tables.Single(t => t.Name == "summary");
@@ -95,7 +95,7 @@ public class PivotAdvisorTests
         Assert.Equal(3, Advise(csv, by: "kind").Calculated.Tables.Single(t => t.Name == "summary").RowCount);
         // A column of numbers that are amounts: it is what is added up.
         Assert.Contains("  rows payee\n  cols month\n  cell sum(qty)", Pivot("qty"));
-        Assert.Contains("check sum(summary.total) = sum(data.qty)", Pivot("qty"));
+        Assert.Contains("check \"the pivot's total is the file's\" sum(summary.total) = sum(data.qty)", Pivot("qty"));
         // A date: its months down the rows.
         Assert.Contains("  col month = date.yearMonth", Pivot("date"));
         Assert.Contains("  rows month\n  col total = sum(amount)", Pivot("date"));

@@ -136,9 +136,9 @@ public static partial class XlsxExport
                 var table = check.Table == null ? null : wb.FindTable(check.Table);
                 string? formula = null;
                 try { formula = Entered(formulas, formulas.ForCheck(table, check.Decl.Formula)); formulaCount++; }
-                catch (NotSupportedException e) { notes.Add($"The check `{check.Decl.Formula.Text}` is written as its result, not as a formula: {e.Message}."); }
+                catch (NotSupportedException e) { notes.Add($"The check {(check.Decl.Label is { } l ? $"\"{l}\" " : "")}`{check.Decl.Formula.Text}` is written as its result, not as a formula: {e.Message}."); }
                 sheet.Row([
-                    Cell.Text(check.Decl.Formula.Text), Cell.Text(check.Table ?? ""),
+                    Cell.Text(check.Decl.Label ?? check.Decl.Formula.Text), Cell.Text(check.Table ?? ""),
                     check.NotEvaluated > 0 && formula == null ? Cell.Blank : Cell.Of(wb, BoolValue.Of(check.Passed), 0, formula),
                     Cell.Text(check.Decl.Warn ? "warn" : ""),
                 ]);

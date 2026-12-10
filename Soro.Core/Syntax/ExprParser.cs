@@ -10,6 +10,8 @@ public sealed class ExprParser
 {
     public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countn", "stdev", "stdevp", "var", "varp", "cumsum", "prev", "next"];
     static readonly string[] Reserved = ["where", "by", "sort", "and", "or", "not", "has"];
+    /// <summary>The words a formula goes on with after what it has read (`a and b`, `明細 where …`): not `not`, which only begins one.</summary>
+    public static readonly string[] GoesOn = ["where", "by", "sort", "and", "or", "has"];
     static readonly string[] Comparisons = ["=", "!=", "<", "<=", ">", ">="];
 
     readonly List<Token> _tokens;

@@ -171,7 +171,6 @@ public static class PivotAdvisor
             $"- **{pivot}**: {chosen}。`rows`・`cols`・`cell` を書き換えると別の集計になります。**{chart}** はその図です。"));
         if (byMonth != null) sb.AppendLine(Say($"- **{byMonth}**: {whatSaid} for each {month}; **{trend}** draws it as a line.", $"- **{byMonth}**: {month}ごとの {whatSaid}。**{trend}** はその折れ線です。"));
         if (byOther != null) sb.AppendLine(Say($"- **{byOther}**: {whatSaid} for each {other!.Name}.", $"- **{byOther}**: {other!.Name}ごとの {whatSaid}。"));
-        if (measure != null || every != null) sb.AppendLine(Say("- The check at the end: the pivot's total is the file's.", "- 最後の `check`: ピボットの合計がファイルの合計と合うこと。"));
         sb.AppendLine();
         sb.AppendLine(Say("To add a calculated column, write `col NAME = FORMULA` under the table.", "計算する列は、表の下に `col 名前 = 式` と書き足します。"));
         sb.AppendLine("```");
@@ -218,8 +217,10 @@ public static class PivotAdvisor
         // The pivot loses nothing: its total is the file's.
         // (Rows are counted by a column that every row has a value in; with none such, the check is left out.)
         sb.AppendLine();
-        if (measure != null) sb.AppendLine($"check sum({pivot}.{total}) = sum({table}.{summed})");
-        else if (every != null) sb.AppendLine($"check sum({pivot}.{total}) = count({table}.{every.Name})");
+        // (Called by what it says, where it is shown: DESIGN.md §11.88.)
+        var holds = Say("the pivot's total is the file's", "ピボットの合計がファイルの合計と合う");
+        if (measure != null) sb.AppendLine($"check \"{holds}\" sum({pivot}.{total}) = sum({table}.{summed})");
+        else if (every != null) sb.AppendLine($"check \"{holds}\" sum({pivot}.{total}) = count({table}.{every.Name})");
         var more = new[] { chart, byMonth, trend, byOther }.OfType<string>();
         return new PivotAdvice(sb.ToString(), Say($"A pivot was made ({chosen}), with {string.Join(", ", more)}.", $"ピボットを作りました（{chosen}）。ほかに {string.Join("、", more)} も。"));
     }

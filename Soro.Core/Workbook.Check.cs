@@ -339,18 +339,19 @@ public sealed partial class Workbook
             details.Add(Describe(t, r, check.Formula, ctx, trace));
         }
 
-        var text = check.Formula.Text;
+        // (With a label, it is named by it, and the formula is said after it: DESIGN.md §11.88.)
+        var text = check.Label is { } label ? $"\"{label}\" (`{check.Formula.Text}`)" : $"`{check.Formula.Text}`";
         if (failed > 0)
         {
             var more = failed > details.Count ? $"; and {failed - details.Count} more" : "";
             var scope = t == null ? "" : $" for {failed} of {rows} rows";
             Say(new Diagnostic(check.Warn ? "SR402" : "SR401", check.Warn ? Severity.Warning : Severity.Error,
-                $"check `{text}` does not hold{scope}: {string.Join("; ", details)}{more}", 0, t?.Name), check.At);
+                $"check {text} does not hold{scope}: {string.Join("; ", details)}{more}", 0, t?.Name), check.At);
         }
         if (error != null)
-            Error(error.Code, $"check `{text}`: {error.Message}{(errorRow.Length > 0 ? $" [row {Quote(errorRow)}]" : "")}", check.At, t?.Name);
+            Error(error.Code, $"check {text}: {error.Message}{(errorRow.Length > 0 ? $" [row {Quote(errorRow)}]" : "")}", check.At, t?.Name);
         else if (notEvaluated > 0)
-            Say(new Diagnostic("SR403", Severity.Warning, $"check `{text}` could not be decided{(t == null ? "" : $" for {notEvaluated} of {rows} rows")} because of the errors it depends on", 0, t?.Name), check.At);
+            Say(new Diagnostic("SR403", Severity.Warning, $"check {text} could not be decided{(t == null ? "" : $" for {notEvaluated} of {rows} rows")} because of the errors it depends on", 0, t?.Name), check.At);
 
         return new CheckResult(check, t?.Name, rows, failed, notEvaluated, failedRows);
     }

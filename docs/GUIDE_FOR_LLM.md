@@ -101,7 +101,7 @@ At the left edge:
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
 | `chart/bar NAME from TABLE` (also `/barh`, `/stack`, `/line`, `/area`, `/pie`) | columns of a table drawn, with `y COLUMN, …` under it: section 6 |
-| `check EXPRESSION` | must be true; end with ` warn` for a warning instead of an error |
+| `check EXPRESSION` | must be true; end with ` warn` for a warning instead of an error. `check "LABEL" EXPRESSION`: what it is called where it is shown (`check "parts add up to the total" sum(明細.金額) = 合計`) |
 
 Under `table`:
 
@@ -111,7 +111,7 @@ Under `table`:
 | `col NAME : TYPE` | the type of a column of the data |
 | `col NAME = EXPRESSION` | a calculated column, for every row; `: TYPE` after it checks the result |
 | `total COLUMN, …` | columns shown in the total row |
-| `check EXPRESSION` | checked for every row |
+| `check EXPRESSION` | checked for every row (`check "LABEL" EXPRESSION` as above) |
 | `- a, b` | a row of an inline table: the key columns first, then the `col` lines without a formula, in order |
 | `note TEXT` | what the table is; indented under a `col`, what the column is |
 
