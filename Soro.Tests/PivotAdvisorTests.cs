@@ -14,7 +14,54 @@ public class PivotAdvisorTests
         Assert.NotNull(advice.Book);
         var wb = new Workbook(advice.Book!, dir);
         Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), advice.Book + "\n" + string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
+        // What the text quotes of the book is answered: a quote that cannot be is no error of the book, but a ⚠ in its text.
+        var shown = wb.Embed(TextOf(advice.Book!));
+        Assert.DoesNotContain("⚠", shown);
         return (advice.Book!, wb);
+    }
+
+    // The book's text: what is between its ```md and ```.
+    static string TextOf(string book)
+    {
+        var b = book.Replace("\r\n", "\n");
+        int from = b.IndexOf("```md\n", StringComparison.Ordinal) + 6;
+        return b[from..b.IndexOf("\n```", from, StringComparison.Ordinal)];
+    }
+
+    [Fact]
+    public void The_book_says_what_it_holds_in_its_text_and_draws_the_pivot_the_months_and_the_rows_by_another_column()
+    {
+        // DESIGN.md §11.84: no comments over the book; a ```md text under its title, with the figure the file comes to.
+        string[] kinds = ["server", "tool", "travel"];
+        var csv = "id,date,kind,payee,amount,memo\n" + Rows(120, i => $"{i + 1},2027-{i % 6 + 1:00}-{i % 28 + 1:00},{kinds[i % 3]},p{i % 40},{(i * 37) % 900 + 100},m{i}");
+        var (book, wb) = Advise(csv);
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        Assert.DoesNotContain(lines, l => l.StartsWith("//"));
+        Assert.Equal(["book sales", "", "```md"], lines[..3]);
+        Assert.Contains("amount comes to **{{ sum(data.amount) }}** in {{ count(data.id) }} rows.", book);
+        Assert.Contains("in 120 rows.", wb.Embed(TextOf(book)));
+        // The pivot drawn; the months as a line; the rows by the column of fewest names left (kind).
+        Assert.Contains("chart/bar summaryChart from summary\n  y total", book.Replace("\r\n", "\n"));
+        Assert.Contains("pivot byMonth from data\n  rows month\n  col total = sum(amount)\n\nchart/line trend from byMonth\n  y total", book.Replace("\r\n", "\n"));
+        Assert.Contains("pivot byKind from data\n  rows kind\n  col total = sum(amount)\n  total total", book.Replace("\r\n", "\n"));
+        Assert.Equal(6, wb.Tables.Single(t => t.Name == "byMonth").RowCount);
+        Assert.Equal(3, wb.Tables.Single(t => t.Name == "byKind").RowCount);
+        // Every part the text names is in the book.
+        foreach (var named in new[] { "summary", "summaryChart", "byMonth", "trend", "byKind" }) Assert.Contains($"**{named}**", book);
+
+        // The months down the rows already: drawn as a line, and no second pivot of them.
+        var (monthly, _) = Advise("date,amount\n" + Rows(30, i => $"2027-{i % 4 + 1:00}-10,{i * 10}"));
+        Assert.Contains("chart/line trend from summary", monthly);
+        Assert.DoesNotContain("byMonth", monthly);
+
+        // In Japanese: the names made are Japanese, and those that are taken are not used.
+        var (ja, jwb) = Advise("科目,担当,金額,日付\n" + Rows(60, i => $"{(i % 2 == 0 ? "外注" : "通信")},{"田中,鈴木,佐藤".Split(',')[i % 3]},{i * 100},2027-{i % 3 + 1:00}-05"), japanese: true, name: "経費.csv");
+        Assert.Contains("chart/bar 集計グラフ from 集計", ja);
+        Assert.Contains("pivot 月別 from データ", ja);
+        Assert.Contains("chart/line 推移 from 月別", ja);
+        Assert.Contains("pivot 科目別 from データ", ja);
+        Assert.Contains("金額 の合計は **{{ sum(データ.金額) }}**", ja);
+        Assert.Equal(2, jwb.Tables.Single(t => t.Name == "科目別").RowCount);
     }
 
     static string Rows(int count, Func<int, string> row) => string.Concat(Enumerable.Range(0, count).Select(i => row(i) + "\n"));
@@ -100,7 +147,7 @@ public class PivotAdvisorTests
             File.WriteAllText(path, csv);
             var advice = PivotAdvisor.For(path);
             Assert.NotNull(advice.Book);
-            Assert.DoesNotContain("pivot ", advice.Book!.Split('\n').Where(l => !l.StartsWith("//")).Select(l => l + " "));
+            Assert.DoesNotContain(advice.Book!.Split('\n'), l => l.StartsWith("pivot ") || l.StartsWith("//"));
             // The book it makes is one Soro reads without an error.
             File.WriteAllText(Path.Combine(dir, "x.soro"), advice.Book);
             Assert.DoesNotContain(Workbook.Load(Path.Combine(dir, "x.soro")).Diagnostics, d => d.Severity == Severity.Error);

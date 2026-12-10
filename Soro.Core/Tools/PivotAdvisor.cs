@@ -14,7 +14,8 @@ public sealed record PivotAdvice(string? Book, string Message);
 /// Chooses a pivot for a CSV file, as a person would at first sight of it: the rows are a column
 /// of few names (a kind, a place, a person), the columns across are the months of a date (or a
 /// second column of fewer names), and what is summed is a column of amounts. It is a start, to
-/// be changed: the book says in a comment what was chosen and why.
+/// be changed. With it, what else is plain to see at once: the months as a line, and the rows by another column of
+/// names. The book says what it holds in its text (```md`), not in comments: it is shown in the preview (DESIGN.md §11.84).
 /// </summary>
 public static class PivotAdvisor
 {
@@ -52,10 +53,14 @@ public static class PivotAdvisor
             string data = Lexer.IsName(own) && !header.Contains(own) ? own : Say("data", "データ");
             for (int n = 2; header.Contains(data); n++) data = Say("data", "データ") + n;
             var plain = new StringBuilder();
-            plain.Append("// ").AppendLine(Say($"The book of {name}. Soro made no pivot: {why}.", $"{name} の本。ピボットは作りませんでした: {whyJapanese}。"));
-            plain.Append("// ").AppendLine(Say("Write calculated columns (col NAME = FORMULA) and checks under the table, and a pivot once there is a column to group the rows by.",
-                "表の下に、計算する列（col 名前 = 式）や検算を書き足せます。行をまとめる列ができたら、ピボットも書けます。"));
             plain.AppendLine($"book {System.IO.Path.GetFileNameWithoutExtension(path).Replace('\n', ' ')}");
+            plain.AppendLine();
+            plain.AppendLine("```md");
+            plain.AppendLine(Say($"The table of **{name}**. No pivot was made: {why}.", $"**{name}** の表です。ピボットは作りませんでした: {whyJapanese}。"));
+            plain.AppendLine();
+            plain.AppendLine(Say("Under the table you can add a calculated column (`col NAME = FORMULA`) and a check (`check FORMULA`); once a column groups the rows, a pivot (`pivot NAME from " + data + "`).",
+                "表の下に、計算する列（`col 名前 = 式`）や確かめ（`check 式`）を書き足せます。行をまとめる列ができたら、ピボット（`pivot 名前 from " + data + "`）も書けます。"));
+            plain.AppendLine("```");
             plain.AppendLine();
             plain.AppendLine($"table {data} from {name}");
             if (added.Count > 0) plain.AppendLine($"  total {string.Join(", ", added)}");
@@ -133,10 +138,43 @@ public static class PivotAdvisor
         var chosen = across == null
             ? Say($"rows: {rowsBy}; in each: {whatSaid}", $"行: {rowsBy}、値: {whatSaid}")
             : Say($"rows: {rowsBy}; across: {across}; where they meet: {whatSaid}", $"行: {rowsBy}、列: {across}、値: {whatSaid}");
+        // What else is plain to see at once (DESIGN.md §11.84): the pivot drawn; the months as a line, when the pivot's rows
+        // are not they; the rows by another column of names, the one of fewest names left. Each a few lines, to be deleted.
+        string Cap(string s) => s.Length > 0 && char.IsLower(s[0]) ? char.ToUpperInvariant(s[0]) + s[1..] : s;
+        bool monthsDown = rowsBy == month;
+        string chart = Fresh(monthsDown ? Say("trend", "推移") : Say(pivot + "Chart", pivot + "グラフ"));
+        string? byMonth = month != null && !monthsDown ? Fresh(Say("by" + Cap(month), month + "別")) : null;
+        string? trend = byMonth != null ? Fresh(Say("trend", "推移")) : null;
+        var other = names.LastOrDefault(s => s != down && s.Name != across && s != asked);
+        string? byOther = other != null ? Fresh(Say("by" + Cap(other.Name), other.Name + "別")) : null;
+        var every = seen.FirstOrDefault(s => s.Empty == 0);
+        string summed = measure == null ? "" : measure.Empty > 0 ? $"{measure.Name} ?? 0" : measure.Name;
+
         var sb = new StringBuilder();
-        sb.Append("// ").AppendLine(Say($"A pivot of {csv}, chosen by Soro from what its columns hold ({chosen}).", $"{csv} のピボット。Soro が列の中身から選んだもの（{chosen}）。"));
-        sb.Append("// ").AppendLine(Say("It is a start: change `rows`, `cols` and `cell` to ask something else. The preview follows as you type.", "ここから変えていく: `rows`・`cols`・`cell` を書き換えると、別の集計になる。プレビューは打つそばから変わる。"));
         sb.AppendLine($"book {System.IO.Path.GetFileNameWithoutExtension(path).Replace('\n', ' ')}");
+        sb.AppendLine();
+        // What the book holds, said where it is read (the preview shows the text first): what each part is, the figure the
+        // file comes to, and how to change it. Short: it is read once, and then deleted or written over.
+        sb.AppendLine("```md");
+        sb.AppendLine(Say($"Made by Soro from the columns of **{csv}**: a start, to be changed as you like. The preview follows as you type.",
+            $"**{csv}** の列の中身から Soro が作った本です。ここから自由に変えてください。プレビューは打つそばから変わります。"));
+        sb.AppendLine();
+        var said = new List<string>();
+        if (measure != null || every != null)
+            said.Add(measure != null
+                ? Say($"{measure.Name} comes to **{{{{ sum({table}.{summed}) }}}}**" + (every != null ? $" in {{{{ count({table}.{every.Name}) }}}} rows." : "."),
+                    $"{measure.Name} の合計は **{{{{ sum({table}.{summed}) }}}}**" + (every != null ? $"（{{{{ count({table}.{every.Name}) }}}} 行）。" : "。"))
+                : Say($"**{{{{ count({table}.{every!.Name}) }}}}** rows.", $"**{{{{ count({table}.{every!.Name}) }}}}** 行あります。"));
+        sb.AppendLine(string.Join("\n", said));
+        if (said.Count > 0) sb.AppendLine();
+        sb.AppendLine(Say($"- **{pivot}**: {chosen}. Change `rows`, `cols` and `cell` to ask something else; **{chart}** draws it.",
+            $"- **{pivot}**: {chosen}。`rows`・`cols`・`cell` を書き換えると別の集計になります。**{chart}** はその図です。"));
+        if (byMonth != null) sb.AppendLine(Say($"- **{byMonth}**: {whatSaid} for each {month}; **{trend}** draws it as a line.", $"- **{byMonth}**: {month}ごとの {whatSaid}。**{trend}** はその折れ線です。"));
+        if (byOther != null) sb.AppendLine(Say($"- **{byOther}**: {whatSaid} for each {other!.Name}.", $"- **{byOther}**: {other!.Name}ごとの {whatSaid}。"));
+        if (measure != null || every != null) sb.AppendLine(Say("- The check at the end: the pivot's total is the file's.", "- 最後の `check`: ピボットの合計がファイルの合計と合うこと。"));
+        sb.AppendLine();
+        sb.AppendLine(Say("To add a calculated column, write `col NAME = FORMULA` under the table.", "計算する列は、表の下に `col 名前 = 式` と書き足します。"));
+        sb.AppendLine("```");
         sb.AppendLine();
         sb.AppendLine($"table {table} from {csv}");
         if (date != null && date.Kind != "month") sb.AppendLine($"  col {month} = {date.Name}.{(date.Kind == "datetime" ? "date" : "yearMonth")}");
@@ -155,12 +193,34 @@ public static class PivotAdvisor
             sb.AppendLine($"  col {total} = {what}");
             sb.AppendLine($"  total {total}");
         }
-        // The pivot loses nothing: its total is the file's.
         sb.AppendLine();
+        // The pivot drawn: its rows along the bottom, its total up (a line, when the rows are months or days).
+        sb.AppendLine($"chart/{(monthsDown ? "line" : "bar")} {chart} from {pivot}");
+        sb.AppendLine($"  y {total}");
+        if (byMonth != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"pivot {byMonth} from {table}");
+            sb.AppendLine($"  rows {month}");
+            sb.AppendLine($"  col {total} = {what}");
+            sb.AppendLine();
+            sb.AppendLine($"chart/line {trend} from {byMonth}");
+            sb.AppendLine($"  y {total}");
+        }
+        if (byOther != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"pivot {byOther} from {table}");
+            sb.AppendLine($"  rows {other!.Name}");
+            sb.AppendLine($"  col {total} = {what}");
+            sb.AppendLine($"  total {total}");
+        }
+        // The pivot loses nothing: its total is the file's.
         // (Rows are counted by a column that every row has a value in; with none such, the check is left out.)
-        var every = seen.FirstOrDefault(s => s.Empty == 0);
-        if (measure != null) sb.AppendLine($"check sum({pivot}.{total}) = sum({table}.{(measure.Empty > 0 ? $"{measure.Name} ?? 0" : measure.Name)})");
+        sb.AppendLine();
+        if (measure != null) sb.AppendLine($"check sum({pivot}.{total}) = sum({table}.{summed})");
         else if (every != null) sb.AppendLine($"check sum({pivot}.{total}) = count({table}.{every.Name})");
-        return new PivotAdvice(sb.ToString(), Say($"A pivot was made ({chosen}).", $"ピボットを作りました（{chosen}）。"));
+        var more = new[] { chart, byMonth, trend, byOther }.OfType<string>();
+        return new PivotAdvice(sb.ToString(), Say($"A pivot was made ({chosen}), with {string.Join(", ", more)}.", $"ピボットを作りました（{chosen}）。ほかに {string.Join("、", more)} も。"));
     }
 }
