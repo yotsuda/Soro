@@ -457,8 +457,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         if (!uri || !client) return undefined;
         // The book beside the file that reads it is opened where the file is, with its preview; with none, one is made
         // (a pivot chosen from the file's columns). Pressed again, it opens the same book: the books do not pile up.
-        const column = sheetEditor?.panelsOf(uri.toString()).find(one => one.visible)?.column ?? vscode.window.tabGroups.activeTabGroup.viewColumn;
-        const said = await openBookOf(client, uri, column);
+        const said = await openBookOf(client, uri);
         if (said?.bad) void vscode.window.showWarningMessage('Soro: ' + said.message);
         else if (said) vscode.window.setStatusBarMessage('Soro: ' + said.message, 6000);
         return said;
@@ -467,12 +466,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     // that column (or of it summed), opened with its preview (DESIGN.md §11.75). A new book each time, as Σ makes one.
     context.subscriptions.push(vscode.commands.registerCommand('soro.pivotBy', async (given?: unknown, by?: unknown) => {
         if (!(given instanceof vscode.Uri) || typeof by !== 'string' || !client) return undefined;
-        const column = sheetEditor?.panelsOf(given.toString()).find(one => one.visible)?.column ?? vscode.window.tabGroups.activeTabGroup.viewColumn;
-        const said = await addPivot(client, given, column, by);
+        const said = await addPivot(client, given, by);
         if (said?.bad) void vscode.window.showWarningMessage('Soro: ' + said.message);
         else if (said) vscode.window.setStatusBarMessage('Soro: ' + said.message, 6000);
         return said;
     }));
+    // (The book, its preview and a CSV file of it laid out: DESIGN.md §11.76. For pivot.ts and the tests.)
+    context.subscriptions.push(vscode.commands.registerCommand('soro.placeBook', (given?: unknown, data?: unknown) =>
+        given instanceof vscode.Uri ? placeBook(given, data instanceof vscode.Uri ? data : undefined) : undefined));
     offerMcpToChat(context);
     // (A moment after the start, and never in its way: whether Claude Code is there is asked of the `claude` command.)
     setTimeout(() => { void offerMcpToClaudeCode(context); }, 5000);
@@ -535,7 +536,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         shownBooks.add(uri);
         if (vscode.window.tabGroups.activeTabGroup.activeTab?.input instanceof vscode.TabInputTextDiff) return;
         if (!vscode.workspace.getConfiguration('soro').get<boolean>('preview.openOnOpen', true) || closedPreviews.has(uri) || previewOf(uri)) return;
-        openBook(context, editor.document.uri);
+        void placeBook(editor.document.uri);
     };
     // A book whose last tab is closed is opened afresh next time: its preview comes again, though it was closed while the
     // book was open (as Lily# learnt: a score closed and opened again came without its preview). The tabs say it: the
@@ -596,8 +597,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                     const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
                     const names = chosen.header ? '' : `  names ${chosen.widths.map((_, i) => 'c' + (i + 1)).join(', ')}\n`;
                     fs.writeFileSync(target, `book ${base.replace(/\s+/g, ' ')}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n  widths ${chosen.widths.join(', ')}\n${names}`, 'utf8');
-                    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target), { preview: false });
-                    await vscode.commands.executeCommand('soro.openPreview');
+                    await placeBook(vscode.Uri.file(target), picked);
                     return { message: '', bad: false };
                 }
             }
@@ -610,8 +610,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${base}-${n}.soro`);
             const name = /^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(base) ? base : 'data';
             fs.writeFileSync(target, `book ${base.replace(/\s+/g, ' ')}\n\ntable ${name} from ${path.basename(picked.fsPath)}\n`, 'utf8');
-            await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(target), { preview: false });
-            await vscode.commands.executeCommand('soro.openPreview');
+            await placeBook(vscode.Uri.file(target), picked);
             void vscode.window.showWarningMessage('Soro: ' + said.message);
             return said;
         }),
@@ -908,6 +907,8 @@ function openBook(context: vscode.ExtensionContext, given?: unknown, avoid: vsco
     // beside the text: an editor of the book's file, which VS Code hands to resolvePreview below.
     // The preview is never in the pane of the book's text, nor in those it is told to keep off (the CSV file's grid, from
     // its button): it is in another pane, made when there is none.
+    // (The book being laid out, as it was just opened: its preview is being put at the top right. DESIGN.md §11.76.)
+    if (placing.has(uri)) return;
     const keepOff = [textPane(uri), ...avoid, ...previewKeepsOff.get(uri) ?? []];
     previewKeepsOff.delete(uri);
     const open = [...previews].find(one => one.uri === uri);
@@ -935,6 +936,89 @@ function openBook(context: vscode.ExtensionContext, given?: unknown, avoid: vsco
             if (shown?.panel.column !== undefined && opening.keepOff.includes(shown.panel.column)) void moveOff(shown, opening.keepOff);
         });
 }
+/**
+ * The book laid out (DESIGN.md §11.76): its text in the left half, its preview at the top right, and the first CSV file it
+ * reads (or the one it was come to from, `data`) at the bottom right; with no file, the preview on the right alone. The
+ * panes are made so when they are not; when they are, they stay as the reader sized them. Each is moved to its pane, or
+ * opened there; the keys end in the text. (Asked again while it is being laid out, as showing the book asks by itself:
+ * the one laying out.)
+ */
+const placing = new Map<string, Promise<void>>();
+function placeBook(bookUri: vscode.Uri, data?: vscode.Uri): Promise<void> {
+    const key = bookUri.toString();
+    const was = placing.get(key);
+    if (was) return was;
+    const run = (async () => {
+        const document = await vscode.workspace.openTextDocument(bookUri);
+        const file = data ?? firstDataFile(document);
+        await shapePanes(!!file);
+        // Each opened in its pane (brought to the front there when it is there already). A copy of it in another pane is
+        // closed once all three are in theirs: closed before, the pane it leaves empty would close, and the panes after it
+        // would be numbered anew. (Moving a tab is closing it in one pane: the same.)
+        const same = (a: vscode.Uri, b: vscode.Uri): boolean => a.fsPath.toLowerCase() === b.fsPath.toLowerCase();
+        const of = (uri: vscode.Uri, type?: string) => (tab: vscode.Tab): boolean => type === undefined
+            ? tab.input instanceof vscode.TabInputText && same(tab.input.uri, uri)
+            : tab.input instanceof vscode.TabInputCustom && tab.input.viewType === type && same(tab.input.uri, uri);
+        const placed: [vscode.ViewColumn, (tab: vscode.Tab) => boolean][] = [[vscode.ViewColumn.One, of(bookUri)]];
+        await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One, preview: false });
+        // The preview at the top right.
+        previewKeepsOff.delete(key);
+        const opening = { at: Date.now(), keepOff: [vscode.ViewColumn.One, vscode.ViewColumn.Three] as (vscode.ViewColumn | undefined)[] };
+        previewOpening.set(key, opening);
+        try { await vscode.commands.executeCommand('vscode.openWith', bookUri, PREVIEW, { viewColumn: vscode.ViewColumn.Two, preserveFocus: true }); placed.push([vscode.ViewColumn.Two, of(bookUri, PREVIEW)]); }
+        catch { /* (the book cannot be shown: its text is) */ }
+        finally { if (previewOpening.get(key) === opening) previewOpening.delete(key); }
+        // The file at the bottom right.
+        if (file) {
+            await vscode.commands.executeCommand('vscode.openWith', file, SheetEditor.viewType, { viewColumn: vscode.ViewColumn.Three, preserveFocus: true, preview: false });
+            placed.push([vscode.ViewColumn.Three, of(file, SheetEditor.viewType)]);
+        }
+        const strays = vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(tab => placed.some(([pane, is]) => is(tab) && tab.group.viewColumn !== pane));
+        if (strays.length > 0) await vscode.window.tabGroups.close(strays, true);
+        await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One, preview: false });
+    })().finally(() => placing.delete(key));
+    placing.set(key, run);
+    return run;
+}
+
+// The panes as a book is laid out in: one on the left and two above each other on the right (with a file), or two side
+// by side. Left as they are when they are so already (sized as the reader sized them).
+async function shapePanes(withFile: boolean): Promise<void> {
+    type Group = { size?: number; groups?: Group[] };
+    const now = await vscode.commands.executeCommand<{ orientation: number; groups: Group[] }>('vscode.getEditorLayout');
+    const plain = (g: Group) => !g.groups || g.groups.length === 0;
+    const already = now.orientation === 0 && now.groups.length === 2 && plain(now.groups[0])
+        && (withFile ? now.groups[1].groups?.length === 2 && now.groups[1].groups.every(plain) : plain(now.groups[1]));
+    if (already) return;
+    await vscode.commands.executeCommand('vscode.setEditorLayout', {
+        orientation: 0,
+        groups: [{ size: 0.5 }, withFile ? { size: 0.5, groups: [{ size: 0.5 }, { size: 0.5 }] } : { size: 0.5 }],
+    });
+}
+
+/**
+ * The first file a book reads, on the disk: of its first `table … from …` line that names files, the first named (by `*`,
+ * the first by name of those it stands for). A table made from another table names no file.
+ */
+function firstDataFile(document: vscode.TextDocument): vscode.Uri | undefined {
+    if (document.uri.scheme !== 'file') return undefined;
+    const dir = path.dirname(document.uri.fsPath);
+    for (let line = 0; line < document.lineCount; line++) {
+        const from = /^table\s+\S+\s+from\s+(.+?)\s*(?:\/\/.*)?$/.exec(document.lineAt(line).text);
+        if (!from) continue;
+        for (const part of from[1].split(',')) {
+            const said = part.trim().replace(/\s+as\s+\S+$/i, '').replace(/^"(.*)"$/, '$1');
+            if (!/\.(csv|tsv|tab|jsonl|ndjson|json|log|txt|dat|prn)$/i.test(said)) continue;
+            const full = path.resolve(dir, said);
+            if (!said.includes('*')) { if (fs.existsSync(full)) return vscode.Uri.file(full); continue; }
+            const folder = path.dirname(full), like = new RegExp('^' + path.basename(full).split('*').map(p => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i');
+            const found = fs.existsSync(folder) ? fs.readdirSync(folder).filter(f => like.test(f)).sort()[0] : undefined;
+            if (found) return vscode.Uri.file(path.join(folder, found));
+        }
+    }
+    return undefined;
+}
+
 /** A preview moved to a pane that is none of these. */
 function moveOff(preview: Preview, keepOff: (vscode.ViewColumn | undefined)[]): Promise<void> {
     return openInPane(paneBesides(keepOff), async pane => preview.panel.reveal(pane));
@@ -1104,7 +1188,10 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             previews.delete(self);
             if (book === self) book = [...previews].pop();
             // (Closed by the reader: not opened again by itself while the book stays open.)
-            if (![...previews].some(p => p.uri === self.uri)) closedPreviews.add(self.uri);
+            // (Only while its text is open: closed together with it, as all the tabs are, the panel goes after the tabs have
+            // gone, and the book would be kept from its preview the next time it is opened.)
+            const textOpen = vscode.window.tabGroups.all.some(g => g.tabs.some(tab => tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === self.uri));
+            if (textOpen && ![...previews].some(p => p.uri === self.uri)) closedPreviews.add(self.uri);
         },
     };
     self.handlers = handlers;

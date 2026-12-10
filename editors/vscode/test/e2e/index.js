@@ -108,8 +108,8 @@ async function run(clipboardWorks) {
         // With the keys in the grid of the CSV file (no text editor is the active one), the button of the book's
         // title bar still opens it: VS Code hands the book over, and the book is in view.
         await vscode.window.tabGroups.close(previewTab());
-        // (In its own pane: the book is in another, and stays in view.)
-        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
+        // (In its own pane, at the bottom right: the book is on the left, and stays in view. DESIGN.md §11.76.)
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.Three });
         // (Whether the grid has the keys by now depends on the window being in front: the press is to work either way.)
         await new Promise(r => setTimeout(r, 400));
         await vscode.commands.executeCommand('soro.openPreview', vscode.Uri.file(path.join(first, 'actual.soro')));
@@ -974,6 +974,8 @@ async function run(clipboardWorks) {
         const uri = vscode.Uri.file(path.join(place, 'shown.soro'));
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview', uri);
+        // (Laid out as the book opens, its preview comes a moment after: it is waited for. DESIGN.md §11.76.)
+        await (await until('the preview of the book', () => api.preview(uri.toString()))).ready();
         await new Promise(resolve => setTimeout(resolve, 1500));
         for (const [chart, mustHave] of [['prices', ['prices', 'price', 'cost']], ['shares', ['shares', '33.3%', 'Σ']]]) {
             await vscode.commands.executeCommand('soro.showTable', uri.toString(), chart);
@@ -1097,8 +1099,19 @@ async function run(clipboardWorks) {
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
         // (The book opened opens its preview, in a pane of its own, a moment after: it is closed, for the text to be alone.)
         const previewOfBook = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.preview' && t.input.uri.toString() === bookDoc.uri.toString());
+        // (It is laid out as it was opened a step before, perhaps still: a moment, and then what is there is closed.)
+        await new Promise(r => setTimeout(r, 2000));
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
         await until('the preview the book opens', previewOfBook);
-        await vscode.window.tabGroups.close(previewOfBook());
+        // (And the grid of its CSV file below it, a moment after: DESIGN.md §11.76.)
+        // (Closed until none comes again: what is laid out may come after the first is closed.)
+        const grids = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => t.input instanceof vscode.TabInputCustom);
+        for (let round = 0; round < 10; round++) {
+            await new Promise(r => setTimeout(r, 1000));
+            if (grids().length === 0) break;
+            for (const tab of grids()) await vscode.window.tabGroups.close(tab);
+        }
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
         assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'violet'), { grid: false, value: 'violet' });
         assert.strictEqual(vscode.workspace.getConfiguration('soro').get('stripes'), 'violet');
@@ -1325,6 +1338,53 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('vscode.openWith', salesUri, 'soro.sheet', { viewColumn: salesTab().group.viewColumn });
         await vscode.commands.executeCommand('workbench.action.files.revert');
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    });
+
+    await step('a book opened is laid out: its text on the left, its preview at the top right, its first CSV file below it; so too from a CSV file', async () => {
+        // (DESIGN.md §11.76.)
+        const shop = fs.mkdtempSync(path.join(scratch, 'soro-e2e-layout-'));
+        fs.writeFileSync(path.join(shop, 'a.csv'), 'k,v\nx,1\ny,2\n');
+        fs.writeFileSync(path.join(shop, 'b.csv'), 'k,w\nx,3\n');
+        fs.writeFileSync(path.join(shop, 'two.soro'), 'book two\n\ntable a from a.csv\n\ntable b from b.csv\n');
+        const two = vscode.Uri.file(path.join(shop, 'two.soro')), a = vscode.Uri.file(path.join(shop, 'a.csv')), b = vscode.Uri.file(path.join(shop, 'b.csv'));
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}] });
+        const is = (tab, uri, type) => type ? tab.input instanceof vscode.TabInputCustom && tab.input.viewType === type && tab.input.uri.fsPath.toLowerCase() === uri.fsPath.toLowerCase()
+            : tab.input instanceof vscode.TabInputText && tab.input.uri.fsPath.toLowerCase() === uri.fsPath.toLowerCase();
+        const laidOut = async (book, file) => {
+            const layout = await vscode.commands.executeCommand('vscode.getEditorLayout');
+            const groups = vscode.window.tabGroups.all;
+            return {
+                shape: layout.orientation === 0 && layout.groups.length === 2 && !layout.groups[0].groups && layout.groups[1].groups?.length === 2,
+                left: groups[0]?.tabs.some(t => is(t, book) && t.isActive),
+                topRight: groups[1]?.tabs.some(t => is(t, book, 'soro.preview') && t.isActive),
+                bottomRight: groups[2]?.tabs.some(t => is(t, file, 'soro.sheet') && t.isActive),
+                keys: vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === book.fsPath.toLowerCase(),
+            };
+        };
+        const all = { shape: true, left: true, topRight: true, bottomRight: true, keys: true };
+        // A book opened: of its two files, the first below its preview; the second is not opened.
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(two), { preview: false });
+        await until('the book laid out', async () => JSON.stringify(await laidOut(two, a)) === JSON.stringify(all) || undefined, 20);
+        assert.ok(!vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => is(t, b, 'soro.sheet')), 'only the first file is opened');
+        // From a CSV file in a pane of its own: the same, the file below the preview.
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}] });
+        await vscode.commands.executeCommand('vscode.open', b, { viewColumn: vscode.ViewColumn.One });
+        await until('the grid of b.csv', () => api.editor(b.toString()));
+        await vscode.commands.executeCommand('soro.openBook', b);
+        await until('the book laid out from b.csv', async () => JSON.stringify(await laidOut(two, b)) === JSON.stringify(all) || undefined, 20);
+        assert.strictEqual(vscode.window.tabGroups.all.length, 3);
+        // The panes so already, sized by the reader: left as they are.
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{ size: 0.3 }, { size: 0.7, groups: [{ size: 0.6 }, { size: 0.4 }] }] });
+        const sized = JSON.stringify(await vscode.commands.executeCommand('vscode.getEditorLayout'));
+        await vscode.commands.executeCommand('soro.placeBook', two);
+        await until('the book laid out in the panes there', async () => JSON.stringify(await laidOut(two, a)) === JSON.stringify(all) || undefined, 20);
+        assert.strictEqual(JSON.stringify(await vscode.commands.executeCommand('vscode.getEditorLayout')), sized);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}] });
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
     });
 
     await step('what the tests changed is put back, unsaved', async () => {
