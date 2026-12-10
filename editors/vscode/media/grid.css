@@ -280,6 +280,21 @@ body:not([data-stripes="gray"]):not([data-stripes="off"]) #view:not(.pivot) #hea
 #submenu .item:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 #submenu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 
+/* The list of the files a book reads, under the button that opens one (DESIGN.md §11.80). */
+#files {
+    position: fixed; z-index: 11; min-width: 220px; max-width: min(36em, calc(100vw - 8px)); padding: 4px 0;
+    border: 1px solid var(--line); border-radius: 4px; background: var(--vscode-editorWidget-background, var(--head));
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3); outline: none;
+}
+#files .find { display: block; box-sizing: border-box; width: calc(100% - 12px); margin: 2px 6px 4px; padding: 3px 6px; font: inherit;
+    color: var(--vscode-input-foreground, inherit); background: var(--vscode-input-background, transparent); border: 1px solid var(--vscode-input-border, var(--line)); border-radius: 2px; }
+#files .find:focus { outline: 1px solid var(--accent); }
+#files .list { max-height: 60vh; overflow-y: auto; }
+#files .group { padding: 4px 12px 2px; color: var(--soft); font-size: 0.9em; }
+#files .item { padding: 3px 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+#files .item.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+#files .none { padding: 3px 22px; color: var(--soft); }
+
 /* The small window a filter asks its values in. */
 #dialog {
     position: fixed;

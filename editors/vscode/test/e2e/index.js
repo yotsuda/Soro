@@ -1412,6 +1412,13 @@ async function run(clipboardWorks) {
         };
         // (What the panes hold, for a failure to say.)
         await until('the data under the preview', under, 20).catch(async e => { throw new Error(e.message + ' ' + JSON.stringify(await vscode.commands.executeCommand('vscode.getEditorLayout')) + ' ' + vscode.window.tabGroups.all.map(g => g.viewColumn + ':' + g.tabs.map(t => t.label).join(',')).join(' | ')); });
+        // The files the preview's button lists, by the table that reads them, named from the book's folder; one chosen is
+        // opened alone, under the preview (DESIGN.md §11.80).
+        assert.deepStrictEqual((await panel.dataFiles()).map(g => [g.table, g.files.map(f => f.name)]), [['a', ['a.csv']], ['b', ['b.csv']]]);
+        await vscode.window.tabGroups.close(vscode.window.tabGroups.all[2].tabs.filter(t => is(t, a, 'soro.sheet')));
+        await until('a.csv closed', () => !vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => is(t, a, 'soro.sheet')) || undefined);
+        assert.strictEqual(await panel.openData((await panel.dataFiles())[0].files[0].uri), undefined);
+        await until('a.csv chosen, opened under the preview', () => vscode.window.tabGroups.all[2]?.tabs.some(t => is(t, a, 'soro.sheet')) || undefined);
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}] });
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);

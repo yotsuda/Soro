@@ -907,8 +907,11 @@ function openBook(context: vscode.ExtensionContext, given?: unknown, avoid: vsco
     // beside the text: an editor of the book's file, which VS Code hands to resolvePreview below.
     // The preview is never in the pane of the book's text, nor in those it is told to keep off (the CSV file's grid, from
     // its button): it is in another pane, made when there is none.
-    // (The book being laid out, as it was just opened: its preview is being put at the top right. DESIGN.md §11.76.)
-    if (placing.has(uri)) return;
+    // (The book being laid out, as it was just opened: its preview is being put at the top right. Asked meanwhile, it is
+    // asked again once that is done: then the preview is there, and is brought to the front, or it was closed meanwhile,
+    // and is opened. Opened at once, a second preview stood beside the first. DESIGN.md §11.76.)
+    const laying = placing.get(uri);
+    if (laying) { void laying.then(() => openBook(context, vscode.Uri.parse(uri), avoid)); return; }
     const keepOff = [textPane(uri), ...avoid, ...previewKeepsOff.get(uri) ?? []];
     previewKeepsOff.delete(uri);
     const open = [...previews].find(one => one.uri === uri);
@@ -1177,7 +1180,19 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             await show(of(), new vscode.Range(at, at));
         },
         tab: table => { self.table = table; },
-        openData: async () => {
+        // The files of each table that reads files, for the preview to choose one from (DESIGN.md §11.80): named from the
+        // book's folder, as the book names them.
+        dataFiles: async () => {
+            const answer = await client!.sendRequest<{ groups?: { table: string; files: string[] }[] } | null>('soro/book/files', { uri: of() });
+            const folder = path.dirname(vscode.Uri.parse(of()).fsPath);
+            return (answer?.groups ?? []).map(g => ({ table: g.table, files: g.files.map(uri => ({ uri, name: path.relative(folder, vscode.Uri.parse(uri).fsPath).replace(/\\/g, '/') })) }));
+        },
+        openData: async (file?: string) => {
+            // One chosen: it alone, where the files of the book are opened.
+            if (file) {
+                await openInPane(beside(), pane => vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(file), { viewColumn: pane, preserveFocus: true, preview: false }));
+                return undefined;
+            }
             const answer = await client!.sendRequest<{ files: string[] } | null>('soro/book/files', { uri: of() });
             if (!answer || answer.files.length === 0) return { message: t('This book reads no CSV file.'), bad: false };
             // More than a handful would bury the book under tabs: they are named, not opened.

@@ -82,7 +82,10 @@ export interface GridHandlers {
     /** The rows of the source that stand behind a row of a pivot, to show under it. */
     detail?(row: number, table?: string): Promise<unknown>;
     /** Opens the CSV files the book reads, in another pane than the preview. */
-    openData?(): Promise<Said | undefined>;
+    /** Opens the CSV files of a book (`file`: that one alone, chosen from what `dataFiles` lists). */
+    openData?(file?: string): Promise<Said | undefined>;
+    /** The files a book reads, by the table that reads them: each with its name from the book's folder. */
+    dataFiles?(): Promise<{ table: string; files: { uri: string; name: string }[] }[]>;
     /** The page now shows this table of the book. */
     tab(table: string): void;
     closed(): void;
@@ -130,7 +133,8 @@ type FromPage =
     | { type: 'reveal'; line: number; quiet?: boolean }
     | { type: 'tab'; table: string }
     | { type: 'zoomed'; zoom: number }
-    | { type: 'openData' }
+    | { type: 'openData'; file?: string }
+    | { type: 'dataFiles' }
     | { type: 'openBook' }
     | { type: 'pivotBy'; column: string }
     | { type: 'openLink'; url: string }
@@ -371,7 +375,8 @@ export class GridPanel {
             case 'markedRows': { const where = await this.handlers.markedRows?.(m.table); if (where) this.post({ type: 'markedRows', table: m.table, asked: m.asked, ...where }); break; }
             case 'column': say(await this.handlers.column?.(m.what, m.column, m.text ?? '', m.table)); break;
             case 'deleteRows': say(await this.handlers.deleteRows?.(m.firstRow, m.lastRow, m.table)); break;
-            case 'openData': say(await this.handlers.openData?.()); break;
+            case 'openData': say(await this.handlers.openData?.(m.file)); break;
+            case 'dataFiles': this.post({ type: 'dataFiles', groups: (await this.handlers.dataFiles?.()) ?? [] }); break;
             // A link in a text of the book: opened by VS Code, and only one that leads to the web.
             case 'openBook': { const key = this.handlers.key?.(); if (key) void vscode.commands.executeCommand('soro.openBook', vscode.Uri.parse(key)); break; }
             case 'pivotBy': { const key = this.handlers.key?.(); if (key) void vscode.commands.executeCommand('soro.pivotBy', vscode.Uri.parse(key), m.column); break; }
@@ -393,6 +398,10 @@ export function words(): Record<string, string> {
         find: t('Find'),
         openOne: t('Open {0}'),
         openMany: t('Open {0} CSV files'),
+        openPick: t('Open a CSV file…'),
+        openPickWhy: t('Choose one of the CSV files this book reads: it is opened under this preview, in a grid of its own to edit.'),
+        filesFilter: t('Type to find a file'),
+        filesNone: t('No file has that in its name.'),
         whereTable: t('A table of this book · rows from {0}'),
         wherePivot: t('A pivot of this book · made from {0}'),
         whereColumns: t('Columns:'),

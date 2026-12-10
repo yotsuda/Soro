@@ -494,6 +494,7 @@
     window.addEventListener('message', event => {
         const m = event.data;
         if (m.type === 'kept') { keptWidths = m.widths || {}; return; }
+        if (m.type === 'dataFiles') { showFiles(m.groups || []); return; }
         if (m.type === 'zoom') { zoomTo(m.zoom, -1, -1); return; }
         // Asked for from the book's text (the line over a table there): its tab.
         if (m.type === 'show') { for (const tab of tabs.children) if (tab.dataset.name === m.table) tab.click(); return; }
@@ -871,11 +872,20 @@
         // The CSV files the book reads, opened beside it: in another pane than this one.
         // The button says what it opens: the file by its name when the book reads one, else how many (and names them
         // when the mouse is over it). "Open the Data" told neither what nor where.
-        const read = [...new Set(book.tables.filter(t => t.origin && !t.view && !t.pivot).flatMap(t => t.origin.split(', ')).map(name => name.replace(/ as \S+$/, '')).filter(name => /\.(csv|tsv|tab)$/i.test(name)))];     // (`db.csv as db`: the file)
+        // (`db.csv as db`: the file. `sales-*.csv (12 files)`: a pattern, which stands for many.)
+        const read = [...new Set(book.tables.filter(t => t.origin && !t.view && !t.pivot).flatMap(t => t.origin.replace(/ \([\d,]+ files\)$/, '').split(', ')).map(name => name.replace(/ as \S+$/, '')).filter(name => /\.(csv|tsv|tab)$/i.test(name)))];
         if (read.length > 0) {
-            const open = el('button', 'open-data', read.length === 1 ? say('openOne', read[0]) : say('openMany', read.length));
-            open.title = say('openDataWhy') + '\n' + read.join('\n');
-            open.addEventListener('click', () => vscode.postMessage({ type: 'openData' }));
+            // One file: it is opened at a press. More (or a pattern): one is chosen from a list under the button (DESIGN.md
+            // §11.80); opened all at once, a pattern buried the book under its tabs.
+            const one = read.length === 1 && !/[*?]/.test(read[0]);
+            const open = el('button', 'open-data', one ? say('openOne', read[0]) : say('openPick'));
+            open.title = one ? say('openDataWhy') + '\n' + read[0] : say('openPickWhy');
+            open.addEventListener('click', () => {
+                if (one) { vscode.postMessage({ type: 'openData' }); return; }
+                if (!filesMenu.hidden) { filesMenu.hidden = true; return; }
+                filesUnder = open;
+                vscode.postMessage({ type: 'dataFiles' });
+            });
             title.append(open);
         }
         for (const v of book.values) {
@@ -3302,9 +3312,79 @@
 
     // A press outside the menu closes it.
     window.addEventListener('mousedown', e => {
+        if (!filesMenu.hidden && !filesMenu.contains(e.target) && !(e.target.closest && e.target.closest('.open-data'))) filesMenu.hidden = true;
         if (!context.hidden && !context.contains(e.target)) context.hidden = true;
         if (!formatMenu.hidden && !formatMenu.contains(e.target) && e.target !== formatText) formatMenu.hidden = true;
         if (!menu.hidden && !menu.contains(e.target) && !submenu.contains(e.target) && !(e.target.classList && e.target.classList.contains('drop'))) closeMenu(); }, true);
+
+    // ---- the files of the book, to open one ----
+
+    // The list under the button of the files a book reads (DESIGN.md §11.80): by the table that reads them, the table in
+    // front first; with more than a few, a box over it to find one by its name. One chosen is opened, under the preview.
+    const filesMenu = el0('div', 'files');
+    filesMenu.hidden = true;
+    filesMenu.tabIndex = -1;
+    document.body.append(filesMenu);
+    let filesUnder = null;
+    function showFiles(groups) {
+        const all = groups.flatMap(g => g.files);
+        const open = f => { filesMenu.hidden = true; vscode.postMessage({ type: 'openData', file: f.uri }); };
+        if (all.length === 1) { open(all[0]); return; }
+        if (all.length === 0 || !filesUnder) return;
+        const ordered = [...groups].sort((a, b) => (b.table === table) - (a.table === table));
+        filesMenu.replaceChildren();
+        const find = all.length > 10 ? el('input', 'find') : null;
+        if (find) { find.placeholder = say('filesFilter'); filesMenu.append(find); }
+        const list = el('div', 'list'), none = el('div', 'none', say('filesNone'));
+        none.hidden = true;
+        const items = [];
+        for (const g of ordered) {
+            const head = el('div', 'group', g.table);
+            list.append(head);
+            for (const f of g.files) {
+                const item = el('div', 'item', f.name);
+                item.title = f.name;
+                item.addEventListener('click', () => open(f));
+                item.addEventListener('mousemove', () => mark(items.findIndex(one => one.item === item)));
+                list.append(item);
+                items.push({ item, head, name: f.name.toLowerCase(), f });
+            }
+        }
+        filesMenu.append(list, none);
+        let at = -1;
+        const shown = () => items.filter(one => !one.item.hidden);
+        function mark(i) {
+            at = i;
+            items.forEach((one, k) => one.item.classList.toggle('on', k === i));
+            if (i >= 0) items[i].item.scrollIntoView({ block: 'nearest' });
+        }
+        const narrow = () => {
+            const q = find ? find.value.trim().toLowerCase() : '';
+            for (const one of items) one.item.hidden = q !== '' && !one.name.includes(q);
+            list.querySelectorAll('.group').forEach(head => { head.hidden = !items.some(one => one.head === head && !one.item.hidden); });
+            none.hidden = shown().length > 0;
+            const first = shown()[0];
+            mark(first ? items.indexOf(first) : -1);
+        };
+        if (find) find.addEventListener('input', narrow);
+        filesMenu.onkeydown = e => {
+            const seen = shown(), now = seen.indexOf(items[at]);
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                const next = seen[Math.max(0, Math.min(seen.length - 1, now + (e.key === 'ArrowDown' ? 1 : -1)))];
+                if (next) mark(items.indexOf(next));
+                e.preventDefault();
+            } else if (e.key === 'Enter') { if (at >= 0 && !items[at].item.hidden) open(items[at].f); e.preventDefault(); }
+            else if (e.key === 'Escape') { filesMenu.hidden = true; filesUnder.focus(); e.preventDefault(); }
+            e.stopPropagation();
+        };
+        filesMenu.hidden = false;
+        // Under the button, its right edge at the button's (the button stands at the right of the line).
+        const box = filesUnder.getBoundingClientRect();
+        filesMenu.style.top = box.bottom + 2 + 'px';
+        filesMenu.style.left = Math.max(4, Math.min(box.right - filesMenu.offsetWidth, document.documentElement.clientWidth - filesMenu.offsetWidth - 4)) + 'px';
+        narrow();
+        (find || filesMenu).focus();
+    }
 
     // ---- looking for a text ----
 

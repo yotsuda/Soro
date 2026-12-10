@@ -59,6 +59,7 @@
     if (query.has('dark')) { document.documentElement.classList.add('dark'); addEventListener('DOMContentLoaded', () => document.body.classList.add('vscode-dark')); }
     let book = null;
     const sent = [];
+    window.__sent = [];                 // every message the page sent, to be looked at
 
     // Markdown as HTML, roughly: what VS Code's own Markdown does for the extension.
     function html(text) {
@@ -111,6 +112,7 @@
     window.acquireVsCodeApi = () => ({
         postMessage(m) {
             sent.push(m.type);
+            window.__sent.push(m);
             document.title = sent.slice(-8).join(' ');
             if (m.type === 'rows') {
                 const t = book.tables.find(one => one.name === m.table) || book.tables[0];

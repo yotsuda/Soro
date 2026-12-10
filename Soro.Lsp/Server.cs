@@ -873,7 +873,12 @@ public sealed partial class Server(JsonRpc rpc)
         if (await Asked(p) is not { Book: { } book }) return null;
         if (!p.TryGetProperty("table", out var named) || named.ValueKind != JsonValueKind.String)
             // (`folders`: those the patterns list, with the folders under them, to be watched: DESIGN.md §11.17.)
-            return new { files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray(), folders = book.ListedFolders.Select(f => new Uri(f).AbsoluteUri).ToArray(), inBook = false };
+            // (`groups`: the files of each table that reads them, for the preview to choose one from: DESIGN.md §11.80.)
+            return new
+            {
+                files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray(), folders = book.ListedFolders.Select(f => new Uri(f).AbsoluteUri).ToArray(), inBook = false,
+                groups = book.Tables.Where(t => t.Source == null && t.FilesRead.Count > 0).Select(t => new { table = t.Name, files = t.FilesRead.Select(f => new Uri(f).AbsoluteUri).ToArray() }).ToArray(),
+            };
         var table = book.FindTable(named.GetString() ?? "");
         // `unsaved`: those of them that are open in a grid with changes that are not saved (what a save is for).
         return new
