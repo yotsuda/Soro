@@ -165,6 +165,8 @@ body:not([data-stripes="gray"]):not([data-stripes="off"]) #view:not(.pivot) #hea
 /* (And the line round what is marked, which a single cell has on its four sides: else the frame stood at the cell it
    was going to before it got there.) */
 #view.gliding .row .cell.sel { box-shadow: none; }
+/* Growing over a column pressed by its name: filled as what is marked is, which the cells are once it is there. */
+#view > .glide.block { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 
 /* Under the names: a box for each column, to show only the rows that hold what is typed there. */
 #filters { position: sticky; top: var(--row); z-index: 3; display: flex; height: var(--row); }

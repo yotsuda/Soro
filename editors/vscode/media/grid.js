@@ -2012,7 +2012,10 @@
             cell.addEventListener('mousedown', e => {
                 // A click on a column's name selects the column; with Shift, from the active column to it.
                 const from = e.shiftKey && selection ? selection.c0 : c;
+                // The frame grows from what was marked to the column (the part of each in sight). DESIGN.md §11.73.
+                const was = e.button === 0 && selection ? sightBox(bounds(selection)) : null;
                 select(0, from, rows - 1, c);
+                if (was) glide(was, sightBox(bounds(selection)), true);
                 view.focus();
                 e.preventDefault();
                 if (e.button === 0 && e.detail === 1) point(c);
@@ -2269,10 +2272,13 @@
     // not the cell that was clicked first: there is then no double click (so none reached the editor).
     function paint() {
         const rect = selection && bounds(selection);
+        // (While the frame grows over what is newly marked, the cells wait unmarked: else they stood marked before the
+        // frame got there. The names of the columns are lit at once, where the press was.)
+        const marked = growing ? null : rect;
         const focused = detailPageRow(detailAt);
         for (const row of body.children) {
             const r = +row.dataset.r;
-            const inRows = !!rect && r >= rect.r0 && r <= rect.r1;
+            const inRows = !!marked && r >= marked.r0 && r <= marked.r1;
             row.classList.toggle('at', r === cursorRow);
             // Rows shown under a pivot's row are not cells of the table: one of them has the focus, or none.
             if (row.classList.contains('detail')) { row.classList.toggle('focused', r === focused); row.firstChild.classList.toggle('on', r === focused); continue; }
@@ -2280,14 +2286,14 @@
             for (let c = drawnFrom; c <= drawnTo; c++) {
                 const cell = drawnCell(row, c);
                 if (!cell) break;
-                const inside = inRows && c >= rect.c0 && c <= rect.c1;
+                const inside = inRows && c >= marked.c0 && c <= marked.c1;
                 cell.classList.toggle('sel', inside);
                 // The edges of what is marked, for the line drawn round it.
-                cell.classList.toggle('et', inside && r === rect.r0);
-                cell.classList.toggle('eb', inside && r === rect.r1);
-                cell.classList.toggle('el', inside && c === rect.c0);
-                cell.classList.toggle('er', inside && c === rect.c1);
-                cell.classList.toggle('act', !!selection && r === selection.r1 && c === selection.c1);
+                cell.classList.toggle('et', inside && r === marked.r0);
+                cell.classList.toggle('eb', inside && r === marked.r1);
+                cell.classList.toggle('el', inside && c === marked.c0);
+                cell.classList.toggle('er', inside && c === marked.c1);
+                cell.classList.toggle('act', !growing && !!selection && r === selection.r1 && c === selection.c1);
             }
         }
         head.querySelectorAll('.cell').forEach(cell => cell.classList.toggle('on', !!rect && +cell.dataset.c >= rect.c0 && +cell.dataset.c <= rect.c1));
@@ -2365,9 +2371,7 @@
         // The row: the active cell's while it is in sight; else (none selected yet, its row scrolled away, or the row to
         // type a new one into) the first row in sight. Never no frame at all: a press that moved
         // no frame seemed half taken.
-        const seen = Math.max(Math.floor((view.clientHeight - head.offsetHeight - filterBar.offsetHeight - (foot.hidden ? 0 : ROW)) / ROW), 1);
-        // (The first row wholly in sight: one half under the names would show half a frame.)
-        const top = Math.ceil(view.scrollTop * scale() / ROW - 0.05), held = rows - (isNewRow(rows - 1) ? 1 : 0);
+        const { top, seen } = sight(), held = rows - (isNewRow(rows - 1) ? 1 : 0);
         if (held > 0) {
             const now = selection ? selection.r1 : -1;
             const r = now >= top && now < top + seen && now < held ? now : Math.min(top, held - 1);
@@ -2375,6 +2379,22 @@
             if (from && r === now) glide(from);
         }
         view.focus();
+    }
+
+    // The rows in sight: the first wholly seen (one half under the names would show half a frame), and how many are seen.
+    function sight() {
+        const seen = Math.max(Math.floor((view.clientHeight - head.offsetHeight - filterBar.offsetHeight - (foot.hidden ? 0 : ROW)) / ROW), 1);
+        return { top: Math.ceil(view.scrollTop * scale() / ROW - 0.05), seen };
+    }
+
+    // Where the part in sight of a block is drawn (as cellBox). Null: none of it is.
+    function sightBox(b) {
+        const { top, seen } = sight();
+        const r0 = Math.max(b.r0, top), r1 = Math.min(b.r1, top + seen - 1, rows - 1);
+        const c0 = Math.max(b.c0, drawnFrom), c1 = Math.min(b.c1, drawnTo);
+        if (r1 < r0 || c1 < c0) return null;
+        const a = cellBox(r0, c0), z = cellBox(r1, c1);
+        return a && z ? { left: a.left, top: a.top, width: z.left + z.width - a.left, height: z.top + z.height - a.top } : null;
     }
 
     // Where a cell is drawn, in the pixels of the grid's rows (the scroll and the zoom do not change them). Null: it is not drawn.
@@ -2387,13 +2407,15 @@
     // The frame of the active cell glides from a place to where it is now (DESIGN.md §11.73): a frame of its own over the
     // rows, moved by a transition, while the cell's own line waits hidden; at the end it goes, and the cell's line is
     // seen. (Not while the reader asks the system for less motion; not to a cell that is not drawn.)
-    let gliding = null;
-    function glide(from) {
+    // To a block (a column pressed by its name: `to` the part of it in sight), the frame grows over it, filled as what is
+    // marked is, and the cells are marked when it is there.
+    let gliding = null, growing = false;
+    function glide(from, to = selection && cellBox(selection.r1, selection.c1), block = false) {
         if (!selection || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        const to = cellBox(selection.r1, selection.c1);
-        if (!to || (to.left === from.left && to.top === from.top)) return;
+        if (!to || (to.left === from.left && to.top === from.top && to.width === from.width && to.height === from.height)) return;
         if (gliding) gliding.done();
-        const frame = el('div', 'glide');
+        const frame = el('div', 'glide' + (block ? ' block' : ''));
+        if (block) { growing = true; paint(); }
         // (Beside the rows, not among them: the rows are put anew as the grid scrolls, and each child of theirs is a row.
         // Placed from where the rows start in the grid, which scrolls it with them.)
         const put = box => { frame.style.left = body.offsetLeft + box.left + 'px'; frame.style.top = body.offsetTop + box.top + 'px'; frame.style.width = box.width + 'px'; frame.style.height = box.height + 'px'; };
@@ -2402,7 +2424,7 @@
         view.classList.add('gliding');
         void frame.offsetWidth;
         put(to);
-        const done = () => { if (gliding !== state) return; gliding = null; frame.remove(); view.classList.remove('gliding'); };
+        const done = () => { if (gliding !== state) return; gliding = null; frame.remove(); view.classList.remove('gliding'); if (growing) { growing = false; paint(); } };
         const state = { done };
         gliding = state;
         frame.addEventListener('transitionend', done, { once: true });
