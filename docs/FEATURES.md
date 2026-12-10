@@ -215,7 +215,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   are laid out side by side with the book as written (the table `scenarios`: the values that come
   out otherwise); `test WORDS` says with `given` and `expect` what the book must come to with given
   values, and a test that fails is an error (and `soro check` ends with 1, for CI). Both can give a
-  table its rows (`TABLE: COLUMN, COLUMN` and `- a, b` lines), so the formulas of columns are tested
+  table its rows (`TABLE show COLUMN, COLUMN` and `- a, b` lines), so the formulas of columns are tested
   on a few rows; and `soro explain` and `soro query` answer `--in NAME`, in the book as a scenario or
   a test has it.
 - **Views and charts** are read off the tables: a table laid out across its months; its columns
@@ -235,7 +235,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Texts in Markdown**: between a line ```` ```md ```` and a line ```` ``` ````, at the margin for the book or indented
   under a table, a pivot, a view or a chart for that one. The preview shows the book's over every table, and a
   table's over it (headings, lists, tables, code, links; no pictures). A click on a text leads to where it is written.
-- **A text quotes the book**: `{{ sum(orders.amount) }}` in a text is the value, `{{ orders where amount > 1000USD }}` (or, of its columns, `{{ orders: id, amount where amount > 1000USD }}`)
+- **A text quotes the book**: `{{ sum(orders.amount) }}` in a text is the value, `{{ orders where amount > 1000USD }}` (or, of its columns, `{{ orders show id, amount where amount > 1000USD }}`)
   those rows as a table (twenty at most, and how many more there are). The numbers in the words follow the data.
 - **A page** (`page NAME`) is a tab of text alone: with what it quotes, a report of the book. The tabs of a preview
   stand in the order they are written in the book.

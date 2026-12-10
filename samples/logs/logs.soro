@@ -6,7 +6,7 @@ book Robot log
 
 The robot wrote **{{ count(logs.level) }}** lines in **{{ took }}**, and **{{ count(errors.level) }}** of them are errors:
 
-{{ errors: timeStamp, fileName, message, waited }}
+{{ errors show timeStamp, fileName, message, waited }}
 ```
 
 table logs from 2026-11-07_Execution.log

@@ -376,7 +376,7 @@ public class SourcesTests
         var wb = new Workbook(Marked, Logs());
         Assert.Contains("2 of 4 rows", wb.Query("全体 where 時刻 >= 2027-01-05 10:00:05"));
         Assert.Contains("2 of 4 rows", wb.Query("全体 where 時刻 >= 2027-01-05T10:00:05"));
-        var listed = wb.Query("全体: 時刻 where 時刻 >= 2027-01-05 10:00:05", places: true).Replace("\r\n", "\n");
+        var listed = wb.Query("全体 show 時刻 where 時刻 >= 2027-01-05 10:00:05", places: true).Replace("\r\n", "\n");
         Assert.Contains("  時刻                 at\n  2027-01-05 10:00:07  web.log:2\n  2027-01-05 10:00:09  db.csv:3", listed);
         // A list of the marked rows has it without being asked.
         Assert.Contains("db.csv:2", wb.Query("全体 marked"));

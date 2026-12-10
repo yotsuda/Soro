@@ -6,12 +6,13 @@ namespace Soro;
 
 public sealed partial class Workbook
 {
-    [GeneratedRegex(@"^\s*([\p{L}_][\p{L}\p{Nd}_]*)\s*(?::\s*([^:]*?))?\s*(?:\bwhere\s+(.+))?$")]
+    // (`TABLE show A, B where …`: the columns, as `show` chooses them under a table, before the rows: DESIGN.md §11.89.)
+    [GeneratedRegex(@"^\s*([\p{L}_][\p{L}\p{Nd}_]*)(?:\s+show\b\s*(.*?))?\s*(?:\bwhere\s+(.+))?$")]
     private static partial Regex RowsQuery();
 
     /// <summary>
     /// Answers a question without changing the book. `TABLE` or `TABLE where CONDITION` lists rows
-    /// (`TABLE: COLUMN, COLUMN` with or without a condition: those columns of them, in that order);
+    /// (`TABLE show COLUMN, COLUMN` with or without a condition after it: those columns of them, in that order);
     /// anything else is an expression, as in a `value` line: `sum(明細.金額 where 役割 = "実装")`.
     /// </summary>
     /// <para><paramref name="places"/>: rows are listed with where each is written (`db.csv:3`, as `mark at` names it). A list of marked rows always is.</para>
@@ -80,7 +81,7 @@ public sealed partial class Workbook
 
     // The rows a question lists (`TABLE`, `TABLE where CONDITION`); null when it is no question of rows, or cannot be
     // answered (then `said` is why).
-    // `Columns`: the columns asked for after the table's name (`TABLE: A, B`), null when none were (then all of them).
+    // `Columns`: the columns asked for after the table's name (`TABLE show A, B`), null when none were (then all of them).
     (TableData Table, List<int> Rows, List<Column>? Columns)? RowsOf(string text, out string? said)
     {
         said = null;
@@ -99,7 +100,7 @@ public sealed partial class Workbook
             only = [];
             foreach (var name in m.Groups[2].Value.Split(',').Select(n => n.Trim()))
             {
-                if (name.Length == 0) { said = $"a column is missing after `{t.Name}:`: write `{t.Name}: A, B`"; return null; }
+                if (name.Length == 0) { said = $"a column is missing after `{t.Name} show`: write `{t.Name} show A, B`"; return null; }
                 if (t.Find(name) is not { } column) { said = $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)})"; return null; }
                 if (!only.Contains(column)) only.Add(column);
             }
@@ -110,7 +111,12 @@ public sealed partial class Workbook
         {
             Formula where;
             try { where = ExprParser.Parse(m.Groups[3].Value); }
-            catch (SyntaxException ex) { said = $"cannot read the condition: {ex.Message}"; return null; }
+            catch (SyntaxException ex)
+            {
+                // (`TABLE where … show A, B`: the columns come first, as `sum(x where …)` says what before which rows.)
+                said = Regex.IsMatch(m.Groups[3].Value, @"\sshow\s") ? $"the columns come before the condition: {t.Name} show A, B where …" : $"cannot read the condition: {ex.Message}";
+                return null;
+            }
             foreach (int r in Listed(t))
             {
                 var v = Chooses(Eval(where.Root, RowCtx(t, r, where, null)));
@@ -130,7 +136,7 @@ public sealed partial class Workbook
     /// <summary>
     /// A text of the book (Markdown) with what it quotes put in: `{{ sum(明細.金額) }}` is the value, as the book shows
     /// it; `{{ 明細 where 金額 > 100万円 }}` (or `{{ 明細 }}`) is those rows as a table, the columns the table shows
-    /// (`{{ 明細: 品目, 金額 where … }}`: those columns, in that order), at most <see cref="MaxQuotedRows"/> rows of them. What cannot be answered is said in its place. Not in code: between
+    /// (`{{ 明細 show 品目, 金額 where … }}`: those columns, in that order), at most <see cref="MaxQuotedRows"/> rows of them. What cannot be answered is said in its place. Not in code: between
     /// backticks, and in a block between lines of ~~~, the braces stay as they are written.
     /// </summary>
     public string Embed(string markdown)

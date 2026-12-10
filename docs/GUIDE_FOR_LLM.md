@@ -84,7 +84,7 @@ At the left edge:
 | `join T on A`, `join T on A = B, …` (under `table NAME from TABLE`) | SQL's join: each row beside every row of T whose B equals its A (`on A`: the column has the same name in both, and is there once; no `on`: every row with every row). A row with no row of T is left out. `left join` keeps it, T's columns empty; `full join` also adds T's rows that no row took. T's columns stand after the table's own under their own names, or as `T.COLUMN` when the name is taken; a formula reads them by that name or as `T.COLUMN` (`col 金額 = 数量 * 商品.単価`). `join T as NAME on …` joins T under another name (needed to join it twice): `NAME.COLUMN`. Several `join` lines are done in order; `where`, `sort`, `col` and pivots made from the table see the joined rows. An empty cell equals nothing. For one value looked up per row, a column typed as a table (`col 役割 : 単価表`, then `役割.単価`) is simpler and keeps the rows |
 | `stripes blue` (under a table or a view) | the shade of every other row in its preview: gray, blue, green, orange, violet or off. Not under a pivot |
 | ```` ```md ```` … ```` ``` ```` | a text in Markdown: every line from the one that is ```` ```md ```` to the one that is ```` ``` ````. At the margin it is the book's (shown over every table); indented under a table, a pivot, a view or a chart, that one's (shown over it). Nothing in it is read as the book (`//` is two slashes). The lines of an indented fence are indented as far as the fence. Several may be written; no other word stands after `md`. For a fence inside the text (a block of code, a score of Lily#: ``` ```lily# ```), open and close the text with four backticks (```` ````md ````), or write the inner fence with `~~~`. Use it to say what the numbers mean: the notes of an analysis, beside the tables they are about |
-| `{{ … }}` in a text | quotes the book: `{{ sum(明細.金額) }}` is the value, as the book shows it; `{{ 明細 }}` or `{{ 明細 where 金額 > 100万円 }}` is those rows as a table (the columns the table shows, or those named after a colon, in that order: `{{ 明細: 品目, 金額 where 金額 > 100万円 }}`; at most 20 rows, with how many more there are). The same questions as `soro query`. A column is written with its table (`明細.金額`). What cannot be answered is said in its place. Not inside backticks or a `~~~` block. The numbers of a text then follow the data: write `{{ … }}`, never a number copied from a table |
+| `{{ … }}` in a text | quotes the book: `{{ sum(明細.金額) }}` is the value, as the book shows it; `{{ 明細 }}` or `{{ 明細 where 金額 > 100万円 }}` is those rows as a table (the columns the table shows, or those named after `show`, in that order, as `show` chooses them under a table: `{{ 明細 show 品目, 金額 where 金額 > 100万円 }}`; at most 20 rows, with how many more there are). The same questions as `soro query`. A column is written with its table (`明細.金額`). What cannot be answered is said in its place. Not inside backticks or a `~~~` block. The numbers of a text then follow the data: write `{{ … }}`, never a number copied from a table |
 | `page NAME` | a tab of the preview that is text alone: under it only ```` ```md ```` fences (and `note`). With `{{ … }}` it is a report of the book. The tabs stand in the order they are written in the book, and the first written is the first shown |
 | `solve NAME` | values to be found (`vary`), so that conditions hold (`subject to`) and something is as large or small as it can be (`maximize`, `minimize`); solved by soro_solve, not by calculating: section 7 |
 | `table NAME from FILE as A, FILE as B` | sources of different shapes put one under another (a file or a table each, with a name); under it `col NAME = A.x, B.y`: what the column is in each source, a formula for each in their order. A column all have by one name is there without a word. For logs of several applications looked at by time: `sort` under it |
@@ -256,7 +256,7 @@ scenario 楽観                    test 通常の利益計算
   it, and `soro_readBook` shows the table `scenarios`: a row for each value that comes out otherwise
   in one of them, a column for the book as written and one for each scenario. Write scenarios
   instead of copying a model to change its inputs, and instead of changing the book to see.
-- **Rows of a table can be given too**, in a scenario or under `given`: a line `TABLE: COLUMN, COLUMN`
+- **Rows of a table can be given too**, in a scenario or under `given`: a line `TABLE show COLUMN, COLUMN`
   and under it one row a line, `- a, b` (as a table written in the book has its rows). The table then
   has these rows and no others; a column not named is empty. This is how the formulas of columns are
   tested: give three rows, and say what the total must be. It works for a table that reads one CSV
@@ -266,7 +266,7 @@ scenario 楽観                    test 通常の利益計算
   test 2 rows come to 100万円
     given
       単価 = 5万円/人日
-      work: task, days
+      work show task, days
         - design, 10
         - build, 10
     expect

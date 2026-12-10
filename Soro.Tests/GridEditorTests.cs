@@ -319,7 +319,7 @@ public class GridEditorTests
 
         test t
           given
-            items: id, qty
+            items show id, qty
               - a, 3
           expect
             most = 3
@@ -339,7 +339,7 @@ public class GridEditorTests
         string book = AppliedAll(Shaped, change.Edits.Where(e => e.File == path)).Replace("\r\n", "\n");
         // Under its table, and under what is made from it; after a dot behind their names; in the rows a test gives.
         foreach (string line in (string[])["  col count : int", "  col amount = count * price", "  check count > 0", "  where count > 1", "  col twice = count * 2", "  col all = sum(count)",
-            "  y count", "value most = max(items.count)", "value one = items[\"a\"].count", "    items: id, count"])
+            "  y count", "value most = max(items.count)", "value one = items[\"a\"].count", "    items show id, count"])
             Assert.Contains(line + "\n", book);
         // Not what is no column of it: a name by itself elsewhere, a text.
         Assert.Contains("value other = qty\n", book);

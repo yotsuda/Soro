@@ -262,13 +262,13 @@ public static class BookParser
             }
         }
 
-        // A line of what a scenario or a test is given: a value (`NAME = NUMBER`), the rows of a table (`TABLE: COLUMN, …`),
+        // A line of what a scenario or a test is given: a value (`NAME = NUMBER`), the rows of a table (`TABLE show COLUMN, …`),
         // or one of those rows (`- a, b`, under such a line).
         static void Given(Statement s, string body, List<ValueSet> values, List<RowsSet> rows)
         {
             if (body == "-" || body.StartsWith("- ", StringComparison.Ordinal))
             {
-                if (rows.Count == 0) throw new SyntaxException("a row (`- a, b`) stands under the table it is of: write `TABLE: COLUMN, COLUMN` first");
+                if (rows.Count == 0) throw new SyntaxException("a row (`- a, b`) stands under the table it is of: write `TABLE show COLUMN, COLUMN` first");
                 rows[^1].Rows.Add(s.Read("row", () => Row(body.Length > 1 ? body[2..] : "", s)));
             }
             else if (RowsSet.Read(body, s) is { } table) rows.Add(table);

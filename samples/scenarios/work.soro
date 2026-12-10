@@ -13,7 +13,7 @@ value 総額 = sum(work.cost)
 
 // もし仕事が小さかったら。
 scenario 小さな仕事
-  work: task, days
+  work show task, days
     - design, 2
     - build, 3
 
@@ -21,7 +21,7 @@ scenario 小さな仕事
 test 20 人日なら 100 万円
   given
     単価 = 5万円/人日
-    work: task, days
+    work show task, days
       - design, 5
       - build, 10
       - test, 5

@@ -200,13 +200,16 @@ public class TextTests
     public void A_text_quotes_the_columns_it_names_of_a_table_in_that_order()
     {
         var wb = Calc("table items from data.csv\n  col amount : 円\n  col double = amount * 2\n");
-        Assert.Equal("| amount | id |\n|---:|---|\n| 300 円 | a |\n| 1,200 円 | b |", wb.Embed("{{ items: amount, id }}"));
-        Assert.Equal("| double | kind |\n|---:|---|\n| 2,400 円 | server |", wb.Embed("{{ items : double,kind where amount > 1000円 }}"));
-        Assert.Contains("'items' has no column 'price' (columns: id, kind, amount, double)", wb.Embed("{{ items: id, price }}"));
-        Assert.Contains("a column is missing after `items:`", wb.Embed("{{ items: id, }}").Replace("\\", ""));
-        Assert.Contains("unknown table 'nobody'", wb.Embed("{{ nobody: id }}"));
+        Assert.Equal("| amount | id |\n|---:|---|\n| 300 円 | a |\n| 1,200 円 | b |", wb.Embed("{{ items show amount, id }}"));
+        Assert.Equal("| double | kind |\n|---:|---|\n| 2,400 円 | server |", wb.Embed("{{ items show double,kind where amount > 1000円 }}"));
+        Assert.Contains("'items' has no column 'price' (columns: id, kind, amount, double)", wb.Embed("{{ items show id, price }}"));
+        Assert.Contains("a column is missing after `items show`", wb.Embed("{{ items show id, }}").Replace("\\", ""));
+        Assert.Contains("unknown table 'nobody'", wb.Embed("{{ nobody show id }}"));
+        // (DESIGN.md §11.89: `show` before `where`, and the colon it was written with once is not read so.)
+        Assert.Contains("the columns come before the condition", wb.Embed("{{ items where amount > 1000円 show id }}"));
+        Assert.DoesNotContain("| id |", wb.Embed("{{ items: id }}"));
         // Asked on the command line and by an AI (soro query), it is the same question.
-        Assert.Equal("items: 1 of 2 rows\n    amount  id\n  1,200 円  b", wb.Query("items: amount, id where kind = \"server\"").Replace("\r\n", "\n"));
+        Assert.Equal("items: 1 of 2 rows\n    amount  id\n  1,200 円  b", wb.Query("items show amount, id where kind = \"server\"").Replace("\r\n", "\n"));
     }
 
     [Theory]

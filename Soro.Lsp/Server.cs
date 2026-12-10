@@ -2294,8 +2294,8 @@ public sealed partial class Server(JsonRpc rpc)
             int open = before.LastIndexOf("{{", StringComparison.Ordinal);
             if (open < 0 || before.IndexOf("}}", open, StringComparison.Ordinal) >= 0) return null;
             var asked = before[(open + 2)..].TrimStart();
-            // `{{ TABLE: ` the columns of that table; `{{ TABLE where ` what a condition on its rows is made of.
-            var of = System.Text.RegularExpressions.Regex.Match(asked, @"^([\p{L}_][\p{L}\p{N}_]*)\s*:\s*(.*)$");
+            // `{{ TABLE show ` the columns of that table; `{{ TABLE where ` what a condition on its rows is made of.
+            var of = System.Text.RegularExpressions.Regex.Match(asked, @"^([\p{L}_][\p{L}\p{N}_]*)\s+show\s+(.*)$");
             if (of.Success && book?.FindTable(of.Groups[1].Value) is { } quoted && !of.Groups[2].Value.Contains(" where "))
             {
                 var said = of.Groups[2].Value.Split(',');

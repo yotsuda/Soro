@@ -78,7 +78,7 @@ public class CompletionAuditTests
     [InlineData("chart/bar c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]
     [InlineData("pivot p from ", "kinds items byKind")]                                 // (a pivot of a pivot is a pivot too)
-    [InlineData("```md\nSome {{ items: id, ", "kind price bought twice")]               // what a text quotes of the book
+    [InlineData("```md\nSome {{ items show id, ", "kind price bought twice")]               // what a text quotes of the book
     [InlineData("```md\nSome {{ items.", "id kind price bought twice")]
     [InlineData("```md\nDone {{ limit }} and ", "")]
     [InlineData("```md\nwords ", "")]
@@ -455,7 +455,7 @@ public class CompletionAuditTests
             "pivot p from items\n  ", "pivot p from items\n  rows ", "pivot p from items\n  rows kind, ", "pivot p from items\n  cols ", "pivot p from items\n  cell ", "pivot p from items\n  cell sum(",
             "pivot p from items\n  rows kind\n  col x = ", "pivot p from items\n  rows kind\n  total ", "pivot p from items\n  where ", "pivot p from items\n  show ", "pivot p from items\n  rows kind\n  cols id\n  cell sum(price)\n  col all = sum(price)\n  total ", "pivot p from items\n  rows kind\n  col all = sum(price)\n  show ", "chart/line c from byKind\n  y ",
             "view v from items\n  ", "view v from items\n  across ", "view v from items\n  show ", "chart/bar c from byKind\n  ", "chart/bar c from byKind\n  y ", "chart/line c from byKind\n  y ", "chart/", "chart/l", "chart/bar c ", "chart/bar c from byKind\n  by ", "chart/bar c from byKind\n  x ",
-            "// a note ", "table t from items // ", "```md\n", "```md\nSome {{ ", "```md\nSome {{ items.", "```md\nSome {{ items: ", "```md\nSome {{ items: id, ", "```md\nDone {{ limit }} and ", "table t from items\n  ```md\n  {{ ", "```md\nwords\n```\n", "table t from items\n  ```md\n  ", "table t from items\n  col x = price // ",
+            "// a note ", "table t from items // ", "```md\n", "```md\nSome {{ ", "```md\nSome {{ items.", "```md\nSome {{ items show ", "```md\nSome {{ items show id, ", "```md\nDone {{ limit }} and ", "table t from items\n  ```md\n  {{ ", "```md\nwords\n```\n", "table t from items\n  ```md\n  ", "table t from items\n  col x = price // ",
         ];
         var sb = new StringBuilder();
         foreach (var place in places)

@@ -518,8 +518,9 @@ public static partial class GridEditor
             if (margin) own = heads.Contains(i + 1);
             string trimmed = line.TrimStart();
             if (trimmed.StartsWith("note ", StringComparison.Ordinal) || trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal)) continue;
-            // (The rows a scenario or a test gives a table: `明細: 品目, 数量`.)
-            bool gives = !margin && !own && made.Contains(trimmed.Split(':')[0].Trim()) && trimmed.Contains(':') && !trimmed.Contains('=');
+            // (The rows a scenario or a test gives a table: `明細 show 品目, 数量`.)
+            var giving = System.Text.RegularExpressions.Regex.Match(trimmed, @"^(\S+)\s+show\s");
+            bool gives = !margin && !own && giving.Success && made.Contains(giving.Groups[1].Value) && !trimmed.Contains('=');
             // The names on the line, one after another: not what stands in quotes, and not what follows `//` (a note).
             for (int at = 0; at < line.Length;)
             {

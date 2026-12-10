@@ -84,6 +84,8 @@ public class VariantsTests
     [InlineData("test\n", "a test says what it tests")]
     [InlineData("test t\n  expect\n    利益\n", "a condition compares two things")]
     [InlineData("test t\n  売上 = 1円\n", "under a test: `given`")]
+    // (A table's rows given by a colon, as they were once: `:` is a type's alone, DESIGN.md §11.89.)
+    [InlineData("test t\n  given\n    明細: 品目, 数量\n      - a, 1\n  expect\n    利益 = 0円\n", "明細 show 品目, 数量")]
     public void A_test_that_is_not_written_so_is_said(string test, string says) =>
         Assert.Contains(new Workbook(Model + test, TestDirs.New()).Diagnostics, d => d.Code == "SR110" && d.Message.Contains(says));
 
@@ -128,9 +130,9 @@ public class VariantsTests
     public void A_test_and_a_scenario_give_a_table_its_rows_so_that_the_formulas_of_its_columns_are_tested()
     {
         var dir = RowsDir();
-        string more = "scenario 小さな仕事\n  work: task, days\n    - design, 2\n    - build, 3\n\n"
-            + "test 20 人日で 100 万円\n  given\n    work: days, task\n      - 5, design\n      - 10, build\n      - 5, test\n  expect\n    総額 = 100万円\n\n"
-            + "test 本に書いた表にも\n  given\n    rates: grade, rate\n      - x, 90000\n  expect\n    最高 = 90000円\n";
+        string more = "scenario 小さな仕事\n  work show task, days\n    - design, 2\n    - build, 3\n\n"
+            + "test 20 人日で 100 万円\n  given\n    work show days, task\n      - 5, design\n      - 10, build\n      - 5, test\n  expect\n    総額 = 100万円\n\n"
+            + "test 本に書いた表にも\n  given\n    rates show grade, rate\n      - x, 90000\n  expect\n    最高 = 90000円\n";
         var wb = new Workbook(Rows + more, dir);
         Assert.Empty(Variants.All(wb));
         // The table has the rows given and no others (in whatever order its columns were named; the one not named, empty).
@@ -151,7 +153,7 @@ public class VariantsTests
     [Fact]
     public void A_test_that_fails_says_how_what_it_expected_came_out()
     {
-        var wb = new Workbook(Rows + "test 150 万円のはず\n  given\n    work: task, days\n      - design, 10\n      - build, 10\n  expect\n    総額 = 150万円\n", RowsDir());
+        var wb = new Workbook(Rows + "test 150 万円のはず\n  given\n    work show task, days\n      - design, 10\n      - build, 10\n  expect\n    総額 = 150万円\n", RowsDir());
         var report = TextReport.Render(wb, 5);
         Assert.Contains("expected 総額 = 150万円, but it is 1,000,000 円 = 1,500,000 円", report);
         // (With the test's rows: the sum of two rows, not of the file's three.)
@@ -160,17 +162,17 @@ public class VariantsTests
     }
 
     [Theory]
-    [InlineData("    nothing: a\n      - 1\n", "'nothing' is not a table of the book")]
-    [InlineData("    work: task, hours\n      - a, 1\n", "'work' has no column 'hours'")]
-    [InlineData("    work: task, cost\n      - a, 1\n", "'work' has no column 'cost'")]          // (a column that is calculated is not given)
-    [InlineData("    work: task, days\n      - a\n", "has 1 fields for 2 columns")]
+    [InlineData("    nothing show a\n      - 1\n", "'nothing' is not a table of the book")]
+    [InlineData("    work show task, hours\n      - a, 1\n", "'work' has no column 'hours'")]
+    [InlineData("    work show task, cost\n      - a, 1\n", "'work' has no column 'cost'")]          // (a column that is calculated is not given)
+    [InlineData("    work show task, days\n      - a\n", "has 1 fields for 2 columns")]
     public void Rows_that_cannot_be_given_are_said(string given, string says) =>
         Assert.Contains(Variants.All(new Workbook(Rows + "pivot byTask from work\n  rows task\n  col all = sum(cost)\n\ntest t\n  given\n" + given + "  expect\n    総額 = 0円\n", RowsDir())), d => d.Code == "SR253" && d.Message.Contains(says));
 
     [Fact]
     public void Rows_are_given_to_the_table_another_is_made_from_and_a_row_stands_under_its_table()
     {
-        var made = new Workbook(Rows + "pivot byTask from work\n  rows task\n  col all = sum(cost)\n\ntest t\n  given\n    byTask: task\n      - a\n  expect\n    総額 = 0円\n", RowsDir());
+        var made = new Workbook(Rows + "pivot byTask from work\n  rows task\n  col all = sum(cost)\n\ntest t\n  given\n    byTask show task\n      - a\n  expect\n    総額 = 0円\n", RowsDir());
         Assert.Contains(Variants.All(made), d => d.Code == "SR253" && d.Message.Contains("give the rows to the table it is made from"));
         Assert.Contains(new Workbook(Rows + "test t\n  given\n    - a, 1\n  expect\n    総額 = 0円\n", RowsDir()).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("stands under the table it is of"));
     }

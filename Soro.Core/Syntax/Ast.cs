@@ -256,14 +256,24 @@ public sealed record RowsSet(string Table, List<string> Columns, Statement At)
 {
     public List<RowDecl> Rows { get; } = [];
 
-    /// <summary>`TABLE: COLUMN, COLUMN`; null when the line is not of that form (a value, then: `NAME = NUMBER`).</summary>
+    /// <summary>
+    /// `TABLE show COLUMN, COLUMN`: the columns, in the order the rows under it give them, as `show` chooses columns under
+    /// a table (DESIGN.md §11.89). Null when the line is not of that form (a value, then: `NAME = NUMBER`).
+    /// </summary>
     public static RowsSet? Read(string text, Statement at)
     {
-        int colon = text.IndexOf(':');
-        if (colon <= 0 || text.Contains('=') || !Lexer.IsName(text[..colon].Trim())) return null;
-        var columns = text[(colon + 1)..].Split(',').Select(c => c.Trim()).ToList();
-        if (columns.Any(c => !Lexer.IsName(c))) throw new SyntaxException($"write the table and the columns its rows are given by: TABLE: COLUMN, COLUMN (this is: {text})");
-        return new RowsSet(text[..colon].Trim(), columns, at);
+        var m = System.Text.RegularExpressions.Regex.Match(text, @"^\s*(\S+)\s+show\b\s*(.*)$");
+        if (!m.Success || text.Contains('='))
+        {
+            // (The colon this was written with once: said, as `:` is a type's alone.)
+            if (!text.Contains('=') && text.IndexOf(':') is > 0 and var colon && Lexer.IsName(text[..colon].Trim()))
+                throw new SyntaxException($"the columns a table's rows are given by are written after show: {text[..colon].Trim()} show {text[(colon + 1)..].Trim()}");
+            return null;
+        }
+        var table = m.Groups[1].Value;
+        var columns = m.Groups[2].Value.Split(',').Select(c => c.Trim()).ToList();
+        if (!Lexer.IsName(table) || columns.Any(c => !Lexer.IsName(c))) throw new SyntaxException($"write the table and the columns its rows are given by: TABLE show COLUMN, COLUMN (this is: {text})");
+        return new RowsSet(table, columns, at);
     }
 }
 
