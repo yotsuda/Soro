@@ -10,17 +10,18 @@ public class BookOutlineTests
 {
     // id, kind, amount, note, extra, memo: 5000 rows with what real files have: a blank line, a row
     // too wide, short rows, quotes, a value over two lines, text where numbers are.
-    static string Data()
+    static string Data(int from = 0, int count = 5000)
     {
         var sb = new StringBuilder("id,kind,amount,note,extra,memo\r\n");
         string[] kinds = ["server", "tool", "外注"];
-        for (int i = 0; i < 5000; i++)
+        for (int k = 0; k < count; k++)
         {
-            if (i == 700) sb.Append("\r\n");                                                    // a blank line
-            if (i == 1500) { sb.Append($"{i},tool,1,n,e,m,one too many\r\n"); continue; }      // too wide: not a row
-            if (i == 2500) { sb.Append($"{i},tool\r\n"); continue; }                           // short: its amount is empty
-            if (i == 3500) { sb.Append($"{i},server,oops,\"a, b\",9,text here\r\n"); continue; }   // text in a column of numbers
-            sb.Append($"{i},{kinds[i % 3]},{i % 250},{(i % 400 == 0 ? $"\"two\nlines {i}\"" : "n" + i)},{(i < 4000 ? i * 2 : "late text")},m{i}\r\n");
+            int i = from + k;
+            if (k == 700) sb.Append("\r\n");                                                    // a blank line
+            if (k == 1500) { sb.Append($"{i},tool,1,n,e,m,one too many\r\n"); continue; }      // too wide: not a row
+            if (k == 2500) { sb.Append($"{i},tool\r\n"); continue; }                           // short: its amount is empty
+            if (k == 3500) { sb.Append($"{i},server,oops,\"a, b\",9,text here\r\n"); continue; }   // text in a column of numbers
+            sb.Append($"{i},{kinds[i % 3]},{i % 250},{(i % 400 == 0 ? $"\"two\nlines {i}\"" : "n" + i)},{(k < 4000 ? i * 2 : "late text")},m{i}\r\n");
         }
         return sb.ToString();
     }
@@ -57,14 +58,19 @@ public class BookOutlineTests
     public void It_calculates_what_the_whole_file_in_memory_calculates()
     {
         var (whole, outlined) = Both();
-        Assert.NotNull(outlined.FindTable("ログ")!.Outlined);
-        Assert.Null(whole.FindTable("ログ")!.Outlined);
+        Assert.True(outlined.FindTable("ログ")!.Outlined);
+        Assert.False(whole.FindTable("ログ")!.Outlined);
+        Assert.Equal(4, outlined.Checks.Count);
+        Assert.Contains(whole.Diagnostics, d => d.Message.Contains("has 7 fields"));
+        AllSame(whole, outlined);
+    }
 
+    // The same findings, the same checks, every cell of every table.
+    static void AllSame(Workbook whole, Workbook outlined)
+    {
         // The same findings (the row too wide, the text among the numbers), the same checks.
         Assert.Equal(whole.Diagnostics.Select(d => $"{d.Code} {d.Line} {d.Message}"), outlined.Diagnostics.Select(d => $"{d.Code} {d.Line} {d.Message}"));
-        Assert.Contains(whole.Diagnostics, d => d.Message.Contains("has 7 fields"));
         Assert.Equal(whole.Checks.Select(c => c.Passed), outlined.Checks.Select(c => c.Passed));
-        Assert.Equal(4, outlined.Checks.Count);
 
         // Every cell of every table: the columns the book speaks of, those it calculates, and those left aside.
         foreach (var a in whole.Tables)
@@ -90,7 +96,7 @@ public class BookOutlineTests
     {
         var (_, outlined) = Both();
         var t = outlined.FindTable("ログ")!;
-        var file = t.Outlined!;
+        var file = t.Segments[0].Outlined!;
         // id, kind and amount are named in the book; note, extra and memo are not.
         Assert.Equal([true, true, true, false, false, false], Enumerable.Range(0, 6).Select(file.HasColumn));
         Assert.Equal([3, 4, 5], t.Aside.Order());
@@ -115,5 +121,55 @@ public class BookOutlineTests
         var (a, b) = (whole.FindTable("ログ")!, outlined.FindTable("ログ")!);
         foreach (int row in new[] { 0, 1, 399, 400, 699, 700, 1499, 1500, 2498, 4998 })
             Assert.Equal(whole.RowPlace(a, row)!.Value.Line, outlined.RowPlace(b, row)!.Value.Line);
+    }
+
+    // Three files read as one table: a small one, a large one (with text late in a column of numbers), a small one.
+    const string Several = """
+        table ログ from "runs/*.csv"
+          key id
+          col amount : int
+          col 倍 = amount * 2
+          col 余り = extra
+          total amount
+
+        pivot 種類別 from ログ
+          rows kind
+          col 件数 = count()
+          col 合計 = sum(amount ?? 0)
+
+        check count(ログ.id) = 6999
+        check ログ["10003"].倍 = 6
+        check sum(ログ.amount where kind = "外注" and amount != empty) > 0
+        """;
+
+    [Fact]
+    public void A_table_of_several_files_reads_each_large_one_in_outline()
+    {
+        var dir = TestDirs.New();
+        var runs = Directory.CreateDirectory(Path.Combine(dir, "runs")).FullName;
+        File.WriteAllText(Path.Combine(runs, "a.csv"), Data(0, 1000), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(runs, "b.csv"), Data(10000, 5000), new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(runs, "c.csv"), Data(20000, 1000), new UTF8Encoding(false));
+        long between = (new FileInfo(Path.Combine(runs, "a.csv")).Length + new FileInfo(Path.Combine(runs, "b.csv")).Length) / 2;
+        var whole = new Workbook(Several, dir, new BookSources { OutlineOver = long.MaxValue });
+        var all = new Workbook(Several, dir, new BookSources { OutlineOver = 0 });
+        var mixed = new Workbook(Several, dir, new BookSources { OutlineOver = between });
+
+        // Read whole, every file in outline, and only the large one in outline.
+        static string[] Read(Workbook wb) => [.. wb.FindTable("ログ")!.Segments.GroupBy(s => Path.GetFileName(s.File)).Select(g => $"{g.Key}:{g.First().Outlined != null}")];
+        Assert.Equal(["a.csv:False", "b.csv:False", "c.csv:False"], Read(whole));
+        Assert.Equal(["a.csv:True", "b.csv:True", "c.csv:True"], Read(all));
+        Assert.Equal(["a.csv:False", "b.csv:True", "c.csv:False"], Read(mixed));
+        Assert.Equal([true, true, true], whole.Checks.Select(c => c.Passed));
+        // The text late in the large file makes the column text, whichever way each file is read.
+        Assert.Equal(TypeKind.Text, all.FindTable("ログ")!.Columns.First(c => c.Name == "extra").Type.Kind);
+
+        foreach (var outlined in new[] { all, mixed })
+        {
+            AllSame(whole, outlined);
+            var (a, b) = (whole.FindTable("ログ")!, outlined.FindTable("ログ")!);
+            foreach (int row in new[] { 0, 999, 1000, 1700, 2499, 5999, 6000, 6998 })
+                Assert.Equal(whole.RowPlace(a, row), outlined.RowPlace(b, row));
+        }
     }
 }

@@ -230,7 +230,7 @@ public static partial class GridEditor
         // (A table of several sources is looked at, for now: its cells are those of other tables.)
         if (t.Decl.IsPivot || t.Decl.Parts.Count > 0) return false;
         for (var held = t; held != null; held = held.Source)
-            if (ReadOnly(wb, held) != null || held.Decl.ReadsText || held.Files.Any(JsonRows.Is) || held.Outlined != null) return false;
+            if (ReadOnly(wb, held) != null || held.Decl.ReadsText || held.Files.Any(JsonRows.Is) || held.Outlined) return false;
         return true;
     }
 

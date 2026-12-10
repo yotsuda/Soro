@@ -41,8 +41,9 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         if (data == null && open?.Invoke(path) is { } tree) return tree;
         // (Of rows made of the file, the CSV they were made into is the file as it stands: a file that changes is made into
         // another. Its length is asked only to know whether to read it in outline.)
-        var info = data != null && !outline ? null : new FileInfo(path);
-        outline = outline && info!.Length > OutlineOver;
+        // (In outline or whole by what is read: of rows made of the file, the CSV they were made into.)
+        var info = data != null ? null : new FileInfo(path);
+        outline = outline && (data != null ? new FileInfo(data).Length : info!.Length) > OutlineOver;
         // (Asked for the files of a table side by side: what is known is looked at and kept under a lock, read outside it.)
         (DateTime Written, long Length, CsvTree Tree) kept;
         lock (_disk)
@@ -157,9 +158,18 @@ public sealed partial class Workbook
         public int Field => position;
         public int Count => table.RowCount;
         // Of a large file the records are an outline: what a field holds is asked of the file, by the record's place in it.
-        public string this[int row] => table.Outlined is { } file
-            ? (table.Aside.Contains(position) ? file.Cell(table.RecordOf![row], position) : file.Column(position)[table.RecordOf![row]]).Trim()
-            : table.RecordAt(row).Field(position).Trim();
+        // (A table may read some of its files in outline and the others whole: the row's chunk says which.)
+        public string this[int row]
+        {
+            get
+            {
+                if (table.RecordOf is not { } records) return table.RecordAt(row).Field(position).Trim();
+                var layout = table.CellLayout;
+                int block = layout.Find(row, out int at);
+                if (table.Segments[block].Outlined is not { } file) return layout.Chunks![block].Rows[at].Field(position).Trim();
+                return (table.Aside.Contains(position) ? file.Cell(records[row], position) : file.Column(position)[records[row]]).Trim();
+            }
+        }
         public IEnumerator<string> GetEnumerator() => Enumerable.Range(0, Count).Select(r => this[r]).GetEnumerator();
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
@@ -354,9 +364,9 @@ public sealed partial class Workbook
         var told = Progress.Value;
         t.Files.AddRange(files);
 
-        // The trees of the files, as they are now, each asked for once: one large file is read in outline, its columns as
-        // they are asked for; several are read whole, side by side (what was read of a file that stayed is kept, so that
-        // a version of the book whose files stayed asks only whether they did).
+        // The trees of the files, as they are now, each asked for once: a large file is read in outline, its columns as
+        // they are asked for, the others whole; several side by side (what was read of a file that stayed is kept, so
+        // that a version of the book whose files stayed asks only whether they did).
         // Columns at fixed places (`widths`): the file is cut there, whatever its name ends with. A text read by a pattern
         // (`pattern`): each line by it.
         var trees = new CsvTree?[files.Length];
@@ -384,7 +394,7 @@ public sealed partial class Workbook
             {
                 Parallel.ForEach(Partitioner.Create(order, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, i =>
                 {
-                    try { trees[i] = _sources.Tree(files[i], together: files, rows: TextRows(t, Listed(files[i]), Along(files[i]), _stop)); }
+                    try { trees[i] = _sources.Tree(files[i], outline: true, together: files, rows: TextRows(t, Listed(files[i]), Along(files[i]), _stop)); }
                     catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { unread[i] = e; }
                     int now = Interlocked.Increment(ref done);
                     told?.Invoke(now, files.Length, $"{t.Name}: read {now:#,0} of {files.Length:#,0} files ({Path.GetFileName(files[i])})");
@@ -407,7 +417,6 @@ public sealed partial class Workbook
         if (rows.Header == null) return;
         t.RowCount = rows.Count;
         t.Segments = rows.Segments;
-        t.Outlined = rows.Outlined;
         t.RecordOf = rows.RecordOf;
         for (int k = 0; k < rows.Header.Length; k++)
         {
@@ -415,7 +424,7 @@ public sealed partial class Workbook
             // A column of a large file that the book does not speak of is left aside: not read whole, not checked
             // cell by cell, and what kind of value it holds is told by its first rows. (A name that is part of
             // another word in the book counts as spoken of: too many columns read is slow, too few would be wrong.)
-            if (t.Outlined != null && !Text.Contains(rows.Header[k], StringComparison.Ordinal)) t.Aside.Add(k);
+            if (t.Outlined && !Text.Contains(rows.Header[k], StringComparison.Ordinal)) t.Aside.Add(k);
         }
     }
 
@@ -424,7 +433,7 @@ public sealed partial class Workbook
     /// <see cref="Header"/> null: the files have no columns (an empty file, files of other columns), as was said. The
     /// record of a row is in its chunk (DESIGN.md §11.8: not an array of them all, made again for each version).
     /// </summary>
-    internal sealed record FileRows(int Count, List<Segment> Segments, string[]? Header, CsvFile? Outlined, int[]? RecordOf, ReadFiles Read);
+    internal sealed record FileRows(int Count, List<Segment> Segments, string[]? Header, int[]? RecordOf, ReadFiles Read);
 
     FileRows FileRowsOf(TableData t, string[] files, CsvTree?[] trees, ReadFiles read)
     {
@@ -433,6 +442,9 @@ public sealed partial class Workbook
         string[]? header = null;
         int count = 0;
         var segments = new List<Segment>();
+        // Where each row is in its file, when a file is read in outline: the rows are the records RowsOf took (not the
+        // header, not blank, not too wide), counted in each file from its first record.
+        bool outlines = trees.Any(tree => tree != null && _sources.OutlineOf(tree) != null);
         var places = new List<int>();
         for (int i = 0; i < files.Length; i++)
         {
@@ -458,7 +470,7 @@ public sealed partial class Workbook
             if (header == null)
             {
                 var twice = head.GroupBy(h => h).FirstOrDefault(g => g.Count() > 1);
-                if (twice != null) { Error("SR223", $"'{name}' has two columns named '{twice.Key}'", t.Decl.At, t.Name); return new FileRows(0, [], null, null, null, read); }
+                if (twice != null) { Error("SR223", $"'{name}' has two columns named '{twice.Key}'", t.Decl.At, t.Name); return new FileRows(0, [], null, null, read); }
                 header = head;
             }
             else if (!header.SequenceEqual(head))
@@ -476,20 +488,18 @@ public sealed partial class Workbook
                 var cells = RowsOf(chunk, header.Length, header: c == 0 && !named);
                 foreach (int w in cells.Wide)
                     Error("SR223", $"'{name}' line {tree.LineOf(firstRecord + w) + 1} has {chunk[w].FieldCount} fields, but there are {header.Length} columns", t.Decl.At, t.Name);
-                segments.Add(new Segment(file, tree, chunk, firstRecord, cells, count));
+                segments.Add(new Segment(file, tree, chunk, firstRecord, cells, count, outlined));
                 count += cells.Rows.Length;
-                if (outlined != null)
+                if (outlines)
                 {
-                    // Where each row is in the file: the rows are the records RowsOf took (not the header, not blank, not too wide).
                     for (int r = c == 0 && !named ? 1 : 0; r < chunk.Length; r++)
                         if (!chunk[r].IsBlank && chunk[r].FieldCount <= header.Length) places.Add(firstRecord + r);
                 }
                 firstRecord += chunk.Length;
             }
         }
-        if (header == null) return new FileRows(0, [], null, null, null, read);
-        var large = files.Length == 1 && trees[0] is { } one ? _sources.OutlineOf(one) : null;
-        return new FileRows(count, segments, header, large, large == null ? null : [.. places], read);
+        if (header == null) return new FileRows(0, [], null, null, read);
+        return new FileRows(count, segments, header, outlines ? [.. places] : null, read);
     }
 
     /// <summary>
@@ -570,16 +580,24 @@ public sealed partial class Workbook
         untyped.RemoveAll(c => t.Aside.Contains(((FieldColumn)c.Raw!).Field));
         int[] fields = [.. untyped.Select(c => ((FieldColumn)c.Raw!).Field)];
         // (The chunks side by side, each knowing its own: 1.46 million rows of 609 logs took 3.2 seconds read one chunk
-        // after another.)
-        if (t.Outlined == null && fields.Length > 0)
-            Parallel.ForEach(t.Segments.Select(s => s.Cells).Distinct(ReferenceEqualityComparer.Instance).Cast<ChunkCells>(),
+        // after another.) A file read in outline knows it of all its rows (its chunks are an outline, without text).
+        if (fields.Length > 0)
+            Parallel.ForEach(t.Segments.Where(s => s.Outlined == null).Select(s => s.Cells).Distinct(ReferenceEqualityComparer.Instance).Cast<ChunkCells>(),
                 new ParallelOptions { CancellationToken = _stop }, cells => { foreach (int field in fields) KindsOf(cells, field); });
+        // The rows of each file read in outline: its segments are one after another.
+        var outlined = new List<(CsvFile File, int From, int To)>();
+        foreach (var s in t.Segments)
+        {
+            if (s.Outlined is not { } file) continue;
+            if (outlined.Count > 0 && ReferenceEquals(outlined[^1].File, file)) outlined[^1] = outlined[^1] with { To = s.FirstRow + s.Cells.Rows.Length };
+            else outlined.Add((file, s.FirstRow, s.FirstRow + s.Cells.Rows.Length));
+        }
 
         foreach (var c in untyped)
         {
             int field = ((FieldColumn)c.Raw!).Field, mask = 0;
-            if (t.Outlined is { } file) mask = KindsOf(t, file, field);
-            else foreach (var s in t.Segments) mask |= KindsOf(s.Cells, field);
+            foreach (var (file, from, to) in outlined) mask |= KindsOf(t.RecordOf!, from, to, file, field);
+            foreach (var s in t.Segments) if (s.Outlined == null) mask |= KindsOf(s.Cells, field);
             c.Type = new ColType((RawKind)mask switch
             {
                 RawKind.Number => TypeKind.Number,
@@ -593,14 +611,15 @@ public sealed partial class Workbook
         }
     }
 
-    // Of a large file: the kinds of value a column holds, in every row. (Of a column the book speaks of:
-    // it is read whole anyway. A column left aside is not asked: it is text, see PrepareCsv.) Kept with the file.
-    static int KindsOf(TableData t, CsvFile file, int field) => file.Kinds.GetOrAdd(field, _ =>
+    // Of a large file: the kinds of value a column holds, in every row (the rows from to to, by their records). (Of a
+    // column the book speaks of: it is read whole anyway. A column left aside is not asked: it is text, see PrepareCsv.)
+    // Kept with the file.
+    static int KindsOf(int[] records, int from, int to, CsvFile file, int field) => file.Kinds.GetOrAdd(field, _ =>
     {
         int mask = 0;
         var column = file.Column(field);
-        foreach (int record in t.RecordOf!)
-            if (column[record].AsSpan().Trim().Length > 0) mask |= (int)KindOfRaw(column[record].Trim());
+        for (int row = from; row < to; row++)
+            if (column[records[row]].AsSpan().Trim().Length > 0) mask |= (int)KindOfRaw(column[records[row]].Trim());
         return mask;
     });
 

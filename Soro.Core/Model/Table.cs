@@ -63,8 +63,10 @@ public sealed class Column(string name, ColumnKind kind)
 /// <summary>
 /// The rows a table takes from one chunk of a CSV file's tree: <see cref="FirstRow"/> is the table's
 /// row of the first of them, <see cref="FirstRecord"/> the position in the file of the chunk's first record.
+/// <see cref="Outlined"/>: of a large file, the file, whose text stays on the disk (the records of the chunk are its
+/// outline): what their fields hold is asked of it (DESIGN.md §11.61).
 /// </summary>
-internal sealed record Segment(string File, CsvTree Tree, GreenRecord[] Chunk, int FirstRecord, ChunkCells Cells, int FirstRow);
+internal sealed record Segment(string File, CsvTree Tree, GreenRecord[] Chunk, int FirstRecord, ChunkCells Cells, int FirstRow, CsvFile? Outlined = null);
 
 /// <summary>
 /// What is known of one chunk of a CSV file's tree from its text alone, kept with the chunk: which of its records are
@@ -272,12 +274,13 @@ public sealed class TableData(TableDecl decl)
     }
 
     /// <summary>
-    /// For a table read from one large file: the file, whose text stays on the disk (the records
-    /// here are its outline); for each row, the place of its record in the file; and the fields
-    /// the book does not speak of, which are left aside (read from the disk a screen at a time).
+    /// For a table that reads a large file (one of its files or more: see <see cref="Segment.Outlined"/>): for each row,
+    /// the place of its record in its file; and the fields the book does not speak of, which are left aside (read from
+    /// the disk a screen at a time). Null and empty when every file is read whole.
     /// </summary>
-    internal CsvFile? Outlined;
     internal int[]? RecordOf;
+    /// <summary>Whether a file of the table is read in outline (see <see cref="RecordOf"/>).</summary>
+    internal bool Outlined => RecordOf != null;
     internal HashSet<int> Aside = [];
 
     /// <summary>For a table written in the book: the statement of each row.</summary>
