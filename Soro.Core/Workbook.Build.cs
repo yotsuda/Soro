@@ -1089,15 +1089,23 @@ public sealed partial class Workbook
             var parts = source.Segments.Count > 0
                 ? source.Segments.Select(s => (First: s.FirstRow, Of: KeptIn(source, s, where)))
                 : [(First: 0, Of: RowsKept(where, where.Root, source, 0, source.RowCount))];
-            bool said = false;
+            // (How many rows it could not tell is said too: one row named, when every row failed, read as if one did.)
+            (int First, Keeping Of)? untold = null;
+            int untellable = 0;
             foreach (var (first, of) in parts)
             {
                 foreach (int r in of.Rows) rows.Add(first + r);
-                if (said || of.Untold < 0) continue;
-                said = true;
-                Error("SR233", of.Error is { } e
-                    ? $"`where {where.Text}` cannot be told for the row {Quote(RowLabel(source, first + of.Untold))} of '{source.Name}': {e}"
-                    : $"`where {where.Text}` must come to true or false for each row of '{source.Name}', but it is {of.Kind}", t.Decl.WhereAt, t.Name);
+                untellable += of.Untellable;
+                if (untold == null && of.Untold >= 0) untold = (first, of);
+            }
+            if (untold is var (at, failed))
+            {
+                string which = untellable > 1
+                    ? $"{untellable:#,0} of the {source.RowCount:#,0} rows of '{source.Name}' (the first: {Quote(RowLabel(source, at + failed.Untold))}); they are left out"
+                    : $"the row {Quote(RowLabel(source, at + failed.Untold))} of '{source.Name}'; it is left out";
+                Error("SR233", failed.Error is { } e
+                    ? $"`where {where.Text}` cannot be told for {which}: {e}"
+                    : $"`where {where.Text}` must come to true or false for each row, but it is {failed.Kind} for {which}", t.Decl.WhereAt, t.Name);
             }
         }
         else for (int r = 0; r < source.RowCount; r++) rows.Add(r);
@@ -1117,8 +1125,8 @@ public sealed partial class Workbook
     }
 
     // Which of some rows (from 0 there) a condition keeps, and the first it cannot tell (-1: none), with why: the error
-    // it came to, or what it came to that is neither true nor false.
-    sealed record Keeping(int[] Rows, int Untold, string? Error, string? Kind);
+    // it came to, or what it came to that is neither true nor false; and how many it cannot tell.
+    sealed record Keeping(int[] Rows, int Untold, string? Error, string? Kind, int Untellable = 0);
 
     // Which rows of a chunk of a file's table a condition keeps: a unit of the chunk. (The key is the condition's text, of
     // the chunk and not of a table that keeps them: tables that choose from one source by one condition read one unit.)
@@ -1138,16 +1146,18 @@ public sealed partial class Workbook
         var rows = new List<int>();
         int untold = -1;
         string? error = null, kind = null;
+        int untellable = 0;
         for (int i = 0; i < count; i++)
         {
             At(source, first + i);
             var v = Chooses(Eval(condition, RowCtx(source, first + i, formula, null)));
             if (v is BoolValue b) { if (b.B) rows.Add(i); continue; }
+            untellable++;
             if (untold >= 0) continue;
             untold = i;
             if (v is ErrorValue e) error = e.Message; else kind = Kind(v);
         }
-        return new Keeping([.. rows], untold, error, kind);
+        return new Keeping([.. rows], untold, error, kind, untellable);
     }
 
     // Rows of a table put in the order of some of its columns.

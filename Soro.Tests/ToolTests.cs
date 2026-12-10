@@ -191,6 +191,18 @@ public class ToolTests
         Assert.All(wb.Checks, c => Assert.True(c.Passed));
     }
 
+    // Each tool is the method it is meant to be, one that answers: soro_readBook was once `Tell` (its attributes over a
+    // helper put in between them and ReadBook), and answered nothing at all.
+    [Fact]
+    public void Each_tool_is_a_method_that_answers()
+    {
+        var tools = typeof(BookTools).GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            .Select(m => (Method: m, Tool: m.GetCustomAttributes(typeof(ModelContextProtocol.Server.McpServerToolAttribute), false).Cast<ModelContextProtocol.Server.McpServerToolAttribute>().FirstOrDefault()))
+            .Where(x => x.Tool != null).ToList();
+        Assert.NotEmpty(tools);
+        Assert.All(tools, x => Assert.True(x.Method.IsPublic && x.Method.ReturnType != typeof(void), $"{x.Tool!.Name} is {x.Method.Name}, which answers nothing"));
+        Assert.Equal("ReadBook", tools.Single(x => x.Tool!.Name == "soro_readBook").Method.Name);
+    }
     [Fact]
     public void ReadBook_returns_the_tables_the_findings_and_the_source()
     {

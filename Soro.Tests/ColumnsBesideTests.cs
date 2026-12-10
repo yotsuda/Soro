@@ -108,7 +108,9 @@ public class ColumnsBesideTests
         File.WriteAllText(Path.Combine(dir, "sales.csv"), Csv(), new UTF8Encoding(false));
         var wb = new Workbook(Book + "\n\ntable some from sales\n  where 1 / ((id - 45000) * (id - 60000)) > 0\n", dir);
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR233");
-        Assert.Contains("row 45000", said.Message);
+        // (How many, and the first in order: DESIGN.md §11.65.)
+        Assert.Contains("cannot be told for 2 of the ", said.Message);
+        Assert.Contains("(the first: 45000)", said.Message.Replace(",", ""));
         Assert.Equal(44_999 + 10_000, wb.FindTable("some")!.RowCount);
     }
 

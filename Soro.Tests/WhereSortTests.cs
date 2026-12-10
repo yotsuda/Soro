@@ -100,8 +100,12 @@ public class WhereSortTests
 
     [Theory]
     [InlineData("table some from all\n  where amount\n", "SR233", "must come to true or false")]
-    [InlineData("table some from all\n  where amount > 100\n", "SR233", "cannot be told for the row")]            // 円 against a bare number
-    [InlineData("table some from all\n  sort price\n", "SR205", "'all' has no column 'price' to sort by")]
+    // 円 against a bare number: the unit is not guessed; how many rows it left out is said (every row with an amount,
+    // not one: the empty one is not chosen, without a word), and how to write it (DESIGN.md §11.65).
+    [InlineData("table some from all\n  where amount > 100\n", "SR233", "cannot be told for 4 of the 5 rows of 'all' (the first: 'a'); they are left out: cannot compare a number in 円 with a plain number in 'amount > 100': write the number with its unit (`100円`)")]
+    [InlineData("table some from all\n  where amount > len(kind)\n", "SR233", "give it the unit (`(len(kind)) * 1円`)")]
+    [InlineData("table some from all\n  where amount = 1200\n", "SR233", "write the number with its unit (`1200円`)")]
+    [InlineData("table some from all\n  where kind = \"tool\" and amount > 100\n", "SR233", "cannot be told for the row 'a' of 'all'; it is left out")]   // one row of them (c is empty)    [InlineData("table some from all\n  sort price\n", "SR205", "'all' has no column 'price' to sort by")]
     [InlineData("table some from all\n  sort amount down\n", "SR110", "write: sort COLUMN, COLUMN desc")]
     [InlineData("table some from all\n  where kind = \"tool\"\n  where amount > 1円\n", "SR110", "one `where`")]
     public void What_cannot_be_done_is_said(string more, string code, string says)

@@ -50,12 +50,13 @@ public static class BookTools
     [Description("Describes a data file without returning its rows (CSV, TSV, rows of JSON, a log written as text, a text of columns at fixed places): for each column its kind (number, date, month, text), how many cells are empty, its range or its values, and the cells that do not fit; then a start for the `table` that reads it. Also a log written as text (.log, .txt): its first lines, the kinds of its lines and how many of each, a `pattern` and a `lines` to read it by; and a text of columns at fixed places, with the `widths` to cut it by. What looks like a secret (a token, a password written out) is said by kind and line, never shown. Use it before writing a table, instead of reading the file.")]
     public static string InspectFile([Description("The file's absolute path: CSV or TSV, rows of JSON (.jsonl, .ndjson, .json, .log), a log written as text (.log, .txt), or a text of columns at fixed places.")] string path) => Inspector.Describe(path);
 
-    [McpServerTool(Name = "soro_readBook", ReadOnly = true, Idempotent = true)]
-    [Description("Calculates a book and returns it: every value, each table and pivot with its first rows and totals, how the checks came out, every finding with its line, and the source text to copy `old` from for soro_proposeBook.")]
     // How reading a book of many files goes is sent to the client as progress (when it asked for it).
     static void Tell(IProgress<ProgressNotificationValue>? progress) =>
         Workbook.Progress.Value = progress == null ? null : (done, of, what) => progress.Report(new ProgressNotificationValue { Progress = done, Total = of, Message = what });
 
+    // (The attributes stand right over the tool: put over `Tell`, they made it the tool, and soro_readBook answered nothing.)
+    [McpServerTool(Name = "soro_readBook", ReadOnly = true, Idempotent = true)]
+    [Description("Calculates a book and returns it: every value, each table and pivot with its first rows and totals, how the checks came out, every finding with its line, and the source text to copy `old` from for soro_proposeBook.")]
     public static string ReadBook(
         [Description("The book's absolute path (.soro).")] string path,
         [Description("How many rows of each table to show (default 10).")] int rows = 10,

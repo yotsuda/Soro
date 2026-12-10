@@ -390,6 +390,24 @@ public sealed partial class Workbook
         _ => null,
     };
 
+    // A number in a unit against a plain number: the unit is not guessed (`amount > 100` of a column in 円 could be
+    // meant as 100円 or not), but how to write it is said, with the number as it was written.
+    static string UnitHint(Value l, Value r, BinaryExpr b, Ctx ctx)
+    {
+        static bool Has(Unit u) => !u.IsNone && !u.IsAny;
+        var (unit, plain) = (l, r) switch
+        {
+            (NumberValue { Unit: var u }, NumberValue { Unit: var p, Percent: false }) when Has(u) && p.IsNone => (u, b.Right),
+            (NumberValue { Unit: var p, Percent: false }, NumberValue { Unit: var u }) when Has(u) && p.IsNone => (u, b.Left),
+            _ => ((Unit?)null, (Expr?)null),
+        };
+        if (unit == null || plain == null) return "";
+        string written = ctx.Formula.Slice(plain);
+        return plain is NumberLit
+            ? $": write the number with its unit (`{written}{unit}`)"
+            : $": give it the unit (`({written}) * 1{unit}`)";
+    }
+
     Value EvalBinary(BinaryExpr b, Ctx ctx)
     {
         var l = Eval(b.Left, ctx);
@@ -411,7 +429,7 @@ public sealed partial class Workbook
         if (b.Op is "=" or "!=")
         {
             var eq = Equal(l, r);
-            if (eq == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'");
+            if (eq == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{UnitHint(l, r, b, ctx)}");
             return BoolValue.Of(eq.Value == (b.Op == "="));
         }
 
@@ -437,7 +455,7 @@ public sealed partial class Workbook
         {
             var order = Order(l, r);
             // (A number of milliseconds against a length of time: what makes the one the other is said.)
-            string hint = (l, r) is (NumberValue, SpanValue) or (SpanValue, NumberValue) ? ": a number becomes a length of time multiplied by one (`ms * 1ms`, `秒 * 1s`)" : "";
+            string hint = (l, r) is (NumberValue, SpanValue) or (SpanValue, NumberValue) ? ": a number becomes a length of time multiplied by one (`ms * 1ms`, `秒 * 1s`)" : UnitHint(l, r, b, ctx);
             if (order == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{hint}");
             return BoolValue.Of(b.Op switch { "<" => order < 0, "<=" => order <= 0, ">" => order > 0, _ => order >= 0 });
         }
