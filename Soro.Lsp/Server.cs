@@ -1810,7 +1810,7 @@ public sealed partial class Server(JsonRpc rpc)
             : null;
 
     /// <summary>
-    /// The edits of the book's text that make a pivot of other columns: `rows` (names), `cols` (a name or null),
+    /// The edits of the book's text that make a pivot of other columns: `rows` (names), `across` (a name or null),
     /// and `fn` with `column` for what is calculated (null: as it is written). Lines from `startLine` (from 0) up to
     /// `endLine`, not with it, are replaced by `text`.
     /// </summary>
@@ -2155,7 +2155,7 @@ public sealed partial class Server(JsonRpc rpc)
     ];
     static readonly (string Word, string For)[] PivotWords =
     [
-        ("rows", "the columns whose values make the rows"), ("cols", "the column whose values become columns"),
+        ("rows", "the columns whose values make the rows"), ("across", "the column whose values become columns"),
         ("cell", "what is calculated where a row and a column meet"), ("col", "a column calculated for each row (col 計 = sum(金額))"),
         ("total", "columns to add up in a row at the bottom"), ("where", "only the rows of the table this holds for"),
         ("sort", "the order its rows are listed in (sort n desc); it is then shown flat, not as an outline"), ("top", "only the first so many rows are listed, after sort (top 20)"),
@@ -2212,7 +2212,7 @@ public sealed partial class Server(JsonRpc rpc)
     [
         ("if", "if(condition, then, else)"), ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"),
         ("text", "text(value) or text(value, \"format\"): as a text (text(時刻, \"yyyy-MM-dd HH\"))"), ("number", "number(text): the number a text writes (\"1,200\" → 1200)"),
-        ("span", "span(text): the length of time a text writes (\"4100ms\", \"2.5s\", \"0:01:30\")"),
+        ("timespan", "timespan(text): the length of time a text writes (\"4100ms\", \"2.5s\", \"0:01:30\")"),
         ("date", "date(text) or date(text, \"format\"): the date a text writes (date(日付, \"dd/MM/yyyy\"))"),
         ("datetime", "datetime(text) or datetime(text, \"format\"): the time a text writes (datetime(when, \"dd/MM/yyyy HH:mm:ss\"))"),
         ("len", "len(text): how many letters"), ("trim", "trim(text): without blanks at its ends"),
@@ -2249,7 +2249,7 @@ public sealed partial class Server(JsonRpc rpc)
     ];
 
     // The words after which the names of columns come: when one is chosen from the list, the list of columns opens.
-    static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "cols", "across", "by", "x", "y"];
+    static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "across", "by", "x", "y"];
 
     /// <summary>
     /// What can be written at the cursor: at the start of a line, the words a line starts with there; after a
@@ -2722,7 +2722,7 @@ public sealed partial class Server(JsonRpc rpc)
         if (word == "sort" && System.Text.RegularExpressions.Regex.IsMatch(rest.Split(',')[^1], @"^\s*[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
             return new List<object> { Item("desc", 14, "from the largest down") };
         // `col` names one column, then says its type or its formula: the list is for the name only. The others take a list.
-        if (word is "col" or "across" or "by" or "x" or "cols" ? rest.Any(c => !Lexer.IsNameChar(c)) : rest.Split(',')[^1].Trim().Any(c => !Lexer.IsNameChar(c) && c != '*')) return null;
+        if (word is "col" or "across" or "by" or "x" ? rest.Any(c => !Lexer.IsNameChar(c)) : rest.Split(',')[^1].Trim().Any(c => !Lexer.IsNameChar(c) && c != '*')) return null;
         var listed = rest.Split(',').SkipLast(1).Select(n => n.Trim().Split(' ')[0]).ToHashSet();
         // After `show` and `hide`: nor those another `show` or `hide` line of the block names (a block may have several,
         // and a column both shown and hidden is said twice over, once against itself).
@@ -2755,7 +2755,7 @@ public sealed partial class Server(JsonRpc rpc)
             // (What is added up is a number, or a length of time.)
             ("table", "total") => Columns(table, listed, c => Sample(table, c) is NumberValue or SpanValue),
             ("table", _) => Columns(table, listed),
-            ("pivot", "rows" or "cols") => Columns(source, listed),
+            ("pivot", "rows" or "across") => Columns(source, listed),
             // A pivot's column is a new name and a formula over the rows: the sums of the table's numbers, and the count, to start from.
             ("pivot", "col") => rest.Length == 0 ? Sums(source) : [],
             // (`total cell`: the cells where a row and a column meet are added up too.)

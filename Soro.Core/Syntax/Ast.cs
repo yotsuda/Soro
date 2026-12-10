@@ -166,7 +166,7 @@ public sealed class TableDecl(string name, Statement at)
     public List<ColDecl> Cols { get; } = [];
     public List<string> Totals { get; } = [];
 
-    /// <summary>The `total` line that names each column (in a pivot, "cell" for the columns its `cols` makes).</summary>
+    /// <summary>The `total` line that names each column (in a pivot, "cell" for the columns its `across` makes).</summary>
     public Dictionary<string, Statement> TotalAt { get; } = [];
 
     /// <summary>`widths 8, 12, 20`: the file is one of columns at fixed places, each this wide (see FixedRows). Null: it is not.</summary>

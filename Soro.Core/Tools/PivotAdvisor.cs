@@ -167,8 +167,8 @@ public static class PivotAdvisor
                 : Say($"**{{{{ count({table}.{every!.Name}) }}}}** rows.", $"**{{{{ count({table}.{every!.Name}) }}}}** 行あります。"));
         sb.AppendLine(string.Join("\n", said));
         if (said.Count > 0) sb.AppendLine();
-        sb.AppendLine(Say($"- **{pivot}**: {chosen}. Change `rows`, `cols` and `cell` to ask something else; **{chart}** draws it.",
-            $"- **{pivot}**: {chosen}。`rows`・`cols`・`cell` を書き換えると別の集計になります。**{chart}** はその図です。"));
+        sb.AppendLine(Say($"- **{pivot}**: {chosen}. Change `rows`, `across` and `cell` to ask something else; **{chart}** draws it.",
+            $"- **{pivot}**: {chosen}。`rows`・`across`・`cell` を書き換えると別の集計になります。**{chart}** はその図です。"));
         if (byMonth != null) sb.AppendLine(Say($"- **{byMonth}**: {whatSaid} for each {month}; **{trend}** draws it as a line.", $"- **{byMonth}**: {month}ごとの {whatSaid}。**{trend}** はその折れ線です。"));
         if (byOther != null) sb.AppendLine(Say($"- **{byOther}**: {whatSaid} for each {other!.Name}.", $"- **{byOther}**: {other!.Name}ごとの {whatSaid}。"));
         sb.AppendLine();
@@ -182,7 +182,7 @@ public static class PivotAdvisor
         sb.AppendLine($"  rows {rowsBy}");
         if (across != null)
         {
-            sb.AppendLine($"  cols {across}");
+            sb.AppendLine($"  across {across}");
             sb.AppendLine($"  cell {what}");
             sb.AppendLine($"  col {total} = {what}");
             sb.AppendLine($"  total cell, {total}");

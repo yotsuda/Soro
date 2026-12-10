@@ -20,7 +20,7 @@ table errors from logs
 
 pivot byLevel from logs
   rows level
-  cols hour
+  across hour
   cell count()
   col lines = count()
   total cell, lines

@@ -365,7 +365,7 @@ public sealed partial class Workbook
         }
 
         // `show A, B`: which columns a table shows, and in what order; `hide A, B`: columns it does not show.
-        // A name, or a pattern (* stands for any letters). In a pivot, `cell` stands for the columns its `cols` makes.
+        // A name, or a pattern (* stands for any letters). In a pivot, `cell` stands for the columns its `across` makes.
         foreach (var t in Tables.Where(t => t.Decl.Show.Count + t.Decl.Hide.Count > 0 && t.Columns.Count > 0))
         {
             // The columns a name or a pattern stands for; none is a mistake, said with the columns there are.
@@ -421,7 +421,7 @@ public sealed partial class Workbook
     /// The rows of a table that are listed (in a report, an answer, a text that quotes it): of a pivot by two or more
     /// columns, the combinations some row of its source stands behind. The others are rows of nothing, which the
     /// outline of the preview leaves out as well (`Hollow`): they stay rows of the pivot, for a formula over it. Of
-    /// any other table, every row. (To see a combination with no rows as zero: spread a column with `cols`.)
+    /// any other table, every row. (To see a combination with no rows as zero: spread a column across (`across`).)
     /// </summary>
     public IReadOnlyList<int> Listed(TableData t)
     {
@@ -1559,12 +1559,12 @@ public sealed partial class Workbook
 
     const int MaxPivotRows = 1_000_000;
 
-    /// <summary>The most columns a pivot spreads a column into (`cols`): more is said to be too many, and nothing is made.</summary>
+    /// <summary>The most columns a pivot spreads a column into (`across`): more is said to be too many, and nothing is made.</summary>
     public const int MaxPivotColumns = 2_000;
 
     // A pivot has a row for every combination of the values of its `rows` columns, whether or not
     // the source has a row for it: a month with no sales is a row of zeros, not a missing row.
-    // `cols` spreads one more column sideways, one column for each of its values.
+    // `across` spreads one more column sideways, one column for each of its values.
     void Pivot(TableData t, TableData source)
     {
         var d = t.Decl;
@@ -1575,12 +1575,12 @@ public sealed partial class Workbook
         }
         if (d.PivotCols != null && d.Cell == null)
         {
-            Error("SR225", "`cols` needs `cell`: what to calculate where a row and a column meet, like `cell sum(金額)`", d.At, t.Name);
+            Error("SR225", "`across` needs `cell`: what to calculate where a row and a column meet, like `cell sum(金額)`", d.At, t.Name);
             return;
         }
         if (d.PivotCols == null && d.Cell != null)
         {
-            Error("SR225", $"`cell` needs `cols`: the column of '{source.Name}' whose values become columns. For one value per row, write `col NAME = …`", d.Cell.At, t.Name);
+            Error("SR225", $"`cell` needs `across`: the column of '{source.Name}' whose values become columns. For one value per row, write `col NAME = …`", d.Cell.At, t.Name);
             return;
         }
 
@@ -1595,7 +1595,7 @@ public sealed partial class Workbook
         if (rowColumns.Contains(null) || (d.PivotCols != null && spread == null)) return;
         Column[] keys = [.. rowColumns.Select(c => c!)];
 
-        // The groups: a unit, which reads the source's rows and what its `rows` and `cols` columns hold. (Null: too many.)
+        // The groups: a unit, which reads the source's rows and what its `rows` and `across` columns hold. (Null: too many.)
         var rowsKey = new RowsKey(t.Key!);
         var green = new Green([.. d.Shape]);
         t.Rows = Kept(rowsKey, green) ?? Make(rowsKey, green, () =>

@@ -60,7 +60,7 @@ pivot 担当別 from 受注
 // 月を縦、担当を横に。行の合計と、目標との比。
 pivot 月別 from 受注
   rows 月
-  cols 担当
+  across 担当
   cell sum(金額)
   col 計 = sum(金額)
   col 目標計 = sum(目標.目標額 by 月)

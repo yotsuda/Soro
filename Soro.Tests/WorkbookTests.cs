@@ -351,7 +351,7 @@ public class WorkbookTests
         var wb = Book(Sales + """
             pivot p from sales
               rows shop
-              cols month
+              across month
               cell sum(amount)
               col all = sum(amount)
               total cell, all
@@ -372,7 +372,7 @@ public class WorkbookTests
         var wb = Book(Sales + """
             pivot p from sales
               rows month
-              cols kind
+              across kind
               cell sum(amount)
               col share = drink / (food + drink) : %
             """);
@@ -388,7 +388,7 @@ public class WorkbookTests
         var wb = Book(Sales + """
             pivot p from sales
               rows month
-              cols kind
+              across kind
             """);
         Assert.Equal(["SR225"], Codes(wb));
     }

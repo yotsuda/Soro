@@ -22,7 +22,7 @@ public sealed partial class Workbook
 
         readonly Workbook _wb;
         readonly TableData _source;
-        readonly Column[] _keys;          // the `rows` columns, then the `cols` column if there is one
+        readonly Column[] _keys;          // the `rows` columns, then the `across` column if there is one
         readonly string _name;
         readonly Grouping _g;
 
@@ -160,7 +160,7 @@ public sealed partial class Workbook
             if (found.Chunked) (_file, _where, _of) = Chunks(wb, source, keys);
         }
 
-        /// <summary>The groups of the source by the `rows` columns, and the `cols` column if there is one: worked out now.</summary>
+        /// <summary>The groups of the source by the `rows` columns, and the `across` column if there is one: worked out now.</summary>
         public PivotGroups(Workbook wb, string name, TableData source, Column[] rowColumns, Column? spread)
         {
             _wb = wb;

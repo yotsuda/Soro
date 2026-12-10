@@ -26,8 +26,8 @@ public class CumsumTests
           col some = cumsum(amount ?? 0円 where g != "b" by g)
           col sorted = cumsum(n sort k)
           col gaps = cumsum(amount)
-          col times = cumsum(span(ms))
-          col mixed = cumsum(if(n = 50, span(ms), amount ?? 0円))
+          col times = cumsum(timespan(ms))
+          col mixed = cumsum(if(n = 50, timespan(ms), amount ?? 0円))
           col zeroes = cumsum(amount where n > 1000)
         """;
 
@@ -84,7 +84,7 @@ public class CumsumTests
             {
                 var e = Assert.IsType<ErrorValue>(Cell(r, "mixed"));
                 Assert.Equal("SR303", e.Code);
-                Assert.Contains("cumsum needs numbers, but 'if(n = 50, span(ms), amount ?? 0円)' is a length of time", e.Message);
+                Assert.Contains("cumsum needs numbers, but 'if(n = 50, timespan(ms), amount ?? 0円)' is a length of time", e.Message);
             }
 
             // No row counts: zero, in the unit of the column it would have added.

@@ -170,7 +170,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **A pivot is put together otherwise from its preview**: over it, lists to choose the columns
   down its rows, the column across and what is calculated (the eleven a spreadsheet's pivot
   offers: sum, count, average, max, min, product, count of numbers, and the deviations and
-  variances of a sample and of all there is). What is chosen is written into the pivot's `rows`, `cols` and `cell` lines, as one step
+  variances of a sample and of all there is). What is chosen is written into the pivot's `rows`, `across` and `cell` lines, as one step
   Undo takes back: the book stays what says the pivot.
 - **A pivot is an outline**: with two or more columns under `rows`, the rows of one value of
   the outer column stand under a row for that value, which is what the pivot comes to for all of

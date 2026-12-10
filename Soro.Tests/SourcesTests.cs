@@ -392,7 +392,7 @@ public class SourcesTests
         table app from app.log
           pattern "^(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] \[(?<スレッド>\w+)\] (?<内容>.*)$"
           col 要求 = match(内容, "req=(\w+)")
-          col 所要 = span(match(内容, "(\d+ms)$"))
+          col 所要 = timespan(match(内容, "(\d+ms)$"))
           col 次まで = (next(時刻 by スレッド) ?? 時刻) - 時刻
           mark 所要 >= 1s
 
@@ -442,8 +442,8 @@ public class SourcesTests
         var wb = SlowLog();
         Assert.Contains("=> 0:00:01.500", wb.Query("1500ms"));
         Assert.Contains("=> 0:00:04.100", wb.Query("4100 * 1ms"));
-        Assert.Contains("=> 0:00:02.500", wb.Query("span(\"2.5s\")"));
-        Assert.Contains("not a length of time", wb.Query("span(\"soon\")"));
+        Assert.Contains("=> 0:00:02.500", wb.Query("timespan(\"2.5s\")"));
+        Assert.Contains("not a length of time", wb.Query("timespan(\"soon\")"));
         // What picks one value picks among the cells that hold one; what adds all of them up says an empty cell.
         var some = new Workbook("table t\n  col a\n  col b : number\n  - x, 1\n  - , \n  - y, 5\n\nvalue m = max(t.b)\nvalue n = min(t.b)\nvalue md = median(t.b)\nvalue p = percentile(t.b, 50)\nvalue s = sum(t.b)\nvalue av = avg(t.b)\nvalue none = max(t.b where b > 9)\n", TestDirs.New());
         Assert.Equal(["5", "1", "3", "3", "", ""], new[] { "m", "n", "md", "p", "none", "s" }.Select(v => some.Values.Single(x => x.Name == v).Value is ErrorValue ? "" : some.Format(some.Values.Single(x => x.Name == v).Value)));

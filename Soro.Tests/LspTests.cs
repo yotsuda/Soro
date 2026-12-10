@@ -519,7 +519,7 @@ public class LspTests
 
             pivot p from m
               rows kind, owner
-              cols month
+              across month
               cell sum(amount)
               col total = sum(amount)
               col rate = sum(cost) / sum(amount) : %
@@ -1195,7 +1195,7 @@ public class LspTests
         Assert.StartsWith("円", string.Join(" ", (await At("  col price : 円")).Labels));
 
         // Under a pivot: its own words; `rows` takes columns of the table it is made from; its `col` names a new column.
-        Assert.Equal(["rows", "cols", "cell", "col", "total", "where", "sort", "top", "mask", "check", "show", "hide", "note", "```md"], (await At("  ro")).Labels);
+        Assert.Equal(["rows", "across", "cell", "col", "total", "where", "sort", "top", "mask", "check", "show", "hide", "note", "```md"], (await At("  ro")).Labels);
         Assert.Equal(["id", "price", "note", "twice"], (await At("  rows ")).Labels);
         Assert.Equal(["name = sum(price)", "name = sum(twice)", "name = count()"], (await At("  col ", 1)).Labels);
         // (Its `total` takes its own columns: it has none while its `rows` line names nothing, and nothing is offered.)
@@ -1304,7 +1304,7 @@ public class LspTests
 
         // After `=` in a table: its columns first (a formula is of the row), then what is called, the values, the other tables.
         var table = await At("  col more = ");
-        Assert.StartsWith("id price note twice if round abs text number span date datetime len trim lower upper left right mid replace match sum count avg", Labels(table));
+        Assert.StartsWith("id price note twice if round abs text number timespan date datetime len trim lower upper left right mid replace match sum count avg", Labels(table));
         Assert.EndsWith("limit byNote", Labels(table));
         // What is called is put in with its bracket, and the list opens again inside it; a table with its point.
         Assert.Contains(("round", "round(", true), table);
@@ -1327,7 +1327,7 @@ public class LspTests
         Assert.StartsWith("円 int number % date datetime timespan month text bool", Labels(await At("  col more = price : ")));
 
         // At the margin: a check and a value are formulas too (of no table: what is called, the values, the tables).
-        Assert.StartsWith("if round abs text number span date datetime len trim lower upper left right mid replace match sum", Labels(await At("check ")));
+        Assert.StartsWith("if round abs text number timespan date datetime len trim lower upper left right mid replace match sum", Labels(await At("check ")));
         Assert.EndsWith("limit items byNote", Labels(await At("check ")));
         Assert.StartsWith("if round", Labels(await At("value x = ")));
         rpc.Dispose();
@@ -1378,7 +1378,7 @@ public class LspTests
 
             pivot byNote from items
               rows note
-              cols id
+              across id
               cell sum(price)
               col 
               col t

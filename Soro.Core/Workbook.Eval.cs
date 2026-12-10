@@ -669,7 +669,7 @@ public sealed partial class Workbook
         return null;
     }
 
-    const string Functions = "if, round, abs, text, number, span, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, file, stem, ext, path, folder, folderPath, fileDate, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, cumsum, prev";
+    const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, file, stem, ext, path, folder, folderPath, fileDate, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {
@@ -720,6 +720,9 @@ public sealed partial class Workbook
                 string of = c.Args.Count == 1 ? Text(0) : "DATE";
                 return Err("SR216", $"a date's {c.Name} is written after a point: {of}.{c.Name}" + (c.Name == "month" ? $" (1 to 12), or {of}.yearMonth (2027-01)" : ""));
             }
+            // A length of time is made by the name of its type, as text(), number() and date() are (DESIGN.md §11.93).
+            case "span":
+                return Err("SR216", $"a length of time is made from a text by the name of its type: timespan({(c.Args.Count == 1 ? Text(0) : "TEXT")})");
             default:
                 return Err("SR216", $"unknown function '{c.Name}' (functions: {Functions})");
         }

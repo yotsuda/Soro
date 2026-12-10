@@ -91,7 +91,7 @@ At the left edge:
 | `pattern "REGEX"` (under a table from a text file) | a log written as text read line by line: the named groups of the regular expression are the columns (`pattern "^(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] (?<内容>.*)$"`); a line it does not find goes on the row above, in its last column. `lines "REGEX"` beside it: only the lines this finds are read, the others are left out first (`lines "^\d{2}:\d{2}:\d{2}"`: the lines of a log that start with a time, not the bodies of answers between them) |
 | `from Logs/**/*.log`, `from "C:/Data/Logs/*.log"` | `*` and `?` within a name, `**` for any folders below; a path in quotes is as written (spaces, a drive: the book need not stand beside the data); `folder()`, `folderPath()`, `stem()` say which file; `fileDate()` the day its name says (`2025-11-30_Orch1.log`, `20251130.log`, or a folder's name), and `datetime(fileDate(), 時刻)` a time of day on that day |
 | `text(v)`, `text(v, "FORMAT")`, `number(t)`, `date(t, "FORMAT")`, `datetime(t, "FORMAT")`, `len`, `trim`, `lower`, `upper`, `left(t, n)`, `right(t, n)`, `mid(t, from, n)`, `replace(t, old, new)`, `match(t, "REGEX")` | text taken apart and read: a time written in a way of its own (`datetime(when, "dd/MM/yyyy HH:mm:ss")`), a part of a message (`match(内容, "code=(\d+)")`: with a group, what it holds; nothing found: empty; `^` and `$` are the start and end of each line of a cell, so `(\d+)ms$` finds the end of a log line with a stack trace under it). An empty cell gives an empty one. A time in a formula: `2027-01-05 10:00:00` or `2027-01-05T10:00:00` |
-| `percentile(c, 95)`, `next(c)`, `span(t)`, `250ms` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC; `percentile(c where …, 95)` too); the row after this one (as `prev` is the row before; `next(時刻 by スレッド)`: of the same thread; empty at the end); a length of time from a text (`"4100ms"`, `"2.5s"`); milliseconds as a length of time. A row whose cell is empty is not chosen by `where` or `mark` (no error); `max`, `min`, `median` and `percentile` pick among the cells that hold a value; `sum`, `avg` and a `check` still say an empty cell. An empty cell `= ""` |
+| `percentile(c, 95)`, `next(c)`, `timespan(t)`, `250ms` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC; `percentile(c where …, 95)` too); the row after this one (as `prev` is the row before; `next(時刻 by スレッド)`: of the same thread; empty at the end); a length of time from a text (`"4100ms"`, `"2.5s"`); milliseconds as a length of time. A row whose cell is empty is not chosen by `where` or `mark` (no error); `max`, `min`, `median` and `percentile` pick among the cells that hold a value; `sum`, `avg` and a `check` still say an empty cell. An empty cell `= ""` |
 | `file()`, `stem()`, `ext()`, `path()`, `folder()`, `folderPath()`, `line()`, `source()` | in a `col` of a table that reads files: what the row is read from (the file's name, that without its ending, the ending, its path, the name and the path of its folder (`folder(2)`: one up), its line) and, in a table of several sources, the source's name. Text is put together with `+` (`level + ": " + message`) |
 | `mark at FILE:LINE` (at the margin), `mark CONDITION` (under a table) | rows that are bookmarked. A row of a file by the file and the line it is on, at the margin of the book (`mark at web.log:120, db.csv:3`): it is that row in every table that reads the file. By a condition, under the table (`mark 内容 has "timeout"`; `A has "text"`: the text holds it somewhere, large and small letters alike); a row of no file by its key, under its table (`mark at "設計"`). Ask `TABLE marked` for them, `TABLE marked 5` for each with 5 rows before and after: write a mark, then read what happened about it. A row a `mark at` names has ★ before it, one only a condition marks *; a row may be both, and `mark at` can name a row a condition marks |
 | `scenario NAME` | the book with other values (`VALUE = NUMBER` under it), laid out beside it in the table `scenarios`: section 8 |
@@ -153,7 +153,7 @@ Units are calculated: `人日 × 円/人日` is `円`, and `円 + 人日` is an 
 ```
 pivot 損益 from 取引
   rows 月
-  cols 科目
+  across 科目
   cell sum(金額)
   col 粗利 = 売上 - 原価
   total cell, 粗利
@@ -161,8 +161,8 @@ pivot 損益 from 取引
 
 - `rows COLUMN, …`: a row for each value (of a column naming a table, each of its rows; of `month`, each
   month in between too). With two or more columns, the combinations the data has rows for are listed (in
-  reports, answers and the preview); to see one with no rows as 0, spread a column with `cols`. It is the key.
-- `cols COLUMN` with `cell EXPRESSION`: each value of the column becomes a column holding the cell
+  reports, answers and the preview); to see one with no rows as 0, spread a column with `across`. It is the key.
+- `across COLUMN` with `cell EXPRESSION` (the word a view spreads by, too): each value of the column becomes a column holding the cell
   expression over the rows behind it. Leave both out for a plain summary.
 - `col NAME = EXPRESSION`: one value for the row. An aggregate runs over all the rows behind the
   row, so `col 計 = sum(金額)` is the row's total. The spread columns are names: `売上 - 原価`.
@@ -170,7 +170,7 @@ pivot 損益 from 取引
   formula.
 - `total cell, …`: `cell` stands for all the spread columns.
 - Type a column as a table (`col 科目 : 科目表`) and the pivot has a row or a column for every row of
-  that table, in its order, even when no data uses it yet. Do this for `cols`, so a formula like
+  that table, in its order, even when no data uses it yet. Do this for `across`, so a formula like
   `売上 - 原価` does not lose a name when a month has no 原価.
 
 ## 6. Views and charts

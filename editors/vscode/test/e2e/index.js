@@ -685,7 +685,7 @@ async function run(clipboardWorks) {
         // The book is beside the file, and is the active editor; it calculates without a mistake.
         const bookPath = path.join(shop, 'sales.soro');
         const made = fs.readFileSync(bookPath, 'utf8');
-        assert.ok(/rows kind\r?\n\s+cols \S+\r?\n\s+cell sum\(amount\)/.test(made), made);
+        assert.ok(/rows kind\r?\n\s+across \S+\r?\n\s+cell sum\(amount\)/.test(made), made);
         const madeDoc = await until('the book to be the active editor', () => vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === bookPath.toLowerCase() && vscode.window.activeTextEditor.document);
         await new Promise(r => setTimeout(r, 1500));
         assert.deepStrictEqual(vscode.languages.getDiagnostics(madeDoc.uri).filter(d => d.severity === vscode.DiagnosticSeverity.Error).map(d => d.message), []);
@@ -732,7 +732,7 @@ async function run(clipboardWorks) {
         const said = await vscode.commands.executeCommand('soro.pivotBy', uri, 'kind');
         assert.ok(said && !said.bad, JSON.stringify(said));
         const made = fs.readFileSync(path.join(shop, 'sales.soro'), 'utf8');
-        assert.ok(/rows kind\r?\n\s+cols \S+\r?\n\s+cell sum\(amount\)/.test(made), made);
+        assert.ok(/rows kind\r?\n\s+across \S+\r?\n\s+cell sum\(amount\)/.test(made), made);
         const madeDoc = await until('the book to be the active editor', () => vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === path.join(shop, 'sales.soro').toLowerCase() && vscode.window.activeTextEditor.document);
         const shown = await until('the preview of the new book', () => api.preview(madeDoc.uri.toString()));
         const answer = await until('the rows of the pivot', async () => { const a = await shown.rows(0, 50, 'summary') ?? await shown.rows(0, 50, '集計'); return a && a.rows.length === 3 && a; });
@@ -949,7 +949,7 @@ async function run(clipboardWorks) {
         assert.ok(said && !said.bad && said.message.includes('taken out'), JSON.stringify(said));
         const text = await until('the lines of the book to be written', () => fieldsDoc.getText() !== before && fieldsDoc.getText());
         assert.ok(!text.includes('check sum(地域別.計)'), text);
-        assert.ok(/pivot 地域別 from 売上\r?\n  rows 商品\r?\n  cols 担当\r?\n  cell max\(原価\)\r?\n  col 計 = max\(原価\)/.test(text), text);
+        assert.ok(/pivot 地域別 from 売上\r?\n  rows 商品\r?\n  across 担当\r?\n  cell max\(原価\)\r?\n  col 計 = max\(原価\)/.test(text), text);
         const rows = await until('the pivot as it is now', async () => { const a = await shown.rows(0, 50, '地域別'); return a && a.rows.length === 2 && a.rows[0].cells[0] === '保守' && a; });
         assert.strictEqual(rows.rows[0].cells.length, 7);        // 商品, a column for each of the four 担当, 計, 粗利
         // What cannot be made is said, and the book is as it was.

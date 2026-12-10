@@ -42,7 +42,7 @@ table orders from orders.csv
 
 pivot byRegion from orders
   rows region
-  cols month
+  across month
   cell sum(amount)
   col total = sum(amount)
   total cell, total

@@ -1381,7 +1381,7 @@ public class IncrementalBookTests
 
         pivot byMonth from items
           rows month
-          cols kind
+          across kind
           cell sum(price)
           col total = sum(price)
           col total2 = sum(price where true)
@@ -1398,7 +1398,7 @@ public class IncrementalBookTests
 
         pivot cells2 from items
           rows month
-          cols kind
+          across kind
           cell sum(price where true)
 
         pivot byKind from items
@@ -1456,7 +1456,7 @@ public class IncrementalBookTests
             pivot dear from items
               where {where}
               rows month
-              cols kind
+              across kind
               cell sum(price)
               col total = sum(price)
               col total2 = sum(price where true)

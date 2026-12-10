@@ -75,7 +75,7 @@ public class PivotAdvisorTests
         Assert.Contains("table data from sales.csv", book);
         Assert.Contains("  col month = date.yearMonth", book);
         // payee has more names than kind, and both come again: the one with more names goes down, the months across.
-        Assert.Contains("pivot summary from data\n  rows payee\n  cols month\n  cell sum(amount)\n  col total = sum(amount)\n  total cell, total", book.Replace("\r\n", "\n"));
+        Assert.Contains("pivot summary from data\n  rows payee\n  across month\n  cell sum(amount)\n  col total = sum(amount)\n  total cell, total", book.Replace("\r\n", "\n"));
         Assert.Contains("check \"the pivot's total is the file's\" sum(summary.total) = sum(data.amount)", book);
         // id numbers the rows: it is not what is summed, and not what names them.
         Assert.DoesNotContain("id", book.Split('\n').Where(l => l.StartsWith("  ")).SelectMany(l => l.Split(' ', '(', ')')));
@@ -91,10 +91,10 @@ public class PivotAdvisorTests
         var csv = "id,date,kind,payee,amount,qty,memo\n" + Rows(120, i => $"{i + 1},2027-{i % 6 + 1:00}-{i % 28 + 1:00},{kinds[i % 3]},p{i % 40},{(i * 37) % 900 + 100},{i % 5 + 1},m{i}");
         string Pivot(string? by) => Advise(csv, by: by).Book.Replace("\r\n", "\n");
         // A column of names: down the rows, in place of the one Soro would choose (payee); the months still across.
-        Assert.Contains("  rows kind\n  cols month\n  cell sum(amount)", Pivot("kind"));
+        Assert.Contains("  rows kind\n  across month\n  cell sum(amount)", Pivot("kind"));
         Assert.Equal(3, Advise(csv, by: "kind").Calculated.Tables.Single(t => t.Name == "summary").RowCount);
         // A column of numbers that are amounts: it is what is added up.
-        Assert.Contains("  rows payee\n  cols month\n  cell sum(qty)", Pivot("qty"));
+        Assert.Contains("  rows payee\n  across month\n  cell sum(qty)", Pivot("qty"));
         Assert.Contains("check \"the pivot's total is the file's\" sum(summary.total) = sum(data.qty)", Pivot("qty"));
         // A date: its months down the rows.
         Assert.Contains("  col month = date.yearMonth", Pivot("date"));
@@ -113,7 +113,7 @@ public class PivotAdvisorTests
         var (book, wb) = Advise(csv, japanese: true, name: "経費.csv");
         Assert.Contains("table データ from 経費.csv", book);
         // 月 is a column of months as it is: used across without a formula. 担当 (three names) goes down; 科目 (two) is left.
-        Assert.Contains("pivot 集計 from データ\n  rows 担当\n  cols 月\n  cell sum(金額 ?? 0)\n  col 計2 = sum(金額 ?? 0)\n  total cell, 計2", book.Replace("\r\n", "\n"));
+        Assert.Contains("pivot 集計 from データ\n  rows 担当\n  across 月\n  cell sum(金額 ?? 0)\n  col 計2 = sum(金額 ?? 0)\n  total cell, 計2", book.Replace("\r\n", "\n"));
         Assert.DoesNotContain(".month", book);
         Assert.Equal(3, wb.Tables.Single(t => t.Name == "集計").RowCount);
     }
@@ -123,7 +123,7 @@ public class PivotAdvisorTests
     {
         var csv = "region,status,owner\n" + Rows(90, i => $"r{i % 9},{(i % 3 == 0 ? "open" : "closed")},o{i}");
         var (book, wb) = Advise(csv);
-        Assert.Contains("pivot summary from data\n  rows region\n  cols status\n  cell count()\n  col total = count()\n  total cell, total", book.Replace("\r\n", "\n"));
+        Assert.Contains("pivot summary from data\n  rows region\n  across status\n  cell count()\n  col total = count()\n  total cell, total", book.Replace("\r\n", "\n"));
         Assert.Equal(9, wb.Tables.Single(t => t.Name == "summary").RowCount);
 
         // One column of names and a column of amounts: no column across.

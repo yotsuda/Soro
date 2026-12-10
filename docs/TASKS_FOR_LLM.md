@@ -83,7 +83,7 @@ few and writes the book (it says so); the whole is read when the book is asked, 
      ```
      pivot 件数 from 全体
        rows 元
-       cols 重さ
+       across 重さ
        cell count()
      ```
    - Parts of a time: `時刻.hour`, `時刻.date`; by the hour: `text(時刻, "yyyy-MM-dd HH")`.
@@ -127,7 +127,7 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    pivot 接続別エラー from 全体
      where 状態 >= 400
      rows 接続
-     cols 状態
+     across 状態
      cell count()
 
    table エラー行 from 全体
@@ -147,12 +147,12 @@ few and writes the book (it says so); the whole is read when the book is asked, 
 
 ## Logs: lines that took long
 
-Three shapes; each was run. A length of time is written `250ms`, `2.5s`, `10min`; `span(text)`
+Three shapes; each was run. A length of time is written `250ms`, `2.5s`, `10min`; `timespan(text)`
 reads one from a text, and a CSV column of `1200ms` is read as lengths of time by itself.
 
 1. **The line says how long it took** (`end 4100ms`, `"elapsed": 2.3`):
    ```
-   col 所要 = span(match(内容, "(\d+ms)$"))      // or: number(match(…)) * 1ms
+   col 所要 = timespan(match(内容, "(\d+ms)$"))      // or: number(match(…)) * 1ms
    mark 所要 >= 1s
 
    table 遅い from app
@@ -204,7 +204,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    types (`col 金額 : 円`: a unit makes sums safe; `soro_inspectFile` says which columns are numbers).
 2. Calculated columns (`col 差 = 実績 - 予算`), `total` for the columns to add up, and a `check`
    for what must hold (`check sum(実績.金額) = 合計.金額`). A check that fails names its rows.
-3. A pivot to compare by month or by item (`rows`, `cols`, `cell sum(金額)`).
+3. A pivot to compare by month or by item (`rows`, `across`, `cell sum(金額)`).
 4. Findings name a row and a reason: an empty cell is not zero (write `金額 ?? 0` only when the
    user says it is zero); text in a column of numbers is said, not dropped.
 

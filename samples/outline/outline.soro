@@ -12,7 +12,7 @@ table 売上 from sales.csv
 
 pivot 地域別 from 売上
   rows 地域, 担当
-  cols 月
+  across 月
   cell sum(金額)
   col 計 = sum(金額)
   // 地域の行でも、その地域の全部の売上と原価から計算する（下の行の足し算ではない）。

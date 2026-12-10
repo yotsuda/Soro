@@ -405,12 +405,15 @@ public static class BookParser
 
         ColDecl? Child(TableDecl table, Statement s, string keyword, string rest, int indent)
         {
-            const string pivotWords = "rows, cols, cell, col, total, check, note";
+            const string pivotWords = "rows, across, cell, col, total, check, note";
             const string tableWords = "key, col, total, check, note, names, widths, pattern, readonly, mark, or a row starting with '- '";
             if (table.IsPivot && keyword is "key" or "-")
                 throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
-            if (!table.IsPivot && keyword is "rows" or "cols" or "cell")
-                throw new SyntaxException($"'{keyword}' belongs under pivot (under table: {tableWords})");
+            if (!table.IsPivot && keyword is "rows" or "across" or "cell")
+                throw new SyntaxException($"'{keyword}' belongs under pivot{(keyword == "across" ? " or view" : "")} (under table: {tableWords})");
+            // (DESIGN.md §11.92: a pivot spreads a column as a view does, by `across`; `cols` was one letter from `col`.)
+            if (keyword == "cols")
+                throw new SyntaxException($"a pivot spreads a column across, as a view does: across {rest.Trim()}");
 
             switch (keyword)
             {
@@ -418,8 +421,8 @@ public static class BookParser
                     table.PivotRows.AddRange(Names(rest));
                     return null;
 
-                case "cols":
-                    if (table.PivotCols != null) throw new SyntaxException("a pivot spreads one column: write `cols` once, with one name");
+                case "across":
+                    if (table.PivotCols != null) throw new SyntaxException("a pivot spreads one column: write `across` once, with one name");
                     table.PivotCols = RequireColumn(rest);
                     return null;
 
@@ -595,7 +598,7 @@ public static class BookParser
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "cols" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "pattern" or "lines" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "pattern" or "lines" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };

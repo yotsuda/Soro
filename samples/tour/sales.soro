@@ -21,7 +21,7 @@ table targets from targets.csv
 
 pivot byRegion from orders
   rows region
-  cols month
+  across month
   cell sum(amount)
   col total = sum(amount)
   col target = targets[region].target

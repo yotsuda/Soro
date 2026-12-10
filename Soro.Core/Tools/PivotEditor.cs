@@ -27,7 +27,7 @@ public sealed record BookEdit(bool Ok, string Message, int StartLine, int EndLin
 /// <summary>
 /// A pivot put together otherwise from the preview: other columns down, another across, another
 /// thing calculated. The book stays what says it: what is chosen is written into the pivot's
-/// `rows`, `cols` and `cell` lines, and the pivot is what those lines say.
+/// `rows`, `across` and `cell` lines, and the pivot is what those lines say.
 /// </summary>
 public static partial class PivotEditor
 {
@@ -46,7 +46,7 @@ public static partial class PivotEditor
     // The table with a name that a pivot is made from (a pivot with `where` has a table without one between).
     static TableData? SourceOf(Workbook wb, TableData pivot) => pivot.Decl.SourceTable is { } name ? wb.FindTable(name) : null;
 
-    // What the pivot calculates, as one line says it: the `cell` line, or without `cols` the first `col` that is one function of one column.
+    // What the pivot calculates, as one line says it: the `cell` line, or without `across` the first `col` that is one function of one column.
     static string FormulaOf(TableData pivot) =>
         pivot.Decl.Cell?.Formula?.Text ?? pivot.Decl.Cols.Select(c => c.Formula?.Text).FirstOrDefault(f => f != null && Simple().IsMatch(f.Trim())) ?? "";
 
@@ -115,17 +115,17 @@ public static partial class PivotEditor
         var rowsLine = $"{indent}rows {string.Join(", ", rows)}";
         if (at >= 0) block[at] = rowsLine; else block.Insert(at = 1, rowsLine);
 
-        // cols and cell: both, or neither
-        int colsAt = Find("cols"), cellAt = Find("cell");
+        // across and cell: both, or neither
+        int colsAt = Find("across"), cellAt = Find("cell");
         if (cols != null)
         {
-            if (colsAt >= 0) block[colsAt] = $"{indent}cols {cols}"; else block.Insert(colsAt = Find("rows") + 1, $"{indent}cols {cols}");
+            if (colsAt >= 0) block[colsAt] = $"{indent}across {cols}"; else block.Insert(colsAt = Find("rows") + 1, $"{indent}across {cols}");
             cellAt = Find("cell");
-            if (cellAt >= 0) block[cellAt] = $"{indent}cell {now}"; else block.Insert(Find("cols") + 1, $"{indent}cell {now}");
+            if (cellAt >= 0) block[cellAt] = $"{indent}cell {now}"; else block.Insert(Find("across") + 1, $"{indent}cell {now}");
         }
         else
         {
-            foreach (var keyword in new[] { "cell", "cols" }) if (Find(keyword) is >= 0 and var gone) block.RemoveAt(gone);
+            foreach (var keyword in new[] { "cell", "across" }) if (Find(keyword) is >= 0 and var gone) block.RemoveAt(gone);
             // `total cell, 計`: there are no cells across any more.
             if (Find("total") is >= 0 and var totalAt)
             {
@@ -134,7 +134,7 @@ public static partial class PivotEditor
             }
         }
 
-        // A `col` that says what was calculated says what is calculated now; without `cols`, one column must say it.
+        // A `col` that says what was calculated says what is calculated now; without `across`, one column must say it.
         bool said = false;
         for (int i = 1; i < block.Count; i++)
         {

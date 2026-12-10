@@ -10,7 +10,7 @@ namespace Soro;
 public sealed partial class Workbook
 {
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "span", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match"];
+    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match"];
 
     // The patterns of `match`, compiled once for each thread: a column of a log's rows runs one on every row (a million),
     // side by side (DESIGN.md §11.6). Of every version of every book (a book is made again at each edit; a pattern is the
@@ -79,10 +79,11 @@ public sealed partial class Workbook
                 var plain = s.Trim().Replace(",", "");
                 return TryNumber(plain, out var n) ? new NumberValue(n, Unit.None) : Err("SR303", $"'{s}' is not a number");
             }
-            case "span":
+            case "timespan":
             {
-                // A length of time a text writes: 4100ms, 2.5s, 10min, 1:30:00.
-                if (count != 1) return Usage("span(TEXT): a length of time as it is written (4100ms, 2.5s, 0:01:30)");
+                // A length of time a text writes: 4100ms, 2.5s, 10min, 1:30:00. (Named as its type is, as text(), number(),
+                // date() and datetime() are: DESIGN.md §11.93.)
+                if (count != 1) return Usage("timespan(TEXT): a length of time as it is written (4100ms, 2.5s, 0:01:30)");
                 if (args[0] is SpanValue) return args[0];
                 if (TextOf(0, out var s) is { } bad) return bad;
                 return TrySpan(s.Trim().Replace(" ", ""), out var span) ? new SpanValue(span) : Err("SR303", $"'{s}' is not a length of time (4100ms, 2.5s, 10min, 1:30:00)");
