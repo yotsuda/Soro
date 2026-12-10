@@ -4804,6 +4804,7 @@ UiPathOrch のログのフォルダ全部（57 フォルダ、ログ 609 個、1
 ### 11.78 引数を取らない関数は、補完で閉じかっこまで入れる（2026-12-10、利用者が決めた）
 
 - 補完で関数を選ぶと、今は `名前(` までを入れ、列の候補を出し直す。引数を決して取らない関数は、`名前()` と閉じかっこまで入れ、候補は出し直さない。かっこの間に打つものがないからである。
-- 引数を取らない関数: `file` `stem` `ext` `path` `fileDate` `line` `source`（`Server.NoArguments`）。`folder()` と `count()` は引数なしでも書けるが、`folder(2)` や `count(列)` と引数を渡すこともできるので、`(` までにする。
-- 試験: `CompletionAuditTests` で、stem・line・fileDate は `()` まで、folder・count・round は `(` までが入ること。陽性対照: 前の版の Server.cs では `stem(` で落ちた。戻したあとのハッシュは同じだった。
+- 引数を取らない関数: `file` `stem` `ext` `path` `fileDate` `line` `source`（`Server.NoArguments`）。
+- 引数があってもなくてもよい関数（`folder` `folderPath` `count`。`Server.MayHaveArguments`）は、`名前()` と閉じかっこまで入れて、カーソルをかっこの間に置き（スニペットの `$0`）、そこで候補を出す（利用者が決めた）。引数がいらなければ、利用者は候補を閉じるだけでよい。最初は `(` までにしていた。
+- 試験: `CompletionAuditTests` で、stem・line・fileDate は `()` まで入って候補を出し直さないこと。folder・folderPath・count は `名前($0)` のスニペットで、候補を出し直すこと。round は `(` までのこと。陽性対照: 前の版の Server.cs では、初めは `stem(` で、後には `folder(` で落ちた。戻したあとのハッシュは同じだった。
 - **陽性対照で戻したファイルは、更新時刻を今にする**。Copy-Item で戻すと、退避したときの古い時刻のままになる。陽性対照のビルドの方が新しいので、dotnet は戻したファイルをビルドし直さない。全体の試験では、前の版のまま試して落ちた。時刻を今にすると通った。

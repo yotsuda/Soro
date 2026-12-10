@@ -379,12 +379,23 @@ public class CompletionAuditTests
     public async Task A_function_given_nothing_is_put_in_with_its_closing_bracket_and_one_given_something_is_left_open()
     {
         var dir = Dir();
-        foreach (var (label, put) in new[] { ("stem", "stem()"), ("line", "line()"), ("fileDate", "fileDate()"), ("folder", "folder("), ("count", "count("), ("round", "round(") })
+        foreach (var (label, put) in new[] { ("stem", "stem()"), ("line", "line()"), ("fileDate", "fileDate()"), ("folder", "folder($0)"), ("folderPath", "folderPath($0)"), ("count", "count($0)"), ("round", "round(") })
             Assert.Equal(put, await Put("table items from items.csv\n  col f = " + label[..2], label, dir));
+        // One that may be given something or nothing: the cursor between the brackets ($0 of a snippet), the list opened there.
+        // One given nothing: the list not opened again.
+        static string? Asks(JsonElement item) => item.TryGetProperty("command", out var c) && c.ValueKind == JsonValueKind.Object ? c.GetProperty("command").GetString() : null;
+        var count = await Chosen("table items from items.csv\n  col f = co", "count", dir);
+        Assert.Equal((2, "editor.action.triggerSuggest"), (count.GetProperty("insertTextFormat").GetInt32(), Asks(count)));
+        var stem = await Chosen("table items from items.csv\n  col f = st", "stem", dir);
+        Assert.Equal((1, (string?)null), (stem.GetProperty("insertTextFormat").GetInt32(), Asks(stem)));
     }
 
     // What choosing a word at the end of a book puts in.
-    static async Task<string> Put(string text, string label, string? dir = null)
+    static async Task<string> Put(string text, string label, string? dir = null) =>
+        (await Chosen(text, label, dir)).GetProperty("insertText").GetString()!;
+
+    // The item of the list a word is chosen from, at the end of a book.
+    static async Task<JsonElement> Chosen(string text, string label, string? dir = null)
     {
         Server.DataPause = TimeSpan.Zero;
         var (a, b) = FullDuplexStream.CreatePair();
@@ -397,7 +408,7 @@ public class CompletionAuditTests
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text } });
         var lines = text.Split('\n');
         var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/completion", new { textDocument = new { uri }, position = new { line = lines.Length - 1, character = lines[^1].Length } });
-        return answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == label).GetProperty("insertText").GetString()!;
+        return answer.EnumerateArray().Single(i => i.GetProperty("label").GetString() == label);
     }
 
     [Fact]
