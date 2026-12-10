@@ -126,4 +126,27 @@ public class GrammarReviewTests
         var again = new Workbook(book.Replace("upper(level)", "lower(level)"), dir);
         Assert.Equal("warn", again.Format(again.GetCell(again.FindTable("all")!, 1, again.FindTable("all")!.Find("level")!)));
     }
+
+    [Theory]
+    [InlineData("percentile(ms where ok, 95)", "percentile(ms, 95 where ok)")]
+    [InlineData("percentile(ms by a, b, 50)", "percentile(ms, 50 by a, b)")]
+    [InlineData("percentile(ms where ok by a sort t, 95)", "percentile(ms, 95 where ok by a sort t)")]
+    public void Which_percentile_is_said_right_after_the_column_and_at_the_end_is_told_so(string written, string rewrite)
+    {
+        var e = Assert.Throws<SyntaxException>(() => ExprParser.Parse(written));
+        Assert.EndsWith(rewrite, e.Message);
+        // The rewrite is read.
+        Assert.NotNull(ExprParser.Parse(rewrite).Root);
+    }
+
+    // A part of a date added later is added to the one list (Workbook.DateParts) and to what is offered after a point:
+    // the two are the same (DESIGN.md §11.98).
+    [Fact]
+    public async Task The_parts_of_a_date_and_time_offered_after_a_point_are_those_a_formula_reads()
+    {
+        var offered = await CompletionAuditTests.Offered("table stamped from items\n  col stamp = datetime(bought, \"10:00:00\")\n\ntable later from stamped\n  col at = stamp.");
+        Assert.Equal(Workbook.DateParts.Order(), offered.Order());
+        var ofDate = await CompletionAuditTests.Offered("table dated from items\n  col at = bought.");
+        Assert.Equal(["day", "month", "year", "yearMonth"], ofDate.Order(StringComparer.Ordinal));
+    }
 }

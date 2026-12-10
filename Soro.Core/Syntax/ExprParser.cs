@@ -16,16 +16,20 @@ public sealed class ExprParser
     static readonly string[] Comparisons = ["=", "!=", "<", "<=", ">", ">="];
 
     readonly List<Token> _tokens;
+    readonly string _text;
     int _pos;
 
-    ExprParser(List<Token> tokens) => _tokens = tokens;
+    ExprParser(List<Token> tokens, string text) => (_tokens, _text) = (tokens, text);
+
+    // The text from the token at `from` to the one before the current, as written.
+    string Written(int from) => _pos > from ? _text[_tokens[from].Start.._tokens[_pos - 1].End] : "";
 
     public static Formula Parse(string text)
     {
         if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing");
         try
         {
-            var parser = new ExprParser(Lexer.Tokenize(text));
+            var parser = new ExprParser(Lexer.Tokenize(text), text);
             var root = parser.Coalesce();
             if (parser.Cur.Kind != Tok.End) throw new SyntaxException($"unexpected '{parser.Cur.Text}'");
             return new Formula(root, text);
@@ -230,19 +234,31 @@ public sealed class ExprParser
 
         if (aggregate)
         {
+            int argAt = _pos;
             if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
-            // percentile(ms, 95): which percentile, after the column.
+            string argText = Written(argAt);
+            // percentile(ms, 95): which percentile, right after the column, as Excel's PERCENTILE(array, k) says it.
             if (name.Text == "percentile" && IsSym(",")) { _pos++; args.Add(Coalesce()); }
+            int clausesAt = _pos;
             if (IsWord("where")) { _pos++; where = Coalesce(); }
             if (IsWord("by"))
             {
                 _pos++;
                 by.Add(ExpectName());
-                while (IsSym(",")) { _pos++; by.Add(ExpectName()); }
+                // (A number after it is no column: the percentile, written at the end. Said below.)
+                while (IsSym(",") && _tokens[_pos + 1].Kind != Tok.Number) { _pos++; by.Add(ExpectName()); }
             }
             if (IsWord("sort")) { _pos++; sort = ExpectName(); }
-            // (Or at the end: percentile(ms where 種類 = "end", 95).)
-            if (name.Text == "percentile" && args.Count == 0 && IsSym(",")) { _pos++; args.Add(Coalesce()); }
+            // Not at the end (`percentile(ms where 種類 = "end", 95)`): one place for it, where a `by` of several columns does
+            // not take it for one of them (DESIGN.md §11.98).
+            if (name.Text == "percentile" && args.Count == 0 && IsSym(","))
+            {
+                string clauses = Written(clausesAt);
+                _pos++;
+                int at = _pos;
+                Coalesce();
+                throw new SyntaxException($"percentile says which one right after the column, and where, by and sort after it: percentile({argText}, {Written(at)} {clauses})");
+            }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
             if (IsWord("where") || IsWord("by")) throw new SyntaxException($"in {name.Text}(…) the clauses go in this order: where, by, sort");
         }

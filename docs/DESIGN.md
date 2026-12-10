@@ -1406,8 +1406,7 @@ table 全体 from app/web.log as web, db.csv as db
 - **B. `next(列)`**: 次の行（`prev` の逆）。`next(時刻 by スレッド)` で同じスレッドの次の行。止まっていたのは長い沈黙の**前**の行
   なので、「次の行までの時間」が要る。端では空（`?? 時刻`）。
 - **C. `percentile(列, 95)`**: Excel の `PERCENTILE.INC` と同じ（2 つの値の間は、その割合だけ進んだ所）。時間の長さにも数にも。
-  `percentile(列 where 条件, 95)` とも、`percentile(列, 95 where 条件)` とも書ける（集計のほかの書き方と並びをそろえるため、
-  どちらも受ける）。Excel への書き出しは、まだ写さない。
+  `percentile(列, 95 where 条件)` と書く（§11.98。前は `percentile(列 where 条件, 95)` も受けていた）。Excel への書き出しは、まだ写さない。
 - **D. `ms`**: 時間の単位に `ms` を足した（`1000ms`、`number(…) * 1ms`）。前は `s`・`min`・`h`・`d` だけ。`ms` を単位の名前として
   使っていた本は無い（未リリース）。
 - **あわせて**: `span(文字)` で、文字から時間の長さを読む（`"4100ms"`・`"2.5s"`・`"0:01:30"`）。`number(…) * 1ms` は空の行で
@@ -5094,3 +5093,17 @@ table all from app as app, web.jsonl as web, db.csv as db
 - 直したところ: パーサ、まとめる処理（`Union`）、テスト、サンプル（timeline.soro、incident.soro）、ガイド、TASKS、FEATURES、README（`span(` の直し忘れも）。
 
 **確かめた**: 取り込み元ごとの式を、順不同で書けること。行の無い取り込み元は、同じ名前の列を使うこと。`: 型` と `note`。同じ名前の列を読む式。書き換えると読み直すこと。前の形、1 つの式と取り込み元の行の両方、2 度目の行、列の無い取り込み元のエラー。陽性対照: `BookParser.cs` と `Workbook.Build.cs` を前の版に戻すと、73 のうち 15 が落ちた。戻したあとのハッシュは同じだった。全テスト 685 件と e2e も通った。
+
+### 11.98 日付の部分を足すときの決まり、percentile の P の場所（§11.91 の C10、C11）
+
+**C10 `.` の意味**: `.` の後ろの語は、`.` の前にあるものの種類で決まる。名前では決まらない。
+- 前が日付・月・日時の値なら、その部分（`.year`、`.yearMonth`、`.hour`…）。前が行（表を型に持つ列、取り込み元の名前、join の名前）なら、その列。前が時間の長さなら、単位での量（`.seconds`）。
+- だから、`year` という名前の列があっても、`日付.year` とぶつからない。日付の部分を後から足しても（`.weekday`、`.quarter` など）、すでにある本の意味は変わらない。行の `.` の後ろに、日付の部分の名前が来ることはないから。
+- 足すときの決まり: 英語の小文字で始める 1 語（2 語なら `yearMonth` のようにつなぐ）。`Workbook.DateParts` の一覧と `DatePart` に足す。Excel への書き出し（`ExcelFormula`）、LSP が `.` の後ろに出す候補、ガイドの「Parts of a date」にも足す。LSP の候補が `DateParts` と同じであることは、テストが確かめる（`The_parts_of_a_date_and_time_offered_after_a_point_are_those_a_formula_reads`）。Excel に写せない部分なら、書き出しは「写せない」と言う。黙って違う値にしない。
+
+**C11 percentile の P**: `percentile(列, 95 where 条件 by 列 sort 列)` だけを読む。P は列のすぐ後ろ。Excel の `PERCENTILE(配列, k)` や numpy の `percentile(a, q)` と同じ順。
+- 前は、句の後ろに書く `percentile(列 where 条件, 95)` も受けていた。しかし `by` は列を `,` で並べるので、`percentile(ms by a, b, 50)` の `50` を列の名前として読もうとして、分かりにくいエラーになった。書き方が 2 つあると、同じものが 2 通りに書かれる。
+- 句の後ろに P を書いたら、書き直したものを示して断る（`percentile says which one right after the column, and where, by and sort after it: percentile(ms, 50 by a, b)`）。`by` の並びは、`,` の後ろが数なら、そこで止まる（列の名前は数で始まらない）。
+- 直したところ: パーサ（`ExprParser.Call`。書き直しを示すため、パーサが式の文字を持つ）、ガイド、§ C の書き方、テスト。
+
+**確かめた**: 句の後ろの P 3 通り（where、by に列 2 つ、where と by と sort）を、書き直したものを示して断り、その書き直しが読めること。日付と日時の `.` の候補が `DateParts` と同じこと。陽性対照: `ExprParser.cs` を前の版に戻すと、percentile の 3 つが落ちた。戻したあとのハッシュは同じだった。全テスト 689 件も通った。
