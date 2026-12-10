@@ -1055,21 +1055,30 @@ public sealed partial class Server(JsonRpc rpc)
     // has been calculated anew meanwhile ends the going through.
 
     // By book (its URI): by file (its path): the lines of the file (from 1) that are marked, each with who marks it.
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, Dictionary<int, string>>> _fileMarks = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, Dictionary<string, Dictionary<int, FileMark>>> _fileMarks = new();
+
+    /// <summary>
+    /// A row of a file that a book marks: which book and which tables (`who`), whether a `mark at` names it, and whether
+    /// a condition marks it (DESIGN.md §11.71: the two are told apart, and a row may be both).
+    /// </summary>
+    readonly record struct FileMark(string Who, bool Named, bool ByCondition)
+    {
+        public FileMark With(FileMark other) => new(Who.Split("; ").Contains(other.Who) ? Who : Who + "; " + other.Who, Named || other.Named, ByCondition || other.ByCondition);
+    }
 
     /// <summary>How many rows are asked about at a stretch (for the tests: a small number makes many stretches).</summary>
     public static int MarkStretch = 20_000;
 
-    Dictionary<int, string>? MarkedLines(string file)
+    Dictionary<int, FileMark>? MarkedLines(string file)
     {
-        Dictionary<int, string>? all = null;
+        Dictionary<int, FileMark>? all = null;
         // (The books in the order of their names: whose a mark is, is said the same way each time.)
         foreach (var byFile in _fileMarks.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => b.Value))
             foreach (var (path, lines) in byFile)
             {
                 if (!string.Equals(path, file, StringComparison.OrdinalIgnoreCase)) continue;
                 all ??= [];
-                foreach (var (line, who) in lines) all[line] = all.TryGetValue(line, out var before) && !before.Split("; ").Contains(who) ? before + "; " + who : who;
+                foreach (var (line, mark) in lines) all[line] = all.TryGetValue(line, out var before) ? before.With(mark) : mark;
             }
         return all;
     }
@@ -1088,7 +1097,7 @@ public sealed partial class Server(JsonRpc rpc)
             // Only for files that are open in a grid of their own, and tables that mark rows.
             var open = _stores.Values.Select(s => s.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var marking = book.Tables.Where(t => book.MarksUnder(t).Count > 0 && !t.Decl.IsPivot && t.FilesRead.Count + (t.Source == null ? 0 : 1) > 0).ToList();
-            var found = new Dictionary<string, Dictionary<int, string>>(StringComparer.OrdinalIgnoreCase);
+            var found = new Dictionary<string, Dictionary<int, FileMark>>(StringComparer.OrdinalIgnoreCase);
             if (open.Count > 0)
                 foreach (var t in marking)
                 {
@@ -1106,7 +1115,11 @@ public sealed partial class Server(JsonRpc rpc)
                         }
                         if (book.PlaceOf(t, marked[i]) is not var (file, line) || !open.Contains(file)) continue;
                         if (!found.TryGetValue(file, out var lines)) found[file] = lines = [];
-                        lines[line + 1] = who;
+                        // (Named, or not: then a condition marks it. Named, whether a condition marks it too is asked: the
+                        // rows named are few, each written by hand.)
+                        bool named = book.IsNamed(t, marked[i]);
+                        var mark = new FileMark(who, named, !named || book.WhyMarked(t, marked[i]).Conditions.Count > 0);
+                        lines[line + 1] = lines.TryGetValue(line + 1, out var had) ? had.With(mark) : mark;
                     }
                 }
             // What the book marks at its margin: rows of files by their place, of no table. (Said by the book alone.)
@@ -1114,7 +1127,8 @@ public sealed partial class Server(JsonRpc rpc)
             {
                 if (!open.Contains(file)) continue;
                 if (!found.TryGetValue(file, out var lines)) found[file] = lines = [];
-                lines[line] = Path.GetFileName(doc.Path);
+                var mark = new FileMark(Path.GetFileName(doc.Path), true, false);
+                lines[line] = lines.TryGetValue(line, out var had) ? had.With(mark) : mark;
             }
             if (found.Count == 0) _fileMarks.TryRemove(doc.Uri, out _); else _fileMarks[doc.Uri] = found;
             await MarksChanged((before?.Keys ?? Enumerable.Empty<string>()).Concat(found.Keys).Distinct(StringComparer.OrdinalIgnoreCase));
@@ -1605,19 +1619,23 @@ public sealed partial class Server(JsonRpc rpc)
         var doc = asked != null ? among.FirstOrDefault(d => d.Uri == asked) : among.Count == 1 ? among[0] : null;
         if (doc == null)
             return new { ok = true, message = "", choose = among.Select(d => new { uri = d.Uri, name = Path.GetFileName(d.Path) }).ToArray() };
-        return Answer(GridEditor.MarkFile(doc.Book!, PathOf(doc.Uri), doc.Text, store.Path, line, marking.Contains(doc)));
+        return Answer(GridEditor.MarkFile(doc.Book!, PathOf(doc.Uri), doc.Text, store.Path, line));
     }
 
-    /// <summary>The next marked row of a table as it is looked at, after a row (`back`: before it); -1 when there is none.</summary>
+    /// <summary>
+    /// The next marked row of a table as it is looked at, after a row (`back`: before it); -1 when there is none.
+    /// `named`: of the rows a `mark at` names alone (bookmarked by hand, DESIGN.md §11.71).
+    /// </summary>
     [JsonRpcMethod("soro/table/nextMark")]
     public object? TableNextMark(JsonElement p)
     {
         if (TableOf(p) is not var (book, t, _)) return null;
         int from = p.GetProperty("row").GetInt32();
         bool back = p.TryGetProperty("back", out var b) && b.ValueKind == JsonValueKind.True;
+        bool named = p.TryGetProperty("named", out var n) && n.ValueKind == JsonValueKind.True;
         // With the marked rows, which of how many the row gone to is, for the preview to say (`3 / 12`); none further
         // that way: the row stays, and the count is said.
-        int[] marked = MarkedAsLooked(book, t);
+        int[] marked = named ? NamedAsLooked(book, t) : MarkedAsLooked(book, t);
         int at = Array.BinarySearch(marked, from);
         int next = at >= 0 ? at + (back ? -1 : 1) : back ? ~at - 1 : ~at;
         return next >= 0 && next < marked.Length
@@ -1630,6 +1648,11 @@ public sealed partial class Server(JsonRpc rpc)
     static int[] MarkedAsLooked(Workbook book, TableData t) => book.FindTable(t.Name) == t ? book.MarkedRows(t)
         : [.. Enumerable.Range(0, t.RowCount).Where(r => book.IsMarked(t, r))];
 
+    // The rows a `mark at` names, as the reader looks at the table, in its order. (Through a filter or a sort: each row
+    // asked, which is a look-up, not a condition worked out.)
+    static int[] NamedAsLooked(Workbook book, TableData t) => book.FindTable(t.Name) == t ? book.NamedMarkedRows(t)
+        : [.. Enumerable.Range(0, t.RowCount).Where(r => book.IsNamed(t, r))];
+
     /// <summary>
     /// Where the marked rows of a table are, as the reader looks at it, for the preview to draw them beside its scroll
     /// bar: the rows (in order), `count` how many are marked and `total` how many rows there are. Of very many, the first
@@ -1641,7 +1664,10 @@ public sealed partial class Server(JsonRpc rpc)
         if (TableOf(p) is not var (book, t, _)) return null;
         const int most = 1000;
         int[] marked = MarkedAsLooked(book, t);
-        if (marked.Length <= most) return new { rows = marked, count = marked.Length, total = t.RowCount };
+        // (`named`: those of them a `mark at` names, drawn in their own color. Few, as they are each written by hand.)
+        int[] named = NamedAsLooked(book, t);
+        if (named.Length > most) named = named[..most];
+        if (marked.Length <= most) return new { rows = marked, count = marked.Length, total = t.RowCount, named };
         var some = new List<int>(most);
         long last = -1;
         foreach (int r in marked)
@@ -1649,7 +1675,7 @@ public sealed partial class Server(JsonRpc rpc)
             long stretch = (long)r * most / Math.Max(t.RowCount, 1);
             if (stretch != last) { some.Add(r); last = stretch; }
         }
-        return new { rows = some, count = marked.Length, total = t.RowCount };
+        return new { rows = some, count = marked.Length, total = t.RowCount, named };
     }
 
     /// <summary>The lines taken out for rows of a table deleted in its preview (as the reader looks at it). See GridEditor.DeleteRows.</summary>

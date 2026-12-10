@@ -17,6 +17,7 @@ public sealed partial class Workbook
         public List<Formula> Conditions = [];
         public bool?[] Known = [];
         public int[]? All;
+        public int[]? NamedAll;                                                        // the rows named (by place or key), once asked for
         public Dictionary<TableData, HashSet<int>> Named = [];                         // for a table that reads files: its rows the places name
     }
 
@@ -158,7 +159,16 @@ public sealed partial class Workbook
     bool IsMarked(TableData t, int row, Marks marks)
     {
         if (row < marks.Known.Length && marks.Known[row] is { } known) return known;
-        bool marked = false;
+        bool marked = NamedHere(t, row, marks);
+        for (int i = 0; !marked && i < marks.Conditions.Count; i++)
+            marked = Eval(marks.Conditions[i].Root, new Ctx(t, row, null, marks.Conditions[i], null)) is BoolValue { B: true };
+        if (row < marks.Known.Length) marks.Known[row] = marked;
+        return marked;
+    }
+
+    // Whether a `mark at` names a row: by the place it is written (its file and line), or by its key.
+    bool NamedHere(TableData t, int row, Marks marks)
+    {
         if (marks.Places.Count > 0)
         {
             // The row of the table that reads the file: is it one of those the places name? (Which rows those are is
@@ -166,15 +176,43 @@ public sealed partial class Workbook
             var (table, at, _) = Under(t, row);
             if (table != null)
             {
-                if (!marks.Named.TryGetValue(table, out var rows)) marks.Named[table] = rows = NamedRows(table, marks.Places);
-                marked = rows.Contains(at);
+                HashSet<int>? rows;
+                lock (marks.Named) if (!marks.Named.TryGetValue(table, out rows)) marks.Named[table] = rows = NamedRows(table, marks.Places);
+                if (rows.Contains(at)) return true;
             }
         }
-        if (!marked && marks.Keys.Count > 0 && t.Keys.Count > 0) marked = marks.Keys.Contains(RowLabel(t, row));
-        for (int i = 0; !marked && i < marks.Conditions.Count; i++)
-            marked = Eval(marks.Conditions[i].Root, new Ctx(t, row, null, marks.Conditions[i], null)) is BoolValue { B: true };
-        if (row < marks.Known.Length) marks.Known[row] = marked;
-        return marked;
+        return marks.Keys.Count > 0 && t.Keys.Count > 0 && marks.Keys.Contains(RowLabel(t, row));
+    }
+
+    /// <summary>
+    /// Whether a `mark at` names a row of a table (as it is, or as a reader looks at it): a row bookmarked by hand, kept
+    /// apart from the rows a condition marks (DESIGN.md §11.71). A row may be both.
+    /// </summary>
+    public bool IsNamed(TableData t, int row)
+    {
+        (t, row) = Named(t, row);
+        return MarksOf(t) is { } marks && row >= 0 && row < t.RowCount && NamedHere(t, row, marks);
+    }
+
+    /// <summary>
+    /// The rows of a table that a `mark at` names, in its own order: found once for a version of the book. Of a table
+    /// that reads its files itself and names no row by its key, they are the rows the places name, looked up, no row
+    /// gone through; else each row is asked.
+    /// </summary>
+    public int[] NamedMarkedRows(TableData t)
+    {
+        t = Named(t, 0).Table;
+        if (MarksOf(t) is not { } marks || marks.Places.Count == 0 && marks.Keys.Count == 0) return [];
+        if (marks.NamedAll != null) return marks.NamedAll;
+        int[] rows;
+        if (marks.Keys.Count == 0 && t.RowCount > 0 && ReferenceEquals(Under(t, 0).Table, t))
+        {
+            HashSet<int>? named;
+            lock (marks.Named) if (!marks.Named.TryGetValue(t, out named)) marks.Named[t] = named = NamedRows(t, marks.Places);
+            rows = [.. named.Order()];
+        }
+        else rows = [.. Enumerable.Range(0, t.RowCount).Where(r => NamedHere(t, r, marks))];
+        return marks.NamedAll = rows;
     }
 
     /// <summary>
@@ -187,17 +225,7 @@ public sealed partial class Workbook
         (t, row) = Named(t, row);
         var conditions = new List<MarkDecl>();
         if (MarksOf(t) is not { } marks || row < 0 || row >= t.RowCount) return (false, conditions);
-        bool named = false;
-        if (marks.Places.Count > 0)
-        {
-            var (table, at, _) = Under(t, row);
-            if (table != null)
-            {
-                if (!marks.Named.TryGetValue(table, out var rows)) marks.Named[table] = rows = NamedRows(table, marks.Places);
-                named = rows.Contains(at);
-            }
-        }
-        if (!named && marks.Keys.Count > 0 && t.Keys.Count > 0) named = marks.Keys.Contains(RowLabel(t, row));
+        bool named = NamedHere(t, row, marks);
         foreach (var m in BookMarks.Concat(MarksUnder(t)))
             if (m.Condition is { } condition && Eval(condition.Root, new Ctx(t, row, null, condition, null)) is BoolValue { B: true }) conditions.Add(m);
         return (named, conditions);

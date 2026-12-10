@@ -739,6 +739,14 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 .row.marked .num-cell::before { content: '★'; font-size: 0.8em; margin-right: 3px; }
 body.vscode-dark .row.marked .num-cell { color: #f2c94c; }
 .row.marked .cell { box-shadow: inset 0 0 0 9999px color-mix(in srgb, #f2c94c 7%, transparent); }
+/* A row a `mark at` names (bookmarked by its line or key): a ★ of its own color (DESIGN.md §11.71). Marked by a condition
+   too, the number stays yellow and the row shaded so, and the ★ is this one alone: two do not fit beside the number. Named
+   alone, the row is shaded in this color. */
+.row.named .named-star { color: #2f7fd8; font-size: 0.8em; margin-right: 3px; font-weight: 600; }
+.row.marked.named .num-cell::before { content: none; }
+body.vscode-dark .row.named .named-star { color: #6cb6ff; }
+.row.named:not(.marked) .cell { box-shadow: inset 0 0 0 9999px color-mix(in srgb, #4a9df0 8%, transparent); }
+.row.detail.named:not(.marked) .part { box-shadow: inset 0 0 0 9999px color-mix(in srgb, #4a9df0 8%, transparent); }
 .tools .marks { margin-right: 14px; white-space: nowrap; }
 /* On (only the marked rows shown): in the ★'s hue, so that it is seen to be a switch that is on. (Under the #status
    rule of the links' gray, which an id makes the stronger: said with the id too, or the hue never showed.) */
@@ -760,5 +768,7 @@ body.vscode-dark #status .tools .marks a.on, body.vscode-dark #status .tools .ma
 .mark-ruler .tick { position: absolute; left: 0; width: 8px; height: 2px; background: #d9a400; pointer-events: auto; cursor: pointer; }
 .mark-ruler .tick:hover { height: 4px; margin-top: -1px; }
 body.vscode-dark .mark-ruler .tick { background: #f2c94c; }
+.mark-ruler .tick.named { background: #2f7fd8; }
+body.vscode-dark .mark-ruler .tick.named { background: #6cb6ff; }
 .tools .marks .count { margin-left: 4px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .tools .marks input { width: 3.6em; font: inherit; color: inherit; background: var(--vscode-input-background); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; }

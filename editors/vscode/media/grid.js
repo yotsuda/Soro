@@ -333,7 +333,7 @@
         const number = el('div', 'num-cell', source ? String(source.number ?? source.line) : '');
         if (source && source.place) number.title = source.place;
         // (A row of the source that its table marks: marked here too, as it is in the source's own tab.)
-        if (source && source.mark) { row.classList.add('marked'); number.title = '★ ' + (source.place || ''); }
+        if (source && source.mark) markLook(row, number, source, source.place);
         number.style.width = gutter + 'px';
         row.append(number);
         const inset = el('div', 'inset');
@@ -404,6 +404,23 @@
         const mark = el('span', 'mark');
         mark.innerHTML = drawing;
         return mark;
+    }
+
+    // The two kinds of mark of a row, told apart (DESIGN.md §11.71): a condition marks it (`mark CONDITION`: the number
+    // in yellow, the row shaded), and a `mark at` names it, bookmarked by its line or key (a ★ of its own color). A row
+    // may be both. Of a book's row the server says why it is marked (`markBy`); of a row of a file's grid, `named` and
+    // `byCondition`.
+    function markKinds(d) {
+        if (typeof d.mark === 'string') return { named: !!d.named, condition: !!d.byCondition || !d.named };
+        const named = !!(d.markBy && d.markBy.named);
+        return { named, condition: !!(d.markBy && d.markBy.by && d.markBy.by.length) || !named };
+    }
+    function markLook(row, number, d, where) {
+        const kinds = markKinds(d);
+        if (kinds.condition) row.classList.add('marked');
+        if (kinds.named) { row.classList.add('named'); number.prepend(el('span', 'named-star', '★')); }
+        const said = [kinds.named ? say('markNamedKind') : null, kinds.condition ? say('markConditionKind') : null].filter(Boolean).join('; ');
+        number.title = '★ ' + (where ? where + ' — ' : '') + said;
     }
 
     function el(tag, className, text) {
@@ -586,7 +603,7 @@
         } else if (m.type === 'markedRows') {
             // (An answer to an older question, or of another table, is dropped.)
             if (m.asked !== markRulerAsked || m.table !== table) return;
-            markRulerShown = { rows: m.rows, count: m.count };
+            markRulerShown = { rows: m.rows, count: m.count, named: m.named || [] };
             drawMarkRuler();
         } else if (m.type === 'markedDone') {
             // (Asked again before the first answer came: the bar runs on until the last is answered.)
@@ -594,8 +611,9 @@
         } else if (m.type === 'markAt') {
             // None further that way: the row stays, and how many there are is said (the order has two ends, so that the
             // reader knows where in it the row is). Else the row is gone to, and which of how many it is.
-            if (m.row < 0) { markCount.textContent = m.count ? '– / ' + m.count.toLocaleString() : ''; showMessage(say(m.back ? 'noMarkBefore' : 'noMarkAfter', (m.count ?? 0).toLocaleString()), false); return; }
-            markCount.textContent = m.count ? m.index.toLocaleString() + ' / ' + m.count.toLocaleString() : '';
+            // (Of the rows bookmarked by their line: the count of all the marked ones stays as it was, and only what was gone to is said.)
+            if (m.row < 0) { if (!m.named) markCount.textContent = m.count ? '– / ' + m.count.toLocaleString() : ''; showMessage(say(m.named ? (m.back ? 'noNamedBefore' : 'noNamedAfter') : m.back ? 'noMarkBefore' : 'noMarkAfter', (m.count ?? 0).toLocaleString()), false); return; }
+            markCount.textContent = m.count ? (m.named ? '★ ' : '') + m.index.toLocaleString() + ' / ' + m.count.toLocaleString() : '';
             const c = selection ? selection.c1 : 0;
             select(m.row, c, m.row, c);
             // (With the rows round it: what comes before a marked row is often what tells why it is.)
@@ -2200,7 +2218,7 @@
             if (data && !node && data.place) number.title = data.place;
             if (isNewRow(r)) { row.classList.add('new'); number.title = say('newRow'); }
             // (In the grid of a CSV file: marked by a book that is open, and it says which book and which table.)
-            if (data && data.mark && !node) { row.classList.add('marked'); if (typeof data.mark === 'string') number.title = '★ ' + data.mark; else if (data.place) number.title = '★ ' + data.place; }
+            if (data && data.mark && !node) markLook(row, number, data, typeof data.mark === 'string' ? data.mark : data.place);
             number.style.width = gutter + 'px';
             number.dataset.r = r;
             row.append(number);
@@ -2465,6 +2483,11 @@
                 e.stopPropagation();
                 return;
             }
+        }
+        // Alt+PageDown and Alt+PageUp: the next and the last row bookmarked by its line (`mark at`), past those a condition marks.
+        if (book && !chart && !page && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'PageDown' || e.key === 'PageUp')) {
+            const marking = shownTable();
+            if (marking && marking.marks) { send('nextMark', { row: selection ? selection.r1 : -1, back: e.key === 'PageUp', named: true }); e.preventDefault(); e.stopPropagation(); return; }
         }
         if (book && !chart && !page && e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
             const marking = shownTable();
@@ -3096,8 +3119,7 @@
             const mark = () => vscode.postMessage({ type: 'mark', table: d.source, row: source.row, whole: true });
             const why = source.mark ? source.markBy : null;
             const items = [];
-            if (!source.mark) items.push([say('markRow'), mark]);
-            else if (!why || why.named) items.push([say('unmarkRow'), mark]);
+            items.push([say(why && why.named ? 'unmarkRow' : 'markRow'), mark]);
             for (const condition of (why && why.by) || []) items.push([say('markedBy', condition.text), () => reveal(condition.line)]);
             showContext(items, e);
             return;
@@ -3130,8 +3152,7 @@
             // instead, and each goes to its line. (Once, its bookmark was offered to be taken away, and nothing happened.)
             const pressed = cache.get(at.r);
             const why = pressed && pressed.mark ? pressed.markBy : null;
-            if (!pressed || !pressed.mark) items.push([say('markRow'), () => send('mark', { row: at.r })]);
-            else if (!why || why.named) items.push([say('unmarkRow'), () => send('mark', { row: at.r })]);
+            items.push([say(why && why.named ? 'unmarkRow' : 'markRow'), () => send('mark', { row: at.r })]);
             for (const condition of (why && why.by) || []) items.push([say('markedBy', condition.text), () => reveal(condition.line)]);
             const now = bounds(selection), last = Math.min(now.r1, tableRows - 1);
             if (shown.typed && last >= now.r0) items.push(null, [say('deleteRows', (last - now.r0 + 1).toLocaleString()), () => send('deleteRows', { firstRow: now.r0, lastRow: last })]);
@@ -3163,7 +3184,7 @@
         if (!name && rows > 0) {
             // The row pressed: bookmarked, or its bookmark taken away (a line of the book that reads the file: `mark at …`).
             const pressed = at ? cache.get(at.r) : null;
-            if (pressed && pressed.line) items.push([say(pressed.mark ? 'unmarkRow' : 'markRow'), () => send('mark', { row: at.r, line: pressed.line })], null);
+            if (pressed && pressed.line) items.push([say(pressed.mark && pressed.named ? 'unmarkRow' : 'markRow'), () => send('mark', { row: at.r, line: pressed.line })], null);
             items.push([say('cut'), () => send('copy', { block: block(), cut: true })],
                 [say('copy'), () => send('copy', { block: block(), cut: false })],
                 [say('paste'), () => send('paste', { row: b.r0, column: b.c0, rows: rowCount, columns: columnCount })], null,
@@ -3304,9 +3325,11 @@
         markRuler.style.height = height + 'px';
         markRuler.style.right = (view.offsetWidth - view.clientWidth) * zoom + 'px';
         markRuler.title = say('markRulerWhy', m.count.toLocaleString());
-        for (const row of m.rows) {
+        // (The rows bookmarked by their line over the others, in their own color: the ones the reader put there.)
+        const named = new Set(m.named);
+        for (const row of [...m.rows.filter(r => !named.has(r)), ...m.named]) {
             const at = shownOf(row);
-            const tick = el('div', 'tick');
+            const tick = el('div', named.has(row) ? 'tick named' : 'tick');
             tick.style.top = Math.min(at / Math.max(rows, 1) * height, height - 2) + 'px';
             tick.addEventListener('mousedown', e => {
                 e.preventDefault();

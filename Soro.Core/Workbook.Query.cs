@@ -25,16 +25,23 @@ public sealed partial class Workbook
             int around = asked.Groups[2].Success ? int.Parse(asked.Groups[2].Value) : 0;
             var about = About(marking, [.. Enumerable.Range(0, marking.RowCount)], around);
             var marked = MarkedRows(marking).ToHashSet();
+            // (The rows a `mark at` names, by hand, apart from those a condition marks: ★ before them, DESIGN.md §11.71.)
+            var named = NamedMarkedRows(marking).ToHashSet();
             var told = new StringBuilder();
-            told.AppendLine($"{marking.Name}: {marked.Count} of {marking.RowCount} rows are marked" + (around > 0 ? $"; shown with {around} rows before and after each ({about.Count} rows; * marks the marked ones)" : ""));
+            told.AppendLine($"{marking.Name}: {marked.Count} of {marking.RowCount} rows are marked" + (named.Count > 0 ? $", {named.Count} of them named by `mark at` (★)" : "")
+                + (around > 0 ? $"; shown with {around} rows before and after each ({about.Count} rows; * marks the marked ones{(named.Count > 0 ? ", ★ the named ones" : "")})" : ""));
             if (about.Count > 0)
             {
                 var grid = new StringBuilder();
                 TextReport.Grid(grid, this, marking, [.. about.Take(maxRows)], about.Count, totals: false, null, places: true);
-                // (With rows about them: which are the marked ones is said before each line.)
+                // (Which are the marked ones, and which named, is said before each line: with rows about them, or with rows named.)
                 var lines = grid.ToString().Replace("\r\n", "\n").TrimEnd().Split('\n');
+                bool sign = around > 0 || named.Count > 0;
                 for (int i = 0; i < lines.Length; i++)
-                    told.AppendLine(around == 0 ? lines[i] : (i >= 1 && i - 1 < Math.Min(about.Count, maxRows) && marked.Contains(about[i - 1]) ? "*" : " ") + lines[i]);
+                {
+                    int? row = i >= 1 && i - 1 < Math.Min(about.Count, maxRows) ? about[i - 1] : null;
+                    told.AppendLine(!sign ? lines[i] : (row is { } r && named.Contains(r) ? "★" : row is { } m && marked.Contains(m) ? "*" : " ") + lines[i]);
+                }
             }
             return told.ToString().TrimEnd();
         }

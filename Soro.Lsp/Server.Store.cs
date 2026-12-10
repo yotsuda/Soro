@@ -207,9 +207,16 @@ public sealed partial class Server
     public object? StoreRows(JsonElement p) => WithStore(p, store =>
     {
         int from = p.GetProperty("from").GetInt32(), count = Math.Min(p.GetProperty("count").GetInt32(), 2000);
-        // (`mark`: a book that is open bookmarks the row: which book, and which table of it.)
+        // (`mark`: a book that is open bookmarks the row: which book, and which table of it. `named`: a `mark at` names it,
+        // `byCondition`: a condition marks it; a row may be both, DESIGN.md §11.71.)
         var marked = MarkedLines(store.Path);
-        return new { from, total = store.ShownCount, rows = store.Shown(from, count).Select(r => new { line = r.Line, cells = r.Cells, mark = marked?.GetValueOrDefault(r.Line) }).ToArray() };
+        return new
+        {
+            from, total = store.ShownCount,
+            rows = store.Shown(from, count).Select(r => marked != null && marked.TryGetValue(r.Line, out var m)
+                ? (object)new { line = r.Line, cells = r.Cells, mark = m.Who, named = m.Named, byCondition = m.ByCondition }
+                : new { line = r.Line, cells = r.Cells }).ToArray(),
+        };
     }, whileRead: true);
 
     /// <summary>Where Ctrl and ↑ or ↓ take the active cell, as in a spreadsheet: `row` and `column` from 0, `step` +1 or -1 (DESIGN.md §11.66).</summary>

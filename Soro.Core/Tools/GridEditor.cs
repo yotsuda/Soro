@@ -744,34 +744,34 @@ public static partial class GridEditor
     /// <summary>
     /// A row bookmarked from the preview, or its bookmark taken away. A row of a file is named at the margin of the
     /// book (`mark at db.csv:3`): it is that row in every table that reads the file. A row of no file is named by
-    /// its key, under its table. A row that a condition marks stays marked: that is said, and nothing is written.
+    /// its key, under its table. A row that a condition marks is named too, apart from it (DESIGN.md §11.71): taken away,
+    /// the name goes, and the condition still marks it.
     /// </summary>
     public static GridChange Mark(Workbook wb, string bookPath, string bookText, TableData named, TableData looked, int row)
     {
         if (named.Decl.IsPivot) return GridChange.Refuse($"'{named.Name}' is a pivot: its rows stand for many. Mark rows of the table it is made from.");
         if (row < 0 || row >= looked.RowCount || wb.MarkName(looked, row) is not { } name)
             return GridChange.Refuse("This row cannot be named in the book (it is of no file and has no key): mark it by a condition (`mark CONDITION` under the table).");
-        return Named(wb, bookPath, bookText, name.StartsWith('"') ? named : null, [named], name, () => wb.IsMarked(looked, row));
+        return Named(wb, bookPath, bookText, name.StartsWith('"') ? named : null, [named], name);
     }
 
     /// <summary>
     /// A row of a CSV file bookmarked from the file's own grid, or its bookmark taken away: by the file and the line
     /// (from 1), at the margin of a book that reads the file.
     /// </summary>
-    /// <para><paramref name="marked"/>: the row is shown as marked there (by this book: when no line names it, a condition does).</para>
-    public static GridChange MarkFile(Workbook wb, string bookPath, string bookText, string file, int line, bool marked)
+    public static GridChange MarkFile(Workbook wb, string bookPath, string bookText, string file, int line)
     {
         if (!wb.DataFiles.Contains(file, StringComparer.OrdinalIgnoreCase)) return GridChange.Refuse($"The book does not read {Path.GetFileName(file)}.");
         // (A name under a table is taken out too: every table's lines are looked through.)
         // (Rows of JSON: the first row is the first line of the file, though its grid counts a line of names over it.)
         string name = $"{wb.FileName(file)}:{(JsonRows.Is(file) ? line - 1 : line)}";
-        return Named(wb, bookPath, bookText, null, [], name, () => marked);
+        return Named(wb, bookPath, bookText, null, [], name);
     }
 
     // A row named in a `mark at` line, or its name taken out of the line that has it (the book's, or a table's).
     // `under`: the table a new name is written under (null: at the margin of the book). `among`: the tables whose
-    // lines are looked through besides the book's. `marked`: whether the row is marked as it is (by a condition, then).
-    static GridChange Named(Workbook wb, string bookPath, string bookText, TableData? under, IReadOnlyList<TableData> among, string name, Func<bool> marked)
+    // lines are looked through besides the book's.
+    static GridChange Named(Workbook wb, string bookPath, string bookText, TableData? under, IReadOnlyList<TableData> among, string name)
     {
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         string Same(string one) => one.Replace('\\', '/');
@@ -797,8 +797,6 @@ public static partial class GridEditor
             }
             return new GridChange(true, "", edits) { Cuts = cuts };
         }
-        if (marked()) return GridChange.Refuse("A condition of a table marks this row (`mark CONDITION`): change the condition in the book to unmark it.");
-
         // Named anew: on the last line that names rows there (the book's margin, or the table), while that line is not long.
         var there = (under == null ? wb.BookMarks : wb.MarksUnder(under)).Where(m => m.Named.Count > 0).ToList();
         if (there.Count > 0 && lines[wb.LineOf(there[^1].At) - 1].TrimEnd().Length + name.Length < 110)

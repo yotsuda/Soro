@@ -726,6 +726,42 @@ public class LspTests
     }
 
     [Fact]
+    public async Task Alt_PageDown_goes_by_the_rows_a_mark_at_names_past_those_a_condition_marks()
+    {
+        // b and d are marked by the condition; c and d are named by their keys (d both). DESIGN.md §11.71.
+        const string book = """
+            table m
+              key k
+              col v : int
+              - a, 1
+              - b, 5
+              - c, 2
+              - d, 7
+              mark v >= 5
+              mark at "c", "d"
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        async Task<string> Step(int row, bool back, bool named)
+        {
+            var at = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/nextMark", new { uri, table = "m", row, back, named });
+            return $"{at.GetProperty("row").GetInt32()} {at.GetProperty("index").GetInt32()}/{at.GetProperty("count").GetInt32()}";
+        }
+        Assert.Equal("2 1/2", await Step(-1, false, named: true));
+        Assert.Equal("3 2/2", await Step(2, false, named: true));
+        Assert.Equal("-1 0/2", await Step(2, true, named: true));
+        // All the marks, as before: b, c, d.
+        Assert.Equal("1 1/3", await Step(-1, false, named: false));
+        var where = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/markedRows", new { uri, table = "m" });
+        Assert.Equal([1, 2, 3], where.GetProperty("rows").EnumerateArray().Select(r => r.GetInt32()));
+        Assert.Equal([2, 3], where.GetProperty("named").EnumerateArray().Select(r => r.GetInt32()));
+        // Each row says what marks it: b the condition alone, c its name alone, d both.
+        var rows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "m", from = 0, count = 4 })).GetProperty("rows");
+        Assert.Equal(["", "C", "N", "NC"], rows.EnumerateArray().Select(r => !r.GetProperty("mark").GetBoolean() ? ""
+            : (r.GetProperty("markBy").GetProperty("named").GetBoolean() ? "N" : "") + (r.GetProperty("markBy").GetProperty("by").GetArrayLength() > 0 ? "C" : "")));
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task The_next_marked_row_is_said_with_which_of_how_many_it_is()
     {
         const string book = """
@@ -2067,20 +2103,22 @@ public class LspTests
             async Task<string> Marks()
             {
                 var rows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri = file, from = 0, count = 10 })).GetProperty("rows");
-                return string.Join(" | ", rows.EnumerateArray().Select(r => $"{r.GetProperty("line").GetInt32()}:{(r.TryGetProperty("mark", out var who) && who.ValueKind == JsonValueKind.String ? who.GetString() : "")}"));
+                return string.Join(" | ", rows.EnumerateArray().Select(r => $"{r.GetProperty("line").GetInt32()}:{(r.TryGetProperty("mark", out var who) && who.ValueKind == JsonValueKind.String ? who.GetString() + Kinds(r) : "")}"));
             }
+            // (Which kinds mark it: N, a `mark at` names it; C, a condition marks it. DESIGN.md §11.71.)
+            static string Kinds(JsonElement r) => " " + (r.GetProperty("named").GetBoolean() ? "N" : "") + (r.GetProperty("byCondition").GetBoolean() ? "C" : "");
             async Task Until(string wanted)
             {
                 string seen = "";
                 for (int i = 0; i < 100 && (seen = await Marks()) != wanted; i++) await Task.Delay(50);
                 Assert.Equal(wanted, seen);
             }
-            await Until("2: | 3:one.soro: sorted | 4:two.soro");
+            await Until("2: | 3:one.soro: sorted C | 4:two.soro N");
             // The second book marks the same row as the first: both are said.
             await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri = second, version = 2 }, contentChanges = new[] { new { text = two.Replace("log.csv:4", "log.csv:3") } } });
-            await Until("2: | 3:one.soro: sorted; two.soro | 4:");
+            await Until("2: | 3:one.soro: sorted; two.soro NC | 4:");
             await rpc.NotifyWithParameterObjectAsync("textDocument/didClose", new { textDocument = new { uri = first } });
-            await Until("2: | 3:two.soro | 4:");
+            await Until("2: | 3:two.soro N | 4:");
         }
         finally { Server.MarkStretch = 20_000; }
     }
