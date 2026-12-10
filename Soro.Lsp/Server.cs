@@ -2227,6 +2227,8 @@ public sealed partial class Server(JsonRpc rpc)
         ("line", "line(): the line of the file the row is written on"),
         ("source", "source(): the name of the source the row is of, in a table of several (from web.log as web, db.csv as db)"),
     ];
+    // What is called with nothing in its brackets, ever. (Not folder() nor count(): folder(2), count(column) are given something.)
+    static readonly HashSet<string> NoArguments = ["file", "stem", "ext", "path", "fileDate", "line", "source"];
     static readonly (string Name, string For)[] Aggregates =
     [
         ("sum", "sum(column): added up"), ("count", "count(column): how many hold a value; count(): how many rows"), ("avg", "avg(column): the average"),
@@ -2549,8 +2551,10 @@ public sealed partial class Server(JsonRpc rpc)
             var partial = System.Text.RegularExpressions.Regex.Match(text, @"(^|[\s(,+\-*/=<>])[\p{L}_][\p{L}\p{N}_]*$|(^|[\s(,+\-*/=<>])$");
             if (!partial.Success) return null;
 
+            // (One that is given nothing is put in whole, with its closing bracket: there is nothing to type between them.)
             IEnumerable<object> Calls((string Name, string For)[] some, int from) =>
-                some.Select((f, i) => Item(f.Name, 3 /* function */, f.For, f.Name + "(", again: true, order: from + i));
+                some.Select((f, i) => NoArguments.Contains(f.Name) ? Item(f.Name, 3 /* function */, f.For, f.Name + "()", order: from + i)
+                    : Item(f.Name, 3 /* function */, f.For, f.Name + "(", again: true, order: from + i));
             // (Not the column the line itself says: a column is not calculated from itself.)
             var own = starts == "col" ? System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
             IEnumerable<object> Named(TableData? of, int from) =>

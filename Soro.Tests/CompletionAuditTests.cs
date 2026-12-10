@@ -375,6 +375,14 @@ public class CompletionAuditTests
         return dir;
     }
 
+    [Fact]
+    public async Task A_function_given_nothing_is_put_in_with_its_closing_bracket_and_one_given_something_is_left_open()
+    {
+        var dir = Dir();
+        foreach (var (label, put) in new[] { ("stem", "stem()"), ("line", "line()"), ("fileDate", "fileDate()"), ("folder", "folder("), ("count", "count("), ("round", "round(") })
+            Assert.Equal(put, await Put("table items from items.csv\n  col f = " + label[..2], label, dir));
+    }
+
     // What choosing a word at the end of a book puts in.
     static async Task<string> Put(string text, string label, string? dir = null)
     {
