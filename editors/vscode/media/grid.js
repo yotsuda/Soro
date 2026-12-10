@@ -2717,7 +2717,12 @@
             select(r, c, r, c);
             bringIntoView(r, c);
         } else if (move) {
-            const next = clamp({ r0: 0, c0: 0, r1: selection.r1 + move[0], c1: selection.c1 + move[1] });
+            // The keys that jump (PageDown, Ctrl+End, Ctrl+↓ where it goes to the last row) stop at the table's last row,
+            // not at the empty row under it to type a new one into, over the totals (DESIGN.md §11.86). ↓ goes on to it.
+            const held = rows - 1 - (isNewRow(rows - 1) ? 1 : 0);
+            const jumps = key === 'PageDown' || command && (key === 'End' || key === 'ArrowDown');
+            const r1 = jumps && selection.r1 <= held ? Math.min(selection.r1 + move[0], held) : selection.r1 + move[0];
+            const next = clamp({ r0: 0, c0: 0, r1, c1: selection.c1 + move[1] });
             // With Shift the block grows from where it started; without, the active cell moves alone.
             if (e.shiftKey) select(selection.r0, selection.c0, next.r1, next.c1);
             else select(next.r1, next.c1, next.r1, next.c1);
