@@ -4,7 +4,7 @@ import { t } from './l10n';
 import { LanguageClient } from 'vscode-languageclient/node';
 import { GridHandlers, GridPanel, Said, words } from './grid';
 import { booksOf } from './pivot';
-import { openInPane } from './panes';
+import { openInPane, Pane } from './panes';
 
 /** What the server says after something was done to a file: whether it was, and the file's size and header now. */
 interface Answer { ok: boolean; message: string; rows: number; total: number; columns: number; header: string[]; changed: boolean }
@@ -100,7 +100,7 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
      * A file that is not open is opened for it, in front of the pane it is given (where it is seen: what is changed
      * stays in it, unsaved, until it is saved there), without taking the keys.
      */
-    async table(uri: vscode.Uri, ops: unknown[], column: vscode.ViewColumn | undefined): Promise<Said | undefined> {
+    async table(uri: vscode.Uri, ops: unknown[], column: Pane | undefined): Promise<Said | undefined> {
         const key = uri.toString();
         let document = this.documents.get(key);
         if (!document) {

@@ -1139,7 +1139,10 @@ async function run(clipboardWorks) {
         const group = (await until('the preview of the book, in front of its pane', () => { const tab = preview(); return tab && tab.isActive && tab; })).group.viewColumn;
         await vscode.commands.executeCommand(['workbench.action.focusFirstEditorGroup', 'workbench.action.focusSecondEditorGroup', 'workbench.action.focusThirdEditorGroup'][group - 1]);
         await until('the preview to be the tab in front', () => { const tab = vscode.window.tabGroups.activeTabGroup.activeTab; return tab && tab.input instanceof vscode.TabInputCustom && tab.input.viewType === 'soro.preview' && tab.input.uri.toString() === bookDoc.uri.toString(); });
-        await new Promise(r => setTimeout(r, 300));
+        // (Opened afresh, it has a table in front once it has drawn the book.)
+        await (await until('the preview of the book', () => api.preview(bookDoc.uri.toString()))).ready();
+        await until('a table of the book in front', () => { const b = api.shown(bookDoc.uri.toString()); return b && b.tables && b.tables.length > 0; });
+        await new Promise(r => setTimeout(r, 600));
         const before = bookDoc.getText();
         assert.deepStrictEqual(await vscode.commands.executeCommand('soro.chooseStripes', 'green'), { grid: true, book: true, value: 'green' });
         await until('the line of the book to be written', () => /\n  stripes green\r?\n/.test(bookDoc.getText()));
@@ -1382,6 +1385,19 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.placeBook', two);
         await until('the book laid out in the panes there', async () => JSON.stringify(await laidOut(two, a)) === JSON.stringify(all) || undefined, 20);
         assert.strictEqual(JSON.stringify(await vscode.commands.executeCommand('vscode.getEditorLayout')), sized);
+        // The book on the left, its preview on the right, nothing else: the preview's button opens the data in a pane
+        // made under the preview, not beside it (DESIGN.md §11.77).
+        await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => is(t, a, 'soro.sheet')));
+        await until('two panes', async () => { const l = await vscode.commands.executeCommand('vscode.getEditorLayout'); return vscode.window.tabGroups.all.length === 2 && l.groups.length === 2 && !l.groups[1].groups || undefined; });
+        const panel = await until('the preview', () => api.preview(two.toString()));
+        assert.strictEqual(await panel.openData(), undefined);
+        const under = async () => {
+            const layout = await vscode.commands.executeCommand('vscode.getEditorLayout'), groups = vscode.window.tabGroups.all;
+            return layout.groups.length === 2 && layout.groups[1].groups?.length === 2 && groups.length === 3
+                && groups[1].tabs.some(t => is(t, two, 'soro.preview')) && [a, b].every(f => groups[2].tabs.some(t => is(t, f, 'soro.sheet'))) || undefined;
+        };
+        // (What the panes hold, for a failure to say.)
+        await until('the data under the preview', under, 20).catch(async e => { throw new Error(e.message + ' ' + JSON.stringify(await vscode.commands.executeCommand('vscode.getEditorLayout')) + ' ' + vscode.window.tabGroups.all.map(g => g.viewColumn + ':' + g.tabs.map(t => t.label).join(',')).join(' | ')); });
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}] });
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);

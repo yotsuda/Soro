@@ -22,9 +22,26 @@ export const previewKeepsOff = new Map<string, vscode.ViewColumn[]>();
  * copy of the preview in front of the pane it was made from was put into it, over what was opened, or what was opened
  * went into that other pane).
  */
-export async function openInPane(pane: vscode.ViewColumn, open: (pane: vscode.ViewColumn) => Thenable<unknown>): Promise<void> {
-    if (pane > 0 && !vscode.window.tabGroups.all.some(group => group.viewColumn === pane)) pane = await newPane();
+export async function openInPane(pane: Pane, open: (pane: vscode.ViewColumn) => Thenable<unknown>): Promise<void> {
+    if (typeof pane === 'object') pane = await newPaneUnder(pane.under);
+    else if (pane > 0 && !vscode.window.tabGroups.all.some(group => group.viewColumn === pane)) pane = await newPane();
     await open(pane);
+}
+
+/** A pane, or one to be made under a pane when something is opened in it (DESIGN.md §11.77). */
+export type Pane = vscode.ViewColumn | { under: vscode.ViewColumn };
+
+// A pane made under another (the lower half of it), the keys left where they were. (The panes after it are numbered
+// one more: the pane the keys were in is kept as itself, not by its number.)
+async function newPaneUnder(over: vscode.ViewColumn): Promise<vscode.ViewColumn> {
+    const keys = vscode.window.tabGroups.activeTabGroup;
+    const ordinals = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth'];
+    if (keys.viewColumn !== over && ordinals[over - 1]) await vscode.commands.executeCommand(`workbench.action.focus${ordinals[over - 1]}EditorGroup`);
+    await vscode.commands.executeCommand('workbench.action.newGroupBelow');
+    const made = vscode.window.tabGroups.activeTabGroup.viewColumn;
+    const back = ordinals[keys.viewColumn - 1];
+    if (made !== keys.viewColumn && back) await vscode.commands.executeCommand(`workbench.action.focus${back}EditorGroup`);
+    return made;
 }
 
 // A pane added after the last, the others left as they are (of a layout split both ways, at its outermost level). The

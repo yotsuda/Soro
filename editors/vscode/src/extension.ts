@@ -8,7 +8,7 @@ import { GridHandlers, GridPanel, Said, STRIPES, stripes, words } from './grid';
 import { SheetEditor } from './sheetEditor';
 import { addMcpToClaudeCode, offerMcpToChat, offerMcpToClaudeCode, removeMcpFromClaudeCode } from './mcp';
 import { addPivot, openBookOf } from './pivot';
-import { openInPane, paneBesides, previewKeepsOff, textPane } from './panes';
+import { openInPane, Pane, paneBesides, previewKeepsOff, textPane } from './panes';
 import { askColumns, ColumnsSaid } from './fixedWidth';
 
 /** A change to a document: the text from one position to another becomes `text`. */
@@ -1035,12 +1035,14 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
     const of = (): string => self.uri;
     // Where a CSV file of the book is opened to be changed, in front, where it is seen: in a pane of the grids of CSV files
     // (one that holds one already: they are opened together there), never in the preview's pane nor in the book's text's;
-    // with none, in a pane of its own.
-    const beside = (): vscode.ViewColumn => {
+    // with none, in another pane there is; with none, in one made under the preview (the lower half of its pane: as a book
+    // is laid out, DESIGN.md §11.76 and §11.77).
+    const beside = (): Pane => {
         const keepOff = [self.panel.column, textPane(of())];
         const grids = vscode.window.tabGroups.all.find(g => !keepOff.includes(g.viewColumn)
             && g.tabs.some(tab => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === SheetEditor.viewType));
-        return grids?.viewColumn ?? paneBesides(keepOff);
+        const other = vscode.window.tabGroups.all.map(g => g.viewColumn).find(pane => !keepOff.includes(pane));
+        return grids?.viewColumn ?? other ?? (self.panel.column !== undefined ? { under: self.panel.column } : paneBesides(keepOff));
     };
     const handlers: GridHandlers = {
         key: of,
@@ -1179,7 +1181,7 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             if (answer.files.length > most)
                 return { message: t('The book reads {0} files: too many to open at once (the most is {1}). Ctrl+click a file name in the book to open one.', answer.files.length, most), bad: true };
             // (In one pane: made for the first, when it is to be a new one, and the others put there with it.)
-            let column = beside();
+            let column: Pane = beside();
             for (const file of answer.files)
                 await openInPane(column, pane => { column = pane; return vscode.commands.executeCommand('vscode.open', vscode.Uri.parse(file), { viewColumn: pane, preserveFocus: true, preview: false }); });
             return undefined;
@@ -1359,7 +1361,7 @@ interface Change { ok: boolean; message: string; edits?: Edit[]; files?: { uri: 
  * documents, as one step that Undo takes back in their editors. The files are not saved: they are
  * the editor's, and show there as changed.
  */
-async function change(method: string, params: { uri: string } & Record<string, unknown>, beside?: vscode.ViewColumn): Promise<Said | undefined> {
+async function change(method: string, params: { uri: string } & Record<string, unknown>, beside?: Pane): Promise<Said | undefined> {
     const answer = await client!.sendRequest<Change | null>(method, params);
     if (!answer) return undefined;
     if (answer.ok) {
