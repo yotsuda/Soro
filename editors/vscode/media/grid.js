@@ -2350,8 +2350,8 @@
         else if (left + widths[column] > view.scrollLeft + view.clientWidth - gutter) view.scrollLeft = left + widths[column] - view.clientWidth + gutter;
     }
 
-    // A column brought into the window from the list of the columns over the grid: scrolled across only (the rows stay),
-    // and its name lit a moment, so that the eye finds it.
+    // A column brought into the window from the list of the columns over the grid: scrolled across only (the rows stay).
+    // (Its name is not lit as well: the name of the active cell's column is lit already, and stays so.)
     // The active cell goes to the column too, in its row, the frame gliding there (from where it was: the place is taken
     // before the scroll, in the grid's own pixels, which the scroll does not change).
     function showColumn(column) {
@@ -2363,8 +2363,8 @@
         else if (left + widths[column] > view.scrollLeft + room) view.scrollLeft = left + widths[column] - room;
         draw();
         // The row: the active cell's while it is in sight; else (none selected yet, its row scrolled away, or the row to
-        // type a new one into) the first row in sight. Never no frame at all: the name lit with no frame moving was a
-        // press that seemed half taken.
+        // type a new one into) the first row in sight. Never no frame at all: a press that moved
+        // no frame seemed half taken.
         const seen = Math.max(Math.floor((view.clientHeight - head.offsetHeight - filterBar.offsetHeight - (foot.hidden ? 0 : ROW)) / ROW), 1);
         // (The first row wholly in sight: one half under the names would show half a frame.)
         const top = Math.ceil(view.scrollTop * scale() / ROW - 0.05), held = rows - (isNewRow(rows - 1) ? 1 : 0);
@@ -2374,8 +2374,6 @@
             select(r, column, r, column);
             if (from && r === now) glide(from);
         }
-        const name = head.querySelector(`.cell[data-c="${column}"]`);
-        if (name) { name.classList.remove('pointed'); void name.offsetWidth; name.classList.add('pointed'); setTimeout(() => name.classList.remove('pointed'), 1200); }
         view.focus();
     }
 
