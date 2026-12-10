@@ -478,26 +478,36 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     // (A moment after the start, and never in its way: whether Claude Code is there is asked of the `claude` command.)
     setTimeout(() => { void offerMcpToClaudeCode(context); }, 5000);
 
-    // The name of a CSV file in a book (`table 取引 from actual.csv`) is a link to the file: Ctrl+click opens it,
-    // in the grid, as any CSV file opens. A name with * in it is several files, and a file that is not there is
-    // nothing to open (the book says so on that line): neither is a link. Of several names, each is one.
+    // The name of a CSV file in a book (`table 取引 from actual.csv`) is a link to the file: Ctrl+click opens it, in the
+    // grid, in the pane the files of the book are opened in (DESIGN.md §11.81, as from its preview: §11.77). A name with *
+    // in it is a link too: to a list of the files it stands for, to choose one from. A file that is not there is nothing
+    // to open (the book says so on that line): no link. Of several names, each is one.
+    // (A link to the extension's command, not to the file: VS Code opens a file's link where it will, in the pane of the text.)
     context.subscriptions.push(vscode.languages.registerDocumentLinkProvider({ language: 'soro' }, {
         provideDocumentLinks(document) {
             const links: vscode.DocumentLink[] = [];
             const dir = path.dirname(document.uri.fsPath);
+            const to = (args: Record<string, string>): vscode.Uri => vscode.Uri.parse('command:soro.openDataFile?' + encodeURIComponent(JSON.stringify([{ book: document.uri.toString(), ...args }])));
             for (let line = 0; line < document.lineCount; line++) {
                 const text = document.lineAt(line).text;
-                const found = /^table\s+\S+\s+from\s+(\S.*?\.(?:csv|tsv|tab|jsonl|ndjson|json|log|txt|dat|prn))\s*(?:\/\/.*)?$/i.exec(text);
+                const found = /^table\s+(\S+)\s+from\s+(\S.*?\.(?:csv|tsv|tab|jsonl|ndjson|json|log|txt|dat|prn))\s*(?:\/\/.*)?$/i.exec(text);
                 if (!found) continue;
-                // Several files with commas between (rom A.csv, B.csv): each name is the link to its file.
-                let at = text.indexOf(found[1], text.indexOf(' from ') + 6);
-                for (const part of fs.existsSync(path.resolve(dir, found[1])) ? [found[1]] : found[1].split(',')) {
-                    const name = part.trim(), start = at + part.indexOf(name);
+                // Several files with commas between (from A.csv, B.csv): each name is the link to its file.
+                let at = text.indexOf(found[2], text.indexOf(' from ') + 6);
+                for (const part of fs.existsSync(path.resolve(dir, found[2])) ? [found[2]] : found[2].split(',')) {
+                    const name = part.trim().replace(/\s+as\s+\S+$/i, ''), start = at + part.indexOf(name);
                     at += part.length + 1;
-                    if (!name || name.includes('*')) continue;
+                    if (!name) continue;
+                    const range = new vscode.Range(line, start, line, start + name.length);
+                    if (/[*?]/.test(name)) {
+                        const link = new vscode.DocumentLink(range, to({ table: found[1], pattern: name }));
+                        link.tooltip = t('Choose one of the files it stands for');
+                        links.push(link);
+                        continue;
+                    }
                     const file = path.resolve(dir, name);
                     if (!fs.existsSync(file)) continue;
-                    const link = new vscode.DocumentLink(new vscode.Range(line, start, line, start + name.length), vscode.Uri.file(file));
+                    const link = new vscode.DocumentLink(range, to({ file: vscode.Uri.file(file).toString() }));
                     link.tooltip = t('Open the file');
                     links.push(link);
                 }
@@ -505,6 +515,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             return links;
         },
     }));
+    // (`chosen`: the name of the one chosen from the list, without asking: for the tests.)
+    context.subscriptions.push(vscode.commands.registerCommand('soro.openDataFile', (asked?: { book?: string; file?: string; table?: string; pattern?: string; chosen?: string }) =>
+        asked?.book ? openDataFile(asked.book, asked) : undefined));
 
     // A CSV file opens in the grid, which is its editor.
     sheetEditor = new SheetEditor(context, () => client!, () => clipboard);
@@ -1026,6 +1039,44 @@ function firstDataFile(document: vscode.TextDocument): vscode.Uri | undefined {
     return undefined;
 }
 
+/**
+ * The pane the files of a book are opened in (DESIGN.md §11.77, §11.81): never its preview's (`preview`, else the pane of
+ * one of its previews) nor its text's; one with a CSV file's grid in it already (they are opened together there); else
+ * another there is; else one made under its preview; with no preview, one made after the last.
+ */
+function dataPane(book: string, preview: vscode.ViewColumn | undefined = [...previews].find(p => p.uri === book && p.panel.column !== undefined)?.panel.column): Pane {
+    const keepOff = [preview, textPane(book)];
+    const grids = vscode.window.tabGroups.all.find(g => !keepOff.includes(g.viewColumn)
+        && g.tabs.some(tab => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === SheetEditor.viewType));
+    const other = vscode.window.tabGroups.all.map(g => g.viewColumn).find(pane => !keepOff.includes(pane));
+    return grids?.viewColumn ?? other ?? (preview !== undefined ? { under: preview } : paneBesides(keepOff));
+}
+
+/**
+ * A file the book names, opened from its name in the book's text (Ctrl+click), where the book's files are opened. A
+ * name with * in it: one of the files it stands for, chosen from a list (as the server read them for the table).
+ */
+async function openDataFile(book: string, asked: { file?: string; table?: string; pattern?: string; chosen?: string }): Promise<void> {
+    let file = asked.file;
+    if (!file && asked.table && asked.pattern) {
+        const answer = await client?.sendRequest<{ groups?: { table: string; files: string[] }[] } | null>('soro/book/files', { uri: book });
+        const folder = path.dirname(vscode.Uri.parse(book).fsPath);
+        const named = (answer?.groups?.find(g => g.table === asked.table)?.files ?? [])
+            .map(uri => ({ uri, name: path.relative(folder, vscode.Uri.parse(uri).fsPath).replace(/\\/g, '/') }));
+        // Those the name stands for (of a table that reads others too); its * is any letters, its ? one.
+        const like = new RegExp('^' + asked.pattern.replace(/\\/g, '/').replace(/^\.\//, '').split('').map(c => c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[.+^${}()|[\]\\]/g, '\\$&')).join('') + '$', 'i');
+        const files = named.filter(f => like.test(f.name)).length > 0 ? named.filter(f => like.test(f.name)) : named;
+        if (files.length === 0) { void vscode.window.showInformationMessage(t('Soro: no file is there that {0} stands for.', asked.pattern)); return; }
+        const picked = asked.chosen !== undefined ? files.find(f => f.name === asked.chosen)
+            : files.length === 1 ? files[0]
+            : (await vscode.window.showQuickPick(files.map(f => ({ label: f.name, file: f })), { placeHolder: t('Soro: which of the files of {0}?', asked.pattern), matchOnDescription: true }))?.file;
+        file = picked?.uri;
+    }
+    if (!file) return;
+    const uri = vscode.Uri.parse(file);
+    await openInPane(dataPane(book), pane => vscode.commands.executeCommand('vscode.open', uri, { viewColumn: pane, preserveFocus: true, preview: false }));
+}
+
 /** A preview moved to a pane that is none of these. */
 function moveOff(preview: Preview, keepOff: (vscode.ViewColumn | undefined)[]): Promise<void> {
     return openInPane(paneBesides(keepOff), async pane => preview.panel.reveal(pane));
@@ -1044,13 +1095,7 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
     // (one that holds one already: they are opened together there), never in the preview's pane nor in the book's text's;
     // with none, in another pane there is; with none, in one made under the preview (the lower half of its pane: as a book
     // is laid out, DESIGN.md §11.76 and §11.77).
-    const beside = (): Pane => {
-        const keepOff = [self.panel.column, textPane(of())];
-        const grids = vscode.window.tabGroups.all.find(g => !keepOff.includes(g.viewColumn)
-            && g.tabs.some(tab => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === SheetEditor.viewType));
-        const other = vscode.window.tabGroups.all.map(g => g.viewColumn).find(pane => !keepOff.includes(pane));
-        return grids?.viewColumn ?? other ?? (self.panel.column !== undefined ? { under: self.panel.column } : paneBesides(keepOff));
-    };
+    const beside = (): Pane => dataPane(of(), self.panel.column);
     const handlers: GridHandlers = {
         key: of,
         written: true,

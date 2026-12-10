@@ -208,10 +208,13 @@ async function run(clipboardWorks) {
         const links = await vscode.commands.executeCommand('vscode.executeLinkProvider', bookDoc.uri);
         const names = links.map(l => bookDoc.getText(l.range));
         assert.ok(names.includes('entries.csv'), `the links of the book: ${JSON.stringify(names)}`);
+        // (A link to the command that opens it where the book's files are opened: DESIGN.md §11.81.)
+        const argsOf = l => { const a = JSON.parse(l.target.query); return Array.isArray(a) ? a[0] : a; };
         const link = links[names.indexOf('entries.csv')];
-        assert.strictEqual(link.target.fsPath.toLowerCase(), csvPath.toLowerCase());
-        // Every link is to a file that is there: a line that names none has none.
-        for (const l of links) assert.ok(fs.existsSync(l.target.fsPath), l.target.fsPath);
+        assert.strictEqual(`${link.target.scheme}:${link.target.path}`, 'command:soro.openDataFile');
+        assert.strictEqual(vscode.Uri.parse(argsOf(link).file).fsPath.toLowerCase(), csvPath.toLowerCase());
+        // Every link to a file is to one that is there: a line that names none has none.
+        for (const l of links) if (argsOf(l).file) assert.ok(fs.existsSync(vscode.Uri.parse(argsOf(l).file).fsPath), argsOf(l).file);
     });
 
     await step('the data of the book is opened from the preview, in another pane than the preview', async () => {
@@ -1350,7 +1353,9 @@ async function run(clipboardWorks) {
         const shop = fs.mkdtempSync(path.join(scratch, 'soro-e2e-layout-'));
         fs.writeFileSync(path.join(shop, 'a.csv'), 'k,v\nx,1\ny,2\n');
         fs.writeFileSync(path.join(shop, 'b.csv'), 'k,w\nx,3\n');
-        fs.writeFileSync(path.join(shop, 'two.soro'), 'book two\n\ntable a from a.csv\n\ntable b from b.csv\n');
+        fs.writeFileSync(path.join(shop, 'c-1.csv'), 'k,u\nx,5\n');
+        fs.writeFileSync(path.join(shop, 'c-2.csv'), 'k,u\ny,6\n');
+        fs.writeFileSync(path.join(shop, 'two.soro'), 'book two\n\ntable a from a.csv\n\ntable b from b.csv\n\ntable c from c-*.csv\n');
         const two = vscode.Uri.file(path.join(shop, 'two.soro')), a = vscode.Uri.file(path.join(shop, 'a.csv')), b = vscode.Uri.file(path.join(shop, 'b.csv'));
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}] });
@@ -1414,11 +1419,26 @@ async function run(clipboardWorks) {
         await until('the data under the preview', under, 20).catch(async e => { throw new Error(e.message + ' ' + JSON.stringify(await vscode.commands.executeCommand('vscode.getEditorLayout')) + ' ' + vscode.window.tabGroups.all.map(g => g.viewColumn + ':' + g.tabs.map(t => t.label).join(',')).join(' | ')); });
         // The files the preview's button lists, by the table that reads them, named from the book's folder; one chosen is
         // opened alone, under the preview (DESIGN.md §11.80).
-        assert.deepStrictEqual((await panel.dataFiles()).map(g => [g.table, g.files.map(f => f.name)]), [['a', ['a.csv']], ['b', ['b.csv']]]);
+        assert.deepStrictEqual((await panel.dataFiles()).map(g => [g.table, g.files.map(f => f.name)]), [['a', ['a.csv']], ['b', ['b.csv']], ['c', ['c-1.csv', 'c-2.csv']]]);
         await vscode.window.tabGroups.close(vscode.window.tabGroups.all[2].tabs.filter(t => is(t, a, 'soro.sheet')));
         await until('a.csv closed', () => !vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => is(t, a, 'soro.sheet')) || undefined);
         assert.strictEqual(await panel.openData((await panel.dataFiles())[0].files[0].uri), undefined);
         await until('a.csv chosen, opened under the preview', () => vscode.window.tabGroups.all[2]?.tabs.some(t => is(t, a, 'soro.sheet')) || undefined);
+        // A name of a file in the book's text, Ctrl+clicked: opened by the same rule, under the preview (DESIGN.md §11.81).
+        await vscode.window.tabGroups.close(vscode.window.tabGroups.all[2].tabs);
+        await until('two panes again', () => vscode.window.tabGroups.all.length === 2 || undefined);
+        const links = await vscode.commands.executeCommand('vscode.executeLinkProvider', two);
+        const twoText = (await vscode.workspace.openTextDocument(two));
+        const linkOf = name => links.find(l => twoText.getText(l.range) === name);
+        const argsOf = l => { const v = JSON.parse(l.target.query); return Array.isArray(v) ? v[0] : v; };
+        assert.ok(linkOf('b.csv') && linkOf('c-*.csv'), `the links: ${links.map(l => twoText.getText(l.range))}`);
+        await vscode.commands.executeCommand(linkOf('b.csv').target.path, argsOf(linkOf('b.csv')));
+        await until('b.csv under the preview', () => vscode.window.tabGroups.all.length === 3 && vscode.window.tabGroups.all[2].tabs.some(t => is(t, b, 'soro.sheet')) && vscode.window.tabGroups.all[1].tabs.some(t => is(t, two, 'soro.preview')) || undefined);
+        // A name with * in it: one of the files it stands for, chosen, opened with the others.
+        assert.deepStrictEqual(argsOf(linkOf('c-*.csv')), { book: two.toString(), table: 'c', pattern: 'c-*.csv' });
+        await vscode.commands.executeCommand(linkOf('c-*.csv').target.path, { ...argsOf(linkOf('c-*.csv')), chosen: 'c-2.csv' });
+        const c2 = vscode.Uri.file(path.join(shop, 'c-2.csv'));
+        await until('c-2.csv with b.csv', () => vscode.window.tabGroups.all[2]?.tabs.some(t => is(t, c2, 'soro.sheet')) || undefined);
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}] });
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
