@@ -334,6 +334,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 "median" => $"MEDIAN({range})",
                 "product" => $"IF(COUNT({range})=0,\"\",PRODUCT({range}))",
                 "countn" => $"COUNT({range})",
+                // (Each value counted once: one over how many times it is there, added up. As every Excel has it.)
+                "countDistinct" => $"SUMPRODUCT(({range}<>\"\")/COUNTIF({range},{range}&\"\"))",
                 "stdev" => $"IFERROR(STDEV({range}),\"\")",
                 "stdevp" => $"IFERROR(STDEVP({range}),\"\")",
                 "var" => $"IFERROR(VAR({range}),\"\")",
@@ -357,6 +359,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             "max" => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))=0,\"\",MAX(IF({when}*({range}<>\"\"),{range})))"),
             "median" => Entered($"IF(SUMPRODUCT({when}*({range}<>\"\"))=0,\"\",MEDIAN(IF({when}*({range}<>\"\"),{range})))"),
             "countn" => $"SUMPRODUCT({when}*ISNUMBER({range}))",
+            // (The first place of each value among the rows that match, counted once each.)
+            "countDistinct" => Entered($"SUM(--(FREQUENCY(IF({when}*({range}<>\"\"),MATCH({range}&\"\",{range}&\"\",0)),ROW({range})-MIN(ROW({range}))+1)>0))"),
             // The others, of the cells that match: picked by IF, as for the smallest and the largest. (IFERROR: a deviation of one number is none.)
             // The functions are named as they always were (STDEV, not STDEV.S): the newer names need a mark in the file that says so.
             "product" or "stdev" or "stdevp" or "var" or "varp" => Entered(

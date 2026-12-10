@@ -208,6 +208,24 @@ public sealed partial class Workbook
     // mistake in a formula fails on every row). Of a column of a file, each cell, to be shown where it is written.
     void Failed(TableData t)
     {
+        // (A table made of several: what is said for each source is calculated in that source's rows, a table the book
+        // makes of its own; its failures are the table's, said with the source. They were said nowhere: a column of
+        // 33,000 rows all #SR303 came out of a book without a word, DESIGN.md §11.101.)
+        foreach (var p in t.Decl.Parts)
+            if (_keyed.TryGetValue($"{t.Key}/part {p.Alias}", out var part))
+                foreach (var c in part.Columns)
+                {
+                    if (c.Calc?.Made is not Cells { Failed.Length: > 0 } cells || c.Decl == null) continue;
+                    // (Calculated beside a column of the source's of the same name: `日時 (source 1)`.)
+                    var name = c.Decl.At == null ? c.Name : t.Decl.Cols.FirstOrDefault(d => d.At == c.Decl.At)?.Name ?? c.Name;
+                    foreach (var code in cells.Failed.GroupBy(r => cells.Values.FailedAt(r)!.Code))
+                    {
+                        int first = code.First(), count = code.Count();
+                        var label = RowLabel(part, first);
+                        var rows = count == 1 ? $"of {p.Alias}, row {Quote(label)}" : $"{count} rows of {p.Alias}, first {Quote(label)}";
+                        Error(code.Key, $"{p.Alias} = {c.Decl.Formula?.Text}: {cells.Values.FailedAt(first)!.Message} [{rows}]", c.Decl.At, t.Name, name);
+                    }
+                }
         foreach (var c in t.Columns)
         {
             if (c.Calc?.Made is not Cells { Failed.Length: > 0 } cells) continue;

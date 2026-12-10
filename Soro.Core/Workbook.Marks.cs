@@ -33,7 +33,7 @@ public sealed partial class Workbook
             foreach (var file in table.Files)
             {
                 if (!string.Equals(Path.GetFileName(file), said, StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(Path.GetRelativePath(BaseDir, file).Replace('\\', '/'), said, StringComparison.OrdinalIgnoreCase)) continue;
+                    && !string.Equals(Path.GetRelativePath(FilesDir, file).Replace('\\', '/'), said, StringComparison.OrdinalIgnoreCase)) continue;
                 bool headless = Headless(table, file);
                 int row = RowAtLine(table, file, headless ? n : n - 1);
                 if (row >= 0) rows.Add(row);
@@ -118,7 +118,7 @@ public sealed partial class Workbook
     public string FileName(string file)
     {
         string name = Path.GetFileName(file);
-        return DataFiles.Count(f => string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase)) > 1 ? Path.GetRelativePath(BaseDir, file).Replace('\\', '/') : name;
+        return DataFiles.Count(f => string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase)) > 1 ? Path.GetRelativePath(FilesDir, file).Replace('\\', '/') : name;
     }
 
     /// <summary>
@@ -133,7 +133,7 @@ public sealed partial class Workbook
             if (colon <= 0 || !int.TryParse(place[(colon + 1)..], out int n)) continue;
             string said = place[..colon].Replace('\\', '/');
             foreach (var file in DataFiles)
-                if (string.Equals(Path.GetFileName(file), said, StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetRelativePath(BaseDir, file).Replace('\\', '/'), said, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(Path.GetFileName(file), said, StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetRelativePath(FilesDir, file).Replace('\\', '/'), said, StringComparison.OrdinalIgnoreCase))
                     yield return (file, JsonRows.Is(file) ? n + 1 : n);
         }
     }

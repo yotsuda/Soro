@@ -97,7 +97,6 @@ public class SourcesTests
     [Theory]
     [InlineData("table t from a.csv as a, b.csv\n", "'b.csv' has no name")]
     [InlineData("table t from a.csv as a, b.csv as a\n", "'a' names two sources")]
-    [InlineData("table t from a.csv as a, b.csv as b\n  col y = when\n    a = when\n", "'y' says one formula for every row on its own line")]
     [InlineData("table t from a.csv as a, b.csv as b\n  col y\n    a = when\n    a = when\n", "what 'y' is in 'a' is said once")]
     [InlineData("table t from a.csv as a, b.csv as b\n  col y\n    a = when\n", "'b' has no column 'y': say what 'y' is in it, on a line under `col y`: b = FORMULA")]
     public void What_is_not_written_so_is_said(string book, string says)

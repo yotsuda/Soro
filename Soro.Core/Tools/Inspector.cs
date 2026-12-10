@@ -25,8 +25,10 @@ public static class Inspector
         sb.AppendLine();
         sb.AppendLine("A start for the book (check the pattern against the lines above, and change the names):");
         sb.AppendLine($"table <name> from {name}");
-        if (LogShapes.LinesWithTime(LogShapes.Of(path).Shapes) is { } keep) sb.AppendLine($"  lines \"{keep}\"");
+        var keep = LogShapes.LinesWithTime(LogShapes.Of(path).Shapes);
+        if (keep != null) sb.AppendLine($"  lines \"{keep}\"");
         sb.AppendLine($"  pattern \"{pattern}\"");
+        if (ReadAs(path, keep, pattern) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}");
         if (!pattern.Contains(@"\d{4}")) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, col 日時 = datetime(fileDate(), 時刻) (fileDate(): the day the name of the file or its folder says)");
         LogShapes.Describe(sb, path);
         return sb.ToString().TrimEnd();
@@ -49,6 +51,41 @@ public static class Inspector
         LogShapes.Describe(sb, path);
         return sb.ToString().TrimEnd();
     }
+
+    // What each column of a table that reads a file by a pattern is read as (the kinds Soro makes of the groups: a
+    // time is a datetime already, a run of digits a number), with a value of it: so no formula is written to make what
+    // is there (DESIGN.md §11.101: `datetime(left(時刻, 27), …)` of a 時刻 read as a datetime failed on every row).
+    internal static string? ReadAs(string path, string? lines, string pattern)
+    {
+        try
+        {
+            var book = $"table t from \"{path.Replace('\\', '/')}\"\n" + (lines != null ? $"  lines \"{lines}\"\n" : "") + $"  pattern \"{pattern}\"\n";
+            var wb = new Workbook(book, Path.GetDirectoryName(path)!);
+            if (wb.FindTable("t") is not { } t || t.RowCount == 0) return null;
+            var said = new List<string>();
+            foreach (var c in t.Columns.Where(c => PatternRows.Names(pattern).Contains(c.Name)))
+            {
+                var values = Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => wb.GetCell(t, r, c)).Where(v => v is not EmptyValue).ToList();
+                var kind = values.GroupBy(KindName).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty";
+                var example = values.FirstOrDefault() is { } v && kind is not ("text" or "empty") ? $" ({wb.Format(v)})" : "";
+                said.Add($"{c.Name}: {kind}{example}");
+            }
+            return said.Count == 0 ? null : string.Join(", ", said);
+        }
+        catch (Exception) { return null; }
+    }
+
+    internal static string KindName(Value v) => v switch
+    {
+        NumberValue => "number",
+        DateTimeValue => "datetime",
+        DateValue => "date",
+        SpanValue => "timespan",
+        MonthValue => "yearMonth",
+        BoolValue => "bool",
+        ErrorValue => "error",
+        _ => "text",
+    };
 
     public static string Describe(string path)
     {

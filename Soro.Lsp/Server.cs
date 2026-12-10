@@ -2233,6 +2233,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("colors", "colors NAME: what the charts of the book are drawn in (standard, or a set of Kakiwari's: paper, ocean, night…)"),
         ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
         ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
+        ("folder", "folder \"C:/logs\": the folder the files a table names (from …) are found in, when their path is not whole"),
         ("mark", "mark at FILE:LINE: rows of files that are bookmarked, in every table that reads them (a mark by a condition stands under its table)"),
     ];
     // What a formula calls: each with what it is given, and what it gives.
@@ -2269,7 +2270,7 @@ public sealed partial class Server(JsonRpc rpc)
     [
         ("sum", "sum(column): added up"), ("count", "count(column): how many hold a value; count(): how many rows"), ("avg", "avg(column): the average"),
         ("max", "max(column): the largest"), ("min", "min(column): the smallest"), ("median", "median(column): the middle one"),
-        ("product", "product(column): multiplied together"), ("countn", "countn(column): how many are numbers"),
+        ("product", "product(column): multiplied together"), ("countn", "countn(column): how many are numbers"), ("countDistinct", "countDistinct(column): how many different values (on how many days: countDistinct(日))"),
         ("stdev", "stdev(column): the deviation of a sample"), ("stdevp", "stdevp(column): the deviation of all there is"),
         ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),
         ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(時刻 by スレッド): of the same thread)"),
@@ -2455,7 +2456,8 @@ public sealed partial class Server(JsonRpc rpc)
             if (from.Groups[1].Value == "table")
                 try
                 {
-                    var folder = Path.GetFullPath(Path.Combine(doc.Dir, into));
+                    // (From the book's `folder` when it says one: the files of `from` are found there.)
+                    var folder = Path.GetFullPath(Path.Combine(book?.FilesDir ?? doc.Dir, into));
                     items.AddRange(Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab" or ".jsonl" or ".ndjson" or ".log" or ".txt" or ".dat" or ".prn").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i)));
                     // The folders in it, to go into (not the hidden ones), and the one above it, last: a book mostly reads what lies beside it or under it.
                     items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()

@@ -849,7 +849,7 @@ public static partial class GridEditor
         var d = wb.Decl;
         if (wb.FindTable(name) != null || d.Views.Any(v => v.Name == name) || d.Charts.Any(c => c.Name == name) || d.Pages.Any(p => p.Name == name) || d.Values.Any(v => v.Name == name))
             return (GridChange.Refuse($"The book has a '{name}' already."), null);
-        string file = Path.Combine(wb.BaseDir, name + ".csv");
+        string file = Path.Combine(wb.FilesDir, name + ".csv");
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         int last = lines.Length - 1;
         while (last > 0 && lines[last].Trim().Length == 0) last--;

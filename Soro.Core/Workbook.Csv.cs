@@ -310,7 +310,7 @@ public sealed partial class Workbook
         // One file, a pattern (`*.csv`), or several of either with commas between (`A.csv, B.csv`): read one after
         // another as one table, in the order they are written (the files of a pattern by their names). A file that is
         // named twice is read once. (A file whose own name has a comma in it is found as it is written.)
-        var parts = File.Exists(Path.GetFullPath(Path.Combine(BaseDir, pattern))) ? [pattern] : pattern.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
+        var parts = File.Exists(Path.GetFullPath(Path.Combine(FilesDir, pattern))) ? [pattern] : pattern.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
         var found = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         // (The files a pattern found, as the folder listed them, with their sizes and times: the largest are read first, and
@@ -320,7 +320,7 @@ public sealed partial class Workbook
         var listings = new List<(string Pattern, string[] Found)>();
         foreach (var part in parts)
         {
-            var full = Path.GetFullPath(Path.Combine(BaseDir, part));
+            var full = Path.GetFullPath(Path.Combine(FilesDir, part));
             string[] of;
             if (part.Contains('*') || part.Contains('?'))
             {
@@ -336,7 +336,7 @@ public sealed partial class Workbook
             if (of.Length == 0)
             {
                 if (part.Contains('*') || part.Contains('?')) lock (_foundNothing) _foundNothing.Add(full);
-                Error("SR222", $"no file matches '{part}' (looked in {BaseDir})", t.Decl.At, t.Name);
+                Error("SR222", $"no file matches '{part}' (looked in {FilesDir})", t.Decl.At, t.Name);
                 return;
             }
             foreach (var file in of) if (seen.Add(file)) found.Add(file);
@@ -357,10 +357,11 @@ public sealed partial class Workbook
             Sampled.Add($"{t.Name}: {sample} of {files.Length:#,0} files ({chosen.Sum(f => sizes[f]) / 1048576.0:#,0.#} of {sizes.Values.Sum() / 1048576.0:#,0.#} MB: the largest, and one of each of the largest folders)");
             files = [.. files.Where(chosen.Contains)];
         }
-        // (Files named by a pattern: the pattern, and how many. A path far from the book would be a long ../../.)
+        // (Files named by a pattern: the pattern, and how many. A file outside the book's folder by its whole path, as a
+        // pattern is: not a long ../../, DESIGN.md §11.101.)
         t.Origin = parts.Any(p => p.Contains('*') || p.Contains('?')) || files.Length > 3
             ? $"{string.Join(", ", parts)} ({files.Length:#,0} files)"
-            : string.Join(", ", files.Select(f => Path.GetRelativePath(BaseDir, f).Replace('\\', '/')));
+            : string.Join(", ", files.Select(f => Path.GetRelativePath(FilesDir, f) is var near && !near.StartsWith("..") && !Path.IsPathRooted(near) ? near.Replace('\\', '/') : f.Replace('\\', '/')));
         var told = Progress.Value;
         t.Files.AddRange(files);
 
@@ -608,8 +609,47 @@ public sealed partial class Workbook
                 RawKind.Span => TypeKind.TimeSpan,
                 _ => TypeKind.Text,
             });
+            // Times written in more than one zone (+09:00 and Z, or some with one and some without): the zone is left out
+            // of a datetime (DESIGN.md §11.101), so they would sort as their clocks say, not as the moments they are.
+            if (c.Type.Kind == TypeKind.DateTime)
+            {
+                var zones = new HashSet<string>();
+                foreach (var (file, from, to) in outlined) zones.UnionWith(ZonesOf(t.RecordOf!, from, to, file, field));
+                foreach (var s in t.Segments) if (s.Outlined == null) zones.UnionWith(ZonesOf(s.Cells, field));
+                c.Zones = [.. zones];
+                if (zones.Count > 1)
+                    Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", zones.Order().Select(z => z.Length == 0 ? "none" : z))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are", 0, t.Name, c.Name), t.Decl.At);
+            }
         }
     }
+
+    // The zones the times of a field are written in (`+09:00`, `Z`; "" for none), the first few: kept with the file and
+    // with the chunk, as the kinds are.
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, System.Collections.Concurrent.ConcurrentDictionary<int, string[]>> _zones = new();
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?:Z|[+-]\d{2}(?::?\d{2})?)$")]
+    private static partial System.Text.RegularExpressions.Regex ZoneRx();
+    static string ZoneOf(string text) => ZoneRx().Match(text) is { Success: true } m && m.Index > 10 ? m.Value : "";
+
+    static string[] ZonesOf(int[] records, int from, int to, CsvFile file, int field) => _zones.GetOrCreateValue(file).GetOrAdd(field, _ =>
+    {
+        var seen = new HashSet<string>();
+        var column = file.Column(field);
+        for (int row = from; row < to && seen.Count < 3; row++)
+            if (column[records[row]].Trim() is { Length: > 0 } text) seen.Add(ZoneOf(text));
+        return [.. seen];
+    });
+
+    static string[] ZonesOf(ChunkCells cells, int field) => _zones.GetOrCreateValue(cells).GetOrAdd(field, _ =>
+    {
+        var seen = new HashSet<string>();
+        foreach (var record in cells.Rows)
+        {
+            var text = record.Field(field).Trim();
+            if (text.Length > 0) seen.Add(ZoneOf(text.ToString()));
+            if (seen.Count >= 3) break;
+        }
+        return [.. seen];
+    });
 
     // Of a large file: the kinds of value a column holds, in every row (the rows from to to, by their records). (Of a
     // column the book speaks of: it is read whole anyway. A column left aside is not asked: it is text, see PrepareCsv.)

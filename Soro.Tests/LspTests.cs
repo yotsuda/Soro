@@ -1258,7 +1258,7 @@ public class LspTests
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
-        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "mark", "```md"], (await At("ta")).Labels);
+        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "folder", "mark", "```md"], (await At("ta")).Labels);
         // A backtick at the start of a line, at the margin or under a table: the fence of a text alone, to stand in place
         // of what was typed. (The backtick itself asks for the list: the reader need not.)
         foreach (var (typed, start) in new[] { ("`", 0), ("```", 0), ("  ``", 2) })
@@ -1374,7 +1374,7 @@ public class LspTests
 
         // After `=` in a pivot: what adds rows up first, then the pivot's own columns (calculated with by name), then the table's.
         var pivot = await At("  col total = ");
-        Assert.StartsWith("sum count avg max min median product countn stdev stdevp var varp cumsum prev next percentile note id price twice more if round", Labels(pivot));
+        Assert.StartsWith("sum count avg max min median product countn countDistinct stdev stdevp var varp cumsum prev next percentile note id price twice more if round", Labels(pivot));
         Assert.StartsWith("sum count avg", Labels(await At("  col share = total / ")));
 
         // After `:`: the units the book uses, the types, and the tables a column can name a row of.

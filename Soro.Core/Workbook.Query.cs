@@ -438,7 +438,7 @@ public sealed partial class Workbook
         grid.Add([.. keyed.Select(k => k.Name), .. columns.Select(c => c.Name)]);
         foreach (var (k, v) in results.Take(shown)) grid.Add([.. k.Select((x, i) => masked.Contains(keyed[i].Formula.Text) ? "‹masked›" : Cell(x)), .. v.Select(Cell)]);
         var right = Enumerable.Range(0, grid[0].Length).Select(c => results.Take(shown).Select(r => c < keyed.Count ? r.Keys[c] : r.Values[c - keyed.Count]).FirstOrDefault(x => x is not EmptyValue) is NumberValue or SpanValue).ToArray();
-        var widths = Enumerable.Range(0, grid[0].Length).Select(c => grid.Max(row => TextReport.Width(row[c].Replace('\n', ' ')))).ToArray();
+        var widths = Enumerable.Range(0, grid[0].Length).Select(c => grid.Max(row => TextReport.Width(TextReport.OneLine(row[c])))).ToArray();
         var sb = new StringBuilder();
         // (The question said back as it is written, then what it came to.)
         sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")} by {string.Join(", ", keys)}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")} — {results.Count:#,0} groups"
@@ -447,7 +447,7 @@ public sealed partial class Workbook
         foreach (var row in grid)
             sb.AppendLine("  " + string.Join("  ", row.Select((cell, c) =>
             {
-                var flat = cell.Replace('\n', ' ');
+                var flat = TextReport.OneLine(cell);
                 var pad = new string(' ', Math.Max(0, widths[c] - TextReport.Width(flat)));
                 return right[c] ? pad + flat : flat + pad;
             })).TrimEnd());

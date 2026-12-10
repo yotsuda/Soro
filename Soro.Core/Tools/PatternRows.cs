@@ -391,8 +391,11 @@ public static class PatternRows
         while (lines.Next(out var line)) yield return line.TrimEnd().ToString();
     }
 
-    // A time at the start of a line, as logs write it, and a level in brackets after it.
-    static readonly Regex Stamp = new(@"^\[?((?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,7})?)?)\]?\s+(\[?(?:TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL)\]?)?", RegexOptions.IgnoreCase);
+    // A time at the start of a line, as logs write it (ISO 8601 too: `T`, and an offset or Z, as a datetime is read:
+    // DESIGN.md §11.101), and a level in brackets after it (after `=>` too, or straight after the bracket of the time:
+    // `[2026-11-11T16:35:40.591][Info]`).
+    const string Offset = @"(?:Z|\s?[+-]\d{2}:?\d{2})";
+    static readonly Regex Stamp = new(@"^\[?((?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,7})?)?" + Offset + @"?)\]?(?:\s+|(?=\[))(?:=>\s*)?(\[?(?:TRACE|DEBUG|INFO|INFORMATION|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL|VERBOSE|TRC|DBG|INF|WRN|ERR|FTL)\]?)?", RegexOptions.IgnoreCase);
 
     /// <summary>
     /// For a text file that is no table as it stands (no commas, no tabs, no rows of JSON): its first lines, and a
@@ -410,9 +413,15 @@ public static class PatternRows
         bool level = lines.Count(l => Stamp.Match(l) is { Success: true } m && m.Groups[2].Success) * 2 >= timed;
         // (A time without a day: the day is then in the name of the file or its folder, `stem()`, `folder()`.)
         bool dated = lines.Any(l => Regex.IsMatch(l, @"^\[?\d{4}-\d{2}-\d{2}"));
-        string time = dated ? @"(?<時刻>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)" : @"(?<時刻>\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)";
+        // (The offset with the time, when the lines write one: a datetime is read with it.)
+        bool offset = lines.Any(l => Stamp.Match(l) is { Success: true } m && Regex.IsMatch(m.Groups[1].Value, Offset + "$"));
+        string zone = offset ? Offset + "?" : "";
+        string time = dated ? @"(?<時刻>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?" + zone + ")" : @"(?<時刻>\d{2}:\d{2}:\d{2}(?:[.,]\d+)?" + zone + ")";
         bool bracketed = lines.Any(l => l.StartsWith('['));
         string start = bracketed ? @"^\[" + time + @"\]" : "^" + time;
-        return (lines, level ? start + @"\s+\[?(?<重さ>[A-Za-z]+)\]?\s+(?<内容>.*)$" : start + @"\s+(?<内容>.*)$");
+        // (`2026-12-08T18:06:01.47+09:00 => [INFO] …`: the arrow between the time and the level.)
+        bool arrow = lines.Count(l => Stamp.Match(l) is { Success: true } m && l[(m.Groups[1].Index + m.Groups[1].Length)..].TrimStart(']', ' ').StartsWith("=>")) * 2 >= timed;
+        string between = (bracketed ? @"\s*" : @"\s+") + (arrow ? @"=>\s*" : "");
+        return (lines, level ? start + between + @"\[?(?<重さ>[A-Za-z]+)\]?\s+(?:-\s+)?(?<内容>.*)$" : start + between + @"(?<内容>.*)$");
     }
 }

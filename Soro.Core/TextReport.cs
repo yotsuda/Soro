@@ -27,6 +27,13 @@ public static class TextReport
             sb.AppendLine($"{(t.Decl.IsPivot ? "pivot" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}"
                 + (Workbook.Ordered(t) ? $" ({listed.Count:#,0} of {t.RowCount:#,0}, as `sort` and `top` say)" : empty > 0 ? $" ({empty:#,0} combinations no row stands behind are left out)" : ""));
             Texts(sb, wb, t.Decl.Texts);
+            // (Of a table read by a pattern: what each group is read as, so no formula is written to make what is there:
+            // a time is a datetime already. DESIGN.md §11.101.)
+            if (t.Decl.Pattern != null && t.RowCount > 0)
+                sb.AppendLine("  read as: " + string.Join(", ", t.Columns.Where(c => PatternRows.Names(t.Decl.Pattern).Contains(c.Name)).Select(c =>
+                    $"{c.Name} {Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => wb.GetCell(t, r, c)).Where(v => v is not EmptyValue).GroupBy(Inspector.KindName).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty"}")));
+            // (No rows asked for: the names of its columns, on a line.)
+            if (maxRows == 0 && t.Columns.Count > 0) { sb.AppendLine("  columns: " + string.Join(", ", t.Columns.Select(c => c.Name))); continue; }
             // (A pivot with `sort` or `top`: as it is listed, with the totals of those rows.)
             if (t.Columns.Count > 0)
             {
@@ -149,7 +156,7 @@ public static class TextReport
         var lines = new List<string[]>();
         lines.Add([.. columns.Select(c => c.Name), .. Extra("at")]);
         foreach (int r in rows)
-            lines.Add([.. columns.Select(c => wb.Shown(t, r, c)), .. Extra(wb.PlaceName(t, r) ?? "")]);
+            lines.Add([.. columns.Select(c => OneLine(wb.Shown(t, r, c))), .. Extra(wb.PlaceName(t, r) ?? "")]);
 
         string? more = of > rows.Count ? $"  … {of - rows.Count} more rows" : null;
         totals = totals && t.Totals.Count > 0;
@@ -178,7 +185,43 @@ public static class TextReport
             sb.AppendLine(line.ToString().TrimEnd());
         }
         if (totalLine < 0 && more != null) sb.AppendLine(more);
+        // (One row: what its cells cut to one line hold, whole, below it: a stack trace is read so, `… top 1`.)
+        if (rows.Count == 1)
+            foreach (var c in columns)
+            {
+                var whole = wb.Shown(t, rows[0], c);
+                if (OneLine(whole) == whole) continue;
+                sb.AppendLine($"  {c.Name}, whole:");
+                foreach (var line in whole.Split('\n')) sb.AppendLine("    " + line.TrimEnd('\r'));
+            }
     }
+
+    /// <summary>
+    /// A cell as one line of a grid: its first line that is not empty, with how many more it has (a stack trace under its
+    /// error is tens of lines), and at most <see cref="MostCellWidth"/> places of it. The whole is asked of the cell
+    /// (soro_explain, soro_query). DESIGN.md §11.101: five rows of a log came to tens of thousands of letters.
+    /// </summary>
+    public static string OneLine(string cell)
+    {
+        string more = "";
+        if (cell.Contains('\n'))
+        {
+            var lines = cell.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
+            cell = lines.Count == 0 ? "" : lines[0];
+            if (lines.Count > 1) more = $" (+{lines.Count - 1} lines)";
+        }
+        if (Width(cell) > MostCellWidth)
+        {
+            var sb = new StringBuilder();
+            int width = 0;
+            foreach (var ch in cell) { width += Width(ch.ToString()); if (width >= MostCellWidth) break; sb.Append(ch); }
+            cell = sb.Append('…').ToString();
+        }
+        return cell + more;
+    }
+
+    /// <summary>The most places a cell takes in a grid of text.</summary>
+    public const int MostCellWidth = 120;
 
     /// <summary>Columns a string takes in a terminal: kana, kanji and full-width forms take two.</summary>
     // The texts written with the book or a table (Markdown), as they are written: what the tables are about, in words.

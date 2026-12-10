@@ -687,7 +687,7 @@ public sealed partial class Workbook
         return null;
     }
 
-    const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, file, stem, ext, path, folder, folderPath, fileDate, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, file, stem, ext, path, folder, folderPath, fileDate, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {
@@ -1132,6 +1132,9 @@ public sealed partial class Workbook
         if (call.Name == "count") return new NumberValue(values.Count, Unit.None);
         // How many of them are numbers: a cell that is empty or holds a text is not one, and is no mistake here.
         if (call.Name == "countn") return new NumberValue(values.Count(v => v is NumberValue), Unit.None);
+        // How many different values there are (on how many days, in how many jobs): an empty cell is none of them, as for
+        // count; 1 and 1.0 are one, as `=` says (DESIGN.md §11.101).
+        if (call.Name == "countDistinct") return new NumberValue(values.Select(KeyText).Distinct().Count(), Unit.None);
 
         var text = ctx.Formula.Slice(call.Arg!);
         // What picks one of the values (the largest, the middle one, the 95th in a hundred) picks among those there are: an

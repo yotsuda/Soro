@@ -39,6 +39,8 @@ public sealed class Column(string name, ColumnKind kind)
 
     /// <summary>The column of the source table this one shows.</summary>
     public Column? LinkedTo { get; set; }
+    /// <summary>Of a column of times read from a file: the zones they are written in (`+09:00`, `Z`, "" for none), the first few. DESIGN.md §11.101.</summary>
+    public string[]? Zones { get; set; }
 
     /// <summary>
     /// For a column of a table with `join`: where each of its cells is, the row of a table and the column there. More

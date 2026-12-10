@@ -415,6 +415,11 @@ public sealed class BookDecl
     public List<MarkDecl> Marks { get; } = [];
     /// <summary>`readonly` at the margin: no table of the book is changed from its preview.</summary>
     public bool ReadOnly { get; set; }
+    /// <summary>
+    /// `folder "C:/…/Logs"` at the margin: the folder a file a table names (`from …`) is found in, when its path is not
+    /// whole; itself found from the book's folder when it is not whole. Null: the book's folder. DESIGN.md §11.101.
+    /// </summary>
+    public string? Folder { get; set; }
     public string? Title { get; set; }
     public string? Note { get; set; }
     /// <summary>`colors NAME` and `style NAME` at the margin: for every chart of the book that does not say its own.</summary>

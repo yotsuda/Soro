@@ -89,18 +89,30 @@ public static class BookParser
         Statement? _bySourceAt;
         readonly List<(string Source, Formula Formula, Statement At)> _bySource = [];
 
-        // The column again, with a formula for each source: the one said for it, else its column of the same name. Made
-        // once for the same lines (as a column with a note is).
+        // The column again, with a formula for each source: the one said for it, else the one on the column's own line
+        // (`col 重さ = upper(重さ)`, then only the sources it differs in, DESIGN.md §11.101), else its column of the same
+        // name. Made once for the same lines (as a column with a note is).
         ColDecl BySource(TableDecl table, ColDecl over)
         {
-            var key = $"col by source\u0001{over.TypeText}\u0001{over.Note}\u0001" + string.Join("\u0002", _bySource.Select(b => $"{b.Source}={b.Formula.Text}"));
+            var key = $"col by source\u0001{over.TypeText}\u0001{over.Note}\u0001{over.Formula?.Text}\u0001" + string.Join("\u0002", _bySource.Select(b => $"{b.Source}={b.Formula.Text}"));
             var said = _bySource.ToList();
             return over.At.Read(key, () => new ColDecl(over.Name, over.At)
             {
                 TypeText = over.TypeText,
                 Note = over.Note,
-                ByPart = [.. table.Parts.Select(p => said.FirstOrDefault(b => b.Source == p.Alias).Formula ?? ExprParser.Parse(over.Name))],
+                ByPart = [.. table.Parts.Select(p => said.FirstOrDefault(b => b.Source == p.Alias).Formula ?? over.Formula ?? ExprParser.Parse(over.Name))],
             });
+        }
+
+        // A column of a table of several sources whose formula reads its own name (`col 重さ = upper(重さ)`): that name
+        // can only be each source's column (the table's would be itself), so the formula is calculated in each source,
+        // as one said under it for every source is (DESIGN.md §11.101).
+        ColDecl Sourced(TableDecl table, ColDecl col)
+        {
+            if (table.Parts.Count < 2 || col.Formula is not { } formula || !Workbook.Names(formula.Root).Contains(col.Name)) return col;
+            _bySourceAt = col.At;
+            _bySource.Clear();
+            return BySource(table, col);
         }
 
         void Say(Statement s, string code, string message, int inner = 0) => Said.Add((s, inner, new Diagnostic(code, Severity.Error, message, 0)));
@@ -312,6 +324,14 @@ public static class BookParser
                 case "colors":
                     book.Colors = ChartLooks.Named("colors", rest);
                     return null;
+                case "folder":
+                {
+                    if (book.Folder != null) throw new SyntaxException("`folder` is said once for a book");
+                    var folder = rest.Length > 1 && rest[0] == '"' && rest[^1] == '"' ? rest[1..^1] : rest;
+                    if (folder.Length == 0) throw new SyntaxException("write the folder the files are in: folder \"C:/logs\"");
+                    book.Folder = folder;
+                    return null;
+                }
                 case "readonly":
                     if (rest.Length > 0) throw new SyntaxException("`readonly` stands alone: at the margin for every table of the book, under a table for that one");
                     book.ReadOnly = true;
@@ -439,15 +459,14 @@ public static class BookParser
             {
                 if (_bySourceAt != over.At)
                 {
-                    if (over.Formula != null) throw new SyntaxException($"'{over.Name}' says one formula for every row on its own line: write `col {over.Name}` alone, and under it what it is in each source");
                     _bySourceAt = over.At;
                     _bySource.Clear();
                 }
                 if (_bySource.Any(b => b.Source == keyword)) throw new SyntaxException($"what '{over.Name}' is in '{keyword}' is said once");
                 _bySource.Add((keyword, s.Read("formula", () => ExprParser.Parse(rest[1..].Trim())), s));
                 var made = BySource(table, over);
-                table.Cols[table.Cols.LastIndexOf(over)] = made;
-                return made;
+                table.Cols[table.Cols.FindLastIndex(c => c.At == over.At)] = made;
+                return over;
             }
 
             switch (keyword)
@@ -495,7 +514,7 @@ public static class BookParser
                 case "col":
                 {
                     var col = s.Read("col", () => Col(rest, s));
-                    table.Cols.Add(col);
+                    table.Cols.Add(Sourced(table, col));
                     return col;
                 }
 
@@ -615,8 +634,8 @@ public static class BookParser
                         string said = Words(col.At.Text).After;
                         var noted = col.At.Read($"col\u0001{rest}", () => Col(said, col.At, rest));
                         // (Said in each source on lines of its own, before or after the note: those kept.)
-                        if (_bySourceAt == col.At) noted = BySource(table, noted);
-                        table.Cols[table.Cols.LastIndexOf(col)] = noted;
+                        var placed = _bySourceAt == col.At ? BySource(table, noted) : Sourced(table, noted);
+                        table.Cols[table.Cols.FindLastIndex(c => c.At == col.At)] = placed;
                         return noted;
                     }
                     table.Note = rest;

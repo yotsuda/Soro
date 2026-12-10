@@ -19,7 +19,7 @@
     { "include": "#comment" },
     {
       "comment": "book TITLE, note TEXT: the rest of the line is plain words",
-      "match": "^\\s*(book|note)\\s+(.*?)\\s*(?=//|$)",
+      "match": "^\\s*(book|note|folder)\\s+(.*?)\\s*(?=//|$)",
       "captures": {
         "1": { "name": "keyword.control.soro" },
         "2": { "name": "string.unquoted.soro" }

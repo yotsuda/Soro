@@ -14,6 +14,12 @@ public sealed partial class Workbook
     public BookTree Tree => _tree;
     public BookDecl Decl => _tree.Book;
     public string BaseDir { get; }
+
+    /// <summary>
+    /// The folder a file a table names is found in when its path is not whole: the book's `folder` (from
+    /// <see cref="BaseDir"/> when it is not whole itself), else <see cref="BaseDir"/>.
+    /// </summary>
+    public string FilesDir => Decl.Folder is { } folder ? Path.GetFullPath(Path.Combine(BaseDir, folder)) : BaseDir;
     public List<TableData> Tables { get; } = [];
     public List<CheckResult> Checks { get; } = [];
 
@@ -818,6 +824,27 @@ public sealed partial class Workbook
                 Joined = [.. parts.Select((p, i) => (p, places[i], In(i, name)!))],
             });
         }
+        // Times each source writes in one zone, but not all in the same (a robot's log at +09:00, another without one):
+        // together they do not sort as the moments they are (DESIGN.md §11.101).
+        foreach (var c in between.Columns.Where(c => c.Joined != null))
+        {
+            // (The column it is read from: a source's own, or one a formula that is a name alone reads: `uia = 時刻`.)
+            static string[]? ZonesOf(TableData table, Column? of)
+            {
+                for (int depth = 0; of != null && depth < 16; depth++)
+                {
+                    if (of.Zones != null) return of.Zones;
+                    if (of.LinkedTo != null) of = of.LinkedTo;
+                    else if (of.Decl?.Formula?.Root is PathExpr { Segs: [NameSeg one] } && table.Find(one.Name) is { } next && next != of) of = next;
+                    else return null;
+                }
+                return null;
+            }
+            var each = c.Joined!.Select(j => (j.Table.PartAlias ?? j.Table.Name, Zones: ZonesOf(j.Table, j.Column))).Where(z => z.Zones is { Length: 1 }).ToList();
+            if (each.Select(z => z.Zones![0]).Distinct().Count() > 1)
+                Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", each.Select(z => $"{z.Item1} {(z.Zones![0].Length == 0 ? "none" : z.Zones[0])}"))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are", 0, t.Name, c.Name),
+                    t.Decl.Cols.FirstOrDefault(d => d.Name == c.Name)?.At ?? t.Decl.At);
+        }
         Allocate(between);
         between.Built = true;
         return between;
@@ -1052,7 +1079,7 @@ public sealed partial class Workbook
     readonly HashSet<TableData> _scratch = [];
 
     // The names an expression starts its paths with: the columns, values and tables it reads.
-    static IEnumerable<string> Names(Expr e) => e switch
+    internal static IEnumerable<string> Names(Expr e) => e switch
     {
         PathExpr p => new[] { ((NameSeg)p.Segs[0]).Name }.Concat(p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys.SelectMany(Names))),
         UnaryExpr u => Names(u.Operand),

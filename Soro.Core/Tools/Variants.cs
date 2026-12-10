@@ -76,7 +76,7 @@ public static class Variants
                 // (A file whose book names its columns has no line of names.)
                 if (table.Decl.ColumnNames == null) text.Append(string.Join(between, own.Select(c => Field(c, between)))).Append('\n');
                 foreach (var row in rows) text.Append(string.Join(between, row.Select(f => Field(f, between)))).Append('\n');
-                files[Path.GetFullPath(Path.Combine(wb.BaseDir, file))] = CsvTree.Parse(text.ToString(), between);
+                files[Path.GetFullPath(Path.Combine(wb.FilesDir, file))] = CsvTree.Parse(text.ToString(), between);
             }
             else
             {
