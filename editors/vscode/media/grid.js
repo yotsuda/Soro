@@ -2364,16 +2364,56 @@
 
     // A column brought into the window from the list of the columns over the grid: scrolled across only (the rows stay),
     // and its name lit a moment, so that the eye finds it.
+    // The active cell goes to the column too, in its row, the frame gliding there (from where it was: the place is taken
+    // before the scroll, in the grid's own pixels, which the scroll does not change).
     function showColumn(column) {
         if (column < 0 || column >= columns) return;
+        const from = selection ? cellBox(selection.r1, selection.c1) : null;
         const left = widths.slice(0, column).reduce((a, b) => a + b, 0);
         const room = view.clientWidth - gutter;
         if (left < view.scrollLeft || widths[column] > room) view.scrollLeft = left;
         else if (left + widths[column] > view.scrollLeft + room) view.scrollLeft = left + widths[column] - room;
         draw();
+        if (selection && !isNewRow(selection.r1)) {
+            const r = selection.r1;
+            select(r, column, r, column);
+            if (from) glide(from);
+        }
         const name = head.querySelector(`.cell[data-c="${column}"]`);
         if (name) { name.classList.remove('pointed'); void name.offsetWidth; name.classList.add('pointed'); setTimeout(() => name.classList.remove('pointed'), 1200); }
         view.focus();
+    }
+
+    // Where a cell is drawn, in the pixels of the grid's rows (the scroll and the zoom do not change them). Null: it is not drawn.
+    function cellBox(r, c) {
+        const row = body.querySelector(`.row[data-r="${r}"]:not(.detail)`);
+        const cell = row && row.querySelector(`.cell[data-c="${c}"]`);
+        return cell ? { left: row.offsetLeft + cell.offsetLeft, top: row.offsetTop + cell.offsetTop, width: cell.offsetWidth, height: cell.offsetHeight } : null;
+    }
+
+    // The frame of the active cell glides from a place to where it is now (DESIGN.md §11.73): a frame of its own over the
+    // rows, moved by a transition, while the cell's own line waits hidden; at the end it goes, and the cell's line is
+    // seen. (Not while the reader asks the system for less motion; not to a cell that is not drawn.)
+    let gliding = null;
+    function glide(from) {
+        if (!selection || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const to = cellBox(selection.r1, selection.c1);
+        if (!to || (to.left === from.left && to.top === from.top)) return;
+        if (gliding) gliding.done();
+        const frame = el('div', 'glide');
+        // (Beside the rows, not among them: the rows are put anew as the grid scrolls, and each child of theirs is a row.
+        // Placed from where the rows start in the grid, which scrolls it with them.)
+        const put = box => { frame.style.left = body.offsetLeft + box.left + 'px'; frame.style.top = body.offsetTop + box.top + 'px'; frame.style.width = box.width + 'px'; frame.style.height = box.height + 'px'; };
+        put(from);
+        view.append(frame);
+        view.classList.add('gliding');
+        void frame.offsetWidth;
+        put(to);
+        const done = () => { if (gliding !== state) return; gliding = null; frame.remove(); view.classList.remove('gliding'); };
+        const state = { done };
+        gliding = state;
+        frame.addEventListener('transitionend', done, { once: true });
+        setTimeout(done, 400);
     }
 
     function cellOf(target) {
@@ -2418,7 +2458,10 @@
         } else if (e.shiftKey && selection) {
             select(selection.r0, selection.c0, at.r, at.c);
         } else {
+            // Along the row of the active cell: the frame glides to the cell pressed.
+            const from = selection && selection.r1 === at.r && selection.c1 !== at.c ? cellBox(at.r, selection.c1) : null;
             select(at.r, at.c, at.r, at.c);
+            if (from) glide(from);
         }
         dragging = true;
         e.preventDefault();

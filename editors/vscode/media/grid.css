@@ -159,6 +159,11 @@ body:not([data-stripes="gray"]):not([data-stripes="off"]) #view:not(.pivot) #hea
 }
 #view .cell.et { --et: 2px; } #view .cell.eb { --eb: 2px; } #view .cell.el { --el: 2px; } #view .cell.er { --er: 2px; }
 #view .row .cell.act { background: var(--vscode-editor-background); }
+/* The frame of the active cell gliding to a cell pressed in its row, or to a column gone to from the list over the grid
+   (DESIGN.md §11.73): over the cells, under the row numbers that stay at the left; the cell's own line hidden meanwhile. */
+#view > .glide { position: absolute; box-sizing: border-box; border: 2px solid var(--accent); pointer-events: none; z-index: 1;
+    transition: left 0.16s ease-out, top 0.16s ease-out, width 0.16s ease-out, height 0.16s ease-out; }
+#view.gliding .row .cell.act { outline-color: transparent; }
 
 /* Under the names: a box for each column, to show only the rows that hold what is typed there. */
 #filters { position: sticky; top: var(--row); z-index: 3; display: flex; height: var(--row); }
