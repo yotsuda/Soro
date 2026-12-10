@@ -1956,7 +1956,8 @@ public sealed partial class Server(JsonRpc rpc)
 
     /// <summary>
     /// From a name to where it is written: a table, a view, a chart or a value to its line; a column
-    /// (`月次.実績`, or a name alone under a table, or under what is made from one) to its `col` or `key` line.
+    /// (`月次.実績`, or a name alone under a table, or under what is made from one) to its `col` or `key` line,
+    /// or, of a text read by a pattern, to its name in the pattern (`(?<時刻>…)`: the name itself).
     /// </summary>
     [JsonRpcMethod("textDocument/definition")]
     public async Task<object?> Definition(JsonElement p)
@@ -1986,25 +1987,30 @@ public sealed partial class Server(JsonRpc rpc)
 
         var decl = book.Decl;
         TableDecl? Table(string? name) => name == null ? null : decl.Tables.FirstOrDefault(t => t.Name == name);
-        // Where a column of a table is written: its `col` line, or the table's `key` line; of a table made from
-        // another (a pivot, `table B from A`), a name it does not write itself is the other's.
-        int? Column(TableDecl? t, string name)
+        // The line of a table's block (lines from 1) that starts with the word: `key`, `pattern`.
+        int? Under(TableDecl t, string word)
+        {
+            for (int l = book.LineOf(t.At); l < lines.Length && (l == book.LineOf(t.At) || lines[l].Length == 0 || char.IsWhiteSpace(lines[l][0])); l++)
+                if (lines[l].TrimStart().StartsWith(word + " ", StringComparison.Ordinal)) return l + 1;
+            return null;
+        }
+        // Where a column of a table is written: its name in the pattern the table's text is read by (the name is
+        // made there: a `col` line under it gives it a type), its `col` line, or the table's `key` line; of a table
+        // made from another (a pivot, `table B from A`), a name it does not write itself is the other's.
+        Place? Column(TableDecl? t, string name)
         {
             for (int depth = 0; t != null && depth < 8; t = Table(t.SourceTable), depth++)
             {
-                if (t.Cols.FirstOrDefault(c => c.Name == name) is { } col) return book.LineOf(col.At);
-                if (t.Keys.Contains(name))
-                {
-                    for (int l = book.LineOf(t.At); l < lines.Length && (l == book.LineOf(t.At) || lines[l].Length == 0 || char.IsWhiteSpace(lines[l][0])); l++)
-                        if (lines[l].TrimStart().StartsWith("key ", StringComparison.Ordinal)) return l + 1;
-                    return book.LineOf(t.At);
-                }
+                if (t.Pattern != null && Under(t, "pattern") is { } written && NameInPattern(lines[written - 1], name) is { } span)
+                    return new Place(written, span.From, span.To);
+                if (t.Cols.FirstOrDefault(c => c.Name == name) is { } col) return new Place(book.LineOf(col.At));
+                if (t.Keys.Contains(name)) return new Place(Under(t, "key") ?? book.LineOf(t.At));
             }
             return null;
         }
-        int? Line(Statement? at) => at == null ? null : book.LineOf(at);
+        Place? Line(Statement? at) => at == null ? null : new Place(book.LineOf(at));
 
-        int? found;
+        Place? found;
         if (owner != null) found = Column(Table(owner), word);
         else
         {
@@ -2020,9 +2026,26 @@ public sealed partial class Server(JsonRpc rpc)
                     ?? decl.Values.FirstOrDefault(v => v.Name == word)?.At)
                 ?? Column(around, word);
             // A column's name alone, outside a table: when one table only has it, that one's.
-            if (found == null && decl.Tables.Select(t => Column(t, word)).OfType<int>().Distinct().ToList() is { Count: 1 } only) found = only[0];
+            if (found == null && decl.Tables.Select(t => Column(t, word)).OfType<Place>().Distinct().ToList() is { Count: 1 } only) found = only[0];
         }
-        return found is { } line ? new { uri, range = LineRange(lines, line) } : null;
+        if (found is not { } place) return null;
+        return new
+        {
+            uri,
+            range = place.From < 0 ? LineRange(lines, place.Line)
+                : new { start = new { line = place.Line - 1, character = place.From }, end = new { line = place.Line - 1, character = place.To } },
+        };
+    }
+
+    /// <summary>Where a name is gone to: a line (from 1), whole; or, From and To given, the characters From..To of it.</summary>
+    readonly record struct Place(int Line, int From = -1, int To = -1);
+
+    /// <summary>Where on a `pattern` line a group is named: the name in `(?<NAME>` or `(?'NAME'`. Null: it is not named there.</summary>
+    static (int From, int To)? NameInPattern(string line, string name)
+    {
+        foreach (var (open, close) in new[] { ("(?<", '>'), ("(?'", '\'') })
+            if (line.IndexOf(open + name + close, StringComparison.Ordinal) is var at and >= 0) return (at + open.Length, at + open.Length + name.Length);
+        return null;
     }
 
     // The words a line under each kind of block starts with, each with what it is for (shown beside it in the list).

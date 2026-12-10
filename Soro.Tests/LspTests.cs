@@ -280,6 +280,49 @@ public class LspTests
     }
 
     [Fact]
+    public async Task A_column_named_in_a_pattern_leads_to_its_name_there()
+    {
+        const string book = """
+            table log from app.log
+              pattern "^(?<時刻>\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)\s+(?'内容'.*)$"
+              col 時刻 : time
+              col 長さ = length(内容)
+              check 長さ > 0
+
+            pivot 毎時 from log
+              rows 時刻
+              col n = count(内容)
+            """;
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), "10:00:01 started\n10:00:02 ready\n");
+        var uri = UriOf(Path.Combine(dir, "book.soro"));
+        var (rpc, _) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        // From a word on a line (lines from 1), to the line it leads to and the characters of it (-1 -1: the line whole).
+        async Task<(int Line, int From, int To)> From(int line, string word, int nth = 0)
+        {
+            int at = -1;
+            for (int i = 0; i <= nth; i++) at = lines[line - 1].IndexOf(word, at + 1, StringComparison.Ordinal);
+            Assert.True(at >= 0, $"'{word}' is not on line {line}");
+            var answer = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/definition", new { textDocument = new { uri }, position = new { line = line - 1, character = at + 1 } });
+            if (answer.ValueKind != JsonValueKind.Object) return (0, 0, 0);
+            var range = answer.GetProperty("range");
+            int l = range.GetProperty("start").GetProperty("line").GetInt32() + 1, from = range.GetProperty("start").GetProperty("character").GetInt32(), to = range.GetProperty("end").GetProperty("character").GetInt32();
+            return lines[l - 1].Trim().Length == to - from ? (l, -1, -1) : (l, from, to);
+        }
+        int time = lines[1].IndexOf("時刻", StringComparison.Ordinal), text = lines[1].IndexOf("内容", StringComparison.Ordinal);
+        Assert.Equal((2, text, text + 2), await From(4, "内容"));      // in a formula of its table: its name in the pattern, the name alone
+        Assert.Equal((2, time, time + 2), await From(3, "時刻"));      // a `col` line that gives it a type: the name is made in the pattern
+        Assert.Equal((2, time, time + 2), await From(8, "時刻"));      // and of a pivot made from the table
+        Assert.Equal((2, text, text + 2), await From(9, "内容"));
+        Assert.Equal((2, time, time + 2), await From(2, "時刻"));      // the name in the pattern itself
+        Assert.Equal((4, -1, -1), await From(5, "長さ"));              // a column the pattern does not name: its `col` line, as before
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task What_a_view_and_a_chart_show_is_copied_as_a_spreadsheet_takes_it()
     {
         const string book = """
