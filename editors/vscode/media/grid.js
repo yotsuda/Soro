@@ -791,7 +791,8 @@
             const link = el('a', 'column', (c.calculated ? 'ƒ ' : '') + shown);
             link.href = '#';
             link.title = c.calculated ? say('whereCalcOne', shown) : say('whereGoColumn', shown);
-            link.addEventListener('click', e => { e.preventDefault(); showColumn(i); });
+            // (And the book's text, where it is in sight, goes to the line that says the column, as at a press on its name.)
+            link.addEventListener('click', e => { e.preventDefault(); showColumn(i); point(i); });
             span.append(link);
         });
         where.append(span);
