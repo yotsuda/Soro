@@ -2376,12 +2376,17 @@
     function bringIntoView(row, column, margin = 0) {
         // In rows, not pixels: when the rows are spread over a shorter page, a pixel is not a fixed part of a row.
         // The names, the filter boxes and the totals stay in place over the rows: what is left is where rows are seen.
-        const visible = Math.max(Math.floor((view.clientHeight - head.offsetHeight - filterBar.offsetHeight - (foot.hidden ? 0 : ROW)) / ROW), 1);
-        const first = firstVisible();
+        const area = (view.clientHeight - head.offsetHeight - filterBar.offsetHeight - (foot.hidden ? 0 : ROW)) / ROW;
+        const visible = Math.max(Math.floor(area), 1);
+        // The rows wholly seen (DESIGN.md §11.85): scrolled by the wheel, the grid can stop partway through a row, the row
+        // at the top then mostly under the names. Taken as seen (the place rounded down), ↑ onto it scrolled nothing, and
+        // the frame went under the names.
+        const at = view.scrollTop * scale() / ROW;
+        const first = Math.ceil(at - 0.05), last = Math.max(first, Math.floor(at + area + 0.05) - 1);
         const room = Math.min(margin, Math.floor((visible - 1) / 4));
-        let to = row < first + room ? row - room : row > first + visible - 1 - room ? row - visible + 1 + room : -1;
+        let to = row < first + room ? row - room : row > last - room ? row - visible + 1 + room : -1;
         if (to !== -1) to = Math.max(0, Math.min(to, rows - visible));
-        if (to === first) to = -1;
+        if (to !== -1 && Math.abs(at - to) < 0.05) to = -1;
         // Spread over a shorter page, the first row seen is the scroll's place rounded down to a row: the place is put in
         // the middle of the row's stretch. (Put at its very start, the browser rounds it to the screen's pixels, a hair
         // short of it; the first row seen was then the row before, and the row gone to stood under the bottom edge.)
