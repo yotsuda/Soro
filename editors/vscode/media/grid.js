@@ -783,6 +783,16 @@
     }
 
     // The columns, each a link that scrolls the grid across to it (DESIGN.md §11.72); ƒ before those the book calculates.
+    // What a column of a book's table is, in a line or two, for the popup over its link (DESIGN.md §11.87): how it is
+    // calculated (its formula), or where it comes from and what it holds; and the note the book writes for it.
+    function aboutColumn(c, t) {
+        const type = c.type ? ' : ' + c.type : '';
+        const what = c.formula ? `${c.name} = ${c.formula}${type}`
+            : t.pivot ? say('aboutGroup') + type
+            : (c.type || say(c.right ? 'aboutNumbers' : 'aboutText')) + (t.origin ? ' · ' + say('aboutData', t.origin) : '');
+        return c.note ? what + '\n' + c.note : what;
+    }
+
     function columnLinks(list) {
         if (!list.length) return;
         const span = el('span', 'columns');
@@ -791,7 +801,8 @@
             const shown = c.name || say('column', i + 1);
             const link = el('a', 'column', (c.calculated ? 'ƒ ' : '') + shown);
             link.href = '#';
-            link.title = c.calculated ? say('whereCalcOne', shown) : say('whereGoColumn', shown);
+            // What the column is, in a line or two, when the mouse is over it; then what a press does (DESIGN.md §11.87).
+            link.title = (c.about ? c.about + '\n' : '') + say('aboutGo');
             // (And the book's text, where it is in sight, goes to the line that says the column, as at a press on its name.)
             link.addEventListener('click', e => { e.preventDefault(); showColumn(i); point(i); });
             span.append(link);
@@ -805,11 +816,14 @@
         const t = book && !page && !chart ? book.tables.find(x => x.name === table) : null;
         if (t) {
             where.className = 'book';
-            where.append(el('span', 'what', say(t.pivot ? 'wherePivot' : 'whereTable', t.origin || '')));
+            // (Short: where its rows come from. What that means, when the mouse is over it: DESIGN.md §11.87.)
+            const what = el('span', 'what', say(t.pivot ? 'wherePivotShort' : 'whereTableShort', t.origin || ''));
+            what.title = say(t.pivot ? 'wherePivot' : 'whereTable', t.origin || '');
+            where.append(what);
             // Every column, each a link that scrolls the grid across to it: in a table wider than the window, the way to a
             // column without dragging the bar. Those the book calculates have ƒ before them. (Of a pivot every column but
             // those it groups by is calculated: its line says where it is made from, and none has ƒ.)
-            columnLinks(t.columns.map(c => ({ name: c.name, calculated: !t.pivot && c.kind === 'computed' })));
+            columnLinks(t.columns.map(c => ({ name: c.name, calculated: !t.pivot && c.kind === 'computed', about: aboutColumn(c, t) })));
             // (What is typed here goes into the file's grid, and stays there until it is saved: said, for it is not seen here.)
             if (book.unsaved && book.unsaved.length) where.append(el('span', 'unsaved', say('whereUnsaved', book.unsaved.join(', '))));
             // Sorted, filtered or cut to the marked rows here: said, with the way back to the book's order. Shown only by the
@@ -838,7 +852,9 @@
             }
         } else if (!book && whereFile) {
             where.className = 'file';
-            where.append(el('span', 'what', say(whereFile.readOnly ? 'whereFileRead' : 'whereFile')));
+            const what = el('span', 'what', say(whereFile.readOnly ? 'whereFileReadShort' : 'whereFileShort'));
+            what.title = say(whereFile.readOnly ? 'whereFileRead' : 'whereFile');
+            where.append(what);
             if (whereFile.books.length) {
                 // Each book that reads the file, a link that opens it (DESIGN.md §11.83); past a handful, the rest are
                 // chosen from a list. Then one more made, as Σ makes one.
@@ -868,7 +884,7 @@
                 where.append(make);
             }
             // (The columns of the file, as a book's table lists its own: the way to a column of a wide file.)
-            columnLinks(header.slice(0, columns).map(name => ({ name: name || '', calculated: false })));
+            columnLinks(header.slice(0, columns).map((name, c) => ({ name: name || '', calculated: false, about: say(numbers[c] ? 'aboutNumbers' : 'aboutText') })));
         }
         where.hidden = !where.className;
     }
