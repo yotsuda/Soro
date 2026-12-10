@@ -135,7 +135,7 @@ type FromPage =
     | { type: 'zoomed'; zoom: number }
     | { type: 'openData'; file?: string }
     | { type: 'dataFiles' }
-    | { type: 'openBook' }
+    | { type: 'openBook'; book?: string; make?: boolean }
     | { type: 'pivotBy'; column: string }
     | { type: 'openLink'; url: string }
     | { type: 'fields'; table: string }
@@ -378,7 +378,7 @@ export class GridPanel {
             case 'openData': say(await this.handlers.openData?.(m.file)); break;
             case 'dataFiles': this.post({ type: 'dataFiles', groups: (await this.handlers.dataFiles?.()) ?? [] }); break;
             // A link in a text of the book: opened by VS Code, and only one that leads to the web.
-            case 'openBook': { const key = this.handlers.key?.(); if (key) void vscode.commands.executeCommand('soro.openBook', vscode.Uri.parse(key)); break; }
+            case 'openBook': { const key = this.handlers.key?.(); if (key) void vscode.commands.executeCommand('soro.openBook', vscode.Uri.parse(key), { book: m.book, make: m.make }); break; }
             case 'pivotBy': { const key = this.handlers.key?.(); if (key) void vscode.commands.executeCommand('soro.pivotBy', vscode.Uri.parse(key), m.column); break; }
             case 'openLink': if (/^https?:\/\//i.test(m.url)) void vscode.env.openExternal(vscode.Uri.parse(m.url)); break;
             case 'fields': this.post({ type: 'fields', table: m.table, fields: await this.handlers.fields?.(m.table) ?? null }); break;
@@ -417,6 +417,11 @@ export function words(): Record<string, string> {
         whereFile: t('The file itself · what is typed here is saved to it'),
         whereFileRead: t('The file itself · to be read'),
         whereReadBy: t('Read by {0}'),
+        whereReadByLabel: t('Read by:'),
+        whereOpenThisBook: t('Open {0} and its preview'),
+        whereMoreBooks: t('{0} more…'),
+        whereMoreBooksWhy: t('Choose one of the other books that read this file'),
+        whereMakeAnother: t('+ Make a book'),
         whereOpenBook: t('Open the book and its preview'),
         whereMakeBook: t('Σ Sum it up, chart it, check it: make a book of this file'),
         whereMakeBookWhy: t('A book (.soro) is made beside the file and reads it: a pivot chosen from its columns, which you change as you like; charts, calculated columns and checks are written in it too. The file itself is not changed.'),

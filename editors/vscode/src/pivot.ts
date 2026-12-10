@@ -55,12 +55,15 @@ export function booksOf(csv: vscode.Uri): string[] {
  * From a CSV file's grid to its book: the book beside it that reads it is opened, with its preview, each in a pane of
  * its own beside the file's. With several, one is chosen; with none, one is made (a pivot chosen from the file's columns).
  */
-export async function openBookOf(client: LanguageClient, csv: vscode.Uri): Promise<Said | undefined> {
+// (`which`: a book named, of those that read it, opened without asking; or a new one made: DESIGN.md §11.83.)
+export async function openBookOf(client: LanguageClient, csv: vscode.Uri, which?: { book?: string; make?: boolean }): Promise<Said | undefined> {
     if (csv.scheme !== 'file') return { message: t('A pivot is made for a file on the disk.'), bad: true };
     const books = booksOf(csv);
-    if (books.length === 0) return addPivot(client, csv);
-    let book = books[0];
-    if (books.length > 1) {
+    if (books.length === 0 || which?.make) return addPivot(client, csv);
+    const named = which?.book ? books.find(b => path.basename(b) === which.book) : undefined;
+    let book = named ?? books[0];
+    // (Of those not named over the grid, when there are too many to name: the list leaves out none, as it is short.)
+    if (!named && books.length > 1) {
         const another = t('Make another book, with a pivot chosen from the columns');
         const picked = await vscode.window.showQuickPick([...books.map(b => path.basename(b)), another], { placeHolder: t('Which book of {0}?', path.basename(csv.fsPath)) });
         if (!picked) return undefined;

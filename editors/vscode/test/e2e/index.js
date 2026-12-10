@@ -798,9 +798,19 @@ async function run(clipboardWorks) {
                 && t.input.uri.fsPath.toLowerCase() === path.join(place, 'orders.soro').toLowerCase());
             return preview && preview.isActive;
         });
-        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        // From the names over the grid (DESIGN.md §11.83): "+ Make a book" makes another, though one is there; and with
+        // two, the one named is opened, without asking which.
+        await vscode.commands.executeCommand('soro.openBook', uri, { make: true });
+        const made = await until('another book made', () => fs.readdirSync(place).filter(f => f.endsWith('.soro') && f !== 'a-other.soro' && f !== 'orders.soro')[0]);
+        await until('the new book in front', () => active() === path.join(place, made).toLowerCase());
+        await vscode.commands.executeCommand('soro.openBook', uri, { book: 'orders.soro' });
+        await until('the book named in front', () => active() === path.join(place, 'orders.soro').toLowerCase());
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview');
+        // (The book laid out as it opens: a moment for it to end before the next step closes everything.)
+        await until('the preview of the book', () => api.preview(bookDoc.uri.toString()));
+        await new Promise(r => setTimeout(r, 1500));
     });
 
     await step('a book, its preview and its CSV files are each in a pane of their own; the files changed from the preview open together in one', async () => {

@@ -840,11 +840,23 @@
             where.className = 'file';
             where.append(el('span', 'what', say(whereFile.readOnly ? 'whereFileRead' : 'whereFile')));
             if (whereFile.books.length) {
-                const link = el('a', 'books', say('whereReadBy', whereFile.books.join(', ')));
-                link.href = '#';
-                link.title = say('whereOpenBook');
-                link.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'openBook' }); });
-                where.append(link);
+                // Each book that reads the file, a link that opens it (DESIGN.md §11.83); past a handful, the rest are
+                // chosen from a list. Then one more made, as Σ makes one.
+                const read = el('span', 'read');
+                read.append(el('span', 'label', say('whereReadByLabel')));
+                const link = (text, title, message, more = '') => {
+                    const a = el('a', 'books' + more, text);
+                    a.href = '#';
+                    a.title = title;
+                    a.addEventListener('click', e => { e.preventDefault(); vscode.postMessage(Object.assign({ type: 'openBook' }, message)); });
+                    read.append(a);
+                };
+                const most = 6, books = whereFile.books;
+                const named = books.length > most ? books.slice(0, most - 1) : books;
+                for (const name of named) link(name, say('whereOpenThisBook', name), { book: name });
+                if (named.length < books.length) link(say('whereMoreBooks', books.length - named.length), say('whereMoreBooksWhy'), {});
+                link(say('whereMakeAnother'), say('whereMakeBookWhy'), { make: true }, ' make');
+                where.append(read);
             } else {
                 // No book reads the file yet: what a book does for it is said, in words, where the eye is (the Σ at the
                 // top right says nothing until it is pointed at). Pressed, as the Σ: a book made beside it, a pivot

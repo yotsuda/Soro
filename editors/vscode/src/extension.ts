@@ -451,13 +451,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         vscode.workspace.onDidChangeConfiguration(change => { if (change.affectsConfiguration('soro.stripes')) GridPanel.restripe(); }),
     );
     // On a CSV file's grid, the button where a preview's button is: the file's book, with its preview.
-    context.subscriptions.push(vscode.commands.registerCommand('soro.openBook', async (given?: unknown) => {
+    // (`which`: the book named of those that read it, or a new one made: from the names over the file's grid, DESIGN.md §11.83.)
+    context.subscriptions.push(vscode.commands.registerCommand('soro.openBook', async (given?: unknown, which?: { book?: string; make?: boolean }) => {
         const active = sheetEditor?.activeDocument();
         const uri = given instanceof vscode.Uri ? given : active ? vscode.Uri.parse(active.uri) : undefined;
         if (!uri || !client) return undefined;
         // The book beside the file that reads it is opened where the file is, with its preview; with none, one is made
         // (a pivot chosen from the file's columns). Pressed again, it opens the same book: the books do not pile up.
-        const said = await openBookOf(client, uri);
+        const said = await openBookOf(client, uri, which);
         if (said?.bad) void vscode.window.showWarningMessage('Soro: ' + said.message);
         else if (said) vscode.window.setStatusBarMessage('Soro: ' + said.message, 6000);
         return said;
