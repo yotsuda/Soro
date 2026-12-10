@@ -620,6 +620,13 @@
             markFilters();
         } else if (m.type === 'values') {
             if (m.id === menuId) listValues(m.values, m.complete);
+        } else if (m.type === 'edge') {
+            // Where Ctrl and ↑ or ↓ go, as the extension found it: taken if the active cell is where it was asked from.
+            const w = edgeWaiting;
+            if (!w || m.id !== w.id || !selection || selection.r1 !== w.r || selection.c1 !== w.c) return;
+            edgeWaiting = null;
+            const to = m.answer && typeof m.answer.row === 'number' ? m.answer.row : (w.step > 0 ? tableRows - 1 : 0);
+            moveTo(to, w.c, w.extend);
         } else if (m.type === 'goto') {
             // A cell to go to: found by a search, or on a line that was asked for.
             selection = clamp({ r0: m.row, c0: m.column, r1: m.row, c1: m.column });
@@ -2325,6 +2332,27 @@
     });
 
 
+    // Where Ctrl and an arrow go along a line of cells: the same rule as GridMoves.Edge on the server (DESIGN.md §11.66).
+    function edge(place, step, count, empty) {
+        if (count <= 0) return 0;
+        place = Math.min(Math.max(place, 0), count - 1);
+        const end = step > 0 ? count - 1 : 0, next = place + step;
+        if (place === end || next < 0 || next >= count) return end;
+        if (!empty(place) && !empty(next)) {
+            for (let at = next; ; at += step) { const after = at + step; if (after < 0 || after >= count || empty(after)) return at; }
+        }
+        for (let at = next; at >= 0 && at < count; at += step) if (!empty(at)) return at;
+        return end;
+    }
+    let edgeAsked = 0, edgeWaiting = null;
+    // The active cell moved to a cell (with Shift, the block grown to it from where it started).
+    function moveTo(r, c, extend) {
+        const next = clamp({ r0: 0, c0: 0, r1: r, c1: c });
+        if (extend) select(selection.r0, selection.c0, next.r1, next.c1);
+        else select(next.r1, next.c1, next.r1, next.c1);
+        bringIntoView(next.r1, next.c1);
+    }
+
     view.addEventListener('keydown', e => {
         const command = e.ctrlKey || e.metaKey;
         const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -2336,6 +2364,22 @@
         }
 
         const page = Math.max(Math.floor(view.clientHeight / ROW) - 2, 1);
+        // Ctrl and an arrow go as a spreadsheet's do: to the end of the run of cells with something in them, or to the
+        // next one with something in it (DESIGN.md §11.66). Down a column the rows may not be here: the extension finds it.
+        // (The rows of a pivot's outline, or opened under its rows, are not the table's: to the first or the last, as before.)
+        if (command && !e.altKey && (key === 'ArrowUp' || key === 'ArrowDown') && !vis && !levels && selection.r1 < tableRows) {
+            const step = key === 'ArrowDown' ? 1 : -1;
+            edgeWaiting = { id: ++edgeAsked, r: selection.r1, c: selection.c1, step, extend: e.shiftKey };
+            send('edge', { id: edgeAsked, row: selection.r1, column: selection.c1, step });
+            e.preventDefault();
+            return;
+        }
+        if (command && !e.altKey && (key === 'ArrowLeft' || key === 'ArrowRight') && !vis && !levels && cache.get(selection.r1)) {
+            const cells = cache.get(selection.r1).cells;
+            moveTo(selection.r1, edge(selection.c1, key === 'ArrowRight' ? 1 : -1, columns, c => c >= cells.length || !cells[c]), e.shiftKey);
+            e.preventDefault();
+            return;
+        }
         const moves = {
             ArrowUp: [command ? -rows : -1, 0], ArrowDown: [command ? rows : 1, 0],
             ArrowLeft: [0, command ? -columns : -1], ArrowRight: [0, command ? columns : 1],

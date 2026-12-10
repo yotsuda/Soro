@@ -236,6 +236,7 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
                 }
             },
             rows: (from, count) => this.ask('rows', document, { from, count }),
+            edge: (row, column, step) => this.ask('edge', document, { row, column, step }),
             copy: async (block, cut) => {
                 const answer = await this.ask<{ text: string | null; error: string | null } | null>('copy', document, { ...block });
                 if (!answer) return undefined;

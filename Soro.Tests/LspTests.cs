@@ -1378,6 +1378,65 @@ public class LspTests
         public void WasRead(JsonElement p) => Read.Add(p.Clone());
     }
 
+    // Ctrl and ↑ or ↓ in a grid go as a spreadsheet's do: to the end of the run of cells with something in them, or to
+    // the next one with something in it. The extension asks where, as the rows may not be in the grid (DESIGN.md §11.66).
+    [Fact]
+    public async Task Ctrl_and_an_arrow_go_down_a_column_as_a_spreadsheet_goes()
+    {
+        // A CSV file of 10,000 rows: its note in the rows 0-4,999 and 8,000 alone.
+        var dir = TestDirs.New();
+        var path = Path.Combine(dir, "gaps.csv");
+        var text = new System.Text.StringBuilder("id,note\n");
+        for (int i = 0; i < 10_000; i++) text.Append($"{i},{(i < 5000 || i == 8000 ? "n" + i : "")}\n");
+        File.WriteAllText(path, text.ToString(), new System.Text.UTF8Encoding(false));
+        var uri = UriOf(path);
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new StoreClient(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri });
+        async Task<int> Edge(int row, int step, int column = 1) =>
+            (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/edge", new { uri, row, column, step })).GetProperty("row").GetInt32();
+        Assert.Equal(4999, await Edge(10, 1));
+        Assert.Equal(8000, await Edge(4999, 1));
+        Assert.Equal(9999, await Edge(8000, 1));
+        Assert.Equal(8000, await Edge(9999, -1));
+        Assert.Equal(4999, await Edge(8000, -1));
+        Assert.Equal(0, await Edge(4999, -1));
+        Assert.Equal(9999, await Edge(0, 1, column: 0));      // a column full to the end
+        // Filtered, the rows shown are those gone along.
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/filter", new { uri, filters = new[] { new { column = 0, text = ">=4990" } } });
+        Assert.Equal(9, await Edge(0, 1));                     // 4,990-4,999 are the rows 0-9 shown, then 8,000 is the row 3,010
+        Assert.Equal(3010, await Edge(9, 1));
+        rpc.Dispose();
+
+        // A table of the book, as it is shown: sorted in the preview, its cells in that order.
+        const string book = """
+            table t
+              key id
+              col note
+              - a, x
+              - b, x
+              - c,
+              - d, x
+              - e,
+            """;
+        var (brpc, client, buri, _) = await Open(book);
+        Take(client.Previews);
+        async Task<int> BookEdge(int row, int step) =>
+            (await brpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/edge", new { uri = buri, table = "t", row, column = 1, step })).GetProperty("row").GetInt32();
+        Assert.Equal(1, await BookEdge(0, 1));
+        Assert.Equal(3, await BookEdge(1, 1));
+        Assert.Equal(4, await BookEdge(3, 1));
+        await brpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/sort", new { uri = buri, table = "t", column = 1, descending = false });
+        Take(client.Previews);
+        Assert.Equal(2, await BookEdge(0, 1));                 // x, x, x, then the two empty ones last
+        Assert.Equal(4, await BookEdge(2, 1));
+        brpc.Dispose();
+    }
+
     [Fact]
     public async Task A_large_file_is_shown_from_its_start_at_once_and_whole_when_it_is_read()
     {

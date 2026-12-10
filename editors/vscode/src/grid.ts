@@ -23,6 +23,8 @@ export interface GridHandlers {
     /** The page has loaded: send it what it shows. */
     ready(): Promise<void>;
     rows(from: number, count: number, table?: string, level?: number): Promise<unknown>;
+    /** Where Ctrl and ↑ or ↓ take the active cell, as in a spreadsheet (the row; null: to the first or the last row). */
+    edge?(row: number, column: number, step: number, table?: string, level?: number): Promise<{ row: number } | null>;
     /** Puts a block on the clipboard; with `cut`, empties it too. Answers with what to tell the reader, if anything. */
     copy(block: Block, cut: boolean, table?: string): Promise<Said | undefined>;
     /** Pastes the clipboard at a cell; `rows` and `columns` are the size of the selection. */
@@ -110,6 +112,7 @@ type FromPage =
     | { type: 'ready' }
     | { type: 'widths'; table: string; widths: Record<string, number> }
     | { type: 'rows'; from: number; count: number; table?: string; level?: number }
+    | { type: 'edge'; id: number; row: number; column: number; step: number; table?: string; level?: number }
     | { type: 'copy'; block: Block; cut: boolean; table?: string }
     | { type: 'paste'; row: number; column: number; rows: number; columns: number; table?: string }
     | { type: 'clear'; block: Block; table?: string }
@@ -337,6 +340,7 @@ export class GridPanel {
                 break;
             }
             case 'rows': this.post({ type: 'rows', table: m.table, answer: await this.handlers.rows(m.from, m.count, m.table, m.level) }); break;
+            case 'edge': this.post({ type: 'edge', id: m.id, answer: (await this.handlers.edge?.(m.row, m.column, m.step, m.table, m.level)) ?? null }); break;
             case 'copy': say(await this.handlers.copy(m.block, m.cut, m.table)); break;
             case 'paste': say(await this.handlers.paste(m.row, m.column, m.rows, m.columns, m.table)); break;
             case 'clear': say(await this.handlers.clear(m.block, m.table)); break;

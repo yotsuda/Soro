@@ -771,6 +771,7 @@ function openSheet(context: vscode.ExtensionContext, given?: unknown): void {
         key: of,
         ready: () => showSheet(of()),
         rows: (from, count) => client!.sendRequest('soro/sheet/rows', { uri: of(), from, count }),
+        edge: (row, column, step) => client!.sendRequest('soro/sheet/edge', { uri: of(), row, column, step }),
         copy: async (block, cut) => {
             const answer = await client!.sendRequest<{ text: string | null; error: string | null } | null>('soro/sheet/copy', { uri: of(), ...block });
             if (!answer) return undefined;
@@ -948,6 +949,7 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
         ready: () => showBook(self),
         front: () => { book = self; },
         rows: (from, count, table, level) => client!.sendRequest('soro/table/rows', { uri: of(), table, from, count, level }),
+        edge: (row, column, step, table, level) => client!.sendRequest('soro/table/edge', { uri: of(), table, row, column, step, level }),
         copy: async (block, cut, table) => {
             const answer = await client!.sendRequest<{ text: string } | null>('soro/table/copy', { uri: of(), table, ...block });
             if (!answer) return undefined;

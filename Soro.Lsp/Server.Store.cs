@@ -212,6 +212,16 @@ public sealed partial class Server
         return new { from, total = store.ShownCount, rows = store.Shown(from, count).Select(r => new { line = r.Line, cells = r.Cells, mark = marked?.GetValueOrDefault(r.Line) }).ToArray() };
     }, whileRead: true);
 
+    /// <summary>Where Ctrl and ↑ or ↓ take the active cell, as in a spreadsheet: `row` and `column` from 0, `step` +1 or -1 (DESIGN.md §11.66).</summary>
+    [JsonRpcMethod("soro/store/edge")]
+    public object? StoreEdge(JsonElement p) => WithStore(p, store =>
+    {
+        int column = p.GetProperty("column").GetInt32();
+        var empty = GridMoves.Blocks((from, count) => [.. store.Shown(from, count).Select(r => column < r.Cells.Length ? r.Cells[column] : null)]);
+        return new { row = GridMoves.Edge(p.GetProperty("row").GetInt32(), Step(p), store.ShownCount, empty) };
+    }, whileRead: true);
+
+    static int Step(JsonElement p) => p.GetProperty("step").GetInt32() < 0 ? -1 : 1;
     const int MaxCopyRows = 200_000;
 
     [JsonRpcMethod("soro/store/copy")]

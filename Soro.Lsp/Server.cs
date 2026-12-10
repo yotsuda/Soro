@@ -524,6 +524,21 @@ public sealed partial class Server(JsonRpc rpc)
         return new { from, total = sheet.RowCount, rows = rows.Select(r => new { line = r.Line, cells = r.Cells }).ToArray() };
     }
 
+    /// <summary>Where Ctrl and ↑ or ↓ take the active cell of the grid (DESIGN.md §11.66).</summary>
+    [JsonRpcMethod("soro/sheet/edge")]
+    public object? SheetEdge(JsonElement p)
+    {
+        int column = p.GetProperty("column").GetInt32(), row = p.GetProperty("row").GetInt32();
+        static string? Of(string[] cells, int c) => c < cells.Length ? cells[c] : null;
+        if (SheetOf(p) is { } sheet)
+            return new { row = GridMoves.Edge(row, Step(p), sheet.RowCount, GridMoves.Blocks((from, count) => [.. sheet.Window(from, count).Select(r => Of(r.Cells, column))])) };
+        if (FileOf(p) is not { } file) return null;
+        return new { row = GridMoves.Edge(row, Step(p), file.RowCount, GridMoves.Blocks((from, count) =>
+        {
+            var (part, _) = file.Rows(from, count);
+            return [.. part.Window(0, count).Select(r => Of(r.Cells, column))];
+        })) };
+    }
     static (int, int, int, int) Block(JsonElement p) =>
         (p.GetProperty("firstRow").GetInt32(), p.GetProperty("firstColumn").GetInt32(), p.GetProperty("lastRow").GetInt32(), p.GetProperty("lastColumn").GetInt32());
 
@@ -1207,6 +1222,22 @@ public sealed partial class Server(JsonRpc rpc)
         return new { values = values.Select(v => new { value = v.Value, count = v.Count }), complete };
     }
 
+    /// <summary>
+    /// Where Ctrl and ↑ or ↓ take the active cell of a table of the book, as it is shown (filtered, sorted): a cell is
+    /// empty when it shows nothing (DESIGN.md §11.66). Null for the rows of a pivot's outline: the grid goes to the first
+    /// or the last row there.
+    /// </summary>
+    [JsonRpcMethod("soro/table/edge")]
+    public async Task<object?> TableEdge(JsonElement p)
+    {
+        int column = p.GetProperty("column").GetInt32(), row = p.GetProperty("row").GetInt32();
+        if (await Asked(p) is { Book: { } shown } && Variants.Views(shown).FirstOrDefault(v => v.Name == (p.GetProperty("table").GetString() ?? "")) is { } view)
+            return new { row = GridMoves.Edge(row, Step(p), view.Rows.Count, r => column >= view.Rows[r].Length || string.IsNullOrEmpty(view.Rows[r][column])) };
+        if (p.TryGetProperty("level", out var level) && level.ValueKind == JsonValueKind.Number && level.GetInt32() > 0) return null;
+        if (TableOf(p) is not var (book, t, _) || column < 0 || column >= t.Shown.Count) return null;
+        var by = t.Shown[column];
+        return new { row = GridMoves.Edge(row, Step(p), t.RowCount, r => book.Format(book.GetCell(t, r, by)).Length == 0) };
+    }
     /// <summary>
     /// The rows of a table the grid shows: `from` (from 0) and `count`. Each with the line of its
     /// CSV file (from 1; for a row no file holds, its place in the table), its cells as the report
