@@ -97,6 +97,25 @@ public sealed partial class Server(JsonRpc rpc)
         public void Forget(string table) { _viewed.Remove(table); _outlined.Remove(table); }
 
         /// <summary>
+        /// The book calculated anew: a table whose own order or rows were written otherwise (its `sort`, `where` or `top`)
+        /// is shown as the book has it again. The reader who rewrote them wants to see what the book does now, and a look
+        /// left over it hid that (DESIGN.md §11.63). Other lines rewritten leave the look as it is.
+        /// </summary>
+        public void Rewritten(Workbook? before, Workbook book)
+        {
+            if (before == null) return;
+            foreach (var name in Views.Keys.ToList())
+                if (before.FindTable(name)?.Decl is { } was && book.FindTable(name)?.Decl is { } now && Ordering(was) != Ordering(now))
+                {
+                    Views.Remove(name);
+                    Held.Remove(name);
+                    Forget(name);
+                }
+        }
+
+        static string Ordering(TableDecl d) => $"{d.SortAt?.Text}\n{d.WhereAt?.Text}\n{d.TopAt?.Text}";
+
+        /// <summary>
         /// The rows a table filtered or sorted in the preview showed when the reader typed in it, and how many rows the
         /// table that reads its file had then (DESIGN.md §11.62): shown again, in that order, as the grid of a CSV file
         /// holds its rows, until the reader filters or sorts again, or the rows of the file are more or fewer. A row is
@@ -676,6 +695,7 @@ public sealed partial class Server(JsonRpc rpc)
                     return;
                 }
             }
+            doc.Rewritten(doc.Book, book);
             doc.Book = book;
             doc.Unfinished = null;
             doc.BookText = text;
@@ -1126,7 +1146,9 @@ public sealed partial class Server(JsonRpc rpc)
         if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
         doc.Views.TryGetValue(table.Name, out var before);
         int? column = p.TryGetProperty("column", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : null;
-        Look(doc, table, new TableFilter(table.RowCount, before?.Filters ?? [], column, p.TryGetProperty("descending", out var d) && d.ValueKind == JsonValueKind.True, before?.Around));
+        // (`all`: the look let go as a whole, the filters and the marked rows too: as the book has it.)
+        bool all = p.TryGetProperty("all", out var a) && a.ValueKind == JsonValueKind.True;
+        Look(doc, table, new TableFilter(table.RowCount, all ? [] : before?.Filters ?? [], column, p.TryGetProperty("descending", out var d) && d.ValueKind == JsonValueKind.True, all ? null : before?.Around));
         await Republish(doc);
         return new { ok = true };
     }

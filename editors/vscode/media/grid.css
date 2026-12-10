@@ -36,6 +36,9 @@ body {
 #where .what { color: var(--vscode-foreground); }
 #where .books { color: var(--vscode-textLink-foreground); text-decoration: none; }
 #where .books:hover { text-decoration: underline; }
+#where .looked { color: var(--vscode-editorWarning-foreground, var(--vscode-foreground)); }
+#where .unlook { color: var(--vscode-textLink-foreground); text-decoration: none; cursor: pointer; }
+#where .unlook:hover { text-decoration: underline; }
 #stage { flex: 1; min-height: 0; min-width: 0; overflow: hidden; position: relative; }
 #stage:has(> #view[hidden]) { display: none; }
 #view { width: 100%; height: 100%; overflow: auto; outline: none; position: relative; zoom: var(--zoom, 1); }

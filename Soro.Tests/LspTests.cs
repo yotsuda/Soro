@@ -732,6 +732,69 @@ public class LspTests
         rpc.Dispose();
     }
 
+    // The book's own order or rows rewritten (its `sort`, `where`): the reader's look at the table is let go, and the
+    // table is shown as the book has it now. Other lines rewritten leave the look as it is (DESIGN.md §11.63).
+    [Fact]
+    public async Task A_look_at_a_table_is_let_go_when_its_sort_or_where_is_written_otherwise()
+    {
+        const string book = """
+            table all
+              key id
+              col kind
+              col amount : 円
+              - a, tool, 1200
+              - b, server, 300
+              - c, tool, 1500
+              - d, travel, 50
+
+            table m from all
+              sort amount
+            """;
+        var (rpc, client, uri, _) = await Open(book);
+        Take(client.Previews);
+        async Task<JsonElement> Ask(string method, object more) => await rpc.InvokeWithParameterObjectAsync<JsonElement>(method, more);
+        async Task<List<string>> Ids() => [.. (await Ask("soro/table/rows", new { uri, table = "m", from = 0, count = 20 }))
+            .GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("cells")[0].GetString()!)];
+        int version = 1;
+        async Task Typed(string text)
+        {
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = ++version }, contentChanges = new[] { new { text } } });
+            Take(client.Previews);
+        }
+        Assert.Equal(["d", "b", "a", "c"], await Ids());
+
+        // Sorted by its id here, from the last.
+        await Ask("soro/table/sort", new { uri, table = "m", column = 0, descending = true });
+        Take(client.Previews);
+        Assert.Equal(["d", "c", "b", "a"], await Ids());
+        // A cell of the book rewritten: the look stays.
+        string now = book.Replace("- b, server, 300", "- b, server, 2000");
+        await Typed(now);
+        Assert.Equal(["d", "c", "b", "a"], await Ids());
+        // Its `sort` rewritten: shown as the book sorts it now.
+        now = now.Replace("  sort amount", "  sort amount desc");
+        await Typed(now);
+        Assert.Equal(["b", "c", "a", "d"], await Ids());
+
+        // Filtered and sorted here, then its `where` written: shown as the book has it.
+        await Ask("soro/table/filter", new { uri, table = "m", filters = new[] { new { column = 1, text = "tool" } } });
+        await Ask("soro/table/sort", new { uri, table = "m", column = 0, descending = false });
+        Take(client.Previews);
+        Assert.Equal(["a", "c"], await Ids());
+        await Typed(now.Replace("  sort amount desc", "  where kind != \"travel\"\n  sort amount desc"));
+        Assert.Equal(["b", "c", "a"], await Ids());
+
+        // Let go as a whole from the preview (`all`): the filter and the sort.
+        await Ask("soro/table/filter", new { uri, table = "m", filters = new[] { new { column = 1, text = "tool" } } });
+        await Ask("soro/table/sort", new { uri, table = "m", column = 0, descending = false });
+        Take(client.Previews);
+        Assert.Equal(["a", "c"], await Ids());
+        await Ask("soro/table/sort", new { uri, table = "m", column = (int?)null, descending = false, all = true });
+        Take(client.Previews);
+        Assert.Equal(["b", "c", "a"], await Ids());
+        rpc.Dispose();
+    }
+
     // A cell typed in a table the reader has filtered and sorted: its rows stay where they were, as in the grid of a CSV
     // file, until the reader filters or sorts again, or the table has more or fewer rows (DESIGN.md §11.62).
     [Fact]

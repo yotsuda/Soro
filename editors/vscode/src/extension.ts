@@ -1024,8 +1024,8 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             self.panel.post({ type: 'filtered', columns: filters.map(f => f.column) });
             return undefined;
         },
-        sort: async (column, descending, table) => {
-            await client!.sendRequest('soro/table/sort', { uri: of(), table, column, descending });
+        sort: async (column, descending, table, all) => {
+            await client!.sendRequest('soro/table/sort', { uri: of(), table, column, descending, all: !!all });
             return undefined;
         },
         values: (column, table) => client!.sendRequest('soro/table/values', { uri: of(), table, column }),

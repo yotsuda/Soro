@@ -768,6 +768,23 @@
             if (calculated.length) where.append(el('span', 'calc', say('whereCalc', calculated.join(', '))));
             // (What is typed here goes into the file's grid, and stays there until it is saved: said, for it is not seen here.)
             if (book.unsaved && book.unsaved.length) where.append(el('span', 'unsaved', say('whereUnsaved', book.unsaved.join(', '))));
+            // Sorted, filtered or cut to the marked rows here: said, with the way back to the book's order. Shown only by the
+            // arrow of a column, it went unseen over the book's `sort` (DESIGN.md §11.63).
+            const asked = !t.view ? t.filter : null;
+            if (asked) {
+                const name = c => (t.columns[c] && t.columns[c].name) || say('column', c + 1);
+                const parts = [];
+                if (asked.sortColumn !== null && asked.sortColumn !== undefined) parts.push(say('lookedSorted', name(asked.sortColumn), asked.descending ? '↓' : '↑'));
+                if (asked.filters && asked.filters.length) parts.push(say('lookedFiltered', asked.filters.map(f => name(f.column)).join(', ')));
+                if (asked.around !== null && asked.around !== undefined) parts.push(say('lookedMarked'));
+                if (parts.length) {
+                    where.append(el('span', 'looked', say('whereLooked', parts.join(', '))));
+                    const back = el('a', 'unlook', say('lookedClear'));
+                    back.href = '#';
+                    back.addEventListener('click', e => { e.preventDefault(); sorted = null; markFilters(); send('sort', { column: null, descending: false, all: true }); view.focus(); });
+                    where.append(back);
+                }
+            }
         } else if (!book && whereFile) {
             where.className = 'file';
             where.append(el('span', 'what', say(whereFile.readOnly ? 'whereFileRead' : 'whereFile')));
