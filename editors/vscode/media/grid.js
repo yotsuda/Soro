@@ -1175,6 +1175,8 @@
                 tab.append(markOf(CHART_MARKS[CHART_FAMILY[c.kind] || 'bar']), el('span', 'name', c.name));
                 tab.title = ['chart', c.source, c.note].filter(Boolean).join(' · ');
                 tab.dataset.name = c.name;
+                // Shown, a chart drawn in colors of its own (on a ground of its own): its tab in them too, one with it.
+                if (c.name === table) lookOfTab(tab, c);
                 tab.addEventListener('click', () => { if (c.name !== table) useChart(c); });
                 tab.addEventListener('dblclick', () => reveal(c.line));
                 tabs.append(tab);
@@ -1258,6 +1260,19 @@
             on.style.setProperty('--line', `color-mix(in srgb, ${text} 14%, ${ground})`);
             on.style.setProperty('--head', `color-mix(in srgb, ${text} 6%, ${ground})`);
         }
+    }
+
+    // The tab of the chart shown, in the ground, the text and the rules the chart is drawn in (see applyLook). A chart
+    // in the editor's colors, or a tab not shown, is left as every tab is.
+    function lookOfTab(tab, c) {
+        const set = CHART_PALETTES[c.colors];
+        if (!set) return;
+        const [ground, text] = set;
+        tab.classList.add('own-ground');
+        tab.style.setProperty('--vscode-editor-background', ground);
+        tab.style.setProperty('--vscode-editor-foreground', text);
+        tab.style.setProperty('--soft', `color-mix(in srgb, ${text} 62%, ${ground})`);
+        tab.style.setProperty('--line', `color-mix(in srgb, ${text} 14%, ${ground})`);
     }
 
     function useChart(c) {
