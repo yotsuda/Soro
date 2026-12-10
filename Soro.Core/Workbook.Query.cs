@@ -82,9 +82,11 @@ public sealed partial class Workbook
     // The rows a question lists (`TABLE`, `TABLE where CONDITION`); null when it is no question of rows, or cannot be
     // answered (then `said` is why).
     // `Columns`: the columns asked for after the table's name (`TABLE show A, B`), null when none were (then all of them).
+    // `sort A, B desc` and `top N` after: in that order, so many of them, as the lines under a table say it (DESIGN.md §11.94).
     (TableData Table, List<int> Rows, List<Column>? Columns)? RowsOf(string text, out string? said)
     {
         said = null;
+        (text, var sort, var top) = SortTop(text);
         var m = RowsQuery().Match(text);
         if (!m.Success) return null;
         if (!_tables.TryGetValue(m.Groups[1].Value, out var t))
@@ -101,7 +103,13 @@ public sealed partial class Workbook
             foreach (var name in m.Groups[2].Value.Split(',').Select(n => n.Trim()))
             {
                 if (name.Length == 0) { said = $"a column is missing after `{t.Name} show`: write `{t.Name} show A, B`"; return null; }
-                if (t.Find(name) is not { } column) { said = $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)})"; return null; }
+                if (t.Find(name) is not { } column)
+                {
+                    said = Regex.Match(name, @"^distinct\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } distinct
+                        ? $"each value once, with how many rows have it: {t.Name} by {distinct.Groups[1].Value}"
+                        : $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)})";
+                    return null;
+                }
                 if (!only.Contains(column)) only.Add(column);
             }
         }
@@ -125,7 +133,32 @@ public sealed partial class Workbook
                 if (b.B) rows.Add(r);
             }
         }
+        if (sort != null)
+        {
+            var keys = new List<(Column Column, bool Descending)>();
+            foreach (var part in sort.Split(',').Select(p => p.Trim()))
+            {
+                var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (words.Length is 0 or > 2 || words.Length == 2 && words[1] is not ("asc" or "desc")) { said = $"write the columns to sort by: {t.Name} sort A, B desc"; return null; }
+                if (t.Find(words[0]) is not { } column) { said = $"'{t.Name}' has no column '{words[0]}' to sort by (columns: {ColumnNames(t)})"; return null; }
+                AllCellsOf(t, column);
+                keys.Add((column, words.Length == 2 && words[1] == "desc"));
+            }
+            rows = [.. Sorted(t, rows, keys)];
+        }
+        if (top is { } n && rows.Count > n) rows = rows[..n];
         return (t, rows, only);
+    }
+
+    // A question of rows without its `sort …` and `top N`, and those.
+    static (string Asked, string? Sort, int? Top) SortTop(string text)
+    {
+        text = text.Trim();
+        int? top = null;
+        if (Regex.Match(text, @"\s+top\s+(\d+)$") is { Success: true } topped) { top = int.Parse(topped.Groups[1].Value); text = text[..topped.Index]; }
+        string? sort = null;
+        if (TopLevel(text, " sort ") is >= 0 and var at) { sort = text[(at + 6)..].Trim(); text = text[..at]; }
+        return (text, sort, top);
     }
 
     // ---- what a text quotes of the book ----
@@ -203,7 +236,7 @@ public sealed partial class Workbook
             if (_making is { } making) making.Loose = true;
             return $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
         }
-        if (question.Length == 0) return Failed("nothing is asked: write a table, a table with its columns (`TABLE: A, B`) or with `where`, or an expression");
+        if (question.Length == 0) return Failed("nothing is asked: write a table, a table with its columns (`TABLE show A, B`) or with `where`, or an expression");
         if (RowsOf(question, out var said) is var (t, rows, only))
         {
             if (rows.Count == 0) return $"\n\n*{Plain(t.Name)}: no rows*\n\n";
@@ -274,7 +307,15 @@ public sealed partial class Workbook
         var shown = show < 0 ? [] : TopLevelParts(front[(show + 6)..]).Where(a => a.Length > 0).ToList();
         var keys = TopLevelParts(tail).Where(k => k.Length > 0).ToList();
         string? wrong = null;
-        if (TopLevel(tail, ":") is >= 0 and var colon)
+        // KQL's `T top 5 by ms` is the 5 rows with the largest ms (DESIGN.md §11.94): `by` here groups, so it is said how
+        // the rows are listed so, and how groups are.
+        if (Regex.Match(table, @"^(\S+)\s+top\s+(\d+)$") is { Success: true } kql)
+        {
+            table = kql.Groups[1].Value;
+            string key = string.Join(", ", keys);
+            wrong = $"`by` groups rows here (not KQL's `top N by`, which sorts): the {kql.Groups[2].Value} rows with the largest {key}: {table} sort {key} desc top {kql.Groups[2].Value}; the {kql.Groups[2].Value} groups with the most rows: {table} by {key} top {kql.Groups[2].Value}";
+        }
+        else if (TopLevel(tail, ":") is >= 0 and var colon)
             wrong = $"what each group shows is written after show, before where and by: {table} show {tail[(colon + 1)..].Trim()}{(condition.Length > 0 ? " where " + condition : "")} by {tail[..colon].Trim()}{(top is { } n ? " top " + n : "")}";
         else if (TopLevel(" " + condition + " ", " show ") >= 0)
             wrong = $"what each group shows comes before the condition: {table} show count() where … by …";
@@ -413,7 +454,7 @@ public sealed partial class Workbook
             }
             return null;
         }
-        if (RowsQuery().Match(text) is { Success: true } rows)
+        if (RowsQuery().Match(SortTop(text).Asked) is { Success: true } rows)
             return rows.Groups[3].Success ? Try("the condition", rows.Groups[3].Value) : null;
         return Try($"'{text}'", text);
     }
@@ -453,8 +494,8 @@ public sealed partial class Workbook
             foreach (var item in keys.Concat(what))
                 formulas.Add(Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item);
         }
-        else if (TopLevel(" " + query[first.Length..].Trim(), " where ") is >= 0 and var w)
-            formulas.Add((" " + query[first.Length..].Trim())[(w + 7)..]);
+        else if (TopLevel(" " + SortTop(query).Asked[first.Length..].Trim(), " where ") is >= 0 and var w)
+            formulas.Add((" " + SortTop(query).Asked[first.Length..].Trim())[(w + 7)..]);
         foreach (var f in formulas)
         {
             Formula parsed;

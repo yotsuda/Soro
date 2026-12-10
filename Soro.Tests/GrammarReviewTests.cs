@@ -30,4 +30,62 @@ public class GrammarReviewTests
         Assert.Contains("=> 0:00:02.500", wb.Query("timespan(\"2.5s\")"));
         Assert.Contains("by the name of its type: timespan(\"2.5s\")", wb.Query("span(\"2.5s\")"));
     }
+
+    static Workbook Errors()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "e.csv"), "file,ms,status,msg\na.log,120,401,x\nb.log,300,200,\nc.log,90,401,y\na.log,50,500,z\n");
+        return new Workbook("table e from e.csv\n\npivot byFile from e\n  rows file\n  col n = count()\n", dir);
+    }
+
+    [Fact]
+    public void A_question_of_rows_is_put_in_order_and_cut_as_the_lines_under_a_table_say_it()
+    {
+        var wb = Errors();
+        var slowest = wb.Query("e show file, ms where status != 200 sort ms desc top 2");
+        Assert.StartsWith("e: 2 of 4 rows", slowest);
+        Assert.Matches(@"a\.log\s+120[\s\S]*c\.log\s+90", slowest);
+        Assert.DoesNotContain("50", slowest);
+        Assert.Contains("has no column 'x' to sort by", wb.Query("e sort x"));
+        Assert.Null(Workbook.Unreadable("e where status != 200 sort ms desc top 2"));
+        // What `having` is told to write is so.
+        Assert.StartsWith("byFile: 1 of 3 rows", wb.Query("byFile where n > 1"));
+        Assert.Contains("e show count(), most = max(ms)", wb.Query("e show count(), most = max(ms) by file top 1"));
+    }
+
+    [Theory]
+    // KQL's `top N by` sorts; `by` here groups.
+    [InlineData("e top 2 by ms", "the 2 rows with the largest ms: e sort ms desc top 2")]
+    [InlineData("e where status == 401", "`=` compares, once")]
+    [InlineData("e where status === 401", "`=` compares, once")]
+    [InlineData("e where status = 401 && ms > 100", "write `and`")]
+    [InlineData("e where status = 401 || ms > 100", "write `or`")]
+    [InlineData("e where !(status = 401)", "write `not (…)`")]
+    [InlineData("e where status <> 401", "write `!=`")]
+    [InlineData("e where msg is null", "write `A = empty`")]
+    [InlineData("e where msg is not null", "write `A != empty`")]
+    [InlineData("e where msg = null", "an empty cell is `empty` in Soro")]
+    [InlineData("e where status in (401, 403)", "there is no `in`")]
+    [InlineData("e where msg like \"x%\"", "there is no `like`")]
+    [InlineData("e where msg contains \"x\"", "write `has`")]
+    [InlineData("e where msg =~ \"x\"", "write `has`")]
+    [InlineData("e where ms between 100 and 300", "write `A >= 1 and A <= 2`")]
+    [InlineData("e where status = '401'", "double quotes")]
+    [InlineData("e show count(*) by file", "not count(*)")]
+    [InlineData("e show count() by file having count() > 1", "PIVOT where n > 1")]
+    [InlineData("e order by ms", "write `sort A desc`")]
+    [InlineData("e limit 2", "write `top N`")]
+    [InlineData("e | where status = 401", "not a pipe")]
+    [InlineData("e show distinct file", "each value once, with how many rows have it: e by file")]
+    public void What_another_language_writes_is_told_how_Soro_writes_it(string asked, string told) =>
+        Assert.Contains(told, Errors().Query(asked));
+
+    [Fact]
+    public void A_way_of_another_language_inside_a_text_is_no_matter_and_a_formula_that_reads_is_not_told_anything()
+    {
+        var wb = Errors();
+        Assert.StartsWith("e: 0 of 4 rows", wb.Query("e where msg = \"wow!\""));
+        Assert.Contains("ends too early", wb.Query("e where msg = \"it's\" +"));
+        Assert.DoesNotContain("double quotes", wb.Query("e where msg = \"it's\" +"));
+    }
 }

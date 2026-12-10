@@ -5026,3 +5026,28 @@ pivot の `cols 科目` を `across 科目` にした。view の `across` と同
 
 `span(t)` を `timespan(t)` にした。型の名前と同じ名前で、`text()`、`number()`、`date()`、`datetime()` と揃う。`span(…)` は、`month(…)` と同じく、エラーにして書き方を示す（`timespan("2.5s")`）。
 - 関数の一覧のメッセージに、抜けていた `percentile` と `next` も足した。色付けの文法ファイルにあった `month` と `year` は、関数ではない（`.month` と書く）ので、外した。代わりに、抜けていた集計関数を足した。
+
+### 11.94 問い合わせの行も `sort` と `top` で並べて切る。KQL の `top N by` には書き方を示す（§11.91 の B6）
+
+**問題**: KQL の `errors top 5 by ms` は「ms の大きい順に 5 行」という意味で、Soro の `by`（まとめる）と意味が違う。KQL に慣れた AI は、こう書く。そのうえ、行を並べる問い合わせ自体が書けなかった。`table B from A` の下には `sort` と `top` を書けるのに、問い合わせには書けなかった。
+
+**決めたこと**:
+- 行の問い合わせにも、表の下の行と同じ語で `sort` と `top` を書けるようにした: `TABLE show A, B where … sort A desc top 10`。並びは、出すもの、どの行から、どの順で、いくつ。md の `{{ … }}` でも同じ（同じ `RowsOf` で答える）。`sort` の列の書き方は、表の下の `sort` と同じ（列の名前に `desc` か `asc`）。並べ方も、表の下の `sort` と同じ `Sorted` を使う。
+- `TABLE top N by X` には、「ここで `by` はまとめる。KQL の `top N by` は並べる」と言う。そして、大きい順の N 行（`TABLE sort X desc top N`）と、行の多い N 組（`TABLE by X top N`）の、両方の書き方を示す。
+- `sort` と `top` を外すのは、`SortTop` 1 つにまとめた。答えるとき（`RowsOf`）、ファイルを読む前に書き方を確かめるとき（`Unreadable`）、名前を確かめるとき（`UnknownNames`）の 3 か所で使う。
+- ついでに、md の `{{ }}` が空のときのメッセージに残っていた `TABLE: A, B` を、`TABLE show A, B` に直した（§11.89 で直し忘れていた）。
+
+### 11.95 ほかの言語の書き方には、Soro での書き方を示す。KQL の `has` との違いはガイドに書く（§11.91 の B7、B9）
+
+**問題**: SQL、C#、KQL、JavaScript の書き方で書くと、`<>` のほかは「unexpected 'is'」のようなメッセージしか出なかった。AI は、何に直せばよいか分からない。調べた 27 の書き方のうち、直し方まで言えていたのは `<>` だけだった。
+
+**決めたこと**: 式が読めなかったときだけ、書かれた文字列を、ほかの言語の書き方の一覧（`ExprParser.OtherWays`）と照らす。当てはまったものの、Soro での書き方をメッセージに足す。
+- `==` や `===` → `=`。`&&` → `and`。`||` → `or`。`!` → `not (…)`。`=~` → `has` か `match`。
+- `is null` → `= empty`。`is not null` → `!= empty`。`null`、`nil`、`None`、`undefined` という名前 → `empty`（SR201）。
+- `in (…)` → `A = 1 or A = 2`。`like` → `has` か `match`。`contains` → `has`。`between` → `>= and <=`。`'text'` → `"text"`。`count(*)` → `count()`。
+- `order by` → `sort`。`limit` → `top`。`having` → pivot を `PIVOT where n > 1` と問う。`distinct` → `TABLE by A`。`T | where` → 1 行の問い合わせ。
+- 読めた式には、何も言わない。たとえば、`like` という名前の列を使った式は、そのまま読む。文字列の中の `!` や `'` も、ほかの言語の書き方とは見なさない（照らす前に、`"…"` を外す）。
+- 新しい語を予約語には足していない。`in` や `like` を演算子として読むことは、しない。どれも、すでにある書き方で書ける。
+- ガイドの §9 に、一覧と、`by` が KQL のように並べはしないことを書いた。KQL の `has` は語に一致するかを見るが、Soro の `has` は文字列のどこかに含まれていればよい。このことをガイドに一言書いた（B7）。拾う行が増える向きにずれるだけなので、メッセージは足していない。
+
+**確かめた**: 上の書き方 22 通りを 1 つずつテストにした。どれも、Soro での書き方を言う。文字列の中の `!` と `'` では何も言わないこと。示した `having` の書き方（`PIVOT where n > 1`）で、本当に答えが出ること。`sort … top` で、並べて切ること。陽性対照: `ExprParser.cs`、`Workbook.Query.cs`、`Workbook.Eval.cs` を前の版に戻すと、GrammarReviewTests の 26 のうち 22 が落ちた。戻したあとのハッシュは同じだった。全テスト 680 件と e2e も通った。

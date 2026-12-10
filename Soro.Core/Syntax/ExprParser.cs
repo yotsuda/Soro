@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Soro.Syntax;
 
@@ -29,8 +30,40 @@ public sealed class ExprParser
             if (parser.Cur.Kind != Tok.End) throw new SyntaxException($"unexpected '{parser.Cur.Text}'");
             return new Formula(root, text);
         }
-        // (Not equal is written as in most languages, not as in SQL or VB.)
-        catch (SyntaxException e) when (text.Contains("<>")) { throw new SyntaxException($"{e.Message}: `<>` is not how Soro says \"not equal\": write `!=` (種別 != \"RES\"), or `not (A = B)`"); }
+        // What another language writes otherwise, told how Soro writes it: only when the formula cannot be read, so a column
+        // named `like` is no matter (DESIGN.md §11.95).
+        catch (SyntaxException e) when (Elsewhere(text) is { } how) { throw new SyntaxException($"{e.Message}: {how}"); }
+    }
+
+    // The ways of other languages (SQL, C#, KQL, JavaScript) an AI writes from habit, and how Soro writes each.
+    static readonly (Regex Written, string How)[] OtherWays =
+    [
+        (new(@"<>"), "`<>` is not how Soro says \"not equal\": write `!=` (種別 != \"RES\"), or `not (A = B)`"),
+        (new(@"={2,}"), "`=` compares, once: status = 401"),
+        (new(@"&&"), "write `and`"),
+        (new(@"\|\|"), "write `or`"),
+        (new(@"=~"), "write `has` (the text anywhere, large and small letters alike), or match(A, \"REGEX\")"),
+        (new(@"!(?!=)"), "write `not (…)`; `!=` is not equal"),
+        (new(@"\bis\s+not\s+(null|empty)\b", RegexOptions.IgnoreCase), "write `A != empty`"),
+        (new(@"\bis\s+(null|empty)\b", RegexOptions.IgnoreCase), "write `A = empty`"),
+        (new(@"\b(not\s+)?in\s*\(", RegexOptions.IgnoreCase), "there is no `in`: write `A = 1 or A = 2`"),
+        (new(@"\blike\b", RegexOptions.IgnoreCase), "there is no `like`: `A has \"text\"` (anywhere in it), or match(A, \"^x\") for a pattern"),
+        (new(@"\bcontains\b"), "write `has`: A has \"text\""),
+        (new(@"\bbetween\b", RegexOptions.IgnoreCase), "write `A >= 1 and A <= 2`"),
+        (new(@"'"), "text is written in double quotes: \"401\""),
+        (new(@"\(\s*\*\s*\)"), "count() counts the rows: write count(), not count(*)"),
+        (new(@"\border\s+by\b", RegexOptions.IgnoreCase), "write `sort A desc` (and `top N` for so many): TABLE where … sort A desc top 10"),
+        (new(@"\blimit\s+\d", RegexOptions.IgnoreCase), "write `top N`: TABLE sort A desc top 10"),
+        (new(@"\bhaving\b", RegexOptions.IgnoreCase), "there is no `having`: what each group comes to is a pivot of the book (`col n = count()`), asked as a table: PIVOT where n > 1"),
+        (new(@"\bdistinct\b", RegexOptions.IgnoreCase), "each value once, with how many: TABLE by A"),
+        (new(@"^\s*[\p{L}_][\p{L}\p{Nd}_]*\s*\|"), "a question is one line, not a pipe: TABLE show A, B where … sort A desc top 10"),
+    ];
+
+    // (Of what stands outside the texts in double quotes: `"wow!"` is no `!`.)
+    static string? Elsewhere(string text)
+    {
+        var bare = Regex.Replace(text, "\"[^\"]*\"", "\"\"");
+        return OtherWays.FirstOrDefault(w => w.Written.IsMatch(bare)).How;
     }
 
     Token Cur => _tokens[_pos];

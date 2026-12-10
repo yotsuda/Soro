@@ -331,6 +331,8 @@ public sealed partial class Workbook
             if (ctx.Table != null) known.Add($"columns of '{ctx.Table.Name}': {ColumnNames(ctx.Table)}");
             if (_values.Count > 0) known.Add($"values: {string.Join(", ", _values.Keys)}");
             known.Add($"tables: {string.Join(", ", _tables.Keys)}");
+            // (What other languages call nothing is `empty` here: DESIGN.md §11.95.)
+            if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"an empty cell is `empty` in Soro: A = empty, A != empty, A ?? 0");
             return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)})");
         }
 
