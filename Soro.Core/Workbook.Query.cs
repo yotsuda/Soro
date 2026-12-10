@@ -228,7 +228,7 @@ public sealed partial class Workbook
         return value is ErrorValue error ? Failed($"error {error.Code}: {error.Message}") : Plain(Format(value));
     }
 
-    // ---- a question that groups: `TABLE where … by COLUMN, COLUMN: count(), max(ms) top 5` ----
+    // ---- a question that groups: `TABLE show count(), max(ms) where … by COLUMN, COLUMN top 5` ----
 
     // Where a word stands in a question at the top (not in brackets or quotes): -1 when it does not.
     static int TopLevel(string text, string word, int from = 0)
@@ -256,29 +256,46 @@ public sealed partial class Workbook
         return parts;
     }
 
-    /// <summary>
-    /// A question that counts by some columns, without a pivot in the book: `errors where status = 401 by file: count()
-    /// top 5`. The rows of TABLE (those `where` keeps) grouped by the columns after `by`; for each group what is written
-    /// after `:` (`count()` when nothing is), the largest of the first first; `top N`: so many groups. It is a pivot made
-    /// for the question and thrown away: the book is not changed. Null for a question that is not one.
-    /// </summary>
-    string? Grouped(string text, int maxRows)
+    // The parts of a question that groups (DESIGN.md §11.90): `TABLE show WHAT, … where CONDITION by KEY, … top N`, in the
+    // order an aggregate says them (`count(where … by …)`) and SQL does (SELECT, WHERE, GROUP BY, LIMIT). Null: no `by`, so
+    // no such question. `Wrong`: it is written otherwise (the colon it was written with once; `show` after `where`), and how.
+    static (string Table, List<string> Shown, string Condition, List<string> Keys, int? Top, string? Wrong)? GroupParts(string text)
     {
         text = text.Trim();
         int by = TopLevel(text, " by ");
         if (by < 0) return null;
         string head = text[..by].Trim(), tail = text[(by + 4)..].Trim();
-        int where = TopLevel(head, " where ");
-        string tableName = (where < 0 ? head : head[..where]).Trim(), condition = where < 0 ? "" : head[(where + 7)..].Trim();
-        if (FindTable(tableName) is not { } table) return null;
-
         int? top = null;
         if (Regex.Match(tail, @"\s+top\s+(\d+)\s*$") is { Success: true } topped) { top = int.Parse(topped.Groups[1].Value); tail = tail[..topped.Index].Trim(); }
-        int colon = TopLevel(tail, ":");
-        var keys = TopLevelParts(colon < 0 ? tail : tail[..colon]).Where(k => k.Length > 0).ToList();
-        var asked = colon < 0 ? ["count()"] : TopLevelParts(tail[(colon + 1)..]).Where(a => a.Length > 0).ToList();
-        if (keys.Count == 0) return $"write the columns to group by after `by`: `{table.Name} by COLUMN: count()`";
-        if (asked.Count == 0) asked = ["count()"];
+        int where = TopLevel(head, " where ");
+        string front = (where < 0 ? head : head[..where]).Trim(), condition = where < 0 ? "" : head[(where + 7)..].Trim();
+        int show = TopLevel(front, " show ");
+        string table = (show < 0 ? front : front[..show]).Trim();
+        var shown = show < 0 ? [] : TopLevelParts(front[(show + 6)..]).Where(a => a.Length > 0).ToList();
+        var keys = TopLevelParts(tail).Where(k => k.Length > 0).ToList();
+        string? wrong = null;
+        if (TopLevel(tail, ":") is >= 0 and var colon)
+            wrong = $"what each group shows is written after show, before where and by: {table} show {tail[(colon + 1)..].Trim()}{(condition.Length > 0 ? " where " + condition : "")} by {tail[..colon].Trim()}{(top is { } n ? " top " + n : "")}";
+        else if (TopLevel(" " + condition + " ", " show ") >= 0)
+            wrong = $"what each group shows comes before the condition: {table} show count() where … by …";
+        else if (keys.Count == 0)
+            wrong = $"write the columns to group by after `by`: `{table} show count() by COLUMN`";
+        return (table, shown, condition, keys, top, wrong);
+    }
+
+    /// <summary>
+    /// A question that counts by some columns, without a pivot in the book: `errors show count() where status = 401 by
+    /// file top 5`. The rows of TABLE (those `where` keeps) grouped by the columns after `by`; for each group what is
+    /// written after `show` (`count()` when nothing is), the largest of the first first; `top N`: so many groups. It is a
+    /// pivot made for the question and thrown away: the book is not changed. Null for a question that is not one.
+    /// </summary>
+    string? Grouped(string text, int maxRows)
+    {
+        if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong)) return null;
+        if (FindTable(tableName) is not { } table) return null;
+        if (wrong != null) return wrong;
+        // (A key named again among what is shown, as SQL writes it in its SELECT: the key stands first all the same.)
+        var asked = what.Where(a => !keys.Contains(a) && !keys.Any(k => Regex.IsMatch(k, $@"^{Regex.Escape(a)}\s*=(?!=)"))).ToList();
         if (asked.Count == 0) asked = ["count()"];
 
         // A key or a thing asked: `name = formula`, or a name made from the formula (count() is `count`, max(ms) `max_ms`,
@@ -357,7 +374,8 @@ public sealed partial class Workbook
         var right = Enumerable.Range(0, grid[0].Length).Select(c => results.Take(shown).Select(r => c < keyed.Count ? r.Keys[c] : r.Values[c - keyed.Count]).FirstOrDefault(x => x is not EmptyValue) is NumberValue or SpanValue).ToArray();
         var widths = Enumerable.Range(0, grid[0].Length).Select(c => grid.Max(row => TextReport.Width(row[c].Replace('\n', ' ')))).ToArray();
         var sb = new StringBuilder();
-        sb.AppendLine($"{table.Name}{(condition.Length > 0 ? $" where {condition}" : "")} by {string.Join(", ", keys)}: {results.Count:#,0} groups"
+        // (The question said back as it is written now, then what it came to: not `by KEY:`, which reads as the colon it was once written with.)
+        sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")} by {string.Join(", ", keys)}{(top is { } n ? $" top {n}" : "")} — {results.Count:#,0} groups"
             + (shown < results.Count ? $", the {shown:#,0} with the largest {columns[0].Name}" : $", the largest {columns[0].Name} first"));
         if (shown == 0) return sb.ToString().TrimEnd();
         foreach (var row in grid)
@@ -384,14 +402,11 @@ public sealed partial class Workbook
             catch (SyntaxException e) { return $"cannot read {what}: {e.Message}"; }
         }
         if (Regex.IsMatch(text, @"^\S+\s+marked(\s+\d+)?$")) return null;
-        int by = TopLevel(text, " by ");
-        if (by >= 0)
+        if (GroupParts(text) is var (_, shown, condition, keys, _, wrong))
         {
-            string head = text[..by], tail = Regex.Replace(text[(by + 4)..], @"\s+top\s+\d+\s*$", "");
-            int where = TopLevel(head, " where ");
-            if (where >= 0 && Try("the condition", head[(where + 7)..]) is { } badWhere) return badWhere;
-            int colon = TopLevel(tail, ":");
-            foreach (var item in TopLevelParts(colon < 0 ? tail : tail[..colon]).Concat(colon < 0 ? [] : TopLevelParts(tail[(colon + 1)..])).Where(i => i.Length > 0))
+            if (wrong != null) return wrong;
+            if (condition.Length > 0 && Try("the condition", condition) is { } badWhere) return badWhere;
+            foreach (var item in keys.Concat(shown))
             {
                 var formula = Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item;
                 if (Try($"`{item}`", formula) is { } bad) return bad;
@@ -432,16 +447,14 @@ public sealed partial class Workbook
 
         // The formulas of the question: the condition, the keys and what is asked of a question that groups.
         var formulas = new List<string>();
-        string rest = query[first.Length..].Trim();
-        int by = TopLevel(" " + rest, " by ");
-        string head = by >= 0 ? (" " + rest)[..by] : " " + rest, tail = by >= 0 ? Regex.Replace((" " + rest)[(by + 4)..], @"\s+top\s+\d+\s*$", "") : "";
-        if (TopLevel(head, " where ") is >= 0 and var w) formulas.Add(head[(w + 7)..]);
-        if (by >= 0)
+        if (GroupParts(query) is var (_, what, condition, keys, _, _))
         {
-            int colon = TopLevel(tail, ":");
-            foreach (var item in TopLevelParts(colon < 0 ? tail : tail[..colon]).Concat(colon < 0 ? [] : TopLevelParts(tail[(colon + 1)..])).Where(i => i.Length > 0))
+            if (condition.Length > 0) formulas.Add(condition);
+            foreach (var item in keys.Concat(what))
                 formulas.Add(Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item);
         }
+        else if (TopLevel(" " + query[first.Length..].Trim(), " where ") is >= 0 and var w)
+            formulas.Add((" " + query[first.Length..].Trim())[(w + 7)..]);
         foreach (var f in formulas)
         {
             Formula parsed;

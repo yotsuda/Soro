@@ -4976,6 +4976,26 @@ given
 - `given` での `show` は、「見せる列」ではなく「下の行が値を与える列（この順で）」という意味になる。少しずれるが、列の選び方と並べ方としては同じなので、同じ語にした。
 - 変えたところ: 問い合わせの読み取り（`Workbook.Query` の `RowsQuery`）、`RowsSet.Read`、`given` の中の見出しの列も名前を変える処理（`GridEditor`）、`{{ TABLE show ` の後ろの列の補完（LSP）、MCP のツールの説明、ガイド、FEATURES、サンプル（logs.soro、work.soro）、テスト。
 
-**残っている `:`**: soro_query の、まとめる問い合わせ `TABLE where … by KEY: count(), max(ms) top 5` の `:`。キーと、まとめて出すものとを分けている。これも `show` で書けるかどうかは、別に決める。
+**残っていた `:`**: soro_query の、まとめる問い合わせ `TABLE where … by KEY: count(), max(ms) top 5` の `:`。キーと、まとめて出すものとを分けていた。§11.90 で `show` に置き換えた。
 
 **確かめた**: 単体テスト。`{{ items show amount, id }}` と、`show … where …`。列が欠けているとき、無い列、無い表。`where` を先に書いた順番のエラー。`{{ items: id }}` を表として読まないこと。`given` を `show` で書けば通ること、`:` で書けばエラーになって新しい書き方を示すこと。名前を変えると、`given` の見出しの列も変わること。`{{ items show ` の後ろで列を補完すること。陽性対照: 問い合わせと `given` の読み取りを前の版に戻すと、9 つ落ちた。戻したあとのハッシュは同じだった。全テスト 654 件と e2e も通った。
+
+### 11.90 まとめる問い合わせも `show` で書く。並びは SQL と同じ（2026-12-10、利用者が決めた）
+
+**問題**: soro_query の、まとめる問い合わせ `errors where status = 401 by file: count(), max(ms) top 5` には、型ではない `:` が残っていた（§11.89）。`by キー: 出すもの` という形は、ほかのどの言語にも無い。Soro の文を書くのは、人よりも AI のほうが多い。AI がガイドを見ずに正しく書ける形ではなかった。
+
+**決めたこと**:
+```
+errors show count(), 最長 = max(ms) where status = 401 by file top 5
+```
+- 並びは「何を出すか（`show`）、どの行から（`where`）、何でまとめるか（`by`）、いくつ（`top`）」。SQL の `SELECT … WHERE … GROUP BY … LIMIT` と同じで、Kusto の `summarize 出すもの by キー` とも同じ。Soro の中でも、集計関数の `count(where … by …)` や、§11.89 の `明細 show … where …` と同じ順になる。`show` の並びは、予約語の `where` か `by` が来たところで終わる。
+- `show` を省くと、今までどおり `count()` を出す（`errors by file top 5`）。
+- AI が間違えやすい書き方を、受け入れるか、正しい書き方を示すかした。
+  - SQL の癖で、キーも `show` に書いた場合（`o show product, count() by product`）: 受け入れる。キーは、今までどおり先頭に 1 度だけ出す。
+  - 古い `:` の形で書いた場合: その問い合わせを、新しい形に書き直して示す（`what each group shows is written after show, before where and by: o show count(), most = max(qty) where qty > 2 by product top 1`）。AI は、それを写せば次の 1 回で直せる。
+  - `show` を `where` の後ろに書いた場合: 「出すものは条件の前に書く」と言う。
+- 答えの見出しも、問い合わせを新しい形で書き直して示す（`o show count() by rep — 3 groups, …`）。前は `o by rep: 3 groups` と書いていた。答えを読んだ AI が、この `by rep:` を書き方として写すおそれがあった。
+- 問い合わせの分け方は `GroupParts` 1 つにまとめた。答えるとき（`Grouped`）、ファイルを読む前に書き方を確かめるとき（`Unreadable`）、名前を確かめるとき（`UnknownNames`）の 3 か所で使う。
+- 直したところ: MCP のツールの説明（§11.89 で直し忘れていた `明細: 品目` の例も）、TASKS_FOR_LLM（同じく、直し忘れていた `全体: 時刻, …` と `明細: 品目, 数量` も）、テスト。
+
+**確かめた**: 単体テスト。新しい形で、まとめる、条件で絞る、上からいくつ、式でまとめる、の各場合。古い形と、順番が違う形のときの言い方。キーを `show` に重ねて書いても、1 度だけ出ること。ファイルを読む前の確かめ（`Unreadable`、`UnknownNames`）も、新しい形で通ること。陽性対照: `Workbook.Query.cs` を前の版に戻すと、SourcesTests が 3 つ落ちた。戻したあとのハッシュは同じだった。全テスト 654 件と e2e も通った。

@@ -569,13 +569,23 @@ public class SourcesTests
         File.WriteAllText(Path.Combine(dir, "o.csv"), Orders);
         var wb = new Workbook("table o from o.csv\n", dir);
         var answer = wb.Query("o by rep");
-        Assert.Contains("o by rep: 3 groups, the largest count first", answer);
+        Assert.Contains("o show count() by rep — 3 groups, the largest count first", answer);
         Assert.Matches(@"rep\s+count\s*\n\s*a\s+2", answer);
-        var more = wb.Query("o where qty > 2 by product: count(), most = max(qty) top 1");
-        Assert.Contains("o where qty > 2 by product: 3 groups, the 1 with the largest count", more);
+        var more = wb.Query("o show count(), most = max(qty) where qty > 2 by product top 1");
+        Assert.Contains("o show count(), most = max(qty) where qty > 2 by product top 1 — 3 groups, the 1 with the largest count", more);
         Assert.Matches(@"product\s+count\s+most\s*\n\s*desk\s+2\s+5", more);
         Assert.DoesNotContain("more rows", more);
         Assert.Contains("'o' has no column 'x' to group by", wb.Query("o by x"));
+        // DESIGN.md §11.90: what is shown comes first, as SQL and an aggregate write it. The colon it was written with once,
+        // and `show` after the condition, are said with how to write them now; a key named again among what is shown (as
+        // SQL names it in its SELECT) is taken, and stands first once.
+        Assert.Equal("what each group shows is written after show, before where and by: o show count(), most = max(qty) where qty > 2 by product top 1",
+            wb.Query("o where qty > 2 by product: count(), most = max(qty) top 1"));
+        Assert.Contains("comes before the condition", wb.Query("o where qty > 2 show count() by product"));
+        var again = wb.Query("o show product, count() by product");
+        Assert.Matches(@"product\s+count\s*\n", again);
+        Assert.DoesNotMatch(@"product\s+product", again);
+        Assert.Contains("comes before the condition", Workbook.Unreadable("o where qty > 2 show count() by product"));
         // The book is as it was.
         Assert.Single(wb.Tables);
     }
@@ -672,10 +682,10 @@ public class SourcesTests
         Assert.Equal("2025-11-30 08:00:01.100", wb.Format(wb.GetCell(wb.FindTable("log")!, 0, wb.FindTable("log")!.Find("日時")!)));
         Assert.Equal(["1", "3", "5"], Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(wb.FindTable("log")!, r, wb.FindTable("log")!.Find("行")!))));
         // A question that cannot be read is said, and nothing is counted; `<>` is told how to write.
-        var wrong = wb.Query("log where 種別 <> \"RES\" by 種別: count()");
+        var wrong = wb.Query("log show count() where 種別 <> \"RES\" by 種別");
         Assert.StartsWith("cannot group so", wrong);
         Assert.Contains("write `!=`", wrong);
-        Assert.Contains("log where 内容 has \"400\" by 種別: 1 groups", wb.Query("log where 内容 has \"400\" by 種別: count()"));
+        Assert.Contains("log show count() where 内容 has \"400\" by 種別 — 1 groups", wb.Query("log show count() where 内容 has \"400\" by 種別"));
     }
 
     [Fact]
@@ -717,15 +727,15 @@ public class SourcesTests
         File.WriteAllText(Path.Combine(dir, "2025-11-30_T1.log"), RequestLog(30));
         string book = "table log from *.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<内容>.*)$\"\n  mask secrets\n  col 日時 = datetime(fileDate(), 時刻)\n  col 種別 = if(内容 has \"RES\", \"RES\", \"REQ\")\n";
         var wb = new Workbook(book, dir);
-        var answer = wb.Query("log by 日 = 日時.date, 種別: n = count() top 1");
-        Assert.Contains("log by 日 = 日時.date, 種別: 2 groups, the 1 with the largest n", answer);
+        var answer = wb.Query("log show n = count() by 日 = 日時.date, 種別 top 1");
+        Assert.Contains("log show n = count() by 日 = 日時.date, 種別 top 1 — 2 groups, the 1 with the largest n", answer);
         Assert.Matches(@"日\s+種別\s+n\s*\n\s*2025-11-30\s+(REQ|RES)\s+30", answer);
-        Assert.Contains("text(日時, \"HH\")", wb.Query("log by text(日時, \"HH\"): count()"));
+        Assert.Contains("text(日時, \"HH\")", wb.Query("log by text(日時, \"HH\")"));
         // Before the files: how the question is written, and names the book alone says.
-        Assert.Contains("write `!=`", Workbook.Unreadable("log where 種別 <> \"RES\" by 種別: count()"));
-        Assert.Null(Workbook.Unreadable("log where 種別 != \"RES\" by 日 = 日時.date: count()"));
-        Assert.Contains("'log' has no column '接続'", Workbook.UnknownNames(book, "log by 接続: count()"));
-        Assert.Null(Workbook.UnknownNames(book, "log where 種別 = \"REQ\" by 時刻: max(日時)"));
+        Assert.Contains("write `!=`", Workbook.Unreadable("log show count() where 種別 <> \"RES\" by 種別"));
+        Assert.Null(Workbook.Unreadable("log show count() where 種別 != \"RES\" by 日 = 日時.date"));
+        Assert.Contains("'log' has no column '接続'", Workbook.UnknownNames(book, "log by 接続"));
+        Assert.Null(Workbook.UnknownNames(book, "log show max(日時) where 種別 = \"REQ\" by 時刻"));
         // A table with `mask secrets` says how many of its rows hold one; its files are said by their pattern.
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR227" && d.Message.StartsWith("30 rows of 'log' in 1 files seem to hold a secret"));
         Assert.Contains("table log: 60 rows from *.log (1 files)", TextReport.Render(wb, 1));

@@ -71,11 +71,12 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    Soro does not know) does not sort with the others: tell the user.
 4. **Narrow down** with questions, not by reading rows:
    - where something is concentrated, without a pivot in the book: `全体 where 重さ = "Error" by
-     ファイル: count() top 5`; more than one thing: `by 元, 内容: count(), 最長 = max(所要) top 10`;
+     ファイル top 5` (`count()`, the number of rows, when nothing is shown); more than one thing: `全体 show count(), 最長 = max(所要) by 元, 内容 top 10`
+     (what to show first, then `where`, then `by`, as SQL writes it);
      by a formula of a row: `by 日 = 日時.date`, `by text(日時, "yyyy-MM-dd HH")` (no column needed)
    - `match` gives an empty cell where it finds nothing, without a word: check what it left out,
      `全体 where 内容 has "RES Status:" and 状態 = empty` (a status of `ERROR` that `(\d+)` did not take)
-   - `全体: 時刻, 元, 内容 where 内容 has "timeout"` (`has`: the text anywhere, case ignored)
+   - `全体 show 時刻, 元, 内容 where 内容 has "timeout"` (`has`: the text anywhere, case ignored)
    - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05 10:00:00` (a time in a formula, as logs write it)
    - `count(全体.内容 where 重さ = "Error")`
    - counts by source and weight: a pivot, then `soro_explain` on a cell says which rows it counts:
@@ -159,8 +160,8 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
      sort 所要 desc
    ```
    `soro_query` `遅い` (with `places: true`) lists them, slowest first, by file and line.
-   Percentiles: `percentile(app.所要, 95)`; by endpoint at once: `soro_query` `app by 要求: p95 =
-   percentile(所要, 95), 件数 = count() top 10`, or kept in the book, a pivot with `col p95 =
+   Percentiles: `percentile(app.所要, 95)`; by endpoint at once: `soro_query` `app show p95 =
+   percentile(所要, 95), 件数 = count() by 要求 top 10`, or kept in the book, a pivot with `col p95 =
    percentile(所要, 95)`, `sort p95 desc` and `top 10` under it.
 2. **Start and end are two lines** (an id joins them):
    ```
@@ -183,8 +184,8 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    col 所要 = if(種別 = "REQ", (応答 ?? 時刻) - 時刻, empty)
    ```
    (`時刻` must be a time with its day, to subtract: see above for a day in the file name. `所要` 0
-   with an empty `応答`: no answer came.) Then `soro_query` `app where 種別 = "REQ" by 内容:
-   最長 = max(所要) top 10`.
+   with an empty `応答`: no answer came.) Then `soro_query` `app show 最長 = max(所要) where
+   種別 = "REQ" by 内容 top 10`.
 3. **A silence**: the line after which nothing happened for long (of the same thread):
    `col 次まで = (next(時刻 by スレッド) ?? 時刻) - 時刻`, then `max(app.次まで)` or a table sorted by it.
    (`prev` the same way: the time since the line before. Both are empty at the ends: `?? 時刻`.)
@@ -213,7 +214,7 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
 - **What-if**: a `scenario` with other values; `soro_readBook` lays the scenarios side by side in
   the table `scenarios`. Do not copy the model to change an input.
 - **Guard the formulas**: a `test` with numbers worked out by hand (`given`, `expect`); with rows
-  under `given` (`明細: 品目, 数量` and `- a, 3`) it tests the formulas of columns. A failing test
+  under `given` (`明細 show 品目, 数量` and `- a, 3`) it tests the formulas of columns. A failing test
   is reported with how its value came out; `soro_explain` with `in` (the test's title) goes deeper.
 - **Find values**: a `solve` block, then `soro_solve` (`write: false` to look first). Do not try
   values by hand. `infeasible` and `unbounded` mean a condition is wrong or missing.

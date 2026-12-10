@@ -19,7 +19,7 @@ public sealed partial class Workbook
         /// </summary>
         public PivotGroups? Pivot => grouped ? table?.Groups : null;
 
-        /// <summary>In a question that groups (`T by k: count()`): an aggregate without a table name runs over these rows.</summary>
+        /// <summary>In a question that groups (`T show count() by k`): an aggregate without a table name runs over these rows.</summary>
         public (TableData Source, IReadOnlyList<int> Rows)? Group { get; init; }
         public int Cell => cell;
 
