@@ -2355,10 +2355,17 @@
         if (left < view.scrollLeft || widths[column] > room) view.scrollLeft = left;
         else if (left + widths[column] > view.scrollLeft + room) view.scrollLeft = left + widths[column] - room;
         draw();
-        if (selection && !isNewRow(selection.r1)) {
-            const r = selection.r1;
+        // The row: the active cell's while it is in sight; else (none selected yet, its row scrolled away, or the row to
+        // type a new one into) the first row in sight. Never no frame at all: the name lit with no frame moving was a
+        // press that seemed half taken.
+        const seen = Math.max(Math.floor((view.clientHeight - head.offsetHeight - filterBar.offsetHeight - (foot.hidden ? 0 : ROW)) / ROW), 1);
+        // (The first row wholly in sight: one half under the names would show half a frame.)
+        const top = Math.ceil(view.scrollTop * scale() / ROW - 0.05), held = rows - (isNewRow(rows - 1) ? 1 : 0);
+        if (held > 0) {
+            const now = selection ? selection.r1 : -1;
+            const r = now >= top && now < top + seen && now < held ? now : Math.min(top, held - 1);
             select(r, column, r, column);
-            if (from) glide(from);
+            if (from && r === now) glide(from);
         }
         const name = head.querySelector(`.cell[data-c="${column}"]`);
         if (name) { name.classList.remove('pointed'); void name.offsetWidth; name.classList.add('pointed'); setTimeout(() => name.classList.remove('pointed'), 1200); }
