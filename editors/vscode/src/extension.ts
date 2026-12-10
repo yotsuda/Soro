@@ -1028,6 +1028,18 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             await client!.sendRequest('soro/table/sort', { uri: of(), table, column, descending, all: !!all });
             return undefined;
         },
+        // The order sorted in here made the book's own: its sort line written, as one step Undo takes back.
+        sortToBook: async table => {
+            const answer = await client!.sendRequest<{ ok: boolean; message: string; edits: { startLine: number; endLine: number; text: string }[] } | null>(
+                'soro/table/sortToBook', { uri: of(), table });
+            if (!answer) return undefined;
+            if (!answer.ok) return { message: answer.message, bad: true };
+            const edit = new vscode.WorkspaceEdit();
+            const target = vscode.Uri.parse(of());
+            for (const e of answer.edits) edit.replace(target, new vscode.Range(e.startLine, 0, e.endLine, 0), e.text);
+            if (!await vscode.workspace.applyEdit(edit)) return { message: t('The book could not be changed.'), bad: true };
+            return undefined;
+        },
         values: (column, table) => client!.sendRequest('soro/table/values', { uri: of(), table, column }),
         marked: async (around, table) => {
             const answer = await client!.sendRequest<{ ok: boolean; message: string } | null>('soro/table/marked', { uri: of(), table, around });

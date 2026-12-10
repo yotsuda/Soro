@@ -795,6 +795,81 @@ public class LspTests
         rpc.Dispose();
     }
 
+    // The order a table is sorted in here written into the book: its column first in the `sort`, the keys there after
+    // it (what stands around them on the line stays); under the first line when there is none. Filters are not
+    // written (DESIGN.md §11.64).
+    [Fact]
+    public async Task The_order_sorted_in_the_preview_is_written_first_in_the_books_sort()
+    {
+        const string book = """
+            table all
+              key id
+              col kind
+              col amount : 円
+              - a, tool, 1200
+              - b, server, 300
+              - c, tool, 1500
+              - d, travel, 50
+
+            table m from all
+              sort kind, amount  // by kind
+            """;
+        var (rpc, client, uri, _) = await Open(book);
+        Take(client.Previews);
+        async Task<JsonElement> Ask(string method, object more) => await rpc.InvokeWithParameterObjectAsync<JsonElement>(method, more);
+        async Task<List<string>> Ids(string table) => [.. (await Ask("soro/table/rows", new { uri, table, from = 0, count = 20 }))
+            .GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("cells")[0].GetString()!)];
+        string Applied(string text, JsonElement answer)
+        {
+            var lines = text.Split('\n').ToList();
+            foreach (var e in answer.GetProperty("edits").EnumerateArray().Reverse())
+            {
+                int from = e.GetProperty("startLine").GetInt32(), to = e.GetProperty("endLine").GetInt32();
+                lines.RemoveRange(from, to - from);
+                lines.InsertRange(from, e.GetProperty("text").GetString()!.TrimEnd('\n').Split('\n'));
+            }
+            return string.Join("\n", lines);
+        }
+        int version = 1;
+        async Task Typed(string text)
+        {
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = ++version }, contentChanges = new[] { new { text } } });
+            Take(client.Previews);
+        }
+
+        // Not sorted here: nothing to write.
+        Assert.False((await Ask("soro/table/sortToBook", new { uri, table = "m" })).GetProperty("ok").GetBoolean());
+
+        // Sorted by amount from the largest, and filtered: the sort is written first, kind after it; the filter is not.
+        await Ask("soro/table/filter", new { uri, table = "m", filters = new[] { new { column = 1, text = "tool" } } });
+        await Ask("soro/table/sort", new { uri, table = "m", column = 2, descending = true });
+        Take(client.Previews);
+        Assert.Equal(["c", "a"], await Ids("m"));
+        var answer = await Ask("soro/table/sortToBook", new { uri, table = "m" });
+        Assert.True(answer.GetProperty("ok").GetBoolean(), answer.GetProperty("message").GetString());
+        string now = Applied(book, answer);
+        Assert.Contains("\n  sort amount desc, kind  // by kind", now);
+        Assert.DoesNotContain("where", now);
+        // Written: the book's `sort` is other, so the look is let go, and the book's order is the one sorted in.
+        await Typed(now);
+        Assert.Equal(["c", "a", "b", "d"], await Ids("m"));
+
+        // Sorted again by the column first there: it is not written twice.
+        await Ask("soro/table/sort", new { uri, table = "m", column = 1, descending = false });
+        Take(client.Previews);
+        now = Applied(now, await Ask("soro/table/sortToBook", new { uri, table = "m" }));
+        Assert.Contains("\n  sort kind, amount desc  // by kind", now);
+
+        // A table with no `sort`: one is written under its first line.
+        await Ask("soro/table/sort", new { uri, table = "all", column = 0, descending = true });
+        Take(client.Previews);
+        now = Applied(now, await Ask("soro/table/sortToBook", new { uri, table = "all" }));
+        Assert.StartsWith("table all\n  sort id desc\n  key id\n", now);
+        await Typed(now);
+        Assert.Equal(["d", "c", "b", "a"], await Ids("all"));
+        rpc.Dispose();
+    }
+
     // A cell typed in a table the reader has filtered and sorted: its rows stay where they were, as in the grid of a CSV
     // file, until the reader filters or sorts again, or the table has more or fewer rows (DESIGN.md §11.62).
     [Fact]

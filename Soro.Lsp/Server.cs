@@ -1153,6 +1153,43 @@ public sealed partial class Server(JsonRpc rpc)
         return new { ok = true };
     }
 
+    /// <summary>
+    /// The edit of the book that makes the order a table is sorted in here its own: the column it is sorted by is put
+    /// first in its `sort` (taken out of where it stood there), the other keys after it, so rows alike in it stay in
+    /// the order the book had them. A table with no `sort` is given one, under its first line. The filters are not
+    /// written: what a filter says (`top 10`, `>avg`) is no `where` (DESIGN.md §11.64).
+    /// </summary>
+    [JsonRpcMethod("soro/table/sortToBook")]
+    public object? TableSortToBook(JsonElement p)
+    {
+        static object No(string message) => new { ok = false, message, edits = Array.Empty<object>() };
+        if (Find(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
+        if (!doc.Views.TryGetValue(table.Name, out var view) || view.SortColumn is not { } c || c < 0 || c >= table.Shown.Count)
+            return No($"'{table.Name}' is not sorted here: sort it by a column first");
+        // (The lines are those of the book that was calculated: one typed since is waited for.)
+        if (doc.Text != doc.BookText) return No("the book is being calculated: try again in a moment");
+        string name = table.Shown[c].Name;
+        if (name.Length == 0 || name.Any(ch => char.IsWhiteSpace(ch) || ch == ',')) return No($"the column '{name}' cannot be named in a `sort` line");
+        var decl = table.Decl;
+        var keys = new List<(string Name, bool Descending)> { (name, view.Descending) };
+        keys.AddRange(decl.Sort.Where(k => k.Name != name));
+        string sort = "sort " + string.Join(", ", keys.Select(k => k.Descending ? k.Name + " desc" : k.Name));
+        var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
+        if (decl.SortAt is { } at && book.LineOf(at) is > 0 and var line && line <= lines.Length)
+        {
+            // The words of the line are written anew; what stands before and after them (its indent, a comment) stays.
+            var said = System.Text.RegularExpressions.Regex.Match(lines[line - 1], @"^(\s*)sort\b.*?(\s*//.*)?$");
+            string now = said.Success ? said.Groups[1].Value + sort + said.Groups[2].Value : "  " + sort;
+            return new { ok = true, message = "", edits = new object[] { new { startLine = line - 1, endLine = line, text = now + "\n" } } };
+        }
+        int head = book.LineOf(decl.At);
+        if (head <= 0 || head > lines.Length) return No($"the first line of '{table.Name}' is not found in the book");
+        // Under the first line, as indented as the line after it is (two spaces when none is).
+        string next = head < lines.Length ? lines[head] : "";
+        string indent = next.Length > 0 && char.IsWhiteSpace(next[0]) ? next[..(next.Length - next.TrimStart().Length)] : "  ";
+        return new { ok = true, message = "", edits = new object[] { new { startLine = head, endLine = head, text = indent + sort + "\n" } } };
+    }
+
     // A table looked at with no filter and in its own order is the table: nothing is kept of it.
     static void Look(Document doc, TableData table, TableFilter view)
     {

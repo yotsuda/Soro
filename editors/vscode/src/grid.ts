@@ -39,6 +39,8 @@ export interface GridHandlers {
     filter?(filters: ColumnFilter[], table?: string): Promise<Said | undefined>;
     /** Shows the rows in the order of a column (null: the file's order); the file itself is not changed. */
     sort?(column: number | null, descending: boolean, table?: string, all?: boolean): Promise<Said | undefined>;
+    /** Writes the order a table of the book is sorted in here into its sort line, first (the filters are not written). */
+    sortToBook?(table?: string): Promise<Said | undefined>;
     /** What a column holds, each value with how many rows have it, for the list of the column's menu. */
     values?(column: number, table?: string): Promise<{ values: { value: string; count: number }[]; complete: boolean } | null>;
     /** Goes to the next cell that holds a text, after a cell or before it. */
@@ -115,6 +117,7 @@ type FromPage =
     | { type: 'filter'; filters: ColumnFilter[]; table?: string }
     | { type: 'values'; id: number; column: number; table?: string }
     | { type: 'sort'; column: number | null; descending: boolean; table?: string; all?: boolean }
+    | { type: 'sortToBook'; table?: string }
     | { type: 'readAs'; encoding: string | null; delimiter: string | null }
     | ({ type: 'shape'; what: string } & Record<string, unknown>)
     | { type: 'find'; text: string; row: number; column: number; backward: boolean; regex: boolean }
@@ -342,6 +345,7 @@ export class GridPanel {
             case 'shape': { const { type: _, what, ...more } = m; say(await this.handlers.shape?.(what, more)); break; }
             case 'filter': say(await this.handlers.filter?.(m.filters, m.table)); break;
             case 'sort': say(await this.handlers.sort?.(m.column, m.descending, m.table, !!m.all)); break;
+            case 'sortToBook': say(await this.handlers.sortToBook?.(m.table)); break;
             case 'values': this.post({ type: 'values', id: m.id, ...(await this.handlers.values?.(m.column, m.table) ?? { values: [], complete: true }) }); break;
             case 'find': say(await this.handlers.find?.(m.text, m.row, m.column, m.backward, m.regex)); break;
             case 'replace': say(await this.handlers.replace?.(m.text, m.with, m.row, m.column, m.regex, m.all)); break;
@@ -392,6 +396,7 @@ export function words(): Record<string, string> {
         lookedFiltered: t('filtered by {0}'),
         lookedMarked: t('only the marked rows'),
         lookedClear: t('Show it as the book has it'),
+        sortToBook: t('Write this sort into the book'),
         whereFile: t('The file itself · what is typed here is saved to it'),
         whereFileRead: t('The file itself · to be read'),
         whereReadBy: t('Read by {0}'),

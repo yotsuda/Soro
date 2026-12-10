@@ -200,6 +200,7 @@
   "filtered by {0}": "{0} で絞り込み",
   "only the marked rows": "印の行だけ",
   "Show it as the book has it": "本のとおりに戻す",
+  "Write this sort into the book": "この並べ替えを本の sort に書く",
   "The file itself · what is typed here is saved to it": "ファイルそのもの · ここで打ったものはこのファイルに保存される",
   "The file itself · to be read": "ファイルそのもの · 読むだけ",
   "Read by {0}": "{0} が読んでいる",

@@ -783,6 +783,13 @@
                     back.href = '#';
                     back.addEventListener('click', e => { e.preventDefault(); sorted = null; markFilters(); send('sort', { column: null, descending: false, all: true }); view.focus(); });
                     where.append(back);
+                    // (Sorted: the order can be written into the book's sort. The filters are not: DESIGN.md §11.64.)
+                    if (asked.sortColumn !== null && asked.sortColumn !== undefined) {
+                        const write = el('a', 'unlook', say('sortToBook'));
+                        write.href = '#';
+                        write.addEventListener('click', e => { e.preventDefault(); send('sortToBook', {}); view.focus(); });
+                        where.append(write);
+                    }
                 }
             }
         } else if (!book && whereFile) {
@@ -2553,6 +2560,14 @@
             clear.append(el('span', null, say('clearSort')));
             clear.addEventListener('click', () => sortBy(null, false));
             sorts.push(clear);
+        }
+        // Sorted by this column, a table of the book: the order can be made the book's own (DESIGN.md §11.64).
+        if (sorted && sorted.column === c && book && !page && !chart) {
+            const write = el('div', 'more');
+            write.append(el('span', null, say('sortToBook')));
+            write.addEventListener('mouseenter', () => { submenu.hidden = true; });
+            write.addEventListener('click', () => { closeMenu(); send('sortToBook', {}); view.focus(); });
+            sorts.push(write);
         }
 
         menu.append(...sorts, el('hr'), condition, more, pick, list, note, buttons);
