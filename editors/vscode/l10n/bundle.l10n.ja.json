@@ -181,6 +181,7 @@
   "The name of the column:": "列の名前:",
   "Insert": "挿入",
   "Delete": "削除",
+  "Nothing is renamed.": "名前は変わりません。",
   "Rename": "名前の変更",
   "Replace with": "置換後の文字列",
   "Replace": "置換",

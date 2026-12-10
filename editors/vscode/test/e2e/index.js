@@ -1265,6 +1265,45 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 
+    await step('F2 on a column renames it in the book, wherever it is named, and in the first line of its CSV file, unsaved', async () => {
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-rename-'));
+        const sample = path.join(__dirname, '..', '..', '..', '..', 'samples', 'outline');
+        for (const file of fs.readdirSync(sample)) fs.copyFileSync(path.join(sample, file), path.join(place, file));
+        const renameDoc = await vscode.workspace.openTextDocument(path.join(place, 'outline.soro'));
+        const text = renameDoc.getText(), csvText = fs.readFileSync(path.join(place, 'sales.csv'), 'utf8');
+        await vscode.window.showTextDocument(renameDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+        await until('the preview of the book', () => api.shown(renameDoc.uri.toString()));
+        await vscode.window.showTextDocument(renameDoc, vscode.ViewColumn.One);
+        // On 金額 in `cell sum(金額)` of the pivot: the column of the table the pivot is made from.
+        const line = text.split(/\r?\n/).findIndex(l => l.includes('cell sum(金額)'));
+        const at = new vscode.Position(line, text.split(/\r?\n/)[line].indexOf('金額') + 1);
+        const ready = await until('the name can be renamed', async () => { try { return await vscode.commands.executeCommand('vscode.prepareRename', renameDoc.uri, at); } catch { return null; } });
+        assert.ok(ready, 'prepareRename answered nothing');
+        const edit = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', renameDoc.uri, at, '売上額');
+        assert.ok(edit && await vscode.workspace.applyEdit(edit), 'the rename was not made');
+        assert.strictEqual(renameDoc.getText(), text.replace(/金額/g, '売上額'));
+        // The CSV file, not open, is changed as from the preview: opened in its own grid, its first line changed there,
+        // unsaved. The book reads it from there: 売上額 is a column of it, and nothing is said wrong of the book.
+        const salesUri = vscode.Uri.file(path.join(place, 'sales.csv'));
+        const salesTab = () => vscode.window.tabGroups.all.flatMap(g => g.tabs).find(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.sheet' && t.input.uri.fsPath.toLowerCase() === salesUri.fsPath.toLowerCase());
+        await until('the CSV file changed in its grid', () => salesTab() && salesTab().isDirty);
+        await until('the book reads 売上額 of the grid', () => {
+            const said = JSON.stringify(api.shown(renameDoc.uri.toString()) || {});
+            return said.includes('"売上額"') && vscode.languages.getDiagnostics(renameDoc.uri).every(d => d.severity !== vscode.DiagnosticSeverity.Error);
+        });
+        assert.strictEqual(fs.readFileSync(salesUri.fsPath, 'utf8'), csvText, 'the CSV file was saved');
+        // Not a column: refused, and why.
+        let said = '';
+        try { await vscode.commands.executeCommand('vscode.prepareRename', renameDoc.uri, new vscode.Position(text.split(/\r?\n/).findIndex(l => l.startsWith('table 売上')), 7)); } catch (e) { said = String(e && e.message || e); }
+        assert.match(said, /not a column/);
+        await vscode.window.showTextDocument(renameDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+        await vscode.commands.executeCommand('vscode.openWith', salesUri, 'soro.sheet', { viewColumn: salesTab().group.viewColumn });
+        await vscode.commands.executeCommand('workbench.action.files.revert');
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    });
+
     await step('what the tests changed is put back, unsaved', async () => {
         for (const document of [csv, bookDoc]) {
             await vscode.window.showTextDocument(document, vscode.ViewColumn.One);

@@ -274,6 +274,8 @@ public sealed partial class Server(JsonRpc rpc)
             codeLensProvider = new { resolveProvider = false },
             hoverProvider = true,
             definitionProvider = true,
+            // F2 on a column's name: the book (and the first line of its CSV file) changed wherever the column is named.
+            renameProvider = new { prepareProvider = true },
             // After a blank (`col `, `show a, `) and a comma: the columns that can stand there.
             completionProvider = new { triggerCharacters = new[] { " ", ",", "=", "(", ":", ".", "\"", "/", "`" } },
             // Inside the brackets of what a formula calls: what it is given.
@@ -1965,7 +1967,27 @@ public sealed partial class Server(JsonRpc rpc)
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
         if (await Settled(uri) is not { } doc || doc.Book is not { } book) return null;
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
-        int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
+        if (NameAt(book, lines, p.GetProperty("position")) is not { Place: var place }) return null;
+        return new
+        {
+            uri,
+            range = place.From < 0 ? LineRange(lines, place.Line)
+                : new { start = new { line = place.Line - 1, character = place.From }, end = new { line = place.Line - 1, character = place.To } },
+        };
+    }
+
+    /// <summary>
+    /// A name at a place of the book: the word (Line from 0, Start..End), where it is written (Place), and, when it is
+    /// a column, the table that has it (Of: the one it is written under, of the tables it is made from).
+    /// </summary>
+    sealed record Named(int Line, int Start, int End, string Word, Place Place, TableDecl? Of);
+
+    /// <summary>Where a name is gone to: a line (from 1), whole; or, From and To given, the characters From..To of it.</summary>
+    readonly record struct Place(int Line, int From = -1, int To = -1);
+
+    static Named? NameAt(Workbook book, string[] lines, JsonElement position)
+    {
+        int at = position.GetProperty("line").GetInt32(), character = position.GetProperty("character").GetInt32();
         if (at >= lines.Length) return null;
         var text = lines[at];
         static bool Part(char c) => char.IsLetterOrDigit(c) || c == '_';
@@ -1994,58 +2016,87 @@ public sealed partial class Server(JsonRpc rpc)
                 if (lines[l].TrimStart().StartsWith(word + " ", StringComparison.Ordinal)) return l + 1;
             return null;
         }
-        // Where a column of a table is written: its name in the pattern the table's text is read by (the name is
-        // made there: a `col` line under it gives it a type), its `col` line, or the table's `key` line; of a table
-        // made from another (a pivot, `table B from A`), a name it does not write itself is the other's.
-        Place? Column(TableDecl? t, string name)
+        // Where a column of a table is written, and the table it is written under: its name in the pattern the
+        // table's text is read by (the name is made there: a `col` line under it gives it a type), its `col` line,
+        // or the table's `key` line; of a table made from another (a pivot, `table B from A`), a name it does not
+        // write itself is the other's.
+        (Place, TableDecl)? Column(TableDecl? t, string name)
         {
             for (int depth = 0; t != null && depth < 8; t = Table(t.SourceTable), depth++)
             {
-                if (t.Pattern != null && Under(t, "pattern") is { } written && NameInPattern(lines[written - 1], name) is { } span)
-                    return new Place(written, span.From, span.To);
-                if (t.Cols.FirstOrDefault(c => c.Name == name) is { } col) return new Place(book.LineOf(col.At));
-                if (t.Keys.Contains(name)) return new Place(Under(t, "key") ?? book.LineOf(t.At));
+                if (t.Pattern != null && Under(t, "pattern") is { } written && PatternRows.NameSpans(lines[written - 1], name) is [var span, ..])
+                    return (new Place(written, span.From, span.To), t);
+                if (t.Cols.FirstOrDefault(c => c.Name == name) is { } col) return (new Place(book.LineOf(col.At)), t);
+                if (t.Keys.Contains(name)) return (new Place(Under(t, "key") ?? book.LineOf(t.At)), t);
             }
             return null;
         }
-        Place? Line(Statement? at) => at == null ? null : new Place(book.LineOf(at));
+        Named Is((Place Place, TableDecl? Of) found) => new(at, start, end, word, found.Place, found.Of);
+        Named? Line(Statement? written) => written == null ? null : Is((new Place(book.LineOf(written)), null));
 
-        Place? found;
-        if (owner != null) found = Column(Table(owner), word);
-        else
-        {
-            // The block the line is in: a table, or a view or a chart of one.
-            var tops = decl.Tables.Select(t => (book.LineOf(t.At), Table: (TableDecl?)t))
-                .Concat(decl.Views.Select(v => (book.LineOf(v.At), Table(v.Source)))).Concat(decl.Charts.Select(c => (book.LineOf(c.At), Table(c.Source))))
-                .Concat(decl.Values.Select(v => (book.LineOf(v.At), (TableDecl?)null))).Concat(decl.Checks.Select(c => (book.LineOf(c.At), (TableDecl?)null)))
-                .Where(t => t.Item1 <= at + 1).OrderBy(t => t.Item1).ToList();
-            var around = tops.Count > 0 && (text.Length == 0 || char.IsWhiteSpace(text[0]) || tops[^1].Item1 == at + 1) ? tops[^1].Item2 : null;
-            bool indented = text.Length > 0 && char.IsWhiteSpace(text[0]);
-            found = (indented ? Column(around, word) : null)
-                ?? Line(Table(word)?.At ?? decl.Views.FirstOrDefault(v => v.Name == word)?.At ?? decl.Charts.FirstOrDefault(c => c.Name == word)?.At
-                    ?? decl.Values.FirstOrDefault(v => v.Name == word)?.At)
-                ?? Column(around, word);
-            // A column's name alone, outside a table: when one table only has it, that one's.
-            if (found == null && decl.Tables.Select(t => Column(t, word)).OfType<Place>().Distinct().ToList() is { Count: 1 } only) found = only[0];
-        }
-        if (found is not { } place) return null;
+        if (owner != null) return Column(Table(owner), word) is { } dotted ? Is(dotted) : null;
+        // The block the line is in: a table, or a view or a chart of one.
+        var tops = decl.Tables.Select(t => (book.LineOf(t.At), Table: (TableDecl?)t))
+            .Concat(decl.Views.Select(v => (book.LineOf(v.At), Table(v.Source)))).Concat(decl.Charts.Select(c => (book.LineOf(c.At), Table(c.Source))))
+            .Concat(decl.Values.Select(v => (book.LineOf(v.At), (TableDecl?)null))).Concat(decl.Checks.Select(c => (book.LineOf(c.At), (TableDecl?)null)))
+            .Where(t => t.Item1 <= at + 1).OrderBy(t => t.Item1).ToList();
+        var around = tops.Count > 0 && (text.Length == 0 || char.IsWhiteSpace(text[0]) || tops[^1].Item1 == at + 1) ? tops[^1].Item2 : null;
+        bool indented = text.Length > 0 && char.IsWhiteSpace(text[0]);
+        if (indented && Column(around, word) is { } under) return Is(under);
+        if (Line(Table(word)?.At ?? decl.Views.FirstOrDefault(v => v.Name == word)?.At ?? decl.Charts.FirstOrDefault(c => c.Name == word)?.At
+                ?? decl.Values.FirstOrDefault(v => v.Name == word)?.At) is { } named) return named;
+        if (Column(around, word) is { } near) return Is(near);
+        // A column's name alone, outside a table: when one table only has it, that one's.
+        return decl.Tables.Select(t => Column(t, word)).OfType<(Place, TableDecl)>().DistinctBy(c => c.Item1).ToList() is [var only] ? Is(only) : null;
+    }
+
+    /// <summary>
+    /// Whether the name at a place can be renamed (F2): a column of a table, its word answered. Else an error that says
+    /// why not, shown by the editor.
+    /// </summary>
+    [JsonRpcMethod("textDocument/prepareRename")]
+    public async Task<object?> PrepareRename(JsonElement p)
+    {
+        var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
+        if (await Settled(uri) is not { } doc || doc.Book is not { } book) return null;
+        var named = NameAt(book, doc.Text.Replace("\r\n", "\n").Split('\n'), p.GetProperty("position"));
+        if (named is not { Of: not null })
+            throw new LocalRpcException(named == null ? "Only the name of a column can be renamed here." : $"'{named.Word}' is not a column: only the name of a column can be renamed here.") { ErrorCode = -32803 };
+        return new { range = new { start = new { line = named.Line, character = named.Start }, end = new { line = named.Line, character = named.End } }, placeholder = named.Word };
+    }
+
+    /// <summary>
+    /// A column renamed from the book (F2), as from the preview (GridEditor.Rename): the edits of the book and of the
+    /// first line of its CSV file. As LSP has it: one WorkspaceEdit, refused when the file is changed in its own grid
+    /// (the extension asks `soro/rename` instead, which says those too).
+    /// </summary>
+    [JsonRpcMethod("textDocument/rename")]
+    public async Task<object?> Rename(JsonElement p)
+    {
+        if (await Renamed(p) is not { } change) return null;
+        if (!change.Ok) throw new LocalRpcException(change.Message.Length > 0 ? change.Message : "Nothing is renamed.") { ErrorCode = -32803 };
+        // (A file open as a text, or not open, is changed by the edit; one held in its own grid is not: there it is the
+        // grid's, and is changed there, as `soro/rename` says.)
+        if (change.Ops.FirstOrDefault(o => _stores.Values.Any(s => string.Equals(s.Path, o.File, StringComparison.OrdinalIgnoreCase))) is { } held)
+            throw new LocalRpcException($"{Path.GetFileName(held.File)} is open in its own grid: rename the column from the book's preview.") { ErrorCode = -32803 };
         return new
         {
-            uri,
-            range = place.From < 0 ? LineRange(lines, place.Line)
-                : new { start = new { line = place.Line - 1, character = place.From }, end = new { line = place.Line - 1, character = place.To } },
+            changes = change.Edits.GroupBy(e => e.File, StringComparer.OrdinalIgnoreCase).ToDictionary(g => new Uri(g.Key).AbsoluteUri,
+                g => g.Select(e => new { range = new { start = new { line = e.Line, character = e.Start }, end = new { line = e.Line, character = e.End } }, newText = e.Text }).ToArray()),
         };
     }
 
-    /// <summary>Where a name is gone to: a line (from 1), whole; or, From and To given, the characters From..To of it.</summary>
-    readonly record struct Place(int Line, int From = -1, int To = -1);
+    /// <summary>The rename of `textDocument/rename`, answered as a change of the preview is (files, stores: see Answer).</summary>
+    [JsonRpcMethod("soro/rename")]
+    public async Task<object?> RenameColumn(JsonElement p) => await Renamed(p) is { } change ? Answer(change) : null;
 
-    /// <summary>Where on a `pattern` line a group is named: the name in `(?<NAME>` or `(?'NAME'`. Null: it is not named there.</summary>
-    static (int From, int To)? NameInPattern(string line, string name)
+    async Task<GridChange?> Renamed(JsonElement p)
     {
-        foreach (var (open, close) in new[] { ("(?<", '>'), ("(?'", '\'') })
-            if (line.IndexOf(open + name + close, StringComparison.Ordinal) is var at and >= 0) return (at + open.Length, at + open.Length + name.Length);
-        return null;
+        var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
+        if (await Settled(uri) is not { } doc || doc.Book is not { } book) return null;
+        var named = NameAt(book, doc.Text.Replace("\r\n", "\n").Split('\n'), p.GetProperty("position"));
+        if (named is not { Of: { } of } || book.FindTable(of.Name) is not { } table) return GridChange.Refuse("Only the name of a column can be renamed here.");
+        return GridEditor.Rename(book, PathOf(doc.Uri), doc.Text, table, named.Word, p.GetProperty("newName").GetString() ?? "");
     }
 
     // The words a line under each kind of block starts with, each with what it is for (shown beside it in the list).

@@ -44,6 +44,23 @@ public static class PatternRows
     /// <summary>The names of the columns a pattern makes: its named groups, in their order.</summary>
     public static string[] Names(string pattern) => [.. Compiled(pattern).GetGroupNames().Where(n => !int.TryParse(n, out _))];
 
+    /// <summary>
+    /// Where on a line of the book a pattern names a group, and calls it back: each place of the name itself in
+    /// `(?<NAME>`, `(?'NAME'`, `\k<NAME>` and `\k'NAME'` (From..To, characters of the line). The first is where it is named.
+    /// </summary>
+    public static List<(int From, int To)> NameSpans(string line, string name)
+    {
+        var named = new List<(int From, int To)>();
+        var called = new List<(int From, int To)>();
+        foreach (var (open, close, into) in new[] { ("(?<", '>', named), ("(?'", '\'', named), (@"\k<", '>', called), (@"\k'", '\'', called) })
+        {
+            string whole = open + name + close;
+            for (int at = line.IndexOf(whole, StringComparison.Ordinal); at >= 0; at = line.IndexOf(whole, at + 1, StringComparison.Ordinal))
+                into.Add((at + open.Length, at + open.Length + name.Length));
+        }
+        return [.. named.OrderBy(s => s.From), .. called.OrderBy(s => s.From)];
+    }
+
     /// <summary>The pattern, when it is one a table can be read by; else what is wrong, as a SyntaxException.</summary>
     public static string Check(string pattern)
     {

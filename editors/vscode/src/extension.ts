@@ -129,7 +129,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     // it keeps them as trees that read again only what changed, and calculates the books from them
     // as they stand here, before anything is saved.
     // (`tellsFileChanges`: the folders the books' patterns list are watched here and each change told: see watchListed.)
-    const clientOptions: LanguageClientOptions = { documentSelector: [{ language: 'soro' }, { pattern: '**/*.csv' }], initializationOptions: { tellsFileChanges: true } };
+    // F2 on a column's name is asked as a change of the preview is (`soro/rename`): a CSV file open in its own grid is
+    // changed there, as from the preview (see change); the book and the other files by the edit answered.
+    const clientOptions: LanguageClientOptions = {
+        documentSelector: [{ language: 'soro' }, { pattern: '**/*.csv' }], initializationOptions: { tellsFileChanges: true },
+        middleware: { provideRenameEdits: (document, position, newName) => renameColumn(document, position, newName) },
+    };
     client = new LanguageClient('soro', 'Soro', serverOptions, clientOptions);
 
     // A text whose score Lily# was still drawing is set again, a few times, further and further apart; when the
@@ -1274,6 +1279,24 @@ async function change(method: string, params: { uri: string } & Record<string, u
         if (edit.size > 0) await vscode.workspace.applyEdit(edit);
     }
     return answer.message ? { message: answer.message, bad: !answer.ok } : undefined;
+}
+
+/**
+ * A column renamed from the book (F2): the files held in their own grids changed there first, then the edits of the book
+ * and of the other files handed back to the editor (which makes them, and shows them in its preview when asked to).
+ */
+async function renameColumn(document: vscode.TextDocument, position: vscode.Position, newName: string): Promise<vscode.WorkspaceEdit | undefined> {
+    const answer = await client!.sendRequest<Change | null>('soro/rename', { textDocument: { uri: document.uri.toString() }, position: { line: position.line, character: position.character }, newName });
+    if (!answer) return undefined;
+    if (!answer.ok) throw new Error(answer.message || t('Nothing is renamed.'));
+    for (const store of answer.stores ?? []) {
+        const said = await sheetEditor?.table(vscode.Uri.parse(store.uri), store.ops, undefined);
+        if (said?.bad) throw new Error(said.message);
+    }
+    const edit = new vscode.WorkspaceEdit();
+    for (const file of answer.files ?? [])
+        for (const e of file.edits) edit.replace(vscode.Uri.parse(file.uri), new vscode.Range(e.startLine, e.startCharacter, e.endLine, e.endCharacter), e.text);
+    return edit;
 }
 
 /**

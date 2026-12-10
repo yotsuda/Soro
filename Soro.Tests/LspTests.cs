@@ -322,6 +322,110 @@ public class LspTests
         rpc.Dispose();
     }
 
+    // The texts of the files a rename's WorkspaceEdit changes, each as it is after its edits (by its path).
+    static Dictionary<string, string> Applied(JsonElement edit, Dictionary<string, string> texts)
+    {
+        var after = new Dictionary<string, string>(texts, StringComparer.OrdinalIgnoreCase);
+        foreach (var file in edit.GetProperty("changes").EnumerateObject())
+        {
+            string path = new Uri(file.Name).LocalPath;
+            var lines = after[path].Split('\n');
+            foreach (var e in file.Value.EnumerateArray().OrderByDescending(e => e.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32())
+                .ThenByDescending(e => e.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32()))
+            {
+                var start = e.GetProperty("range").GetProperty("start");
+                Assert.Equal(start.GetProperty("line").GetInt32(), e.GetProperty("range").GetProperty("end").GetProperty("line").GetInt32());
+                int line = start.GetProperty("line").GetInt32(), from = start.GetProperty("character").GetInt32(), to = e.GetProperty("range").GetProperty("end").GetProperty("character").GetInt32();
+                lines[line] = lines[line][..from] + e.GetProperty("newText").GetString() + lines[line][to..];
+            }
+            after[path] = string.Join('\n', lines);
+        }
+        return after;
+    }
+
+    [Fact]
+    public async Task F2_on_a_column_renames_it_in_the_book_and_in_its_file()
+    {
+        const string book = """
+            value limit = 250円
+            table items from items.csv
+              key id
+              col price : 円
+              col twice = price * 2
+              check twice <= limit
+              show id, price, twice
+
+            pivot byId from items
+              rows id
+              col sum = sum(price)
+
+            check sum(items.price) <= limit * 4   // price, as a note: left
+            """;
+        var (rpc, _, uri, csv) = await Open(book);
+        string bookPath = new Uri(uri.Replace("%3A", ":")).LocalPath;
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        object At(int line, string word, int nth = 0)
+        {
+            int at = -1;
+            for (int i = 0; i <= nth; i++) at = lines[line - 1].IndexOf(word, at + 1, StringComparison.Ordinal);
+            return new { textDocument = new { uri }, position = new { line = line - 1, character = at + 1 } };
+        }
+        // prepareRename: the word of a column; of what is not a column, why not.
+        var ready = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", At(5, "price"));
+        Assert.Equal("price", ready.GetProperty("placeholder").GetString());
+        Assert.Equal(lines[4].IndexOf("price", StringComparison.Ordinal), ready.GetProperty("range").GetProperty("start").GetProperty("character").GetInt32());
+        var refused = await Assert.ThrowsAsync<RemoteInvocationException>(() => rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/prepareRename", At(1, "limit")));
+        Assert.Contains("not a column", refused.Message);
+
+        // From a formula of a pivot made from the table: wherever the book names it, and the first line of its file.
+        var edit = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/rename", new { textDocument = new { uri }, position = ((dynamic)At(11, "price")).position, newName = "単価" });
+        var after = Applied(edit, new() { [bookPath] = book.Replace("\r\n", "\n"), [csv] = File.ReadAllText(csv) });
+        Assert.Equal(book.Replace("\r\n", "\n").Replace("price", "単価").Replace("// 単価, as a note", "// price, as a note"), after[bookPath]);
+        Assert.Equal(ItemsCsv.Replace("price", "単価"), after[csv]);
+
+        // A pivot's own column: its `col` line and where it is named; the file is not changed.
+        edit = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/rename", new { textDocument = new { uri }, position = ((dynamic)At(11, "sum")).position, newName = "合計" });
+        after = Applied(edit, new() { [bookPath] = book.Replace("\r\n", "\n") });
+        Assert.Equal(book.Replace("\r\n", "\n").Replace("col sum =", "col 合計 ="), after[bookPath]);
+
+        // A name the table has already, or one the book cannot name: refused, and why.
+        var taken = await Assert.ThrowsAsync<RemoteInvocationException>(() => rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/rename", new { textDocument = new { uri }, position = ((dynamic)At(5, "price")).position, newName = "twice" }));
+        Assert.Contains("already", taken.Message);
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public async Task F2_on_a_column_a_pattern_names_renames_it_in_the_pattern()
+    {
+        const string book = """
+            table log from app.log
+              pattern "^(?<時刻>\d{2}:\d{2}:\d{2})\s+(?<内容>.*?)(?:\s+\k<内容>)?$"
+              col 時刻 : time
+              col 長さ = length(内容)
+
+            pivot 毎時 from log
+              rows 時刻
+              col n = count(内容)
+            """;
+        var dir = TestDirs.New();
+        string log = Path.Combine(dir, "app.log");
+        File.WriteAllText(log, "10:00:01 started\n10:00:02 ready\n");
+        string bookPath = Path.Combine(dir, "book.soro");
+        var uri = UriOf(bookPath);
+        var (rpc, _) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        var edit = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/rename",
+            new { textDocument = new { uri }, position = new { line = 7, character = lines[7].IndexOf("内容", StringComparison.Ordinal) + 1 }, newName = "本文" });
+        var after = Applied(edit, new() { [bookPath] = book.Replace("\r\n", "\n") });
+        // The group named and called back in the pattern, the formulas, the pivot made from the table; the log is not changed.
+        Assert.Equal(book.Replace("\r\n", "\n").Replace("内容", "本文"), after[bookPath]);
+        Assert.Single(edit.GetProperty("changes").EnumerateObject());
+        Assert.Equal("10:00:01 started\n10:00:02 ready\n", File.ReadAllText(log));
+        rpc.Dispose();
+    }
+
     [Fact]
     public async Task What_a_view_and_a_chart_show_is_copied_as_a_spreadsheet_takes_it()
     {

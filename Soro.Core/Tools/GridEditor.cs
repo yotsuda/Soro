@@ -534,6 +534,8 @@ public static partial class GridEditor
                 // (Not part of a number with its unit: 5kg.)
                 if (start > 0 && char.IsDigit(line[start - 1])) continue;
                 if (line[start..end] != column.Name) continue;
+                // (Not a function called by the same name: `sum(price)` of a column named sum.)
+                if (end < line.Length && line[end] == '(') continue;
                 // `TABLE.NAME`, or `TABLE[KEY].NAME`: the table before the dot.
                 int b = start - 1;
                 while (b >= 0 && line[b] == ' ') b--;
@@ -577,7 +579,8 @@ public static partial class GridEditor
         name = name.Trim();
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
         if (name.Length == 0 || name == column.Name) return GridChange.Refuse("");
-        if (t.Decl.IsPivot || column.Kind == ColumnKind.Linked)
+        // (A pivot's own columns are its `col` lines; the others are of the table it is made from.)
+        if (t.Decl.IsPivot && !t.Decl.Cols.Any(c => c.Name == column.Name) || column.Kind == ColumnKind.Linked)
             return GridChange.Refuse($"'{column.Name}' is a column of '{(t.Source ?? t).Name}': rename it there.");
         if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' cannot be the name of a column the book names: letters and digits, no blanks.");
         if (t.Find(name) != null) return GridChange.Refuse($"'{t.Name}' has a column '{name}' already.");
@@ -585,7 +588,18 @@ public static partial class GridEditor
 
         var edits = new List<LineEdit>();
         TableOp? renamed = null;
-        if (IsData(column) && t.Decl.SourceFile != null)
+        // A column of a text read by a pattern: its name is the pattern's, in the book (the file has no line of names).
+        if (IsData(column) && t.Decl.Pattern != null && PatternRows.Names(t.Decl.Pattern).Contains(column.Name))
+        {
+            var lines = bookText.Replace("\r\n", "\n").Split('\n');
+            int head = wb.LineOf(t.Decl.At) - 1, written = -1;
+            for (int l = head; l < lines.Length && (l == head || lines[l].Length == 0 || char.IsWhiteSpace(lines[l][0])); l++)
+                if (lines[l].TrimStart().StartsWith("pattern ", StringComparison.Ordinal)) { written = l; break; }
+            if (written < 0 || PatternRows.NameSpans(lines[written], column.Name) is not { Count: > 0 } spans)
+                return GridChange.Refuse($"'{column.Name}' is named in the pattern of '{t.Name}' in a way this cannot find: rename it in the pattern.");
+            edits.AddRange(spans.Select(s => new LineEdit(bookPath, written, s.From, s.To, name)));
+        }
+        else if (IsData(column) && t.Decl.SourceFile != null)
         {
             if (t.Files.Count != 1) return GridChange.Refuse($"'{t.Name}' reads {t.Files.Count} files: rename the column in the files.");
             if (t.Decl.ReadsText) return GridChange.Refuse(FixedRows.ReadOnly(t.Name));
