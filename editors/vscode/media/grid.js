@@ -2335,10 +2335,23 @@
         return { r0: row(s.r0), c0: column(s.c0), r1: row(s.r1), c1: column(s.c1) };
     }
 
-    function select(r0, c0, r1, c1) {
+    // The frame glides to the cell selected, however it came to be (a press, a key, a link, a mark gone to: DESIGN.md
+    // §11.82), from the cell or the block that was marked (the part of it in sight). Not while a block is being drawn out
+    // with the mouse, nor to a block (Shift, a row's number, all: they are marked at once; a column's name grows its own).
+    // (`from`: where it was, taken by the caller before it scrolled the grid across, which takes it out of sight.)
+    function select(r0, c0, r1, c1, from = markedBox()) {
         selection = clamp({ r0, c0, r1, c1 });
         detailAt = null;
         paint();
+        if (from && selection.r0 === selection.r1 && selection.c0 === selection.c1) glide(from);
+    }
+
+    // Where what is marked is drawn, for the frame to glide from: the active cell, or the part in sight of a block. Null:
+    // nothing is marked, a block is being drawn out, a key is held down, or it is not drawn.
+    function markedBox() {
+        const was = selection && bounds(selection);
+        if (!was || dragging || glideOff) return null;
+        return was.r0 === was.r1 && was.c0 === was.c1 ? cellBox(selection.r1, selection.c1) : sightBox(was);
     }
 
     function block() {
@@ -2373,10 +2386,7 @@
     // before the scroll, in the grid's own pixels, which the scroll does not change).
     function showColumn(column) {
         if (column < 0 || column >= columns) return;
-        // (From what is marked: a cell, or a block, as a column is when its name was pressed: the part of it in sight.)
-        const marked = selection && bounds(selection);
-        const single = !!marked && marked.r0 === marked.r1 && marked.c0 === marked.c1;
-        const from = !marked ? null : single ? cellBox(selection.r1, selection.c1) : sightBox(marked);
+        const from = markedBox();
         const left = widths.slice(0, column).reduce((a, b) => a + b, 0);
         const room = view.clientWidth - gutter;
         if (left < view.scrollLeft || widths[column] > room) view.scrollLeft = left;
@@ -2389,8 +2399,7 @@
         if (held > 0) {
             const now = selection ? selection.r1 : -1;
             const r = now >= top && now < top + seen && now < held ? now : Math.min(top, held - 1);
-            select(r, column, r, column);
-            if (from && (r === now || !single)) glide(from);
+            select(r, column, r, column, from);
         }
         view.focus();
     }
@@ -2423,7 +2432,8 @@
     // seen. (Not while the reader asks the system for less motion; not to a cell that is not drawn.)
     // To a block (a column pressed by its name: `to` the part of it in sight), the frame grows over it, filled as what is
     // marked is, and the cells are marked when it is there.
-    let gliding = null, growing = false;
+    let gliding = null, growing = false, glideOff = false;
+    window.addEventListener('keyup', () => { glideOff = false; });
     function glide(from, to = selection && cellBox(selection.r1, selection.c1), block = false) {
         if (!selection || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         if (!to || (to.left === from.left && to.top === from.top && to.width === from.width && to.height === from.height)) return;
@@ -2487,10 +2497,8 @@
         } else if (e.shiftKey && selection) {
             select(selection.r0, selection.c0, at.r, at.c);
         } else {
-            // The frame glides from the active cell to the cell pressed (when the active cell is drawn: not scrolled away).
-            const from = selection && (selection.r1 !== at.r || selection.c1 !== at.c) ? cellBox(selection.r1, selection.c1) : null;
+            // (The frame glides from the active cell to the cell pressed: see select.)
             select(at.r, at.c, at.r, at.c);
-            if (from) glide(from);
         }
         dragging = true;
         e.preventDefault();
@@ -2652,6 +2660,8 @@
     }
 
     view.addEventListener('keydown', e => {
+        // (A key held down moves the cell as fast as it repeats: there the frame jumps, as gliding it would lag behind.)
+        glideOff = e.repeat;
         const command = e.ctrlKey || e.metaKey;
         const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
         if (detailAt && !command && !e.altKey && !e.shiftKey && detailKey(e)) { e.preventDefault(); return; }
