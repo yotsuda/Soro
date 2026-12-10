@@ -559,7 +559,7 @@
             // Other rows are shown now (a filter): nothing of what was shown is at its place any more.
             if (m.reset) { cache.clear(); selection = null; view.scrollTop = 0; }
             stale();
-            if (grew) layout(); else { resize(); draw(); }
+            if (grew) { layout(); if (!book) drawWhere(); } else { resize(); draw(); }
         } else if (m.type === 'book') {
             words = m.words || words;
             showBook(m.book);
@@ -781,6 +781,22 @@
         layout();
     }
 
+    // The columns, each a link that scrolls the grid across to it (DESIGN.md §11.72); ƒ before those the book calculates.
+    function columnLinks(list) {
+        if (!list.length) return;
+        const span = el('span', 'columns');
+        span.append(el('span', 'label', say('whereColumns')));
+        list.forEach((c, i) => {
+            const shown = c.name || say('column', i + 1);
+            const link = el('a', 'column', (c.calculated ? 'ƒ ' : '') + shown);
+            link.href = '#';
+            link.title = c.calculated ? say('whereCalcOne', shown) : say('whereGoColumn', shown);
+            link.addEventListener('click', e => { e.preventDefault(); showColumn(i); });
+            span.append(link);
+        });
+        where.append(span);
+    }
+
     function drawWhere() {
         where.replaceChildren();
         where.className = '';
@@ -791,18 +807,7 @@
             // Every column, each a link that scrolls the grid across to it: in a table wider than the window, the way to a
             // column without dragging the bar. Those the book calculates have ƒ before them. (Of a pivot every column but
             // those it groups by is calculated: its line says where it is made from, and none has ƒ.)
-            if (t.columns.length) {
-                const list = el('span', 'columns');
-                list.append(el('span', 'label', say('whereColumns')));
-                t.columns.forEach((c, i) => {
-                    const link = el('a', 'column', (!t.pivot && c.kind === 'computed' ? 'ƒ ' : '') + c.name);
-                    link.href = '#';
-                    link.title = !t.pivot && c.kind === 'computed' ? say('whereCalcOne', c.name) : say('whereGoColumn', c.name);
-                    link.addEventListener('click', e => { e.preventDefault(); showColumn(i); });
-                    list.append(link);
-                });
-                where.append(list);
-            }
+            columnLinks(t.columns.map(c => ({ name: c.name, calculated: !t.pivot && c.kind === 'computed' })));
             // (What is typed here goes into the file's grid, and stays there until it is saved: said, for it is not seen here.)
             if (book.unsaved && book.unsaved.length) where.append(el('span', 'unsaved', say('whereUnsaved', book.unsaved.join(', '))));
             // Sorted, filtered or cut to the marked rows here: said, with the way back to the book's order. Shown only by the
@@ -848,6 +853,8 @@
                 make.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'openBook' }); });
                 where.append(make);
             }
+            // (The columns of the file, as a book's table lists its own: the way to a column of a wide file.)
+            columnLinks(header.slice(0, columns).map(name => ({ name: name || '', calculated: false })));
         }
         where.hidden = !where.className;
     }
