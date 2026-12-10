@@ -2430,8 +2430,8 @@
         } else if (e.shiftKey && selection) {
             select(selection.r0, selection.c0, at.r, at.c);
         } else {
-            // Along the row of the active cell: the frame glides to the cell pressed.
-            const from = selection && selection.r1 === at.r && selection.c1 !== at.c ? cellBox(at.r, selection.c1) : null;
+            // The frame glides from the active cell to the cell pressed (when the active cell is drawn: not scrolled away).
+            const from = selection && (selection.r1 !== at.r || selection.c1 !== at.c) ? cellBox(selection.r1, selection.c1) : null;
             select(at.r, at.c, at.r, at.c);
             if (from) glide(from);
         }
