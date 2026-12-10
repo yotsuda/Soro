@@ -164,6 +164,9 @@ body:not([data-stripes="gray"]):not([data-stripes="off"]) #view:not(.pivot) #hea
 #view > .glide { position: absolute; box-sizing: border-box; border: 2px solid var(--accent); pointer-events: none; z-index: 1;
     transition: left 0.16s ease-out, top 0.16s ease-out, width 0.16s ease-out, height 0.16s ease-out; }
 #view.gliding .row .cell.act { outline-color: transparent; }
+/* (And the line round what is marked, which a single cell has on its four sides: else the frame stood at the cell it
+   was going to before it got there.) */
+#view.gliding .row .cell.sel { box-shadow: none; }
 
 /* Under the names: a box for each column, to show only the rows that hold what is typed there. */
 #filters { position: sticky; top: var(--row); z-index: 3; display: flex; height: var(--row); }
