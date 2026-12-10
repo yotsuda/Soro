@@ -114,6 +114,8 @@ async function run(clipboardWorks) {
         await new Promise(r => setTimeout(r, 400));
         await vscode.commands.executeCommand('soro.openPreview', vscode.Uri.file(path.join(first, 'actual.soro')));
         await until('the preview opened with the keys in a grid', previewTab);
+        // (Laid out, the file moved under the preview: a moment for it to end. DESIGN.md §11.79.)
+        await new Promise(r => setTimeout(r, 1500));
         await vscode.window.tabGroups.close(previewTab());
         await vscode.commands.executeCommand('soro.openPreview');
         await until('the preview opened of the book in view', previewTab);
@@ -1385,6 +1387,18 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.placeBook', two);
         await until('the book laid out in the panes there', async () => JSON.stringify(await laidOut(two, a)) === JSON.stringify(all) || undefined, 20);
         assert.strictEqual(JSON.stringify(await vscode.commands.executeCommand('vscode.getEditorLayout')), sized);
+        // The book on the left and a CSV file on the right, its preview closed: the preview's button puts the preview at the
+        // top right and the file under it, not over the file (DESIGN.md §11.79).
+        await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => t.input instanceof vscode.TabInputCustom));
+        await until('the book alone', () => vscode.window.tabGroups.all.length === 1 || undefined);
+        await vscode.commands.executeCommand('vscode.open', a, { viewColumn: vscode.ViewColumn.Two, preserveFocus: true });
+        await until('the file on the right', () => vscode.window.tabGroups.all.length === 2 && vscode.window.tabGroups.all[1].tabs.some(t => is(t, a, 'soro.sheet')) || undefined);
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(two), { viewColumn: vscode.ViewColumn.One, preview: false });
+        await vscode.commands.executeCommand('soro.openPreview', two);
+        await until('the preview at the top right, the file under it', async () => JSON.stringify(await laidOut(two, a)) === JSON.stringify(all) || undefined, 20)
+            .catch(async e => { throw new Error(e.message + ' ' + JSON.stringify(await laidOut(two, a)) + ' ' + vscode.window.tabGroups.all.map(g => g.viewColumn + ':' + g.tabs.map(t => t.label).join(',')).join(' | ')); });
+        // (The copy of the file that was on the right is closed once all three are in their panes.)
+        await until('the file not left behind the preview', () => vscode.window.tabGroups.all[1].tabs.every(t => !is(t, a, 'soro.sheet')) || undefined);
         // The book on the left, its preview on the right, nothing else: the preview's button opens the data in a pane
         // made under the preview, not beside it (DESIGN.md §11.77).
         await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => is(t, a, 'soro.sheet')));

@@ -926,6 +926,10 @@ function openBook(context: vscode.ExtensionContext, given?: unknown, avoid: vsco
     // (A preview closed while it was being opened is asked for afresh: its tab closed, it is no more being opened.)
     const asked = previewOpening.get(uri);
     if (asked !== undefined && Date.now() - asked.at < 3000) { asked.keepOff.push(...avoid); return; }
+    // The pane it would go to shows a CSV file's grid in front (the book on the left, the file on the right): not over the
+    // file, but laid out as a book is opened, the preview at the top right and the file moved under it (DESIGN.md §11.79).
+    const front = vscode.window.tabGroups.all.find(g => g.viewColumn === paneBesides(keepOff))?.activeTab?.input;
+    if (front instanceof vscode.TabInputCustom && front.viewType === SheetEditor.viewType) { void placeBook(vscode.Uri.parse(uri), front.uri); return; }
     const opening = { at: Date.now(), keepOff };
     previewOpening.set(uri, opening);
     void openInPane(paneBesides(keepOff), pane => vscode.commands.executeCommand('vscode.openWith', vscode.Uri.parse(uri), PREVIEW, { viewColumn: pane, preserveFocus: true }))
