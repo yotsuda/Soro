@@ -2363,7 +2363,10 @@
     // before the scroll, in the grid's own pixels, which the scroll does not change).
     function showColumn(column) {
         if (column < 0 || column >= columns) return;
-        const from = selection ? cellBox(selection.r1, selection.c1) : null;
+        // (From what is marked: a cell, or a block, as a column is when its name was pressed: the part of it in sight.)
+        const marked = selection && bounds(selection);
+        const single = !!marked && marked.r0 === marked.r1 && marked.c0 === marked.c1;
+        const from = !marked ? null : single ? cellBox(selection.r1, selection.c1) : sightBox(marked);
         const left = widths.slice(0, column).reduce((a, b) => a + b, 0);
         const room = view.clientWidth - gutter;
         if (left < view.scrollLeft || widths[column] > room) view.scrollLeft = left;
@@ -2377,7 +2380,7 @@
             const now = selection ? selection.r1 : -1;
             const r = now >= top && now < top + seen && now < held ? now : Math.min(top, held - 1);
             select(r, column, r, column);
-            if (from && r === now) glide(from);
+            if (from && (r === now || !single)) glide(from);
         }
         view.focus();
     }
