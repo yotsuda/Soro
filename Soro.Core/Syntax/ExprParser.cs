@@ -46,7 +46,6 @@ public sealed class ExprParser
         (new(@"!(?!=)"), "write `not (…)`; `!=` is not equal"),
         (new(@"\bis\s+not\s+(null|empty)\b", RegexOptions.IgnoreCase), "write `A != empty`"),
         (new(@"\bis\s+(null|empty)\b", RegexOptions.IgnoreCase), "write `A = empty`"),
-        (new(@"\b(not\s+)?in\s*\(", RegexOptions.IgnoreCase), "there is no `in`: write `A = 1 or A = 2`"),
         (new(@"\blike\b", RegexOptions.IgnoreCase), "there is no `like`: `A has \"text\"` (anywhere in it), or match(A, \"^x\") for a pattern"),
         (new(@"\bcontains\b"), "write `has`: A has \"text\""),
         (new(@"\bbetween\b", RegexOptions.IgnoreCase), "write `A >= 1 and A <= 2`"),
@@ -128,8 +127,26 @@ public sealed class ExprParser
             var right = Add();
             left = new BinaryExpr("has", left, right, left.Start, right.End);
         }
+        // `重さ in ("Error", "Warn")`, `重さ not in (…)`: as SQL, KQL and Python say it. It is `=` to one of them, said with
+        // `or`, so it is calculated, read back and handed to Excel as that is (DESIGN.md §11.100).
+        else if (IsWord("in") && At(1, "(") || IsWord("not") && At(1, "in") && At(2, "("))
+        {
+            bool not = IsWord("not");
+            _pos += not ? 2 : 1;
+            Expect("(");
+            var values = new List<Expr> { Add() };
+            while (IsSym(",")) { _pos++; values.Add(Add()); }
+            int end = Cur.End;
+            Expect(")");
+            var any = values.Select(v => (Expr)new BinaryExpr("=", left, v, left.Start, v.End))
+                .Aggregate((a, b) => new BinaryExpr("or", a, b, left.Start, b.End));
+            left = not ? new UnaryExpr("not", any, left.Start, end) : any is BinaryExpr or ? or with { End = end } : any;
+        }
         return left;
     }
+
+    // Whether the token so many after the current one is this word or sign.
+    bool At(int ahead, string text) => _pos + ahead < _tokens.Count && _tokens[_pos + ahead] is { Kind: Tok.Name or Tok.Sym } t && t.Text == text;
 
     Expr Add()
     {

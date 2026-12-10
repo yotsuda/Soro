@@ -130,6 +130,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     "and" => s.Array ? $"(({l})*({r})>0)" : $"AND({l},{r})",
                     "or" => s.Array ? $"(({l})+({r})>0)" : $"OR({l},{r})",
                     "!=" => $"({l}<>{r})",
+                    // (The text anywhere in it, large and small letters alike: as SEARCH finds it.)
+                    "has" => $"ISNUMBER(SEARCH({r},{l}))",
                     _ => $"({l}{b.Op}{r})",
                 };
             }
@@ -142,7 +144,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 var args = c.Args.Select(a => Expr(a, s)).ToList();
                 return (c.Name, args.Count) switch
                 {
-                    ("if", 3) => $"IF({args[0]},{args[1]},{args[2]})",
+                    // (More ways: IFs one in another, as every Excel has them.)
+                    ("if", >= 3) when args.Count % 2 == 1 => Enumerable.Range(0, args.Count / 2).Reverse().Aggregate(args[^1], (rest, i) => $"IF({args[2 * i]},{args[2 * i + 1]},{rest})"),
                     ("abs", 1) => $"ABS({args[0]})",
                     ("round", 1) => $"ROUND({args[0]},0)",
                     ("round", 2) => $"ROUND({args[0]},{args[1]})",

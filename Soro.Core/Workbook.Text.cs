@@ -10,7 +10,15 @@ namespace Soro;
 public sealed partial class Workbook
 {
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match"];
+    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "shape"];
+
+    // What shape() makes of a text: a GUID is <guid>, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
+    // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
+    static readonly Regex Guid = new(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", RegexOptions.CultureInvariant);
+    static readonly Regex DigitRun = new(@"\d+", RegexOptions.CultureInvariant);
+
+    /// <summary>A text with its GUIDs made &lt;guid&gt; and each run of digits 9.</summary>
+    public static string Shape(string text) => DigitRun.Replace(Guid.Replace(text, "<guid>"), "9");
 
     // The patterns of `match`, compiled once for each thread: a column of a log's rows runs one on every row (a million),
     // side by side (DESIGN.md §11.6). Of every version of every book (a book is made again at each edit; a pattern is the
@@ -116,6 +124,12 @@ public sealed partial class Workbook
                 if (TryDateTime(s, out var t)) return day ? new DateValue(DateOnly.FromDateTime(t)) : new DateTimeValue(t);
                 if (!day && TryDate(s, out var midnight)) return new DateTimeValue(midnight.ToDateTime(TimeOnly.MinValue));
                 return Err("SR303", $"'{s}' is not a {(day ? "date" : "time")} Soro reads by itself: say how it is written, {c.Name}({Written(0)}, \"dd/MM/yyyy HH:mm\")");
+            }
+            case "shape":
+            {
+                if (count != 1) return Usage("shape(TEXT)");
+                if (TextOf(0, out var s) is { } bad) return bad;
+                return new TextValue(Shape(s));
             }
             case "len" or "trim" or "lower" or "upper":
             {

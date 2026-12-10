@@ -2224,7 +2224,7 @@ public sealed partial class Server(JsonRpc rpc)
     // What a formula calls: each with what it is given, and what it gives.
     static readonly (string Name, string For)[] Scalars =
     [
-        ("if", "if(condition, then, else)"), ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"),
+        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"),
         ("text", "text(value) or text(value, \"format\"): as a text (text(時刻, \"yyyy-MM-dd HH\"))"), ("number", "number(text): the number a text writes (\"1,200\" → 1200)"),
         ("timespan", "timespan(text): the length of time a text writes (\"4100ms\", \"2.5s\", \"0:01:30\")"),
         ("date", "date(text) or date(text, \"format\"): the date a text writes (date(日付, \"dd/MM/yyyy\"))"),
@@ -2234,6 +2234,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("left", "left(text, count): its first letters"), ("right", "right(text, count): its last letters"), ("mid", "mid(text, from, count): letters from the from-th (from 1)"),
         ("replace", "replace(text, old, new): every old put as new"),
         ("match", "match(text, \"pattern\"): what a regular expression finds; with a group, what the group holds (match(内容, \"code=(\\d+)\"))"),
+        ("shape", "shape(text): the text with each run of digits 9 and each GUID <guid>, so lines that differ only by an id, a time or a count come to one (by shape(内容))"),
     ];
     // What a row is read from: in a formula of a table that reads files. (Offered after what is used more.)
     static readonly (string Name, string For)[] Places =

@@ -187,7 +187,7 @@ public sealed partial class Workbook
     string EmbedNow(string markdown)
     {
         var result = new StringBuilder();
-        bool block = false;
+        bool block = false, quoted = false;
         foreach (var line in markdown.Split('\n'))
         {
             if (result.Length > 0) result.Append('\n');
@@ -209,13 +209,18 @@ public sealed partial class Workbook
                 else if (line[i] == '{' && i + 1 < line.Length && line[i + 1] == '{' && line.IndexOf("}}", i + 2, StringComparison.Ordinal) is >= 0 and var closing)
                 {
                     result.Append(Quoted(line[(i + 2)..closing].Trim()));
+                    quoted = true;
                     i = closing + 2;
                 }
                 else result.Append(line[i++]);
             }
         }
         // (A table stands apart from what is around it: no more empty lines than that takes.)
-        return Regex.Replace(result.ToString(), @"\n{3,}", "\n\n").Trim('\n');
+        var text = Regex.Replace(result.ToString(), @"\n{3,}", "\n\n").Trim('\n');
+        // A book calculated on part of its files (to check it first, Sampled): what the text quotes is of those files
+        // only, and says so above it, as the answer that shows it does (DESIGN.md §11.100).
+        if (quoted && Sampled.Count > 0) text = $"> ⚠ The numbers below are of part of the files only: {string.Join("; ", Sampled)}.\n\n" + text;
+        return text;
     }
 
     // What stands in a text for `{{ question }}`: a unit of the book, made when a text is shown (a text that was not
@@ -289,10 +294,11 @@ public sealed partial class Workbook
         return parts;
     }
 
-    // The parts of a question that groups (DESIGN.md §11.90): `TABLE show WHAT, … where CONDITION by KEY, … top N`, in the
-    // order an aggregate says them (`count(where … by …)`) and SQL does (SELECT, WHERE, GROUP BY, LIMIT). Null: no `by`, so
+    // The parts of a question that groups (DESIGN.md §11.90, §11.100): `TABLE show WHAT, … where CONDITION by KEY, … sort
+    // NAME desc, … top N`, in the order an aggregate says them (`count(where … by … sort …)`) and SQL does (SELECT, WHERE,
+    // GROUP BY, ORDER BY, LIMIT). Null: no `by`, so
     // no such question. `Wrong`: it is written otherwise (`show` after `where`), and how.
-    static (string Table, List<string> Shown, string Condition, List<string> Keys, int? Top, string? Wrong)? GroupParts(string text)
+    static (string Table, List<string> Shown, string Condition, List<string> Keys, int? Top, string? Wrong, string? Sort)? GroupParts(string text)
     {
         text = text.Trim();
         int by = TopLevel(text, " by ");
@@ -300,6 +306,8 @@ public sealed partial class Workbook
         string head = text[..by].Trim(), tail = text[(by + 4)..].Trim();
         int? top = null;
         if (Regex.Match(tail, @"\s+top\s+(\d+)\s*$") is { Success: true } topped) { top = int.Parse(topped.Groups[1].Value); tail = tail[..topped.Index].Trim(); }
+        string? sort = null;
+        if (TopLevel(tail, " sort ") is >= 0 and var sortAt) { sort = tail[(sortAt + 6)..].Trim(); tail = tail[..sortAt].Trim(); }
         int where = TopLevel(head, " where ");
         string front = (where < 0 ? head : head[..where]).Trim(), condition = where < 0 ? "" : head[(where + 7)..].Trim();
         int show = TopLevel(front, " show ");
@@ -319,7 +327,7 @@ public sealed partial class Workbook
             wrong = $"what each group shows comes before the condition: {table} show count() where … by …";
         else if (keys.Count == 0)
             wrong = $"write the columns to group by after `by`: `{table} show count() by COLUMN`";
-        return (table, shown, condition, keys, top, wrong);
+        return (table, shown, condition, keys, top, wrong, sort);
     }
 
     /// <summary>
@@ -330,7 +338,7 @@ public sealed partial class Workbook
     /// </summary>
     string? Grouped(string text, int maxRows)
     {
-        if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong)) return null;
+        if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong, sort)) return null;
         if (FindTable(tableName) is not { } table) return null;
         if (wrong != null) return wrong;
         // (A key named again among what is shown, as SQL writes it in its SELECT: the key stands first all the same.)
@@ -395,14 +403,33 @@ public sealed partial class Workbook
             var asking = columns.Select(c => Eval(c.Formula.Root, new Ctx(null, 0, null, c.Formula, null) { Group = (table, rows) })).ToArray();
             results.Add((values, asking));
         }
-        // The largest of the first thing asked first; a group without it last.
-        results.Sort((a, b) =>
+        // In the order `sort` says, by the names of what is shown (a key or a thing asked; `desc`: the largest first), a
+        // group without a value last; else the largest of the first thing asked first.
+        var names = keyed.Select(k => k.Name).Concat(columns.Select(c => c.Name)).ToList();
+        var by = new List<(int At, bool Desc)>();
+        if (sort != null)
+            foreach (var part in TopLevelParts(sort).Where(p => p.Length > 0))
+            {
+                var m = Regex.Match(part, @"^(\S+)(?:\s+(asc|desc))?$");
+                int at = m.Success ? names.IndexOf(m.Groups[1].Value) : -1;
+                if (at < 0) return $"cannot sort by `{part}`: sort names what is shown ({string.Join(", ", names)}), with desc for the largest first";
+                by.Add((at, m.Groups[2].Value == "desc"));
+            }
+        else by.Add((keyed.Count, true));
+        Value Of((Value[] Keys, Value[] Values) r, int at) => at < keyed.Count ? r.Keys[at] : r.Values[at - keyed.Count];
+        int Compare((Value[] Keys, Value[] Values) a, (Value[] Keys, Value[] Values) b)
         {
-            Value x = a.Values[0], y = b.Values[0];
-            bool noX = x is EmptyValue or ErrorValue, noY = y is EmptyValue or ErrorValue;
-            if (noX != noY) return noX ? 1 : -1;
-            return noX ? 0 : -(Order(x, y) ?? 0);
-        });
+            foreach (var (at, desc) in by)
+            {
+                Value x = Of(a, at), y = Of(b, at);
+                bool noX = x is EmptyValue or ErrorValue, noY = y is EmptyValue or ErrorValue;
+                if (noX != noY) return noX ? 1 : -1;
+                int c = noX ? 0 : Order(x, y) ?? 0;
+                if (c != 0) return desc ? -c : c;
+            }
+            return 0;
+        }
+        results = [.. results.Order(Comparer<(Value[] Keys, Value[] Values)>.Create(Compare))];
 
         int shown = Math.Min(results.Count, top ?? maxRows);
         var (secrets, masked) = MaskOf(table);
@@ -414,8 +441,8 @@ public sealed partial class Workbook
         var widths = Enumerable.Range(0, grid[0].Length).Select(c => grid.Max(row => TextReport.Width(row[c].Replace('\n', ' ')))).ToArray();
         var sb = new StringBuilder();
         // (The question said back as it is written, then what it came to.)
-        sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")} by {string.Join(", ", keys)}{(top is { } n ? $" top {n}" : "")} — {results.Count:#,0} groups"
-            + (shown < results.Count ? $", the {shown:#,0} with the largest {columns[0].Name}" : $", the largest {columns[0].Name} first"));
+        sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")} by {string.Join(", ", keys)}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")} — {results.Count:#,0} groups"
+            + (sort != null ? (shown < results.Count ? $", the first {shown:#,0} in this order" : "") : shown < results.Count ? $", the {shown:#,0} with the largest {columns[0].Name}" : $", the largest {columns[0].Name} first"));
         if (shown == 0) return sb.ToString().TrimEnd();
         foreach (var row in grid)
             sb.AppendLine("  " + string.Join("  ", row.Select((cell, c) =>
@@ -441,7 +468,7 @@ public sealed partial class Workbook
             catch (SyntaxException e) { return $"cannot read {what}: {e.Message}"; }
         }
         if (Regex.IsMatch(text, @"^\S+\s+marked(\s+\d+)?$")) return null;
-        if (GroupParts(text) is var (_, shown, condition, keys, _, wrong))
+        if (GroupParts(text) is var (_, shown, condition, keys, _, wrong, _))
         {
             if (wrong != null) return wrong;
             if (condition.Length > 0 && Try("the condition", condition) is { } badWhere) return badWhere;
@@ -486,7 +513,7 @@ public sealed partial class Workbook
 
         // The formulas of the question: the condition, the keys and what is asked of a question that groups.
         var formulas = new List<string>();
-        if (GroupParts(query) is var (_, what, condition, keys, _, _))
+        if (GroupParts(query) is var (_, what, condition, keys, _, _, _))
         {
             if (condition.Length > 0) formulas.Add(condition);
             foreach (var item in keys.Concat(what))

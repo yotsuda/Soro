@@ -62,7 +62,6 @@ public class GrammarReviewTests
     [InlineData("e where msg is null", "write `A = empty`")]
     [InlineData("e where msg is not null", "write `A != empty`")]
     [InlineData("e where msg = null", "an empty cell is `empty` in Soro")]
-    [InlineData("e where status in (401, 403)", "there is no `in`")]
     [InlineData("e where msg like \"x%\"", "there is no `like`")]
     [InlineData("e where msg contains \"x\"", "write `has`")]
     [InlineData("e where msg =~ \"x\"", "write `has`")]
@@ -197,5 +196,87 @@ public class GrammarReviewTests
         Assert.Equal("2027", wb.Format(wb.GetCell(t, 0, t.Find("y")!)));
         // What the file is looked at says, and the book it is given starts with, are the same word.
         Assert.Contains("col at : yearMonth", Inspector.Describe(Path.Combine(dir, "m.csv")));
+    }
+
+    // ---- what a session that read logs with it asked for (DESIGN.md §11.100) ----
+
+    [Fact]
+    public void An_if_of_more_ways_says_a_condition_and_its_value_each_and_the_last_is_what_is_left()
+    {
+        var wb = new Workbook("table t\n  key k\n  col level : text\n  - a, ERROR\n  - b, Warning\n  - c, Info\n  - d, trace\n  col w = if(level has \"err\", \"Error\", level has \"warn\", \"Warn\", level has \"info\", \"Info\", level)\n", TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var t = wb.FindTable("t")!;
+        Assert.Equal(["Error", "Warn", "Info", "trace"], Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(t, r, t.Find("w")!))));
+        Assert.Equal("IF(ISNUMBER(SEARCH(\"err\",t[[#This Row],[level]])),\"Error\",IF(ISNUMBER(SEARCH(\"warn\",t[[#This Row],[level]])),\"Warn\",IF(ISNUMBER(SEARCH(\"info\",t[[#This Row],[level]])),\"Info\",t[[#This Row],[level]])))",
+            new ExcelFormula(wb, x => x.Name, v => v).ForColumn(t, t.Find("w")!));
+        // An even count has no value for what is left.
+        Assert.Contains("write if(CONDITION, THEN, ELSE), or more ways", wb.Query("if(true, 1, false, 2)"));
+    }
+
+    [Fact]
+    public void One_of_several_is_said_with_in_and_not_in_as_SQL_says_it()
+    {
+        var wb = Errors();
+        Assert.StartsWith("e: 3 of 4 rows", wb.Query("e where status in (401, 500)"));
+        Assert.StartsWith("e: 1 of 4 rows", wb.Query("e where status not in (401, 500)"));
+        Assert.StartsWith("e: 1 of 4 rows", wb.Query("e where file in (\"b.log\")"));
+        // As `=` and `!=` are: an empty text is none of them.
+        Assert.StartsWith("e: 1 of 4 rows", wb.Query("e where msg in (\"x\", \"q\")"));
+        Assert.StartsWith("e: 3 of 4 rows", wb.Query("e where msg not in (\"x\")"));
+        Assert.StartsWith("e: 3 of 4 rows", wb.Query("e where msg != \"x\""));
+        // A column named in is a column.
+        Assert.IsType<BinaryExpr>(ExprParser.Parse("in = 2").Root);
+    }
+
+    [Fact]
+    public void The_groups_of_a_question_are_put_in_the_order_sort_says_by_the_names_of_what_is_shown()
+    {
+        var wb = Errors();
+        var byName = wb.Query("e show n = count(), slowest = max(ms) by file sort file");
+        Assert.Contains("e show n = count(), slowest = max(ms) by file sort file — 3 groups", byName);
+        Assert.Matches(@"a\.log[\s\S]*b\.log[\s\S]*c\.log", byName);
+        Assert.Matches(@"b\.log[\s\S]*a\.log[\s\S]*c\.log", wb.Query("e show n = count(), slowest = max(ms) by file sort slowest desc"));
+        Assert.Matches(@"c\.log[\s\S]*b\.log", wb.Query("e show n = count(), slowest = max(ms) by file sort n, slowest top 2"));
+        Assert.DoesNotContain("a.log", wb.Query("e show n = count(), slowest = max(ms) by file sort n, slowest top 2"));
+        Assert.Contains("cannot sort by `ms`: sort names what is shown (file, n, slowest)", wb.Query("e show n = count(), slowest = max(ms) by file sort ms"));
+        // A count of some of a group's rows.
+        Assert.Matches(@"a\.log\s+1\s+2", wb.Query("e show bad = count(where status = 401), n = count() by file sort file"));
+    }
+
+    [Fact]
+    public void The_shape_of_a_text_is_it_with_its_digits_9_and_its_GUIDs_named()
+    {
+        Assert.Equal("HeartbeatV9 Duration:9:9:9.9 job <guid> took 9ms", Workbook.Shape("HeartbeatV2 Duration:00:00:00.0412635 job 3f2504e0-4f89-11d3-9a0c-0305e82c3301 took 120ms"));
+        var wb = new Workbook("table t\n  key k\n  col m : text\n  - a, \"retry 1 of 3\"\n  - b, \"retry 2 of 3\"\n  - c, done\n", TestDirs.New());
+        Assert.Matches(@"retry 9 of 9\s+2", wb.Query("t show n = count() by s = shape(m)"));
+    }
+
+    [Fact]
+    public void A_log_that_is_no_rows_of_JSON_and_starts_with_no_time_is_shown_as_its_lines()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "Robot.log"), "[Robot] [Robot] [23.10]\nService started\n[Robot] [Robot] [23.10]\nJob 12 ran\n");
+        var said = Inspector.Describe(Path.Combine(dir, "Robot.log"));
+        Assert.StartsWith("Robot.log is a text: no rows of JSON", said);
+        Assert.Contains("Service started", said);
+        Assert.Contains("table <name> from Robot.log", said);
+    }
+
+    [Fact]
+    public void A_text_that_quotes_numbers_of_part_of_the_files_says_so_above_them()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "d1.csv"), "n\n1\n");
+        File.WriteAllText(Path.Combine(dir, "d2.csv"), "n\n2\n");
+        File.WriteAllText(Path.Combine(dir, "d3.csv"), "n\n3\n");
+        Workbook.SampleFiles.Value = 1;
+        try
+        {
+            var part = new Workbook("table d from d*.csv\n", dir);
+            Assert.StartsWith("> ⚠ The numbers below are of part of the files only: d: 1 of 3 files", part.Embed("All: {{ sum(d.n) }}"));
+            Assert.Equal("No number here.", part.Embed("No number here."));
+        }
+        finally { Workbook.SampleFiles.Value = null; }
+        Assert.Equal("All: 6", new Workbook("table d from d*.csv\n", dir).Embed("All: {{ sum(d.n) }}"));
     }
 }

@@ -687,7 +687,7 @@ public sealed partial class Workbook
         return null;
     }
 
-    const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, file, stem, ext, path, folder, folderPath, fileDate, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, file, stem, ext, path, folder, folderPath, fileDate, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {
@@ -698,13 +698,19 @@ public sealed partial class Workbook
         if (TextFunctions.Contains(c.Name)) return TextFunction(c, ctx);
         switch (c.Name)
         {
+            // if(c, a, b); more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else). The
+            // first condition that holds says which (DESIGN.md §11.100).
             case "if":
             {
-                if (c.Args.Count != 3) return Count("if(CONDITION, THEN, ELSE)");
-                var cond = Eval(c.Args[0], ctx);
-                if (cond is ErrorValue) return cond;
-                if (cond is not BoolValue b) return Err("SR303", $"if needs true/false first, but '{Text(0)}' is {Kind(cond)}");
-                return Eval(c.Args[b.B ? 1 : 2], ctx);
+                if (c.Args.Count < 3 || c.Args.Count % 2 == 0) return Count("if(CONDITION, THEN, ELSE), or more ways: if(CONDITION, THEN, CONDITION, THEN, ELSE)");
+                for (int i = 0; i + 1 < c.Args.Count; i += 2)
+                {
+                    var cond = Eval(c.Args[i], ctx);
+                    if (cond is ErrorValue) return cond;
+                    if (cond is not BoolValue b) return Err("SR303", $"if needs true/false for each condition, but '{Text(i)}' is {Kind(cond)}");
+                    if (b.B) return Eval(c.Args[i + 1], ctx);
+                }
+                return Eval(c.Args[^1], ctx);
             }
             case "abs":
             {

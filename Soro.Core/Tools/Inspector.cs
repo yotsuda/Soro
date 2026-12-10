@@ -32,6 +32,24 @@ public static class Inspector
         return sb.ToString().TrimEnd();
     }
 
+    // A text that is neither rows of JSON nor lines that begin with a time Soro knows (a log whose first lines are a
+    // header, or whose time is written in a way of its own): its first lines and the kinds of its lines, so the pattern
+    // can be written from them. (DESIGN.md §11.100: a `.log` was said to hold no rows of JSON, and nothing more.)
+    static string AsLines(string path, string name)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"{name} is a text: no rows of JSON, and no time Soro knows at the start of its lines. A table reads each line by a regular expression whose named groups are the columns (`pattern`); a line it does not find goes on the row above.");
+        sb.AppendLine();
+        sb.AppendLine("Its first lines:");
+        foreach (var line in PatternRows.AllLines(path).Take(12).Select(Workbook.WithoutSecrets)) sb.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
+        sb.AppendLine();
+        sb.AppendLine("A start for the book (write the pattern from the lines above):");
+        sb.AppendLine($"table <name> from {name}");
+        sb.AppendLine("  pattern \"^(?<time>…) (?<message>.*)$\"");
+        LogShapes.Describe(sb, path);
+        return sb.ToString().TrimEnd();
+    }
+
     public static string Describe(string path)
     {
         if (!File.Exists(path)) return $"No file at {path}.";
@@ -42,7 +60,7 @@ public static class Inspector
         if (PatternRows.LooksLikeTextLog(path) && AsText(path, name) is { } log) return log;
         List<string[]> rows;
         try { rows = Csv.Parse(File.ReadAllText(JsonRows.Data(path))); }
-        catch (InvalidDataException e) { return AsText(path, name) ?? e.Message; }
+        catch (InvalidDataException e) { return AsText(path, name) ?? (Path.GetExtension(path).ToLowerInvariant() is ".json" or ".jsonl" or ".ndjson" ? e.Message : AsLines(path, name)); }
         // A text of one column whose lines begin with a time: a log written as text, to be read by a pattern.
         if (rows.Count > 0 && rows[0].Length == 1 && AsText(path, name) is { } text) return text;
         // Rows of JSON among many lines that are not (a log of requests that writes the bodies of some answers): a text.

@@ -162,7 +162,9 @@ public class JsonRowsTests
     {
         var e = Assert.Throws<InvalidDataException>(() => CsvStore.Open(Write("plain.log", "started\nstopped\n")));
         Assert.Contains("holds no rows of JSON", e.Message);
-        Assert.Contains("holds no rows of JSON", Inspector.Describe(Write("other.log", "nothing here\n")));
+        // (Looked at, it is a text, with its lines: DESIGN.md §11.100. A broken .jsonl still says where.)
+        Assert.StartsWith("other.log is a text: no rows of JSON", Inspector.Describe(Write("other.log", "nothing here\n")));
+        Assert.Contains("holds no rows of JSON", Inspector.Describe(Write("other.jsonl", "nothing here\n")));
     }
 
     [Fact]

@@ -79,13 +79,16 @@ few and writes the book (it says so); the whole is read when the book is asked, 
 4. **Narrow down** with questions, not by reading rows:
    - where something is concentrated, without a pivot in the book: `全体 where 重さ = "Error" by
      ファイル top 5` (`count()`, the number of rows, when nothing is shown); more than one thing: `全体 show count(), 最長 = max(所要) by 元, 内容 top 10`
-     (what to show first, then `where`, then `by`, as SQL writes it);
+     (what to show first, then `where`, then `by`, then `sort` and `top`, as SQL writes it: `… by 元, 内容 sort 最長 desc top 10`; without `sort`, the largest of the first thing shown first);
+     the same message but for its ids, times and counts: `by 型 = shape(内容)` (digits made 9, GUIDs `<guid>`);
      by a formula of a row: `by 日 = 日時.date`, `by text(日時, "yyyy-MM-dd HH")` (no column needed)
    - `match` gives an empty cell where it finds nothing, without a word: check what it left out,
      `全体 where 内容 has "RES Status:" and 状態 = empty` (a status of `ERROR` that `(\d+)` did not take)
    - `全体 show 時刻, 元, 内容 where 内容 has "timeout"` (`has`: the text anywhere, case ignored)
    - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05 10:00:00` (a time in a formula, as logs write it)
    - `count(全体.内容 where 重さ = "Error")`
+   - a start with no end (a job that never finished): count the two by the id, those with no end first,
+     `全体 show 終わり = count(where 内容 has "ended"), 始め = count(where 内容 has "started") by jobId sort 終わり top 20`
    - counts by source and weight: a pivot, then `soro_explain` on a cell says which rows it counts:
      ```
      pivot 件数 from 全体
