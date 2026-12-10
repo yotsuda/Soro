@@ -319,7 +319,7 @@ public class WorkbookTests
           - south, S
           - west, W
         table sales
-          col month : month
+          col month : yearMonth
           col shop : shops
           col kind
           col amount : 円
@@ -432,7 +432,7 @@ public class WorkbookTests
               - idle, 50
             table work
               col role : rates
-              col month : month
+              col month : yearMonth
               col hours : hr
               - dev, 2027-01, 2
               - dev, 2027-02, 3
@@ -462,7 +462,7 @@ public class WorkbookTests
     {
         var wb = Book("""
             table a
-              col k : month
+              col k : yearMonth
               col v
               - 2027-01, 1
             table b

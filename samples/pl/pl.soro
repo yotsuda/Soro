@@ -23,7 +23,7 @@ pivot 損益 from 取引
   col 営業利益 = 粗利 - 販管費
   col 粗利率 = 粗利 / 売上 : %
   total cell, 粗利, 営業利益
-  check 粗利率 >= 30% warn
+  warn 粗利率 >= 30%
 
 // 月を横に広げる。行の合計は、その行の全部の取引の合計。
 pivot 科目別 from 取引

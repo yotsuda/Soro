@@ -20,9 +20,9 @@ public class CheckLabelTests
     {
         var c = Only("check \"x is under ten\" x < 10");
         Assert.Equal(("x is under ten", "x < 10"), (c.Label, c.Formula.Text.Trim()));
-        // With warn at the end, a formula that begins with a name, a call, `(`, `not` or a number.
-        Assert.Equal("ピボットの合計が合う", Only("check \"ピボットの合計が合う\" x = 5 warn").Label);
-        Assert.True(Only("check \"warned\" x = 5 warn").Warn);
+        // Of a check that warns too; a formula that begins with a name, a call, `(`, `not` or a number.
+        Assert.Equal("ピボットの合計が合う", Only("warn \"ピボットの合計が合う\" x = 5").Label);
+        Assert.True(Only("warn \"warned\" x = 5").Warn);
         Assert.Equal(("in parentheses", "(x + 1) < 10"), (Only("check \"in parentheses\" (x + 1) < 10").Label, Only("check \"in parentheses\" (x + 1) < 10").Formula.Text.Trim()));
         Assert.Equal("called", Only("check \"called\" abs(x) = 5").Label);
         Assert.Equal("negated", Only("check \"negated\" not x = 4").Label);
@@ -53,7 +53,7 @@ public class CheckLabelTests
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "k,n\na,1\nb,-2\n");
-        var wb = new Workbook("value x = 5\ncheck \"x is small\" x < 3\n\ntable t from t.csv\n  key k\n  col n : int\n  check \"no negative counts\" n >= 0 warn\n", dir);
+        var wb = new Workbook("value x = 5\ncheck \"x is small\" x < 3\n\ntable t from t.csv\n  key k\n  col n : int\n  warn \"no negative counts\" n >= 0\n", dir);
         var book = wb.Diagnostics.Single(d => d.Code == "SR401");
         Assert.StartsWith("check \"x is small\" (`x < 3`) does not hold", book.Message);
         var rows = wb.Diagnostics.Single(d => d.Code == "SR402");

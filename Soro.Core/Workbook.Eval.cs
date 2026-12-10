@@ -42,7 +42,7 @@ public sealed partial class Workbook
         DateValue => "a date",
         DateTimeValue => "a date and time",
         SpanValue => "a length of time",
-        MonthValue => "a month",
+        MonthValue => "a month of a year (yearMonth)",
         BoolValue => "true/false",
         RowValue r => $"a row of '{r.Table}'",
         EmptyValue => "empty",
@@ -219,6 +219,17 @@ public sealed partial class Workbook
 
             case BinaryExpr b: return EvalBinary(b, ctx);
 
+            case MemberExpr m:
+            {
+                var v = Eval(m.Of, ctx);
+                foreach (var name in m.Names)
+                {
+                    if (v is ErrorValue) return v;
+                    v = Member(v, name);
+                }
+                return v;
+            }
+
             case CallExpr c:
             {
                 var v = c.IsAggregate ? Aggregate(c, ctx) : Scalar(c, ctx);
@@ -340,35 +351,40 @@ public sealed partial class Workbook
         {
             if (v is ErrorValue) return v;
             if (p.Segs[next] is not NameSeg seg) return Err("SR209", "[ ] follows the name of a table");
-            if (v is EmptyValue) return v;
-            // A part of a date: 日付.year, 日付.month (1 to 12), 日付.day, and 日付.yearMonth (the date cut at its month:
-            // 2027-01). Of a month: its year and its month.
-            // A length of time as a number: all of it in days, hours, minutes or seconds (90s is 1.5 .minutes).
-            if (v is SpanValue length)
-            {
-                decimal? per = seg.Name switch { "days" => TimeSpan.TicksPerDay, "hours" => TimeSpan.TicksPerHour, "minutes" => TimeSpan.TicksPerMinute, "seconds" => TimeSpan.TicksPerSecond, "milliseconds" => TimeSpan.TicksPerMillisecond, _ => null };
-                if (per == null) return Err("SR209", $"a length of time has .days, .hours, .minutes, .seconds and .milliseconds (each all of it, as a number: 90s is 1.5 minutes), not '.{seg.Name}'");
-                v = new NumberValue(length.S.Ticks / per.Value, Unit.None);
-                continue;
-            }
-            if (v is DateValue or MonthValue or DateTimeValue)
-            {
-                if (DatePart(v, seg.Name) is not { } part)
-                    return Err("SR209", v is DateValue
-                        ? $"a date has .year, .month (1 to 12), .day and .yearMonth (2027-01), not '.{seg.Name}'"
-                        : v is DateTimeValue ? $"a date and time has .date, .hour, .minute, .second, and .year, .month, .day and .yearMonth of its date, not '.{seg.Name}'"
-                        : $"a month (2027-01) has .year and .month (1 to 12), not '.{seg.Name}'");
-                v = part;
-                continue;
-            }
-            if (v is not RowValue rv)
-                return Err("SR209", $"'.{seg.Name}' needs a row of a table or a date before it, but what stands there is {Kind(v)}; give the column a table as its type (col NAME : TABLE)");
-            var of = Of(rv);
-            var col = of.Find(seg.Name);
-            if (col == null) return Err("SR201", $"'{of.Name}' has no column '{seg.Name}' (columns: {ColumnNames(of)})");
-            v = Read(of, rv.Row, col);
+            v = Member(v, seg.Name);
         }
         return v;
+    }
+
+    // What follows a point, of what stands before it: a part of a date or of a length of time, or a column of the row it
+    // names. Empty stays empty.
+    Value Member(Value v, string name)
+    {
+        if (v is EmptyValue) return v;
+        // A part of a date: 日付.year, 日付.month (1 to 12), 日付.day, and 日付.yearMonth (the date cut at its month:
+        // 2027-01). Of a month: its year and its month.
+        // A length of time as a number: all of it in days, hours, minutes or seconds (90s is 1.5 .minutes).
+        if (v is SpanValue length)
+        {
+            decimal? per = name switch { "days" => TimeSpan.TicksPerDay, "hours" => TimeSpan.TicksPerHour, "minutes" => TimeSpan.TicksPerMinute, "seconds" => TimeSpan.TicksPerSecond, "milliseconds" => TimeSpan.TicksPerMillisecond, _ => null };
+            if (per == null) return Err("SR209", $"a length of time has .days, .hours, .minutes, .seconds and .milliseconds (each all of it, as a number: 90s is 1.5 minutes), not '.{name}'");
+            return new NumberValue(length.S.Ticks / per.Value, Unit.None);
+        }
+        if (v is DateValue or MonthValue or DateTimeValue)
+        {
+            if (DatePart(v, name) is not { } part)
+                return Err("SR209", v is DateValue
+                    ? $"a date has .year, .month (1 to 12), .day and .yearMonth (2027-01), not '.{name}'"
+                    : v is DateTimeValue ? $"a date and time has .date, .hour, .minute, .second, and .year, .month, .day and .yearMonth of its date, not '.{name}'"
+                    : $"a month (2027-01) has .year and .month (1 to 12), not '.{name}'");
+            return part;
+        }
+        if (v is not RowValue rv)
+            return Err("SR209", $"'.{name}' needs a row of a table or a date before it, but what stands there is {Kind(v)}; give the column a table as its type (col NAME : TABLE)");
+        var of = Of(rv);
+        var col = of.Find(name);
+        if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}' (columns: {ColumnNames(of)})");
+        return Read(of, rv.Row, col);
     }
 
     /// <summary>The parts a date and a month have, by the name written after the point.</summary>
@@ -722,9 +738,6 @@ public sealed partial class Workbook
                 string of = c.Args.Count == 1 ? Text(0) : "DATE";
                 return Err("SR216", $"a date's {c.Name} is written after a point: {of}.{c.Name}" + (c.Name == "month" ? $" (1 to 12), or {of}.yearMonth (2027-01)" : ""));
             }
-            // A length of time is made by the name of its type, as text(), number() and date() are (DESIGN.md §11.93).
-            case "span":
-                return Err("SR216", $"a length of time is made from a text by the name of its type: timespan({(c.Args.Count == 1 ? Text(0) : "TEXT")})");
             default:
                 return Err("SR216", $"unknown function '{c.Name}' (functions: {Functions})");
         }
@@ -1121,13 +1134,18 @@ public sealed partial class Workbook
         if (empties > 0 && call.Name is not ("max" or "min" or "median" or "percentile"))
             return Err("SR306", $"{empties} of the {rows.Count} values of '{text}' are empty (the first is row {Quote(RowLabel(source, firstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} != empty' to leave them out");
 
-        // percentile(ms, 95): which one, from 0 to 100 (as Excel's PERCENTILE.INC: between two values, the part of the way).
+        // percentile(ms, 95%): which one, a part of a hundred written as one (as Excel's PERCENTILE.INC: between two values,
+        // the part of the way). A plain number is not taken: Excel says 0.95 and numpy 95, and either, read as the other,
+        // gives a value that looks right (DESIGN.md §11.99).
         decimal percent = 50;
         if (call.Name == "percentile")
         {
-            if (call.Args.Count != 1) return Err("SR216", $"write percentile({text}, P): P from 0 to 100 (95: the value 95% of them are at or under)");
-            if (Eval(call.Args[0], ctx) is not NumberValue { N: >= 0 and <= 100 } p) return Err("SR303", "percentile takes a number from 0 to 100 after the column: percentile(ms, 95)");
-            percent = p.N;
+            if (call.Args.Count != 1) return Err("SR216", $"write percentile({text}, P): P as a part of a hundred (95%: the value 95% of them are at or under)");
+            var p = Eval(call.Args[0], ctx);
+            if (p is ErrorValue) return p;
+            if (p is not NumberValue { Percent: true, Unit.IsNone: true, N: >= 0 and <= 1 } part)
+                return Err("SR303", $"percentile takes from 0% to 100% after the column, not '{ctx.Formula.Slice(call.Args[0])}': percentile({text}, 95%)");
+            percent = part.N * 100;
         }
         var result = Combine(call.Name, values, text, percent);
 
@@ -1327,6 +1345,7 @@ public sealed partial class Workbook
                 case PathExpr { Segs: [NameSeg head, NameSeg, ..] } when _tables.TryGetValue(head.Name, out var t) && !IsColumnHere(head.Name, ctx):
                     return t;
                 case UnaryExpr u: return Visit(u.Operand);
+                case MemberExpr m: return Visit(m.Of);
                 case BinaryExpr b: return Visit(b.Left) ?? Visit(b.Right);
                 case CallExpr c: return c.Args.Select(Visit).FirstOrDefault(t => t != null) ?? Visit(c.Arg) ?? Visit(c.Where);
                 default: return null;

@@ -80,7 +80,7 @@ public sealed class CsvSheet(CsvTree tree)
             // A column is of a kind when nearly all of what it holds is: one "n/a" does not make numbers text.
             var top = c.OrderByDescending(k => k.Value).FirstOrDefault();
             if (all == 0 || top.Value < all * 0.9) return new ColType(TypeKind.Text);
-            return new ColType(top.Key switch { "number" => TypeKind.Number, "date" => TypeKind.Date, "month" => TypeKind.Month, _ => TypeKind.Text });
+            return new ColType(top.Key switch { "number" => TypeKind.Number, "date" => TypeKind.Date, "yearMonth" => TypeKind.Month, _ => TypeKind.Text });
         })];
     }
 

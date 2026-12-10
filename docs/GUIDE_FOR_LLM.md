@@ -91,7 +91,7 @@ At the left edge:
 | `pattern "REGEX"` (under a table from a text file) | a log written as text read line by line: the named groups of the regular expression are the columns (`pattern "^(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] (?<内容>.*)$"`); a line it does not find goes on the row above, in its last column. `lines "REGEX"` beside it: only the lines this finds are read, the others are left out first (`lines "^\d{2}:\d{2}:\d{2}"`: the lines of a log that start with a time, not the bodies of answers between them) |
 | `from Logs/**/*.log`, `from "C:/Data/Logs/*.log"` | `*` and `?` within a name, `**` for any folders below; a path in quotes is as written (spaces, a drive: the book need not stand beside the data); `folder()`, `folderPath()`, `stem()` say which file; `fileDate()` the day its name says (`2025-11-30_Orch1.log`, `20251130.log`, or a folder's name), and `datetime(fileDate(), 時刻)` a time of day on that day |
 | `text(v)`, `text(v, "FORMAT")`, `number(t)`, `date(t, "FORMAT")`, `datetime(t, "FORMAT")`, `len`, `trim`, `lower`, `upper`, `left(t, n)`, `right(t, n)`, `mid(t, from, n)`, `replace(t, old, new)`, `match(t, "REGEX")` | text taken apart and read: a time written in a way of its own (`datetime(when, "dd/MM/yyyy HH:mm:ss")`), a part of a message (`match(内容, "code=(\d+)")`: with a group, what it holds; nothing found: empty; `^` and `$` are the start and end of each line of a cell, so `(\d+)ms$` finds the end of a log line with a stack trace under it). An empty cell gives an empty one. A time in a formula: `2027-01-05 10:00:00` or `2027-01-05T10:00:00` |
-| `percentile(c, 95)`, `next(c)`, `timespan(t)`, `250ms` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC; which one right after the column, clauses after it: `percentile(c, 95 where …)`); the row after this one (as `prev` is the row before; `next(時刻 by スレッド)`: of the same thread; empty at the end); a length of time from a text (`"4100ms"`, `"2.5s"`); milliseconds as a length of time. A row whose cell is empty is not chosen by `where` or `mark` (no error); `max`, `min`, `median` and `percentile` pick among the cells that hold a value; `sum`, `avg` and a `check` still say an empty cell. An empty cell `= ""` |
+| `percentile(c, 95%)`, `next(c)`, `timespan(t)`, `250ms` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC; which one right after the column, clauses after it: `percentile(c, 95% where …)`); the row after this one (as `prev` is the row before; `next(時刻 by スレッド)`: of the same thread; empty at the end); a length of time from a text (`"4100ms"`, `"2.5s"`); milliseconds as a length of time. A row whose cell is empty is not chosen by `where` or `mark` (no error); `max`, `min`, `median` and `percentile` pick among the cells that hold a value; `sum`, `avg` and a `check` still say an empty cell. An empty cell `= ""` |
 | `file()`, `stem()`, `ext()`, `path()`, `folder()`, `folderPath()`, `line()`, `source()` | in a `col` of a table that reads files: what the row is read from (the file's name, that without its ending, the ending, its path, the name and the path of its folder (`folder(2)`: one up), its line) and, in a table of several sources, the source's name. Text is put together with `+` (`level + ": " + message`) |
 | `mark at FILE:LINE` (at the margin), `mark CONDITION` (under a table) | rows that are bookmarked. A row of a file by the file and the line it is on, at the margin of the book (`mark at web.log:120, db.csv:3`): it is that row in every table that reads the file. By a condition, under the table (`mark 内容 has "timeout"`; `A has "text"`: the text holds it somewhere, large and small letters alike: a part of a word too, unlike KQL's `has`); a row of no file by its key, under its table (`mark at "設計"`). Ask `TABLE marked` for them, `TABLE marked 5` for each with 5 rows before and after: write a mark, then read what happened about it. A row a `mark at` names has ★ before it, one only a condition marks *; a row may be both, and `mark at` can name a row a condition marks |
 | `scenario NAME` | the book with other values (`VALUE = NUMBER` under it), laid out beside it in the table `scenarios`: section 8 |
@@ -101,7 +101,7 @@ At the left edge:
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
 | `chart NAME from TABLE` | columns of a table drawn, with `kind bar` (or `barh`, `stack`, `line`, `area`, `pie`) and `y COLUMN, …` under it: section 6 |
-| `check EXPRESSION` | must be true; end with ` warn` for a warning instead of an error. `check "LABEL" EXPRESSION`: what it is called where it is shown (`check "parts add up to the total" sum(明細.金額) = 合計`) |
+| `check EXPRESSION` | must be true; `warn EXPRESSION` for a warning instead of an error (`warn 実績 <= 予算 * 110%`). `check "LABEL" EXPRESSION`: what it is called where it is shown (`check "parts add up to the total" sum(明細.金額) = 合計`; `warn "LABEL" …` too) |
 
 Under `table`:
 
@@ -111,13 +111,13 @@ Under `table`:
 | `col NAME : TYPE` | the type of a column of the data |
 | `col NAME = EXPRESSION` | a calculated column, for every row; `: TYPE` after it checks the result |
 | `total COLUMN, …` | columns shown in the total row |
-| `check EXPRESSION` | checked for every row (`check "LABEL" EXPRESSION` as above) |
+| `check EXPRESSION`, `warn EXPRESSION` | checked for every row (`check "LABEL" EXPRESSION` as above) |
 | `- a, b` | a row of an inline table: the key columns first, then the `col` lines without a formula, in order |
 | `note TEXT` | what the table is; indented under a `col`, what the column is |
 
 ## 4. Types and expressions
 
-Types: `int`, `number`, `text`, `date`, `datetime` (`2027-01-31 10:24:19`, as a log writes it: `2027-01-31T10:24:19.09+09:00`), `timespan` (a length of time: `1:30:00`), `month`, `bool`, `%`, a unit (`円`, `人日`, `円/人日`, `件`:
+Types: `int`, `number`, `text`, `date`, `datetime` (`2027-01-31 10:24:19`, as a log writes it: `2027-01-31T10:24:19.09+09:00`), `timespan` (a length of time: `1:30:00`), `yearMonth` (a month of a year: `2027-01`; what `日付.yearMonth` makes, while `日付.month` is 1 to 12), `bool`, `%`, a unit (`円`, `人日`, `円/人日`, `件`:
 any name), or the name of a table with one key column (the cell then names a row of it). A column
 without a type takes the narrowest one all its cells fit.
 
@@ -132,7 +132,7 @@ without a type takes the narrowest one all its cells fit.
 - Functions: `if(c, a, b)`, `round(n, digits)`, `abs(n)`.
 - Parts of a date, after a point: `日付.year` (2027), `日付.month` (1 to 12), `日付.day`; of a month, `月.year` and `月.month`. `日付.yearMonth` is the date cut at its month (`2027-01`): group rows by it, not by `.month`, which puts January of two years together. There is no `month(…)` or `year(…)`.
 - Parts of a date and time (`datetime`): `時刻.date` (its day: group rows by it), `時刻.hour` (0 to 23), `時刻.minute`, `時刻.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`). It is compared with another and with a date (`時刻 >= 2027-01-31`, `時刻 < 2027-01-31T10:30`), and one less another is a length of time (below). Where it was written (`Z`, `+09:00`) is left out: the time is as it stands in the file.
-- A length of time (`timespan`): what a date or a time less another is (`終了 - 開始` → `1:30:00`; from a day on `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (these five words are not units: `col x : ms` is refused; a column of lengths is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `所要 > 10min`, `受付日 + 3d` (a date), `開始 - 90min`, `所要 * 2`, `所要 / 2`, `a / b` of two lengths (a number), `sum`/`avg`/`min`/`max` of them. `.minutes` follows a name, not a bracket: name the difference first (`col 所要 = 終了 - 開始`). A CSV column is read as lengths only when typed `: timespan`.
+- A length of time (`timespan`): what a date or a time less another is (`終了 - 開始` → `1:30:00`; from a day on `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (these five words are not units: `col x : ms` is refused; a column of lengths is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `所要 > 10min`, `受付日 + 3d` (a date), `開始 - 90min`, `所要 * 2`, `所要 / 2`, `a / b` of two lengths (a number), `sum`/`avg`/`min`/`max` of them. A part follows a bracket or a call as it follows a name: `(終了 - 開始).minutes`, `max(時刻).date`, `fileDate().year`. A CSV column is read as lengths only when typed `: timespan`.
 - Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), written `sum(EXPRESSION where CONDITION by COLUMN, …)`:
   - `sum(取引.金額)`: a column with its table's name runs over every row of that table;
   - `sum(金額)`: in a pivot, the rows behind this row; elsewhere, every row of this table;
@@ -159,7 +159,7 @@ pivot 損益 from 取引
   total cell, 粗利
 ```
 
-- `rows COLUMN, …`: a row for each value (of a column naming a table, each of its rows; of `month`, each
+- `rows COLUMN, …`: a row for each value (of a column naming a table, each of its rows; of a `yearMonth`, each
   month in between too). With two or more columns, the combinations the data has rows for are listed (in
   reports, answers and the preview); to see one with no rows as 0, spread a column with `across`. It is the key.
 - `across COLUMN` with `cell EXPRESSION` (the word a view spreads by, too): each value of the column becomes a column holding the cell

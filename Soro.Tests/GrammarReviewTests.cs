@@ -2,7 +2,7 @@ using Soro.Syntax;
 
 namespace Soro.Tests;
 
-/// <summary>The grammar made one (DESIGN.md §11.91 and after): each word that said a thing otherwise, refused with how to write it now.</summary>
+/// <summary>The grammar made one (DESIGN.md §11.91 and after), and what another language writes told how Soro writes it.</summary>
 public class GrammarReviewTests
 {
     static string Refusal(string book)
@@ -13,22 +13,19 @@ public class GrammarReviewTests
     }
 
     [Fact]
-    public void A_pivot_spreads_a_column_across_as_a_view_does_and_cols_is_told_so()
+    public void A_pivot_spreads_a_column_across_as_a_view_does()
     {
         var wb = new Workbook("table t\n  key id\n  col kind : text\n  col n : int\n  - a, x, 1\n  - b, y, 2\n\npivot p from t\n  rows kind\n  across id\n  cell sum(n)\n", Path.GetTempPath());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.NotNull(wb.FindTable("p")!.Find("a"));
-        Assert.Equal("a pivot spreads a column across, as a view does: across id",
-            Refusal("table t\n  key id\n\npivot p from t\n  rows kind\n  cols id\n  cell count()\n"));
         Assert.Contains("belongs under pivot or view", Refusal("table t\n  key id\n  across id\n"));
     }
 
     [Fact]
-    public void A_length_of_time_is_made_from_a_text_by_the_name_of_its_type_and_span_is_told_so()
+    public void A_length_of_time_is_made_from_a_text_by_the_name_of_its_type()
     {
         var wb = new Workbook("value a = 1\n", Path.GetTempPath());
         Assert.Contains("=> 0:00:02.500", wb.Query("timespan(\"2.5s\")"));
-        Assert.Contains("by the name of its type: timespan(\"2.5s\")", wb.Query("span(\"2.5s\")"));
     }
 
     static Workbook Errors()
@@ -90,7 +87,7 @@ public class GrammarReviewTests
     }
 
     [Fact]
-    public void A_chart_says_its_kind_on_a_line_under_it_as_the_rest_of_what_it_is_and_chart_slash_is_told_so()
+    public void A_chart_says_its_kind_on_a_line_under_it_as_the_rest_of_what_it_is()
     {
         var dir = TestDirs.New();
         const string table = "table t\n  key k\n  col n : int\n  - a, 1\n  - b, 2\n\n";
@@ -98,8 +95,6 @@ public class GrammarReviewTests
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // (Bars when it says none.)
         Assert.Equal(["line", "bar"], wb.Charts.Select(c => c.Kind));
-        Assert.Equal("the kind of a chart is a line under it, as the rest of what it is: chart c from t, and under it kind pie",
-            Refusal(table + "chart/pie c from t\n  y n\n"));
         // A kind there is not, or a second one, is said; the chart is drawn as it would be without that line.
         var odd = new Workbook(table + "chart c from t\n  kind donut\n  y n\n\nchart d from t\n  kind line\n  kind pie\n  y n\n", dir);
         Assert.Contains(odd.Diagnostics, d => d.Code == "SR110" && d.Message.StartsWith("'donut' is not a kind of chart"));
@@ -128,16 +123,11 @@ public class GrammarReviewTests
     }
 
     [Theory]
-    [InlineData("percentile(ms where ok, 95)", "percentile(ms, 95 where ok)")]
-    [InlineData("percentile(ms by a, b, 50)", "percentile(ms, 50 by a, b)")]
-    [InlineData("percentile(ms where ok by a sort t, 95)", "percentile(ms, 95 where ok by a sort t)")]
-    public void Which_percentile_is_said_right_after_the_column_and_at_the_end_is_told_so(string written, string rewrite)
-    {
-        var e = Assert.Throws<SyntaxException>(() => ExprParser.Parse(written));
-        Assert.EndsWith(rewrite, e.Message);
-        // The rewrite is read.
-        Assert.NotNull(ExprParser.Parse(rewrite).Root);
-    }
+    [InlineData("percentile(ms, 95% where ok)")]
+    [InlineData("percentile(ms, 50% by a, b)")]
+    [InlineData("percentile(ms, 95% where ok by a sort t)")]
+    public void Which_percentile_is_said_right_after_the_column_and_the_clauses_after_it(string written) =>
+        Assert.IsType<CallExpr>(ExprParser.Parse(written).Root);
 
     // A part of a date added later is added to the one list (Workbook.DateParts) and to what is offered after a point:
     // the two are the same (DESIGN.md §11.98).
@@ -148,5 +138,64 @@ public class GrammarReviewTests
         Assert.Equal(Workbook.DateParts.Order(), offered.Order());
         var ofDate = await CompletionAuditTests.Offered("table dated from items\n  col at = bought.");
         Assert.Equal(["day", "month", "year", "yearMonth"], ofDate.Order(StringComparer.Ordinal));
+    }
+
+    // Which percentile is a part of a hundred, written with %: Excel says 0.95 and numpy 95, and either, read as the other,
+    // gives a value that looks right (DESIGN.md §11.99).
+    [Theory]
+    [InlineData("50%", "3")]
+    [InlineData("95", "percentile takes from 0% to 100% after the column, not '95': percentile(t.b, 95%)")]
+    [InlineData("0.95", "percentile takes from 0% to 100% after the column, not '0.95'")]
+    [InlineData("\"95\"", "percentile takes from 0% to 100% after the column, not '\"95\"': percentile(t.b, 95%)")]
+    [InlineData("150%", "percentile takes from 0% to 100% after the column, not '150%'")]
+    public void Which_percentile_is_written_as_a_part_of_a_hundred(string p, string says)
+    {
+        var wb = new Workbook($"table t\n  col b : number\n  - 1\n  - 3\n  - 5\n\nvalue p = percentile(t.b, {p})\n", TestDirs.New());
+        string value = wb.Format(wb.Values.Single(v => v.Name == "p").Value);
+        if (says.Length == 1) Assert.Equal(says, value);
+        else Assert.Contains(wb.Diagnostics, d => d.Message.Contains(says));
+    }
+
+    // What a bracket or a call comes to is followed by a point as a name is (DESIGN.md §11.99).
+    [Fact]
+    public void A_part_follows_a_bracket_or_a_call_as_it_follows_a_name()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "jobs.csv"), "id,started,ended\n1,2027-01-31 09:00:00,2027-01-31 10:30:00\n2,2027-02-03 23:50:00,2027-02-04 00:05:30\n");
+        var wb = new Workbook("table jobs from jobs.csv\n  key id\n  col took = (ended - started).minutes\n  col day = (started + 1h).date.day\n\nvalue last = max(jobs.ended).date\nvalue year = date(\"2027-03-04\", \"yyyy-MM-dd\").yearMonth.month\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var t = wb.FindTable("jobs")!;
+        Assert.Equal(["90", "15.5"], Enumerable.Range(0, 2).Select(r => wb.Format(wb.GetCell(t, r, t.Find("took")!))));
+        Assert.Equal(["31", "4"], Enumerable.Range(0, 2).Select(r => wb.Format(wb.GetCell(t, r, t.Find("day")!))));
+        Assert.Equal("2027-02-04", wb.Format(wb.Values.Single(v => v.Name == "last").Value));
+        Assert.Equal("3", wb.Format(wb.Values.Single(v => v.Name == "year").Value));
+        // In Excel: the same parts of what the bracket comes to.
+        var excel = new ExcelFormula(wb, x => x.Name, v => v);
+        Assert.Equal("((jobs[[#This Row],[ended]]-jobs[[#This Row],[started]])*1440)", excel.ForColumn(t, t.Find("took")!));
+    }
+
+    // A check that warns is begun by `warn`, as every line says what it is by its first word; a check of a value named
+    // warn is a check (DESIGN.md §11.99).
+    [Fact]
+    public void A_check_that_warns_is_a_line_begun_by_warn()
+    {
+        var wb = new Workbook("value x = 5\nvalue warn = 5\nwarn \"small\" x < 3\ncheck x = warn\n", TestDirs.New());
+        Assert.Equal([(true, "small"), (false, null)], wb.Decl.Checks.Select(c => (c.Warn, c.Label)));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR402" && d.Severity == Severity.Warning);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+    }
+
+    // A column of months of a year is `: yearMonth`, as 日付.yearMonth makes one (DESIGN.md §11.99).
+    [Fact]
+    public void A_column_of_months_of_a_year_is_typed_yearMonth()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "m.csv"), "at,n\n2027-01,1\n2027-03,2\n");
+        var wb = new Workbook("table m from m.csv\n  col at : yearMonth\n  col y = at.year\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var t = wb.FindTable("m")!;
+        Assert.Equal("2027", wb.Format(wb.GetCell(t, 0, t.Find("y")!)));
+        // What the file is looked at says, and the book it is given starts with, are the same word.
+        Assert.Contains("col at : yearMonth", Inspector.Describe(Path.Combine(dir, "m.csv")));
     }
 }

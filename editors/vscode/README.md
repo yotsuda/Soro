@@ -187,7 +187,7 @@ table all from app as app, db.csv as db
 A line the pattern does not find (a stack trace) stays with the row above. `mark` puts a ★ on rows,
 in the book's preview and in the grid of the file itself; `mark at db.csv:2` marks one row, and
 `app marked 5` asks for each marked row with five rows around it. `250ms` is a length of time,
-`percentile(took, 95)` its p95, and `next(time by thread)` the next line of the same thread: the
+`percentile(took, 95%)` its p95, and `next(time by thread)` the next line of the same thread: the
 line before a long silence. `file()`, `line()` and `source()` say where every row came from.
 
 ## The grid

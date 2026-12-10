@@ -8,7 +8,7 @@ table 在庫 from stock.txt
   col 単価 : 円/個
   col 金額 = 数量 * 単価
   total 金額
-  check 数量 > 0個 warn
+  warn 数量 > 0個
 
 pivot 倉庫別 from 在庫
   rows 倉庫

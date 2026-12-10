@@ -16,7 +16,7 @@ pivot 比較 from 計測
   col 後 = median(時間 where 版 = 対象)
   col 比 = 後 / 前 : %
   check 回数 >= 5
-  check 比 <= 105% warn
+  warn 比 <= 105%
 
 chart 前後の比 from 比較
   kind bar

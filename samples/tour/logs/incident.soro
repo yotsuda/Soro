@@ -2,7 +2,7 @@ book Payments slowed down at 09:58
 
 ```md
 Three logs of one minute, side by side by time: the application, the web server and the database.
-The slowest request took **{{ max(all.took) }}**; p95 **{{ percentile(all.took, 95) }}**.
+The slowest request took **{{ max(all.took) }}**; p95 **{{ percentile(all.took, 95%) }}**.
 ```
 
 table app from app.log
@@ -41,7 +41,7 @@ table slow from all
 pivot bySource from all
   rows source
   col lines = count()
-  col p95 = percentile(took, 95)
+  col p95 = percentile(took, 95%)
   col longest = max(took)
 
 page Findings

@@ -16,20 +16,16 @@ public sealed class ExprParser
     static readonly string[] Comparisons = ["=", "!=", "<", "<=", ">", ">="];
 
     readonly List<Token> _tokens;
-    readonly string _text;
     int _pos;
 
-    ExprParser(List<Token> tokens, string text) => (_tokens, _text) = (tokens, text);
-
-    // The text from the token at `from` to the one before the current, as written.
-    string Written(int from) => _pos > from ? _text[_tokens[from].Start.._tokens[_pos - 1].End] : "";
+    ExprParser(List<Token> tokens) => _tokens = tokens;
 
     public static Formula Parse(string text)
     {
         if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing");
         try
         {
-            var parser = new ExprParser(Lexer.Tokenize(text), text);
+            var parser = new ExprParser(Lexer.Tokenize(text));
             var root = parser.Coalesce();
             if (parser.Cur.Kind != Tok.End) throw new SyntaxException($"unexpected '{parser.Cur.Text}'");
             return new Formula(root, text);
@@ -185,16 +181,31 @@ public sealed class ExprParser
                 _pos++;
                 var inner = Coalesce();
                 Expect(")");
-                return inner;
+                return Members(inner, t.Start);
             }
             case Tok.Name when !Reserved.Contains(t.Text):
                 _pos++;
                 if (t.Text is "true" or "false") return new BoolLit(t.Text == "true", t.Start, t.End);
                 if (t.Text == "empty") return new EmptyLit(t.Start, t.End);
-                return IsSym("(") ? Call(t) : Path(t);
+                return IsSym("(") ? Members(Call(t), t.Start) : Path(t);
             default:
                 throw new SyntaxException(t.Kind == Tok.End ? "the expression ends too early" : $"unexpected '{t.Text}'");
         }
+    }
+
+    // What follows a bracket or a call after a point, as what follows a name does (DESIGN.md §11.99).
+    Expr Members(Expr of, int start)
+    {
+        if (!IsSym(".")) return of;
+        var names = new List<string>();
+        int end = of.End;
+        while (IsSym("."))
+        {
+            _pos++;
+            end = Cur.End;
+            names.Add(ExpectName());
+        }
+        return new MemberExpr(of, names, start, end);
     }
 
     Expr Path(Token head)
@@ -234,31 +245,17 @@ public sealed class ExprParser
 
         if (aggregate)
         {
-            int argAt = _pos;
             if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
-            string argText = Written(argAt);
-            // percentile(ms, 95): which percentile, right after the column, as Excel's PERCENTILE(array, k) says it.
+            // percentile(ms, 95%): which percentile, right after the column, as Excel's PERCENTILE(array, k) says it.
             if (name.Text == "percentile" && IsSym(",")) { _pos++; args.Add(Coalesce()); }
-            int clausesAt = _pos;
             if (IsWord("where")) { _pos++; where = Coalesce(); }
             if (IsWord("by"))
             {
                 _pos++;
                 by.Add(ExpectName());
-                // (A number after it is no column: the percentile, written at the end. Said below.)
-                while (IsSym(",") && _tokens[_pos + 1].Kind != Tok.Number) { _pos++; by.Add(ExpectName()); }
+                while (IsSym(",")) { _pos++; by.Add(ExpectName()); }
             }
             if (IsWord("sort")) { _pos++; sort = ExpectName(); }
-            // Not at the end (`percentile(ms where 種類 = "end", 95)`): one place for it, where a `by` of several columns does
-            // not take it for one of them (DESIGN.md §11.98).
-            if (name.Text == "percentile" && args.Count == 0 && IsSym(","))
-            {
-                string clauses = Written(clausesAt);
-                _pos++;
-                int at = _pos;
-                Coalesce();
-                throw new SyntaxException($"percentile says which one right after the column, and where, by and sort after it: percentile({argText}, {Written(at)} {clauses})");
-            }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
             if (IsWord("where") || IsWord("by")) throw new SyntaxException($"in {name.Text}(…) the clauses go in this order: where, by, sort");
         }

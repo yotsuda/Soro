@@ -39,7 +39,7 @@ table 受注 from orders.csv
   total 数量, 小計, 金額
   check 数量 > 0
   check 金額 <= 小計
-  check 値引 = empty or 値引 <= 30% warn
+  warn 値引 = empty or 値引 <= 30%
 
 // 担当ごと: 条件のない集計と、条件つきの集計。
 pivot 担当別 from 受注

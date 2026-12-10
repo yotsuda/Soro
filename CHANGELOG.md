@@ -61,7 +61,7 @@ The first release, as a preview.
   them too, and a ★ set in the grid is written into the book. `T marked 5` asks for each marked row with five rows
   around it.
 - `[book]` **Lines that took long**: `250ms` is a length of time (a column of `1200ms` is read as such),
-  `percentile(c, 95)`, `next(c)` and `prev(c)` (`by` a thread: of that thread). A row whose cell is empty is not chosen
+  `percentile(c, 95%)`, `next(c)` and `prev(c)` (`by` a thread: of that thread). A row whose cell is empty is not chosen
   by `where` or `mark`; `max`, `min`, `median` and `percentile` pick among the cells that hold a value; an empty cell
   `= ""`. In `match`, `^` and `$` are the start and end of each line of a cell (a log line with a stack trace under it).
 - `[book]` **What-if and tests**: a `scenario` gives other values (or other rows) and the preview lays the scenarios

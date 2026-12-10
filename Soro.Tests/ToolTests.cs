@@ -84,7 +84,7 @@ public class ToolTests
               - 2027-01, rent, 100
               - 2027-02, rent, 120
             table spent
-              col month : month
+              col month : yearMonth
               col account
               col paid : 円
               col left = plan[month, account].budget - paid

@@ -1056,6 +1056,7 @@ public sealed partial class Workbook
     {
         PathExpr p => new[] { ((NameSeg)p.Segs[0]).Name }.Concat(p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys.SelectMany(Names))),
         UnaryExpr u => Names(u.Operand),
+        MemberExpr m => Names(m.Of),
         BinaryExpr b => Names(b.Left).Concat(Names(b.Right)),
         CallExpr c => c.Args.SelectMany(Names).Concat(c.Arg == null ? [] : Names(c.Arg)).Concat(c.Where == null ? [] : Names(c.Where)).Concat(c.By).Concat(c.Sort == null ? [] : [c.Sort]),
         _ => [],
@@ -1067,6 +1068,7 @@ public sealed partial class Workbook
         CallExpr { IsAggregate: true } c => c.Name,
         CallExpr c => c.Args.Select(Aggregate).FirstOrDefault(a => a != null),
         UnaryExpr u => Aggregate(u.Operand),
+        MemberExpr m => Aggregate(m.Of),
         BinaryExpr b => Aggregate(b.Left) ?? Aggregate(b.Right),
         PathExpr p => p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys).Select(Aggregate).FirstOrDefault(a => a != null),
         _ => null,
@@ -1777,13 +1779,14 @@ public sealed partial class Workbook
             case "d" or "h" or "min" or "s" or "ms":
                 Error("SR218", $"'{d.TypeText}' is how a length of time is written in a formula (250ms, 90s, 10min, 1.5h, 3d), not a unit: for a column of lengths of time (1200ms, 0:01:30) write `timespan`; for a column of plain numbers that count {d.TypeText}, leave it a number and make a length of time from it: `col took = {d.Name} * 1{d.TypeText}`", d.At, t.Name, d.Name);
                 return ColType.Infer;
-            case "month": return new ColType(TypeKind.Month);
+            // A month of a year (2027-01), named as what makes one: 日付.yearMonth (DESIGN.md §11.99).
+            case "yearMonth": return new ColType(TypeKind.Month);
             case "bool": return new ColType(TypeKind.Bool);
             case "%": return new ColType(TypeKind.Percent);
         }
         if (_tables.TryGetValue(d.TypeText, out var table)) return new ColType(TypeKind.Ref, Table: table);
         if (Unit.TryParse(d.TypeText, out var unit)) return new ColType(TypeKind.Unit, Unit: unit);
-        Error("SR218", $"'{d.TypeText}' is not a type: write int, number, text, date, datetime, timespan, month, bool, %, a unit like 円 or 円/人日, or the name of a table", d.At, t.Name, d.Name);
+        Error("SR218", $"'{d.TypeText}' is not a type: write int, number, text, date, datetime, timespan, yearMonth, bool, %, a unit like 円 or 円/人日, or the name of a table", d.At, t.Name, d.Name);
         return ColType.Infer;
     }
 

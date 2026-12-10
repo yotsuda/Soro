@@ -98,6 +98,27 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             case EmptyLit: return "\"\"";
             case UnaryExpr u: return u.Op == "not" ? $"NOT({Expr(u.Operand, s)})" : $"(-{Expr(u.Operand, s)})";
 
+            // (終了 - 開始).minutes, max(時刻).date: what it comes to is a date, a time or a length of time (a row is
+            // named by a column, not by a bracket).
+            case MemberExpr m:
+            {
+                var text = Expr(m.Of, s);
+                bool monthText = false;
+                foreach (var name in m.Names)
+                {
+                    text = name switch
+                    {
+                        "days" => text, "hours" => $"({text}*24)", "minutes" => $"({text}*1440)", "seconds" => $"({text}*86400)", "milliseconds" => $"({text}*86400000)",
+                        "year" when monthText => $"VALUE(LEFT({text},4))", "month" when monthText => $"VALUE(RIGHT({text},2))",
+                        "yearMonth" => $"TEXT({text},\"yyyy-mm\")", "year" => $"YEAR({text})", "month" => $"MONTH({text})", "day" => $"DAY({text})",
+                        "date" => $"INT({text})", "hour" => $"HOUR({text})", "minute" => $"MINUTE({text})", "second" => $"SECOND({text})",
+                        _ => throw No($"'.{name}' after a bracket is a part of a date or of a length of time"),
+                    };
+                    monthText = name == "yearMonth";
+                }
+                return text;
+            }
+
             case BinaryExpr b:
             {
                 var (l, r) = (Expr(b.Left, s), Expr(b.Right, s));
@@ -243,6 +264,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         {
             case PathExpr { Segs: [NameSeg head, NameSeg, ..] } when wb.FindTable(head.Name) is { } t && !InScope(head.Name, s): return t;
             case UnaryExpr u: return Qualified(u.Operand, s);
+            case MemberExpr m: return Qualified(m.Of, s);
             case BinaryExpr b: return Qualified(b.Left, s) ?? Qualified(b.Right, s);
             case CallExpr c: return c.Args.Select(a => Qualified(a, s)).FirstOrDefault(t => t != null) ?? Qualified(c.Arg, s) ?? Qualified(c.Where, s);
             default: return null;

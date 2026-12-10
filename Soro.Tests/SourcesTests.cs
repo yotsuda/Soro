@@ -97,7 +97,6 @@ public class SourcesTests
     [Theory]
     [InlineData("table t from a.csv as a, b.csv\n", "'b.csv' has no name")]
     [InlineData("table t from a.csv as a, b.csv as a\n", "'a' names two sources")]
-    [InlineData("table t from a.csv as a, b.csv as b\n  col x = a.when\n  col y = a.when, b.when\n", "what a column is in each source is said on a line of its own under it, by the source's name: col y, and under it a = a.when; b = b.when")]
     [InlineData("table t from a.csv as a, b.csv as b\n  col y = when\n    a = when\n", "'y' says one formula for every row on its own line")]
     [InlineData("table t from a.csv as a, b.csv as b\n  col y\n    a = when\n    a = when\n", "what 'y' is in 'a' is said once")]
     [InlineData("table t from a.csv as a, b.csv as b\n  col y\n    a = when\n", "'b' has no column 'y': say what 'y' is in it, on a line under `col y`: b = FORMULA")]
@@ -411,8 +410,8 @@ public class SourcesTests
           where 所要 >= 1000ms
           sort 所要 desc
 
-        value p95 = percentile(app.所要, 95 where 所要 >= 0s)
-        value p50 = percentile(app.所要, 50 where 所要 >= 0s)
+        value p95 = percentile(app.所要, 95% where 所要 >= 0s)
+        value p50 = percentile(app.所要, 50% where 所要 >= 0s)
         value 最長の沈黙 = max(app.次まで)
 
         """;
@@ -456,7 +455,7 @@ public class SourcesTests
         Assert.Contains("=> 0:00:02.500", wb.Query("timespan(\"2.5s\")"));
         Assert.Contains("not a length of time", wb.Query("timespan(\"soon\")"));
         // What picks one value picks among the cells that hold one; what adds all of them up says an empty cell.
-        var some = new Workbook("table t\n  col a\n  col b : number\n  - x, 1\n  - , \n  - y, 5\n\nvalue m = max(t.b)\nvalue n = min(t.b)\nvalue md = median(t.b)\nvalue p = percentile(t.b, 50)\nvalue s = sum(t.b)\nvalue av = avg(t.b)\nvalue none = max(t.b where b > 9)\n", TestDirs.New());
+        var some = new Workbook("table t\n  col a\n  col b : number\n  - x, 1\n  - , \n  - y, 5\n\nvalue m = max(t.b)\nvalue n = min(t.b)\nvalue md = median(t.b)\nvalue p = percentile(t.b, 50%)\nvalue s = sum(t.b)\nvalue av = avg(t.b)\nvalue none = max(t.b where b > 9)\n", TestDirs.New());
         Assert.Equal(["5", "1", "3", "3", "", ""], new[] { "m", "n", "md", "p", "none", "s" }.Select(v => some.Values.Single(x => x.Name == v).Value is ErrorValue ? "" : some.Format(some.Values.Single(x => x.Name == v).Value)));
         Assert.Contains(some.Diagnostics, d => d.Code == "SR306" && d.Message.Contains("value 's'"));
         Assert.Contains(some.Diagnostics, d => d.Code == "SR306" && d.Message.Contains("value 'av'"));
@@ -587,11 +586,9 @@ public class SourcesTests
         Assert.Matches(@"product\s+count\s+most\s*\n\s*desk\s+2\s+5", more);
         Assert.DoesNotContain("more rows", more);
         Assert.Contains("'o' has no column 'x' to group by", wb.Query("o by x"));
-        // DESIGN.md §11.90: what is shown comes first, as SQL and an aggregate write it. The colon it was written with once,
-        // and `show` after the condition, are said with how to write them now; a key named again among what is shown (as
-        // SQL names it in its SELECT) is taken, and stands first once.
-        Assert.Equal("what each group shows is written after show, before where and by: o show count(), most = max(qty) where qty > 2 by product top 1",
-            wb.Query("o where qty > 2 by product: count(), most = max(qty) top 1"));
+        // DESIGN.md §11.90: what is shown comes first, as SQL and an aggregate write it. `show` after the condition is said
+        // with how to write it; a key named again among what is shown (as SQL names it in its SELECT) is taken, and stands
+        // first once.
         Assert.Contains("comes before the condition", wb.Query("o where qty > 2 show count() by product"));
         var again = wb.Query("o show product, count() by product");
         Assert.Matches(@"product\s+count\s*\n", again);

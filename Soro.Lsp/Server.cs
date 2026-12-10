@@ -2150,7 +2150,7 @@ public sealed partial class Server(JsonRpc rpc)
     static readonly (string Word, string For)[] TableWords =
     [
         ("col", "a column: its type (col 金額 : 円) or a formula (col 粗利 = 売上 - 原価)"), ("key", "the columns that name a row"),
-        ("check", "what must hold for every row"), ("total", "columns to add up in a row at the bottom"),
+        ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("total", "columns to add up in a row at the bottom"),
         ("show", "the columns shown, in this order"), ("hide", "columns not shown"),
         ("where", "of a table made from another: only the rows this holds for"), ("sort", "of a table made from another: the order of the rows"),
         ("join", "of a table made from another: each row beside the rows of TABLE that go with it (join 顧客 on 顧客ID); a row that has none is left out"),
@@ -2174,7 +2174,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("total", "columns to add up in a row at the bottom"), ("where", "only the rows of the table this holds for"),
         ("sort", "the order its rows are listed in (sort n desc); it is then shown flat, not as an outline"), ("top", "only the first so many rows are listed, after sort (top 20)"),
         ("mask", "kept out of what is shown: mask secrets, or mask COLUMN"),
-        ("check", "what must hold for every row"), ("show", "the columns shown, in this order"), ("hide", "columns not shown"), ("note", "what the pivot is"),
+        ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("show", "the columns shown, in this order"), ("hide", "columns not shown"), ("note", "what the pivot is"),
     ];
     static readonly (string Word, string For)[] ViewWords = [("across", "the key column whose values go across"), ("show", "the columns under each of them"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"), ("note", "what the view is")];
@@ -2211,7 +2211,7 @@ public sealed partial class Server(JsonRpc rpc)
     static readonly (string Word, string For)[] TopWords =
     [
         ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("view", "view NAME from TABLE"),
-        ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("book", "the title of the book"),
+        ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("warn", "what should hold: a warning when it does not"), ("book", "the title of the book"),
         ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
         ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
         ("scenario", "scenario NAME: the book as it would be with other values (VALUE = NUMBER under it); the scenarios are laid out side by side"),
@@ -2259,7 +2259,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),
         ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(時刻 by スレッド): of the same thread)"),
         ("next", "next(column): the row after (the time until the next line: (next(時刻) ?? 時刻) - 時刻)"),
-        ("percentile", "percentile(column, 95): the value 95% of them are at or under (p95 of a latency)"),
+        ("percentile", "percentile(column, 95%): the value 95% of them are at or under (p95 of a latency)"),
     ];
 
     // The words after which the names of columns come: when one is chosen from the list, the list of columns opens.
@@ -2501,10 +2501,10 @@ public sealed partial class Server(JsonRpc rpc)
         if (!indented && System.Text.RegularExpressions.Regex.IsMatch(line, @"^value\s+[\p{L}_][\p{L}\p{N}_]*\s+$"))
             return new List<object> { Item("=", 24 /* operator */, "what the value is: a number with its unit (250円), or a formula", "= ", again: true) };
 
-        // Where a formula is written: after `col NAME =`, `cell`, `check`, `where`, and at the margin `value NAME =` and `check`.
+        // Where a formula is written: after `col NAME =`, `cell`, `check`, `warn`, `where`, and at the margin `value NAME =`, `check` and `warn`.
         var written = System.Text.RegularExpressions.Regex.Match(line, indented
-            ? @"^(col)\s+[\p{L}_][\p{L}\p{N}_]*\s*=(.*)$|^(cell|check|where)\s(.*)$"
-            : @"^(value)\s+[\p{L}_][\p{L}\p{N}_]*\s*=(.*)$|^(check)\s(.*)$");
+            ? @"^(col)\s+[\p{L}_][\p{L}\p{N}_]*\s*=(.*)$|^(cell|check|warn|where)\s(.*)$"
+            : @"^(value)\s+[\p{L}_][\p{L}\p{N}_]*\s*=(.*)$|^(check|warn)\s(.*)$");
         if (written.Success)
         {
             string starts = written.Groups[1].Success ? written.Groups[1].Value : written.Groups[3].Value;
@@ -2618,14 +2618,14 @@ public sealed partial class Server(JsonRpc rpc)
         {
             // The types there are, the units the book already uses, and the tables a column can name a row of.
             var units = (book?.Decl.Tables ?? []).SelectMany(t => t.Cols).Select(c => c.TypeText?.Trim()).OfType<string>()
-                .Where(u => u.Length > 0 && u is not ("int" or "number" or "text" or "date" or "datetime" or "timespan" or "month" or "bool" or "%") && book?.FindTable(u) == null).Distinct().ToList();
+                .Where(u => u.Length > 0 && u is not ("int" or "number" or "text" or "date" or "datetime" or "timespan" or "yearMonth" or "bool" or "%") && book?.FindTable(u) == null).Distinct().ToList();
             // (A unit is any name: 円 is offered in a book that has none yet, to show that one can be written.)
             var types = units.Select((u, i) => Item(u, 11 /* unit */, "a unit this book uses: amounts of it add up, and do not mix with another", order: i))
                 .Concat(units.Count == 0 ? [Item("円", 11, "a unit: any name can be one (円, USD, 個, kg). Amounts of it add up, and do not mix with another", order: 0)] : [])
                 .Concat(new (string Type, string For)[]
                 {
                     ("int", "a whole number: 12"), ("number", "a number, with decimals or not: 12.5"), ("%", "a ratio, shown in percent: 0.25 is 25%"),
-                    ("date", "a day: 2027-01-05"), ("datetime", "a day and a time: 2027-01-05 10:24:19"), ("timespan", "a length of time: 1:30:00 (in a formula 90min, 1.5h, 3d, 45s)"), ("month", "a month of a year: 2027-01"), ("text", "words, as they are"), ("bool", "true or false"),
+                    ("date", "a day: 2027-01-05"), ("datetime", "a day and a time: 2027-01-05 10:24:19"), ("timespan", "a length of time: 1:30:00 (in a formula 90min, 1.5h, 3d, 45s)"), ("yearMonth", "a month of a year: 2027-01"), ("text", "words, as they are"), ("bool", "true or false"),
                 }.Select((type, i) => Item(type.Type, 25 /* type */, type.For, order: 100 + i)))
                 .Concat((book?.Tables ?? []).Where(t => t.Name != name && !t.Decl.IsPivot).Select((t, i) => Item(t.Name, 7, "a row of this table", order: 200 + i)));
             // A unit is any name, so there is no list of them: a few are shown last, as examples of what can be written (money of

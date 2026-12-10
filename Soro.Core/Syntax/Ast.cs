@@ -17,6 +17,12 @@ public sealed record BinaryExpr(string Op, Expr Left, Expr Right, int Start, int
 /// <summary>A name with what follows it: `単価`, `役割.単価`, `明細["設計"].金額`, `取引.金額`.</summary>
 public sealed record PathExpr(IReadOnlyList<PathSeg> Segs, int Start, int End) : Expr(Start, End);
 
+/// <summary>
+/// A part of what an expression in brackets or a call comes to, after a point: `(終了 - 開始).minutes`, `max(時刻).date`,
+/// `fileDate().year`. As after a name: the parts of a date or a length of time, or a column of the row it names.
+/// </summary>
+public sealed record MemberExpr(Expr Of, IReadOnlyList<string> Names, int Start, int End) : Expr(Start, End);
+
 public abstract record PathSeg;
 public sealed record NameSeg(string Name) : PathSeg;
 public sealed record IndexSeg(IReadOnlyList<Expr> Keys) : PathSeg;
@@ -281,9 +287,6 @@ public sealed record RowsSet(string Table, List<string> Columns, Statement At)
         var m = System.Text.RegularExpressions.Regex.Match(text, @"^\s*(\S+)\s+show\b\s*(.*)$");
         if (!m.Success || text.Contains('='))
         {
-            // (The colon this was written with once: said, as `:` is a type's alone.)
-            if (!text.Contains('=') && text.IndexOf(':') is > 0 and var colon && Lexer.IsName(text[..colon].Trim()))
-                throw new SyntaxException($"the columns a table's rows are given by are written after show: {text[..colon].Trim()} show {text[(colon + 1)..].Trim()}");
             return null;
         }
         var table = m.Groups[1].Value;

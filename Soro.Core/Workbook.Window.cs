@@ -1,4 +1,4 @@
-﻿using Soro.Syntax;
+using Soro.Syntax;
 
 namespace Soro;
 
@@ -454,6 +454,7 @@ public sealed partial class Workbook
     {
         NumberLit or TextLit or DateLit or DateTimeLit or SpanLit or MonthLit or BoolLit or EmptyLit => true,
         UnaryExpr u => Free(t, u.Operand, seen),
+        MemberExpr m => Free(t, m.Of, seen),
         BinaryExpr b => Free(t, b.Left, seen) && Free(t, b.Right, seen),
         PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) is { } c && Free(t, c, seen),
         CallExpr call => call.Args.All(a => Free(t, a, seen)) && (call.Arg == null || Free(t, call.Arg, seen)) && (call.Where == null || Free(t, call.Where, seen))

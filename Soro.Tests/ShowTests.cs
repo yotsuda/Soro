@@ -87,7 +87,6 @@ public class ShowTests
     [InlineData("view 月別 from どこか\n  across 月\n  show 実績\n", "SR201", "unknown table 'どこか'")]
     [InlineData("view 月次 from 月次\n  across 月\n  show 実績\n", "SR203", "used twice")]
     [InlineData("chart 図 from 月次\n  kind bar\n", "SR110", "needs `y COLUMN")]
-    [InlineData("chart/line 図 from 月次\n  y 実績\n", "SR110", "the kind of a chart is a line under it, as the rest of what it is: chart 図 from 月次, and under it kind line")]
     [InlineData("chart 図 from 月次\n  kind pie\n  y 実績, 予算\n", "SR233", "a pie is of one column")]
     [InlineData("chart 図 from 月次\n  kind pie\n  y 実績\n  by 科目\n", "SR233", "and no `by`")]
     [InlineData("chart 図 from 月次\n  kind line\n  y 実績, 予算\n  by 科目\n", "SR231", "draws one column")]

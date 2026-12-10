@@ -51,7 +51,7 @@
 
 ### 本の層（DESIGN 1〜9 章）
 
-- 本を読む: `book`、`value`、`table`、`pivot`、`key`、`col`、`total`、`check`（`warn`）、`note`。型、単位、集計、`cumsum`・`prev`
+- 本を読む: `book`、`value`、`table`、`pivot`、`key`、`col`、`total`、`check`、`warn`、`note`。型、単位、集計、`cumsum`・`prev`
 - 誤りの報告（DESIGN 4 章）。本が読めなかった CSV のセルは、CSV のそのセルにも出る
 - CSV を木から読み、変わらなかった行のセルと、ピボットの小計を使い回す（DESIGN 10.6）。`by` つきの集計は索引で引く
 - 本のグリッド（DESIGN 5 章、本を開いて Ctrl+K V）: CSV と同じ画面。上に検算と誤りのまとめ、表はタブ、計算の列は色つき、

@@ -98,14 +98,14 @@ public static class PivotAdvisor
         bool Numbers(Seen s) => s.Kind == "number" && !Says(s.Name, Numbering) && !s.Counted;
         var measures = seen.Where(Numbers).ToList();
         var asked = by == null ? null : seen.FirstOrDefault(s => s.Name == by.Trim());
-        bool askedDate = asked != null && asked.Kind is "date" or "month" or "datetime";
+        bool askedDate = asked != null && asked.Kind is "date" or "yearMonth" or "datetime";
         var measure = asked != null && Numbers(asked) ? asked : measures.FirstOrDefault(s => Says(s.Name, Amounts)) ?? measures.LastOrDefault();
 
         // What names the rows: a column of text, or of whole numbers that number something, with few different values that come again.
         bool Names(Seen s) => s != measure && (s.Kind is "text" or "true/false" || s.Kind == "number" && s.Whole && !Numbers(s))
             && s.Distinct >= 2 && s.Distinct <= 50 && s.Distinct * 2 <= s.Filled;
         var names = seen.Where(Names).OrderByDescending(s => s.Distinct).ToList();
-        var date = askedDate ? asked : seen.FirstOrDefault(s => s.Kind == "date") ?? seen.FirstOrDefault(s => s.Kind == "month") ?? seen.FirstOrDefault(s => s.Kind == "datetime");
+        var date = askedDate ? asked : seen.FirstOrDefault(s => s.Kind == "date") ?? seen.FirstOrDefault(s => s.Kind == "yearMonth") ?? seen.FirstOrDefault(s => s.Kind == "datetime");
 
         var taken = new HashSet<string>(header, StringComparer.Ordinal);
         string Fresh(string name)
@@ -118,7 +118,7 @@ public static class PivotAdvisor
 
         // The months of a date go across (a date itself would make a column for every day); a column of months is used as it is.
         // (Of a day and a time, as a log has: its days.)
-        string? month = date == null ? null : date.Kind == "month" ? date.Name : date.Kind == "datetime" ? Fresh(Say("day", "日")) : Fresh(Say("month", "月"));
+        string? month = date == null ? null : date.Kind == "yearMonth" ? date.Name : date.Kind == "datetime" ? Fresh(Say("day", "日")) : Fresh(Say("month", "月"));
         // (Asked for by the reader: down the rows, whatever it holds; a date chosen: its months down the rows.)
         var down = asked != null && asked != measure && !askedDate ? asked : askedDate ? null : names.FirstOrDefault();
         // Across: the months, when there is a date; else a second column of names, of few enough values to be columns.
@@ -176,7 +176,7 @@ public static class PivotAdvisor
         sb.AppendLine("```");
         sb.AppendLine();
         sb.AppendLine($"table {table} from {csv}");
-        if (date != null && date.Kind != "month") sb.AppendLine($"  col {month} = {date.Name}.{(date.Kind == "datetime" ? "date" : "yearMonth")}");
+        if (date != null && date.Kind != "yearMonth") sb.AppendLine($"  col {month} = {date.Name}.{(date.Kind == "datetime" ? "date" : "yearMonth")}");
         sb.AppendLine();
         sb.AppendLine($"pivot {pivot} from {table}");
         sb.AppendLine($"  rows {rowsBy}");

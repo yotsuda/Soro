@@ -27,4 +27,4 @@ pivot byLevel from logs
 
 value took = max(logs.timeStamp) - min(logs.timeStamp)
 // The robot is not to stand still for ten minutes: here it did, before the last error.
-check max(logs.waited) < 10min warn
+warn max(logs.waited) < 10min

@@ -291,7 +291,7 @@ public sealed partial class Workbook
 
     // The parts of a question that groups (DESIGN.md §11.90): `TABLE show WHAT, … where CONDITION by KEY, … top N`, in the
     // order an aggregate says them (`count(where … by …)`) and SQL does (SELECT, WHERE, GROUP BY, LIMIT). Null: no `by`, so
-    // no such question. `Wrong`: it is written otherwise (the colon it was written with once; `show` after `where`), and how.
+    // no such question. `Wrong`: it is written otherwise (`show` after `where`), and how.
     static (string Table, List<string> Shown, string Condition, List<string> Keys, int? Top, string? Wrong)? GroupParts(string text)
     {
         text = text.Trim();
@@ -315,8 +315,6 @@ public sealed partial class Workbook
             string key = string.Join(", ", keys);
             wrong = $"`by` groups rows here (not KQL's `top N by`, which sorts): the {kql.Groups[2].Value} rows with the largest {key}: {table} sort {key} desc top {kql.Groups[2].Value}; the {kql.Groups[2].Value} groups with the most rows: {table} by {key} top {kql.Groups[2].Value}";
         }
-        else if (TopLevel(tail, ":") is >= 0 and var colon)
-            wrong = $"what each group shows is written after show, before where and by: {table} show {tail[(colon + 1)..].Trim()}{(condition.Length > 0 ? " where " + condition : "")} by {tail[..colon].Trim()}{(top is { } n ? " top " + n : "")}";
         else if (TopLevel(" " + condition + " ", " show ") >= 0)
             wrong = $"what each group shows comes before the condition: {table} show count() where … by …";
         else if (keys.Count == 0)
@@ -415,7 +413,7 @@ public sealed partial class Workbook
         var right = Enumerable.Range(0, grid[0].Length).Select(c => results.Take(shown).Select(r => c < keyed.Count ? r.Keys[c] : r.Values[c - keyed.Count]).FirstOrDefault(x => x is not EmptyValue) is NumberValue or SpanValue).ToArray();
         var widths = Enumerable.Range(0, grid[0].Length).Select(c => grid.Max(row => TextReport.Width(row[c].Replace('\n', ' ')))).ToArray();
         var sb = new StringBuilder();
-        // (The question said back as it is written now, then what it came to: not `by KEY:`, which reads as the colon it was once written with.)
+        // (The question said back as it is written, then what it came to.)
         sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")} by {string.Join(", ", keys)}{(top is { } n ? $" top {n}" : "")} — {results.Count:#,0} groups"
             + (shown < results.Count ? $", the {shown:#,0} with the largest {columns[0].Name}" : $", the largest {columns[0].Name} first"));
         if (shown == 0) return sb.ToString().TrimEnd();

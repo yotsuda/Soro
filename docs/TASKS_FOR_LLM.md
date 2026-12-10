@@ -167,9 +167,9 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
      sort 所要 desc
    ```
    `soro_query` `遅い` (with `places: true`) lists them, slowest first, by file and line.
-   Percentiles: `percentile(app.所要, 95)`; by endpoint at once: `soro_query` `app show p95 =
-   percentile(所要, 95), 件数 = count() by 要求 top 10`, or kept in the book, a pivot with `col p95 =
-   percentile(所要, 95)`, `sort p95 desc` and `top 10` under it.
+   Percentiles: `percentile(app.所要, 95%)`; by endpoint at once: `soro_query` `app show p95 =
+   percentile(所要, 95%), 件数 = count() by 要求 top 10`, or kept in the book, a pivot with `col p95 =
+   percentile(所要, 95%)`, `sort p95 desc` and `top 10` under it.
 2. **Start and end are two lines** (an id joins them):
    ```
    col 要求 = match(内容, "req=(\w+)")
@@ -200,10 +200,10 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
 **In a table of several logs**, the duration of one source only:
 - a column for every source, then choose by the source: `col 所要 = web.elapsed_ms * 1ms, db.所要`
   and `where 元 = "db" and 所要 >= 1s` (`元` is `source()`); per source at once: a pivot with
-  `rows 元` and `col p95 = percentile(所要, 95)`;
+  `rows 元` and `col p95 = percentile(所要, 95%)`;
 - or a column only that source has: `col web所要 = web.elapsed_ms * 1ms, empty`. The other rows are
   empty there, so `where web所要 >= 1s` and `mark web所要 >= 1s` take that source's rows alone, and
-  `percentile(全体.web所要, 95)` is of it alone.
+  `percentile(全体.web所要, 95%)` is of it alone.
 
 ## Budget against actuals, or any data with totals to check
 

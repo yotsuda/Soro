@@ -362,7 +362,10 @@ public static class BookParser
                 }
 
                 case "check":
-                    book.Checks.Add(s.Read("check", () => Check(rest, s)));
+                    book.Checks.Add(s.Read("check", () => Check(rest, s, false)));
+                    return null;
+                case "warn":
+                    book.Checks.Add(s.Read("warn", () => Check(rest, s, true)));
                     return null;
 
                 case "scenario":
@@ -408,7 +411,7 @@ public static class BookParser
                 }
 
                 // chart NAME from TABLE, and under it `kind bar` (bars when it says none), `y`, `x`, `by`: what a chart is is
-                // said under it, as what a pivot or a view is (DESIGN.md §11.96; `chart/bar` was a word of its own).
+                // said under it, as what a pivot or a view is (DESIGN.md §11.96).
                 case "chart":
                 {
                     var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -417,8 +420,6 @@ public static class BookParser
                     book.Charts.Add(chart);
                     return chart;
                 }
-                case { } said when said.StartsWith("chart/", StringComparison.Ordinal):
-                    throw new SyntaxException($"the kind of a chart is a line under it, as the rest of what it is: chart {rest.Trim()}, and under it kind {said[6..]}");
 
                 default:
                     throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: book, value, table, pivot, check, view, chart, page, solve, scenario, test, colors, style)");
@@ -433,9 +434,6 @@ public static class BookParser
                 throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
             if (!table.IsPivot && keyword is "rows" or "across" or "cell")
                 throw new SyntaxException($"'{keyword}' belongs under pivot{(keyword == "across" ? " or view" : "")} (under table: {tableWords})");
-            // (DESIGN.md §11.92: a pivot spreads a column as a view does, by `across`; `cols` was one letter from `col`.)
-            if (keyword == "cols")
-                throw new SyntaxException($"a pivot spreads a column across, as a view does: across {rest.Trim()}");
             // Further in, under a column of a table of several sources: what it is in one of them, by its name (`web = ts`).
             if (indent >= 4 && _lastCol is { } over && table.Parts.Count > 1 && table.Parts.Any(p => p.Alias == keyword) && System.Text.RegularExpressions.Regex.IsMatch(rest, @"^=(?!=)"))
             {
@@ -496,8 +494,7 @@ public static class BookParser
 
                 case "col":
                 {
-                    var sources = table.Parts.Select(p => p.Alias).ToList();
-                    var col = s.Read($"col {string.Join(",", sources)}", () => Col(rest, s, sources));
+                    var col = s.Read("col", () => Col(rest, s));
                     table.Cols.Add(col);
                     return col;
                 }
@@ -604,7 +601,10 @@ public static class BookParser
                     return null;
 
                 case "check":
-                    table.Checks.Add(s.Read("check", () => Check(rest, s)));
+                    table.Checks.Add(s.Read("check", () => Check(rest, s, false)));
+                    return null;
+                case "warn":
+                    table.Checks.Add(s.Read("warn", () => Check(rest, s, true)));
                     return null;
 
                 case "note":
@@ -612,9 +612,8 @@ public static class BookParser
                     if (indent >= 4 && _lastCol != null)
                     {
                         var col = _lastCol;
-                        var sources = table.Parts.Select(p => p.Alias).ToList();
                         string said = Words(col.At.Text).After;
-                        var noted = col.At.Read($"col {string.Join(",", sources)}\u0001{rest}", () => Col(said, col.At, sources, rest));
+                        var noted = col.At.Read($"col\u0001{rest}", () => Col(said, col.At, rest));
                         // (Said in each source on lines of its own, before or after the note: those kept.)
                         if (_bySourceAt == col.At) noted = BySource(table, noted);
                         table.Cols[table.Cols.LastIndexOf(col)] = noted;
@@ -768,9 +767,8 @@ public static class BookParser
     }
 
     // col NAME | col NAME : TYPE | col NAME = EXPRESSION | col NAME = EXPRESSION : TYPE
-    // `sources`: the names of the sources the table has (`from A as a, B as b`), whose formulas for the column are said on
-    // lines under it (see BySource).
-    static ColDecl Col(string rest, Statement s, IReadOnlyList<string>? sources = null, string? note = null)
+    // In a table of several sources, what it is in each is said on lines under it (see BySource).
+    static ColDecl Col(string rest, Statement s, string? note = null)
     {
         int k = 0;
         while (k < rest.Length && Lexer.IsNameChar(rest[k])) k++;
@@ -788,11 +786,6 @@ public static class BookParser
                 type = expr[(colon + 1)..].Trim();
                 expr = expr[..colon];
             }
-            // (Formulas one after another for the sources, in their order, as it was written once: DESIGN.md §11.97.)
-            var each = sources is { Count: > 1 } ? SplitOutside(expr, ',') : [expr];
-            if (each.Count > 1)
-                throw new SyntaxException($"what a column is in each source is said on a line of its own under it, by the source's name: col {name}{(type != null ? " : " + type : "")}, and under it "
-                    + string.Join("; ", sources!.Select((alias, i) => $"{alias} = {(i < each.Count ? each[i].Trim() : "…")}")));
             formula = ExprParser.Parse(expr.Trim());
         }
         else if (tail.StartsWith(':'))
@@ -806,10 +799,10 @@ public static class BookParser
         return new ColDecl(name, s) { TypeText = type, Formula = formula, Note = note };
     }
 
-    static CheckDecl Check(string rest, Statement s)
+    // `check` for an error when it does not hold, `warn` for a warning: the word that begins the line says it, as every
+    // other line does (DESIGN.md §11.99).
+    static CheckDecl Check(string rest, Statement s, bool warn)
     {
-        bool warn = rest.EndsWith(" warn", StringComparison.Ordinal);
-        if (warn) rest = rest[..^5].Trim();
         // A label first (DESIGN.md §11.88): `check "合計がファイルと合う" sum(…) = sum(…)`. No mark between: a formula never
         // goes on from a string with a name, a number, a date, a string or `(`. A string it does go on from (`"a" = x`,
         // `"a" - x`) begins the formula, as it always did.

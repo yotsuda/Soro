@@ -84,8 +84,6 @@ public class VariantsTests
     [InlineData("test\n", "a test says what it tests")]
     [InlineData("test t\n  expect\n    利益\n", "a condition compares two things")]
     [InlineData("test t\n  売上 = 1円\n", "under a test: `given`")]
-    // (A table's rows given by a colon, as they were once: `:` is a type's alone, DESIGN.md §11.89.)
-    [InlineData("test t\n  given\n    明細: 品目, 数量\n      - a, 1\n  expect\n    利益 = 0円\n", "明細 show 品目, 数量")]
     public void A_test_that_is_not_written_so_is_said(string test, string says) =>
         Assert.Contains(new Workbook(Model + test, TestDirs.New()).Diagnostics, d => d.Code == "SR110" && d.Message.Contains(says));
 

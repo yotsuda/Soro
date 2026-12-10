@@ -207,7 +207,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   `upper`, `left`, `right`, `mid`, `replace`, `match` (a regular expression). A time is written
   `2027-01-05 10:00:00` as well as with a `T`.
 - **Lines that took long**: `250ms` is a length of time (a column of `1200ms` is read as such), `span`
-  reads one from a text, `percentile(c, 95)` gives p95, and `next(c)` the row after (`next(時刻 by
+  reads one from a text, `percentile(c, 95%)` gives p95, and `next(c)` the row after (`next(時刻 by
   スレッド)`: the time until the same thread's next line). A row whose cell is empty is not chosen by
   `where` or `mark`.
 - **What can be written is offered in the order of the alphabet**, wherever it is offered.

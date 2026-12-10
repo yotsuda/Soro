@@ -73,7 +73,7 @@ public class CompletionAuditTests
     [InlineData("chart c from byKind\n  kind bar\n  y ", "all")]                                  // a bar is as long as a number
     [InlineData("chart c from byKind\n  kind bar\n  x ", "kind all")]
     // Too little before:
-    [InlineData("", "table pivot view chart value check book page solve scenario test colors style readonly mark ```md")]              // an empty line at the margin
+    [InlineData("", "table pivot view chart value check warn book page solve scenario test colors style readonly mark ```md")]              // an empty line at the margin
     [InlineData("value x ", "=")]
     [InlineData("chart c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]
@@ -467,7 +467,7 @@ public class CompletionAuditTests
             "table t from items.csv\n  widths ", "table t from items.csv\n  names ", "table t\n  col a\n  - ",
             "pivot p from items\n  ", "pivot p from items\n  rows ", "pivot p from items\n  rows kind, ", "pivot p from items\n  across ", "pivot p from items\n  cell ", "pivot p from items\n  cell sum(",
             "pivot p from items\n  rows kind\n  col x = ", "pivot p from items\n  rows kind\n  total ", "pivot p from items\n  where ", "pivot p from items\n  show ", "pivot p from items\n  rows kind\n  across id\n  cell sum(price)\n  col all = sum(price)\n  total ", "pivot p from items\n  rows kind\n  col all = sum(price)\n  show ", "chart c from byKind\n  kind line\n  y ",
-            "view v from items\n  ", "view v from items\n  across ", "view v from items\n  show ", "chart c from byKind\n  kind bar\n  ", "chart c from byKind\n  kind bar\n  y ", "chart c from byKind\n  kind line\n  y ", "chart/", "chart/l", "chart/bar c ", "chart c from byKind\n  kind bar\n  by ", "chart c from byKind\n  kind bar\n  x ",
+            "view v from items\n  ", "view v from items\n  across ", "view v from items\n  show ", "chart c from byKind\n  kind bar\n  ", "chart c from byKind\n  kind bar\n  y ", "chart c from byKind\n  kind line\n  y ", "chart c from byKind\n  kind bar\n  by ", "chart c from byKind\n  kind bar\n  x ",
             "// a note ", "table t from items // ", "```md\n", "```md\nSome {{ ", "```md\nSome {{ items.", "```md\nSome {{ items show ", "```md\nSome {{ items show id, ", "```md\nDone {{ limit }} and ", "table t from items\n  ```md\n  {{ ", "```md\nwords\n```\n", "table t from items\n  ```md\n  ", "table t from items\n  col x = price // ",
         ];
         var sb = new StringBuilder();
