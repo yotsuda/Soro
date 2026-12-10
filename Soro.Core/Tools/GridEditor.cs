@@ -609,7 +609,7 @@ public static partial class GridEditor
         var edits = new List<LineEdit>();
         TableOp? renamed = null;
         // A column of a text read by a pattern: its name is the pattern's, in the book (the file has no line of names).
-        if (IsData(column) && t.Decl.Pattern != null && PatternRows.Names(t.Decl.Pattern).Contains(column.Name))
+        if (IsData(column) && t.Decl.Pattern != null && PatternRows.Names(t.Decl.Pattern, t.Decl.Rest).Contains(column.Name))
         {
             var lines = bookText.Replace("\r\n", "\n").Split('\n');
             int head = wb.LineOf(t.Decl.At) - 1, written = -1;

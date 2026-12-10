@@ -12,13 +12,17 @@ public sealed partial class Workbook
     /// <summary>The functions of text a formula calls.</summary>
     public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "shape"];
 
-    // What shape() makes of a text: a GUID is <guid>, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
+    // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
     static readonly Regex Guid = new(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", RegexOptions.CultureInvariant);
     static readonly Regex DigitRun = new(@"\d+", RegexOptions.CultureInvariant);
+    // (Also a number in hex, 0x80004005, which digits alone made 9x9D9; a long run of hex, a trace's id; and what a URL
+    // asks after its `?`, which differs at every request: DESIGN.md §11.102.)
+    static readonly Regex Hex = new(@"\b0[xX][0-9a-fA-F]+\b|\b(?=[0-9a-fA-F]*\d)(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{16,}\b", RegexOptions.CultureInvariant);
+    static readonly Regex UrlAsks = new(@"(?<=\S)\?[\w.%$-]+=[^\s""'<>]*", RegexOptions.CultureInvariant);
 
-    /// <summary>A text with its GUIDs made &lt;guid&gt; and each run of digits 9.</summary>
-    public static string Shape(string text) => DigitRun.Replace(Guid.Replace(text, "<guid>"), "9");
+    /// <summary>A text with its GUIDs made &lt;guid&gt;, numbers in hex &lt;hex&gt;, what a URL asks after `?` `?…`, and each run of digits 9.</summary>
+    public static string Shape(string text) => DigitRun.Replace(Hex.Replace(UrlAsks.Replace(Guid.Replace(text, "<guid>"), "?…"), "<hex>"), "9");
 
     // The patterns of `match`, compiled once for each thread: a column of a log's rows runs one on every row (a million),
     // side by side (DESIGN.md §11.6). Of every version of every book (a book is made again at each edit; a pattern is the

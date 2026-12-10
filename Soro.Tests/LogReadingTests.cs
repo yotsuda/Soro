@@ -129,4 +129,149 @@ public class LogReadingTests
         Assert.Contains("robot +09:00, uia none", said.Message);
         Assert.DoesNotContain(new Workbook(Robot, dir).Diagnostics, d => d.Code == "SR228");
     }
+
+    // ---- the third time (DESIGN.md §11.102) ----
+
+    // A robot's log as it is written: the line with the time holds only tags, the message is on the line under it.
+    static string RobotBelow()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "Robot.log"),
+            "2026-12-03T11:35:04.2+09:00 => [INFO] [UiPath.Service.UserHost] [25.10.19.0]\nRequestUri:https://x/HeartbeatV2 Status:OK\n"
+            + "2026-12-03T11:35:48.7+09:00 => [ERROR] [UiPath.Service.UserHost] [Orchestrator.SignalR.HubConnection] [25.10.19.0]\nSystem.TimeoutException: Connect timed out\n   at Foo.Bar()\n\n\n"
+            + "2026-12-03T11:36:00.0+09:00 => [INFO] [X] [1.0]\nStarted\n");
+        File.WriteAllText(Path.Combine(dir, "Studio.log"), "2026-12-03 11:00:00.1 Error NU1301 fail\n2026-12-03 11:00:01.1 Info ok\n");
+        return dir;
+    }
+
+    const string RobotRest = "table r from Robot.log\n  rest 本文\n  pattern \"^(?<時刻>\\S+) => \\[(?<重さ>\\w+)\\] (?<内容>.*)$\"\n";
+    const string Studio = "table s from Studio.log\n  pattern \"^(?<時刻>\\S+ \\S+) (?<重さ>\\w+) (?<内容>.*)$\"\n";
+
+    [Fact]
+    public void A_log_whose_message_is_under_its_time_is_started_without_lines_and_with_rest()
+    {
+        var said = Inspector.Describe(Path.Combine(RobotBelow(), "Robot.log"));
+        Assert.Contains("  rest 本文\n", said.Replace("\r\n", "\n"));
+        Assert.DoesNotContain("\n  lines \"", said.Replace("\r\n", "\n"));
+        Assert.Contains("the message of most lines is on the line after them", said);
+        // `lines` is said as a choice, with what it leaves out.
+        Assert.Contains("Only when they are no part of a row", said);
+    }
+
+    [Fact]
+    public void Rest_puts_the_lines_under_a_row_in_a_column_of_their_own()
+    {
+        var dir = RobotBelow();
+        var wb = new Workbook(RobotRest, dir);
+        var r = wb.FindTable("r")!;
+        Assert.Empty(wb.Diagnostics);
+        Assert.Equal(3, r.RowCount);
+        string Cell(int row, string col) => wb.Format(wb.GetCell(r, row, r.Find(col)!));
+        Assert.Equal("[UiPath.Service.UserHost] [Orchestrator.SignalR.HubConnection] [25.10.19.0]", Cell(1, "内容"));
+        Assert.Equal("System.TimeoutException: Connect timed out\n   at Foo.Bar()", Cell(1, "本文").TrimEnd());
+        Assert.Equal("Started", Cell(2, "本文").Trim());
+        Assert.StartsWith("r: 1 of 3 rows", wb.Query("r where 本文 has \"timed out\""));
+        // A row stands on its own line yet.
+        var lined = new Workbook(RobotRest + "  col 行 = line()\n", dir);
+        Assert.Equal("8", lined.Format(lined.GetCell(lined.FindTable("r")!, 2, lined.FindTable("r")!.Find("行")!)));
+        // Without a pattern, or of a group's name: said.
+        Assert.Contains(new Workbook("table r from Robot.log\n  rest 内容\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n", dir).Diagnostics, d => d.Code == "SR229" && d.Message.Contains("a group of the pattern already"));
+    }
+
+    [Fact]
+    public void A_line_of_tags_alone_is_shown_with_the_line_under_it_and_a_whole_cell_without_its_empty_lines()
+    {
+        var dir = RobotBelow();
+        var wb = new Workbook("table r from Robot.log\n  pattern \"^(?<時刻>\\S+) => \\[(?<重さ>\\w+)\\] (?<内容>.*)$\"\n", dir);
+        var report = TextReport.Render(wb, 5);
+        Assert.Contains("[UiPath.Service.UserHost] [Orchestrator.SignalR.HubConnection] [25.10.19.0] ⏎ System.TimeoutException: Connect timed out (+1 lines)", report);
+        var one = wb.Query("r where 重さ = \"ERROR\"");
+        Assert.EndsWith("    System.TimeoutException: Connect timed out\n       at Foo.Bar()", one.Replace("\r\n", "\n"));
+        Assert.DoesNotContain("at Foo.Bar()\n    \n", one.Replace("\r\n", "\n"));
+        Assert.DoesNotContain("\n\n\n", one.Replace("\r\n", "\n"));
+    }
+
+    [Fact]
+    public void Tables_are_sources_by_their_own_names_and_a_text_log_named_as_one_is_said_once_with_what_to_do()
+    {
+        var dir = RobotBelow();
+        var wb = new Workbook(RobotRest + Studio + "table u from r, s\n  col 時刻\n  col 重さ\n", dir);
+        Assert.Equal(5, wb.FindTable("u")!.RowCount);
+        Assert.Contains("table u: 5 rows from r, s", TextReport.Render(wb, 1));
+        var bad = new Workbook("table u from Robot.log as r, Studio.log as s\n  col 時刻\n", dir);
+        Assert.Equal(2, bad.Diagnostics.Count(d => d.Code == "SR223"));
+        Assert.All(bad.Diagnostics.Where(d => d.Code == "SR223"), d => Assert.Contains("a log written as text, not rows of JSON", d.Message));
+        Assert.DoesNotContain(bad.Diagnostics, d => d.Code == "SR205");
+    }
+
+    [Fact]
+    public void A_zone_says_what_the_times_without_one_are_of()
+    {
+        var dir = RobotBelow();
+        string union = "table u from r, s\n  col 時刻\n";
+        var warned = Assert.Single(new Workbook(RobotRest + Studio + union, dir).Diagnostics, d => d.Code == "SR228");
+        Assert.Contains("zone +09:00 under the table", warned.Message);
+        Assert.DoesNotContain(new Workbook(RobotRest + Studio + "  zone +09:00\n" + union, dir).Diagnostics, d => d.Code == "SR228");
+        Assert.DoesNotContain(new Workbook("zone +09:00\n" + RobotRest + Studio + union, dir).Diagnostics, d => d.Code == "SR228");
+        Assert.DoesNotContain(new Workbook(RobotRest + Studio + union + "  zone +09:00\n", dir).Diagnostics, d => d.Code == "SR228");
+        // Of another zone than those written with one: said yet.
+        Assert.Contains(new Workbook(RobotRest + Studio + "  zone Z\n" + union, dir).Diagnostics, d => d.Code == "SR228");
+        Assert.Contains(new Workbook("zone 9時\n" + RobotRest, dir).Diagnostics, d => d.Message.Contains("zone +09:00"));
+    }
+
+    [Fact]
+    public void A_pivot_groups_by_a_formula_as_a_question_does_and_show_takes_formulas()
+    {
+        var dir = RobotBelow();
+        var wb = new Workbook(RobotRest + Studio + "table u from r, s\n  col 時刻\n  col 重さ\n  col 内容\npivot 日別 from u\n  rows 日 = 時刻.date, 重さ\n  col 件数 = count()\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Matches(@"2026-12-03\s+ERROR\s+1", TextReport.Render(wb, 20));
+        var across = new Workbook(RobotRest + "pivot 時別 from r\n  rows 重さ\n  across 分 = text(時刻, \"HH:mm\")\n  cell count()\n", dir);
+        Assert.DoesNotContain(across.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.NotNull(across.FindTable("時別")!.Find("11:35"));
+        // `show` with a formula, a comma inside it, and one named.
+        var shown = wb.Query("u show 重さ, left(内容, 10), n = len(内容) where 重さ = \"Error\"");
+        Assert.Contains("left(内容, 10)", shown);
+        Assert.Matches(@"Error\s+NU1301 fai\s+11", shown);
+        Assert.Contains("error", wb.Query("u show 重さ, left(無い, 3)"));
+    }
+
+    [Fact]
+    public void A_column_of_a_tables_name_is_said_only_where_a_formula_could_mean_either()
+    {
+        var dir = RobotBelow();
+        const string pivots = "pivot 件数 from r\n  rows 重さ\n  col n = count()\npivot 別 from r\n  rows 重さ\n  col 件数 = count()\n";
+        Assert.DoesNotContain(new Workbook(RobotRest + pivots, dir).Diagnostics, d => d.Code == "SR203");
+        var either = new Workbook(RobotRest + pivots + "  col 倍 = 件数 * 2\n", dir);
+        Assert.Contains(either.Diagnostics, d => d.Code == "SR203" && d.Message.Contains("could mean either"));
+    }
+
+    [Fact]
+    public void Shape_makes_hex_and_what_a_url_asks_one_and_else_says_where_the_others_are()
+    {
+        Assert.Equal("E_FAIL <hex> at /api/x?…", Workbook.Shape("E_FAIL 0x80004005 at /api/x?a=1&b=2"));
+        var dir = RobotBelow();
+        var said = new Workbook(RobotRest + Studio + "table u from r, s\n  col 重さ\n    r = 重さ\n    else = \"INF\"\n", dir).Diagnostics;
+        Assert.Contains(said, d => d.Message.Contains("the formula on its own line: col 重さ = \"INF\""));
+    }
+
+    [Fact]
+    public void A_place_is_named_by_as_much_of_its_path_as_tells_it_and_one_that_names_two_files_is_said()
+    {
+        var dir = TestDirs.New();
+        foreach (var folder in new[] { "a", "b" })
+        {
+            Directory.CreateDirectory(Path.Combine(dir, folder, "internal"));
+            File.WriteAllText(Path.Combine(dir, folder, "internal", "Robot.log"), $"2026-12-03 11:00:00 Info {folder}1\n2026-12-03 11:00:01 Info {folder}2\n");
+        }
+        const string t = "table t from **/Robot.log\n  pattern \"^(?<時刻>\\S+ \\S+) (?<重さ>\\w+) (?<内容>.*)$\"\n";
+        var wb = new Workbook("mark at b/internal/Robot.log:2\n" + t, dir);
+        var marked = Assert.Single(wb.Query("t marked").Split('\n'), l => l.StartsWith('★'));
+        Assert.Contains("b2", marked);
+        Assert.Contains("b/internal/Robot.log:2", marked);
+        Assert.Equal("a/internal/Robot.log", wb.FileName(Path.Combine(dir, "a", "internal", "Robot.log")));
+        var two = new Workbook("mark at Robot.log:2\n" + t, dir);
+        Assert.Contains(two.Diagnostics, d => d.Code == "SR235" && d.Message.Contains("names 2 files"));
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR235");
+    }
 }

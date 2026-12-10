@@ -265,15 +265,21 @@ public class WorkbookTests
     }
 
     [Fact]
-    public void A_column_named_like_a_value_is_refused()
+    public void A_column_named_like_a_value_is_said_where_a_formula_could_mean_either()
     {
-        var wb = Book("""
+        Assert.Empty(Codes(Book("""
             value rate = 10%
             table t
               col rate
               - 1
-            """);
-        Assert.Equal(["SR203"], Codes(wb));
+            """)));
+        Assert.Equal(["SR203"], Codes(Book("""
+            value rate = 10%
+            table t
+              col rate
+              col twice = rate * 2
+              - 1
+            """)));
     }
 
     [Fact]

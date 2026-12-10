@@ -2176,6 +2176,8 @@ public sealed partial class Server(JsonRpc rpc)
         ("top", "of a table made from another: only the first so many rows, after sort (top 20)"),
         ("mask", "kept out of what is shown (report, answers, preview): mask secrets (what looks like a token or a password in any cell), or mask COLUMN (that column whole)"),
         ("lines", "of a table from a text file read by a pattern: only the lines this finds are read, the others are left out first (lines \"^\\d{2}:\\d{2}:\\d{2}\")"),
+        ("rest", "of a table from a text file read by a pattern: the column the lines under a row go into (a stack trace, a message on the line after its time), not its last group (rest 本文)"),
+        ("zone", "the zone of the table's times that are written without one (zone +09:00): they are then not said to be of another zone than those written with it"),
         ("pattern", "of a table from a text file (a log written as text): the regular expression each line is read by, its named groups the columns (pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\")"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
         ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
@@ -2234,6 +2236,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
         ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
         ("folder", "folder \"C:/logs\": the folder the files a table names (from …) are found in, when their path is not whole"),
+        ("zone", "zone +09:00: the zone of the book's times that are written without one (each table may say its own)"),
         ("mark", "mark at FILE:LINE: rows of files that are bookmarked, in every table that reads them (a mark by a condition stands under its table)"),
     ];
     // What a formula calls: each with what it is given, and what it gives.

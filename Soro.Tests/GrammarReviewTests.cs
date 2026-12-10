@@ -247,6 +247,8 @@ public class GrammarReviewTests
     public void The_shape_of_a_text_is_it_with_its_digits_9_and_its_GUIDs_named()
     {
         Assert.Equal("HeartbeatV9 Duration:9:9:9.9 job <guid> took 9ms", Workbook.Shape("HeartbeatV2 Duration:00:00:00.0412635 job 3f2504e0-4f89-11d3-9a0c-0305e82c3301 took 120ms"));
+        // A number in hex, a trace's id, and what a URL asks after `?` (DESIGN.md §11.102); a word of hex letters alone stays.
+        Assert.Equal("HRESULT <hex> trace <hex> GET https://x/api/Jobs?… ok? added", Workbook.Shape("HRESULT 0x80004005 trace 37d7e0737a90cc84f079c03672a4884d GET https://x/api/Jobs?$filter=State%20eq%201&top=5 ok? added"));
         var wb = new Workbook("table t\n  key k\n  col m : text\n  - a, \"retry 1 of 3\"\n  - b, \"retry 2 of 3\"\n  - c, done\n", TestDirs.New());
         Assert.Matches(@"retry 9 of 9\s+2", wb.Query("t show n = count() by s = shape(m)"));
     }
@@ -270,13 +272,15 @@ public class GrammarReviewTests
         File.WriteAllText(Path.Combine(dir, "d2.csv"), "n\n2\n");
         File.WriteAllText(Path.Combine(dir, "d3.csv"), "n\n3\n");
         Workbook.SampleFiles.Value = 1;
+        Workbook.SampleAbove.Value = 0;
         try
         {
             var part = new Workbook("table d from d*.csv\n", dir);
             Assert.StartsWith("> ⚠ The numbers below are of part of the files only: d: 1 of 3 files", part.Embed("All: {{ sum(d.n) }}"));
+            Assert.EndsWith("All: ≈1", part.Embed("All: {{ sum(d.n) }}"));
             Assert.Equal("No number here.", part.Embed("No number here."));
         }
-        finally { Workbook.SampleFiles.Value = null; }
+        finally { Workbook.SampleFiles.Value = null; Workbook.SampleAbove.Value = null; }
         Assert.Equal("All: 6", new Workbook("table d from d*.csv\n", dir).Embed("All: {{ sum(d.n) }}"));
     }
 }

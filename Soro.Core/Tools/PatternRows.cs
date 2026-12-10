@@ -44,6 +44,9 @@ public static class PatternRows
     /// <summary>The names of the columns a pattern makes: its named groups, in their order.</summary>
     public static string[] Names(string pattern) => [.. Compiled(pattern).GetGroupNames().Where(n => !int.TryParse(n, out _))];
 
+    /// <summary>The columns a table read by a pattern has: its groups, then the column `rest` names, if it names one.</summary>
+    public static string[] Names(string pattern, string? rest) => rest == null ? Names(pattern) : [.. Names(pattern), rest];
+
     /// <summary>
     /// Where on a line of the book a pattern names a group, and calls it back: each place of the name itself in
     /// `(?<NAME>`, `(?'NAME'`, `\k<NAME>` and `\k'NAME'` (From..To, characters of the line). The first is where it is named.
@@ -74,29 +77,30 @@ public static class PatternRows
     }
 
     /// <summary>The rows of the file as a CSV file: made once for the file as it stands and the pattern (and kept: see MadeFiles), and again when either has changed.</summary>
-    public static string Csv(string path, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default) =>
-        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, PieceBytes);
+    public static string Csv(string path, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default, string? rest = null) =>
+        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, PieceBytes, rest);
 
     /// <summary>The same, of a file as a folder listed it (its length and time as the listing says: not asked again).</summary>
-    public static string Csv(FileInfo file, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default) =>
-        Csv(file, pattern, lines, along, stop, PieceBytes);
+    public static string Csv(FileInfo file, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default, string? rest = null) =>
+        Csv(file, pattern, lines, along, stop, PieceBytes, rest);
 
     // (Pieces of another size: a test cuts a small file.)
-    internal static string Csv(string path, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes) =>
-        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, pieceBytes);
+    internal static string Csv(string path, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest = null) =>
+        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, pieceBytes, rest);
 
-    static string Csv(FileInfo info, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes)
+    static string Csv(FileInfo info, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest)
     {
         var path = info.FullName;
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
-        return MadeFiles.Of(info, "pattern", $"{pattern}\n{(lines == null ? "-" : "+" + lines)}", ".csv", csv => Make(path, info, csv, pattern, lines, along, stop, pieceBytes));
+        return MadeFiles.Of(info, "pattern", $"{pattern}\n{(lines == null ? "-" : "+" + lines)}{(rest == null ? "" : "\nrest " + rest)}", ".csv", csv => Make(path, info, csv, pattern, lines, along, stop, pieceBytes, rest));
     }
 
     // The CSV of the file as it was asked for: up to the length it had then (a log written on meanwhile is read again
     // the next time, longer), so that what is made is what the name it is kept under says.
-    static void Make(string path, FileInfo info, string csv, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes)
+    static void Make(string path, FileInfo info, string csv, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest)
     {
-        var names = Names(pattern);
+        // (With `rest`: a column after the groups, empty on the line of the row, which the lines under it go into.)
+        var names = Names(pattern, rest);
         var (encoding, mark) = EncodingOf(path);
         var cuts = Cuts(path, encoding, mark, info.Length, pieceBytes);
         // The pieces of the file, side by side, each into a CSV file of its own; the first is the CSV of the whole, and the
@@ -378,6 +382,28 @@ public static class PatternRows
             if (after.StartsWith('{') || after.Split(' ', 2) is [_, var more] && more.TrimStart().StartsWith('{')) robot++;
         }
         return seen > 0 && timed * 10 >= seen * 3 && robot * 2 < timed;
+    }
+
+    /// <summary>
+    /// Whether a log writes the message of most of its lines on the line after them: the line with the time holds only
+    /// tags in brackets after it (`2026-12-08T18:06:01+09:00 => [INFO] [UiPath.Service.UserHost] [25.10.20.0]`), and the
+    /// line under it does not start with a time. Then the lines under a row are what it says: `lines` would leave them
+    /// out (DESIGN.md §11.102: a robot's 33,000 rows read so came to nothing but INFO).
+    /// </summary>
+    public static bool MessageOnNextLine(string path)
+    {
+        int timed = 0, bare = 0;
+        string? before = null;
+        foreach (var line in Lines(path).Where(l => l.Trim().Length > 0).Take(2000))
+        {
+            var m = Stamp.Match(line);
+            if (before != null && !m.Success) bare++;
+            before = null;
+            if (!m.Success) continue;
+            timed++;
+            if (Regex.IsMatch(line[m.Length..], @"^(?:\s*(?:=>\s*)?\[[^\]]*\])*\s*$")) before = line;
+        }
+        return timed > 0 && bare * 10 >= timed * 3;
     }
 
     /// <summary>Every line of the file, in its own encoding (for the kinds of lines a log has).</summary>

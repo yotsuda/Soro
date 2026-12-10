@@ -63,6 +63,7 @@ public static class BookParser
             foreach (var s in left) letGo.Add(s);
         var reader = new Reader();
         foreach (var s in statements) reader.Read(s);
+        reader.Finish();
         return new BookTree(text, statements, at, reader.Book, reader.Said, letGo);
     }
 
@@ -113,6 +114,14 @@ public static class BookParser
             _bySourceAt = col.At;
             _bySource.Clear();
             return BySource(table, col);
+        }
+
+        // What is put together of the whole book: the columns a pivot's `rows` calculates go into its source.
+        public void Finish()
+        {
+            foreach (var pivot in Book.Tables.Where(t => t.IsPivot && t.PivotRowsMade.Count > 0))
+                if (Book.Tables.FirstOrDefault(t => t.Name == pivot.SourceTable && !t.IsPivot) is { } source)
+                    source.Cols.AddRange(pivot.PivotRowsMade);
         }
 
         void Say(Statement s, string code, string message, int inner = 0) => Said.Add((s, inner, new Diagnostic(code, Severity.Error, message, 0)));
@@ -332,6 +341,10 @@ public static class BookParser
                     book.Folder = folder;
                     return null;
                 }
+                case "zone":
+                    if (book.Zone != null) throw new SyntaxException("`zone` is said once for a book");
+                    book.Zone = Zone(rest);
+                    return null;
                 case "readonly":
                     if (rest.Length > 0) throw new SyntaxException("`readonly` stands alone: at the margin for every table of the book, under a table for that one");
                     book.ReadOnly = true;
@@ -449,7 +462,7 @@ public static class BookParser
         ColDecl? Child(TableDecl table, Statement s, string keyword, string rest, int indent)
         {
             const string pivotWords = "rows, across, cell, col, total, check, note";
-            const string tableWords = "key, col, total, check, note, names, widths, pattern, readonly, mark, or a row starting with '- '";
+            const string tableWords = "key, col, total, check, note, names, widths, pattern, lines, rest, zone, readonly, mark, or a row starting with '- '";
             if (table.IsPivot && keyword is "key" or "-")
                 throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
             if (!table.IsPivot && keyword is "rows" or "across" or "cell")
@@ -468,16 +481,37 @@ public static class BookParser
                 table.Cols[table.Cols.FindLastIndex(c => c.At == over.At)] = made;
                 return over;
             }
+            // (What the other sources are, as other languages say it, `else =` or `default =`: it is the formula on the
+            // column's own line. DESIGN.md §11.102.)
+            if (indent >= 4 && _lastCol is { } above && table.Parts.Count > 1 && keyword is "else" or "default" or "otherwise" or "_" && System.Text.RegularExpressions.Regex.IsMatch(rest, @"^=(?!=)"))
+                throw new SyntaxException($"what '{above.Name}' is in the sources not named under it is the formula on its own line: col {above.Name} = {rest[1..].Trim()}, then a line for each source it differs in ({table.Parts[0].Alias} = …)");
 
             switch (keyword)
             {
                 case "rows":
-                    table.PivotRows.AddRange(Names(rest));
+                    // A name, or a name with a formula (`rows 日 = 時刻.date`, as a question groups `by`): that is a column
+                    // calculated in the source, put there when the whole book has been read (see Finish).
+                    foreach (var one in SplitOutside(rest, ',').Select(p => p.Trim()))
+                    {
+                        if (one.Contains('=') && !one.Contains("==") && !one.Contains("!="))
+                        {
+                            var made = s.Read("rows " + one, () => Col(one, s));
+                            table.PivotRows.Add(made.Name);
+                            table.PivotRowsMade.Add(made);
+                        }
+                        else table.PivotRows.Add(RequireColumn(one));
+                    }
                     return null;
 
                 case "across":
                     if (table.PivotCols != null) throw new SyntaxException("a pivot spreads one column: write `across` once, with one name");
-                    table.PivotCols = RequireColumn(rest);
+                    if (rest.Contains('=') && !rest.Contains("==") && !rest.Contains("!="))
+                    {
+                        var made = s.Read("across " + rest, () => Col(rest, s));
+                        table.PivotCols = made.Name;
+                        table.PivotRowsMade.Add(made);
+                    }
+                    else table.PivotCols = RequireColumn(rest);
                     return null;
 
                 case "cell":
@@ -601,6 +635,18 @@ public static class BookParser
                     table.Lines = text[1..^1];
                     return null;
                 }
+                case "zone":
+                    if (table.Zone != null) throw new SyntaxException("`zone` is said once for a table");
+                    table.Zone = Zone(rest);
+                    return null;
+                case "rest":
+                {
+                    // `rest 本文`: the lines under a row go into a column of their own, not into the last group.
+                    if (table.SourceFile == null) throw new SyntaxException("`rest` names the column the lines under a row go into: it stands under `table NAME from FILE.log`, with `pattern`");
+                    if (table.Rest != null) throw new SyntaxException("`rest` is said once for a table");
+                    table.Rest = RequireName(rest.Trim());
+                    return null;
+                }
 
                 case "readonly":
                     if (table.IsPivot) throw new SyntaxException("a pivot is calculated: nothing is typed into it, with or without `readonly`");
@@ -655,7 +701,7 @@ public static class BookParser
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "pattern" or "lines" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "pattern" or "lines" or "rest" or "zone" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };
@@ -691,13 +737,22 @@ public static class BookParser
         bool IsFile(string name) => endings.Any(end => name.EndsWith(end, StringComparison.OrdinalIgnoreCase));
         // Several sources of different shapes, each with a name (`from web.log as web, db.csv as db`): put one
         // under another, with the columns the table says for each (`col 時刻 = web.timestamp, db.日時`).
+        // A table of the book is named by its own name when it says none (`from studio, uia, exec`, DESIGN.md §11.102); a
+        // file is named with `as`. Files alone, with no `as`, are one table read from all of them, as above.
         var named = SplitOutside(source, ',').Select(p => p.Trim()).ToList();
-        if (named.Any(p => (" " + p + " ").Contains(" as ", StringComparison.Ordinal)))
+        if (named.Any(p => (" " + p + " ").Contains(" as ", StringComparison.Ordinal)) || named.Count > 1 && named.Any(p => !IsFile(Unquoted(p))))
         {
-            const string how = "write: table NAME from FILE as NAME, FILE as NAME (a file or a table, each with a name of its own)";
+            const string how = "write: table NAME from TABLE, TABLE, or FILE as NAME (a file has a name of its own; a table is named by its name)";
             foreach (var one in named)
             {
                 int at = (" " + one).LastIndexOf(" as ", StringComparison.Ordinal);
+                if (at < 0 && !IsFile(Unquoted(one)))
+                {
+                    var table = RequireName(one);
+                    if (parts.Any(p => p.Alias == table)) throw new SyntaxException($"'{table}' names two sources: each has a name of its own");
+                    parts.Add(new PartDecl(table, table, false, s));
+                    continue;
+                }
                 if (at < 0) throw new SyntaxException($"'{one}' has no name: {how}");
                 string what = Unquoted(one[..Math.Max(at, 0)].Trim()), alias = one[(at + 3)..].Trim();
                 if (what.Length == 0) throw new SyntaxException(how);
@@ -903,6 +958,15 @@ public static class BookParser
             text.Add(line[indent..]);
         }
         return new TextDecl(string.Join("\n", text), s);
+    }
+
+    // `zone +09:00`, `zone Z`: the zone of the times written without one, as a time writes it.
+    static string Zone(string text)
+    {
+        var zone = text.Trim();
+        if (zone is "Z" or "z") return "Z";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(zone, @"^[+-]\d{2}:\d{2}$")) throw new SyntaxException("write the zone as a time writes it: zone +09:00 (or zone Z)");
+        return zone;
     }
 
     static List<string> Names(string text) => [.. text.Split(',').Select(n => RequireColumn(n.Trim()))];

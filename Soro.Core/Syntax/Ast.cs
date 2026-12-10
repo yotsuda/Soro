@@ -180,6 +180,11 @@ public sealed class TableDecl(string name, Statement at)
     /// <summary>A `pivot`: its rows are the values of <see cref="PivotRows"/>, its columns those of <see cref="PivotCols"/>.</summary>
     public bool IsPivot { get; set; }
     public List<string> PivotRows { get; } = [];
+    /// <summary>
+    /// Of `rows 日 = 時刻.date` (and `across 月 = 時刻.month`): the columns a pivot's `rows` and `across` calculate. They are columns of its source (what its rows
+    /// group by is a column there, as the others are), put there when the book has been read. DESIGN.md §11.102.
+    /// </summary>
+    public List<ColDecl> PivotRowsMade { get; } = [];
     public string? PivotCols { get; set; }
 
     /// <summary>What a pivot calculates where a row and a column meet. Its name is "cell".</summary>
@@ -197,6 +202,18 @@ public sealed class TableDecl(string name, Statement at)
     public string? Pattern { get; set; }
     /// <summary>`lines "REGEX"`: of a text read by a pattern, only the lines this finds are read; the others are left out before the pattern (they do not go on the row above either). Null: every line.</summary>
     public string? Lines { get; set; }
+    /// <summary>
+    /// `rest NAME`: of a text read by a pattern, the lines under a row that the pattern does not find go into a column
+    /// of this name (a stack trace, the message of a log that writes it on the line after its time), not into the last
+    /// group. Null: into the last group. DESIGN.md §11.102.
+    /// </summary>
+    public string? Rest { get; set; }
+    /// <summary>
+    /// `zone +09:00` under a table: the zone its times are of when they are written without one (a log of the clock of
+    /// the machine), so that they are not said to be of another zone than those written with it (SR228). Nothing is
+    /// changed of a time: a time is read as its clock shows it. Null: the book's, else none. DESIGN.md §11.102.
+    /// </summary>
+    public string? Zone { get; set; }
     /// <summary>Whether the file is a text Soro reads in a way of its own (columns at fixed places, or a pattern): read, never written.</summary>
     public bool ReadsText => Widths != null || Pattern != null;
 
@@ -420,6 +437,8 @@ public sealed class BookDecl
     /// whole; itself found from the book's folder when it is not whole. Null: the book's folder. DESIGN.md §11.101.
     /// </summary>
     public string? Folder { get; set; }
+    /// <summary>`zone +09:00` at the margin: the zone of the times of the book that are written without one (each table may say its own). DESIGN.md §11.102.</summary>
+    public string? Zone { get; set; }
     public string? Title { get; set; }
     public string? Note { get; set; }
     /// <summary>`colors NAME` and `style NAME` at the margin: for every chart of the book that does not say its own.</summary>

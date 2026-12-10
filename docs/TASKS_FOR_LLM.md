@@ -41,17 +41,49 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    ```
    Its named groups are the columns. A line the pattern does not find goes on the row above, in its
    last column (a stack trace stays with its error); `line()` is the row's first line.
+   **A log that writes its message on the line under its time** (a robot's:
+   `2026-12-03T11:35:48+09:00 => [ERROR] [UiPath.Service.UserHost] [25.10.19.0]`, then
+   `System.TimeoutException: Connect timed out`): the line with the time holds only tags, and what
+   happened is on the lines under it. `soro_inspectFile` says so, and its start has `rest 本文`:
+   ```
+   table robot from Robot.log
+     rest 本文
+     pattern "^(?<時刻>\S+)\s+=>\s*\[(?<重さ>\w+)\]\s+(?<内容>.*)$"
+   ```
+   The lines under each row go into `本文`, not into `内容`: ask `本文 has "Exception"`, group by
+   `shape(本文)`. **Never leave them out with `lines` there**: the rows would all be INFO with nothing
+   said (a whole robot's log came to that once, and nearly to a wrong conclusion).
    `soro_inspectFile` also counts the **kinds of lines** (by how they start) and says which start with
-   a time: when many do not (bodies of answers, HTML, JSON), keep the others out before the pattern
-   with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). `lines` drops the others: to keep the body
-   of an answer on its row (the reason of a 400), leave `lines` out; what goes on a row is cut at
+   a time. The others go on the row above (a stack trace, a message under its time): keep them.
+   Only when they are no part of any row (the bodies of answers between requests, HTML), leave them
+   out before the pattern with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). What goes on a row is cut at
    500 characters, and the rest is said (memory: a log's bodies would be held whole). For a few rows,
    read the body in the file at the row's line (soro_query with `places: true` gives it). A day that is only in the name of the file or its folder
    (`2025-11-30_Orch1.log`): `col 日時 = datetime(fileDate(), 時刻)`. Many logs in folders:
    `from Logs/**/*.log`, and `folder()` says which.
    It says, by kind and line, what **looks like a secret** (a token, a password written out), never
    the value: write `mask secrets` under the table and tell the user (it is a finding of its own). To put such
-   a log with others, name the table as a source: `from app as app, db.csv as db`.
+   a log with others, name the table as a source: `from app, db` (a table is named by its own name; a
+   file named among them takes `as`: `from app, db.csv as db`). Several logs written as text: a table
+   each, with its own `pattern` (each is its own grid in the preview, and says its own rows), then
+   one table of them all:
+   ```
+   table studio from Studio/*.log
+     pattern "^(?<時刻>\S+ \S+) (?<重さ>\w+) (?<内容>.*)$"
+   table robot from Robot.log
+     rest 本文
+     pattern "^(?<時刻>\S+)\s+=>\s*\[(?<重さ>\w+)\]\s+(?<内容>.*)$"
+   table 全体 from studio, robot
+     zone +09:00
+     col 時刻
+     col 重さ = upper(left(重さ, 3))
+     col 内容
+       robot = if(本文 = "", 内容, 本文)
+   ```
+   A text log named straight in `from` is said (SR223): it is no rows of JSON. `col 重さ = upper(left(重さ, 3))`
+   is the same formula in each source (its own `重さ`); a line under it is a source it differs in.
+   Times without a zone beside times with one (+09:00) are said (SR228): when they are of the same
+   clock, say it with `zone +09:00` (at the margin, for the book).
 2. **One table for all of them**, the rows of each source one under another, by time:
    ```
    table 全体 from app/web.log as web, db.csv as db

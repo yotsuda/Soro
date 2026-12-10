@@ -702,7 +702,13 @@ public class SourcesTests
         for (int f = 1; f <= 8; f++) File.WriteAllText(Path.Combine(dir, $"2025-11-{f:00}.log"), RequestLog(20));
         var path = Path.Combine(dir, "all.soro");
         var told = new List<string>();
+        // (Files of a few bytes are read whole all the same: these are checked on part only as larger ones would be.)
+        var (whole, saidWhole) = BookWriter.Propose(Path.Combine(dir, "whole.soro"), "table log from *.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<内容>.*)$\"\n", null, 3);
+        Assert.True(whole);
+        Assert.DoesNotContain("Checked on part", saidWhole);
+        Assert.Contains("table log: 320 rows", saidWhole);
         Workbook.Progress.Value = (done, of, what) => { lock (told) told.Add(what); };
+        Workbook.SampleAbove.Value = 0;
         try
         {
             var (ok, said) = BookWriter.Propose(path, "table log from *.log\n  pattern \"^(?<時刻>\\d{2}:\\d{2}:\\d{2}\\.\\d+) (?<内容>.*)$\"\n", null, 3);
@@ -710,7 +716,7 @@ public class SourcesTests
             Assert.Contains($"Checked on part of the files, and written: log: {BookWriter.TrialFiles} of 8 files", said);
             Assert.True(File.Exists(path));
         }
-        finally { Workbook.Progress.Value = null; }
+        finally { Workbook.Progress.Value = null; Workbook.SampleAbove.Value = null; }
         Assert.Contains(told, w => w.Contains($"read {BookWriter.TrialFiles} of {BookWriter.TrialFiles} files"));
         // Read as a book is read: every file.
         Assert.Equal(8 * 40, Workbook.Load(path).FindTable("log")!.RowCount);
@@ -757,7 +763,9 @@ public class SourcesTests
             Directory.CreateDirectory(Path.Combine(dir, folder));
             for (int f = 1; f <= files; f++) File.WriteAllText(Path.Combine(dir, folder, $"2025-11-{f:00}.log"), RequestLog(requests * f));
         }
+        Workbook.SampleAbove.Value = 0;
         var (ok, said) = BookWriter.Propose(Path.Combine(dir, "all.soro"), "table log from **/*.log\n  pattern \"^(?<時刻>\\S+) (?<内容>.*)$\"\n  col f = folder()\n", null, 0);
+        Workbook.SampleAbove.Value = null;
         Assert.True(ok);
         Assert.Contains($"log: {BookWriter.TrialFiles} of 10 files", said);
         Assert.Contains("the largest, and one of each of the largest folders", said);

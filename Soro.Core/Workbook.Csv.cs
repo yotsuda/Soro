@@ -195,7 +195,7 @@ public sealed partial class Workbook
 
     // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern); null: none.
     static string? TextRows(TableData t, FileInfo file, Action<long, long>? along = null, CancellationToken stop = default) =>
-        t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop) : null;
+        t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest) : null;
 
     /// <summary>
     /// The files a pattern names: `*` and `?` within a name, `**` for any folders below (`Logs/**/*.log`: the logs in
@@ -270,6 +270,9 @@ public sealed partial class Workbook
     /// </summary>
     public static readonly AsyncLocal<int?> SampleFiles = new();
 
+    /// <summary>The bytes of a table's files past which <see cref="SampleFiles"/> reads some of them: under it, all are read (32 MB; null: that).</summary>
+    public static readonly AsyncLocal<long?> SampleAbove = new();
+
     /// <summary>Of a book made with <see cref="SampleFiles"/>: the tables that read fewer files than they name (`raw: 3 of 609 files`); empty when none.</summary>
     public List<string> Sampled { get; } = [];
 
@@ -306,6 +309,12 @@ public sealed partial class Workbook
 
     void LoadCsv(TableData t)
     {
+        if (t.Decl.Rest is { } rest && (t.Decl.Pattern == null || PatternRows.Names(t.Decl.Pattern).Contains(rest)))
+        {
+            Error("SR229", t.Decl.Pattern == null ? $"`rest {rest}` is of a text read by a pattern: write `pattern` under '{t.Name}' too"
+                : $"'{rest}' is a group of the pattern already: `rest` names another column, the one the lines under a row go into", t.Decl.At, t.Name);
+            return;
+        }
         var pattern = t.Decl.SourceFile!;
         // One file, a pattern (`*.csv`), or several of either with commas between (`A.csv, B.csv`): read one after
         // another as one table, in the order they are written (the files of a pattern by their names). A file that is
@@ -342,11 +351,13 @@ public sealed partial class Workbook
             foreach (var file in of) if (seen.Add(file)) found.Add(file);
         }
         string[] files = [.. found];
-        if (SampleFiles.Value is int sample && files.Length > sample)
+        // (Files that are few bytes all told are read whole all the same: 0.5 MB of logs read 5 of 12 files, and the
+        // numbers the book showed were not those its questions answered with. DESIGN.md §11.102.)
+        if (SampleFiles.Value is int sample && files.Length > sample && files.Sum(f => Listed(f).Length) > (SampleAbove.Value ?? 32L << 20))
         {
             // Some of each kind: the largest file, then one from each folder in turn (the names alone would take the first
             // folder's, which may be the smallest), in the order of the files.
-            var sizes = files.ToDictionary(f => f, f => new FileInfo(f).Length);
+            var sizes = files.ToDictionary(f => f, f => Listed(f).Length);
             var chosen = new List<string> { files.MaxBy(f => sizes[f])! };
             foreach (var folder in files.GroupBy(f => Path.GetDirectoryName(f)).OrderByDescending(g => g.Sum(f => sizes[f])))
             {
@@ -405,9 +416,18 @@ public sealed partial class Workbook
             _stop.ThrowIfCancellationRequested();
         }
         // (What could not be read is said in the order of the files.)
-        foreach (var e in unread)
-            if (e is InvalidDataException) Error("SR223", e.Message, t.Decl.At, t.Name);
-            else if (e != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
+        // A text that holds no rows of JSON (a log written as text, with no `pattern`): once for the table, with how it is
+        // read, not once for each of its files (13 of them came out, with the SR205 they made, DESIGN.md §11.102).
+        var text = Enumerable.Range(0, files.Length).Where(i => unread[i] is InvalidDataException && t.Decl.Pattern == null
+            && Path.GetExtension(files[i]).Equals(".log", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (text.Count > 0)
+            Error("SR223", $"{(text.Count == 1 ? Path.GetFileName(files[text[0]]) : $"{text.Count} of the files ({Path.GetFileName(files[text[0]])}, …)")} {(text.Count == 1 ? "is" : "are")} a log written as text, not rows of JSON: "
+                + (t.PartAlias != null || t.Decl.Parts.Count > 0
+                    ? $"read {(text.Count == 1 ? "it" : "them")} in a table of {(text.Count == 1 ? "its" : "their")} own with `pattern` under it (soro_inspectFile gives one), and name that table among the sources: from {t.Name}, …"
+                    : "write `pattern` under the table, its named groups the columns (soro_inspectFile gives one)"), t.Decl.At, t.Name);
+        for (int i = 0; i < unread.Length; i++)
+            if (unread[i] is InvalidDataException && !text.Contains(i)) Error("SR223", unread[i]!.Message, t.Decl.At, t.Name);
+            else if (unread[i] is { } e && e is not InvalidDataException) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
 
         // The rows: those of the version before, when the table says the same of them and its files are the same trees.
         var green = new Green([.. t.Decl.Shape, .. files, .. trees]);
@@ -616,9 +636,11 @@ public sealed partial class Workbook
                 var zones = new HashSet<string>();
                 foreach (var (file, from, to) in outlined) zones.UnionWith(ZonesOf(t.RecordOf!, from, to, file, field));
                 foreach (var s in t.Segments) if (s.Outlined == null) zones.UnionWith(ZonesOf(s.Cells, field));
+                // (Those written without a zone are of the zone the table says, or the book: `zone +09:00`.)
+                if ((t.Decl.Zone ?? Decl.Zone) is { } said && zones.Remove("")) zones.Add(said);
                 c.Zones = [.. zones];
                 if (zones.Count > 1)
-                    Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", zones.Order().Select(z => z.Length == 0 ? "none" : z))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are", 0, t.Name, c.Name), t.Decl.At);
+                    Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", zones.Order().Select(z => z.Length == 0 ? "none" : z))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. When those without one are of a zone, say it: zone +09:00 under the table (or at the margin, for the book)", 0, t.Name, c.Name), t.Decl.At);
             }
         }
     }

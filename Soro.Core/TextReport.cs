@@ -30,7 +30,7 @@ public static class TextReport
             // (Of a table read by a pattern: what each group is read as, so no formula is written to make what is there:
             // a time is a datetime already. DESIGN.md §11.101.)
             if (t.Decl.Pattern != null && t.RowCount > 0)
-                sb.AppendLine("  read as: " + string.Join(", ", t.Columns.Where(c => PatternRows.Names(t.Decl.Pattern).Contains(c.Name)).Select(c =>
+                sb.AppendLine("  read as: " + string.Join(", ", t.Columns.Where(c => PatternRows.Names(t.Decl.Pattern, t.Decl.Rest).Contains(c.Name)).Select(c =>
                     $"{c.Name} {Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => wb.GetCell(t, r, c)).Where(v => v is not EmptyValue).GroupBy(Inspector.KindName).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty"}")));
             // (No rows asked for: the names of its columns, on a line.)
             if (maxRows == 0 && t.Columns.Count > 0) { sb.AppendLine("  columns: " + string.Join(", ", t.Columns.Select(c => c.Name))); continue; }
@@ -192,7 +192,12 @@ public static class TextReport
                 var whole = wb.Shown(t, rows[0], c);
                 if (OneLine(whole) == whole) continue;
                 sb.AppendLine($"  {c.Name}, whole:");
-                foreach (var line in whole.Split('\n')) sb.AppendLine("    " + line.TrimEnd('\r'));
+                // (Without the empty lines at its start and end, and one for many between: a log's lines are kept as
+                // breaks in the cell, so that the rows after it keep their lines.)
+                var held = whole.Split('\n').Select(l => l.TrimEnd('\r')).SkipWhile(l => l.Trim().Length == 0).ToList();
+                while (held.Count > 0 && held[^1].Trim().Length == 0) held.RemoveAt(held.Count - 1);
+                for (int i = 0; i < held.Count; i++)
+                    if (held[i].Trim().Length > 0 || held[i - 1].Trim().Length > 0) sb.AppendLine(held[i].Trim().Length == 0 ? "" : "    " + held[i]);
             }
     }
 
@@ -208,7 +213,10 @@ public static class TextReport
         {
             var lines = cell.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
             cell = lines.Count == 0 ? "" : lines[0];
-            if (lines.Count > 1) more = $" (+{lines.Count - 1} lines)";
+            int shown = 1;
+            // (A first line of tags in brackets alone says nothing: the line under it is what the row says, DESIGN.md §11.102.)
+            if (lines.Count > 1 && System.Text.RegularExpressions.Regex.IsMatch(cell, @"^(?:\s*\[[^\]]*\])+\s*$")) { cell += " ⏎ " + lines[1].Trim(); shown = 2; }
+            if (lines.Count > shown) more = $" (+{lines.Count - shown} lines)";
         }
         if (Width(cell) > MostCellWidth)
         {

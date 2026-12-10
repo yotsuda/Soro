@@ -25,10 +25,13 @@ public static class Inspector
         sb.AppendLine();
         sb.AppendLine("A start for the book (check the pattern against the lines above, and change the names):");
         sb.AppendLine($"table <name> from {name}");
-        var keep = LogShapes.LinesWithTime(LogShapes.Of(path).Shapes);
-        if (keep != null) sb.AppendLine($"  lines \"{keep}\"");
+        // (No `lines` in the start: the lines without a time are mostly what goes on a row, a stack trace or the message
+        // under its time, and `lines` would leave them out. It is said below as a choice, with that. DESIGN.md §11.102.)
+        bool below = PatternRows.MessageOnNextLine(path);
+        if (below) sb.AppendLine("  rest 本文");
         sb.AppendLine($"  pattern \"{pattern}\"");
-        if (ReadAs(path, keep, pattern) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}");
+        if (ReadAs(path, null, pattern) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}{(below ? ", 本文: text (the lines under each)" : "")}");
+        if (below) sb.AppendLine("  // the message of most lines is on the line after them (the line with the time holds only [tags]): `rest 本文` keeps those lines in a column of their own, and `lines` would leave them out");
         if (!pattern.Contains(@"\d{4}")) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, col 日時 = datetime(fileDate(), 時刻) (fileDate(): the day the name of the file or its folder says)");
         LogShapes.Describe(sb, path);
         return sb.ToString().TrimEnd();

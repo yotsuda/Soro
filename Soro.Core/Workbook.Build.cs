@@ -336,7 +336,7 @@ public sealed partial class Workbook
                 {
                     if (t.Decl.Parts.Any(p => !p.IsFile && _tables.TryGetValue(p.Source, out var part) && !part.Built && part != t)) continue;
                     Derive(t, Union(t));
-                    t.Origin = string.Join(", ", t.Decl.Parts.Select(p => $"{p.Source} as {p.Alias}"));
+                    t.Origin = string.Join(", ", t.Decl.Parts.Select(p => p.Source == p.Alias ? p.Source : $"{p.Source} as {p.Alias}"));
                     ApplyDeclarations(t);
                     // The columns in the order the table says them (those it says for each source, and those it
                     // calculates for every row), then those the sources have by one name.
@@ -414,10 +414,21 @@ public sealed partial class Workbook
         CheckMarks();
         CountSecrets();
 
+        // A column of the name of a value or a table (a pivot 件数 and a column 件数 of another): only a formula of the table
+        // that says the name alone could mean either, and is said; one that says neither is no matter (DESIGN.md §11.102).
         foreach (var t in Tables)
-            foreach (var c in t.Columns.Where(c => _values.ContainsKey(c.Name) || _tables.ContainsKey(c.Name)))
-                Error("SR203", $"'{c.Name}' names both a column of '{t.Name}' and a {(_values.ContainsKey(c.Name) ? "value" : "table")}; rename one so a formula cannot mean either",
-                    c.Decl?.At ?? t.Decl.At, t.Name, c.Name);
+        {
+            var both = t.Columns.Select(c => c.Name).Where(n => _values.ContainsKey(n) || _tables.ContainsKey(n)).ToHashSet();
+            if (both.Count == 0) continue;
+            IEnumerable<(Formula? Formula, Statement At)> said = [
+                .. t.Decl.Cols.Where(d => d.ByPart == null).Select(d => (d.Formula, d.At)),
+                .. t.Decl.Checks.Select(k => ((Formula?)k.Formula, k.At)),
+                .. MarksUnder(t).Select(m => (m.Condition, m.At)),
+                (t.Decl.Cell?.Formula, t.Decl.At), (t.Decl.Where, t.Decl.At)];
+            foreach (var (formula, at) in said)
+                if (formula != null && Names(formula.Root).FirstOrDefault(both.Contains) is { } name)
+                    Error("SR203", $"'{name}' is both a column of '{t.Name}' and a {(_values.ContainsKey(name) ? "value" : "table")}, and '{formula.Text}' could mean either; rename one", at, t.Name, name);
+        }
     }
 
     /// <summary>The text of a file: as an editor has it when it is open there, else as it is on the disk.</summary>
@@ -747,6 +758,7 @@ public sealed partial class Workbook
                 part = new TableData(new TableDecl(p.Alias, p.At) { SourceFile = p.Source });
                 part.Decl.Shape.Add(p.At);
                 Keyed(part, $"{t.Key}/part {p.Alias}");
+                part.PartAlias = p.Alias;
                 LoadCsv(part);
                 part.Rows ??= Stand(new RowsKey(part.Key!), new Green(p.At), []);
                 var had = t.Files.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -777,7 +789,8 @@ public sealed partial class Workbook
                 // (The source's own column of that name, said as it is or not said: `web = 時刻` under `col 時刻`. It is the column.)
                 if (column.ByPart![i].Root is PathExpr { Segs: [NameSeg one] } && one.Name == column.Name)
                 {
-                    if (part.Find(column.Name) == null)
+                    // (A source that could not be read has no columns: said once, where it was read, DESIGN.md §11.102.)
+                    if (part.Find(column.Name) == null && part.Columns.Count > 0)
                         Error("SR205", $"'{p.Alias}' has no column '{column.Name}': say what '{column.Name}' is in it, on a line under `col {column.Name}`: {p.Alias} = FORMULA", column.At, t.Name);
                     continue;
                 }
@@ -840,9 +853,10 @@ public sealed partial class Workbook
                 }
                 return null;
             }
-            var each = c.Joined!.Select(j => (j.Table.PartAlias ?? j.Table.Name, Zones: ZonesOf(j.Table, j.Column))).Where(z => z.Zones is { Length: 1 }).ToList();
+            // (A `zone` under this table: of the times of its sources written without one.)
+            var each = c.Joined!.Select(j => (j.Table.PartAlias ?? j.Table.Name, Zones: ZonesOf(j.Table, j.Column) is [""] && t.Decl.Zone is { } own ? [own] : ZonesOf(j.Table, j.Column))).Where(z => z.Zones is { Length: 1 }).ToList();
             if (each.Select(z => z.Zones![0]).Distinct().Count() > 1)
-                Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", each.Select(z => $"{z.Item1} {(z.Zones![0].Length == 0 ? "none" : z.Zones[0])}"))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are", 0, t.Name, c.Name),
+                Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", each.Select(z => $"{z.Item1} {(z.Zones![0].Length == 0 ? "none" : z.Zones[0])}"))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. When those without one are of a zone, say it: zone +09:00 under the table that reads them (or at the margin, for the book)", 0, t.Name, c.Name),
                     t.Decl.Cols.FirstOrDefault(d => d.Name == c.Name)?.At ?? t.Decl.At);
         }
         Allocate(between);
@@ -1767,7 +1781,8 @@ public sealed partial class Workbook
             }
             else if (existing == null)
             {
-                Error("SR205", $"'{t.Name}' has no column '{d.Name}' (columns: {ColumnNames(t)}); a new column needs a formula: col {d.Name} = …", d.At, t.Name, d.Name);
+                // (Sources none of which could be read leave no columns: that was said where they were read, DESIGN.md §11.102.)
+                if (!(t.Decl.Parts.Count > 0 && t.Columns.Count == 0)) Error("SR205", $"'{t.Name}' has no column '{d.Name}' (columns: {ColumnNames(t)}); a new column needs a formula: col {d.Name} = …", d.At, t.Name, d.Name);
             }
             else if (existing.Kind != ColumnKind.Data || existing.Raw == null)
             {

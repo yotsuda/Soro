@@ -68,7 +68,9 @@ public static class LogShapes
         if (LinesWithTime(shapes) is { } lines)
         {
             int timed = shapes.Where(s => Time.IsMatch(s.Example)).Sum(s => s.Count);
-            sb.AppendLine($"  {timed:#,0} of {shapes.Sum(s => s.Count):#,0} lines start with a time; to read only those (the others are left out before the pattern): lines \"{lines}\"");
+            // (A choice, not the start: the others are mostly a stack trace or the message under its time, which go on the row
+            // above as they are, and `lines` would leave them out. DESIGN.md §11.102.)
+            sb.AppendLine($"  {timed:#,0} of {shapes.Sum(s => s.Count):#,0} lines start with a time; the others go on the row above them (a stack trace, a message under its time). Only when they are no part of a row (the bodies of answers between requests): lines \"{lines}\" reads the lines with a time alone");
         }
         foreach (var (kind, count, first) in secrets)
             sb.AppendLine($"  ! {count:#,0} lines seem to hold {kind} (the first: line {first}): keep them out of what is shown with `mask secrets` under the table, and tell the user");

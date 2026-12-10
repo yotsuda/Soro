@@ -32,8 +32,7 @@ public sealed partial class Workbook
             string said = place[..colon];
             foreach (var file in table.Files)
             {
-                if (!string.Equals(Path.GetFileName(file), said, StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(Path.GetRelativePath(FilesDir, file).Replace('\\', '/'), said, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!Names(said, file)) continue;
                 bool headless = Headless(table, file);
                 int row = RowAtLine(table, file, headless ? n : n - 1);
                 if (row >= 0) rows.Add(row);
@@ -114,11 +113,34 @@ public sealed partial class Workbook
     /// </summary>
     internal static bool Headless(TableData table, string file) => table.Decl.Pattern != null || JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
 
-    /// <summary>A file the book reads, as a `mark at` line names it: by its name alone, or by its path from the book when the book reads another of that name.</summary>
+    /// <summary>
+    /// A file the book reads, as a `mark at` line names it: by its name alone, or, when the book reads another of that
+    /// name, by as much of its path as tells it from those (`internal/Robot.log`). DESIGN.md §11.102.
+    /// </summary>
     public string FileName(string file)
     {
-        string name = Path.GetFileName(file);
-        return DataFiles.Count(f => string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase)) > 1 ? Path.GetRelativePath(FilesDir, file).Replace('\\', '/') : name;
+        var path = Path.GetRelativePath(FilesDir, file).Replace('\\', '/');
+        var others = DataFiles.Where(f => !string.Equals(f, file, StringComparison.OrdinalIgnoreCase)).ToList();
+        var parts = path.Split('/');
+        for (int k = parts.Length - 1; k > 0; k--)
+        {
+            var tail = string.Join('/', parts[k..]);
+            if (!others.Any(f => Names(tail, f))) return tail;
+        }
+        return path;
+    }
+
+    /// <summary>
+    /// Whether a `mark at` line names a file so (`Robot.log`, `internal/Robot.log`, its path from the book's files, or
+    /// its whole path): the end of its path, folder by folder.
+    /// </summary>
+    internal bool Names(string said, string file)
+    {
+        said = said.Replace('\\', '/').Trim('/');
+        if (said.Length == 0) return false;
+        var path = Path.GetFullPath(file).Replace('\\', '/');
+        if (Path.IsPathRooted(said)) return string.Equals(Path.GetFullPath(said).Replace('\\', '/'), path, StringComparison.OrdinalIgnoreCase);
+        return path.EndsWith("/" + said, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -133,7 +155,7 @@ public sealed partial class Workbook
             if (colon <= 0 || !int.TryParse(place[(colon + 1)..], out int n)) continue;
             string said = place[..colon].Replace('\\', '/');
             foreach (var file in DataFiles)
-                if (string.Equals(Path.GetFileName(file), said, StringComparison.OrdinalIgnoreCase) || string.Equals(Path.GetRelativePath(FilesDir, file).Replace('\\', '/'), said, StringComparison.OrdinalIgnoreCase))
+                if (Names(said, file))
                     yield return (file, JsonRows.Is(file) ? n + 1 : n);
         }
     }
@@ -298,6 +320,18 @@ public sealed partial class Workbook
     /// <summary>What is wrong with the `mark` lines of the tables: a condition that is not one, said at its line.</summary>
     void CheckMarks()
     {
+        // A place that names more than one file the book reads (Robot.log in two folders): every one of them is marked,
+        // which is seldom what was meant. Said, with how to name one. DESIGN.md §11.102.
+        var files = DataFiles;
+        foreach (var m in BookMarks.Concat(Decl.Tables.SelectMany(d => d.Marks)))
+            foreach (var place in m.Named)
+            {
+                int colon = place.LastIndexOf(':');
+                if (colon <= 0 || !int.TryParse(place[(colon + 1)..], out _)) continue;
+                var named = files.Where(f => Names(place[..colon], f)).ToList();
+                if (named.Count > 1)
+                    Say(new Diagnostic("SR235", Severity.Warning, $"'{place[..colon]}' names {named.Count} files the book reads ({string.Join(", ", named.Take(3).Select(FileName))}{(named.Count > 3 ? ", …" : "")}): the line is marked in each. Name one by its folder too: mark at {FileName(named[0])}:{place[(colon + 1)..]}", 0), m.At);
+            }
         foreach (var t in Tables.Where(t => MarksUnder(t).Count > 0 && t.RowCount > 0))
             foreach (var m in MarksUnder(t).Where(m => m.Condition != null))
             {

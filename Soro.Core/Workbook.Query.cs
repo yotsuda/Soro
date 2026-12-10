@@ -97,12 +97,26 @@ public sealed partial class Workbook
         }
         Note(t.Rows);
         List<Column>? only = null;
+        // (What `show` says that is no column of the table: a formula, `left(内容, 200)` or `n = len(内容)`, calculated for
+        // the rows asked for alone once they are known, DESIGN.md §11.102.)
+        var made = new List<(Column Column, Formula Formula)>();
         if (m.Groups[2].Success)
         {
             only = [];
-            foreach (var name in m.Groups[2].Value.Split(',').Select(n => n.Trim()))
+            foreach (var name in TopLevelParts(m.Groups[2].Value).Select(n => n.Trim()))
             {
                 if (name.Length == 0) { said = $"a column is missing after `{t.Name} show`: write `{t.Name} show A, B`"; return null; }
+                if (t.Find(name) is null && !Regex.IsMatch(name, @"^distinct\s", RegexOptions.IgnoreCase) && !Lexer.IsName(name))
+                {
+                    var named = Regex.Match(name, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
+                    Formula formula;
+                    try { formula = ExprParser.Parse(named.Success ? named.Groups[2].Value : name); }
+                    catch (SyntaxException ex) { said = $"cannot read '{name}': {ex.Message}"; return null; }
+                    var shown = new Column(named.Success ? named.Groups[1].Value : name, ColumnKind.Data);
+                    made.Add((shown, formula));
+                    only.Add(shown);
+                    continue;
+                }
                 if (t.Find(name) is not { } column)
                 {
                     said = Regex.Match(name, @"^distinct\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } distinct
@@ -147,6 +161,16 @@ public sealed partial class Workbook
             rows = [.. Sorted(t, rows, keys)];
         }
         if (top is { } n && rows.Count > n) rows = rows[..n];
+        foreach (var (shown, formula) in made)
+        {
+            var cells = new Value[t.RowCount];
+            Array.Fill(cells, EmptyValue.Instance);
+            foreach (int r in rows) cells[r] = Eval(formula.Root, RowCtx(t, r, formula, null));
+            // (A formula that cannot be calculated for the first row, a name the table has not: said, as a column it has not is.)
+            if (rows.Count > 0 && cells[rows[0]] is ErrorValue wrong) { said = $"'{shown.Name}': error {wrong.Code}: {wrong.Message}"; return null; }
+            shown.Cells = CellStore.Of(cells);
+            shown.Calc = t.Rows;
+        }
         return (t, rows, only);
     }
 
@@ -208,7 +232,9 @@ public sealed partial class Workbook
                 }
                 else if (line[i] == '{' && i + 1 < line.Length && line[i + 1] == '{' && line.IndexOf("}}", i + 2, StringComparison.Ordinal) is >= 0 and var closing)
                 {
-                    result.Append(Quoted(line[(i + 2)..closing].Trim()));
+                    var said = Quoted(line[(i + 2)..closing].Trim());
+                    // (A value of part of the files: marked where it stands, as the line above the text says.)
+                    result.Append(Sampled.Count > 0 && !said.Contains('\n') ? "≈" + said : said);
                     quoted = true;
                     i = closing + 2;
                 }
@@ -502,7 +528,7 @@ public sealed partial class Workbook
         {
             if (depth > 8 || t.IsPivot || t.Parts.Count > 0 || t.Joins.Count > 0) return null;
             HashSet<string>? names;
-            if (t.SourceFile != null) names = t.Pattern != null ? [.. PatternRows.Names(t.Pattern)] : null;
+            if (t.SourceFile != null) names = t.Pattern != null ? [.. PatternRows.Names(t.Pattern, t.Rest)] : null;
             else if (t.SourceTable != null && decl.Tables.FirstOrDefault(s => s.Name == t.SourceTable) is { } source) names = Known(source, depth + 1);
             else return null;
             names?.UnionWith(t.Cols.Select(c => c.Name));
