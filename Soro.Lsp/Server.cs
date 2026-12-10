@@ -1713,10 +1713,10 @@ public sealed partial class Server(JsonRpc rpc)
     }
 
     /// <summary>
-    /// The edit of the book's text that makes a chart of another kind: the kind said in its first line
-    /// (`chart/bar NAME` to `chart/line NAME`). The chart is named (`chart`), or is the one whose first line is
-    /// `line` (from 0); its kind is given (`kind`), or is `step` kinds on from the one it is, in the order of the
-    /// kinds: at the first and at the last it stays (the order has two ends, so that a reader knows where it is).
+    /// The edit of the book's text that makes a chart of another kind: its `kind` line, written under its first line
+    /// when it has none (DESIGN.md §11.96). The chart is named (`chart`), or is the one `line` (from 0) is of: its
+    /// first line or a line under it; its kind is given (`kind`), or is `step` kinds on from the one it is, in the order
+    /// of the kinds: at the first and at the last it stays (the order has two ends, so that a reader knows where it is).
     /// Lines from `startLine` (from 0) up to `endLine`, not with it, are replaced by `text`.
     /// </summary>
     [JsonRpcMethod("soro/chart/set")]
@@ -1729,18 +1729,32 @@ public sealed partial class Server(JsonRpc rpc)
         int step = p.TryGetProperty("step", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt32() : 0;
         if (kind != null && !ChartDecl.Kinds.Contains(kind)) return new { ok = false, message = $"'{kind}' is not a kind of chart: one of {string.Join(", ", ChartDecl.Kinds)}", edits = Array.Empty<object>() };
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
-        // The chart's own line, by its name (a book being typed may not be the one that was calculated).
-        for (int i = 0; i < lines.Length; i++)
+        static bool Under(string line) => line.Length == 0 || char.IsWhiteSpace(line[0]);
+        // The chart's first line: by its name (a book being typed may not be the one that was calculated), or the one
+        // the line given is, or stands under.
+        var first = new System.Text.RegularExpressions.Regex(@"^chart\s+" + (name == null ? @"\S" : System.Text.RegularExpressions.Regex.Escape(name) + @"(\s|$)"));
+        int head = -1;
+        if (name != null) head = Array.FindIndex(lines, line => first.IsMatch(line));
+        else if (at >= 0 && at < lines.Length)
         {
-            if (name == null && i != at) continue;
-            var said = System.Text.RegularExpressions.Regex.Match(lines[i], @"^chart/(\p{L}*)(" + (name == null ? "" : @"\s+" + System.Text.RegularExpressions.Regex.Escape(name)) + @"(?:\s.*)?)$");
-            if (!said.Success) continue;
-            // (A kind that is none, being typed: the first.)
-            string to = kind ?? ChartDecl.Kinds[Math.Clamp(Math.Max(Array.IndexOf(ChartDecl.Kinds, said.Groups[1].Value), step > 0 ? -1 : 0) + step, 0, ChartDecl.Kinds.Length - 1)];
-            if (said.Groups[1].Value == to) return new { ok = true, message = "", edits = Array.Empty<object>() };
-            return new { ok = true, message = "", edits = new object[] { new { startLine = i, endLine = i + 1, text = "chart/" + to + said.Groups[2].Value + "\n" } } };
+            head = at;
+            while (head > 0 && Under(lines[head])) head--;
+            if (!first.IsMatch(lines[head]) || at > head && lines[at].Trim().Length == 0) head = -1;
         }
-        return new { ok = false, message = name == null ? "this line is not the first line of a chart (chart/KIND NAME from TABLE)" : $"the book has no chart '{name}' to change", edits = Array.Empty<object>() };
+        if (head < 0) return new { ok = false, message = name == null ? "this line is not of a chart (chart NAME from TABLE, and under it kind bar)" : $"the book has no chart '{name}' to change", edits = Array.Empty<object>() };
+        // Its `kind` line, if it has one: bars when it has none.
+        int own = -1;
+        for (int i = head + 1; i < lines.Length && Under(lines[i]); i++)
+            if (System.Text.RegularExpressions.Regex.IsMatch(lines[i], @"^\s+kind(\s|$)")) { own = i; break; }
+        string was = own < 0 ? "bar" : lines[own].Trim()[4..].Trim();
+        // (A kind that is none, being typed: the first.)
+        string to = kind ?? ChartDecl.Kinds[Math.Clamp(Math.Max(Array.IndexOf(ChartDecl.Kinds, was), step > 0 ? -1 : 0) + step, 0, ChartDecl.Kinds.Length - 1)];
+        if (was == to) return new { ok = true, message = "", edits = Array.Empty<object>() };
+        string indent = own >= 0 ? lines[own][..(lines[own].Length - lines[own].TrimStart().Length)]
+            : Enumerable.Range(head + 1, Math.Max(0, lines.Length - head - 1)).TakeWhile(i => Under(lines[i])).Select(i => lines[i]).FirstOrDefault(x => x.Trim().Length > 0) is { } below ? below[..(below.Length - below.TrimStart().Length)] : "  ";
+        return new { ok = true, message = "", edits = new object[] { own >= 0
+            ? new { startLine = own, endLine = own + 1, text = $"{indent}kind {to}\n" }
+            : new { startLine = head + 1, endLine = head + 1, text = $"{indent}kind {to}\n" } } };
     }
 
     /// <summary>
@@ -1773,7 +1787,7 @@ public sealed partial class Server(JsonRpc rpc)
                 ? Write(at, here.Groups[1].Value, here.Groups[3].Value, here.Groups[4].Value)
                 : new { ok = false, message = $"this line is not a `{what}` line", edits = Array.Empty<object>() };
         // The chart's own line, under it.
-        int head = Array.FindIndex(lines, line => System.Text.RegularExpressions.Regex.IsMatch(line, @"^chart/\p{L}*\s+" + System.Text.RegularExpressions.Regex.Escape(chart) + @"(\s|$)"));
+        int head = Array.FindIndex(lines, line => System.Text.RegularExpressions.Regex.IsMatch(line, @"^chart\s+" + System.Text.RegularExpressions.Regex.Escape(chart) + @"(\s|$)"));
         for (int i = head + 1; head >= 0 && i < lines.Length && (lines[i].Length == 0 || char.IsWhiteSpace(lines[i][0])); i++)
             if (lines[i].Length > 0 && said.Match(lines[i]) is { Success: true } own) return Write(i, own.Groups[1].Value, own.Groups[3].Value, own.Groups[4].Value);
         // The book's, at the margin; and none yet: written at the head of the book.
@@ -2192,12 +2206,12 @@ public sealed partial class Server(JsonRpc rpc)
         ["sharp"] = "square: square bars, square marks on a line",
         ["fine"] = "thin and bare: thin bars, a thin line, no lines across",
     };
-    static readonly (string Word, string For)[] ChartWords = [("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"),
+    static readonly (string Word, string For)[] ChartWords = [("kind", "what is drawn: bar, barh, stack, line, area or pie (bars when it says none)"), ("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"),
         ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
     static readonly (string Word, string For)[] TopWords =
     [
         ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("view", "view NAME from TABLE"),
-        ("chart", "chart/KIND NAME from TABLE: chart/bar, chart/line"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("book", "the title of the book"),
+        ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("book", "the title of the book"),
         ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
         ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
         ("scenario", "scenario NAME: the book as it would be with other values (VALUE = NUMBER under it); the scenarios are laid out side by side"),
@@ -2323,7 +2337,6 @@ public sealed partial class Server(JsonRpc rpc)
         while (head >= 0 && (head == at || lines[head].Length == 0 || char.IsWhiteSpace(lines[head][0]) || lines[head].StartsWith("//", StringComparison.Ordinal))) head--;
         var block = head < 0 ? [] : lines[head].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         string kind = block.Length > 0 ? block[0] : "", name = block.Length > 1 ? block[1] : "";
-        if (kind.StartsWith("chart/", StringComparison.Ordinal)) kind = "chart";        // (chart/bar, chart/line: a chart, of that kind)
         // Under a scenario, and under a test's `given`: the values of the book, each to be given a number; after its `=`,
         // and under a test's `expect`, what a formula at the margin is made of.
         if (kind is "scenario" or "test" && before.Length > 0 && char.IsWhiteSpace(before[0]))
@@ -2340,11 +2353,11 @@ public sealed partial class Server(JsonRpc rpc)
                 if (depth <= 2) part = "";
             }
             // (And the tables that can be given rows: those that read a CSV file or are written in the book. After
-            // `TABLE: `, the columns its rows are given by.)
+            // `TABLE show `, the columns its rows are given by.)
             if (part == "given" && under.All(Lexer.IsNameChar))
                 return (book?.Decl.Values ?? []).Select((v, i) => (object)new { label = v.Name, kind = 21, detail = v.Formula.Text.Trim(), sortText = $"{i:D4}", insertText = v.Name + " = " })
-                    .Concat((book?.Tables ?? []).Where(t => !t.Decl.IsPivot && t.Decl.SourceTable == null).Select((t, i) => (object)new { label = t.Name + ":", kind = 7, detail = "rows of this table, one a line under it: - a, b", sortText = $"{500 + i:D4}", insertText = t.Name + ": " })).ToList();
-            var rowsOf = System.Text.RegularExpressions.Regex.Match(under, @"^([\p{L}_][\p{L}\p{N}_]*)\s*:\s*(.*)$");
+                    .Concat((book?.Tables ?? []).Where(t => !t.Decl.IsPivot && t.Decl.SourceTable == null).Select((t, i) => (object)new { label = t.Name + " show", kind = 7, detail = "rows of this table, one a line under it: - a, b", sortText = $"{500 + i:D4}", insertText = t.Name + " show " })).ToList();
+            var rowsOf = System.Text.RegularExpressions.Regex.Match(under, @"^([\p{L}_][\p{L}\p{N}_]*)\s+show\s+(.*)$");
             if (part == "given" && rowsOf.Success && !under.Contains('=') && book?.FindTable(rowsOf.Groups[1].Value) is { } givenTable)
             {
                 var listedColumns = rowsOf.Groups[2].Value.Split(',');
@@ -2411,11 +2424,11 @@ public sealed partial class Server(JsonRpc rpc)
             (of?.Columns ?? []).Where(c => !taken.Contains(c.Name) && (Lexer.IsName(c.Name) || c.Alias != null) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
 
         // After the name of a block: `from`.
-        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|view|chart/\p{L}+)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
             return new List<object> { Item("from", 14, "what it is made from", "from ", again: true) };
 
         // After `from `: the tables of the book, and for a table the CSV files beside it.
-        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|view|chart/\p{L}+)\s+(?<own>\S+)\s+from\s+(\S*)$");
+        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|view|chart)\s+(?<own>\S+)\s+from\s+(\S*)$");
         if (from.Success)
         {
             // (What is typed so far may lead into a folder: `runs/`, `../data/`. The list is of that folder, and what is put in is the name alone.)
@@ -2665,9 +2678,9 @@ public sealed partial class Server(JsonRpc rpc)
         var look = System.Text.RegularExpressions.Regex.Match(before, @"^\s*(colors|style)\s+\p{L}*$");
         if (look.Success && (!char.IsWhiteSpace(before[0]) || kind == "chart"))
             return ChartLooks.Of(look.Groups[1].Value).Select((n, i) => Item(n, 20 /* an enum member */, ChartLookSays.GetValueOrDefault(n, ""), order: i)).ToList();
-        // After `chart/`: the kinds of chart.
-        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^chart/\p{L}*$"))
-            return ChartDecl.Kinds.Select((k, i) => Item(k, 20 /* an enum member */, ChartKindSays.GetValueOrDefault(k, k), k + " ", order: i)).ToList();
+        // After `kind ` under a chart: the kinds of chart.
+        if (kind == "chart" && System.Text.RegularExpressions.Regex.IsMatch(before, @"^\s+kind\s+\p{L}*$"))
+            return ChartDecl.Kinds.Select((k, i) => Item(k, 20 /* an enum member */, ChartKindSays.GetValueOrDefault(k, k), order: i)).ToList();
         if (before.Length == 0 || !char.IsWhiteSpace(before[0]))
         {
             string quote = before.All(Lexer.IsNameChar) ? Quote() : "";
@@ -2687,7 +2700,7 @@ public sealed partial class Server(JsonRpc rpc)
                 var along = of.Keys.FirstOrDefault() ?? of.Columns.FirstOrDefault(c => Lexer.IsName(c.Name) && Sample(of, c) is not (NumberValue or null));
                 bool days = along != null && Sample(of, along) is DateValue or MonthValue or DateTimeValue;
                 string x = of.Keys.Count == 0 && along != null && along != of.Columns.First(c => c != value) ? $"\n  x ${{4:{along.Name}}}" : "";      // (x stands over y, as it is read)
-                return $"chart/{(days ? "line" : "bar")} ${{1:name}} from ${{2:{of.Name}}}{x}\n  y ${{3:{value.Name}}}$0";
+                return $"chart ${{1:name}} from ${{2:{of.Name}}}\n  kind {(days ? "line" : "bar")}{x}\n  y ${{3:{value.Name}}}$0";
             }
             string? drawn = before.All(Lexer.IsNameChar) ? Drawn() : null;
             return before.All(Lexer.IsNameChar)
@@ -2697,7 +2710,7 @@ public sealed partial class Server(JsonRpc rpc)
                     : TopWords[i].Word == "scenario" ? Item("scenario", 15, TopWords[i].For, "scenario ${1:name}\n  ${2:value} = $0", order: i, pattern: true)
                     : TopWords[i].Word == "test" ? Item("test", 15, TopWords[i].For, "test ${1:what it tests}\n  given\n    ${2:value} = ${3:number}\n  expect\n    ${4:value} = $0", order: i, pattern: true)
                     : TopWords[i].Word == "solve" ? Item("solve", 15, TopWords[i].For, "solve ${1:name}\n  vary ${2:value}\n  maximize ${3:formula}\n  subject to\n    ${4:formula} <= ${5:limit}$0", order: i, pattern: true)
-                    : TopWords[i].Word == "chart" ? drawn != null ? Item("chart", 15, TopWords[i].For, drawn, order: i, pattern: true) : Item("chart", 14, TopWords[i].For, "chart/", again: true, order: i)
+                    : TopWords[i].Word == "chart" ? drawn != null ? Item("chart", 15, TopWords[i].For, drawn, order: i, pattern: true) : Item("chart", 15, TopWords[i].For, "chart ${1:name} from ${2:table}\n  kind bar\n  y $0", order: i, pattern: true)
                     : item).Append(Text()).ToList()
                 : null;
         }

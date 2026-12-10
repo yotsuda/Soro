@@ -108,6 +108,31 @@ let sheetEditor: SheetEditor | undefined;
 let sheetHandlers: GridHandlers | undefined;
 let cursorAsked = 0;
 
+// A chart's kind is its `kind` line, bars when it has none (DESIGN.md §11.96): of the chart the line is of, its first
+// line or one under it.
+type ChartEdit = { startLine: number; endLine: number; text: string };
+function kindOf(doc: vscode.TextDocument, line: number): string | undefined {
+    let head = line;
+    while (head > 0 && /^(\s|$)/.test(doc.lineAt(head).text)) head--;
+    if (!/^chart\s/.test(doc.lineAt(head).text)) return undefined;
+    for (let i = head + 1; i < doc.lineCount && /^(\s|$)/.test(doc.lineAt(i).text); i++) {
+        const said = /^\s+kind\s+(\p{L}*)/u.exec(doc.lineAt(i).text);
+        if (said) return said[1];
+    }
+    return 'bar';
+}
+// The server's edit of a chart's kind put in: on the `kind` line, the kind alone is written over (the cursor stays).
+async function putChartKind(doc: vscode.TextDocument, edits: ChartEdit[]): Promise<void> {
+    const edit = new vscode.WorkspaceEdit();
+    for (const e of edits) {
+        const own = e.endLine === e.startLine + 1 ? /^(\s+kind\s+)(\p{L}*)/u.exec(doc.lineAt(e.startLine).text) : null;
+        const to = /^\s+kind\s+(\p{L}*)/u.exec(e.text)?.[1];
+        if (own && to !== undefined) edit.replace(doc.uri, new vscode.Range(e.startLine, own[1].length, e.startLine, own[1].length + own[2].length), to);
+        else edit.replace(doc.uri, new vscode.Range(e.startLine, 0, e.endLine, 0), e.text);
+    }
+    if (edits.length > 0) await vscode.workspace.applyEdit(edit);
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<Api | undefined> {
     const server = serverPath(context);
     if (!server) {
@@ -267,12 +292,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     loadWords(context);
     context.subscriptions.push(vscode.workspace.onDidChangeConfiguration(change => { if (change.affectsConfiguration('soro.language')) loadWords(context); }));
 
-    // Ctrl+Shift+Up and Down on the first line of a chart (`chart/bar NAME from TABLE`): the kind before, the kind after,
-    // in the order the server has them; at the first and at the last it stays. Only the kind is written over, so the
-    // cursor stays on the line and the key can be pressed again.
+    // Ctrl+Shift+Up and Down on the first line of a chart (`chart NAME from TABLE`) or on its `kind` line: the kind
+    // before, the kind after, in the order the server has them; at the first and at the last it stays. On the `kind`
+    // line only the kind is written over, so the cursor stays on the line and the key can be pressed again; on the first
+    // line, the `kind` line under it is written, or put there.
     // (And on a `colors` or a `style` line: the set before, the set after.)
     const onChartHead = (editor?: vscode.TextEditor): boolean =>
-        !!editor && editor.document.languageId === 'soro' && /^chart\/\p{L}*(\s|$)|^\s*(colors|style)(\s|$)/u.test(editor.document.lineAt(editor.selection.active.line).text);
+        !!editor && editor.document.languageId === 'soro' && /^chart\s|^\s+kind(\s|$)|^\s*(colors|style)(\s|$)/u.test(editor.document.lineAt(editor.selection.active.line).text);
     const tellChartHead = (editor?: vscode.TextEditor): void => { void vscode.commands.executeCommand('setContext', 'soro.onChartHead', onChartHead(editor)); };
     context.subscriptions.push(vscode.window.onDidChangeTextEditorSelection(event => tellChartHead(event.textEditor)), vscode.window.onDidChangeActiveTextEditor(tellChartHead));
     tellChartHead(vscode.window.activeTextEditor);
@@ -290,12 +316,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                 if (next !== undefined && next !== look[3]) await editor.edit(edit => edit.replace(new vscode.Range(line, look[1].length, line, look[1].length + look[3].length), next));
                 return;
             }
-            const answer = await client.sendRequest<{ ok: boolean; message: string; edits: { text: string }[] } | null>(
+            const answer = await client.sendRequest<{ ok: boolean; message: string; edits: ChartEdit[] } | null>(
                 'soro/chart/set', { uri: editor.document.uri.toString(), line, step });
-            const to = answer?.ok && answer.edits.length > 0 ? /^chart\/(\p{L}*)/u.exec(answer.edits[0].text)?.[1] : undefined;
-            const was = /^chart\/(\p{L}*)/u.exec(editor.document.lineAt(line).text)?.[1];
-            if (to === undefined || was === undefined || to === was) return;
-            await editor.edit(edit => edit.replace(new vscode.Range(line, 6, line, 6 + was.length), to));
+            if (answer?.ok) await putChartKind(editor.document, answer.edits);
         }));
     }
 
@@ -351,8 +374,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         (await vscode.window.showQuickPick(names.map(one => ({ label: one.name, description: one.name === now ? '●' : '', detail: one.says })), { placeHolder, matchOnDetail: true }))?.label;
     context.subscriptions.push(vscode.commands.registerCommand('soro.chooseChartKind', async (uri: string, line: number, kinds: { name: string; says: string }[]) => {
         const doc = vscode.workspace.textDocuments.find(one => one.uri.toString() === uri);
-        const was = doc && line < doc.lineCount ? /^chart\/(\p{L}*)/u.exec(doc.lineAt(line).text)?.[1] : undefined;
-        const picked = await chooseFrom(kinds, was, t('Soro: the kind of the chart'));
+        const picked = await chooseFrom(kinds, doc ? kindOf(doc, line) : undefined, t('Soro: the kind of the chart'));
         if (picked) await vscode.commands.executeCommand('soro.setChartKind', uri, line, picked);
     }));
     context.subscriptions.push(vscode.commands.registerCommand('soro.chooseLook', async (uri: string, line: number, what: string, names: { name: string; says: string }[]) => {
@@ -369,11 +391,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     // A kind pressed over a chart's first line (its CodeLens): the chart is of that kind.
     context.subscriptions.push(vscode.commands.registerCommand('soro.setChartKind', async (uri: string, line: number, kind: string) => {
         const doc = vscode.workspace.textDocuments.find(one => one.uri.toString() === uri);
-        const was = doc && line < doc.lineCount ? /^chart\/(\p{L}*)/u.exec(doc.lineAt(line).text)?.[1] : undefined;
-        if (!doc || was === undefined || was === kind) return;
-        const edit = new vscode.WorkspaceEdit();
-        edit.replace(doc.uri, new vscode.Range(line, 6, line, 6 + was.length), kind);
-        await vscode.workspace.applyEdit(edit);
+        if (!doc || !client) return;
+        const answer = await client.sendRequest<{ ok: boolean; message: string; edits: ChartEdit[] } | null>('soro/chart/set', { uri, line, kind });
+        if (answer?.ok) await putChartKind(doc, answer.edits);
     }));
 
     // The MCP server the extension carries: for Claude Code by a command, for VS Code's own chat by itself.

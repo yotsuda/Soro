@@ -70,12 +70,12 @@ public class CompletionAuditTests
     [InlineData("table t from items\n  total ", "price twice")]                         // what is added up is a number
     [InlineData("pivot p from items\n  rows kind\n  col all = sum(price)\n  total ", "all")]        // not the columns the rows are made of
     [InlineData("pivot p from items\n  rows kind\n  across id\n  cell sum(price)\n  total ", "cell")]
-    [InlineData("chart/bar c from byKind\n  y ", "all")]                                  // a bar is as long as a number
-    [InlineData("chart/bar c from byKind\n  x ", "kind all")]
+    [InlineData("chart c from byKind\n  kind bar\n  y ", "all")]                                  // a bar is as long as a number
+    [InlineData("chart c from byKind\n  kind bar\n  x ", "kind all")]
     // Too little before:
     [InlineData("", "table pivot view chart value check book page solve scenario test colors style readonly mark ```md")]              // an empty line at the margin
     [InlineData("value x ", "=")]
-    [InlineData("chart/bar c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
+    [InlineData("chart c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]
     [InlineData("pivot p from ", "kinds items byKind")]                                 // (a pivot of a pivot is a pivot too)
     [InlineData("```md\nSome {{ items show id, ", "kind price bought twice")]               // what a text quotes of the book
@@ -151,9 +151,9 @@ public class CompletionAuditTests
 
     [Theory]
     // The pivot nearest above, its first column of numbers, as bars.
-    [InlineData("", "chart/bar ${1:name} from ${2:byKind}\n  y ${3:all}$0")]
+    [InlineData("", "chart ${1:name} from ${2:byKind}\n  kind bar\n  y ${3:all}$0")]
     // Rows that go along months: a line.
-    [InlineData("table dated from items\n  col month = bought.yearMonth\npivot byMonth from dated\n  rows month\n  col spent = sum(price)\n", "chart/line ${1:name} from ${2:byMonth}\n  y ${3:spent}$0")]
+    [InlineData("table dated from items\n  col month = bought.yearMonth\npivot byMonth from dated\n  rows month\n  col spent = sum(price)\n", "chart ${1:name} from ${2:byMonth}\n  kind line\n  y ${3:spent}$0")]
     public async Task A_chart_is_offered_as_one_worth_drawing(string more, string put)
     {
         Assert.Equal(put, await Put(Head + more + "c", "chart"));
@@ -170,15 +170,15 @@ public class CompletionAuditTests
         var dir = Dir();
         File.WriteAllText(Path.Combine(dir, "sold.csv"), "qty,price,item\n3,100,pen\n5,250,ink\n");
         string book = "table sold from sold.csv\n";
-        Assert.Equal("chart/bar ${1:name} from ${2:sold}\n  x ${4:item}\n  y ${3:qty}$0", await Put(book + "c", "chart", dir));
-        var wb = new Workbook(book + "chart/bar name from sold\n  x item\n  y qty\n", dir);
+        Assert.Equal("chart ${1:name} from ${2:sold}\n  kind bar\n  x ${4:item}\n  y ${3:qty}$0", await Put(book + "c", "chart", dir));
+        var wb = new Workbook(book + "chart name from sold\n  kind bar\n  x item\n  y qty\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         Assert.Equal(["pen", "ink"], wb.Charts.Single().Categories);
-        Assert.Equal("chart/", await Put("c", "chart"));
+        Assert.Equal("chart ${1:name} from ${2:table}\n  kind bar\n  y $0", await Put("c", "chart"));
     }
 
     [Fact]
-    public async Task A_chart_is_turned_to_another_kind_by_the_kind_its_first_line_says()
+    public async Task A_chart_is_turned_to_another_kind_by_its_kind_line_written_or_put_under_its_first_line()
     {
         Server.DataPause = TimeSpan.Zero;
         var (a, b) = FullDuplexStream.CreatePair();
@@ -188,15 +188,17 @@ public class CompletionAuditTests
         rpc.StartListening();
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
         var uri = UriOf(Path.Combine(Dir(), "book.soro"));
-        string text = Head + "chart/bar first from byKind\n  note what it is\n  y all\nchart/line second from byKind\n  y all\n  x kind\n";
+        // (The first says no kind: bars. DESIGN.md §11.96.)
+        string text = Head + "chart first from byKind\n  note what it is\n  y all\nchart second from byKind\n  kind line\n  y all\n  x kind\n";
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text } });
         int at = Head.Split('\n').Length - 1;
         var turned = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "first", kind = "line" });
         Assert.True(turned.GetProperty("ok").GetBoolean());
         var edit = turned.GetProperty("edits")[0];
-        Assert.Equal((at, at + 1, "chart/line first from byKind\n"), (edit.GetProperty("startLine").GetInt32(), edit.GetProperty("endLine").GetInt32(), edit.GetProperty("text").GetString()));
-        // The other chart's line is its own; the kind it is already is nothing to write; a kind there is not is said.
-        Assert.Equal(at + 3, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "bar" })).GetProperty("edits")[0].GetProperty("startLine").GetInt32());
+        // (A chart that says no kind: its `kind` line put under its first line.)
+        Assert.Equal((at + 1, at + 1, "  kind line\n"), (edit.GetProperty("startLine").GetInt32(), edit.GetProperty("endLine").GetInt32(), edit.GetProperty("text").GetString()));
+        // The other chart's `kind` line is written over; the kind it is already is nothing to write; a kind there is not is said.
+        Assert.Equal(at + 4, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "bar" })).GetProperty("edits")[0].GetProperty("startLine").GetInt32());
         Assert.Equal(0, (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "line" })).GetProperty("edits").GetArrayLength());
         Assert.False((await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "second", kind = "donut" })).GetProperty("ok").GetBoolean());
         // Over a chart's first line: what it draws, and the kinds it can be (the one it is, marked and not to press).
@@ -212,29 +214,31 @@ public class CompletionAuditTests
             return !answer.GetProperty("ok").GetBoolean() ? "refused" : answer.GetProperty("edits").GetArrayLength() == 0 ? null : answer.GetProperty("edits")[0].GetProperty("text").GetString();
         }
         // (The order: bar, barh, stack, line, area, pie. The second chart is a line.)
-        Assert.Equal("chart/barh first from byKind\n", await Step(at, 1));
+        // (From its first line, or a line under it: its `kind` line.)
+        Assert.Equal("  kind barh\n", await Step(at, 1));
+        Assert.Equal("  kind barh\n", await Step(at + 2, 1));
         Assert.Null(await Step(at, -1));
-        Assert.Equal("chart/area second from byKind\n", await Step(at + 3, 1));
-        Assert.Equal("chart/pie second from byKind\n", await Step(at + 3, 9));
-        Assert.Equal("chart/stack second from byKind\n", await Step(at + 3, -1));
-        Assert.Equal("refused", await Step(at + 1, 1));
+        Assert.Equal("  kind area\n", await Step(at + 3, 1));
+        Assert.Equal("  kind pie\n", await Step(at + 4, 9));
+        Assert.Equal("  kind stack\n", await Step(at + 3, -1));
+        Assert.Equal("refused", await Step(0, 1));
     }
 
     [Fact]
     public async Task The_colors_and_the_style_of_charts_are_the_books_or_a_charts_own_and_are_written_where_they_are_said()
     {
-        string book = "book Looks\ncolors ocean\n\n" + Head + "chart/bar first from byKind\n  y all\nchart/pie second from byKind\n  y all\n  style soft\n";
+        string book = "book Looks\ncolors ocean\n\n" + Head + "chart first from byKind\n  kind bar\n  y all\nchart second from byKind\n  kind pie\n  y all\n  style soft\n";
         var dir = Dir();
         var wb = new Workbook(book, dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         // A name there is not is said, and the chart is drawn as the book has it.
-        var odd = new Workbook(Head + "chart/bar c from byKind\n  y all\n  colors rainbow\n  style\n", dir);
+        var odd = new Workbook(Head + "chart c from byKind\n  kind bar\n  y all\n  colors rainbow\n  style\n", dir);
         Assert.Contains(odd.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("'rainbow' is not a set of colors"));
         Assert.Contains(odd.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("`style` needs a name"));
         Assert.Single(odd.Charts);
         // The book's for a chart that says none; its own over the book's.
         Assert.Equal(["ocean/standard", "ocean/soft"], wb.Charts.Select(c => $"{c.Colors}/{c.Style}"));
-        Assert.Equal("standard/standard", string.Join("", new Workbook(Head + "chart/bar c from byKind\n  y all\n", dir).Charts.Select(c => $"{c.Colors}/{c.Style}")));
+        Assert.Equal("standard/standard", string.Join("", new Workbook(Head + "chart c from byKind\n  kind bar\n  y all\n", dir).Charts.Select(c => $"{c.Colors}/{c.Style}")));
 
         Server.DataPause = TimeSpan.Zero;
         var (a, b) = FullDuplexStream.CreatePair();
@@ -281,8 +285,9 @@ public class CompletionAuditTests
             return answer.ValueKind != JsonValueKind.Array ? "" : string.Join(" ", answer.EnumerateArray().OrderBy(i => i.GetProperty("data").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()));
         }
         Assert.Equal("standard soft sharp fine", await Offered(book + "style "));
-        Assert.StartsWith("standard paper field classic calm vivid ocean", await Offered(book + "chart/bar c from byKind\n  colors "));
-        Assert.Equal("x y by colors style note ```md", await Offered(book + "chart/bar c from byKind\n  "));
+        Assert.StartsWith("standard paper field classic calm vivid ocean", await Offered(book + "chart c from byKind\n  kind bar\n  colors "));
+        Assert.Equal("kind x y by colors style note ```md", await Offered(book + "chart c from byKind\n  "));
+        Assert.Equal("bar barh stack line area pie", await Offered(book + "chart c from byKind\n  kind "));
     }
 
     [Fact]
@@ -391,6 +396,14 @@ public class CompletionAuditTests
     }
 
     // What choosing a word at the end of a book puts in.
+    [Fact]
+    public async Task Under_given_a_table_is_offered_with_show_and_after_it_its_columns()
+    {
+        // (DESIGN.md §11.89: the columns a table's rows are given by come after `show`.)
+        Assert.Equal("kinds show ", await Put(Head + "test t\n  given\n    ", "kinds show"));
+        Assert.Equal("label", await Put(Head + "test t\n  given\n    kinds show kind, ", "label"));
+    }
+
     static async Task<string> Put(string text, string label, string? dir = null) =>
         (await Chosen(text, label, dir)).GetProperty("insertText").GetString()!;
 
@@ -444,7 +457,7 @@ public class CompletionAuditTests
         [
             "", "t", "value ", "value x ", "value x = ", "value x = su", "value x = sum(", "value x = sum(items.", "value x = sum(items.price where ", "value x = limit + ",
             "check ", "check sum(items.price) ", "book ", "page ", "page notes\n  ", "page notes\n  note ",
-            "table ", "table t ", "table t from ", "table t from items\n  ", "pivot ", "pivot p ", "pivot p from ", "view v ", "view v from ", "chart/bar c from ",
+            "table ", "table t ", "table t from ", "table t from items\n  ", "pivot ", "pivot p ", "pivot p from ", "view v ", "view v from ", "chart c from ",
             "table t from items\n  col ", "table t from items\n  col price ", "table t from items\n  col price : ", "table t from items\n  col x ", "table t from items\n  col x = ",
             "table t from items\n  col x = price * ", "table t from items\n  col x = bought.", "table t from items\n  col x = items.", "table t from items\n  col x = kind = \"",
             "table t from items\n  col x = if(", "table t from items\n  col x = price : ",
@@ -453,8 +466,8 @@ public class CompletionAuditTests
             "table t from items\n  join ", "table t from items\n  join kinds ", "table t from items\n  join kinds on ", "table t from items\n  left ", "table t from items\n  stripes ", "table t from items\n  note ",
             "table t from items.csv\n  widths ", "table t from items.csv\n  names ", "table t\n  col a\n  - ",
             "pivot p from items\n  ", "pivot p from items\n  rows ", "pivot p from items\n  rows kind, ", "pivot p from items\n  across ", "pivot p from items\n  cell ", "pivot p from items\n  cell sum(",
-            "pivot p from items\n  rows kind\n  col x = ", "pivot p from items\n  rows kind\n  total ", "pivot p from items\n  where ", "pivot p from items\n  show ", "pivot p from items\n  rows kind\n  across id\n  cell sum(price)\n  col all = sum(price)\n  total ", "pivot p from items\n  rows kind\n  col all = sum(price)\n  show ", "chart/line c from byKind\n  y ",
-            "view v from items\n  ", "view v from items\n  across ", "view v from items\n  show ", "chart/bar c from byKind\n  ", "chart/bar c from byKind\n  y ", "chart/line c from byKind\n  y ", "chart/", "chart/l", "chart/bar c ", "chart/bar c from byKind\n  by ", "chart/bar c from byKind\n  x ",
+            "pivot p from items\n  rows kind\n  col x = ", "pivot p from items\n  rows kind\n  total ", "pivot p from items\n  where ", "pivot p from items\n  show ", "pivot p from items\n  rows kind\n  across id\n  cell sum(price)\n  col all = sum(price)\n  total ", "pivot p from items\n  rows kind\n  col all = sum(price)\n  show ", "chart c from byKind\n  kind line\n  y ",
+            "view v from items\n  ", "view v from items\n  across ", "view v from items\n  show ", "chart c from byKind\n  kind bar\n  ", "chart c from byKind\n  kind bar\n  y ", "chart c from byKind\n  kind line\n  y ", "chart/", "chart/l", "chart/bar c ", "chart c from byKind\n  kind bar\n  by ", "chart c from byKind\n  kind bar\n  x ",
             "// a note ", "table t from items // ", "```md\n", "```md\nSome {{ ", "```md\nSome {{ items.", "```md\nSome {{ items show ", "```md\nSome {{ items show id, ", "```md\nDone {{ limit }} and ", "table t from items\n  ```md\n  {{ ", "```md\nwords\n```\n", "table t from items\n  ```md\n  ", "table t from items\n  col x = price // ",
         ];
         var sb = new StringBuilder();

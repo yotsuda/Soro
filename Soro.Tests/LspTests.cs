@@ -441,7 +441,8 @@ public class LspTests
               across month
               show amount
 
-            chart/line drawn from m
+            chart drawn from m
+              kind line
               y amount
               by kind
             """;
@@ -1880,7 +1881,7 @@ public class LspTests
             // As the editor shows them: by what each says it is sorted by.
             return [.. answer.EnumerateArray().OrderBy(i => i.GetProperty("sortText").GetString(), StringComparer.Ordinal).Select(i => i.GetProperty("label").GetString()!)];
         }
-        foreach (string place in (string[])[Book + "\n", Book + "\n  ", Book + "\n  col x = ", Book + "\nvalue v = ", Book + "\nchart/"])
+        foreach (string place in (string[])[Book + "\n", Book + "\n  ", Book + "\n  col x = ", Book + "\nvalue v = ", Book + "\nchart c from "])
         {
             var shown = await Shown(place);
             Assert.NotEmpty(shown);

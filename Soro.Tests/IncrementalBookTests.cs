@@ -1205,7 +1205,7 @@ public class IncrementalBookTests
     public void A_chart_and_a_view_are_taken_while_what_they_read_stays()
     {
         // (DESIGN.md §11.27: a chart split `by` a column goes through every row of its table; a word of a page did it again.)
-        string book = Book + "\n\nchart/line byQty from items\n  x month\n  y price\n  by qty\n\npivot grid from items\n  rows month, qty\n  col total = sum(price)\n\nview across from grid\n  across qty\n  show total\n";
+        string book = Book + "\n\nchart byQty from items\n  kind line\n  x month\n  y price\n  by qty\n\npivot grid from items\n  rows month, qty\n  col total = sum(price)\n\nview across from grid\n  across qty\n  show total\n";
         var desk = new Desk(Csv(5000));
         var before = desk.Calculate(book);
         Assert.Empty(before.Diagnostics.Where(d => d.Severity == Severity.Error));

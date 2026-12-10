@@ -176,7 +176,7 @@ public sealed partial class Workbook
         // A pie is the parts of one whole: one column, a slice for each row.
         if (d.Kind == "pie" && (values.Count > 1 || by != null))
         {
-            Error("SR233", $"a pie is of one column, a slice for each row: write one `y COLUMN`, and no `by`{(values.Count > 1 ? $" (it has {values.Count}: {string.Join(", ", d.Values)}; `chart/stack` draws several as parts of a bar)" : " (`chart/stack` draws what is split by a column)")}", d.At, t.Name);
+            Error("SR233", $"a pie is of one column, a slice for each row: write one `y COLUMN`, and no `by`{(values.Count > 1 ? $" (it has {values.Count}: {string.Join(", ", d.Values)}; `kind stack` draws several as parts of a bar)" : " (`kind stack` draws what is split by a column)")}", d.At, t.Name);
             return null;
         }
 

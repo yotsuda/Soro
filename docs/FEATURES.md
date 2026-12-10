@@ -219,8 +219,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   on a few rows; and `soro explain` and `soro query` answer `--in NAME`, in the book as a scenario or
   a test has it.
 - **Views and charts** are read off the tables: a table laid out across its months; its columns
-  as bars (standing, lying or stacked), a line, an area or a pie, the kind said in the chart's first
-  word (`chart/bar`) and turned in the preview, in the book's CodeLens, or by Ctrl+Shift+Up and Down.
+  as bars (standing, lying or stacked), a line, an area or a pie, the kind said on a line under the
+  chart (`kind bar`) and turned in the preview, in the book's CodeLens, or by Ctrl+Shift+Up and Down.
   `colors NAME` and `style NAME` say what the charts are drawn in and with what shapes (for the book,
   or for one chart): the colors are Kakiwari's presets by their names, drawn on their own ground.
   A chart is exported as a picture, PNG or SVG, with the Export button (its name, its legend and what

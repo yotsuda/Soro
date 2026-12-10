@@ -194,7 +194,8 @@ public static class PivotAdvisor
         }
         sb.AppendLine();
         // The pivot drawn: its rows along the bottom, its total up (a line, when the rows are months or days).
-        sb.AppendLine($"chart/{(monthsDown ? "line" : "bar")} {chart} from {pivot}");
+        sb.AppendLine($"chart {chart} from {pivot}");
+        sb.AppendLine($"  kind {(monthsDown ? "line" : "bar")}");
         sb.AppendLine($"  y {total}");
         if (byMonth != null)
         {
@@ -203,7 +204,8 @@ public static class PivotAdvisor
             sb.AppendLine($"  rows {month}");
             sb.AppendLine($"  col {total} = {what}");
             sb.AppendLine();
-            sb.AppendLine($"chart/line {trend} from {byMonth}");
+            sb.AppendLine($"chart {trend} from {byMonth}");
+            sb.AppendLine("  kind line");
             sb.AppendLine($"  y {total}");
         }
         if (byOther != null)

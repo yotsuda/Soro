@@ -194,10 +194,16 @@ public static class BookParser
                             if (chart.X != null) throw new SyntaxException("a chart has one column along the bottom: write `x` once, with one name");
                             chart.X = RequireColumn(rest);
                             break;
+                        case "kind":
+                            if (chart.KindAt != null) throw new SyntaxException("a chart is of one kind: write `kind` once");
+                            if (!ChartDecl.Kinds.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a kind of chart: write one of {string.Join(", ", ChartDecl.Kinds)}");
+                            chart.Kind = rest.Trim();
+                            chart.KindAt = s;
+                            break;
                         case "note": chart.Note = rest; break;
                         case "colors": chart.Colors = ChartLooks.Named("colors", rest); break;
                         case "style": chart.Style = ChartLooks.Named("style", rest); break;
-                        default: throw new SyntaxException($"unknown keyword '{keyword}' under chart (x, y, by, colors, style, note)");
+                        default: throw new SyntaxException($"unknown keyword '{keyword}' under chart (kind, y, x, by, colors, style, note)");
                     }
                 }
                 else if (_current is ScenarioDecl scenario)
@@ -383,20 +389,18 @@ public static class BookParser
                     return view;
                 }
 
-                // chart/KIND NAME from TABLE: the kind is said with the word, so that a reader sees at once what is drawn,
-                // and the lines under it are the same for every kind (x, y, by).
-                case { } said when said == "chart" || said.StartsWith("chart/", StringComparison.Ordinal):
+                // chart NAME from TABLE, and under it `kind bar` (bars when it says none), `y`, `x`, `by`: what a chart is is
+                // said under it, as what a pivot or a view is (DESIGN.md §11.96; `chart/bar` was a word of its own).
+                case "chart":
                 {
-                    string kinds = string.Join(", ", ChartDecl.Kinds.Select(k => "chart/" + k));
-                    string kind = said.Length > 6 ? said[6..] : "";
-                    if (kind.Length == 0) throw new SyntaxException($"a chart says what kind it is: write {ChartDecl.Kinds.Select(k => "chart/" + k).First()} NAME from TABLE (the kinds: {kinds})");
-                    if (!ChartDecl.Kinds.Contains(kind)) throw new SyntaxException($"'{kind}' is not a kind of chart: write one of {kinds}");
                     var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException($"write: chart/{kind} NAME from TABLE, and under it `y COLUMN, …` (the numbers it draws)");
-                    var chart = new ChartDecl(RequireName(parts[0]), RequireName(parts[2]), s) { Kind = kind };
+                    if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException("write: chart NAME from TABLE, and under it `kind bar` (or line, pie…) and `y COLUMN, …` (the numbers it draws)");
+                    var chart = new ChartDecl(RequireName(parts[0]), RequireName(parts[2]), s);
                     book.Charts.Add(chart);
                     return chart;
                 }
+                case { } said when said.StartsWith("chart/", StringComparison.Ordinal):
+                    throw new SyntaxException($"the kind of a chart is a line under it, as the rest of what it is: chart {rest.Trim()}, and under it kind {said[6..]}");
 
                 default:
                     throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: book, value, table, pivot, check, view, chart, page, solve, scenario, test, colors, style)");

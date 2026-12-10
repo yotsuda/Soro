@@ -31,5 +31,6 @@ pivot 役割別 from 明細
 check 明細["設計"].金額 = 96万円
 check sum(明細.金額) * (1 + 税率) <= 予算
 
-chart/bar 役割別の金額 from 役割別
+chart 役割別の金額 from 役割別
+  kind bar
   y 金額

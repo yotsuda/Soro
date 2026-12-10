@@ -985,7 +985,7 @@ async function run(clipboardWorks) {
     await step('a chart in front is exported as a picture beside its book: PNG and SVG, standing by themselves', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-picture-'));
         fs.writeFileSync(path.join(place, 'items.csv'), 'id,price,cost\na,100,60\nb,200,150\nc,150,90\n');
-        fs.writeFileSync(path.join(place, 'shown.soro'), 'table items from items.csv\n  key id\nchart/bar prices from items\n  y price, cost\n  colors ocean\nchart/pie shares from items\n  y price\n');
+        fs.writeFileSync(path.join(place, 'shown.soro'), 'table items from items.csv\n  key id\nchart prices from items\n  kind bar\n  y price, cost\n  colors ocean\nchart shares from items\n  kind pie\n  y price\n');
         const uri = vscode.Uri.file(path.join(place, 'shown.soro'));
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), vscode.ViewColumn.One);
         await vscode.commands.executeCommand('soro.openPreview', uri);
@@ -1014,47 +1014,50 @@ async function run(clipboardWorks) {
     });
 
 
-    await step('typed in a book: on the first line of a chart, the kind is turned to the one before and the one after, and stays at the ends', async () => {
+    await step('typed in a book: on the first line of a chart or its kind line, the kind is turned to the one before and the one after, and stays at the ends', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-kind-'));
         fs.writeFileSync(path.join(place, 'items.csv'), 'id,price\na,100\nb,200\n');
-        fs.writeFileSync(path.join(place, 'kinds.soro'), 'table items from items.csv\n  key id\nchart/bar prices from items\n  y price\n');
+        // (A chart that says no kind: bars. DESIGN.md §11.96.)
+        fs.writeFileSync(path.join(place, 'kinds.soro'), 'table items from items.csv\n  key id\nchart prices from items\n  y price\n');
         const doc = await vscode.workspace.openTextDocument(path.join(place, 'kinds.soro'));
         const editor = await vscode.window.showTextDocument(doc, vscode.ViewColumn.One);
-        const head = () => doc.lineAt(2).text;
-        const press = async (command, line = 2) => {
-            editor.selection = new vscode.Selection(line, 8, line, 8);
+        const kindLine = () => doc.lineAt(3).text;
+        const press = async (command, line = 3) => {
+            editor.selection = new vscode.Selection(line, 4, line, 4);
             await vscode.commands.executeCommand(command);
             await new Promise(resolve => setTimeout(resolve, 300));
         };
-        // The kinds in their order: bar, barh, stack, line, area, pie.
-        await press('soro.chartKindAfter');
-        assert.strictEqual(head(), 'chart/barh prices from items');
+        // On the first line: its `kind` line is put under it. The kinds in their order: bar, barh, stack, line, area, pie.
+        await press('soro.chartKindAfter', 2);
+        assert.strictEqual(kindLine(), '  kind barh');
         assert.strictEqual(editor.selection.active.line, 2, 'the cursor stays on the line, to press again');
+        // On the `kind` line: the kind alone is written over.
         for (const kind of ['stack', 'line', 'area', 'pie']) {
             await press('soro.chartKindAfter');
-            assert.strictEqual(head(), `chart/${kind} prices from items`);
+            assert.strictEqual(kindLine(), `  kind ${kind}`);
+            assert.strictEqual(editor.selection.active.line, 3);
         }
         // The last kind: it stays. And back; the first stays too.
         await press('soro.chartKindAfter');
-        assert.strictEqual(head(), 'chart/pie prices from items');
+        assert.strictEqual(kindLine(), '  kind pie');
         for (const kind of ['area', 'line', 'stack', 'barh', 'bar', 'bar']) {
             await press('soro.chartKindBefore');
-            assert.strictEqual(head(), `chart/${kind} prices from items`);
+            assert.strictEqual(kindLine(), `  kind ${kind}`);
         }
         // On a `colors` line: the set after, the name alone written over; on a `style` line its own sets.
-        await editor.edit(edit => edit.insert(new vscode.Position(4, 0), '  colors standard\n  style soft\n'));
+        await editor.edit(edit => edit.insert(new vscode.Position(5, 0), '  colors standard\n  style soft\n'));
         await new Promise(resolve => setTimeout(resolve, 400));
-        await press('soro.chartKindAfter', 4);
-        assert.strictEqual(doc.lineAt(4).text, '  colors paper');
-        await press('soro.chartKindBefore', 4);
-        await press('soro.chartKindBefore', 4);
-        assert.strictEqual(doc.lineAt(4).text, '  colors standard');
         await press('soro.chartKindAfter', 5);
-        assert.strictEqual(doc.lineAt(5).text, '  style sharp');
-        await editor.edit(edit => edit.delete(new vscode.Range(4, 0, 6, 0)));
+        assert.strictEqual(doc.lineAt(5).text, '  colors paper');
+        await press('soro.chartKindBefore', 5);
+        await press('soro.chartKindBefore', 5);
+        assert.strictEqual(doc.lineAt(5).text, '  colors standard');
+        await press('soro.chartKindAfter', 6);
+        assert.strictEqual(doc.lineAt(6).text, '  style sharp');
+        await editor.edit(edit => edit.delete(new vscode.Range(5, 0, 7, 0)));
         // On another line nothing is turned.
-        await press('soro.chartKindAfter', 3);
-        assert.strictEqual(doc.getText().replace(/\r\n/g, '\n'), 'table items from items.csv\n  key id\nchart/bar prices from items\n  y price\n');
+        await press('soro.chartKindAfter', 4);
+        assert.strictEqual(doc.getText().replace(/\r\n/g, '\n'), 'table items from items.csv\n  key id\nchart prices from items\n  kind bar\n  y price\n');
         await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
     });
 

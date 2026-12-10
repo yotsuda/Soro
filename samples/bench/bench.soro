@@ -18,5 +18,6 @@ pivot 比較 from 計測
   check 回数 >= 5
   check 比 <= 105% warn
 
-chart/bar 前後の比 from 比較
+chart 前後の比 from 比較
+  kind bar
   y 比

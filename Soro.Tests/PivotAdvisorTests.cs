@@ -41,8 +41,8 @@ public class PivotAdvisorTests
         Assert.Contains("amount comes to **{{ sum(data.amount) }}** in {{ count(data.id) }} rows.", book);
         Assert.Contains("in 120 rows.", wb.Embed(TextOf(book)));
         // The pivot drawn; the months as a line; the rows by the column of fewest names left (kind).
-        Assert.Contains("chart/bar summaryChart from summary\n  y total", book.Replace("\r\n", "\n"));
-        Assert.Contains("pivot byMonth from data\n  rows month\n  col total = sum(amount)\n\nchart/line trend from byMonth\n  y total", book.Replace("\r\n", "\n"));
+        Assert.Contains("chart summaryChart from summary\n  kind bar\n  y total", book.Replace("\r\n", "\n"));
+        Assert.Contains("pivot byMonth from data\n  rows month\n  col total = sum(amount)\n\nchart trend from byMonth\n  kind line\n  y total", book.Replace("\r\n", "\n"));
         Assert.Contains("pivot byKind from data\n  rows kind\n  col total = sum(amount)\n  total total", book.Replace("\r\n", "\n"));
         Assert.Equal(6, wb.Tables.Single(t => t.Name == "byMonth").RowCount);
         Assert.Equal(3, wb.Tables.Single(t => t.Name == "byKind").RowCount);
@@ -51,14 +51,14 @@ public class PivotAdvisorTests
 
         // The months down the rows already: drawn as a line, and no second pivot of them.
         var (monthly, _) = Advise("date,amount\n" + Rows(30, i => $"2027-{i % 4 + 1:00}-10,{i * 10}"));
-        Assert.Contains("chart/line trend from summary", monthly);
+        Assert.Contains("chart trend from summary\n  kind line", monthly.Replace("\r\n", "\n"));
         Assert.DoesNotContain("byMonth", monthly);
 
         // In Japanese: the names made are Japanese, and those that are taken are not used.
         var (ja, jwb) = Advise("科目,担当,金額,日付\n" + Rows(60, i => $"{(i % 2 == 0 ? "外注" : "通信")},{"田中,鈴木,佐藤".Split(',')[i % 3]},{i * 100},2027-{i % 3 + 1:00}-05"), japanese: true, name: "経費.csv");
-        Assert.Contains("chart/bar 集計グラフ from 集計", ja);
+        Assert.Contains("chart 集計グラフ from 集計\n  kind bar", ja.Replace("\r\n", "\n"));
         Assert.Contains("pivot 月別 from データ", ja);
-        Assert.Contains("chart/line 推移 from 月別", ja);
+        Assert.Contains("chart 推移 from 月別\n  kind line", ja.Replace("\r\n", "\n"));
         Assert.Contains("pivot 科目別 from データ", ja);
         Assert.Contains("金額 の合計は **{{ sum(データ.金額) }}**", ja);
         Assert.Equal(2, jwb.Tables.Single(t => t.Name == "科目別").RowCount);

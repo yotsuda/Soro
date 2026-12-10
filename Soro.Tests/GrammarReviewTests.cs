@@ -88,4 +88,22 @@ public class GrammarReviewTests
         Assert.Contains("ends too early", wb.Query("e where msg = \"it's\" +"));
         Assert.DoesNotContain("double quotes", wb.Query("e where msg = \"it's\" +"));
     }
+
+    [Fact]
+    public void A_chart_says_its_kind_on_a_line_under_it_as_the_rest_of_what_it_is_and_chart_slash_is_told_so()
+    {
+        var dir = TestDirs.New();
+        const string table = "table t\n  key k\n  col n : int\n  - a, 1\n  - b, 2\n\n";
+        var wb = new Workbook(table + "chart c from t\n  kind line\n  y n\n\nchart d from t\n  y n\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        // (Bars when it says none.)
+        Assert.Equal(["line", "bar"], wb.Charts.Select(c => c.Kind));
+        Assert.Equal("the kind of a chart is a line under it, as the rest of what it is: chart c from t, and under it kind pie",
+            Refusal(table + "chart/pie c from t\n  y n\n"));
+        // A kind there is not, or a second one, is said; the chart is drawn as it would be without that line.
+        var odd = new Workbook(table + "chart c from t\n  kind donut\n  y n\n\nchart d from t\n  kind line\n  kind pie\n  y n\n", dir);
+        Assert.Contains(odd.Diagnostics, d => d.Code == "SR110" && d.Message.StartsWith("'donut' is not a kind of chart"));
+        Assert.Contains(odd.Diagnostics, d => d.Code == "SR110" && d.Message.StartsWith("a chart is of one kind"));
+        Assert.Equal(["bar", "line"], odd.Charts.Select(c => c.Kind));
+    }
 }

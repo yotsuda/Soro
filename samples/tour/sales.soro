@@ -36,7 +36,8 @@ pivot products from orders
 table topProducts from products
   sort sales desc
 
-chart/bar againstTarget from byRegion
+chart againstTarget from byRegion
+  kind bar
   y total, target
 
 check sum(byRegion.total) = sum(orders.amount)

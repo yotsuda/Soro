@@ -100,7 +100,7 @@ At the left edge:
 | `hide A, B*` (under a table or a pivot) | columns it does not show (the shorter way when few are to be hidden); with `show`, taken from what `show` gives. They are still calculated with |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
-| `chart/bar NAME from TABLE` (also `/barh`, `/stack`, `/line`, `/area`, `/pie`) | columns of a table drawn, with `y COLUMN, …` under it: section 6 |
+| `chart NAME from TABLE` | columns of a table drawn, with `kind bar` (or `barh`, `stack`, `line`, `area`, `pie`) and `y COLUMN, …` under it: section 6 |
 | `check EXPRESSION` | must be true; end with ` warn` for a warning instead of an error. `check "LABEL" EXPRESSION`: what it is called where it is shown (`check "parts add up to the total" sum(明細.金額) = 合計`) |
 
 Under `table`:
@@ -178,19 +178,20 @@ pivot 損益 from 取引
 They show tables that are already calculated; they calculate nothing themselves.
 
 ```
-view 月別 from 月次          chart/line 累計の推移 from 月次     chart/bar 役割別の金額 from 役割別
-  across 月                    y 累計                             y 金額
-  show 実績, 予算              by 科目
+view 月別 from 月次          chart 累計の推移 from 月次          chart 役割別の金額 from 役割別
+  across 月                    kind line                          kind bar
+  show 実績, 予算              y 累計                             y 金額
+                               by 科目
 ```
 
 - `view NAME from TABLE`: `across COLUMN` is one of the table's key columns (the table needs two
   or more); each of its values becomes a group of columns, one for each column under `show`. The
   rows are what is left of the key. A pivot spreads one value; a view shows several side by side.
-- `chart/KIND NAME from TABLE`: the kind is part of the first word, one of `chart/bar` (bars side by
-  side), `chart/barh` (bars lying, the names down the left: for long names, or many), `chart/stack` (bars one on another: parts of each whole), `chart/line`, `chart/area` (a line
-  with what is under it filled) and `chart/pie` (the parts of one whole: one `y` column, a slice for
-  each row, no `by`; what is zero or less is left out), and
-  the lines under it are the same for every kind: `y COLUMN, …` the numbers drawn (one mark for each
+- `chart NAME from TABLE`, and under it `kind KIND`, one of `bar` (bars side by side; the kind when
+  none is said), `barh` (bars lying, the names down the left: for long names, or many), `stack` (bars
+  one on another: parts of each whole), `line`, `area` (a line with what is under it filled) and `pie`
+  (the parts of one whole: one `y` column, a slice for each row, no `by`; what is zero or less is left
+  out). The other lines under it are the same for every kind: `y COLUMN, …` the numbers drawn (one mark for each
   row of the table), `x COLUMN` what they are drawn along (left out: the key), `by COLUMN` one
   series for each value of that column, of one column drawn. Chart a pivot, not raw rows: at most
   500 places along the bottom are drawn.

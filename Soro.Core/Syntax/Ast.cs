@@ -444,10 +444,12 @@ public sealed class ChartDecl(string name, string source, Statement at)
     public string Name => name;
     public string Source => source;
     public Statement At => at;
-    /// <summary>The kinds of chart there are, in the order a reader turns through them: said in the chart's first line, `chart/bar`.</summary>
+    /// <summary>The kinds of chart there are, in the order a reader turns through them: said under the chart, `kind bar` (bars when none is).</summary>
     /// (Those that draw alike stand together: bars side by side and stacked, a line and the area under it, then the pie.)
     public static readonly string[] Kinds = ["bar", "barh", "stack", "line", "area", "pie"];
-    public string Kind { get; set; } = "";
+    public string Kind { get; set; } = "bar";
+    /// <summary>The `kind` line, when the chart has one.</summary>
+    public Statement? KindAt { get; set; }
     /// <summary>`colors NAME` and `style NAME` under the chart: its own, over the book's (see <see cref="ChartLooks"/>).</summary>
     public string? Colors { get; set; }
     public string? Style { get; set; }

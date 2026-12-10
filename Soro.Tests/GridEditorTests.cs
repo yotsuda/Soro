@@ -309,7 +309,8 @@ public class GridEditorTests
           rows id
           col all = sum(qty)
 
-        chart/bar c from items
+        chart c from items
+          kind bar
           x id
           y qty
 

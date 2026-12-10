@@ -104,9 +104,9 @@ The data of a table is edited there too (`readonly` says it is not to be), and a
 with a `+` after the tabs. A book exports to **an Excel workbook of formulas** — tables, structured references, named
 cells — that calculates the same by itself.
 
-**Charts** are two lines: `chart/bar NAME from TABLE` and `y COLUMN, …`. The kind is part of the
-first word — `bar`, `barh`, `stack`, `line`, `area`, `pie` — and the lines under it are the same
-for every kind, so a chart is turned to another by one word (or by a button in the preview, or
+**Charts** are a few lines: `chart NAME from TABLE`, `kind bar` and `y COLUMN, …`. The kind is a line
+of its own — `bar`, `barh`, `stack`, `line`, `area`, `pie` (bars when none is said) — and the other lines
+are the same for every kind, so a chart is turned to another by one word (or by a button in the preview, or
 Ctrl+Shift+Up and Down). `colors` and `style` say what the charts are drawn in and with what shapes;
 the colors are the presets of Kakiwari (a slide language) by their names, so a chart
 and a slide can be of the same colors. A chart is exported as a picture, PNG or SVG.
