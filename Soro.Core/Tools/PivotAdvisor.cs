@@ -31,7 +31,10 @@ public static class PivotAdvisor
 
     static bool Says(string name, string[] words) => words.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
 
-    public static PivotAdvice For(string path, bool japanese = false)
+    /// <para><paramref name="by"/>: the column the reader chose (from its name in the file's grid, DESIGN.md §11.75): the
+    /// rows grouped by it, or, of a column of amounts, it summed; a date's months down the rows. The rest is chosen as
+    /// before. A column that cannot be written in a formula is not chosen: the pivot is chosen as if none were.</para>
+    public static PivotAdvice For(string path, bool japanese = false, string? by = null)
     {
         var file = CsvFile.Open(JsonRows.Data(path));
         var (sheet, _) = file.Rows(0, Sample);
@@ -89,13 +92,15 @@ public static class PivotAdvisor
         // What is added up: a column of numbers that does not number the rows. One whose name says "amount" first; else the last.
         bool Numbers(Seen s) => s.Kind == "number" && !Says(s.Name, Numbering) && !s.Counted;
         var measures = seen.Where(Numbers).ToList();
-        var measure = measures.FirstOrDefault(s => Says(s.Name, Amounts)) ?? measures.LastOrDefault();
+        var asked = by == null ? null : seen.FirstOrDefault(s => s.Name == by.Trim());
+        bool askedDate = asked != null && asked.Kind is "date" or "month" or "datetime";
+        var measure = asked != null && Numbers(asked) ? asked : measures.FirstOrDefault(s => Says(s.Name, Amounts)) ?? measures.LastOrDefault();
 
         // What names the rows: a column of text, or of whole numbers that number something, with few different values that come again.
         bool Names(Seen s) => s != measure && (s.Kind is "text" or "true/false" || s.Kind == "number" && s.Whole && !Numbers(s))
             && s.Distinct >= 2 && s.Distinct <= 50 && s.Distinct * 2 <= s.Filled;
         var names = seen.Where(Names).OrderByDescending(s => s.Distinct).ToList();
-        var date = seen.FirstOrDefault(s => s.Kind == "date") ?? seen.FirstOrDefault(s => s.Kind == "month") ?? seen.FirstOrDefault(s => s.Kind == "datetime");
+        var date = askedDate ? asked : seen.FirstOrDefault(s => s.Kind == "date") ?? seen.FirstOrDefault(s => s.Kind == "month") ?? seen.FirstOrDefault(s => s.Kind == "datetime");
 
         var taken = new HashSet<string>(header, StringComparer.Ordinal);
         string Fresh(string name)
@@ -109,9 +114,10 @@ public static class PivotAdvisor
         // The months of a date go across (a date itself would make a column for every day); a column of months is used as it is.
         // (Of a day and a time, as a log has: its days.)
         string? month = date == null ? null : date.Kind == "month" ? date.Name : date.Kind == "datetime" ? Fresh(Say("day", "日")) : Fresh(Say("month", "月"));
-        var down = names.FirstOrDefault();
+        // (Asked for by the reader: down the rows, whatever it holds; a date chosen: its months down the rows.)
+        var down = asked != null && asked != measure && !askedDate ? asked : askedDate ? null : names.FirstOrDefault();
         // Across: the months, when there is a date; else a second column of names, of few enough values to be columns.
-        string? across = down != null && month != null ? month : down != null ? names.Skip(1).LastOrDefault(s => s.Distinct <= 12)?.Name : null;
+        string? across = down != null && month != null ? month : down != null ? names.Where(s => s != down).LastOrDefault(s => s.Distinct <= 12)?.Name : null;
         string? rowsBy = down?.Name ?? month;
         if (rowsBy == null)
         {

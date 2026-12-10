@@ -838,6 +838,15 @@
                 link.title = say('whereOpenBook');
                 link.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'openBook' }); });
                 where.append(link);
+            } else {
+                // No book reads the file yet: what a book does for it is said, in words, where the eye is (the Σ at the
+                // top right says nothing until it is pointed at). Pressed, as the Σ: a book made beside it, a pivot
+                // chosen from its columns (DESIGN.md §11.75).
+                const make = el('a', 'books', say('whereMakeBook'));
+                make.href = '#';
+                make.title = say('whereMakeBookWhy');
+                make.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'openBook' }); });
+                where.append(make);
             }
         }
         where.hidden = !where.className;
@@ -3243,6 +3252,9 @@
                 [say('insertColumnRight'), () => named('insertColumnRight', b.c1 + 1)],
                 [say('deleteColumns', columnCount.toLocaleString()), () => shape('deleteColumns', { firstColumn: b.c0, lastColumn: b.c1 })],
                 [say('renameColumn'), () => askText(say('renameColumn'), say('columnName'), header[column] || '', text => shape('renameColumn', { column, name: text }))]);
+            // Where the wish to sum up comes: from the column itself, a book with a pivot by it (a column of numbers: it
+            // added up), made beside the file (DESIGN.md §11.75).
+            if (!book && header[column]) items.push(null, [say(numbers[column] ? 'pivotSumColumn' : 'pivotByColumn', header[column]), () => vscode.postMessage({ type: 'pivotBy', column: header[column] })]);
         }
 
         showContext(items, e);

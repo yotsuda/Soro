@@ -463,6 +463,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         else if (said) vscode.window.setStatusBarMessage('Soro: ' + said.message, 6000);
         return said;
     }));
+    // A column's name pressed with the right button in a CSV file's grid: a book made beside the file, with a pivot by
+    // that column (or of it summed), opened with its preview (DESIGN.md §11.75). A new book each time, as Σ makes one.
+    context.subscriptions.push(vscode.commands.registerCommand('soro.pivotBy', async (given?: unknown, by?: unknown) => {
+        if (!(given instanceof vscode.Uri) || typeof by !== 'string' || !client) return undefined;
+        const column = sheetEditor?.panelsOf(given.toString()).find(one => one.visible)?.column ?? vscode.window.tabGroups.activeTabGroup.viewColumn;
+        const said = await addPivot(client, given, column, by);
+        if (said?.bad) void vscode.window.showWarningMessage('Soro: ' + said.message);
+        else if (said) vscode.window.setStatusBarMessage('Soro: ' + said.message, 6000);
+        return said;
+    }));
     offerMcpToChat(context);
     // (A moment after the start, and never in its way: whether Claude Code is there is asked of the `claude` command.)
     setTimeout(() => { void offerMcpToClaudeCode(context); }, 5000);

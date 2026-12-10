@@ -6,11 +6,11 @@ namespace Soro.Tests;
 public class PivotAdvisorTests
 {
     // The book made for a file, calculated: it must have no error, and its check (the pivot's total is the file's) must hold.
-    static (string Book, Workbook Calculated) Advise(string csv, bool japanese = false, string name = "sales.csv")
+    static (string Book, Workbook Calculated) Advise(string csv, bool japanese = false, string name = "sales.csv", string? by = null)
     {
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, name), csv, new UTF8Encoding(false));
-        var advice = PivotAdvisor.For(Path.Combine(dir, name), japanese);
+        var advice = PivotAdvisor.For(Path.Combine(dir, name), japanese, by);
         Assert.NotNull(advice.Book);
         var wb = new Workbook(advice.Book!, dir);
         Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), advice.Book + "\n" + string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
@@ -34,6 +34,28 @@ public class PivotAdvisorTests
         Assert.DoesNotContain("id", book.Split('\n').Where(l => l.StartsWith("  ")).SelectMany(l => l.Split(' ', '(', ')')));
         var pivot = wb.Tables.Single(t => t.Name == "summary");
         Assert.Equal(40, pivot.RowCount);
+    }
+
+    [Fact]
+    public void A_column_chosen_in_the_grid_is_the_one_the_rows_are_grouped_by_or_the_one_summed()
+    {
+        // DESIGN.md §11.75: from the name of a column in the file's grid, "sum up by it" (or "add it up").
+        string[] kinds = ["server", "tool", "travel"];
+        var csv = "id,date,kind,payee,amount,qty,memo\n" + Rows(120, i => $"{i + 1},2027-{i % 6 + 1:00}-{i % 28 + 1:00},{kinds[i % 3]},p{i % 40},{(i * 37) % 900 + 100},{i % 5 + 1},m{i}");
+        string Pivot(string? by) => Advise(csv, by: by).Book.Replace("\r\n", "\n");
+        // A column of names: down the rows, in place of the one Soro would choose (payee); the months still across.
+        Assert.Contains("  rows kind\n  cols month\n  cell sum(amount)", Pivot("kind"));
+        Assert.Equal(3, Advise(csv, by: "kind").Calculated.Tables.Single(t => t.Name == "summary").RowCount);
+        // A column of numbers that are amounts: it is what is added up.
+        Assert.Contains("  rows payee\n  cols month\n  cell sum(qty)", Pivot("qty"));
+        Assert.Contains("check sum(summary.total) = sum(data.qty)", Pivot("qty"));
+        // A date: its months down the rows.
+        Assert.Contains("  col month = date.yearMonth", Pivot("date"));
+        Assert.Contains("  rows month\n  col total = sum(amount)", Pivot("date"));
+        // A column of a name for every row: down the rows all the same (the reader asked for it).
+        Assert.Contains("  rows memo\n", Pivot("memo"));
+        // A name the file does not have: chosen as if none were.
+        Assert.Equal(Pivot(null), Pivot("nothing"));
     }
 
     [Fact]

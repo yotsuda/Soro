@@ -132,6 +132,7 @@ type FromPage =
     | { type: 'zoomed'; zoom: number }
     | { type: 'openData' }
     | { type: 'openBook' }
+    | { type: 'pivotBy'; column: string }
     | { type: 'openLink'; url: string }
     | { type: 'fields'; table: string }
     | { type: 'pivotSet'; table: string; rows: string[]; cols: string | null; fn: string | null; column: string | null }
@@ -373,6 +374,7 @@ export class GridPanel {
             case 'openData': say(await this.handlers.openData?.()); break;
             // A link in a text of the book: opened by VS Code, and only one that leads to the web.
             case 'openBook': { const key = this.handlers.key?.(); if (key) void vscode.commands.executeCommand('soro.openBook', vscode.Uri.parse(key)); break; }
+            case 'pivotBy': { const key = this.handlers.key?.(); if (key) void vscode.commands.executeCommand('soro.pivotBy', vscode.Uri.parse(key), m.column); break; }
             case 'openLink': if (/^https?:\/\//i.test(m.url)) void vscode.env.openExternal(vscode.Uri.parse(m.url)); break;
             case 'fields': this.post({ type: 'fields', table: m.table, fields: await this.handlers.fields?.(m.table) ?? null }); break;
             case 'pivotSet': say(await this.handlers.setPivot?.(m.table, m.rows, m.cols, m.fn, m.column)); break;
@@ -407,6 +409,10 @@ export function words(): Record<string, string> {
         whereFileRead: t('The file itself · to be read'),
         whereReadBy: t('Read by {0}'),
         whereOpenBook: t('Open the book and its preview'),
+        whereMakeBook: t('Σ Sum it up, chart it, check it: make a book of this file'),
+        whereMakeBookWhy: t('A book (.soro) is made beside the file and reads it: a pivot chosen from its columns, which you change as you like; charts, calculated columns and checks are written in it too. The file itself is not changed.'),
+        pivotByColumn: t('Sum up by {0} (make a book with a pivot)'),
+        pivotSumColumn: t('Add up {0} (make a book with a pivot)'),
         openDataWhy: t('The CSV files this book reads, each opened as a tab beside this preview, in a grid of its own to edit:'),
         fieldRows: t('Rows'),
         fieldCols: t('Columns'),

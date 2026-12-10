@@ -713,6 +713,29 @@ async function run(clipboardWorks) {
         await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
     });
 
+    await step('the name of a column of a CSV file\'s grid makes a book with a pivot by that column', async () => {
+        // (DESIGN.md §11.75: the right button on the name, "sum up by it". The menu sends the name; the command is what it runs.)
+        const shop = fs.mkdtempSync(path.join(scratch, 'soro-e2e-pivotby-'));
+        const salesPath = path.join(shop, 'sales.csv');
+        let text = 'date,kind,payee,amount\n';
+        for (let i = 0; i < 60; i++) text += `2027-0${i % 3 + 1}-${String(i % 28 + 1).padStart(2, '0')},k${i % 3},p${i % 20},${i * 100}\n`;
+        fs.writeFileSync(salesPath, text);
+        const uri = vscode.Uri.file(salesPath);
+        await vscode.commands.executeCommand('vscode.open', uri, { viewColumn: vscode.ViewColumn.One });
+        await until('the grid that is the editor of the file', () => api.editor(uri.toString()));
+        // Soro would group by payee (more names); the reader asked for kind.
+        const said = await vscode.commands.executeCommand('soro.pivotBy', uri, 'kind');
+        assert.ok(said && !said.bad, JSON.stringify(said));
+        const made = fs.readFileSync(path.join(shop, 'sales.soro'), 'utf8');
+        assert.ok(/rows kind\r?\n\s+cols \S+\r?\n\s+cell sum\(amount\)/.test(made), made);
+        const madeDoc = await until('the book to be the active editor', () => vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === path.join(shop, 'sales.soro').toLowerCase() && vscode.window.activeTextEditor.document);
+        const shown = await until('the preview of the new book', () => api.preview(madeDoc.uri.toString()));
+        const answer = await until('the rows of the pivot', async () => { const a = await shown.rows(0, 50, 'summary') ?? await shown.rows(0, 50, '集計'); return a && a.rows.length === 3 && a; });
+        assert.deepStrictEqual(answer.rows.map(r => r.cells[0]).sort(), ['k0', 'k1', 'k2']);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+    });
+
     await step('a pivot of two columns of rows is an outline: the rows over the others are what it comes to for all under them', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-outline-'));
         const sample = path.join(__dirname, '..', '..', '..', '..', 'samples', 'outline');

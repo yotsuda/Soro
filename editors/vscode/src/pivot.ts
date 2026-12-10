@@ -10,9 +10,9 @@ import { openInPane, paneBesides, previewKeepsOff, textPane } from './panes';
  * "Add a Pivot": a book (.soro) made beside a CSV file, with one pivot chosen from what the file's columns
  * hold, opened with its preview. The book is a new file each time: one that is there is never written over.
  */
-export async function addPivot(client: LanguageClient, csv: vscode.Uri, column?: vscode.ViewColumn): Promise<Said | undefined> {
+export async function addPivot(client: LanguageClient, csv: vscode.Uri, column?: vscode.ViewColumn, by?: string): Promise<Said | undefined> {
     if (csv.scheme !== 'file') return { message: t('A pivot is made for a file on the disk.'), bad: true };
-    const advice = await client.sendRequest<{ book: string | null; message: string } | null>('soro/advisePivot', { uri: csv.toString(), japanese: isJapanese() });
+    const advice = await client.sendRequest<{ book: string | null; message: string } | null>('soro/advisePivot', { uri: csv.toString(), japanese: isJapanese(), by });
     if (!advice) return { message: t('The file could not be read.'), bad: true };
     if (!advice.book) return { message: advice.message, bad: true };
 
