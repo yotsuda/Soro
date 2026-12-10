@@ -84,11 +84,44 @@ public sealed partial class Server(JsonRpc rpc)
             if (Outlined(book, table) != null) return table;
             if (!ReferenceEquals(_viewedOf, book)) { _viewed.Clear(); _outlined.Clear(); _viewedOf = book; }
             if (_viewed.TryGetValue(table.Name, out var known)) return known;
+            // Typed in while filtered or sorted: the rows shown then, in that order, until the reader filters or sorts again.
+            if (Held.TryGetValue(table.Name, out var held))
+            {
+                if (table.Own.RowCount == held.Count) return _viewed[table.Name] = book.Viewed(table, Order(table, held.Rows));
+                Held.Remove(table.Name);
+            }
             try { return _viewed[table.Name] = book.Viewed(table, view.Filters, view.SortColumn, view.Descending, view.Around); }
             catch (ArgumentException) { Views.Remove(table.Name); return table; }
         }
 
         public void Forget(string table) { _viewed.Remove(table); _outlined.Remove(table); }
+
+        /// <summary>
+        /// The rows a table filtered or sorted in the preview showed when the reader typed in it, and how many rows the
+        /// table that reads its file had then (DESIGN.md §11.62): shown again, in that order, as the grid of a CSV file
+        /// holds its rows, until the reader filters or sorts again, or the rows of the file are more or fewer. A row is
+        /// said by its place among the rows of the file the table reads (its own rows: the same row after a `sort` of the
+        /// book's has put it elsewhere).
+        /// </summary>
+        public Dictionary<string, (int[] Rows, int Count)> Held { get; } = [];
+
+        /// <summary>Holds the rows a table shows, as it is shown filtered or sorted, when a cell of it is typed. See <see cref="Held"/>.</summary>
+        public void Hold(Workbook book, TableData shown)
+        {
+            if (!Views.ContainsKey(shown.Name) || Held.ContainsKey(shown.Name) || book.FindTable(shown.Name) is not { } table || ReferenceEquals(shown, table)) return;
+            var own = new int[shown.RowCount];
+            for (int i = 0; i < own.Length; i++) { int row = shown.SourceRow(i); own[i] = table.Reads != null ? table.SourceRow(row) : row; }
+            Held[shown.Name] = (own, table.Own.RowCount);
+        }
+
+        // The rows of a table that are those of the file it reads, held: those the table still has, in the order held.
+        static int[] Order(TableData table, int[] own)
+        {
+            if (table.Reads == null) return [.. own.Where(r => r < table.RowCount)];
+            var at = new Dictionary<int, int>(table.RowCount);
+            for (int r = 0; r < table.RowCount; r++) at[table.SourceRow(r)] = r;
+            return [.. own.Where(at.ContainsKey).Select(o => at[o])];
+        }
 
         readonly Dictionary<string, Workbook.OutlineLook?> _outlined = [];
 
@@ -1102,6 +1135,7 @@ public sealed partial class Server(JsonRpc rpc)
     static void Look(Document doc, TableData table, TableFilter view)
     {
         doc.Forget(table.Name);
+        doc.Held.Remove(table.Name);
         if (view.Filters.Count == 0 && view.SortColumn == null && view.Around == null) doc.Views.Remove(table.Name); else doc.Views[table.Name] = view;
     }
 
@@ -1385,9 +1419,15 @@ public sealed partial class Server(JsonRpc rpc)
         // its place among the rows shown, which the book calculated again may have given another row.
         if (p.TryGetProperty("at", out var at) && at.ValueKind == JsonValueKind.Object && book.FindTable(t.Name) is { } own
             && Path.GetFullPath(at.GetProperty("file").GetString() ?? "") is var file && !AsText(file))
-            return Answer(GridEditor.SetAt(book, own, file, at.GetProperty("row").GetInt32(),
+            return Held(GridEditor.SetAt(book, own, file, at.GetProperty("row").GetInt32(),
                 at.TryGetProperty("read", out var read) && read.ValueKind == JsonValueKind.Number ? read.GetInt32() : null, t.Shown[column].Name, value));
-        return Answer(GridEditor.Set(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("row").GetInt32(), t.Shown[column].Name, value));
+        return Held(GridEditor.Set(book, PathOf(doc.Uri), doc.Text, t, p.GetProperty("row").GetInt32(), t.Shown[column].Name, value));
+        // (What is typed in a table filtered or sorted leaves its rows where they are: see Document.Held.)
+        object? Held(GridChange change)
+        {
+            if (change.Ok) doc.Hold(book, t);
+            return Answer(change);
+        }
     }
 
     /// <summary>The edits that add a column to a table, by what was typed over the place for a new one in the preview. See GridEditor.AddColumn.</summary>

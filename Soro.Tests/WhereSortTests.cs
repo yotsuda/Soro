@@ -90,8 +90,9 @@ public class WhereSortTests
         // And from a line of the file to the row: line 5 is e, the second of tools; line 4 is d, which tools has not.
         Assert.Equal(1, wb.RowAtLine(tools, Path.Combine(dir, "data.csv"), 5));
         Assert.Equal(-1, wb.RowAtLine(tools, Path.Combine(dir, "data.csv"), 4));
-        // A cell typed in the table is written to that row of the file.
-        var change = GridEditor.Paste(wb, Head + more, "tools", 0, "amount", "999");
+        // A cell of it is not typed there: it is a cell of all (DESIGN.md §11.62). One of all is written to that row of the file.
+        Assert.Contains("'tools' is made from 'all'", GridEditor.Paste(wb, Head + more, "tools", 0, "amount", "999").Message);
+        var change = GridEditor.Paste(wb, Head + more, "all", 1, "amount", "999");
         Assert.True(change.Ok, change.Message);
         var edit = Assert.Single(change.Edits);
         Assert.Equal((2, "b,server,999,2027-01-03"), (edit.Line, File.ReadAllLines(Path.Combine(dir, "data.csv"))[edit.Line].Remove(edit.Start, edit.End - edit.Start).Insert(edit.Start, edit.Text)));

@@ -1504,6 +1504,12 @@ public sealed partial class Workbook
         return order;
     }
 
+    /// <summary>
+    /// Some rows of a table in an order, as a reader looks at them: the rows a preview held while it was typed in
+    /// (DESIGN.md §11.62), shown again over a version of the book calculated since, without filtering or sorting again.
+    /// </summary>
+    public TableData Viewed(TableData t, int[] order) => Looked(t, order);
+
     // Some rows of a table in an order, as a table of their own, with the totals of those rows.
     TableData Looked(TableData t, int[] order)
     {

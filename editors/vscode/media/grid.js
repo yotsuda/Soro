@@ -2917,15 +2917,18 @@
                 [say('paste'), () => send('paste', { row: b.r0, column: b.c0, rows: rowCount, columns: columnCount })], null,
                 [say('insertRowAbove'), () => shape('insertRows', { row: b.r0, count: rowCount })],
                 [say('insertRowBelow'), () => shape('insertRows', { row: b.r1 + 1, count: rowCount })],
-                [say('deleteRows', rowCount.toLocaleString()), () => shape('deleteRows', { firstRow: b.r0, lastRow: b.r1 })], null);
+                [say('deleteRows', rowCount.toLocaleString()), () => shape('deleteRows', { firstRow: b.r0, lastRow: b.r1 })]);
         } else if (!name) {
-            items.push([say('insertRowBelow'), () => shape('insertRows', { row: 0, count: 1 })], null);
+            items.push([say('insertRowBelow'), () => shape('insertRows', { row: 0, count: 1 })]);
         }
-        const named = (what, at) => askText(say(what), say('columnName'), '', text => shape('insertColumn', { column: at, name: text }));
-        items.push([say('insertColumnLeft'), () => named('insertColumnLeft', b.c0)],
-            [say('insertColumnRight'), () => named('insertColumnRight', b.c1 + 1)],
-            [say('deleteColumns', columnCount.toLocaleString()), () => shape('deleteColumns', { firstColumn: b.c0, lastColumn: b.c1 })],
-            [say('renameColumn'), () => askText(say('renameColumn'), say('columnName'), header[column] || '', text => shape('renameColumn', { column, name: text }))]);
+        // What is done to columns is in the menu of their names only, as in the preview of a book (DESIGN.md §11.62).
+        if (name) {
+            const named = (what, at) => askText(say(what), say('columnName'), '', text => shape('insertColumn', { column: at, name: text }));
+            items.push([say('insertColumnLeft'), () => named('insertColumnLeft', b.c0)],
+                [say('insertColumnRight'), () => named('insertColumnRight', b.c1 + 1)],
+                [say('deleteColumns', columnCount.toLocaleString()), () => shape('deleteColumns', { firstColumn: b.c0, lastColumn: b.c1 })],
+                [say('renameColumn'), () => askText(say('renameColumn'), say('columnName'), header[column] || '', text => shape('renameColumn', { column, name: text }))]);
+        }
 
         showContext(items, e);
     });

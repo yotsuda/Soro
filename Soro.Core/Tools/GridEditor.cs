@@ -131,6 +131,7 @@ public static partial class GridEditor
         var t = wb.FindTable(tableName);
         if (t == null) return GridChange.Refuse($"No table '{tableName}'.");
         if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: it is calculated. Paste into the table it is made from ('{t.Source?.Name}').");
+        if (MadeFrom(wb, t) is { } made) return GridChange.Refuse(made);
         int first = t.Columns.FindIndex(c => c.Name == columnName);
         if (first < 0 || row < 0) return GridChange.Refuse("The place to paste at is not in the table any more.");
 
@@ -204,6 +205,7 @@ public static partial class GridEditor
         var t = wb.FindTable(tableName);
         if (t == null) return GridChange.Refuse($"No table '{tableName}'.");
         if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: it is calculated, so there is nothing in it to cut.");
+        if (MadeFrom(wb, t) is { } made) return GridChange.Refuse(made);
 
         var sets = new Dictionary<(int Row, Column Column), string>();
         foreach (var name in columns)
@@ -224,11 +226,26 @@ public static partial class GridEditor
         : wb.Decl.ReadOnly ? "The book is read only: it says `readonly`. Take the line away to change the cells of its tables here."
         : null;
 
-    /// <summary>Whether the cells of a table's data are typed in the preview: not a pivot, not read only, not a file that is only read.</summary>
+    /// <summary>
+    /// Why the cells of a table are not changed from its preview because it is made from another table (DESIGN.md §11.62):
+    /// they are that table's, and a change there would be seen in every table made from it. Null: the table reads its
+    /// file itself (with a `where` or a `sort` of its own too), or has its rows in the book. Said of the book's table, not
+    /// of the reader's filtered or sorted look at it.
+    /// </summary>
+    public static string? MadeFrom(Workbook wb, TableData t)
+    {
+        var table = wb.FindTable(t.Name) ?? t;
+        if (table.Own is not { Source: { } source } own || own.Decl.IsPivot) return null;
+        // (By the name the book gives it: a table on the way between them has the name of the one made.)
+        string from = table.Decl.SourceTable ?? source.Name;
+        return $"'{t.Name}' is made from '{from}': its values are changed there, in '{from}' or its file.";
+    }
+
+    /// <summary>Whether the cells of a table's data are typed in the preview: not a pivot, not made from another table, not read only, not a file that is only read.</summary>
     public static bool Typed(Workbook wb, TableData t)
     {
         // (A table of several sources is looked at, for now: its cells are those of other tables.)
-        if (t.Decl.IsPivot || t.Decl.Parts.Count > 0) return false;
+        if (t.Decl.IsPivot || t.Decl.Parts.Count > 0 || MadeFrom(wb, t) != null) return false;
         for (var held = t; held != null; held = held.Source)
             if (ReadOnly(wb, held) != null || held.Decl.ReadsText || held.Files.Any(JsonRows.Is) || held.Outlined) return false;
         return true;
@@ -237,15 +254,16 @@ public static partial class GridEditor
     /// <summary>
     /// The value typed into one cell of a table, as the reader looks at it (filtered or sorted too: the cell is found by
     /// its row). A cell of the data is written where it is kept: in its CSV file, or, for a row written in the book, on
-    /// that row's line of the book (<paramref name="bookPath"/>, <paramref name="bookText"/>). What is typed is
-    /// written as the column reads it (1,200 円 as 1200).
+    /// that row's line of the book (<paramref name="bookPath"/>, <paramref name="bookText"/>). What is typed is written as
+    /// it is typed, as the grid of the file writes it (DESIGN.md §11.62): what the column cannot read, the book says.
     /// </summary>
     public static GridChange Set(Workbook wb, string bookPath, string bookText, TableData t, int row, string columnName, string value)
     {
         if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: it is calculated. Change the table it is made from ('{t.Source?.Name}').");
         if (t.Find(columnName) is not { } column || row < 0 || row > t.RowCount) return GridChange.Refuse("The cell is not in the table any more.");
         if (!IsData(column)) return GridChange.Refuse($"'{column.Name}' is calculated: its formula is in the book.");
-        string written = Normalize(value, TypeOf(wb, t, column));
+        if (MadeFrom(wb, t) is { } made) return GridChange.Refuse(made);
+        string written = value;
         // The row under the last: a new row, with this one cell. Of a table written in the book, a new `- ` line.
         if (row == t.RowCount && t.Decl.SourceFile == null && t.Source == null)
         {
@@ -289,7 +307,7 @@ public static partial class GridEditor
     /// The value typed into a cell of a row the preview showed, said by the row's place in its file as the book read it
     /// (at a version of the file's grid: <paramref name="read"/>, null for the file on the disk), not by its place among
     /// the rows shown: the book calculated again since may have filtered and sorted the rows again, and put another row
-    /// there (DESIGN.md §11.45). Of a table that reads the file itself; written as the column reads it, as <see cref="Set"/> does.
+    /// there (DESIGN.md §11.45). Of a table that reads the file itself; written as it is typed, as <see cref="Set"/> writes it.
     /// </summary>
     public static GridChange SetAt(Workbook wb, TableData t, string file, int fileRow, int? read, string columnName, string value)
     {
@@ -300,7 +318,7 @@ public static partial class GridEditor
         if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
         int field = t.Columns.Where(c => c.Raw != null).ToList().IndexOf(column);
         if (field < 0 || !t.Files.Contains(file, StringComparer.OrdinalIgnoreCase)) return GridChange.Refuse("The cell is not in the table any more.");
-        string written = Normalize(value, TypeOf(wb, t, column));
+        string written = value;
         return new GridChange(true, "", []) { Ops = [new TableOp(file, TableOp.Set) { Row = fileRow, Read = read, Field = field, Value = written }] };
     }
 

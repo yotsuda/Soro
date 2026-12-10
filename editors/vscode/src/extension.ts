@@ -694,19 +694,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     );
 
     // The extension starts with VS Code (to ask, once, about Claude Code: see offerMcpToClaudeCode), but its server is
-    // started only when there is something for it to do: a book or a CSV file open now, or opened later. (A grid, a
-    // preview and every command ask the server for something, and asking starts it.)
+    // started only when there is something for it to do: a book or a CSV file open now, or opened later, or in the
+    // folders of the window (then at once, so that the first one opened opens without waiting for it: DESIGN.md §11.62).
+    // A window of other things does not start it. (A grid, a preview and every command ask the server for something,
+    // and asking starts it.)
     const ours = (document: vscode.TextDocument): boolean => document.languageId === 'soro' || isCsv(document);
     const shown = (): boolean => vscode.workspace.textDocuments.some(ours) || vscode.window.tabGroups.all.some(group => group.tabs.some(tab =>
         tab.input instanceof vscode.TabInputCustom && tab.input.viewType.startsWith('soro.') || tab.input instanceof vscode.TabInputWebview && tab.input.viewType.includes('soro')));
     if (shown()) await client.start();
     else {
-        const opened = vscode.workspace.onDidOpenTextDocument(document => {
-            if (!ours(document)) return;
+        let started = false;
+        const start = (): void => {
+            if (started) return;
+            started = true;
             opened.dispose();
             void client!.start();
-        });
+        };
+        const opened = vscode.workspace.onDidOpenTextDocument(document => { if (ours(document)) start(); });
         context.subscriptions.push(opened);
+        // (One file found is enough; what is under node_modules is not ours.)
+        void vscode.workspace.findFiles('**/*.{soro,csv}', '**/node_modules/**', 1).then(found => { if (found.length > 0) start(); }, () => undefined);
     }
     return {
         handlers: () => ({ sheet: sheetHandlers, book: book?.handlers }),

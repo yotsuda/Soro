@@ -732,6 +732,70 @@ public class LspTests
         rpc.Dispose();
     }
 
+    // A cell typed in a table the reader has filtered and sorted: its rows stay where they were, as in the grid of a CSV
+    // file, until the reader filters or sorts again, or the table has more or fewer rows (DESIGN.md §11.62).
+    [Fact]
+    public async Task Rows_typed_in_a_filtered_and_sorted_preview_stay_where_they_are_until_it_is_filtered_again()
+    {
+        const string book = """
+            table m
+              key id
+              col kind
+              col amount : 円
+              - a, tool, 1200
+              - b, server, 300
+              - c, tool, 1500
+              - d, travel, 50
+            """;
+        var (rpc, client, uri, _) = await Open(book);
+        Take(client.Previews);
+        async Task<JsonElement> Ask(string method, object more) => await rpc.InvokeWithParameterObjectAsync<JsonElement>(method, more);
+        async Task<List<string>> Rows() => [.. (await Ask("soro/table/rows", new { uri, table = "m", from = 0, count = 20 }))
+            .GetProperty("rows").EnumerateArray().Select(r => string.Join("|", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString())))];
+        int version = 1;
+        async Task Typed(string text)
+        {
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = ++version }, contentChanges = new[] { new { text } } });
+            Take(client.Previews);
+        }
+
+        await Ask("soro/table/filter", new { uri, table = "m", filters = new[] { new { column = 2, text = ">=300" } } });
+        await Ask("soro/table/sort", new { uri, table = "m", column = 2, descending = true });
+        Take(client.Previews);
+        Assert.Equal(["c|tool|1,500 円", "a|tool|1,200 円", "b|server|300 円"], await Rows());
+
+        // a is typed below the filter, then c below b: neither goes, nor moves. (What is typed is written as typed.)
+        var set = await Ask("soro/table/set", new { uri, table = "m", row = 1, column = 2, value = "100" });
+        Assert.True(set.GetProperty("ok").GetBoolean(), set.GetProperty("message").GetString());
+        string now = book.Replace("- a, tool, 1200", "- a, tool, 100");
+        await Typed(now);
+        Assert.Equal(["c|tool|1,500 円", "a|tool|100 円", "b|server|300 円"], await Rows());
+        Assert.True((await Ask("soro/table/set", new { uri, table = "m", row = 0, column = 2, value = "200" })).GetProperty("ok").GetBoolean());
+        now = now.Replace("- c, tool, 1500", "- c, tool, 200");
+        await Typed(now);
+        Assert.Equal(["c|tool|200 円", "a|tool|100 円", "b|server|300 円"], await Rows());
+        // The book typed in too: the rows are held, the cells are as calculated now.
+        now = now.Replace("- b, server, 300", "- b, server, 400");
+        await Typed(now);
+        Assert.Equal(["c|tool|200 円", "a|tool|100 円", "b|server|400 円"], await Rows());
+
+        // Sorted again: filtered and sorted as the cells are now.
+        await Ask("soro/table/sort", new { uri, table = "m", column = 2, descending = true });
+        Take(client.Previews);
+        Assert.Equal(["b|server|400 円"], await Rows());
+
+        // Held again; then a row more in the table: held by their places, the rows would be others, so it is filtered again.
+        await Ask("soro/table/filter", new { uri, table = "m", filters = new[] { new { column = 2, text = ">=100" } } });
+        Take(client.Previews);
+        Assert.Equal(["b|server|400 円", "c|tool|200 円", "a|tool|100 円"], await Rows());
+        Assert.True((await Ask("soro/table/set", new { uri, table = "m", row = 0, column = 2, value = "10" })).GetProperty("ok").GetBoolean());
+        now = now.Replace("- b, server, 400", "- b, server, 10");
+        await Typed(now);
+        Assert.Equal(["b|server|10 円", "c|tool|200 円", "a|tool|100 円"], await Rows());
+        await Typed(now.Replace("- d, travel, 50", "- d, travel, 50\n  - e, tool, 900"));
+        Assert.Equal(["e|tool|900 円", "c|tool|200 円", "a|tool|100 円"], await Rows());
+        rpc.Dispose();
+    }
     // A block may have several `show` and `hide` lines: a column one of them names already is not offered on another
     // (shown and hidden, or shown twice, it would be said against itself). Those of another block do not count.
     [Fact]
@@ -1484,9 +1548,9 @@ public class LspTests
         Assert.Equal([",", ",", "a,9", "b,2"], now.EnumerateArray().Select(r => string.Join(",", r.GetProperty("cells").EnumerateArray().Select(c => c.GetString()))));
     }
 
-    // A row of a filtered preview, typed so that the filter lets it go: the book calculated again shows another row in its
-    // place. A cell of it typed next, while the preview still shows it there, is said by the row's place in the file
-    // (`at`), and goes to it, not to the row now in its place.
+    // A row of a filtered preview, typed so that the filter lets it go: it is held where it is until the reader filters
+    // again (DESIGN.md §11.62); filtered again, another row is in its place. A cell of it typed next, while the preview
+    // still shows it there, is said by the row's place in the file (`at`), and goes to it, not to the row now in its place.
     [Fact]
     public async Task A_cell_typed_in_a_filtered_preview_goes_to_its_row_after_the_book_filtered_it_away()
     {
@@ -1525,6 +1589,10 @@ public class LspTests
         Assert.Equal(0, at.row);
 
         await Made(await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/set", new { uri = book, table = "items", row = 0, column = 1, value = "2", at }));
+        // Held: a stays where it was, with what was typed, until the reader filters again.
+        for (int i = 0; i < 100 && (await Rows(2)).GetProperty("rows")[0].GetProperty("cells")[1].GetString() != "2"; i++) await Task.Delay(50);
+        Assert.Equal(["a|2", "b|1"], (await Rows(2)).GetProperty("rows").EnumerateArray().Select(row => string.Join("|", row.GetProperty("cells").EnumerateArray().Take(2).Select(c => c.GetString()))));
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/filter", new { uri = book, table = "items", filters = new object[] { new { column = 1, text = "=1" } } });
         await Rows(1);                                      // b alone: in a's place
         // (Said by its place among the rows shown, the cell is b's now.)
         var byPlace = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/set", new { uri = book, table = "items", row = 0, column = 2, value = "x" });

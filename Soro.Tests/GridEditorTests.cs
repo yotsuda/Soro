@@ -132,12 +132,15 @@ public class GridEditorTests
     }
 
     [Fact]
-    public void A_cell_typed_in_the_preview_is_written_into_its_file_as_the_column_reads_it()
+    public void A_cell_typed_in_the_preview_is_written_into_its_file_as_it_is_typed()
     {
         var (wb, csv, path) = OpenTyped();
         var items = wb.FindTable("items")!;
-        // What is typed as the book shows it (200 円, 1,200) is written as the file keeps it.
-        Assert.Equal("id,qty,price,when\na,1,100,2027-01-05\nb,2,1200,2027-01-06\n", AfterSet(wb, GridEditor.Set(wb, path, Typed, items, 1, "price", "1,200 円"), csv));
+        // What is typed is written as it is, as the grid of the file writes it (DESIGN.md §11.62): not as the column reads it.
+        Assert.Equal("id,qty,price,when\na,1,100,2027-01-05\nb,2,\"1,200 円\",2027-01-06\n", AfterSet(wb, GridEditor.Set(wb, path, Typed, items, 1, "price", "1,200 円"), csv));
+        Assert.Equal("id,qty,price,when\na,1,100,2027/01/09\nb,2,200,2027-01-06\n", AfterSet(wb, GridEditor.Set(wb, path, Typed, items, 0, "when", "2027/01/09"), csv));
+        // A paste is still written as the column reads it: what is copied from a spreadsheet is as it shows its values.
+        Assert.Equal("id,qty,price,when\na,1,100,2027-01-05\nb,2,1200,2027-01-06\n", After(wb, GridEditor.Paste(wb, Typed, "items", 1, "price", "1,200 円"), csv).Replace("\r\n", "\n"));
         // A cell with a comma is quoted; one emptied is empty.
         Assert.Equal("id,qty,price,when\n\"x, y\",1,100,2027-01-05\nb,2,200,2027-01-06\n", AfterSet(wb, GridEditor.Set(wb, path, Typed, items, 0, "id", "x, y"), csv));
         Assert.Equal("id,qty,price,when\na,,100,2027-01-05\nb,2,200,2027-01-06\n", AfterSet(wb, GridEditor.Set(wb, path, Typed, items, 0, "qty", ""), csv));
@@ -158,7 +161,7 @@ public class GridEditorTests
         Assert.Equal(path, edit.File);
         var lines = Typed.Replace("\r\n", "\n").Split('\n');
         Assert.Equal("  - b, 70000", lines[edit.Line]);
-        Assert.Equal("  - b, 80000", lines[edit.Line][..edit.Start] + edit.Text + lines[edit.Line][edit.End..]);
+        Assert.Equal("  - b, \"80,000 円\"", lines[edit.Line][..edit.Start] + edit.Text + lines[edit.Line][edit.End..]);
         var first = Assert.Single(GridEditor.Set(wb, path, Typed, wb.FindTable("rates")!, 0, "grade", "s").Edits);
         Assert.Equal("  - s, 50000", lines[first.Line][..first.Start] + first.Text + lines[first.Line][first.End..]);
     }
@@ -256,12 +259,27 @@ public class GridEditorTests
         string book = Applied(Typed, Assert.Single(GridEditor.AddColumn(wb, path, Typed, wb.FindTable("rates")!, "since").Edits));
         Assert.Contains("  col rate : 円\n  col since\n  - a, 50000\n", book.Replace("\r\n", "\n"));
         string more = Applied(Typed, Assert.Single(GridEditor.Set(wb, path, Typed, wb.FindTable("rates")!, 2, "rate", "90,000 円").Edits));
-        Assert.Contains("  - b, 70000\n  - , 90000\n", more.Replace("\r\n", "\n"));
+        Assert.Contains("  - b, 70000\n  - , \"90,000 円\"\n", more.Replace("\r\n", "\n"));
         // A data column is added where the data is; a table made from another takes a calculated one.
         string made = Typed + "\n\ntable big from items\n  where qty > 1\n";
         var (other, _, otherPath) = OpenTyped(made);
         Assert.Contains("is made from 'items'", GridEditor.AddColumn(other, otherPath, made, other.FindTable("big")!, "x").Message);
         Assert.True(GridEditor.AddColumn(other, otherPath, made, other.FindTable("big")!, "twice = qty * 2").Ok);
+        // Its cells are not typed, pasted or emptied there: they are those of items (DESIGN.md §11.62). Looked at sorted
+        // too; and items, sorted by the reader, is typed.
+        var big = other.FindTable("big")!;
+        Assert.False(GridEditor.Typed(other, big));
+        Assert.Contains("'big' is made from 'items'", GridEditor.Set(other, otherPath, made, big, 0, "qty", "5").Message);
+        Assert.Contains("'big' is made from 'items'", GridEditor.Set(other, otherPath, made, other.Viewed(big, [], 1, true), 0, "qty", "5").Message);
+        Assert.Contains("'big' is made from 'items'", GridEditor.Paste(other, made, "big", 0, "qty", "5").Message);
+        Assert.Contains("'big' is made from 'items'", GridEditor.Clear(other, "big", 0, 0, ["qty"]).Message);
+        Assert.True(GridEditor.Set(other, otherPath, made, other.Viewed(other.FindTable("items")!, [], 1, true), 0, "qty", "5").Ok);
+        // A table that reads its file and chooses rows of its own (a `where` of its own) reads the file itself: typed.
+        string own = Typed.Replace("table items from items.csv\n  key id\n", "table items from items.csv\n  key id\n  where qty >= 1\n");
+        var (third, _, thirdPath) = OpenTyped(own);
+        Assert.DoesNotContain(third.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.True(GridEditor.Typed(third, third.FindTable("items")!));
+        Assert.True(GridEditor.Set(third, thirdPath, own, third.FindTable("items")!, 0, "qty", "5").Ok);
         Assert.Contains("is a pivot", GridEditor.AddColumn(other, otherPath, made, other.FindTable("byId")!, "x").Message);
     }
 
@@ -548,7 +566,7 @@ public class GridEditorTests
         Assert.True(store.Table(GridEditor.Set(wb, path, Typed, items, 1, "qty", "8").Ops).Ok);
         Assert.True(store.Table(GridEditor.Set(wb, path, Typed, items, 2, "qty", "7").Ops).Ok);     // a new row
         Assert.True(store.Table(GridEditor.Set(wb, path, Typed, items, 0, "price", "1,500 円").Ops).Ok);
-        Assert.Equal("id,qty,price,when\na,9,1500,2027-01-05\nb,8,200,2027-01-06\n,7,,\n", Whole(store));
+        Assert.Equal("id,qty,price,when\na,9,\"1,500 円\",2027-01-05\nb,8,200,2027-01-06\n,7,,\n", Whole(store));
     }
 
     // A row taken out in the grid: a change of it from the preview is refused, and nothing is changed. A row put in and

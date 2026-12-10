@@ -142,7 +142,7 @@ public class JoinTests
     }
 
     [Fact]
-    public void A_cell_is_where_its_table_keeps_it_and_typed_it_is_written_there()
+    public void A_cell_is_where_its_table_keeps_it_and_a_joined_table_is_not_typed_in()
     {
         const string more = "table lines from orders\n  left join customers on customer\n  sort id desc\n";
         var (wb, dir) = Calc(more);
@@ -153,14 +153,10 @@ public class JoinTests
         Assert.Equal((Path.Combine(dir, "orders.csv"), 3, 3), wb.Locate(lines, 2, lines.Find("qty")!));
         Assert.Equal(4, wb.RowPlace(lines, 2)!.Value.Line + 1);
 
-        var change = GridEditor.Paste(wb, Head + more, "lines", 2, "name", "Aoki Ltd");
-        Assert.True(change.Ok, change.Message);
-        var edit = Assert.Single(change.Edits);
-        Assert.Equal((Path.Combine(dir, "customers.csv"), 1), (edit.File, edit.Line));
-        // A cell no row stands behind (order 4 names no customer) cannot be typed.
-        var none = GridEditor.Paste(wb, Head + more, "lines", 1, "name", "x");
-        Assert.False(none.Ok);
-        Assert.Contains("no row of 'customers'", none.Message);
+        // A table made from another, as every joined table is, is not typed in: its cells are those of orders and
+        // customers, and are changed there (DESIGN.md §11.62). (Located, a cell is gone to where it is kept, above.)
+        Assert.Contains("'lines' is made from 'orders'", GridEditor.Paste(wb, Head + more, "lines", 2, "name", "Aoki Ltd").Message);
+        Assert.False(GridEditor.Typed(wb, lines));
     }
 
     [Theory]
