@@ -39,6 +39,13 @@ body {
 #where .looked { color: var(--vscode-editorWarning-foreground, var(--vscode-foreground)); }
 #where .unlook { color: var(--vscode-textLink-foreground); text-decoration: none; cursor: pointer; }
 #where .unlook:hover { text-decoration: underline; }
+/* The columns of the table, each a link to it (DESIGN.md §11.72): ƒ before those the book calculates. */
+#where .columns { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+#where .columns .label { margin-right: -2px; }
+#where .columns .column { color: var(--vscode-textLink-foreground); text-decoration: none; cursor: pointer; white-space: nowrap; }
+#where .columns .column:hover { text-decoration: underline; }
+#head .cell.pointed { animation: pointed 1.2s ease-out; }
+@keyframes pointed { from { background: color-mix(in srgb, var(--accent) 45%, var(--head)); } to { background: var(--head); } }
 #stage { flex: 1; min-height: 0; min-width: 0; overflow: hidden; position: relative; }
 #stage:has(> #view[hidden]) { display: none; }
 #view { width: 100%; height: 100%; overflow: auto; outline: none; position: relative; zoom: var(--zoom, 1); }

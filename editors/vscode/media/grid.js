@@ -788,9 +788,21 @@
         if (t) {
             where.className = 'book';
             where.append(el('span', 'what', say(t.pivot ? 'wherePivot' : 'whereTable', t.origin || '')));
-            // (Of a pivot every column but those it groups by is calculated: its line says where it is made from.)
-            const calculated = t.pivot ? [] : t.columns.filter(c => c.kind === 'computed').map(c => c.name);
-            if (calculated.length) where.append(el('span', 'calc', say('whereCalc', calculated.join(', '))));
+            // Every column, each a link that scrolls the grid across to it: in a table wider than the window, the way to a
+            // column without dragging the bar. Those the book calculates have ƒ before them. (Of a pivot every column but
+            // those it groups by is calculated: its line says where it is made from, and none has ƒ.)
+            if (t.columns.length) {
+                const list = el('span', 'columns');
+                list.append(el('span', 'label', say('whereColumns')));
+                t.columns.forEach((c, i) => {
+                    const link = el('a', 'column', (!t.pivot && c.kind === 'computed' ? 'ƒ ' : '') + c.name);
+                    link.href = '#';
+                    link.title = !t.pivot && c.kind === 'computed' ? say('whereCalcOne', c.name) : say('whereGoColumn', c.name);
+                    link.addEventListener('click', e => { e.preventDefault(); showColumn(i); });
+                    list.append(link);
+                });
+                where.append(list);
+            }
             // (What is typed here goes into the file's grid, and stays there until it is saved: said, for it is not seen here.)
             if (book.unsaved && book.unsaved.length) where.append(el('span', 'unsaved', say('whereUnsaved', book.unsaved.join(', '))));
             // Sorted, filtered or cut to the marked rows here: said, with the way back to the book's order. Shown only by the
@@ -2348,6 +2360,20 @@
         const left = widths.slice(0, column).reduce((a, b) => a + b, 0);
         if (left < view.scrollLeft) view.scrollLeft = left;
         else if (left + widths[column] > view.scrollLeft + view.clientWidth - gutter) view.scrollLeft = left + widths[column] - view.clientWidth + gutter;
+    }
+
+    // A column brought into the window from the list of the columns over the grid: scrolled across only (the rows stay),
+    // and its name lit a moment, so that the eye finds it.
+    function showColumn(column) {
+        if (column < 0 || column >= columns) return;
+        const left = widths.slice(0, column).reduce((a, b) => a + b, 0);
+        const room = view.clientWidth - gutter;
+        if (left < view.scrollLeft || widths[column] > room) view.scrollLeft = left;
+        else if (left + widths[column] > view.scrollLeft + room) view.scrollLeft = left + widths[column] - room;
+        draw();
+        const name = head.querySelector(`.cell[data-c="${column}"]`);
+        if (name) { name.classList.remove('pointed'); void name.offsetWidth; name.classList.add('pointed'); setTimeout(() => name.classList.remove('pointed'), 1200); }
+        view.focus();
     }
 
     function cellOf(target) {
