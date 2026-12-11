@@ -1582,6 +1582,24 @@ table 全体 from app/web.log as web, db.csv as db
     したのなら尋ねない。
   - 拡張の Remove コマンドで外したときは「never」なので尋ねない（前のまま）。
 
+### 3.43 拡張を外したら MCP サーバーの後片付けをする（2026-12-08。ユーザーの決定、Lily#・Shosa・Kakiwari と同じ）
+
+- 前は、拡張をアンインストールしても、置き場（`%LOCALAPPDATA%\Soro\mcp`）と Claude Code の登録が残った。Claude Code はそれで
+  動き続け、利用者は気づかない。置き場を手で消しても、登録が残ったまま、拡張を入れ直せば写し直される。
+- `package.json` の `vscode:uninstall`（`node ./out/uninstall.js`）を、VS Code が拡張を完全に外したあと（次に VS Code を始めた
+  とき）に 1 度、`vscode` のない Node で走らせる。`claude mcp get soro` の `Command:` が置き場の exe（大小、`/` と `\`、引用符を
+  区別せずに比べる）なら `claude mcp remove --scope user soro`。それ以外（自分のビルドなど）の登録は触らない。そのあと置き場を
+  消す（開いている Claude Code がつかんでいるファイルは残る）。
+- 置き場と claude の呼び出しは `src/mcpPlace.ts`（`vscode` なし）にまとめ、拡張と `src/uninstall.ts` の両方が使う。ビルドは
+  esbuild の入口 2 つ（`out/extension.js`・`out/uninstall.js`）。判断は `cleanUpAfterUninstall` で、偽の `claude` を渡して
+  `npm run unit` で確かめる（`test/unit/mcpPlace.test.ts`）。ビルドした `out/uninstall.js` も、一時フォルダの LOCALAPPDATA と
+  PATH の先頭に置いた偽の `claude.cmd` で走らせて確かめた。
+- **写し直す判断**は置き場の `.copied-from`（写した元のフォルダと、exe の大きさ・時刻）で決め、変わったら写す。前は「拡張の
+  exe が置き場のより 1 秒以上新しい」で、置き場の時刻は写した時刻なので、VSIX の展開で古い時刻を持つ新しい版を写さないことが
+  あった。`tools/Deploy-Mcp.ps1` は印に触らないので、開発版を置いても、拡張の版が変わるまで拡張は上書きしない。
+- 開発中とテスト中の拡張（`extensionMode` が Production でない）は、置き場に写さない。e2e は開発モードで拡張を動かすので、印の
+  無い置き場に、リポジトリにある古いパッケージのサーバーを写しうる（置き場は入れた拡張か `Deploy-Mcp.ps1` のもの）。
+
 
 ## 4. 誤りの報告
 

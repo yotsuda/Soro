@@ -46,12 +46,13 @@ try {
 
     # What the place holds that this build does not is taken away: the place is the server's alone. (A build that
     # carried .NET itself left hostfxr.dll there; the server of today, which runs on the .NET that is installed, then
-    # took the place for that .NET, found none of it, and did not start.)
+    # took the place for that .NET, found none of it, and did not start.) The extension's mark (.copied-from: which
+    # server it copied there) stays, so the extension does not write over this build until its own server changes.
     $kept = [System.Collections.Generic.HashSet[string]]::new([string[]]@(Get-ChildItem $staging -Recurse -File | ForEach-Object { [System.IO.Path]::GetRelativePath($staging, $_.FullName) }), [System.StringComparer]::OrdinalIgnoreCase)
     $gone = 0
     foreach ($file in Get-ChildItem $Destination -Recurse -File) {
         $relative = [System.IO.Path]::GetRelativePath($Destination, $file.FullName)
-        if ($kept.Contains($relative) -or $file.Name -like '*.old-*') { continue }
+        if ($kept.Contains($relative) -or $file.Name -like '*.old-*' -or $relative -eq '.copied-from') { continue }
         try { Remove-Item -LiteralPath $file.FullName -Force; $gone++ } catch { }      # held: next time
     }
     Get-ChildItem $Destination -Recurse -Directory | Sort-Object { $_.FullName.Length } -Descending | Where-Object { -not (Get-ChildItem -LiteralPath $_.FullName -Force) } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }

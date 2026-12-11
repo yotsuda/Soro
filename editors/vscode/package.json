@@ -462,9 +462,10 @@
     }
   },
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --target=node18 --sourcemap",
+    "build": "esbuild src/extension.ts src/uninstall.ts --bundle --outdir=out --external:vscode --format=cjs --platform=node --target=node18 --sourcemap",
     "typecheck": "tsc --noEmit",
-    "unit": "esbuild test/unit/mcpOffer.test.ts --bundle --platform=node --format=cjs --outfile=out/test/mcpOffer.test.js && node --test out/test/mcpOffer.test.js",
+    "unit": "esbuild test/unit/mcpOffer.test.ts test/unit/mcpPlace.test.ts --bundle --platform=node --format=cjs --outdir=out/test && node --test out/test/mcpOffer.test.js out/test/mcpPlace.test.js",
+    "vscode:uninstall": "node ./out/uninstall.js",
     "icons": "node scripts/icons.js"
   },
   "devDependencies": {

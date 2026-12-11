@@ -249,7 +249,8 @@ there is), and exports.
 - **VS Code's chat** (1.101 and later) is offered it as soon as the extension is installed.
 - **Claude Code**: where it is installed, Soro asks once whether to add the server to it; nothing is added
   without your saying so. **Soro: Add the MCP Server to Claude Code** in the Command Palette adds it
-  at any time, **Soro: Remove the MCP Server from Claude Code** takes it off again.
+  at any time, **Soro: Remove the MCP Server from Claude Code** takes it off again. Uninstalling
+  the extension takes the server's copy away, and its registration with Claude Code if it points there.
 
 ## Requirements
 
