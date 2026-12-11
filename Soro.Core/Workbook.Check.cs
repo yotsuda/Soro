@@ -481,7 +481,7 @@ public sealed partial class Workbook
     string Shown(Value v) => v switch
     {
         EmptyValue => "empty",
-        TextValue t => $"\"{t.S}\"",
+        TextValue t => $"\"{t.S.Replace("\"", "\"\"")}\"",
         ErrorValue e => $"error {e.Code}",
         _ => Format(v),
     };

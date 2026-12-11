@@ -15,8 +15,8 @@ public sealed partial class Workbook
     /// (`TABLE show COLUMN, COLUMN` with or without a condition after it: those columns of them, in that order);
     /// anything else is an expression, as in a `value` line: `sum(明細.金額 where 役割 = "実装")`.
     /// </summary>
-    /// <para><paramref name="places"/>: rows are listed with where each is written (`db.csv:3`, as `mark at` names it). A list of marked rows always is.</para>
-    public string Query(string text, int maxRows = 50, bool places = false)
+    /// <para><paramref name="places"/>: rows are listed with where each is written (`db.csv:3`, as `mark at` names it). A list of marked rows always is. Null: so for the rows of a table that reads files (a row of a pivot, or of a table written in the book, is in none).</para>
+    public string Query(string text, int maxRows = 50, bool? places = null)
     {
         var answer = Asked(text, maxRows, places);
         // (`and` and `or` side by side without parentheses: how it was read, after the answer. DESIGN.md §11.105.)
@@ -34,6 +34,12 @@ public sealed partial class Workbook
         if (t.Decl.Sort is [var (first, _), ..] && t.Find(first) is { } sorted && Times(sorted)) return sorted;
         return t.Columns.FirstOrDefault(Times);
     }
+
+    // The questions that are no formula, as the question is read and as it is checked before the book is (`Unreadable`):
+    // one pattern for both, so the check never refuses what the question reads (DESIGN.md §11.107).
+    static readonly Regex MarkedQuery = new(@"^(\S+)\s+marked(?:\s+(\d+)|\s+within\s+(.+))?$", RegexOptions.CultureInvariant);
+    static readonly Regex AroundQuery = new(@"^(\S+)\s+around\s+(.+?)\s+within\s+(.+)$", RegexOptions.CultureInvariant);
+    static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+(.+):(\d+)$", RegexOptions.CultureInvariant);
 
     static string? MixedIn(string text)
     {
@@ -65,7 +71,7 @@ public sealed partial class Workbook
     // (DESIGN.md §11.106).
     string? Around(string text, int maxRows)
     {
-        if (Regex.Match(text.Trim(), @"^(\S+)\s+around\s+(.+?)\s+within\s+(.+)$") is not { Success: true } asked || FindTable(asked.Groups[1].Value) is not { } t) return null;
+        if (AroundQuery.Match(text.Trim()) is not { Success: true } asked || FindTable(asked.Groups[1].Value) is not { } t) return null;
         if (Evaluate(asked.Groups[3].Value.Trim()) is not SpanValue { S: var length }) return $"`within` is followed by a length of time: {t.Name} around 2026-11-12 14:53:22 within 30s (or 5min, 2h)";
         if (TimeColumn(t) is not { } time) return $"'{t.Name}' has no column of times to look about those moments by";
         var moments = new List<DateTime>();
@@ -95,7 +101,7 @@ public sealed partial class Workbook
     // up to the next row (a stack trace whose end is past the 500 characters a cell keeps, DESIGN.md §11.106).
     string? WholeRow(string text)
     {
-        if (Regex.Match(text.Trim(), @"^(\S+)\s+at\s+(.+):(\d+)$") is not { Success: true } asked || FindTable(asked.Groups[1].Value) is null) return null;
+        if (WholeRowQuery.Match(text.Trim()) is not { Success: true } asked || FindTable(asked.Groups[1].Value) is null) return null;
         string said = asked.Groups[2].Value.Trim().Trim('"');
         int line = int.Parse(asked.Groups[3].Value);
         var files = DataFiles.Where(f => Names(said, f)).ToList();
@@ -133,7 +139,7 @@ public sealed partial class Workbook
         return $"{FileName(file)}:{start}, the row whole ({lines.Count} lines{(more ? $", the first {MostWholeLines}" : "")}{within}):\n" + string.Join("\n", lines.Select(l => "  " + l.TrimEnd()));
     }
 
-    string Asked(string text, int maxRows, bool places)
+    string Asked(string text, int maxRows, bool? places)
     {
         if (Around(text, maxRows) is { } nearby) return nearby;
         if (WholeRow(text) is { } whole) return whole;
@@ -142,7 +148,7 @@ public sealed partial class Workbook
         // before and after it, in the table's order.
         // `TABLE marked within 30s`: with the rows of so long before and after each, by the table's time (a log of many
         // lines a second beside one of a few a day: so many rows says nothing there. DESIGN.md §11.105).
-        if (System.Text.RegularExpressions.Regex.Match(text.Trim(), @"^(\S+)\s+marked(?:\s+(\d+)|\s+within\s+(.+))?$") is { Success: true } asked && FindTable(asked.Groups[1].Value) is { } marking)
+        if (MarkedQuery.Match(text.Trim()) is { Success: true } asked && FindTable(asked.Groups[1].Value) is { } marking)
         {
             if (!HasMarks(marking)) return $"'{marking.Name}' marks no rows: write `mark CONDITION` or `mark at FILE:LINE` under it.";
             int around = asked.Groups[2].Success ? int.Parse(asked.Groups[2].Value) : 0;
@@ -185,7 +191,8 @@ public sealed partial class Workbook
         {
             var sb = new StringBuilder();
             sb.AppendLine($"{t.Name}: {rows.Count} of {Listed(t).Count} rows");
-            if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only, places);
+            // (Where each is written, by default for the rows of files: what a finding cites, and `mark at` names.)
+            if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only, places ?? (!t.Decl.IsPivot && Under(t, rows[0]).Table != null));
             return sb.ToString().TrimEnd();
         }
         if (said != null) return said;
@@ -636,7 +643,13 @@ public sealed partial class Workbook
             try { ExprParser.Parse(formula); return null; }
             catch (SyntaxException e) { return $"cannot read {what}: {e.Message}"; }
         }
-        if (Regex.IsMatch(text, @"^\S+\s+marked(\s+\d+)?$")) return null;
+        if (MarkedQuery.Match(text) is { Success: true } marked) return marked.Groups[3].Success ? Try("the length", marked.Groups[3].Value) : null;
+        if (WholeRowQuery.IsMatch(text)) return null;
+        if (AroundQuery.Match(text) is { Success: true } around)
+        {
+            foreach (var part in TopLevelParts(around.Groups[2].Value)) if (Try($"`{part.Trim()}`", part) is { } bad) return bad;
+            return Try("the length", around.Groups[3].Value);
+        }
         if (GroupParts(text) is var (_, shown, condition, keys, _, wrong, _))
         {
             if (wrong != null) return wrong;

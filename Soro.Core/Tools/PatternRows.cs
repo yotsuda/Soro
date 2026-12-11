@@ -82,15 +82,17 @@ public static class PatternRows
         static string Of(string type) => type switch
         {
             // (Its offset only when written straight after it, `+09:00` or `Z`; and taken whole, never given back: a
-            // line is read as every other line is. One written after a blank is a column of its own, `{tz}`.)
+            // line is read as every other line is. One written after a blank is said so: `{時刻:datetime} {時刻:zone}`.)
             "datetime" => @"(?>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)",
+            // (The zone of a time written apart from it, under the time's name: the two are one column, DESIGN.md §11.107.)
+            "zone" => @"(?:Z|[+-]\d{2}:?\d{2})",
             "date" => @"\d{4}[-/]\d{2}[-/]\d{2}",
             "time" => @"\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?",
             "int" => @"[+-]?\d+",
             "number" => @"[+-]?\d+(?:[.,]\d+)?",
             "word" => @"\w+",
             "text" => ".*?",
-            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, text"),
+            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, text, zone"),
         };
         var parts = new List<(string? Name, string Text)>();   // a column, or what is written
         var written = new StringBuilder();
@@ -398,7 +400,9 @@ public static class PatternRows
             else if (kind == Line.Row)
             {
                 Close();
-                _row = [.. names.Select(n => m!.Groups[n].Value.Trim())];
+                // (A name read twice is one column, what was read put together: a time and its zone written a blank after
+                // it, `{時刻:datetime} {時刻:zone}`, is `15:08:49.915+09:00`. DESIGN.md §11.107.)
+                _row = [.. names.Select(n => m!.Groups[n] is { Captures.Count: > 1 } twice ? string.Concat(twice.Captures.Select(c => c.Value.Trim())) : m.Groups[n].Value.Trim())];
                 clock?.Date(_row);
             }
             else if (_row != null)
@@ -568,10 +572,10 @@ public static class PatternRows
         bool spaced = Most((l, m) => after(l, m).StartsWith(' ') || after(l, m).StartsWith('\t'));
         bool levelBracket = level && Most((l, m) => m.Groups[2].Success && m.Groups[2].Value.StartsWith('['));
         bool dash = level && Most((l, m) => m.Groups[2].Success && l[(m.Groups[2].Index + m.Groups[2].Length)..].TrimStart().StartsWith("- "));
-        // (An offset written after a blank, `15:08:30.860 +09:00`, is a column of its own: a datetime takes only one
-        // written straight after it.)
+        // (An offset written after a blank, `2026-12-02 15:08:30.860 +09:00`: the time's zone, under its name, `{時刻:zone}`
+        // (DESIGN.md §11.107). After a time without its day, a column of its own: a time of a day has no zone.)
         bool spacedOffset = Most((l, m) => Regex.IsMatch(m.Groups[1].Value, @"\s[+-]\d{2}:?\d{2}$"));
-        string head = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" : "{時刻:time}") + (spacedOffset ? " {時差}" : "") + (bracketed ? "]" : "")
+        string head = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" + (spacedOffset ? " {時刻:zone}" : "") : "{時刻:time}" + (spacedOffset ? " {時差}" : "")) + (bracketed ? "]" : "")
             + (arrow ? " => " : spaced ? " " : "")
             + (level ? (levelBracket ? "[{重さ}]" : "{重さ}") + (dash ? " - " : " ") : "");
         // (Tags in brackets after the level, `[UiPath.Studio] [4]`: a column each.)

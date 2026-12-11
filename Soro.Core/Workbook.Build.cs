@@ -516,6 +516,7 @@ public sealed partial class Workbook
     {
         var d = new TableDecl($"{pivot.Name} ({level})", pivot.Decl.At) { SourceTable = pivot.Decl.SourceTable, IsPivot = true, PivotCols = pivot.Decl.PivotCols, Cell = pivot.Decl.Cell };
         d.PivotRows.AddRange(pivot.Decl.PivotRows.Take(level));
+        foreach (var name in d.PivotRows) if (_madeFor.TryGetValue((pivot.Name, name), out var inner)) _madeFor[(d.Name, name)] = inner;
         d.Cols.AddRange(pivot.Decl.Cols);
         var t = new TableData(d);
         // What is wrong with the pivot is said of the pivot itself: not once more for this.
@@ -1167,8 +1168,13 @@ public sealed partial class Workbook
                 string which = untellable > 1
                     ? $"{untellable:#,0} of the {source.RowCount:#,0} rows of '{source.Name}' (the first: {Quote(RowLabel(source, at + failed.Untold))}); they are left out"
                     : $"the row {Quote(RowLabel(source, at + failed.Untold))} of '{source.Name}'; it is left out";
+                // (A name of what the pivot comes to: a `where` is of the rows before they are grouped. How to keep the groups by
+                // what they come to, said in full: DESIGN.md §11.107.)
+                string after = t.Decl.IsPivot && Names(where.Root).FirstOrDefault(n => source.Find(n) == null && t.Decl.Cols.Any(c => c.Name == n)) is { } made
+                    ? $". A pivot's `where` is of the rows of '{source.Name}' before they are grouped, and '{made}' is what a group comes to: to keep the groups by it, a table of the pivot, `table 残り from {t.Name}` with `where {where.Text}` under it"
+                    : "";
                 Error("SR233", failed.Error is { } e
-                    ? $"`where {where.Text}` cannot be told for {which}: {e}"
+                    ? $"`where {where.Text}` cannot be told for {which}: {e}{after}"
                     : $"`where {where.Text}` must come to true or false for each row, but it is {failed.Kind} for {which}", t.Decl.WhereAt, t.Name);
             }
         }
@@ -1654,7 +1660,7 @@ public sealed partial class Workbook
             if (c == null) Error("SR205", $"'{source.Name}' has no column '{name}' to {purpose} (columns: {ColumnNames(source)})", d.At, t.Name);
             return c;
         }
-        var rowColumns = d.PivotRows.Select(n => Need(n, "make rows from")).ToList();
+        var rowColumns = d.PivotRows.Select(n => Need(_madeFor.GetValueOrDefault((t.Name, n), n), "make rows from")).ToList();
         var spread = d.PivotCols == null ? null : Need(d.PivotCols, "spread into columns");
         if (rowColumns.Contains(null) || (d.PivotCols != null && spread == null)) return;
         Column[] keys = [.. rowColumns.Select(c => c!)];
@@ -1678,7 +1684,7 @@ public sealed partial class Workbook
             foreach (var set in groups.Sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);
             if (count > MaxPivotRows)
             {
-                Error("SR224", $"pivot '{t.Name}' would have more than {MaxPivotRows:#,0} rows ({string.Join(" × ", groups.Sets.Select(s => s.Values.Count))}): every combination of {string.Join(", ", d.PivotRows)} gets a row", d.At, t.Name);
+                Error("SR224", $"pivot '{t.Name}' would have more than {MaxPivotRows:#,0} rows ({string.Join(" × ", groups.Sets.Select(s => s.Values.Count))}): every combination of {string.Join(", ", d.PivotRows)} gets a row. To list rows as they are, a table: `table 一覧 from {source.Name}` with `where …` under it", d.At, t.Name);
                 return null;
             }
             groups.RowCount = (int)count;
@@ -1696,7 +1702,7 @@ public sealed partial class Workbook
             var values = sets[k].Values;
             stride /= Math.Max(values.Count, 1);
             int step = stride;
-            var c = new Column(rowColumns[k]!.Name, ColumnKind.Data)
+            var c = new Column(d.PivotRows[k], ColumnKind.Data)
             {
                 Type = rowColumns[k]!.Type,
                 Cells = CellStore.Of([.. Enumerable.Range(0, n).Select(g => values[g / step % values.Count])]),
@@ -1769,6 +1775,9 @@ public sealed partial class Workbook
         return (values, index);
     }
 
+    // The columns pivots calculate in their sources under another name than written, as (pivot, name written) => name there.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(string Pivot, string Name), string> _madeFor = new();
+
     void ApplyDeclarations(TableData t)
     {
         foreach (var d in t.Decl.Cols)
@@ -1777,6 +1786,16 @@ public sealed partial class Workbook
             // (A column said in each source is calculated there, and stands here as the sources' columns: see Union.)
             if (d.ByPart != null) { if (t.Find(d.Name) is { } said) said.Decl ??= d; continue; }
             var existing = t.Find(d.Name);
+            // A pivot's `rows 内容 = firstLine(内容)`, of a name its source has: the pivot's column is a new table's, and may
+            // be named so. Here it is a column of a name no formula can write (`内容 (pivot エラー)`), which the pivot groups
+            // by under the name written (DESIGN.md §11.107).
+            if (d.Formula != null && existing != null && t.Decl.ForPivots.FirstOrDefault(p => ReferenceEquals(p.Col, d)).Pivot is { } pivot)
+            {
+                var inner = $"{d.Name} (pivot {pivot})";
+                _madeFor[(pivot, d.Name)] = inner;
+                t.Columns.Add(new Column(inner, ColumnKind.Computed) { Type = type, Decl = d });
+                continue;
+            }
             if (d.Formula != null)
             {
                 if (existing != null) Error("SR204", $"'{t.Name}' already has a column '{d.Name}'; a formula needs a new name", d.At, t.Name, d.Name);

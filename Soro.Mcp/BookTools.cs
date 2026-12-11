@@ -6,7 +6,7 @@ namespace Soro.Mcp;
 
 /// <summary>An edit to a book: <see cref="Old"/> copied from the book as it stands, replaced by <see cref="New"/>.</summary>
 public sealed record BookEdit(
-    [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true.")] string Old,
+    [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true. Empty: `new` is added at the end of the book (a table, a page).")] string Old,
     [property: Description("What replaces it.")] string New,
     [property: Description("Replace every occurrence instead of exactly one.")] bool All = false);
 
@@ -113,7 +113,7 @@ public static class BookTools
         [Description("The book's absolute path (.soro).")] string path,
         [Description("`TABLE`, `TABLE where CONDITION`, `TABLE show COLUMN, COLUMN [where CONDITION]`, or an expression.")] string query,
         [Description("The most rows to list (default 50).")] int rows = 50,
-        [Description("List each row with where it is written, as a last column `at` (`db.csv:3`): to report a row by its file and line, or to write `mark at` for it. (A list of marked rows always has it.)")] bool places = false,
+        [Description("List each row with where it is written, as a last column `at` (`db.csv:3`): to report a row by its file and line, or to write `mark at` for it. Default: so for the rows of a table that reads files, not for a pivot or a table written in the book. (A list of marked rows always has it.)")] bool? places = null,
         [Description("Optional: the name of a scenario or the title of a test of the book. The question is then asked of the book as it is there.")] string? @in = null,
         IProgress<ProgressNotificationValue>? progress = null)
     {

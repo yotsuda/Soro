@@ -29,6 +29,8 @@ public static class BookWriter
             for (int i = 0; i < edits!.Count; i++)
             {
                 var old = edits[i].Old.Replace("\r\n", "\n");
+                // (No `old`: `new` goes at the end of the book, after a line between, a table or a page added. DESIGN.md §11.107.)
+                if (old.Length == 0) { result = result.TrimEnd('\n') + "\n\n" + edits[i].New.Replace("\r\n", "\n").Trim('\n') + "\n"; continue; }
                 int count = old.Length == 0 ? 0 : result.Split(old).Length - 1;
                 if (count == 0) return (false, $"Nothing was written. Edit {i + 1}: `old` is not in the book. Copy it exactly from soro_readBook's source.");
                 if (count > 1 && !edits[i].All) return (false, $"Nothing was written. Edit {i + 1}: `old` occurs {count} times. Add a line around it so it occurs once, or set `all`.");

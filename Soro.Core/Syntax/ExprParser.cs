@@ -121,15 +121,28 @@ public sealed class ExprParser
             var right = Add();
             left = new BinaryExpr(op, left, right, left.Start, right.End);
         }
-        // `内容 has "timeout"`: the text holds that text somewhere; `型 not has "Heartbeat"`: it does not (as `not in`, it is
-        // `not (… has …)`, DESIGN.md §11.106).
-        else if (IsWord("has") || IsWord("not") && At(1, "has"))
+        // `内容 has "timeout"`: the text holds that text somewhere; `starts`, `ends`: at its start, at its end. `not has`: it
+        // does not (as `not in`, `not (… has …)`, DESIGN.md §11.106). A list in parentheses is any of them, `内容 has ("A",
+        // "B")`, said with `or` as `in` is (§11.107); `not has (…)`, none of them.
+        else if (TextOps.FirstOrDefault(op => IsWord(op) || IsWord("not") && At(1, op)) is { } textOp)
         {
             bool not = IsWord("not");
             _pos += not ? 2 : 1;
-            var right = Add();
-            var has = new BinaryExpr("has", left, right, left.Start, right.End);
-            left = not ? new UnaryExpr("not", has, left.Start, right.End) : has;
+            var parts = new List<Expr>();
+            int end;
+            if (IsSym("(") && ListAhead())
+            {
+                _pos++;
+                parts.Add(Add());
+                while (IsSym(",")) { _pos++; parts.Add(Add()); }
+                end = Cur.End;
+                Expect(")");
+            }
+            else { parts.Add(Add()); end = parts[0].End; }
+            var any = parts.Select(p => (Expr)new BinaryExpr(textOp, left, p, left.Start, p.End))
+                .Aggregate((a, b) => new BinaryExpr("or", a, b, left.Start, b.End));
+            if (any is BinaryExpr { Op: "or" } or) any = or with { End = end };
+            left = not ? new UnaryExpr("not", any, left.Start, end) : any;
         }
         // `重さ in ("Error", "Warn")`, `重さ not in (…)`: as SQL, KQL and Python say it. It is `=` to one of them, said with
         // `or`, so it is calculated, read back and handed to Excel as that is (DESIGN.md §11.100).
@@ -147,6 +160,23 @@ public sealed class ExprParser
             left = not ? new UnaryExpr("not", any, left.Start, end) : any is BinaryExpr or ? or with { End = end } : any;
         }
         return left;
+    }
+
+    static readonly string[] TextOps = ["has", "starts", "ends"];
+
+    // Whether the parentheses that open here hold a list (a comma at their own depth): `has ("A", "B")`, not `has ("A" + x)`.
+    bool ListAhead()
+    {
+        int depth = 0;
+        for (int k = _pos; k < _tokens.Count; k++)
+        {
+            var t = _tokens[k];
+            if (t.Kind != Tok.Sym) continue;
+            if (t.Text is "(" or "[") depth++;
+            else if (t.Text is ")" or "]") { if (--depth == 0) return false; }
+            else if (t.Text == "," && depth == 1) return true;
+        }
+        return false;
     }
 
     // Whether the token so many after the current one is this word or sign.
@@ -262,7 +292,8 @@ public sealed class ExprParser
         Expr? arg = null, where = null;
         var by = new List<string>();
         string? sort = null;
-        bool aggregate = Aggregates.Contains(name.Text);
+        // (`first(全体 where …)` and `last(…)`, a row of a table, are written as an aggregate is: DESIGN.md §11.107.)
+        bool aggregate = Aggregates.Contains(name.Text) || name.Text is "first" or "last";
 
         if (aggregate)
         {

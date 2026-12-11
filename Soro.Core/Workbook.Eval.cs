@@ -232,7 +232,7 @@ public sealed partial class Workbook
 
             case CallExpr c:
             {
-                var v = c.IsAggregate ? Aggregate(c, ctx) : Scalar(c, ctx);
+                var v = c.IsAggregate ? c.Name is "first" or "last" ? RowOf(c, ctx) : Aggregate(c, ctx) : Scalar(c, ctx);
                 if (c.IsAggregate) Trace(ctx, c, v);
                 return v;
             }
@@ -332,14 +332,29 @@ public sealed partial class Workbook
             {
                 var name = ((NameSeg)p.Segs[1]).Name;
                 var col = table.Find(name);
-                if (col == null) return Err("SR201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table)})");
-                Ctx? at = null;
-                for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
-                if (at == null)
-                    return Err("SR207", $"'{head}.{name}' is a whole column: put it in an aggregate like sum({head}.{name}), or name one row with {head}[key].{name}");
-                v = Read(table, at.Row, col);
+                // `全体.実行.秒`: of a row of 全体, its source 実行's column (empty for a row of another source).
+                if (col == null && p.Segs.Count > 2 && p.Segs[2] is NameSeg ofSource && HasPart(table, name))
+                {
+                    Ctx? row = null;
+                    for (var c = ctx; c != null && row == null; c = c.Outer) if (c.Table == table) row = c;
+                    if (row == null)
+                        return Err("SR207", $"'{head}.{name}.{ofSource.Name}' is a whole column: put it in an aggregate like max({head}.{name}.{ofSource.Name})");
+                    var (of, ofRow) = PartOf(table, row.Row, name)!.Value;
+                    if (of.Find(ofSource.Name) is not { } ofColumn) return Err("SR201", $"'{name}' has no column '{ofSource.Name}' (columns: {ColumnNames(of)})");
+                    v = ofRow < 0 ? EmptyValue.Instance : Read(of, ofRow, ofColumn);
+                    next = 3;
+                }
+                else
+                {
+                    if (col == null) return Err("SR201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table)})");
+                    Ctx? at = null;
+                    for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
+                    if (at == null)
+                        return Err("SR207", $"'{head}.{name}' is a whole column: put it in an aggregate like sum({head}.{name}), or name one row with {head}[key].{name}");
+                    v = Read(table, at.Row, col);
+                }
             }
-            next = 2;
+            next = Math.Max(next, 2);
         }
         else
         {
@@ -391,6 +406,8 @@ public sealed partial class Workbook
             return Err("SR209", $"'.{name}' needs a row of a table or a date before it, but what stands there is {Kind(v)}; give the column a table as its type (col NAME : TABLE)");
         var of = Of(rv);
         var col = of.Find(name);
+        // `.at`: where the row is written, as `mark at` names it (`Robot0.log:37247`); empty for a row of no file.
+        if (col == null && name == "at") return PlaceName(of, rv.Row) is { } place ? new TextValue(place) : EmptyValue.Instance;
         if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}' (columns: {ColumnNames(of)})");
         return Read(of, rv.Row, col);
     }
@@ -461,12 +478,18 @@ public sealed partial class Workbook
 
         // `内容 has "timeout"`: whether a text holds another somewhere, large and small letters alike (as a search does).
         // An empty cell holds nothing.
-        if (b.Op == "has")
+        // (`starts` and `ends` alike: at its start, at its end.)
+        if (b.Op is "has" or "starts" or "ends")
         {
-            if (r is not TextValue part) return Err("SR303", $"`has` looks for a text, but in '{ctx.Formula.Slice(b)}' the right is {Kind(r)}: write it in quotes");
+            if (r is not TextValue part) return Err("SR303", $"`{b.Op}` looks for a text, but in '{ctx.Formula.Slice(b)}' the right is {Kind(r)}: write it in quotes");
             if (l is EmptyValue) return BoolValue.False;
-            if (l is not TextValue whole) return Err("SR303", $"`has` looks in a text, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)}");
-            return BoolValue.Of(whole.S.Contains(part.S, StringComparison.OrdinalIgnoreCase));
+            if (l is not TextValue whole) return Err("SR303", $"`{b.Op}` looks in a text, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)}");
+            return BoolValue.Of(b.Op switch
+            {
+                "starts" => whole.S.StartsWith(part.S, StringComparison.OrdinalIgnoreCase),
+                "ends" => whole.S.EndsWith(part.S, StringComparison.OrdinalIgnoreCase),
+                _ => whole.S.Contains(part.S, StringComparison.OrdinalIgnoreCase),
+            });
         }
 
         // Two texts put together: `level + ": " + message`. (An empty cell beside a text is no text at all: nothing is put
@@ -634,23 +657,48 @@ public sealed partial class Workbook
         if (_tables.TryGetValue(alias, out var whole))
             for (var c = ctx; c != null; c = c.Outer) if (c.Table == whole) return null;
         for (var c = ctx; c != null; c = c.Outer)
+            if (c.Table != null && PartOf(c.Table, c.Row, alias) is { } found) return found;
+        return null;
+    }
+
+    // The source of that name of the table of several sources a table's row is of (followed up through the tables made
+    // from it), and the row there (-1: the row is of another source). Null: the table is of no such table.
+    (TableData Part, int Row)? PartOf(TableData t, int row, string alias)
+    {
+        while (row >= 0 && row < t.RowCount)
         {
-            if (c.Table == null) continue;
-            var (t, row) = (c.Table, c.Row);
-            while (row >= 0 && row < t.RowCount)
+            foreach (var col in t.Columns)
             {
-                foreach (var col in t.Columns)
-                {
-                    if (col.Joined == null) continue;
-                    foreach (var part in col.Joined)
-                        if (part.Table?.PartAlias == alias) { Note(t.Rows); return (part.Table, part.Rows[row]); }
-                    break;
-                }
-                if (t.Source is not { } from) break;
-                (t, row) = (from, t.SourceRow(row));
+                if (col.Joined == null) continue;
+                foreach (var part in col.Joined)
+                    if (part.Table?.PartAlias == alias) { Note(t.Rows); return (part.Table, part.Rows[row]); }
+                break;
             }
+            if (t.Source is not { } from) break;
+            (t, row) = (from, t.SourceRow(row));
         }
         return null;
+    }
+
+    // Whether a table, or one it is made from, is of several sources one of which has that name: in an aggregate over its
+    // rows, `実行.秒` is that source's column of each row, not the table 実行 (DESIGN.md §11.107).
+    static bool HasPart(TableData? t, string alias)
+    {
+        for (int depth = 0; t != null && depth < 64; t = t.Source, depth++)
+            foreach (var col in t.Columns)
+            {
+                if (col.Joined == null) continue;
+                if (col.Joined.Any(part => part.Table?.PartAlias == alias)) return true;
+                break;
+            }
+        return false;
+    }
+
+    static bool IsPartHere(string alias, Ctx ctx)
+    {
+        for (var c = ctx; c != null; c = c.Outer)
+            if (HasPart(c.Table, alias) || HasPart(c.Group?.Source, alias)) return true;
+        return false;
     }
 
     Value Place(CallExpr c, Ctx ctx)
@@ -723,7 +771,7 @@ public sealed partial class Workbook
         return null;
     }
 
-    const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, source, asof, and the aggregates sum, count, avg, min, max, median, product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {
@@ -793,6 +841,27 @@ public sealed partial class Workbook
             default:
                 return Err("SR216", $"unknown function '{c.Name}' (functions: {Functions})");
         }
+    }
+
+    // `first(全体 where 内容 has "UserHost.dll")`, `last(…)`: the first or the last row of a table, in its order, that the
+    // condition holds for (empty: none). Its columns after a point, and `.at`, where it is written: what a finding says of
+    // one row (its time, its place, how long after another) is read from the book, not written by hand (DESIGN.md §11.107).
+    Value RowOf(CallExpr c, Ctx ctx)
+    {
+        if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out var t) || c.By.Count > 0 || c.Sort != null)
+            return Err("SR216", $"{c.Name}(TABLE where CONDITION) is the {c.Name} row of a table, in its order, that the condition holds for: {c.Name}(全体 where 内容 has \"timeout\").時刻, {c.Name}(…).at");
+        Note(t.Rows);
+        var rows = Listed(t);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            int r = rows[c.Name == "first" ? i : rows.Count - 1 - i];
+            if (c.Where == null) return new RowValue(t.Name, r);
+            var w = Chooses(Eval(c.Where, ctx.Inner(t, r)));
+            if (w is ErrorValue) return w;
+            if (w is not BoolValue holds) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(c.Where)}' is {Kind(w)}");
+            if (holds.B) return new RowValue(t.Name, r);
+        }
+        return EmptyValue.Instance;
     }
 
     // ---- aggregates ----
@@ -1400,7 +1469,7 @@ public sealed partial class Workbook
         {
             switch (e)
             {
-                case PathExpr { Segs: [NameSeg head, NameSeg, ..] } when _tables.TryGetValue(head.Name, out var t) && !IsColumnHere(head.Name, ctx):
+                case PathExpr { Segs: [NameSeg head, NameSeg, ..] } when _tables.TryGetValue(head.Name, out var t) && !IsColumnHere(head.Name, ctx) && !IsPartHere(head.Name, ctx):
                     return t;
                 case UnaryExpr u: return Visit(u.Operand);
                 case MemberExpr m: return Visit(m.Of);

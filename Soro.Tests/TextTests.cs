@@ -210,7 +210,9 @@ public class TextTests
         Assert.Contains("the columns come before the condition", wb.Embed("{{ items where amount > 1000円 show id }}"));
         Assert.DoesNotContain("| id |", wb.Embed("{{ items: id }}"));
         // Asked on the command line and by an AI (soro query), it is the same question.
-        Assert.Equal("items: 1 of 2 rows\n    amount  id\n  1,200 円  b", wb.Query("items show amount, id where kind = \"server\"").Replace("\r\n", "\n"));
+        // (Where each row is written, as rows of a file are listed by default: what a finding cites. DESIGN.md §11.107.)
+        Assert.Equal("items: 1 of 2 rows\n    amount  id  at\n  1,200 円  b   data.csv:3", wb.Query("items show amount, id where kind = \"server\"").Replace("\r\n", "\n"));
+        Assert.Equal("items: 1 of 2 rows\n    amount  id\n  1,200 円  b", wb.Query("items show amount, id where kind = \"server\"", places: false).Replace("\r\n", "\n"));
     }
 
     [Theory]

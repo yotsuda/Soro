@@ -66,7 +66,7 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    out before the pattern with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). What goes on a row is cut at
    500 characters, and the rest is said (memory: a log's bodies would be held whole). A row whole, as
    the file has it (a stack trace deeper than that): `soro_query` `全体 at Robot.log:69864` (the line
-   `places: true` gives). A day that is only in the name of the file or its folder
+   the column `at` gives). A day that is only in the name of the file or its folder
    (`2025-11-30_Orch1.log`): `day fileDate()` under the table, beside a `format` that reads the time
    as `{時刻:time}`: `時刻` is then a time with its day, and a time an hour or more earlier than the
    one before is of the next day (a log over midnight). Many logs in folders:
@@ -110,7 +110,10 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    A level `level` makes nothing of (`UiPath.Studio.Helm`: a line read a column off) is said (SR236),
    with the first row: look at that line against the `format`. A column in brackets, `[{発信}]`, runs
    to its bracket; a time takes the offset written straight after it (`+09:00`), and one after a blank
-   is a column of its own (`{時刻:datetime} {時差} [{重さ}]`).
+   is its zone, under its name (`{時刻:datetime} {時刻:zone} [{重さ}]`): one column, the time with its
+   zone, so logs of other zones are not read wrong without a word. Many kinds of lines to leave out
+   at once: `内容 not has ("Connect timed out", "HeartbeatV2")`; a line that starts so,
+   `内容 starts "Started "` (no counting of letters with `left`).
    **Summing up the errors of several sources**: group by the source too, `by 元, 型`, or a pivot of
    each: a `top 20` of them all is the largest source's (195 of Studio's once hid an Oidc
    `AuthorizeSignIn timed out` and a Helm error that a session before had found). **An event without
@@ -184,8 +187,8 @@ few and writes the book (it says so); the whole is read when the book is asked, 
 5. **Mark what matters**, so you and the user can come back to it:
    - by a condition, under the table: `mark 重さ = "Error"`, `mark 内容 has "timeout"`;
    - one row, at the margin of the book (not under a table): `mark at db.csv:2, web.log:2`. It marks
-     that row in every table that reads the file. Where a row is: `soro_query` with `places: true`
-     adds a column `at` (`db.csv:2`) to every row listed. A file name found in several folders
+     that row in every table that reads the file. Where a row is: `soro_query` lists the rows of a
+     file's table with a column `at` (`db.csv:2`). A file name found in several folders
      (`Robot.log` of each day) is not enough (SR235): copy `at` as given, with its folder.
 6. **Read around the marks**: `soro_query` `全体 marked within 30s`: each marked row with the rows of
    every source 30 seconds before and after it (by the table's time), `*` on the marked ones; `全体
@@ -345,7 +348,8 @@ are and where to look.
    ````
    `{{ VALUE }}` is a number, `{{ TABLE where … }}` those rows as a table. **No number by hand**, a
    share least of all: `text(A / B, "0%")` (a session wrote "93%" by hand beside counts it quoted;
-   it was 74%). Beside it: the tables
+   it was 74%), nor a time or a place of one row: `first(全体 where …).時刻`, `.at`, and two such
+   times less one another for how long between (`{{ first(b).時刻 - first(a).時刻 }}`). Beside it: the tables
    the findings rest on (`slow`, a pivot by source), `mark` on the rows that matter, a `check` for
    what must hold from now on, and a ```` ```md ```` under the book saying in a line what it is.
 3. **Point to it**: "open `incident.soro` and its preview (Ctrl+K V), tab *Findings*". Each table,

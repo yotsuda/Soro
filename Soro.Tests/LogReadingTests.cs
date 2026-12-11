@@ -409,8 +409,15 @@ public class LogReadingTests
         Assert.Equal("+09:00", wb.Format(wb.GetCell(h, 2, h.Find("tz")!)));
         Assert.Equal(@"^\[(?<a>[^\]]+)]\s*(?<b>.*)$", PatternRows.FromFormat("[{a}] {b}"));
         Assert.Equal(@"^(?<a>[^,]+),(?<b>.*)$", PatternRows.FromFormat("{a},{b}"));
-        // soro_inspectFile says the offset as a column, and the tags each line writes as many of.
-        Assert.Contains("  format \"{時刻:datetime} {時差} [{重さ}] [{発信}] {内容}\"", Inspector.Describe(Path.Combine(dir, "Helm.log")));
+        // soro_inspectFile says the offset written a blank after the time as the time's zone, and the tags each line
+        // writes as many of. Read so, the two are one column: the time with its zone (DESIGN.md §11.107).
+        Assert.Contains("  format \"{時刻:datetime} {時刻:zone} [{重さ}] [{発信}] {内容}\"", Inspector.Describe(Path.Combine(dir, "Helm.log")));
+        var zoned = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {時刻:zone} [{重さ}] [{発信}] {内容}\"\n", dir);
+        var hz = zoned.FindTable("h")!;
+        Assert.Empty(zoned.Diagnostics);
+        Assert.Equal(Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(h, r, h.Find("時刻")!))), Enumerable.Range(0, 3).Select(r => zoned.Format(zoned.GetCell(hz, r, hz.Find("時刻")!))));
+        Assert.Equal(["+09:00"], hz.Find("時刻")!.Zones);
+        Assert.Equal(["Information", "Information", "Error"], Enumerable.Range(0, 3).Select(r => zoned.Format(zoned.GetCell(hz, r, hz.Find("重さ")!))));
         Assert.Contains("  format \"{時刻:time} => [{重さ}] [{発信}] [{スレッド}] {内容}\"", Inspector.Describe(Path.Combine(dir, "2026-11-12_UiPath.Studio.log")));
     }
 
@@ -598,5 +605,113 @@ public class LogReadingTests
         var (_, last) = BookWriter.Propose(path, null, [new TextEdit("  sort 時刻\n", "  sort 時刻 desc\n")]);
         Assert.Contains("given with their rows (u)", last);
         Assert.Contains("Startup", changed);
+    }
+
+    // ---- the seventh time (DESIGN.md §11.107) ----
+
+    [Fact]
+    public void A_sources_column_in_an_aggregate_over_the_rows_of_several_sources_is_of_each_row()
+    {
+        var dir = Helm();
+        var wb = new Workbook(HelmAndStudio, dir);
+        // By the source's column, of each group: as the source itself has it (not the whole of the table s in each).
+        var mixed = wb.Query("u show n = count(s.内容), m = max(len(s.内容)) by s.スレッド");
+        var own = wb.Query("s show n = count(内容), m = max(len(内容)) by スレッド");
+        string Rows(string answer) => string.Join("\n", answer.Replace("\r\n", "\n").Split('\n').Skip(2).TakeWhile(l => !l.StartsWith("In the book")).Select(l => l.Trim()).Where(l => l.Length > 0 && !char.IsWhiteSpace(l[0])).Order());
+        Assert.Equal("4  2  6\n7  1  5", Rows(own));
+        // (And the group of the rows of other sources, where the column is empty: none.)
+        Assert.Equal("0\n4  2  6\n7  1  5", Rows(mixed));
+        // `全体.実行.x`: the source's column of each row of the table of several sources.
+        Assert.Equal(wb.Embed("{{ max(len(s.内容)) }}"), wb.Embed("{{ max(len(u.s.内容)) }}"));
+        Assert.Equal("3", wb.Embed("{{ count(u.s.内容) }}"));
+    }
+
+    [Fact]
+    public void The_questions_that_are_no_formula_pass_the_check_before_the_book_is_read()
+    {
+        var dir = Helm();
+        var path = Path.Combine(dir, "logs.soro");
+        File.WriteAllText(path, HelmAndStudio + "  mark 重さ = \"Error\"\n");
+        Assert.Contains("rows within 1s of 1 moments", Soro.Mcp.BookTools.Query(path, "u around 2026-12-02 15:08:49.5 within 1s"));
+        Assert.Contains("the row whole", Soro.Mcp.BookTools.Query(path, "u at Helm.log:3"));
+        Assert.Contains("shown with the rows within 2s", Soro.Mcp.BookTools.Query(path, "u marked within 2s"));
+        Assert.Contains("cannot read", Soro.Mcp.BookTools.Query(path, "u around 2026-12-02 15:08:49.5 within 1s +"));
+    }
+
+    [Fact]
+    public void A_quote_inside_a_text_is_written_twice()
+    {
+        Assert.Equal("Started \"C:\\x.dll\"", ((TextLit)ExprParser.Parse("\"Started \"\"C:\\x.dll\"\"\"").Root).Value);
+        Assert.Equal("", ((TextLit)ExprParser.Parse("\"\"").Root).Value);
+        // (`\"` as other languages write it: said how it is written here.)
+        var said = Assert.Throws<SyntaxException>(() => ExprParser.Parse("内容 has \"Started \\\"\""));
+        Assert.Contains("written twice", said.Message);
+        var dir = Helm();
+        var wb = new Workbook(HelmAndStudio, dir);
+        Assert.Equal("0", wb.Embed("{{ count(u where 内容 has \"\"\"\") }}"));
+    }
+
+    [Fact]
+    public void Starts_ends_and_has_of_several_say_where_a_text_is_and_which_of_many()
+    {
+        var dir = Helm();
+        var wb = new Workbook(HelmAndStudio, dir);
+        Assert.Equal(wb.Embed("{{ count(u where left(lower(内容), 6) = \"[trace\") }}"), wb.Embed("{{ count(u where 内容 starts \"[Trace\") }}"));
+        Assert.Equal("1", wb.Embed("{{ count(u where 内容 starts \"[Trace\") }}"));
+        // (Large and small letters alike, as `has`: Studio's `Failed` ends so.)
+        Assert.Equal(wb.Embed("{{ count(u where right(lower(内容), 6) = \"failed\") }}"), wb.Embed("{{ count(u where 内容 ends \"failed\") }}"));
+        // Any of several, as `in` is; `not has (…)`: none of them.
+        Assert.Equal(wb.Embed("{{ count(u where 内容 has \"OpenProject\" or 内容 has \"Startup\") }}"), wb.Embed("{{ count(u where 内容 has (\"OpenProject\", \"Startup\")) }}"));
+        Assert.Equal(wb.Embed("{{ count(u where not (内容 has \"OpenProject\" or 内容 has \"Startup\")) }}"), wb.Embed("{{ count(u where 内容 not has (\"OpenProject\", \"Startup\")) }}"));
+        // (Parentheses that are no list stay a text: `has ("Open" + "Project")`.)
+        Assert.Equal(wb.Embed("{{ count(u where 内容 has \"OpenProject\") }}"), wb.Embed("{{ count(u where 内容 has (\"Open\" + \"Project\")) }}"));
+        var t = new Workbook("table t\n  key k\n  col a : text\n  - a, xy\n  col s = a starts \"x\"\n", TestDirs.New());
+        Assert.Equal("(LEFT(t[[#This Row],[a]],LEN(\"x\"))=\"x\")", new ExcelFormula(t, x => x.Name, v => v).ForColumn(t.FindTable("t")!, t.FindTable("t")!.Find("s")!));
+    }
+
+    [Fact]
+    public void A_pivots_where_on_what_it_comes_to_says_how_to_keep_the_groups()
+    {
+        var dir = Helm();
+        var wb = new Workbook(HelmAndStudio + "pivot 発信別 from u\n  rows 重さ\n  col 件数 = count()\n  where 件数 > 1\n", dir);
+        var d = Assert.Single(wb.Diagnostics, d => d.Code == "SR233");
+        Assert.Contains("a table of the pivot, `table 残り from 発信別` with `where 件数 > 1` under it", d.Message);
+    }
+
+    [Fact]
+    public void A_pivots_rows_may_be_named_as_the_column_they_are_made_of()
+    {
+        var dir = Helm();
+        var wb = new Workbook(HelmAndStudio + "pivot 文 from u\n  rows 内容 = firstLine(内容)\n  col n = count()\n", dir);
+        Assert.Empty(wb.Diagnostics);
+        var p = wb.FindTable("文")!;
+        Assert.Equal("内容", p.Columns[0].Name);
+        Assert.Contains(Enumerable.Range(0, p.RowCount), r => wb.Format(wb.GetCell(p, r, p.Columns[0])).EndsWith("OpenProject failed"));
+        // (Not shown in its source, which keeps its own 内容.)
+        Assert.DoesNotContain("内容 (pivot 文)", string.Join(",", wb.FindTable("u")!.Shown.Select(c => c.Name)));
+    }
+
+    [Fact]
+    public void First_and_last_name_a_row_whose_columns_and_place_a_finding_quotes()
+    {
+        var dir = Helm();
+        var wb = new Workbook(HelmAndStudio, dir);
+        Assert.Equal("Helm.log:3", wb.Embed("{{ first(h where 重さ = \"Error\").at }}"));
+        Assert.Equal("Error", wb.Embed("{{ last(u where 内容 has \"OpenProject\").重さ }}"));
+        Assert.Equal(wb.Embed("{{ max(u.時刻) - min(u.時刻) }}"), wb.Embed("{{ last(u).時刻 - first(u).時刻 }}"));
+        // None: empty.
+        Assert.Equal("", wb.Embed("{{ first(u where 内容 has \"nothing like it\").時刻 }}"));
+        Assert.Contains("first(TABLE where CONDITION)", wb.Embed("{{ first(内容) }}"));
+    }
+
+    [Fact]
+    public void An_edit_without_old_adds_at_the_end_of_the_book()
+    {
+        var dir = Helm();
+        var path = Path.Combine(dir, "logs.soro");
+        Assert.True(BookWriter.Propose(path, HelmAndStudio, null).Written);
+        var (written, message) = BookWriter.Propose(path, null, [new TextEdit("", "pivot 重さ別 from u\n  rows 重さ\n  col n = count()\n")]);
+        Assert.True(written, message);
+        Assert.EndsWith("  sort 時刻\n\npivot 重さ別 from u\n  rows 重さ\n  col n = count()\n", File.ReadAllText(path));
     }
 }

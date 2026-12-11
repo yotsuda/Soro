@@ -47,9 +47,20 @@ public static partial class Lexer
 
             if (c == '"')
             {
-                int close = s.IndexOf('"', i + 1);
-                if (close < 0) throw new SyntaxException("a string is not closed with \"");
-                tokens.Add(new Token(Tok.String, s[(i + 1)..close], i, close + 1));
+                // A quote inside a text is written twice, as CSV, Excel and SQL write it: "Started """ (DESIGN.md §11.107).
+                var text = new System.Text.StringBuilder();
+                int close = i + 1;
+                for (; close < s.Length; close++)
+                {
+                    if (s[close] != '"') { text.Append(s[close]); continue; }
+                    if (close + 1 < s.Length && s[close + 1] == '"') { text.Append('"'); close++; continue; }
+                    break;
+                }
+                if (close >= s.Length)
+                    throw new SyntaxException(text.ToString().Contains("\\\"")
+                        ? "a string is not closed with \": a quote inside a text is written twice, \"Started \"\"\" (not \\\")"
+                        : "a string is not closed with \"");
+                tokens.Add(new Token(Tok.String, text.ToString(), i, close + 1));
                 i = close + 1;
                 continue;
             }

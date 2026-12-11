@@ -132,6 +132,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     "!=" => $"({l}<>{r})",
                     // (The text anywhere in it, large and small letters alike: as SEARCH finds it.)
                     "has" => $"ISNUMBER(SEARCH({r},{l}))",
+                    "starts" => $"(LEFT({l},LEN({r}))={r})",
+                    "ends" => $"(RIGHT({l},LEN({r}))={r})",
                     _ => $"({l}{b.Op}{r})",
                 };
             }
