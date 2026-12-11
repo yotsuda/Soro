@@ -222,7 +222,7 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
   one on another: parts of each whole), `line`, `area` (a line with what is under it filled) and `pie`
   (the parts of one whole: one `y` column, a slice for each row, no `by`; what is zero or less is left
   out). The other lines under it are the same for every kind: `y COLUMN, …` the numbers drawn (one mark for each
-  row of the table; left out, every column of numbers but the keys), `x COLUMN` what they are drawn along (left out: the key), `by COLUMN` one
+  row of the table, in the order it lists them: a pivot's `sort` and `top` too; left out, every column of numbers but the keys), `x COLUMN` what they are drawn along (left out: the key), `by COLUMN` one
   series for each value of that column, of one column drawn. Chart a pivot, not raw rows: at most
   500 places along the bottom are drawn.
 - `colors NAME` and `style NAME`, at the margin for every chart of the book or under one chart for

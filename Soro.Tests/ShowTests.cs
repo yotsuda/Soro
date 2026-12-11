@@ -99,6 +99,19 @@ public class ShowTests
     }
 
     [Fact]
+    public void A_chart_of_a_sorted_pivot_draws_its_rows_in_the_order_the_pivot_lists_them()
+    {
+        // (Its bars stood in the order of its groups, while its grid listed them largest first.)
+        var wb = Calc("pivot 大きい順 from 月次\n  rows 科目\n  col 実績計 = sum(実績 ?? 0円)\n  sort 実績計\n\n"
+            + "chart 順 from 大きい順\n  kind bar\n  y 実績計\n\npivot 上位 from 月次\n  rows 科目\n  col 実績計 = sum(実績 ?? 0円)\n  sort 実績計 desc\n  top 1\n\n"
+            + "chart 一つ from 上位\n  kind pie\n  y 実績計\n");
+        Assert.Equal(["通信費", "外注費"], wb.Charts[0].Categories);
+        Assert.Equal([28600, 990000], wb.Charts[0].Series[0].Values);
+        // `top`: only what the pivot lists.
+        Assert.Equal(["外注費"], wb.Charts[1].Categories);
+    }
+
+    [Fact]
     public void A_chart_without_y_draws_every_column_of_numbers_and_a_kind_alone_is_said_as_two_lines()
     {
         // (DESIGN.md §11.114: as a pivot of counts is drawn whole; its keys go along the bottom.)

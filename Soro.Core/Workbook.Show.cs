@@ -193,26 +193,29 @@ public sealed partial class Workbook
         }
         string Label(int row) => string.Join(" / ", along.Select(c => Format(GetCell(t, row, c))));
 
+        // The rows as the table lists them: a pivot's `sort` and `top` (its bars stood in the order of its groups while its
+        // grid listed them by its sort), and none of the combinations no row stands behind.
+        var rows = Listed(t);
         var categories = new List<string>();
         var series = new List<ChartSeries>();
         if (by == null)
         {
-            int shown = Math.Min(t.RowCount, MostCategories);
-            for (int r = 0; r < shown; r++) categories.Add(Label(r));
-            foreach (var c in values) series.Add(new ChartSeries(c!.Name, [.. Enumerable.Range(0, shown).Select(r => Number(GetCell(t, r, c)))]));
-            if (t.RowCount > shown) TooMany(d, t.RowCount);
+            var drawn = rows.Take(MostCategories).ToList();
+            foreach (int r in drawn) categories.Add(Label(r));
+            foreach (var c in values) series.Add(new ChartSeries(c!.Name, [.. drawn.Select(r => Number(GetCell(t, r, c)))]));
+            if (rows.Count > drawn.Count) TooMany(d, rows.Count);
         }
         else
         {
             // One place along the bottom for each label, in the order they come (a table is in the order its rows are);
             // one series for each value of the column the chart is split by.
             var place = new Dictionary<string, int>();
-            for (int r = 0; r < t.RowCount; r++) place.TryAdd(Label(r), place.Count);
+            foreach (int r in rows) place.TryAdd(Label(r), place.Count);
             if (place.Count > MostCategories) TooMany(d, place.Count);
             categories.AddRange(place.Keys.Take(MostCategories));
             var each = Distinct(t, by);
             var lines = each.ToDictionary(e => e.Key, _ => new double?[categories.Count]);
-            for (int r = 0; r < t.RowCount; r++)
+            foreach (int r in rows)
             {
                 int at = place[Label(r)];
                 if (at < categories.Count) lines[KeyText(GetCell(t, r, by))][at] = Number(GetCell(t, r, values[0]!));
@@ -221,7 +224,7 @@ public sealed partial class Workbook
         }
 
         // The unit of the numbers drawn: that of the first of them (a calculated column has no declared type to ask).
-        var first = Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, values[0]!)).OfType<NumberValue>().FirstOrDefault();
+        var first = rows.Select(r => GetCell(t, r, values[0]!)).OfType<NumberValue>().FirstOrDefault();
         var unit = first == null ? "" : first.Percent ? "%" : first.Unit.ToString();
         return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
         {
