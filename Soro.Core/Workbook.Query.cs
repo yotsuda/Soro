@@ -18,6 +18,7 @@ public sealed partial class Workbook
     /// <para><paramref name="places"/>: rows are listed with where each is written (`db.csv:3`, as `mark at` names it). A list of marked rows always is. Null: so for the rows of a table that reads files (a row of a pivot, or of a table written in the book, is in none).</para>
     public string Query(string text, int maxRows = 50, bool? places = null)
     {
+        text = ShowFirst(text);
         var answer = Asked(text, maxRows, places);
         // (`and` and `or` side by side without parentheses: how it was read, before the answer, where it is read before the
         // rows are (after a table of 60 rows it was passed over). DESIGN.md §11.105, §11.108.)
@@ -367,8 +368,7 @@ public sealed partial class Workbook
             try { where = ExprParser.Parse(m.Groups[3].Value); }
             catch (SyntaxException ex)
             {
-                // (`TABLE where … show A, B`: the columns come first, as `sum(x where …)` says what before which rows.)
-                said = Regex.IsMatch(m.Groups[3].Value, @"\sshow\s") ? $"the columns come before the condition: {t.Name} show A, B where …" : $"cannot read the condition: {ex.Message}";
+                said = $"cannot read the condition: {ex.Message}";
                 return null;
             }
             foreach (int r in Listed(t))
@@ -560,6 +560,7 @@ public sealed partial class Workbook
 
     string QuotedNow(string question, bool code)
     {
+        question = ShowFirst(question);
         string Plain(string text) => code ? text.Replace('\n', ' ').Replace("\r", "").Replace('`', '\'')
             : Regex.Replace(text.Replace('\n', ' ').Replace("\r", ""), @"[\\`*_\[\]<|]", @"\$0");
         // (What cannot be answered may be answered once the book names what it asks for: it is not taken again.)
@@ -597,6 +598,21 @@ public sealed partial class Workbook
     }
 
     // ---- a question that groups: `TABLE show count(), max(ms) where … by COLUMN, COLUMN top 5` ----
+
+    // `TABLE where COND show A, B …` as `TABLE show A, B where COND …`: before `by` (and `around`, `marked`, `sort`, `top`)
+    // the columns and the condition are either way round, each read one way alone (DESIGN.md §11.113). A `where` after
+    // `by` is not moved: it could be meant of the groups (SQL's HAVING, KQL's `where` after `summarize`), and is said.
+    static string ShowFirst(string text)
+    {
+        text = text.Trim();
+        int where = TopLevel(text, " where ");
+        if (where < 0 || TopLevel(text, " show ", where + 7) is not (>= 0 and var show)) return text;
+        if (TopLevel(text, " by ") is >= 0 and var by && by < show) return text;
+        int end = text.Length;
+        foreach (var word in new[] { " by ", " around ", " marked", " sort ", " top " })
+            if (TopLevel(text, word, show + 6) is >= 0 and var at && at < end) end = at;
+        return text[..where] + text[show..end] + text[where..show] + text[end..];
+    }
 
     // Where a word stands in a question at the top (not in brackets or quotes): -1 when it does not.
     static int TopLevel(string text, string word, int from = 0)
@@ -653,8 +669,10 @@ public sealed partial class Workbook
             string key = string.Join(", ", keys);
             wrong = $"`by` groups rows here (not KQL's `top N by`, which sorts): the {kql.Groups[2].Value} rows with the largest {key}: {table} sort {key} desc top {kql.Groups[2].Value}; the {kql.Groups[2].Value} groups with the most rows: {table} by {key} top {kql.Groups[2].Value}";
         }
-        else if (TopLevel(" " + condition + " ", " show ") >= 0)
-            wrong = $"what each group shows comes before the condition: {table} show count() where … by …";
+        // (After `by`, a condition could be of the groups (SQL's HAVING, KQL's `where` after `summarize`) or of the rows:
+        // not guessed. DESIGN.md §11.113.)
+        else if (TopLevel(" " + tail + " ", " where ") >= 0)
+            wrong = $"a `where` after `by` could be of the rows or of the groups, and is not read: of the rows, before `by` ({table} show count() where … by …); of the groups, a pivot of them and a table from it (`table 多い from P` with `where 件数 > 10`)";
         else if (keys.Count == 0)
             wrong = $"write the columns to group by after `by`: `{table} show count() by COLUMN`";
         return (table, shown, condition, keys, top, wrong, sort);
@@ -807,7 +825,7 @@ public sealed partial class Workbook
     /// </summary>
     public static string? Unreadable(string text)
     {
-        text = text.Trim();
+        text = ShowFirst(text);
         static string? Try(string what, string formula)
         {
             try { ExprParser.Parse(formula); return null; }

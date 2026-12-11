@@ -323,7 +323,7 @@ scenario 楽観                    test 通常の利益計算
 - **A whole column is not a value.** `明細.金額` needs an aggregate around it, or a row: `明細["設計"].金額`.
   Of a file's table without a key, a row by its place, as `at` gives it: `全体["Robot.log:75177"].内容`.
 
-**Written as other languages write it**: `==`, `&&`, `||`, `!`, `<>`, `is null`, `like`, `between`, `'text'`, `count(*)`, `order by`, `limit`, `having` are not Soro; each is refused with how Soro writes it (`=`, `and`, `or`, `not`, `!=`, `= empty`, `has`, `>= and <=`, `"text"`, `count()`, `sort`, `top`). In `soro_query`, `by` groups (`errors show count() by file top 5`; `sort NAME desc` after it, by the names of what is shown, orders the groups); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`.
+**Written as other languages write it**: `==`, `&&`, `||`, `!`, `<>`, `is null`, `like`, `between`, `'text'`, `count(*)`, `order by`, `limit`, `having` are not Soro; each is refused with how Soro writes it (`=`, `and`, `or`, `not`, `!=`, `= empty`, `has`, `>= and <=`, `"text"`, `count()`, `sort`, `top`). In `soro_query`, `by` groups (`errors show count() by file top 5`; `sort NAME desc` after it, by the names of what is shown, orders the groups); it does not sort as KQL's `top 5 by ms` does: `errors sort ms desc top 5`. Before `by`, `show` and `where` are either way round (`errors where status = 401 show count() by file`); a `where` after `by` is refused, as it could be of the rows or of the groups (SQL's `having`): the groups that count so are a pivot's, kept by a table from it with its `where`.
 
 The same mistake on every row is reported once for the column, with the first row and a count.
 A cell that only read a failed cell shows `#SR…` and is not reported again: fix the first.

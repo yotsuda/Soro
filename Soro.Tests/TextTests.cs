@@ -206,8 +206,9 @@ public class TextTests
         Assert.Contains("'items' has no column 'price' (columns: id, kind, amount, double)", wb.Embed("{{ items show id, price }}"));
         Assert.Contains("a column is missing after `items show`", wb.Embed("{{ items show id, }}").Replace("\\", ""));
         Assert.Contains("unknown table 'nobody'", wb.Embed("{{ nobody show id }}"));
-        // (DESIGN.md §11.89: `show` before `where`, and the colon it was written with once is not read so.)
-        Assert.Contains("the columns come before the condition", wb.Embed("{{ items where amount > 1000円 show id }}"));
+        // (DESIGN.md §11.113: `show` and `where` either way round; §11.89: the colon it was written with once is not read so.)
+        Assert.Equal(wb.Embed("{{ items show id where amount > 1000円 }}"), wb.Embed("{{ items where amount > 1000円 show id }}"));
+        Assert.Contains("| id |", wb.Embed("{{ items where amount > 1000円 show id }}"));
         Assert.DoesNotContain("| id |", wb.Embed("{{ items: id }}"));
         // Asked on the command line and by an AI (soro query), it is the same question.
         // (Where each row is written, as rows of a file are listed by default: what a finding cites. DESIGN.md §11.107.)

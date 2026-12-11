@@ -586,14 +586,15 @@ public class SourcesTests
         Assert.Matches(@"product\s+count\s+most\s*\n\s*desk\s+2\s+5", more);
         Assert.DoesNotContain("more rows", more);
         Assert.Contains("'o' has no column 'x' to group by", wb.Query("o by x"));
-        // DESIGN.md §11.90: what is shown comes first, as SQL and an aggregate write it. `show` after the condition is said
-        // with how to write it; a key named again among what is shown (as SQL names it in its SELECT) is taken, and stands
-        // first once.
-        Assert.Contains("comes before the condition", wb.Query("o where qty > 2 show count() by product"));
+        // DESIGN.md §11.113: before `by`, `show` and `where` are either way round (each is read one way alone); a `where`
+        // after `by`, of the rows or of the groups, is said. A key named again among what is shown (as SQL names it in its
+        // SELECT) is taken, and stands first once.
+        Assert.Contains("o show count() where qty > 2 by product — ", wb.Query("o where qty > 2 show count() by product"));
+        Assert.Contains("a `where` after `by` could be of the rows or of the groups", wb.Query("o show count() by product where count() > 1"));
         var again = wb.Query("o show product, count() by product");
         Assert.Matches(@"product\s+count\s*\n", again);
         Assert.DoesNotMatch(@"product\s+product", again);
-        Assert.Contains("comes before the condition", Workbook.Unreadable("o where qty > 2 show count() by product"));
+        Assert.Null(Workbook.Unreadable("o where qty > 2 show count() by product"));
         // The book is as it was.
         Assert.Single(wb.Tables);
     }

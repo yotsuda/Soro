@@ -1202,5 +1202,17 @@ public class LogReadingTests
         Assert.DoesNotContain("as `sort` and `top` say", report);
         Assert.Null(wb.OneFolder());
     }
+    [Fact]
+    public void Show_and_where_are_either_way_round_before_by()
+    {
+        var wb = new Workbook(TwoWritersBook, TwoWriters());
+        string Same(string q) => wb.Query(q).Replace("\r\n", "\n");
+        Assert.Equal(Same("t show 時刻, 内容 where 発信 = \"Js\" sort 時刻 desc top 2"), Same("t where 発信 = \"Js\" show 時刻, 内容 sort 時刻 desc top 2"));
+        Assert.Equal(Same("t show count() where 発信 = \"Js\" by 重さ sort 重さ"), Same("t where 発信 = \"Js\" show count() by 重さ sort 重さ"));
+        Assert.Equal(Same("t show 時刻 where 発信 = \"Js\" around 2026-12-01 10:02:00 within 1min"), Same("t where 発信 = \"Js\" show 時刻 around 2026-12-01 10:02:00 within 1min"));
+        // (A text with the words in it is not moved: they are in quotes.)
+        Assert.Contains("0 of 9 rows", Same("t show 時刻 where 内容 = \"a where b show c\""));
+        Assert.Contains("could be of the rows or of the groups", Same("t show count() by 発信 where count() > 1"));
+    }
 }
 
