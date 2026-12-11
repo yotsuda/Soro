@@ -76,12 +76,13 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    table 全体 from studio, robot
      zone +09:00
      col 時刻
-     col 重さ = upper(left(重さ, 3))
+     col 重さ = level(重さ)
      col 内容
        robot = if(本文 = "", 内容, 本文)
    ```
-   A text log named straight in `from` is said (SR223): it is no rows of JSON. `col 重さ = upper(left(重さ, 3))`
-   is the same formula in each source (its own `重さ`); a line under it is a source it differs in.
+   A text log named straight in `from` is said (SR223): it is no rows of JSON. `col 重さ = level(重さ)`
+   is the same formula in each source (its own `重さ`; `level` makes INF, Information and INFO one Info);
+   a line under it is a source it differs in. `exception(本文)` is the first exception a row names.
    Times without a zone beside times with one (+09:00) are said (SR228): when they are of the same
    clock, say it with `zone +09:00` (at the margin, for the book).
 2. **One table for all of them**, the rows of each source one under another, by time:

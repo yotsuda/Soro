@@ -274,4 +274,50 @@ public class LogReadingTests
         Assert.Contains(two.Diagnostics, d => d.Code == "SR235" && d.Message.Contains("names 2 files"));
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR235");
     }
+
+    // ---- what was left of the third time (DESIGN.md §11.103) ----
+
+    [Fact]
+    public void Level_says_a_level_however_a_log_writes_it_and_in_Excel_too()
+    {
+        var wb = new Workbook("table t\n  key k\n  col l : text\n  - a, INF\n  - b, Information\n  - c, warning\n  - d, ERR\n  - e, FTL\n  - f, dbg\n  - g, VRB\n  - h, odd \n  col n = level(l)\n", TestDirs.New());
+        var t = wb.FindTable("t")!;
+        Assert.Equal(["Info", "Info", "Warn", "Error", "Fatal", "Debug", "Trace", "odd"], Enumerable.Range(0, 8).Select(r => wb.Format(wb.GetCell(t, r, t.Find("n")!))));
+        var excel = new ExcelFormula(wb, x => x.Name, v => v).ForColumn(t, t.Find("n")!);
+        Assert.StartsWith("IF(OR(UPPER(TRIM(t[[#This Row],[l]]))=\"T\",", excel);
+        Assert.EndsWith(",\"Fatal\",TRIM(t[[#This Row],[l]])))))))", excel);
+    }
+
+    [Fact]
+    public void A_row_with_its_stack_under_it_is_taken_apart_by_firstLine_body_and_exception()
+    {
+        var dir = RobotBelow();
+        var wb = new Workbook("table r from Robot.log\n  pattern \"^(?<時刻>\\S+) => \\[(?<重さ>\\w+)\\] (?<内容>.*)$\"\n  col 頭 = firstLine(内容)\n  col 下 = body(内容)\n  col 例外 = exception(内容)\n", dir);
+        var r = wb.FindTable("r")!;
+        string Cell(int row, string col) => wb.Format(wb.GetCell(r, row, r.Find(col)!));
+        Assert.Equal("[UiPath.Service.UserHost] [Orchestrator.SignalR.HubConnection] [25.10.19.0]", Cell(1, "頭"));
+        Assert.Equal("System.TimeoutException: Connect timed out\n   at Foo.Bar()", Cell(1, "下"));
+        Assert.Equal("System.TimeoutException: Connect timed out", Cell(1, "例外"));
+        Assert.Equal("", Cell(0, "例外"));
+        Assert.Equal("Started", Cell(2, "下"));
+        var t = new Workbook("table t\n  key k\n  col s : text\n  - a, x\n  col f = firstLine(s)\n  col b = body(s)\n", TestDirs.New());
+        var excel = new ExcelFormula(t, x => x.Name, v => v);
+        Assert.Equal("TRIM(IFERROR(LEFT(t[[#This Row],[s]],FIND(CHAR(10),t[[#This Row],[s]])-1),t[[#This Row],[s]]))", excel.ForColumn(t.FindTable("t")!, t.FindTable("t")!.Find("f")!));
+        Assert.Equal("IFERROR(MID(t[[#This Row],[s]],FIND(CHAR(10),t[[#This Row],[s]])+1,LEN(t[[#This Row],[s]])),\"\")", excel.ForColumn(t.FindTable("t")!, t.FindTable("t")!.Find("b")!));
+    }
+
+    [Fact]
+    public void Shape_keeps_what_its_pattern_finds_and_a_zone_may_be_this_machines()
+    {
+        Assert.Equal("Status:404 after 9ms, Status:500 after 9ms", Workbook.Shape("Status:404 after 12ms, Status:500 after 7ms", new System.Text.RegularExpressions.Regex(@"Status:\d+")));
+        var wb = new Workbook("table t\n  key k\n  col s : text\n  - a, Status:404 in 12ms\n  col n = shape(s, \"Status:\\d+\")\n", TestDirs.New());
+        Assert.Equal("Status:404 in 9ms", wb.Format(wb.GetCell(wb.FindTable("t")!, 0, wb.FindTable("t")!.Find("n")!)));
+        var o = TimeZoneInfo.Local.GetUtcOffset(DateTime.Now);
+        var here = $"{(o < TimeSpan.Zero ? "-" : "+")}{o:hh\\:mm}";
+        var dir = RobotBelow();
+        bool Warned(string zone) => new Workbook(RobotRest + Studio + $"  zone {zone}\ntable u from r, s\n  col 時刻\n", dir).Diagnostics.Any(d => d.Code == "SR228");
+        // (The robot writes +09:00: `local` on a machine of that zone is the same.)
+        Assert.Equal(here != "+09:00", Warned("local"));
+        Assert.False(Warned("+09:00"));
+    }
 }

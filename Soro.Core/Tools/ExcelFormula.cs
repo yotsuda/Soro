@@ -154,6 +154,11 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 ("left", 2) => $"LEFT({args[0]},{args[1]})", ("right", 2) => $"RIGHT({args[0]},{args[1]})",
                 ("mid", 3) => $"MID({args[0]},{args[1]},{args[2]})", ("replace", 3) => $"SUBSTITUTE({args[0]},{args[1]},{args[2]})",
                 ("number", 1) => $"VALUE({args[0]})",
+                // (A level: each spelling compared, as level() does; another text as it is, trimmed.)
+                ("level", 1) => Workbook.LogLevels.Reverse().Aggregate($"TRIM({args[0]})", (rest, l) => $"IF(OR({string.Join(",", l.Spellings.Select(w => $"UPPER(TRIM({args[0]}))=\"{w}\""))}),\"{l.Level}\",{rest})"),
+                // (The first line and the rest, as cut at the first line break: a cell of Excel keeps them as CHAR(10).)
+                ("firstLine", 1) => $"TRIM(IFERROR(LEFT({args[0]},FIND(CHAR(10),{args[0]})-1),{args[0]}))",
+                ("body", 1) => $"IFERROR(MID({args[0]},FIND(CHAR(10),{args[0]})+1,LEN({args[0]})),\"\")",
                     _ => throw No($"the function '{c.Name}' has no Excel formula here"),
                 };
             }

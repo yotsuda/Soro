@@ -965,7 +965,9 @@ public static class BookParser
     {
         var zone = text.Trim();
         if (zone is "Z" or "z") return "Z";
-        if (!System.Text.RegularExpressions.Regex.IsMatch(zone, @"^[+-]\d{2}:\d{2}$")) throw new SyntaxException("write the zone as a time writes it: zone +09:00 (or zone Z)");
+        // (`zone local`: this machine's, as it is now: the clock the logs of this machine were written by.)
+        if (zone == "local") { var o = TimeZoneInfo.Local.GetUtcOffset(DateTime.Now); return $"{(o < TimeSpan.Zero ? "-" : "+")}{o:hh\\:mm}"; }
+        if (!System.Text.RegularExpressions.Regex.IsMatch(zone, @"^[+-]\d{2}:\d{2}$")) throw new SyntaxException("write the zone as a time writes it: zone +09:00 (or zone Z; zone local for this machine's)");
         return zone;
     }
 

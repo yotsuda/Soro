@@ -2252,7 +2252,11 @@ public sealed partial class Server(JsonRpc rpc)
         ("left", "left(text, count): its first letters"), ("right", "right(text, count): its last letters"), ("mid", "mid(text, from, count): letters from the from-th (from 1)"),
         ("replace", "replace(text, old, new): every old put as new"),
         ("match", "match(text, \"pattern\"): what a regular expression finds; with a group, what the group holds (match(内容, \"code=(\\d+)\"))"),
-        ("shape", "shape(text): the text with each run of digits 9 and each GUID <guid>, so lines that differ only by an id, a time or a count come to one (by shape(内容))"),
+        ("shape", "shape(text): the text with each run of digits 9, each GUID <guid>, a number in hex <hex> and what a URL asks ?…, so lines that differ only by an id, a time or a count come to one (by shape(内容)); shape(text, \"pattern\"): what the pattern finds is kept as it is"),
+        ("level", "level(text): a level of a log, however it is written, as one of Trace, Debug, Info, Warn, Error, Fatal (INF, Information and I are Info); another text as it is"),
+        ("exception", "exception(text): the first exception a text names, with what it says (System.TimeoutException: Connect timed out); empty when it names none"),
+        ("firstLine", "firstLine(text): the first line of a text that is not empty"),
+        ("body", "body(text): the lines of a text after its first that is not empty (the stack trace under an error)"),
     ];
     // What a row is read from: in a formula of a table that reads files. (Offered after what is used more.)
     static readonly (string Name, string For)[] Places =

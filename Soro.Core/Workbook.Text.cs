@@ -10,7 +10,7 @@ namespace Soro;
 public sealed partial class Workbook
 {
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "shape"];
+    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "shape", "level", "exception", "firstLine", "body"];
 
     // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
@@ -23,6 +23,52 @@ public sealed partial class Workbook
 
     /// <summary>A text with its GUIDs made &lt;guid&gt;, numbers in hex &lt;hex&gt;, what a URL asks after `?` `?…`, and each run of digits 9.</summary>
     public static string Shape(string text) => DigitRun.Replace(Hex.Replace(UrlAsks.Replace(Guid.Replace(text, "<guid>"), "?…"), "<hex>"), "9");
+
+    /// <summary>The same, but what <paramref name="keep"/> finds is kept as it is (`shape(内容, "Status:\d+")`): the parts between are shaped.</summary>
+    public static string Shape(string text, Regex keep)
+    {
+        var sb = new System.Text.StringBuilder();
+        int at = 0;
+        foreach (Match m in keep.Matches(text))
+        {
+            if (m.Length == 0) continue;
+            sb.Append(Shape(text[at..m.Index])).Append(m.Value);
+            at = m.Index + m.Length;
+        }
+        return sb.Append(Shape(text[at..])).ToString();
+    }
+
+    // What level() makes of the levels logs write (Serilog's INF, .NET's Information, a robot's INFO, I): one word each.
+    // Another text is as it is: nothing a log says is lost. DESIGN.md §11.103.
+    internal static readonly (string Level, string[] Spellings)[] LogLevels =
+    [
+        ("Trace", ["T", "TRC", "TRACE", "V", "VRB", "VERBOSE"]),
+        ("Debug", ["D", "DBG", "DEBUG"]),
+        ("Info", ["I", "INF", "INFO", "INFORMATION", "INFORMATIONAL", "NOTICE"]),
+        ("Warn", ["W", "WRN", "WARN", "WARNING"]),
+        ("Error", ["E", "ERR", "ERROR"]),
+        ("Fatal", ["F", "FTL", "FATAL", "CRIT", "CRITICAL"]),
+    ];
+
+    public static string Level(string text)
+    {
+        var said = text.Trim().ToUpperInvariant();
+        foreach (var (level, spellings) in LogLevels) if (spellings.Contains(said)) return level;
+        return text.Trim();
+    }
+
+    // The first exception a text names, and what it says on its line: `System.TimeoutException: Connect timed out`.
+    static readonly Regex Thrown = new(@"\b(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*Exception\b(?::[^\r\n]*)?", RegexOptions.CultureInvariant);
+
+    public static string Exception(string text) => Thrown.Match(text) is { Success: true } m ? m.Value.TrimEnd() : "";
+
+    // The first line of a text that is not empty, and the lines after it (a log's row with its stack trace under it).
+    static (string First, string After) Lines(string text)
+    {
+        var lines = text.Replace("\r\n", "\n").Split('\n');
+        int first = Array.FindIndex(lines, l => l.Trim().Length > 0);
+        return first < 0 ? ("", "") : (lines[first].Trim(), string.Join("\n", lines[(first + 1)..]).Trim('\n'));
+    }
 
     // The patterns of `match`, compiled once for each thread: a column of a log's rows runs one on every row (a million),
     // side by side (DESIGN.md §11.6). Of every version of every book (a book is made again at each edit; a pattern is the
@@ -131,9 +177,33 @@ public sealed partial class Workbook
             }
             case "shape":
             {
-                if (count != 1) return Usage("shape(TEXT)");
+                if (count is not (1 or 2)) return Usage("shape(TEXT), or shape(TEXT, \"PATTERN\"): what the pattern finds is kept as it is");
                 if (TextOf(0, out var s) is { } bad) return bad;
-                return new TextValue(Shape(s));
+                if (count == 1) return new TextValue(Shape(s));
+                if (TextOf(1, out var pattern) is { } badPattern) return badPattern;
+                var patterns = _patterns ??= [];
+                if (!patterns.TryGetValue(pattern, out var keep))
+                {
+                    try { keep = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1)); }
+                    catch (ArgumentException e) { return Err("SR303", $"'{pattern}' is not a pattern: {e.Message}"); }
+                    if (patterns.Count >= MostPatterns) patterns.Clear();
+                    patterns[pattern] = keep;
+                }
+                try { return new TextValue(Shape(s, keep)); }
+                catch (RegexMatchTimeoutException) { return Err("SR303", $"the pattern '{pattern}' took too long on '{(s.Length > 40 ? s[..40] + "…" : s)}'"); }
+            }
+            case "level" or "exception" or "firstLine" or "body":
+            {
+                if (count != 1) return Usage($"{c.Name}(TEXT)");
+                if (TextOf(0, out var s) is { } bad) return bad;
+                var made = c.Name switch
+                {
+                    "level" => Level(s),
+                    "exception" => Exception(s),
+                    "firstLine" => Lines(s).First,
+                    _ => Lines(s).After,
+                };
+                return made.Length == 0 ? EmptyValue.Instance : new TextValue(made);
             }
             case "len" or "trim" or "lower" or "upper":
             {

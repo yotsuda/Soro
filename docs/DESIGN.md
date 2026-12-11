@@ -5267,6 +5267,16 @@ table all from app as app, web.jsonl as web, db.csv as db
 
 **13. `else =`**: 複数の取り込み元から作った表の `col` の下の `else = …`（`default`、`otherwise`、`_` も）は、「取り込み元を挙げていないものの式は、`col` 行の式」と言う。ほかの言語の書き方への案内で、古い文法の移行案内ではない。§11.101 A の既定の式を、セッションは見つけられなかった。
 
-**取り入れないもの**:
-- `level(x)`: 対応は製品で違う。`upper(left(重さ, 3))` か、多分岐の `if` で書ける。
+**取り入れないもの**（のちに §11.103 で `level`・`exception`・`firstLine`・`body`・`shape` の `keep`・`zone local` を足した）:
 - 時間の長さ・IP・パスの正規化（`shape`）: 長さの数字は 9 になり、IP は `9.9.9.9` で揃う。パスは何を残すかが場合による。
+
+### 11.103 3 回目の残り: `level`、`exception`、`firstLine`・`body`、`shape` の `keep`、`zone local`
+
+§11.102 で見送ったものを、利用者の指示（2026-12-11「残りをやって」）で入れた。ソースごとの `pattern`（`source` の段）だけは、表を分ける形のまま（§11.102 の 5、利用者も同意）。
+
+- **`level(x)`**: ログの重さを 1 語にする。Trace（T, TRC, TRACE, V, VRB, VERBOSE）、Debug（D, DBG, DEBUG）、Info（I, INF, INFO, INFORMATION, INFORMATIONAL, NOTICE）、Warn（W, WRN, WARN, WARNING）、Error（E, ERR, ERROR）、Fatal（F, FTL, FATAL, CRIT, CRITICAL）。大小と前後の空白は見ない。どれでもなければ、そのまま（捨てない）。§11.102 では「製品で違う」として見送ったが、Serilog・.NET・log4net・Robot の綴りはこの表で尽きる。Excel では綴りごとの比較の `IF(OR(…))` を重ねる。
+- **`exception(x)`**: 文字列が最初に名前を出す例外と、その行の残り（`System.TimeoutException: Connect timed out`）。無ければ空。名前の規則は `(名前.)*名前Exception`。Excel には無い（`match` と同じ）。
+- **`firstLine(x)`、`body(x)`**: 空でない最初の行と、その後の行。`rest` を書かない表（スタックが最後のグループに付く）でも分けられる。要望の `line(x, n)` は、場所の関数 `line()` と名前がぶつかるので作らない。Excel では最初の `CHAR(10)` で切る。
+- **`shape(x, "PATTERN")`**: パターンが見つけた部分はそのまま残し、間だけを `shape` する（`shape(内容, "Status:\d+")` で、ステータスの番号は残し、時間は 9 に）。要望の `keep:` という名前付きの引数は、式の文法に無いので、2 つ目の引数にした。
+- **`zone local`**: この機械の、今の時間帯。この機械で書かれたログを読む本のため。夏時間のある所では、今の時間帯になる。
+- 時間の長さ・ID・IP は、`shape` が数字を 9 にするので、もう揃う（`Duration:9:9:9.9`、`Client 9`、`9.9.9.9`）。パスの末尾は、何を残すかが場合によるので、`keep` か `match` で書く。
