@@ -874,8 +874,9 @@ public class LogReadingTests
         // (Said when the book is written, not at each reading of it: Round 9.)
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR238");
         // (A folder in the user's own is written with the variable of it, for the book to be read on another's PC: Round 13.)
-        var local = Environment.GetEnvironmentVariable("LOCALAPPDATA")!.Replace('\\', '/');
-        var folder = at.StartsWith(local + "/", StringComparison.OrdinalIgnoreCase) ? "%LOCALAPPDATA%" + at[local.Length..] : at;
+        // (Linux and macOS have no LOCALAPPDATA: there the folder is written as it is.)
+        var local = Environment.GetEnvironmentVariable("LOCALAPPDATA")?.Replace('\\', '/').TrimEnd('/');
+        var folder = local is { Length: > 0 } && at.StartsWith(local + "/", StringComparison.OrdinalIgnoreCase) ? "%LOCALAPPDATA%" + at[local.Length..] : at;
         Assert.Contains($"3 paths begin with \"{folder}\": write `folder \"{folder}\"` once", wb.OneFolder());
     }
 
