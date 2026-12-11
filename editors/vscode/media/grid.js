@@ -892,7 +892,6 @@
     }
 
     function drawSummary() {
-        summary.hidden = false;
         const all = book.checks.length;
         const held = book.checks.filter(c => c.failed === 0 && c.notEvaluated === 0).length;
         const title = el('div', 'title');
@@ -972,12 +971,17 @@
         }
         // The book's own texts (```md at the margin): what it is about, over every table.
         // (Given only what changed of it, the text standing where it is: see same.)
+        // (A line with nothing on it is not drawn: a book of no title, no checks, no data file and no value had an empty line
+        // over its text.)
+        if (!book.title) title.querySelector(':scope > .name').remove();
+        const parts = [title, list].filter(part => part.childElementCount > 0);
+        summary.hidden = parts.length === 0 && !book.texts;
         const shownTexts = summary.querySelector(':scope > .texts');
         if (book.texts && shownTexts) {
             same(shownTexts, textsOf(book.texts));
             for (const n of [...summary.childNodes]) if (n !== shownTexts) n.remove();
-            shownTexts.before(title, list);
-        } else summary.replaceChildren(title, list, ...(book.texts ? [textsOf(book.texts)] : []));
+            shownTexts.before(...parts);
+        } else summary.replaceChildren(...parts, ...(book.texts ? [textsOf(book.texts)] : []));
         fitHead();
         slideHead(headGone);
     }
