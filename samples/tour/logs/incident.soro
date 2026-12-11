@@ -6,7 +6,7 @@ The slowest request took **{{ max(all.took) }}**; p95 **{{ percentile(all.took, 
 ```
 
 table app from app.log
-  pattern "^(?<time>\S+ \S+) \[(?<level>\w+)\] \[(?<thread>\w+)\] (?<message>.*)$"
+  format "{time:datetime} [{level}] [{thread}] {message}"
   col request = match(message, "req=(\w+)")
   col took = timespan(match(message, "(\d+ms)"))
   mark level = "ERROR"
