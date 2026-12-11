@@ -82,15 +82,16 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    each, with its own `format` (each is its own grid in the preview, and says its own rows), then
    one table of them all:
    ```
-   table studio from "Logs/*_UiPath.Studio*.log"
+   folder "%LOCALAPPDATA%/UiPath/Logs"
+   table studio from "*_UiPath.Studio*.log"
      day fileDate()
      format "{時刻:time} => [{重さ}] [{発信}] [{スレッド}] {内容}"
    table robot from "internal/Robot*.log"
      format "{時刻:datetime} => [{重さ}] [{発信}] [{タグ2}] [{版}] [{タグ4}]? [{タグ5}]? [{タグ6}]? {内容}"
-   table oidc from Oidc.log
+   table oidc from internal/Oidc.log
      rest 本文
      format "{時刻:datetime} => [{重さ}] [{発信}] {内容}"
-   table 実行 from "Logs/*_Execution.log"
+   table 実行 from "*_Execution.log"
    table 全体 from studio, robot, oidc, 実行
      zone +09:00
      col 時刻

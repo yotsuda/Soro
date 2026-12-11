@@ -336,7 +336,7 @@ public sealed partial class Workbook
                 : $"'{rest}' is a group of the pattern already: `rest` names another column, the one the lines under a row go into", t.Decl.At, t.Name);
             return;
         }
-        var pattern = t.Decl.SourceFile!;
+        var pattern = Expanded(t.Decl.SourceFile!);
         // One file, a pattern (`*.csv`), or several of either with commas between (`A.csv, B.csv`): read one after
         // another as one table, in the order they are written (the files of a pattern by their names). A file that is
         // named twice is read once. (A file whose own name has a comma in it is found as it is written.)

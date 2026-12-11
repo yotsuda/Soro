@@ -910,7 +910,7 @@ public static partial class BookParser
     // A formula whose windows (`prev`, `next`, `cumsum`, `runs`) count only the rows a condition holds of: ` where (…)` put
     // in each that has no `where` of its own, before its `by` or `sort`, as it is written.
     static readonly string[] Windows = ["prev", "next", "cumsum", "runs"];
-    static string WindowsOver(string formula, string condition)
+    internal static string WindowsOver(string formula, string condition)
     {
         var tokens = Lexer.Tokenize(formula);
         var put = new List<int>();

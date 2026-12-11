@@ -19,7 +19,32 @@ public sealed partial class Workbook
     /// The folder a file a table names is found in when its path is not whole: the book's `folder` (from
     /// <see cref="BaseDir"/> when it is not whole itself), else <see cref="BaseDir"/>.
     /// </summary>
-    public string FilesDir => Decl.Folder is { } folder ? Path.GetFullPath(Path.Combine(BaseDir, folder)) : BaseDir;
+    public string FilesDir => Decl.Folder is { } folder ? Path.GetFullPath(Path.Combine(BaseDir, Expanded(folder))) : BaseDir;
+
+    /// <summary>
+    /// A path as the book writes it, with what it names of the machine it is read on: `%LOCALAPPDATA%` and any other
+    /// variable of the environment, `~` at its start for the user's own folder. A place every PC has in the same place
+    /// (UiPath's logs) is written once for all of them, and the book is handed on as it is (DESIGN.md §11.113).
+    /// </summary>
+    internal static string Expanded(string path)
+    {
+        if (path.Contains('%')) path = Environment.ExpandEnvironmentVariables(path);
+        if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal))
+            path = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..];
+        return path;
+    }
+
+    // A whole path written as the variable of the folder it is in, when it is in the user's own (`C:/Users/me/AppData/Local/…`
+    // as `%LOCALAPPDATA%/…`): what to write for a book another reads on another PC. As it is, when it is in none.
+    static string Portable(string path)
+    {
+        var slashed = path.Replace('\\', '/');
+        foreach (var name in new[] { "LOCALAPPDATA", "APPDATA", "USERPROFILE" })
+            if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } at && at.Replace('\\', '/').TrimEnd('/') is var root
+                && (slashed.Equals(root, StringComparison.OrdinalIgnoreCase) || slashed.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase)))
+                return $"%{name}%" + slashed[root.Length..];
+        return slashed;
+    }
     public List<TableData> Tables { get; } = [];
     public List<CheckResult> Checks { get; } = [];
 
@@ -287,14 +312,17 @@ public sealed partial class Workbook
     // at each reading of it (DESIGN.md §11.109); nothing when the book says one. DESIGN.md §11.108.
     public string? OneFolder()
     {
-        if (Decl.Folder != null) return null;
+        // (A folder in the user's own, written whole: the book works on this PC alone. DESIGN.md §11.113.)
+        if (Decl.Folder != null)
+            return Path.IsPathRooted(Decl.Folder) && Portable(Decl.Folder) is var portable && portable != Decl.Folder.Replace('\\', '/')
+                ? $"the folder is in your own: write `folder \"{portable}\"`, and the book reads the same files on another's PC" : null;
         var whole = Decl.Tables.Select(d => (d.SourceFile, d.At)).Concat(Decl.Tables.SelectMany(d => d.Parts.Where(p => p.IsFile).Select(p => ((string?)p.Source, p.At))))
             .Where(f => f.Item1 is { } p && Path.IsPathRooted(p)).Select(f => (Parts: f.Item1!.Replace('\\', '/').Split('/'), f.At)).ToList();
         if (whole.Count < 3) return null;
         int common = 0;
         while (whole.All(w => common < w.Parts.Length - 1 && string.Equals(w.Parts[common], whole[0].Parts[common], StringComparison.OrdinalIgnoreCase))) common++;
         if (common < 3) return null;
-        var folder = string.Join("/", whole[0].Parts.Take(common));
+        var folder = Portable(string.Join("/", whole[0].Parts.Take(common)));
         return $"{whole.Count} paths begin with \"{folder}\": write `folder \"{folder}\"` once at the margin, and each path from there (`from \"{string.Join("/", whole[0].Parts.Skip(common))}\"`)";
     }
 

@@ -181,7 +181,7 @@ public sealed partial class Workbook
     /// </summary>
     internal bool Names(string said, string file)
     {
-        said = said.Replace('\\', '/').Trim('/');
+        said = Expanded(said).Replace('\\', '/').Trim('/');
         if (said.Length == 0) return false;
         var path = FullPath(file);
         if (Path.IsPathRooted(said)) return string.Equals(Path.GetFullPath(said).Replace('\\', '/'), path, StringComparison.OrdinalIgnoreCase);
@@ -379,6 +379,13 @@ public sealed partial class Workbook
                 int colon = place.LastIndexOf(':');
                 if (colon <= 0 || !int.TryParse(place[(colon + 1)..], out _)) continue;
                 var named = files.Where(f => Names(place[..colon], f)).ToList();
+                // (A place that marks nothing was said nothing: a session wrote `internal/Robot0.log:37245` by guess and could
+                // not tell whether a row was marked. Now each place marks a row, or it is said why not. DESIGN.md §11.113.)
+                if (named.Count == 0 && m.Condition == null && BookMarks.Contains(m))
+                    Say(new Diagnostic("SR254", Severity.Warning, $"'{place[..colon]}' names no file the book reads: the mark marks nothing. Copy the place as a question's `at` gives it", 0), m.At);
+                // (Asked as the rows are marked, so what is said and what is marked never differ.)
+                else if (named.Count == 1 && BookMarks.Contains(m) && !_keyed.Values.Concat(Tables).Any(t => t.Files.Contains(named[0], StringComparer.OrdinalIgnoreCase) && NamedRows(t, [place.Replace('\\', '/')]).Count > 0))
+                    Say(new Diagnostic("SR254", Severity.Warning, $"no row begins at line {place[(colon + 1)..]} of {FileName(named[0])}: the mark marks nothing (a line under a row's first, or past the end). Copy the place as a question's `at` gives it", 0), m.At);
                 if (named.Count > 1)
                     Say(new Diagnostic("SR235", Severity.Warning, $"'{place[..colon]}' names {named.Count} files the book reads ({string.Join(", ", named.Take(3).Select(FileName))}{(named.Count > 3 ? ", …" : "")}): the line is marked in each. Name one by its folder too: mark at {FileName(named[0])}:{place[(colon + 1)..]}", 0), m.At);
             }

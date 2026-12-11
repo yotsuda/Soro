@@ -118,7 +118,9 @@ public sealed partial class Workbook
         List<Column>? only = null;
         if (asked.Groups["show"] is { Success: true } show)
         {
-            if (!Showing(t, show.Value, made, out var listed, out var badShow) || !Made(t, about, made, about.Count, out badShow)) return badShow;
+            if (!Showing(t, show.Value, made, out var listed, out var badShow)) return badShow;
+            Over(made, asked.Groups["where"] is { Success: true } kept ? kept.Value : null);
+            if (!Made(t, about, made, about.Count, out badShow)) return badShow;
             only = listed;
         }
         var told = new StringBuilder();
@@ -262,7 +264,9 @@ public sealed partial class Workbook
             List<Column>? columns = null;
             if (asked.Groups["show"] is { Success: true } show)
             {
-                if (!Showing(marking, show.Value, made, out var listed, out var badShow) || !Made(marking, about, made, about.Count, out badShow)) return badShow;
+                if (!Showing(marking, show.Value, made, out var listed, out var badShow)) return badShow;
+                Over(made, asked.Groups["where"] is { Success: true } kept ? kept.Value : null);
+                if (!Made(marking, about, made, about.Count, out badShow)) return badShow;
                 columns = listed;
             }
             bool sign = around > 0 || within != null || named.Count > 0;
@@ -353,6 +357,7 @@ public sealed partial class Workbook
         {
             if (!Showing(t, m.Groups[2].Value, made, out var listed, out said)) return null;
             only = listed;
+            Over(made, m.Groups[3].Success ? m.Groups[3].Value : null);
         }
         var rows = new List<int>();
         if (!m.Groups[3].Success) rows.AddRange(Listed(t));
@@ -423,6 +428,16 @@ public sealed partial class Workbook
             if (!only.Contains(column)) only.Add(column);
         }
         return true;
+    }
+
+    // The formulas `show` says, their windows (`prev`, `runs`…) of the rows the question's condition keeps, as a pivot's
+    // `rows` are of its `where` (DESIGN.md §11.113).
+    static void Over(List<(Column Column, Formula Formula)> made, string? condition)
+    {
+        if (string.IsNullOrWhiteSpace(condition)) return;
+        for (int i = 0; i < made.Count; i++)
+            if (BookParser.WindowsOver(made[i].Formula.Text, condition) is var over && over != made[i].Formula.Text)
+                made[i] = (made[i].Column, ExprParser.Parse(over));
     }
 
     // The formulas `show` says, calculated for the rows that will be shown alone (a log of a million lines asked `show
@@ -682,6 +697,10 @@ public sealed partial class Workbook
             return $"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}); a formula of a row also groups (`日 = 日時.date`)";
         var keyed = new List<(string Name, Formula Formula)>();
         foreach (var k in keys) { if (Named(k, out var bad) is { } one) keyed.Add(one); else return $"cannot group so: {bad}"; }
+        // (The windows of a key are of the rows the condition keeps, as those of a pivot's `rows` are of its `where`: the
+        // runs of Svc's rows, not of every row of the table, where another writer filled Svc's silences. DESIGN.md §11.113.)
+        // (What is calculated; the keys stay as written, for the pivot the answer gives, whose `where` does the same.)
+        var counting = keyed.Select(k => condition.Length > 0 && BookParser.WindowsOver(k.Formula.Text, condition) is var over && over != k.Formula.Text ? ExprParser.Parse(over) : k.Formula).ToList();
         var columns = new List<(string Name, Formula Formula)>();
         foreach (var a in asked) { if (Named(a, out var bad) is { } one) columns.Add(one); else return $"cannot group so: {bad}"; }
         Formula? keep = null;
@@ -707,7 +726,7 @@ public sealed partial class Workbook
             var values = new Value[keyed.Count];
             for (int k = 0; k < keyed.Count; k++)
             {
-                values[k] = Eval(keyed[k].Formula.Root, RowCtx(table, r, keyed[k].Formula, null));
+                values[k] = Eval(counting[k].Root, RowCtx(table, r, counting[k], null));
                 if (values[k] is ErrorValue { Propagated: false } e) return $"cannot group so: `{keyed[k].Formula.Text}` of the row {Quote(RowLabel(table, r))}: error {e.Code}: {e.Message}";
             }
             var key = string.Join('\u001f', values.Select(v => v is EmptyValue ? "\u0000" : KeyText(v)));

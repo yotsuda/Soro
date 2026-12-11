@@ -524,7 +524,7 @@ public class SourcesTests
         var wb = new Workbook("table o from o.csv\n\npivot byRep from o\n  rows rep, product\n  col n = count()\n  col units = sum(qty)\n  total units\n  sort units desc\n  top 2\n\ntable big from o\n  sort qty desc\n  top 2\n\nvalue all = count(byRep.n)\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var report = TextReport.Render(wb, 10);
-        Assert.Contains("pivot byRep: 2 rows from o, key rep, product (2 of 9, as `sort` and `top` say)", report);
+        Assert.Contains("pivot byRep: 2 rows from o, key rep, product (4 combinations no row stands behind are left out; the first 2 of 5, as `top` says)", report);
         // The two with the most units, and the total of those two (as a filtered preview has it).
         Assert.Matches(@"a\s+pen\s+1\s+100\s*\n\s*c\s+pen\s+1\s+50\s*\n\s*total\s+150", report);
         Assert.Contains("byRep: 2 of 2 rows", wb.Query("byRep"));

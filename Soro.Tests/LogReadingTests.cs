@@ -871,7 +871,10 @@ public class LogReadingTests
             + $"table c from \"{at}/*_UiPath.Studio.log\"\n  day fileDate()\n  format \"{{時刻:time}} => [{{重さ}}] [{{発信}}] [{{スレッド}}] {{内容}}\"\n", ".");
         // (Said when the book is written, not at each reading of it: Round 9.)
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR238");
-        Assert.Contains($"3 paths begin with \"{at}\": write `folder \"{at}\"` once", wb.OneFolder());
+        // (A folder in the user's own is written with the variable of it, for the book to be read on another's PC: Round 13.)
+        var local = Environment.GetEnvironmentVariable("LOCALAPPDATA")!.Replace('\\', '/');
+        var folder = at.StartsWith(local + "/", StringComparison.OrdinalIgnoreCase) ? "%LOCALAPPDATA%" + at[local.Length..] : at;
+        Assert.Contains($"3 paths begin with \"{folder}\": write `folder \"{folder}\"` once", wb.OneFolder());
     }
 
     [Fact]
@@ -1155,4 +1158,49 @@ public class LogReadingTests
         Assert.False(written);
         Assert.Contains("was refused, so it was not written", message);
     }
+
+    [Fact]
+    public void The_where_of_a_question_is_of_the_windows_of_its_keys_and_shows()
+    {
+        var wb = new Workbook(TwoWritersBook, TwoWriters());
+        var grouped = wb.Query("t show 開始 = min(時刻), 終了 = max(時刻) where 発信 = \"Svc\" by 区間 = runs(時刻 gap 5min) sort 開始");
+        Assert.Contains("— 2 groups", grouped);
+        Assert.Contains("    rows 区間 = runs(時刻 gap 5min)\n", grouped.Replace("\r\n", "\n"));
+        var listed = wb.Query("t show 時刻, n = runs(時刻 gap 5min) where 発信 = \"Svc\"");
+        Assert.Contains("2026-12-01 11:01:00  2", listed);
+    }
+
+    [Fact]
+    public void The_run_before_in_a_pivot_says_how_long_it_was_down()
+    {
+        var wb = new Workbook(TwoWritersBook + "pivot 稼働 from t\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\n  col 止まった = prev(終了)\n  col 止まっていた = 開始 - (prev(終了) ?? 開始)\n", TwoWriters());
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        var p = wb.FindTable("稼働")!;
+        Assert.Equal("2026-12-01 10:01:00", wb.Format(wb.GetCell(p, 1, p.Find("止まった")!)).Trim());
+        Assert.Equal("0:59:00", wb.Format(wb.GetCell(p, 1, p.Find("止まっていた")!)).Trim());
+    }
+
+    [Fact]
+    public void A_place_that_marks_no_row_is_said()
+    {
+        var wb = new Workbook(TwoWritersBook + "mark at a.log:3, a.log:99, b.log:1\n", TwoWriters());
+        var said = wb.Diagnostics.Where(d => d.Code == "SR254").Select(d => d.Message).ToList();
+        Assert.Equal(2, said.Count);
+        Assert.Contains(said, m => m.Contains("no row begins at line 99 of a.log"));
+        Assert.Contains(said, m => m.Contains("'b.log' names no file"));
+    }
+
+    [Fact]
+    public void A_folder_is_written_with_a_variable_of_the_environment_and_its_rows_left_out_are_said_apart()
+    {
+        var dir = TwoWriters();
+        Environment.SetEnvironmentVariable("SORO_TEST_LOGS_" + Path.GetFileName(dir), dir);
+        var wb = new Workbook($"folder \"%SORO_TEST_LOGS_{Path.GetFileName(dir)}%/My Logs\"\ntable t from a.log\n  format \"{{時刻:datetime}} {{重さ}} {{発信}} {{内容}}\"\npivot 組 from t\n  rows 発信, 重さ\n  col 件数 = count()\n  sort 発信\n", Path.Combine(dir, "elsewhere"));
+        Assert.Equal(9, wb.FindTable("t")!.RowCount);
+        var report = TextReport.Render(wb, 5);
+        Assert.Contains("combinations no row stands behind are left out)", report);
+        Assert.DoesNotContain("as `sort` and `top` say", report);
+        Assert.Null(wb.OneFolder());
+    }
 }
+

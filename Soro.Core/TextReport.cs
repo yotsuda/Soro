@@ -25,9 +25,15 @@ public static class TextReport
             sb.AppendLine();
             var key = t.Keys.Count > 0 ? $", key {string.Join(", ", t.Keys.Select(k => k.Name))}" : "";
             var listed = wb.Listed(t);
-            var empty = t.RowCount - listed.Count;
+            // (What is not listed, and why: the combinations of a pivot by two columns that no row stands behind, and the
+            // rows past `top`. Said apart: "30 of 192, as `sort` and `top` say" was said of a pivot with no `top`, 162 of
+            // whose days and sources had no row. DESIGN.md §11.113.)
+            int standing = t.Groups is { Sets.Length: >= 2 } groups ? Enumerable.Range(0, t.RowCount).Count(r => groups.Rows(r).Count > 0) : t.RowCount;
+            var left = new List<string>();
+            if (t.RowCount > standing) left.Add($"{t.RowCount - standing:#,0} combinations no row stands behind are left out");
+            if (standing > listed.Count) left.Add($"the first {listed.Count:#,0} of {standing:#,0}, as `top` says");
             sb.AppendLine($"{(t.Decl.IsPivot ? "pivot" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}"
-                + (Workbook.Ordered(t) ? $" ({listed.Count:#,0} of {t.RowCount:#,0}, as `sort` and `top` say)" : empty > 0 ? $" ({empty:#,0} combinations no row stands behind are left out)" : ""));
+                + (left.Count > 0 ? $" ({string.Join("; ", left)})" : ""));
             Texts(sb, wb, t.Decl.Texts);
             // (Of a table read by a pattern: what each group is read as, so no formula is written to make what is there:
             // a time is a datetime already. DESIGN.md §11.101.)
