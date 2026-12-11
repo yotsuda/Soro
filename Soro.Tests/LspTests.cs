@@ -1732,6 +1732,44 @@ public class LspTests
     // Ctrl and ↑ or ↓ in a grid go as a spreadsheet's do: to the end of the run of cells with something in them, or to
     // the next one with something in it. The extension asks where, as the rows may not be in the grid (DESIGN.md §11.66).
     [Fact]
+    public async Task The_rows_of_a_file_of_JSON_are_shown_and_gone_to_at_the_lines_the_text_editor_has_them()
+    {
+        // (The grid reads the CSV made of the rows, whose first line is the keys: a row was shown one line below its own.)
+        var dir = TestDirs.New();
+        var path = Path.Combine(dir, "api.jsonl");
+        File.WriteAllText(path, "{\"level\":\"info\",\"ms\":12}\n{\"level\":\"warn\",\"ms\":2100}\n{\"level\":\"error\",\"ms\":5006}\n");
+        var uri = UriOf(path);
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new StoreClient(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri });
+        var rows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri, from = 0, count = 3 })).GetProperty("rows");
+        Assert.Equal([1, 2, 3], rows.EnumerateArray().Select(r => r.GetProperty("line").GetInt32()));
+        Assert.Equal("error", rows[2].GetProperty("cells")[0].GetString());
+        // Ctrl+G 3 (the line from 0, as the extension asks): the third row, the error. Line 1 is a row, not a header.
+        async Task<JsonElement> At(int line) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rowAt", new { uri, line });
+        Assert.Equal(2, (await At(2)).GetProperty("row").GetInt32());
+        Assert.Equal(0, (await At(0)).GetProperty("row").GetInt32());
+        Assert.False((await At(0)).GetProperty("header").GetBoolean());
+        Assert.Equal(-1, (await At(3)).GetProperty("row").GetInt32());
+        // The error's row bookmarked from the grid, which says its line 3: the book is told `mark at api.jsonl:3`.
+        var bookUri = UriOf(Path.Combine(dir, "api.soro"));
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = bookUri, languageId = "soro", version = 1, text = "table api from api.jsonl\n" } });
+        JsonElement marked = default;
+        for (int tries = 0; tries < 100; tries++)
+        {
+            marked = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/mark", new { uri, line = 3, book = bookUri });
+            if (marked.GetProperty("ok").GetBoolean()) break;
+            await Task.Delay(50);       // (the book is being calculated: until it is, no book reads the file)
+        }
+        Assert.Contains("mark at api.jsonl:3", marked.GetRawText());
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task Ctrl_and_an_arrow_go_down_a_column_as_a_spreadsheet_goes()
     {
         // A CSV file of 10,000 rows: its note in the rows 0-4,999 and 8,000 alone.

@@ -1688,7 +1688,8 @@ public sealed partial class Server(JsonRpc rpc)
     public object? StoreMark(JsonElement p)
     {
         if (!_stores.TryGetValue(p.GetProperty("uri").GetString() ?? "", out var store)) return null;
-        int line = p.GetProperty("line").GetInt32();
+        // (The grid says the line of the file; of rows of JSON, the line of the CSV made of them is one more: see StoreRows.)
+        int line = p.GetProperty("line").GetInt32() + (store.OfJson ? 1 : 0);
         string? asked = p.TryGetProperty("book", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : null;
         var reading = _documents.Values.Where(d => d.Book is { } book && book.DataFiles.Contains(store.Path, StringComparer.OrdinalIgnoreCase)).ToList();
         if (reading.Count == 0)

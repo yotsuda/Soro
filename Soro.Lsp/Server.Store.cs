@@ -210,12 +210,15 @@ public sealed partial class Server
         // (`mark`: a book that is open bookmarks the row: which book, and which table of it. `named`: a `mark at` names it,
         // `byCondition`: a condition marks it; a row may be both, DESIGN.md §11.71.)
         var marked = MarkedLines(store.Path);
+        // (The line shown is the line of the file: of rows of JSON, the line of the CSV made of them less its line of keys.
+        // A row of JSON was shown one line below where the text editor had it. The marks stand at the CSV's lines.)
+        int shift = store.OfJson ? 1 : 0;
         return new
         {
             from, total = store.ShownCount,
             rows = store.Shown(from, count).Select(r => marked != null && marked.TryGetValue(r.Line, out var m)
-                ? (object)new { line = r.Line, cells = r.Cells, mark = m.Who, named = m.Named, byCondition = m.ByCondition }
-                : new { line = r.Line, cells = r.Cells }).ToArray(),
+                ? (object)new { line = r.Line - shift, cells = r.Cells, mark = m.Who, named = m.Named, byCondition = m.ByCondition }
+                : new { line = r.Line - shift, cells = r.Cells }).ToArray(),
         };
     }, whileRead: true);
 
@@ -454,10 +457,15 @@ public sealed partial class Server
 
     /// <summary>The row written on a line of the file (from 0), -1 when the line has none.</summary>
     [JsonRpcMethod("soro/store/rowAt")]
-    public object? StoreRowAt(JsonElement p) => WithStore(p, store => new
+    public object? StoreRowAt(JsonElement p) => WithStore(p, store =>
+    {
+        // (A line of a file of JSON is a line of the CSV made of it, after that CSV's line of keys: see StoreRows.)
+        int line = p.GetProperty("line").GetInt32() + (store.OfJson ? 1 : 0);
+        return new
         {
-            row = store.RowAtLine(p.GetProperty("line").GetInt32()) is >= 0 and var row ? store.ShownOf(row) : -1,
-            // The header has no row, but it is somewhere: at the top.
-            header = p.GetProperty("line").GetInt32() is >= 0 and var line && line < store.HeaderLines,
-        }, whileRead: true);
+            row = store.RowAtLine(line) is >= 0 and var row ? store.ShownOf(row) : -1,
+            // The header has no row, but it is somewhere: at the top. (A file of JSON has none.)
+            header = !store.OfJson && line >= 0 && line < store.HeaderLines,
+        };
+    }, whileRead: true);
 }

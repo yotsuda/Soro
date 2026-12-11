@@ -165,7 +165,7 @@ public sealed partial class CsvStore
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         // Rows of JSON: read from the CSV made of them, and only read.
-        if (JsonRows.Is(path)) return new CsvStore(CsvFile.Open(JsonRows.Csv(path), progress: read), System.IO.Path.GetFullPath(path)) { ReadOnly = true };
+        if (JsonRows.Is(path)) return new CsvStore(CsvFile.Open(JsonRows.Csv(path), progress: read), System.IO.Path.GetFullPath(path)) { ReadOnly = true, OfJson = true };
         if (backup == null) return new CsvStore(CsvFile.Open(path, progress: read), System.IO.Path.GetFullPath(path));
         // A backup that holds only what was changed (see SaveChanges): the file is read where it lies, and the changes are put on it.
         if (IsChanges(backup)) return OpenChanges(path, backup);
@@ -181,6 +181,12 @@ public sealed partial class CsvStore
 
     /// <summary>Whether the file is only read: rows of JSON (see <see cref="JsonRows"/>). Nothing is typed into it and it is not saved.</summary>
     public bool ReadOnly { get; private init; }
+
+    /// <summary>
+    /// Whether the rows are of a file of JSON: what is read is the CSV made of them, whose first line (the keys) is not in
+    /// the file. A line of that CSV is one more than the line of the file the row is on (each object on a line of its own).
+    /// </summary>
+    public bool OfJson { get; private init; }
 
     const string KeptPrefix = "soro-restored-";
     static readonly HashSet<string> KeptNow = [];
