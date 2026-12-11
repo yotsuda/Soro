@@ -315,19 +315,31 @@ public sealed partial class Workbook
 
             if (p.Segs[1] is IndexSeg index)
             {
-                if (table.Keys.Count == 0) return Err("SR211", $"'{head}' has no key, so its rows cannot be named: add `key` under table {head}");
-                if (index.Keys.Count != table.Keys.Count)
-                    return Err("SR211", $"'{head}' has {table.Keys.Count} key column(s) ({string.Join(", ", table.Keys.Select(k => k.Name))}), but {index.Keys.Count} were given");
-                var parts = new List<string>();
-                foreach (var k in index.Keys)
+                // `全体["Robot.log:75177"]`: of a table without a key, the row written there, by its place as `at` says it
+                // (a finding quotes a row it has found so: written by hand, it is checked. DESIGN.md §11.109).
+                if (table.Keys.Count == 0 && index.Keys.Count == 1 && Eval(index.Keys[0], ctx.Quiet()) is TextValue { S: var place } && PlaceSaid().IsMatch(place))
                 {
-                    var kv = Eval(k, ctx.Quiet());
-                    if (kv is ErrorValue) return kv;
-                    parts.Add(KeyText(kv));
+                    Note(table.Rows);
+                    if (!RowsAt(table).TryGetValue(place.Trim(), out int at))
+                        return Err("SR310", $"no row of '{head}' is at {place}: a row is named by its place as `at` gives it (a question lists it)");
+                    v = new RowValue(table.Name, at);
                 }
-                int row = FindRow(table, string.Join('\u001f', parts));
-                if (row < 0) return Err("SR310", $"'{string.Join(", ", parts)}' is not in '{head}' (key: {string.Join(", ", table.Keys.Select(k => k.Name))})");
-                v = new RowValue(table.Name, row);
+                else if (table.Keys.Count == 0) return Err("SR211", $"'{head}' has no key, so its rows cannot be named: add `key` under table {head}, or name a row of a file by its place, {head}[\"Robot.log:120\"]");
+                else
+                {
+                    if (index.Keys.Count != table.Keys.Count)
+                        return Err("SR211", $"'{head}' has {table.Keys.Count} key column(s) ({string.Join(", ", table.Keys.Select(k => k.Name))}), but {index.Keys.Count} were given");
+                    var parts = new List<string>();
+                    foreach (var k in index.Keys)
+                    {
+                        var kv = Eval(k, ctx.Quiet());
+                        if (kv is ErrorValue) return kv;
+                        parts.Add(KeyText(kv));
+                    }
+                    int row = FindRow(table, string.Join('\u001f', parts));
+                    if (row < 0) return Err("SR310", $"'{string.Join(", ", parts)}' is not in '{head}' (key: {string.Join(", ", table.Keys.Select(k => k.Name))})");
+                    v = new RowValue(table.Name, row);
+                }
             }
             else
             {

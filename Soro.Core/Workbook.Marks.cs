@@ -98,6 +98,21 @@ public sealed partial class Workbook
         return t.Keys.Count > 0 ? "\"" + RowLabel(t, row).Replace("\"", "\"\"") + "\"" : null;
     }
 
+    // `Robot.log:75177`, `internal/Robot.log:120`: a place as `at` says it, a file and a line.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*[^:""\s][^""]*:\d+\s*$")]
+    private static partial System.Text.RegularExpressions.Regex PlaceSaid();
+
+    // Each row of a table by its place, as `at` says it (`全体["Robot.log:75177"]`): worked out once a version, the first
+    // time a row is named so.
+    IReadOnlyDictionary<string, int> RowsAt(TableData t) => _rowsAt.GetOrAdd(t, table =>
+    {
+        var at = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int r = 0; r < table.RowCount; r++)
+            if (PlaceName(table, r) is { } place) at.TryAdd(place, r);
+        return at;
+    });
+    readonly System.Collections.Concurrent.ConcurrentDictionary<TableData, IReadOnlyDictionary<string, int>> _rowsAt = new();
+
     /// <summary>Where a row is written, as `mark at` names it: the file and its line (`db.csv:3`, the line as the file has it). Null: in no file.</summary>
     public string? PlaceName(TableData t, int row)
     {

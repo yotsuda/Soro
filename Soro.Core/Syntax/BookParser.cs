@@ -514,8 +514,12 @@ public static partial class BookParser
                 case "rows":
                     // A name, or a name with a formula (`rows 日 = 時刻.date`, as a question groups `by`): that is a column
                     // calculated in the source, put there when the whole book has been read (see Finish).
-                    foreach (var one in SplitOutside(rest, ',').Select(p => p.Trim()))
+                    foreach (var written in SplitOutside(rest, ',').Select(p => p.Trim()))
                     {
+                        // (`every day` after it: no day left out, DESIGN.md §11.109.)
+                        var every = EveryStep().Match(written);
+                        var one = every.Success ? written[..every.Index].TrimEnd() : written;
+                        if (every.Success) table.PivotEvery[one.Split('=')[0].Trim()] = every.Groups[1].Value;
                         if (one.Contains('=') && !one.Contains("==") && !one.Contains("!="))
                         {
                             var made = s.Read("rows " + one, () => Col(one, s));
@@ -1061,6 +1065,9 @@ public static partial class BookParser
     static bool IsAssigned(string rest) => rest.StartsWith('=') && !rest.StartsWith("==", StringComparison.Ordinal);
 
     // (The patterns a statement is tried against each time the book is read: made once.)
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s+every\s+(day|month)\s*$")]
+    private static partial System.Text.RegularExpressions.Regex EveryStep();
+
     [System.Text.RegularExpressions.GeneratedRegex(@"^((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)+[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)(.*)$")]
     private static partial System.Text.RegularExpressions.Regex SeveralSources();
 

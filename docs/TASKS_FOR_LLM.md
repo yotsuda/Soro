@@ -111,15 +111,17 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    with the first row: look at that line against the `format`. A column in brackets, `[{発信}]`, runs
    to its bracket; a time takes the offset written straight after it (`+09:00`), and one after a blank
    is its zone, under its name (`{時刻:datetime} {時刻:zone} [{重さ}]`): one column, the time with its
-   zone, so logs of other zones are not read wrong without a word. Many kinds of lines to leave out
+   zone, so logs of other zones are not read wrong without a word. A condition a page asks again and again
+   (`内容 has "Connect timed out"` in five places) is a table: `table タイムアウト from 全体` with
+   `where 内容 has "Connect timed out"` under it, then `count(タイムアウト)`. Many kinds of lines to leave out
    at once: `内容 not has ("Connect timed out", "HeartbeatV2")`; a line that starts so,
    `内容 starts "Started "` (no counting of letters with `left`); a number as a word of its own,
    `内容 has word "429"` (`has "429"` also finds `Duration 14290ms`: 25 rows where 5 were meant).
    Lines that write more [tags] than others (`[INFO] [UserHost] [UserHost] [25.10.20.0]` beside the
    same with `[RobotService.ConnectOrchestrator] [] [00-80e1…]` after it): `[{操作}]?` reads one that
-   some lines write, empty in the others, `format "{時刻:datetime} => [{重さ}] [{発信}] [{カテゴリ}]
-   [{版}] [{操作}]? [{x}]? [{trace}]? {内容}"`. soro_inspectFile says how many the lines write, and
-   gives these when the tags all lines write are alike.
+   some lines write, empty in the others. Do not copy a format of other logs: soro_inspectFile gives
+   the format of these lines, its `[{タグN}]?` counted over them, and a column no line fills is said
+   (SR239: a `[{x}]?` copied from an example was empty on every row).
    **Summing up the errors of several sources**: group by the source too, `by 元, 型`, or a pivot of
    each: a `top 20` of them all is the largest source's (195 of Studio's once hid an Oidc
    `AuthorizeSignIn timed out` and a Helm error that a session before had found). **An event without
@@ -202,7 +204,19 @@ few and writes the book (it says so); the whole is read when the book is asked, 
 6. **Read around the marks**: `soro_query` `全体 marked within 30s`: each marked row with the rows of
    every source 30 seconds before and after it (by the table's time), `*` on the marked ones; `全体
    marked 5`: with 5 rows before and after it (a log of many lines a second beside one of a few a day:
-   by time, not by rows). Then tell the user what happened, by file and line.
+   by time, not by rows). Then tell the user what happened, by file and line. Leave a source out, or
+   keep only the errors, with `where` before it: `全体 where 元 != "uia" marked within 30s`, `全体 where
+   重さ >= 4 around 終わらないジョブ.最初 within 30s` (`where` narrows the table looked in; written after
+   the window, it is not read). Of several moments, the rows of each come under it. A span of time
+   with a condition: `全体 where 内容 has "Connect" around 2026-11-25 19:01 after 7d`. A row a finding
+   quotes, in a formula: `全体["Robot.log:75177"].内容`, by its place as `at` gives it.
+   **Look at each version and writer over time**: `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 =
+   count() by 元, 版` (or `発信`): a service stopped is where one version's last row is and the
+   next's first is not, and an update is where a version gives way to another (a session took two
+   weeks of `Connect timed out` for one outage; a day of the next version, running fine, stood between).
+   **A day nothing happened** is no row of a question grouped `by`: a pivot of `rows 日 = 時刻.date
+   every day` has it, with 0. The first line of a log written in turn (`Robot1.log` beside
+   `Robot.log`) is where the file begins, not where what it says began.
 7. **Large files** (millions of rows): a query with `where` and a mark by a condition go over every
    row once (seconds); `mark at` is instant. Query first, then mark the few rows found by `at`.
 8. **Leave a book that answers, not the rows.** The table of every line is what the others are

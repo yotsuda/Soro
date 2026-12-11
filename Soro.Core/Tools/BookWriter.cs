@@ -80,7 +80,9 @@ public static partial class BookWriter
         var changed = hasEdits ? Changed(before ?? "", result, wb) : null;
         var shown = changed == null ? "" : changed.Count == 0 ? "\n\nNo table changed: each is given by its columns (soro_readBook gives their rows)."
             : $"\n\nThe tables the edits changed, and those made from them, are given with their rows ({string.Join(", ", changed)}); the others by their columns (soro_readBook gives their rows).";
-        return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}{shown}\n\n{TextReport.Render(wb, rows, changed)}");
+        // (A word on how the book is written, once, as it is written: not a finding each reading of it repeats.)
+        var advice = wb.OneFolder() is { } folder ? $"\n\nOne folder: {folder}." : "";
+        return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}{shown}{advice}\n\n{TextReport.Render(wb, rows, changed)}");
     }
 
     // The tables whose lines differ between the two texts of a book (a table, a pivot: its line and the lines under it),

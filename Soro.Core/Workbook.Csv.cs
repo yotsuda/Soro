@@ -201,7 +201,7 @@ public sealed partial class Workbook
     // A file of a database (SQLite: its first bytes say so), which no reader of rows makes sense of: read as CSV, it
     // came out a table of binary (DESIGN.md §11.105). Asked of a file once for as long as it stays the same: a book is
     // read again at every edit, and a table of 609 files opened each of them for it.
-    static string? Database(FileInfo file)
+    internal static string? Database(FileInfo file)
     {
         if (!file.Exists || file.Length < 16) return null;
         if (_databases.TryGetValue(file.FullName, out var known) && known.Length == file.Length && known.Written == file.LastWriteTimeUtc) return known.Kind;
@@ -650,6 +650,11 @@ public sealed partial class Workbook
                 RawKind.Span => TypeKind.TimeSpan,
                 _ => TypeKind.Text,
             });
+            // A column the `format` reads that no row holds anything in (`[{操作}]? [{x}]?` copied from a log of other lines):
+            // the line read not as was meant, or a part no line writes. Said; the last column of a log whose message is in
+            // `rest` is empty as it should be. DESIGN.md §11.109.
+            if (mask == 0 && t.Decl.Pattern != null && t.RowCount > 0 && !(t.Decl.Rest != null && PatternRows.Names(t.Decl.Pattern) is [.., var last] && last == c.Name))
+                Say(new Diagnostic("SR239", Severity.Info, $"'{c.Name}' is empty on every row of '{t.Name}': the format (or pattern) finds nothing there. A part no line writes (leave it out), or the line read not as meant (look at a line against it)", 0, t.Name, c.Name), t.Decl.At);
             // Times written in more than one zone (+09:00 and Z, or some with one and some without): the zone is left out
             // of a datetime (DESIGN.md §11.101), so they would sort as their clocks say, not as the moments they are.
             if (c.Type.Kind == TypeKind.DateTime)

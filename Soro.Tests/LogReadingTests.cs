@@ -796,7 +796,8 @@ public class LogReadingTests
     public void A_tag_some_lines_write_is_read_where_they_write_it_and_empty_where_they_do_not()
     {
         var wb = new Workbook("table r from Robot.log\n  format \"{時刻:datetime} => [{重さ}] [{発信}] [{カテゴリ}] [{版}] [{操作}]? [{x}]? [{trace}]? {内容}\"\n", Tagged(2));
-        Assert.Empty(wb.Diagnostics);
+        // (`[{x}]?` no line of these writes: said, the one finding. Round 9.)
+        Assert.Equal("x", Assert.Single(wb.Diagnostics).Column);
         var r = wb.FindTable("r")!;
         Assert.Equal(3, r.RowCount);
         Assert.Equal("", wb.Format(wb.GetCell(r, 0, r.Find("操作")!)));
@@ -868,8 +869,9 @@ public class LogReadingTests
         var wb = new Workbook($"table a from \"{at}/Helm.log\"\n  format \"{{時刻:datetime}} {{tz}} [{{重さ}}] [{{発信}}] {{内容}}\"\n"
             + $"table b from \"{at}/Helm.log\"\n  format \"{{時刻:datetime}} {{tz}} [{{重さ}}] [{{発信}}] {{内容}}\"\n"
             + $"table c from \"{at}/*_UiPath.Studio.log\"\n  day fileDate()\n  format \"{{時刻:time}} => [{{重さ}}] [{{発信}}] [{{スレッド}}] {{内容}}\"\n", ".");
-        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR238");
-        Assert.Contains($"3 paths begin with \"{at}\": write `folder \"{at}\"` once", said.Message);
+        // (Said when the book is written, not at each reading of it: Round 9.)
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR238");
+        Assert.Contains($"3 paths begin with \"{at}\": write `folder \"{at}\"` once", wb.OneFolder());
     }
 
     [Fact]
@@ -879,5 +881,88 @@ public class LogReadingTests
         var answer = wb.Query("u show count() by h.発信");
         Assert.Contains("rows 発信 = h.発信", answer);
         Assert.DoesNotContain("h_発信", answer);
+    }
+
+    // ---- the ninth time (DESIGN.md §11.109) ----
+
+    const string HelmBook = "table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n  mark 重さ = \"Error\"\n";
+
+    [Fact]
+    public void Where_narrows_the_table_around_and_marked_look_in()
+    {
+        var wb = new Workbook(HelmBook, Helm());
+        Assert.Contains("h: 3 rows after 30s of 1 moments", wb.Query("h around 2026-12-02 15:08:30 after 30s"));
+        var narrowed = wb.Query("h where 重さ = \"Information\" around 2026-12-02 15:08:30 after 30s");
+        Assert.Contains("h where 重さ = \"Information\": 2 rows after 30s of 1 moments", narrowed);
+        Assert.DoesNotContain("OpenProject", narrowed);
+        Assert.Contains("`where` comes before `around`", wb.Query("h around 2026-12-02 15:08:30 after 30s where 重さ = \"Information\""));
+        Assert.Contains("(2 rows", wb.Query("h where 重さ != \"Error\" marked before 30s"));
+        Assert.Contains("`where` comes before `marked`", wb.Query("h marked before 30s where 重さ != \"Error\""));
+        Assert.Contains("cannot", wb.Query("h where 重さ = = around 2026-12-02 15:08:30 after 30s"));
+    }
+
+    [Fact]
+    public void The_where_forms_pass_the_check_before_the_book_is_read()
+    {
+        var dir = Helm();
+        var path = Path.Combine(dir, "b.soro");
+        Assert.True(BookWriter.Propose(path, HelmBook, null).Written);
+        Assert.Contains("2 rows after 30s", Soro.Mcp.BookTools.Query(path, "h where 重さ = \"Information\" around 2026-12-02 15:08:30 after 30s"));
+        Assert.Contains("`where` comes before `around`", Soro.Mcp.BookTools.Query(path, "h around 2026-12-02 15:08:30 after 30s where 重さ = \"Information\""));
+        Assert.Contains("`where` comes before `marked`", Soro.Mcp.BookTools.Query(path, "h marked within 2s where 重さ = \"Information\""));
+    }
+
+    [Fact]
+    public void The_rows_of_several_moments_are_shown_under_each()
+    {
+        var wb = new Workbook(HelmBook, Helm());
+        var answer = wb.Query("h around 2026-12-02 15:08:30.860, 2026-12-02 15:08:49.915, 2026-12-02 15:08:49.915 within 1s");
+        Assert.Contains("of 2 moments", answer);
+        Assert.Contains("― 2026-12-02 15:08:30.86: 2 rows", answer.Replace("15:08:30.860", "15:08:30.86"));
+        Assert.Contains(": 1 rows", answer);
+    }
+
+    [Fact]
+    public void A_row_of_a_file_is_named_by_its_place()
+    {
+        var wb = new Workbook(HelmBook + "value 失敗 = h[\"Helm.log:3\"].内容\nvalue 無 = h[\"Helm.log:99\"].内容\n", Helm());
+        Assert.StartsWith("[Trace:UiPath.Studio.Helm] OpenProject failed", wb.Format(wb.Evaluate("失敗")));
+        Assert.Contains("no row of 'h' is at Helm.log:99", Assert.IsType<ErrorValue>(wb.Evaluate("無")).Message);
+        Assert.StartsWith("h row 3, 重さ is data from Helm.log", wb.Explain("h[\"Helm.log:3\"].重さ"));
+    }
+
+    [Fact]
+    public void A_pivot_every_day_has_a_row_for_a_day_no_row_has()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 Info one\n2026-12-01 11:00:00 Info two\n2026-12-04 10:00:00 Info three\n");
+        var wb = new Workbook("table t from a.log\n  format \"{時刻:datetime} {重さ} {内容}\"\npivot 日毎 from t\n  rows 日 = 時刻.date every day\n  col 件数 = count()\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var p = wb.FindTable("日毎")!;
+        Assert.Equal(4, p.RowCount);
+        Assert.Equal(["2", "0", "0", "1"], Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(p, r, p.Find("件数")!)).Trim()));
+        var wrong = new Workbook("table t from a.log\n  format \"{時刻:datetime} {重さ} {内容}\"\npivot 重さ毎 from t\n  rows 重さ every day\n  col 件数 = count()\n", dir);
+        Assert.Contains(wrong.Diagnostics, d => d.Code == "SR241");
+    }
+
+    [Fact]
+    public void A_column_the_format_reads_that_no_row_holds_is_said()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 [Info] one\n2026-12-01 11:00:00 [Info] two\n");
+        var wb = new Workbook("table t from a.log\n  format \"{時刻:datetime} [{重さ}] [{操作}]? {内容}\"\n", dir);
+        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR239");
+        Assert.Equal("操作", said.Column);
+    }
+
+    [Fact]
+    public void Inspect_says_a_database_is_not_read_and_a_log_written_in_turn_begins_where_the_file_does()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllBytes(Path.Combine(dir, "x.db"), [.. "SQLite format 3\0"u8.ToArray(), .. new byte[64]]);
+        Assert.Contains("SQLite database, which Soro does not read", Inspector.Describe(Path.Combine(dir, "x.db")));
+        File.WriteAllText(Path.Combine(dir, "Robot.log"), "2026-12-01 10:00:00 [Info] one\n2026-12-01 11:00:00 [Info] two\n");
+        File.WriteAllText(Path.Combine(dir, "Robot1.log"), "2026-11-30 10:00:00 [Info] zero\n");
+        Assert.Contains("written in turn with Robot1.log", Inspector.Describe(Path.Combine(dir, "Robot.log")));
     }
 }

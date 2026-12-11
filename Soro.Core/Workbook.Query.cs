@@ -38,8 +38,10 @@ public sealed partial class Workbook
 
     // The questions that are no formula, as the question is read and as it is checked before the book is (`Unreadable`):
     // one pattern for both, so the check never refuses what the question reads (DESIGN.md §11.107).
-    static readonly Regex MarkedQuery = new(@"^(\S+)\s+marked(?:\s+(\d+)|\s+((?:within|before|after)\s+.+))?$", RegexOptions.CultureInvariant);
-    static readonly Regex AroundQuery = new(@"^(\S+)\s+around\s+(.+?)\s+((?:within|before|after)\s+.+)$", RegexOptions.CultureInvariant);
+    // (`TABLE where COND around …`, `… marked …`: the table narrowed first, the rows a log of many lines a second writes
+    // left out of what is looked at about a time. DESIGN.md §11.109.)
+    static readonly Regex MarkedQuery = new(@"^(\S+)(?:\s+where\s+(?<where>.+?))?\s+marked(?:\s+(\d+)|\s+((?:within|before|after)\s+.+))?$", RegexOptions.CultureInvariant);
+    static readonly Regex AroundQuery = new(@"^(\S+)(?:\s+where\s+(?<where>.+?))?\s+around\s+(.+?)\s+((?:within|before|after)\s+.+)$", RegexOptions.CultureInvariant);
     static readonly Regex WindowSaid = new(@"^(?:within\s+(?<both>.+)|before\s+(?<before>.+?)(?:\s+after\s+(?<after>.+))?|after\s+(?<after>.+))$", RegexOptions.CultureInvariant);
 
     // `within 30s`: so long before and after a moment; `before 10s after 3min` (or either alone): so long before it and so
@@ -85,7 +87,10 @@ public sealed partial class Workbook
     string? Around(string text, int maxRows)
     {
         if (AroundQuery.Match(text.Trim()) is not { Success: true } asked || FindTable(asked.Groups[1].Value) is not { } t) return null;
-        if (Window(asked.Groups[3].Value) is not { } window) return $"after the moments, {WindowHow}: {t.Name} around 2026-11-12 14:53:22 within 30s";
+        if (Window(asked.Groups[3].Value) is not { } window)
+            return WhereAfter(asked.Groups[3].Value) is { } where
+                ? $"`where` comes before `around`, as it narrows the table looked in: {t.Name} where {where} around {asked.Groups[2].Value.Trim()} {asked.Groups[3].Value[..asked.Groups[3].Value.IndexOf(" where ", StringComparison.Ordinal)].Trim()}"
+                : $"after the moments, {WindowHow}: {t.Name} around 2026-11-12 14:53:22 within 30s";
         if (TimeColumn(t) is not { } time) return $"'{t.Name}' has no column of times to look about those moments by";
         var moments = new List<DateTime>();
         foreach (var part in TopLevelParts(asked.Groups[2].Value).Select(p => p.Trim().TrimStart('(').TrimEnd(')').Trim()))
@@ -101,10 +106,57 @@ public sealed partial class Workbook
         }
         AllCellsOf(t, time);
         var about = Within(t, time, moments, window);
+        string narrowed = "";
+        if (asked.Groups["where"] is { Success: true } condition)
+        {
+            if (Kept(t, condition.Value, about, out var bad) is not { } kept) return bad;
+            narrowed = $" where {condition.Value.Trim()}";
+            about = kept;
+        }
         var told = new StringBuilder();
-        told.AppendLine($"{t.Name}: {about.Count} rows {asked.Groups[3].Value.Trim()} of {moments.Count} moments, by {time.Name}");
-        if (about.Count > 0) TextReport.Grid(told, this, t, [.. about.Take(maxRows)], about.Count, totals: false, null, places: true);
+        moments = [.. moments.Distinct()];
+        told.AppendLine($"{t.Name}{narrowed}: {about.Count} rows {asked.Groups[3].Value.Trim()} of {moments.Count} moments, by {time.Name}");
+        if (about.Count == 0) return told.ToString().TrimEnd();
+        // (Of several moments, the rows of each under it, so many of each: of four moments, 185 rows, and the 60 shown were
+        // of the first two alone. Of very many, the rows in order, and where they stop is said. DESIGN.md §11.109.)
+        if (moments.Count is > 1 and <= MostMomentsApart)
+        {
+            int each = Math.Max(MinRowsAMoment, maxRows / moments.Count);
+            foreach (var m in moments)
+            {
+                var its = about.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList();
+                told.AppendLine();
+                told.AppendLine($"― {Format(new DateTimeValue(m))}: {its.Count} rows");
+                if (its.Count > 0) TextReport.Grid(told, this, t, [.. its.Take(each)], its.Count, totals: false, null, places: true);
+            }
+            return told.ToString().TrimEnd();
+        }
+        TextReport.Grid(told, this, t, [.. about.Take(maxRows)], about.Count, totals: false, null, places: true);
+        if (about.Count > maxRows && GetCell(t, about[maxRows - 1], time) is DateTimeValue { T: var last })
+            told.AppendLine($"(the rows shown reach {Format(new DateTimeValue(last))}: those of the moments after it are not shown; ask fewer moments, or narrow with `where`)");
         return told.ToString().TrimEnd();
+    }
+    const int MostMomentsApart = 12, MinRowsAMoment = 10;
+
+    // `… around … within 30s where 元 != "uia"`: the condition written after the window, for it to be said where it goes.
+    static string? WhereAfter(string window) => Regex.Match(window, @"\swhere\s+(.+)$") is { Success: true } m ? m.Groups[1].Value.Trim() : null;
+
+    // The rows of these that a condition holds of, in their order; null with what is wrong in `said`.
+    List<int>? Kept(TableData t, string condition, IEnumerable<int> rows, out string? said)
+    {
+        said = null;
+        Formula where;
+        try { where = ExprParser.Parse(condition); }
+        catch (SyntaxException ex) { said = $"cannot read the condition: {ex.Message}"; return null; }
+        var kept = new List<int>();
+        foreach (int r in rows)
+        {
+            var v = Chooses(Eval(where.Root, RowCtx(t, r, where, null)));
+            if (v is ErrorValue e) { said = $"row {Quote(RowLabel(t, r))}: error {e.Code}: {e.Message}"; return null; }
+            if (v is not BoolValue b) { said = $"the condition must come to true or false, but it is {Kind(v)}"; return null; }
+            if (b.B) kept.Add(r);
+        }
+        return kept;
     }
 
     /// <summary>The most lines `TABLE at FILE:LINE` gives of a row.</summary>
@@ -170,18 +222,28 @@ public sealed partial class Workbook
             List<int> about;
             if (asked.Groups[3].Success)
             {
-                if (Window(asked.Groups[3].Value) is not { } window) return $"after `marked`, so many rows or {WindowHow}: {marking.Name} marked within 30s";
+                if (Window(asked.Groups[3].Value) is not { } window)
+                    return WhereAfter(asked.Groups[3].Value) is { } where
+                        ? $"`where` comes before `marked`, as it narrows the table looked in: {marking.Name} where {where} marked {asked.Groups[3].Value[..asked.Groups[3].Value.IndexOf(" where ", StringComparison.Ordinal)].Trim()}"
+                        : $"after `marked`, so many rows or {WindowHow}: {marking.Name} marked within 30s";
                 if (TimeColumn(marking) is not { } time) return $"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each";
                 AllCellsOf(marking, time);
                 about = Within(marking, time, [.. MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T)], window);
                 within = $"{asked.Groups[3].Value.Trim()} of each, by {time.Name}";
+                if (asked.Groups["where"] is { Success: true } narrow) { if (Kept(marking, narrow.Value, about, out var bad) is { } kept) about = kept; else return bad!; }
+            }
+            // (Of the table narrowed, so many rows before and after each: those the condition leaves out are not counted.)
+            else if (asked.Groups["where"] is { Success: true } narrow)
+            {
+                if (Kept(marking, narrow.Value, Enumerable.Range(0, marking.RowCount), out var bad) is not { } kept) return bad!;
+                about = About(marking, kept, around);
             }
             else about = About(marking, [.. Enumerable.Range(0, marking.RowCount)], around);
             var marked = MarkedRows(marking).ToHashSet();
             // (The rows a `mark at` names, by hand, apart from those a condition marks: ★ before them, DESIGN.md §11.71.)
             var named = NamedMarkedRows(marking).ToHashSet();
             var told = new StringBuilder();
-            told.AppendLine($"{marking.Name}: {marked.Count} of {marking.RowCount} rows are marked" + (named.Count > 0 ? $", {named.Count} of them named by `mark at` (★)" : "")
+            told.AppendLine($"{marking.Name}{(asked.Groups["where"].Success ? $" where {asked.Groups["where"].Value.Trim()}" : "")}: {marked.Count} of {marking.RowCount} rows are marked" + (named.Count > 0 ? $", {named.Count} of them named by `mark at` (★)" : "")
                 + (around > 0 ? $"; shown with {around} rows before and after each ({about.Count} rows; * marks the marked ones{(named.Count > 0 ? ", ★ the named ones" : "")})" : "")
                 + (within != null ? $"; shown with the rows {within} ({about.Count} rows; * marks the marked ones{(named.Count > 0 ? ", ★ the named ones" : "")})" : ""));
             if (about.Count > 0)
@@ -661,15 +723,18 @@ public sealed partial class Workbook
             catch (SyntaxException e) { return $"cannot read {what}: {e.Message}"; }
         }
         // (The window as `Window` reads it: `within 30s`, `before 10s after 3min`, each length a formula.)
-        static string? TryWindow(string said) =>
-            WindowSaid.Match(said.Trim()) is not { Success: true } m ? $"cannot read the window: {WindowHow}"
+        static string? TryWindow(string said, string word) =>
+            WhereAfter(said) != null ? $"`where` comes before `{word}`, as it narrows the table looked in: TABLE where CONDITION {word} …"
+            : WindowSaid.Match(said.Trim()) is not { Success: true } m ? $"cannot read the window: {WindowHow}"
             : new[] { "both", "before", "after" }.Select(g => m.Groups[g]).Where(g => g.Success).Select(g => Try("the length", g.Value)).FirstOrDefault(bad => bad != null);
-        if (MarkedQuery.Match(text) is { Success: true } marked) return marked.Groups[3].Success ? TryWindow(marked.Groups[3].Value) : null;
+        static string? TryWhere(Match asked) => asked.Groups["where"] is { Success: true } where ? Try("the condition", where.Value) : null;
+        if (MarkedQuery.Match(text) is { Success: true } marked) return TryWhere(marked) ?? (marked.Groups[3].Success ? TryWindow(marked.Groups[3].Value, "marked") : null);
         if (WholeRowQuery.IsMatch(text)) return null;
         if (AroundQuery.Match(text) is { Success: true } around)
         {
+            if (TryWhere(around) is { } badWhere) return badWhere;
             foreach (var part in TopLevelParts(around.Groups[2].Value)) if (Try($"`{part.Trim()}`", part) is { } bad) return bad;
-            return TryWindow(around.Groups[3].Value);
+            return TryWindow(around.Groups[3].Value, "around");
         }
         if (GroupParts(text) is var (_, shown, condition, keys, _, wrong, _))
         {

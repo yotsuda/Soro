@@ -185,6 +185,10 @@ public sealed class TableDecl(string name, Statement at)
     /// group by is a column there, as the others are), put there when the book has been read. DESIGN.md §11.102.
     /// </summary>
     public List<ColDecl> PivotRowsMade { get; } = [];
+    /// <summary>
+    /// Of `rows 日 = 時刻.date every day`: the rows columns whose rows run without a gap, by that step (a day, a month), a day nothing happened on a row of its own. DESIGN.md §11.109.
+    /// </summary>
+    public Dictionary<string, string> PivotEvery { get; } = [];
 
     /// <summary>
     /// Of a pivot's source: the columns pivots made of it calculate here (`rows 型 = shape(内容)`), each with the pivot's

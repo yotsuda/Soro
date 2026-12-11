@@ -161,7 +161,7 @@ public sealed partial class Workbook
         }
 
         /// <summary>The groups of the source by the `rows` columns, and the `across` column if there is one: worked out now.</summary>
-        public PivotGroups(Workbook wb, string name, TableData source, Column[] rowColumns, Column? spread)
+        public PivotGroups(Workbook wb, string name, TableData source, Column[] rowColumns, Column? spread, string?[]? every = null)
         {
             _wb = wb;
             _name = name;
@@ -185,7 +185,7 @@ public sealed partial class Workbook
                 for (int k = 0; k < _keys.Length; k++)
                 {
                     var key = _keys[k].Name;
-                    sets[k] = wb.ValueSet(source, _keys[k], done => Tell(done, $"grouping by {key}"));
+                    sets[k] = Every(wb.ValueSet(source, _keys[k], done => Tell(done, $"grouping by {key}")), every, k);
                 }
             }
             else
@@ -235,7 +235,7 @@ public sealed partial class Workbook
                         }
                         values = [.. values.OrderBy(v => firstAt[GroupKey(v)])];
                     }
-                    sets[k] = wb.Arrange(values, _keys[k]);
+                    sets[k] = Every(wb.Arrange(values, _keys[k]), every, k);
                     for (int s = 0; s < segments; s++)
                         final[s][k] = [.. chunkKeys[s][k].Distinct.Select(key => sets[k].Item2[GroupKey(valueOf[key])])];
                 }
@@ -250,6 +250,26 @@ public sealed partial class Workbook
                 ChunkKeys = chunkKeys,
                 Final = final,
             };
+        }
+
+        // `rows 日 = 時刻.date every day`: the days between the first and the last, each one, those no row has among them (a
+        // day the service ran and wrote no timeout is a row of 0, not a day left out); `every month` so of months. What is
+        // no day stays after them, as it was. (No more than a pivot may have: past that, the rows are too many, as said.)
+        static (List<Value> Values, Dictionary<Value, int> Index) Every((List<Value> Values, Dictionary<Value, int> Index) set, string?[]? every, int k)
+        {
+            if (every is null || k >= every.Length || every[k] is not { } step) return set;
+            var days = set.Values.OfType<DateValue>().Select(d => d.D).ToList();
+            var months = set.Values.OfType<MonthValue>().Select(m => m.Year * 12 + m.Month - 1).ToList();
+            var filled = new List<Value>();
+            if (step == "day" && days.Count > 0)
+                for (var d = days.Min(); d <= days.Max() && filled.Count <= MaxPivotRows; d = d.AddDays(1)) filled.Add(new DateValue(d));
+            else if (step == "month" && months.Count > 0)
+                for (int m = months.Min(); m <= months.Max() && filled.Count <= MaxPivotRows; m++) filled.Add(new MonthValue(m / 12, m % 12 + 1));
+            else return set;
+            filled.AddRange(set.Values.Where(v => v is not (DateValue or MonthValue)));
+            var index = new Dictionary<Value, int>(filled.Count);
+            for (int i = 0; i < filled.Count; i++) index[GroupKey(filled[i])] = i;
+            return (filled, index);
         }
 
         // The keys of a grouping column in one chunk, at the rows the source has of it (their places among those): a column

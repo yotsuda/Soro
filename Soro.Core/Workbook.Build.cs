@@ -276,19 +276,19 @@ public sealed partial class Workbook
     // ---- building the tables ----
 
     // Whole paths of one folder written again and again (`"C:/Users/…/UiPath/Logs/…"` six times): `folder` writes it once
-    // (a session that had it in the guide wrote the path six times). Said, with the folder; nothing when the book says one.
-    // DESIGN.md §11.108.
-    void OneFolder()
+    // (a session that had it in the guide wrote the path six times). Said when the book is written, with the folder, not
+    // at each reading of it (DESIGN.md §11.109); nothing when the book says one. DESIGN.md §11.108.
+    public string? OneFolder()
     {
-        if (Decl.Folder != null) return;
+        if (Decl.Folder != null) return null;
         var whole = Decl.Tables.Select(d => (d.SourceFile, d.At)).Concat(Decl.Tables.SelectMany(d => d.Parts.Where(p => p.IsFile).Select(p => ((string?)p.Source, p.At))))
             .Where(f => f.Item1 is { } p && Path.IsPathRooted(p)).Select(f => (Parts: f.Item1!.Replace('\\', '/').Split('/'), f.At)).ToList();
-        if (whole.Count < 3) return;
+        if (whole.Count < 3) return null;
         int common = 0;
         while (whole.All(w => common < w.Parts.Length - 1 && string.Equals(w.Parts[common], whole[0].Parts[common], StringComparison.OrdinalIgnoreCase))) common++;
-        if (common < 3) return;
+        if (common < 3) return null;
         var folder = string.Join("/", whole[0].Parts.Take(common));
-        Say(new Diagnostic("SR238", Severity.Info, $"{whole.Count} paths begin with \"{folder}\": write `folder \"{folder}\"` once at the margin, and each path from there (`from \"{string.Join("/", whole[0].Parts.Skip(common))}\"`)", 0), whole[0].At);
+        return $"{whole.Count} paths begin with \"{folder}\": write `folder \"{folder}\"` once at the margin, and each path from there (`from \"{string.Join("/", whole[0].Parts.Skip(common))}\"`)";
     }
 
     void Build()
@@ -430,7 +430,6 @@ public sealed partial class Workbook
 
         CheckMarks();
         CountSecrets();
-        OneFolder();
 
         // A column of the name of a value: only a formula of the table that says the name alone could mean either, and is
         // said; one that says neither is no matter (DESIGN.md §11.102). Of the name of a table (a pivot ジョブ by a column
@@ -1688,7 +1687,7 @@ public sealed partial class Workbook
         t.Rows = Kept(rowsKey, green) ?? Make(rowsKey, green, () =>
         {
             Note(source.Rows);
-            var groups = new PivotGroups(this, t.Name, source, keys, spread);
+            var groups = new PivotGroups(this, t.Name, source, keys, spread, [.. d.PivotRows.Select(n => d.PivotEvery.GetValueOrDefault(n))]);
             // A column of very many different values spread into columns (a name of a file, a number of a row) is no table
             // anyone reads, and making it took minutes: said, with what to do. (A reader chose such a column for the
             // columns of a pivot in its preview, and the book and every preview stood still.)
@@ -1697,6 +1696,10 @@ public sealed partial class Workbook
                 Error("SR224", $"pivot '{t.Name}' would have {wide.Values.Count:#,0} columns: '{d.PivotCols}' has that many different values, and the most that are spread into columns is {MaxPivotColumns:#,0}. Put it in `rows`, or spread a column of fewer values", d.At, t.Name);
                 return null;
             }
+            // (`every day` of what is no day runs nothing: said, with what it is of.)
+            for (int k = 0; k < keys.Length; k++)
+                if (d.PivotEvery.GetValueOrDefault(d.PivotRows[k]) is { } step && groups.Sets[k].Values.FirstOrDefault(v => v is not (EmptyValue or ErrorValue) && (step == "day" ? v is not DateValue : v is not MonthValue)) is { } other)
+                    Error("SR241", $"`every {step}` runs the rows of '{d.PivotRows[k]}' a {step} after another, but it holds {Kind(other)}: of a {(step == "day" ? "date" : "month")}, `rows 日 = 時刻.date every day`", d.At, t.Name);
             long count = 1;
             foreach (var set in groups.Sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);
             if (count > MaxPivotRows)

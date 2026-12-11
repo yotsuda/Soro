@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Soro.Syntax;
 
 namespace Soro;
@@ -37,7 +38,23 @@ public static class Inspector
         if (below) sb.AppendLine("  // the message of most lines is on the line after them (the line with the time holds only [tags]): `rest 本文` keeps those lines in a column of their own, and `lines` would leave them out");
         if (!pattern.Contains(@"\d{4}")) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, col 日時 = datetime(fileDate(), 時刻) (fileDate(): the day the name of the file or its folder says)");
         LogShapes.Describe(sb, path);
+        // (A log written on in turn, `Robot.log` and `Robot1.log`: the first line of the older one is where the file begins,
+        // not where what it says began. A session nearly took it so. DESIGN.md §11.109.)
+        if (Rotated(path) is { } others)
+            sb.AppendLine($"  // the log is written in turn with {others}: the first line of a file is where the file begins, not where what it says began (it may go on from the file before, which is gone)");
         return sb.ToString().TrimEnd();
+    }
+
+    // The other files a log is written in turn with: `Robot.log`, `Robot0.log`, `Robot1.log`, `Robot.1.log`, of one stem but for
+    // a number. Null: none.
+    static string? Rotated(string path)
+    {
+        var stem = Regex.Replace(Path.GetFileNameWithoutExtension(path), @"[._-]?\d+$", "");
+        if (stem.Length == 0 || Path.GetDirectoryName(path) is not { } folder) return null;
+        var turn = new Regex("^" + Regex.Escape(stem) + @"(?:[._-]?\d+)?" + Regex.Escape(Path.GetExtension(path)) + "$", RegexOptions.IgnoreCase);
+        var others = Directory.EnumerateFiles(folder).Select(Path.GetFileName).OfType<string>()
+            .Where(n => turn.IsMatch(n) && !n.Equals(Path.GetFileName(path), StringComparison.OrdinalIgnoreCase)).Order().Take(4).ToList();
+        return others.Count == 0 ? null : string.Join(", ", others);
     }
 
     // A text that is neither rows of JSON nor lines that begin with a time Soro knows (a log whose first lines are a
@@ -105,6 +122,9 @@ public static class Inspector
     {
         if (!File.Exists(path)) return $"No file at {path}.";
         var name = Path.GetFileName(path);
+        // (A database: no rows Soro reads, said at once, not left for the reader to judge. DESIGN.md §11.109.)
+        if (Workbook.Database(new FileInfo(path)) is { } database)
+            return $"{name} is a {database} database, which Soro does not read: leave it out, or export its tables to CSV (sqlite3 {name} -csv -header \"select * from TABLE\" > TABLE.csv) and read those.";
         // A log whose lines mostly start with a time, with something after the time that is not an object of JSON
         // (`10:00:01.100 #0001 GET …`, the headers and bodies of answers between): a text, though some lines hold JSON.
         // Not the log of a robot, where a time and a level stand before each object.
