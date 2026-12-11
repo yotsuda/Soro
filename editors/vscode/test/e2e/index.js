@@ -1361,7 +1361,7 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 
-    await step('a book opened is laid out: its text on the left, its preview at the top right, its first CSV file below it; so too from a CSV file', async () => {
+    await step('a book opened is laid out: its text on the left, its preview on the right, no file; from a CSV file, that file under the preview', async () => {
         // (DESIGN.md §11.76.)
         const shop = fs.mkdtempSync(path.join(scratch, 'soro-e2e-layout-'));
         fs.writeFileSync(path.join(shop, 'a.csv'), 'k,v\nx,1\ny,2\n');
@@ -1386,10 +1386,17 @@ async function run(clipboardWorks) {
             };
         };
         const all = { shape: true, left: true, topRight: true, bottomRight: true, keys: true };
-        // A book opened: of its two files, the first below its preview; the second is not opened.
+        // A book opened: its text and its preview side by side, and no file (the first it reads is no choice of the reader's,
+        // and a log is no grid without the book).
         await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(two), { preview: false });
-        await until('the book laid out', async () => JSON.stringify(await laidOut(two, a)) === JSON.stringify(all) || undefined, 20);
-        assert.ok(!vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => is(t, b, 'soro.sheet')), 'only the first file is opened');
+        const alone = async () => {
+            const layout = await vscode.commands.executeCommand('vscode.getEditorLayout'), groups = vscode.window.tabGroups.all;
+            return layout.orientation === 0 && layout.groups.length === 2 && !layout.groups[1].groups && groups.length === 2
+                && groups[0].tabs.some(t => is(t, two) && t.isActive) && groups[1].tabs.some(t => is(t, two, 'soro.preview') && t.isActive)
+                && vscode.window.activeTextEditor?.document.uri.fsPath.toLowerCase() === two.fsPath.toLowerCase() || undefined;
+        };
+        await until('the book laid out', alone, 20);
+        assert.ok(!vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => t.input instanceof vscode.TabInputCustom && t.input.viewType === 'soro.sheet'), 'no file is opened');
         // From a CSV file in a pane of its own: the same, the file below the preview.
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{}] });
@@ -1402,9 +1409,14 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
         await vscode.commands.executeCommand('vscode.setEditorLayout', { orientation: 0, groups: [{ size: 0.3 }, { size: 0.7, groups: [{ size: 0.6 }, { size: 0.4 }] }] });
         const sized = JSON.stringify(await vscode.commands.executeCommand('vscode.getEditorLayout'));
-        await vscode.commands.executeCommand('soro.placeBook', two);
+        await vscode.commands.executeCommand('soro.placeBook', two, a);
         await until('the book laid out in the panes there', async () => JSON.stringify(await laidOut(two, a)) === JSON.stringify(all) || undefined, 20);
         assert.strictEqual(JSON.stringify(await vscode.commands.executeCommand('vscode.getEditorLayout')), sized);
+        // Come to from a file the grid does not open (a book made beside a log): no file opened with it.
+        const log = vscode.Uri.file(path.join(shop, 'app.log'));
+        fs.writeFileSync(log.fsPath, '2026-12-01 10:00:00 [INFO] up\n');
+        await vscode.commands.executeCommand('soro.placeBook', two, log);
+        assert.ok(!vscode.window.tabGroups.all.flatMap(g => g.tabs).some(t => t.input instanceof vscode.TabInputCustom && t.input.uri.fsPath.toLowerCase() === log.fsPath.toLowerCase()), 'the log is not opened');
         // The book on the left and a CSV file on the right, its preview closed: the preview's button puts the preview at the
         // top right and the file under it, not over the file (DESIGN.md §11.79).
         await vscode.window.tabGroups.close(vscode.window.tabGroups.all.flatMap(g => g.tabs).filter(t => t.input instanceof vscode.TabInputCustom));

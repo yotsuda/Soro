@@ -978,9 +978,11 @@ function openBook(context: vscode.ExtensionContext, given?: unknown, avoid: vsco
         });
 }
 /**
- * The book laid out (DESIGN.md §11.76): its text in the left half, its preview at the top right, and the first CSV file it
- * reads (or the one it was come to from, `data`) at the bottom right; with no file, the preview on the right alone. The
- * panes are made so when they are not; when they are, they stay as the reader sized them. Each is moved to its pane, or
+ * The book laid out (DESIGN.md §11.76): its text in the left half and its preview on the right; come to from a CSV file
+ * (`data`: its grid, a pivot added to it), that file's grid under the preview. A book opened alone opens no file: the
+ * first it reads was a file that happened to come first (`*.log` by name), a log is no grid without the book's `format`,
+ * and its tables are tabs of the preview. The panes are made so when they are not; when they are, they stay as the
+ * reader sized them. Each is moved to its pane, or
  * opened there; the keys end in the text. (Asked again while it is being laid out, as showing the book asks by itself:
  * the one laying out.)
  */
@@ -991,7 +993,8 @@ function placeBook(bookUri: vscode.Uri, data?: vscode.Uri): Promise<void> {
     if (was) return was;
     const run = (async () => {
         const document = await vscode.workspace.openTextDocument(bookUri);
-        const file = data ?? firstDataFile(document);
+        // (Only a file the grid opens: a book made beside a log or rows of JSON is come to from no grid.)
+        const file = data && /\.(csv|tsv|tab)$/i.test(data.fsPath) ? data : undefined;
         await shapePanes(!!file);
         // Each opened in its pane (brought to the front there when it is there already). A copy of it in another pane is
         // closed once all three are in theirs: closed before, the pane it leaves empty would close, and the panes after it
@@ -1023,41 +1026,19 @@ function placeBook(bookUri: vscode.Uri, data?: vscode.Uri): Promise<void> {
 }
 
 // The panes as a book is laid out in: one on the left and two above each other on the right (with a file), or two side
-// by side. Left as they are when they are so already (sized as the reader sized them).
+// by side. Left as they are when they are so already (sized as the reader sized them); without a file, three as well
+// (the preview at the top right, what was under it staying there).
 async function shapePanes(withFile: boolean): Promise<void> {
     type Group = { size?: number; groups?: Group[] };
     const now = await vscode.commands.executeCommand<{ orientation: number; groups: Group[] }>('vscode.getEditorLayout');
     const plain = (g: Group) => !g.groups || g.groups.length === 0;
     const already = now.orientation === 0 && now.groups.length === 2 && plain(now.groups[0])
-        && (withFile ? now.groups[1].groups?.length === 2 && now.groups[1].groups.every(plain) : plain(now.groups[1]));
+        && (plain(now.groups[1]) ? !withFile : now.groups[1].groups?.length === 2 && now.groups[1].groups.every(plain));
     if (already) return;
     await vscode.commands.executeCommand('vscode.setEditorLayout', {
         orientation: 0,
         groups: [{ size: 0.5 }, withFile ? { size: 0.5, groups: [{ size: 0.5 }, { size: 0.5 }] } : { size: 0.5 }],
     });
-}
-
-/**
- * The first file a book reads, on the disk: of its first `table … from …` line that names files, the first named (by `*`,
- * the first by name of those it stands for). A table made from another table names no file.
- */
-function firstDataFile(document: vscode.TextDocument): vscode.Uri | undefined {
-    if (document.uri.scheme !== 'file') return undefined;
-    const dir = path.dirname(document.uri.fsPath);
-    for (let line = 0; line < document.lineCount; line++) {
-        const from = /^table\s+\S+\s+from\s+(.+?)\s*(?:\/\/.*)?$/.exec(document.lineAt(line).text);
-        if (!from) continue;
-        for (const part of from[1].split(',')) {
-            const said = part.trim().replace(/\s+as\s+\S+$/i, '').replace(/^"(.*)"$/, '$1');
-            if (!/\.(csv|tsv|tab|jsonl|ndjson|json|log|txt|dat|prn)$/i.test(said)) continue;
-            const full = path.resolve(dir, said);
-            if (!said.includes('*')) { if (fs.existsSync(full)) return vscode.Uri.file(full); continue; }
-            const folder = path.dirname(full), like = new RegExp('^' + path.basename(full).split('*').map(p => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i');
-            const found = fs.existsSync(folder) ? fs.readdirSync(folder).filter(f => like.test(f)).sort()[0] : undefined;
-            if (found) return vscode.Uri.file(path.join(folder, found));
-        }
-    }
-    return undefined;
 }
 
 /**
