@@ -117,7 +117,8 @@ The first release, as a preview.
   it, writes and checks a book, asks how a cell got its value, queries, edits rows and exports.
   VS Code's chat is offered it at once. Where Claude Code is installed, Soro asks once whether to
   add the server to it (nothing is added without your saying so); **Soro: Add the MCP Server to
-  Claude Code** and **Soro: Remove the MCP Server from Claude Code** do it at any time.
+  Claude Code** and **Soro: Remove the MCP Server from Claude Code** do it at any time. Taken off Claude Code's list
+  by hand, it is forgotten, and asked about once more.
 - `[ai]` **A guide for an AI** (`soro_readGuide`, part `write` for the language, part `tasks` for doing a task: logs
   across applications, lines that took long, budget against actuals, an estimate, putting data right).
 - `[cli]` **`soro`** on the command line: `check`, `explain`, `query`, `inspect`, `export`.

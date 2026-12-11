@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { t } from './l10n';
+import { claudeCodeStep } from './mcpOffer';
 
 // Soro's MCP server (soro-mcp: the tools an AI reads and writes books and CSV files with) is carried in the
 // extension, beside the language server. It runs from a place of its own that outlives the extension's updates
@@ -175,14 +176,17 @@ export async function offerMcpToClaudeCode(context: vscode.ExtensionContext): Pr
     if (context.extensionMode !== vscode.ExtensionMode.Production) return;
     const { source, exeName } = place(context);
     if (!fs.existsSync(path.join(source, exeName))) return;
-    if (context.globalState.get<boolean>(REGISTERED)) { deployed(context); return; }
-
     const version = String(context.extension.packageJSON.version ?? '');
-    const asked = context.globalState.get<string>(ASKED);
-    if (asked === 'never' || asked === version) return;
-    // No Claude Code here: nothing to ask. Registered by hand before this was remembered: remembered now.
-    if (!await run('claude --version')) return;
-    if (await run(`claude mcp get ${NAME}`)) { await context.globalState.update(REGISTERED, true); deployed(context); return; }
+    // Remembered as registered or not, what Claude Code's own list says is looked at each time (a server taken off it
+    // by hand stayed "registered" here, and was never asked about again: see mcpOffer).
+    const step = await claudeCodeStep(
+        { registered: context.globalState.get<boolean>(REGISTERED) === true, asked: context.globalState.get<string>(ASKED), version },
+        () => run('claude --version'), () => run(`claude mcp get ${NAME}`));
+    if (step === 'nothing') return;
+    if (step === 'keep') { deployed(context); return; }
+    if (step === 'remember') { await context.globalState.update(REGISTERED, true); deployed(context); return; }
+    if (step === 'forget' || step === 'forgetAndAsk') await context.globalState.update(REGISTERED, false);
+    if (step === 'forget') return;
 
     const add = t('Add'), later = t('Not Now'), never = t('Don\'t Ask Again');
     const picked = await vscode.window.showInformationMessage(

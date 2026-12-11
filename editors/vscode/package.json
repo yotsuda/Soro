@@ -464,6 +464,7 @@
   "scripts": {
     "build": "esbuild src/extension.ts --bundle --outfile=out/extension.js --external:vscode --format=cjs --platform=node --target=node18 --sourcemap",
     "typecheck": "tsc --noEmit",
+    "unit": "esbuild test/unit/mcpOffer.test.ts --bundle --platform=node --format=cjs --outfile=out/test/mcpOffer.test.js && node --test out/test/mcpOffer.test.js",
     "icons": "node scripts/icons.js"
   },
   "devDependencies": {
