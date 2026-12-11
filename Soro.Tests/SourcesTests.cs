@@ -198,6 +198,67 @@ public class SourcesTests
     }
 
     [Fact]
+    public void A_row_is_bookmarked_with_a_name_from_the_preview_and_the_name_stays_when_the_bookmark_goes()
+    {
+        var dir = Logs();
+        string path = Path.Combine(dir, "b.soro");
+        static string Applied(string text, GridChange change)
+        {
+            Assert.True(change.Ok, change.Message);
+            var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
+            foreach (var e in change.Edits) lines[e.Line] = lines[e.Line][..e.Start] + e.Text + lines[e.Line][e.End..];
+            foreach (var c in change.Cuts.OrderByDescending(c => c.First)) lines.RemoveRange(c.First, c.Last - c.First + 1);
+            return string.Join("\n", lines);
+        }
+        var wb = new Workbook(Marked, dir);
+        var t = wb.FindTable("全体")!;
+        // A row no line names: `mark NAME = TABLE["FILE:LINE"]`, under the last mark at the margin. A text quotes it.
+        string named = Applied(Marked, GridEditor.MarkNamed(wb, path, Marked, t, t, 0, "始まり"));
+        Assert.Contains("\nmark at db.csv:2\nmark 始まり = 全体[\"web.log:1\"]\n", named);
+        var nb = new Workbook(named, dir);
+        var nt = nb.FindTable("全体")!;
+        Assert.Empty(nb.Diagnostics);
+        Assert.Equal([0, 1, 2], nb.MarkedRows(nt));
+        Assert.Contains("web.log:1", nb.Embed("{{ 始まり.at }}"));
+        // A row a `mark at` names: the name in its place (one mark, with its name).
+        string renamed = Applied(Marked, GridEditor.MarkNamed(wb, path, Marked, t, t, 1, "切断"));
+        Assert.Contains("\nmark 切断 = 全体[\"db.csv:2\"]\n", renamed);
+        Assert.DoesNotContain("mark at", renamed);
+        var rb = new Workbook(renamed, dir);
+        Assert.Empty(rb.Diagnostics);
+        Assert.Equal([1, 2], rb.MarkedRows(rb.FindTable("全体")!));
+        // Not taken: what is no name, a name the book has, a row that has a name.
+        Assert.Contains("cannot be the name", GridEditor.MarkNamed(wb, path, Marked, t, t, 0, "two words").Message);
+        Assert.Contains("has a '全体' already", GridEditor.MarkNamed(wb, path, Marked, t, t, 0, "全体").Message);
+        Assert.Contains("'始まり' already", GridEditor.MarkNamed(nb, path, named, nt, nt, 0, "別名").Message);
+        // Its bookmark taken away: the row is not marked; the name stays, a value, for what quotes it. (It was named
+        // again by a `mark at`, and stayed marked.)
+        var gone = GridEditor.Mark(nb, path, named, nt, nt, 0);
+        Assert.Contains("stays, as a value", gone.Message);
+        string after = Applied(named, gone);
+        Assert.Contains("\nvalue 始まり = 全体[\"web.log:1\"]\n", after);
+        var ab = new Workbook(after, dir);
+        Assert.Empty(ab.Diagnostics);
+        Assert.Equal([1, 2], ab.MarkedRows(ab.FindTable("全体")!));
+        Assert.Contains("web.log:1", ab.Embed("{{ 始まり.at }}"));
+    }
+
+    [Fact]
+    public void A_mark_given_a_name_where_it_is_not_taken_is_told_how_the_name_is_written()
+    {
+        var dir = Logs();
+        // `mark NAME at FILE:LINE` at the margin: the name goes with the table whose row it is.
+        var at = new Workbook(Marked.Replace("mark at db.csv:2", "mark 切断 at db.csv:2"), dir);
+        Assert.Contains(at.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("mark 切断 = TABLE[\"db.csv:2\"]"));
+        // Any other line at the margin is told both forms.
+        var other = new Workbook(Marked.Replace("mark at db.csv:2", "mark db.csv:2"), dir);
+        Assert.Contains(other.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("mark NAME = TABLE[\"FILE:LINE\"]"));
+        // Under a table it is a condition of a column the table does not have: it is said a name is given at the margin.
+        var under = new Workbook(Marked.Replace("  mark 内容 has \"TIMEOUT\"", "  mark 失敗 = first(全体 where 内容 has \"TIMEOUT\")"), dir);
+        Assert.Contains(under.Diagnostics, d => d.Code == "SR201" && d.Message.Contains("written at the margin of the book") && d.Message.Contains("mark 失敗 = 全体[\"FILE:LINE\"]"));
+    }
+
+    [Fact]
     public void A_row_is_marked_and_unmarked_from_the_preview_by_a_line_of_the_book()
     {
         var dir = Logs();

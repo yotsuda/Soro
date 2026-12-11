@@ -967,24 +967,35 @@ public sealed partial class Server(JsonRpc rpc)
     }
 
     /// <summary>
-    /// Writes a table of the book, as it stands in the editor, as a CSV file beside the book (`BOOK-TABLE.csv`, or at
-    /// `path`): its values, the columns it shows. Without `table`, answers with the tables there are to choose from.
+    /// Writes a tab of the book's preview, the book as it stands in the editor, beside the book (`BOOK-TAB.csv`, or at
+    /// `path`): a table or a view as a CSV file of its values, the columns it shows; a page as Markdown (`BOOK-PAGE.md`),
+    /// what its texts quote put in. Without `tab`, answers with the tabs there are to choose from.
     /// </summary>
-    [JsonRpcMethod("soro/exportTable")]
-    public object ExportTable(JsonElement p)
+    [JsonRpcMethod("soro/exportTab")]
+    public object ExportTab(JsonElement p)
     {
         if (Find(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
-        var asked = p.TryGetProperty("table", out var named) ? named.GetString() : null;
-        if (string.IsNullOrEmpty(asked)) return new { tables = book.Tables.Select(t => t.Name).ToArray() };
-        if (book.FindTable(asked) is not { } table) return new { error = $"The book has no table '{asked}'." };
+        var asked = p.TryGetProperty("tab", out var named) ? named.GetString() : null;
+        var views = Variants.Views(book).ToList();
+        if (string.IsNullOrEmpty(asked))
+            return new { tabs = book.Tables.Select(t => t.Name).Concat(views.Select(v => v.Name)).Concat(book.Decl.Pages.Select(g => g.Name)).ToArray() };
+        var table = book.FindTable(asked);
+        var view = table == null ? views.FirstOrDefault(v => v.Name == asked) : null;
+        var page = table == null && view == null ? book.Decl.Pages.FirstOrDefault(g => g.Name == asked) : null;
+        if (table == null && view == null && page == null) return new { error = $"The book has no table, view or page '{asked}'." };
         var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target
-            : Path.Combine(Path.GetDirectoryName(doc.Path) ?? ".", $"{Path.GetFileNameWithoutExtension(doc.Path)}-{table.Name}.csv");
+            : Path.Combine(Path.GetDirectoryName(doc.Path) ?? ".", $"{Path.GetFileNameWithoutExtension(doc.Path)}-{asked}.{(page != null ? "md" : "csv")}");
         try
         {
             // Never over a file the book reads: that would be its data written over with what was made of it.
             if (book.DataFiles.Any(f => string.Equals(Path.GetFullPath(f), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)))
                 return new { error = $"{Path.GetFileName(path)} is a file the book reads: it is not written over. Choose another name." };
-            int rows = CsvExport.Write(book, table, path);
+            if (page != null)
+            {
+                File.WriteAllText(path, CsvExport.Page(book, page), new System.Text.UTF8Encoding(false));
+                return new { path };
+            }
+            int rows = table != null ? CsvExport.Write(book, table, path) : CsvExport.Write(view!, path);
             return new { path, rows };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
@@ -1357,12 +1368,9 @@ public sealed partial class Server(JsonRpc rpc)
         return new { from, total = t.RowCount, table = t.Name, rows, files = files.Select(f => new { path = f.Path, read = ReadIn(f.Path, f.Tree) }).ToArray() };
     }
 
-    /// <summary>
-    /// The rows of the source behind a row of a pivot, as the grid shows them under it when the row is
-    /// opened: the source's columns, and at most 200 rows (`total` says how many there are).
-    /// </summary>
-    [JsonRpcMethod("soro/table/detail")]
-    public async Task<object?> TableDetail(JsonElement p)
+    // The rows of the source behind a row of a pivot (`table`, `row`), as rows of the table that has the name, and which of
+    // the source's columns shown are shown under the row. Null: no such row.
+    async Task<(Workbook Book, TableData Source, int[] Behind, int[] Columns)?> DetailOf(JsonElement p)
     {
         // (The row is counted among the rows the reader sees: with a filter or a sort on the pivot, it is another row of
         // the pivot itself, and it is that one whose rows stand behind it. Asked of the rows as looked at, a pivot that
@@ -1379,15 +1387,42 @@ public sealed partial class Server(JsonRpc rpc)
             named = r => inner.SourceRow(before(r));
             source = source.Source;
         }
-        behind = [.. behind.Select(named)];
-        const int most = 200;
-        var rows = new List<object>();
         // The columns the pivot's rows are made of are not shown: every row under a row holds, in each of them, what the
         // row says already. (The column spread across is: the rows under a row are of all its values. And when the
         // table shows nothing else, they are all there is to show.)
         var grouped = t.Decl.PivotRows.ToHashSet();
         int[] columns = [.. Enumerable.Range(0, source.Shown.Count).Where(c => !grouped.Contains(source.Shown[c].Name))];
         if (columns.Length == 0) columns = [.. Enumerable.Range(0, source.Shown.Count)];
+        return (book, source, [.. behind.Select(named)], columns);
+    }
+
+    // The filters said of the columns shown under an opened row (by their places there), as filters of the source's
+    // columns shown (by theirs).
+    static List<ColumnFilter> DetailFilters(JsonElement p, int[] columns) =>
+        [.. FiltersOf(p).Where(f => f.Column >= 0 && f.Column < columns.Length && (f.Text.Trim().Length > 0 || f.Values != null)).Select(f => f with { Column = columns[f.Column] })];
+
+    /// <summary>
+    /// The rows of the source behind a row of a pivot, as the grid shows them under it when the row is
+    /// opened: the source's columns, and at most 200 rows (`total` says how many there are; `all`, how many stand
+    /// behind the row before the filters). `filters` (each of a column shown under the row, by its place there) and
+    /// `sort` / `descending`: as the reader filtered and sorted them there, as a table's are (the page keeps them, and
+    /// sends them each time). A condition that cannot be read: `refused`, with why, and nothing else.
+    /// </summary>
+    [JsonRpcMethod("soro/table/detail")]
+    public async Task<object?> TableDetail(JsonElement p)
+    {
+        if (await DetailOf(p) is not var (book, source, behind, columns)) return null;
+        int all = behind.Length;
+        // (Filtered or sorted, every row behind the row is asked; as it is, only those shown are read.)
+        var filters = DetailFilters(p, columns);
+        int? sort = p.TryGetProperty("sort", out var s) && s.ValueKind == JsonValueKind.Number && s.GetInt32() is var sortBy && sortBy >= 0 && sortBy < columns.Length ? columns[sortBy] : null;
+        if (filters.Count > 0 || sort != null)
+        {
+            try { behind = book.ViewedAmong(source, behind, filters, sort, p.TryGetProperty("descending", out var d) && d.ValueKind == JsonValueKind.True); }
+            catch (ArgumentException e) { return new { refused = e.Message }; }
+        }
+        const int most = 200;
+        var rows = new List<object>();
         var right = new bool[columns.Length];
         var seen = new bool[columns.Length];
         // (Each says whether its table marks it, and why, as a row of that table's own tab says: it is marked from here too.)
@@ -1409,7 +1444,30 @@ public sealed partial class Server(JsonRpc rpc)
             rows.Add(new { row = r, line = book.RowPlace(source, r) is { } place ? place.Line + 1 : r + 1, number = rows.Count + 1, place = book.PlaceName(source, r), cells, mark = marked, markBy });
         }
         // (`columns`: which of the columns the table shows each is, for a cell to be gone to where it is written.)
-        return new { source = source.Name, header = columns.Select(c => source.Shown[c].Name).ToArray(), columns, right, total = behind.Count, rows };
+        return new { source = source.Name, header = columns.Select(c => source.Shown[c].Name).ToArray(), columns, right, total = behind.Length, all, rows };
+    }
+
+    /// <summary>
+    /// What a column shown under an opened row of a pivot (`column`, by its place there) holds among the rows behind
+    /// the row, for the list its filter chooses from: of the rows the other columns' `filters` let through, as a table's.
+    /// </summary>
+    [JsonRpcMethod("soro/table/detailValues")]
+    public async Task<object?> TableDetailValues(JsonElement p)
+    {
+        if (await DetailOf(p) is not var (book, source, behind, columns)) return null;
+        int column = p.GetProperty("column").GetInt32();
+        if (column < 0 || column >= columns.Length) return null;
+        try
+        {
+            var (values, complete) = book.ValuesAmong(source, behind, columns[column], DetailFilters(p, columns));
+            return new { values = values.Select(v => new { value = v.Value, count = v.Count }), complete };
+        }
+        // (Another column's condition that cannot be read: the values of every row are listed.)
+        catch (ArgumentException)
+        {
+            var (values, complete) = book.ValuesAmong(source, behind, columns[column], []);
+            return new { values = values.Select(v => new { value = v.Value, count = v.Count }), complete };
+        }
     }
 
     /// <summary>A block of a table as text for the clipboard: numbers without their units and commas, so another program takes them as numbers.</summary>
@@ -1594,7 +1652,10 @@ public sealed partial class Server(JsonRpc rpc)
         return new { ok = true, message = around == null ? "" : $"{book.MarkedRows(table).Length:N0} rows are marked; {shown.RowCount:N0} of {table.RowCount:N0} rows are shown", rows = shown.RowCount, total = table.RowCount };
     }
 
-    /// <summary>The edit of the book that bookmarks a row of a table from its preview, or takes its bookmark away. See GridEditor.Mark.</summary>
+    /// <summary>
+    /// The edit of the book that bookmarks a row of a table from its preview, or takes its bookmark away. See
+    /// GridEditor.Mark. With `name`: bookmarked with that name (`mark NAME = TABLE["FILE:LINE"]`, GridEditor.MarkNamed).
+    /// </summary>
     [JsonRpcMethod("soro/table/mark")]
     public object? TableMark(JsonElement p)
     {
@@ -1602,7 +1663,10 @@ public sealed partial class Server(JsonRpc rpc)
         // `whole`: the row is of the table itself, not as the reader looks at it (a row under an opened row of a pivot,
         // which counts the rows of its source so, filtered in its own tab or not).
         bool whole = p.TryGetProperty("whole", out var w) && w.ValueKind == JsonValueKind.True;
-        return Answer(GridEditor.Mark(book, PathOf(doc.Uri), doc.Text, named, whole ? named : t, p.GetProperty("row").GetInt32()));
+        int row = p.GetProperty("row").GetInt32();
+        if (p.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String)
+            return Answer(GridEditor.MarkNamed(book, PathOf(doc.Uri), doc.Text, named, whole ? named : t, row, n.GetString() ?? ""));
+        return Answer(GridEditor.Mark(book, PathOf(doc.Uri), doc.Text, named, whole ? named : t, row));
     }
 
     /// <summary>

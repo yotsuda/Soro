@@ -41,8 +41,8 @@ public class ExportTests
     public void Each_table_is_a_sheet_with_an_Excel_table_and_formulas_by_column_name()
     {
         var (result, parts) = Export("estimate/estimate.soro");
-        Assert.Contains("役割別の金額", Assert.Single(result.Notes));         // the chart is not written, and that is said
-        Assert.Equal(["単価表", "明細", "役割別", "values", "checks"], parts["xl/workbook.xml"].Descendants(Main + "sheet").Select(s => s.Attribute("name")!.Value));
+        Assert.Contains("役割別の金額", Assert.Single(result.Notes));         // the chart is written as its numbers, not drawn, and that is said
+        Assert.Equal(["単価表", "明細", "役割別", "役割別の金額", "values", "checks"], parts["xl/workbook.xml"].Descendants(Main + "sheet").Select(s => s.Attribute("name")!.Value));
 
         // A calculated column: the same formula on every row, over the columns of that row by name.
         var formulas = Formulas(Sheet(parts, "明細"));
@@ -121,6 +121,104 @@ public class ExportTests
         // A row found by two key columns, without an array formula.
         Assert.Contains(formulas.Values, f => f == "INDEX(目標[目標額],MATCH(1,INDEX((目標[月]=受注[[#This Row],[月]])*(目標[担当]=受注[[#This Row],[担当]]),0),0))");
         Assert.Contains(formulas.Values, f => f == "IF((受注[[#This Row],[金額]]>=大口),\"大口\",\"通常\")");
+    }
+
+    [Fact]
+    public void A_table_of_several_sources_is_written_as_values_and_every_tab_is_a_sheet()
+    {
+        var dir = TestDirs.New();
+        Directory.CreateDirectory(Path.Combine(dir, "app"));
+        File.WriteAllText(Path.Combine(dir, "app", "web.log"), "{\"timestamp\":\"2027-01-05 10:00:00\",\"level\":\"Info\",\"message\":\"started\"}\n");
+        File.WriteAllText(Path.Combine(dir, "db.csv"), "日時,エラー内容,code\n2027-01-05 10:00:03,connection lost,57\n");
+        const string book = """
+            page まとめ
+              ```md
+              # まとめ
+
+              行は {{ count(全体) }} 件。
+
+              {{ 全体 show 内容, 長さ }}
+              ```
+
+            table 全体 from app/web.log as web, db.csv as db
+              col 時刻
+                web = timestamp
+                db = 日時
+              col 内容
+                web = message
+                db = エラー内容
+              col 長さ = len(内容)
+
+            chart 長さ別 from 全体
+              kind bar
+              y 長さ
+            """;
+        var wb = new Workbook(book, dir);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        // The rows of two sources, one after the other, are no table of the workbook: its columns are values (it fell
+        // with "The given key 'Soro.TableData' was not present in the dictionary").
+        var target = Path.Combine(dir, "book.xlsx");
+        var result = XlsxExport.Write(wb, target);
+        Assert.Contains(result.Notes, n => n.Contains("'全体.時刻' is written as values") && n.Contains("several sources"));
+        using var zip = ZipFile.OpenRead(target);
+        var parts = zip.Entries.ToDictionary(e => e.FullName, e => { using var s = e.Open(); return XDocument.Load(s); });
+        // The sheets in the order of the preview's tabs: as they are written (a page at the head of the book first).
+        Assert.Equal(["まとめ", "全体", "長さ別"], parts["xl/workbook.xml"].Descendants(Main + "sheet").Select(s => s.Attribute("name")!.Value));
+        Assert.Contains("|7", Text(Sheet(parts, "長さ別")));
+        Assert.EndsWith("|15", Text(Sheet(parts, "長さ別")));
+        // A page: its text as it is read, what it quotes put in; the table in it a cell to a column, without the line
+        // under its names, a number a number.
+        Assert.Equal("まとめ|行は 2 件。|内容|長さ|started|7|connection lost|15", Text(Sheet(parts, "まとめ")));
+        var heading = Sheet(parts, "まとめ").Descendants(Main + "r").First().Element(Main + "rPr")!;
+        Assert.NotNull(heading.Element(Main + "b"));
+        Assert.Equal("18", heading.Element(Main + "sz")!.Attribute("val")!.Value);
+        // As Markdown, from its tab: the same text.
+        Assert.Equal("# まとめ\n\n行は 2 件。\n\n| 内容 | 長さ |\n|---|---:|\n| started | 7 |\n| connection lost | 15 |\n", CsvExport.Page(wb, wb.Decl.Pages[0]));
+
+        // A view: its rows as values, beside the table it is read off.
+        var (_, budget) = Export("budget/budget.soro");
+        Assert.Equal(["月次", "月別", "累計の推移"], budget["xl/workbook.xml"].Descendants(Main + "sheet").Select(s => s.Attribute("name")!.Value).Where(n => n is "月次" or "月別" or "累計の推移"));
+        Assert.StartsWith("科目|", Text(Sheet(budget, "月別")));
+    }
+
+    static string Text(XDocument sheet) => string.Join("|", sheet.Descendants(Main + "c").Select(c => c.Descendants(Main + "t").Any() ? string.Concat(c.Descendants(Main + "t").Select(t => t.Value)) : c.Element(Main + "v")?.Value ?? ""));
+
+    [Fact]
+    public void The_markdown_of_a_page_is_rich_text_as_it_is_rendered_not_its_marks()
+    {
+        var dir = TestDirs.New();
+        const string book = """
+            page 所見
+              ```md
+              ## 何が起きたか
+
+              **太字** と *斜体* と `コード` と [リンク](https://example.com) と \*そのまま\*。
+
+              - 一つ目
+                - 中の **項目**
+              1. 番号
+              > 引用
+              ```
+            """;
+        var target = Path.Combine(dir, "book.xlsx");
+        XlsxExport.Write(new Workbook(book, dir), target);
+        using var zip = ZipFile.OpenRead(target);
+        using var s = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var sheet = XDocument.Load(s);
+        Assert.Equal("何が起きたか|太字 と 斜体 と コード と リンク と *そのまま*。|• 一つ目|  • 中の 項目|1. 番号|引用", Text(sheet));
+        // Each run drawn as the mark says.
+        var runs = sheet.Descendants(Main + "r").GroupBy(r => r.Element(Main + "t")!.Value).ToDictionary(g => g.Key, g => g.First().Element(Main + "rPr")!, StringComparer.Ordinal);
+        bool Has(string run, string part) => runs[run].Element(Main + part) != null;
+        Assert.True(Has("何が起きたか", "b"));
+        Assert.Equal("15", runs["何が起きたか"].Element(Main + "sz")!.Attribute("val")!.Value);
+        Assert.True(Has("太字", "b"));
+        Assert.True(Has("斜体", "i") && !Has("斜体", "b"));
+        Assert.Equal("Consolas", runs["コード"].Element(Main + "rFont")!.Attribute("val")!.Value);
+        Assert.True(Has("リンク", "u") && Has("リンク", "color"));
+        Assert.True(Has("項目", "b"));
+        Assert.True(Has("引用", "i"));
+        Assert.False(Has(" と ", "b"));
+        Assert.Equal("11", runs[" と "].Element(Main + "sz")!.Attribute("val")!.Value);
     }
 
     [Theory]

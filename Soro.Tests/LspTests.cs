@@ -586,6 +586,52 @@ public class LspTests
     }
 
     [Fact]
+    public async Task The_rows_under_an_opened_row_of_a_pivot_are_filtered_and_sorted_as_the_reader_says_there()
+    {
+        // (Of every row behind the row, not only of those sent: the page keeps the filters and sends them each time. The
+        // columns by their places under the row, which leaves out what the pivot's rows are made of.)
+        const string book = """
+            table m
+              key id
+              col kind
+              col amount : 円
+              - a, tool, 1200
+              - b, server, 300
+              - c, tool, 1500
+              - d, tool, 800
+
+            pivot byKind from m
+              rows kind
+              col sum = sum(amount)
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        async Task<JsonElement> Detail(object filters, int? sort = null, bool descending = false) =>
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/detail", new { uri, table = "byKind", row = 0, filters, sort, descending });
+        static string[] Ids(JsonElement d) => [.. d.GetProperty("rows").EnumerateArray().Select(r => r.GetProperty("cells")[0].GetString()!)];
+        var none = Array.Empty<object>();
+        Assert.Equal(["a", "c", "d"], Ids(await Detail(none)));
+        // A condition on `amount` (the second column under the row, the third of the table), and the values chosen of `id`.
+        var over = await Detail(new object[] { new { column = 1, text = ">1000" } });
+        Assert.Equal(["a", "c"], Ids(over));
+        Assert.Equal(2, over.GetProperty("total").GetInt32());
+        Assert.Equal(3, over.GetProperty("all").GetInt32());
+        Assert.Equal(["d"], Ids(await Detail(new object[] { new { column = 0, text = "", values = new[] { "d", "b" } } })));
+        // "Top 1" is of the rows behind the row: c, not of the whole table.
+        Assert.Equal(["c"], Ids(await Detail(new object[] { new { column = 1, text = "top 1" } })));
+        // Sorted by a column under the row, either way; filtered and sorted at once.
+        Assert.Equal(["d", "a", "c"], Ids(await Detail(none, sort: 1)));
+        Assert.Equal(["c", "a"], Ids(await Detail(new object[] { new { column = 1, text = ">1000" } }, sort: 1, descending: true)));
+        // A condition that cannot be held (the largest of a column of no numbers) is refused, with why.
+        Assert.True((await Detail(new object[] { new { column = 0, text = "top 1" } })).TryGetProperty("refused", out _));
+        // The values a column holds among the rows behind the row, of those the other columns' filters let through.
+        async Task<string[]> Values(int column, object filters) => [.. (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/detailValues", new { uri, table = "byKind", row = 0, column, filters }))
+            .GetProperty("values").EnumerateArray().Select(v => v.GetProperty("value").GetString()!)];
+        Assert.Equal(["a", "c", "d"], await Values(0, none));
+        Assert.Equal(["a", "c"], await Values(0, new object[] { new { column = 1, text = ">1000" } }));
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task The_rows_over_the_rows_of_a_pivot_of_two_columns_are_what_its_formulas_come_to_for_all_under_them()
     {
         const string book = """
@@ -1302,6 +1348,25 @@ public class LspTests
         // (Then the folders to go into, and the one above last: a file may lie under the book's folder or beside it.)
         Assert.Equal(["items.csv", "items", "byNote", "../"], (await At("table other from ")).Labels);
         Assert.Equal(["items", "byNote"], (await At("pivot p from ")).Labels);
+        rpc.Dispose();
+    }
+
+    [Fact]
+    public async Task The_tab_a_preview_shows_is_written_a_table_as_csv_and_a_page_as_markdown()
+    {
+        var (rpc, _, uri, csv) = await Open(Book + "\n\npage 報告\n  ```md\n  上限は {{ limit }}。\n  ```\n");
+        async Task<JsonElement> Export(string? tab) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/exportTab", new { uri, tab });
+        // The tabs to choose from: the tables, then the pages.
+        Assert.Equal(["items", "報告"], (await Export(null)).GetProperty("tabs").EnumerateArray().Select(t => t.GetString()));
+        var table = (await Export("items")).GetProperty("path").GetString()!;
+        Assert.Equal(Path.Combine(Path.GetDirectoryName(csv)!, "book-items.csv"), table, ignoreCase: true);
+        Assert.StartsWith("id,price,note,twice\r\na,100,", File.ReadAllText(table).TrimStart('﻿'));
+        // A page: Markdown, what it quotes put in; no mark at its head.
+        var page = (await Export("報告")).GetProperty("path").GetString()!;
+        Assert.EndsWith("book-報告.md", page);
+        Assert.Equal("上限は 250 円。\n", File.ReadAllText(page));
+        Assert.NotEqual(0xEF, File.ReadAllBytes(page)[0]);
+        Assert.Contains("no table, view or page", (await Export("無い")).GetProperty("error").GetString());
         rpc.Dispose();
     }
 

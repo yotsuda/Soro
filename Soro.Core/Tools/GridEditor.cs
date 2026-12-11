@@ -773,8 +773,66 @@ public static partial class GridEditor
         if (named.Decl.IsPivot) return GridChange.Refuse($"'{named.Name}' is a pivot: its rows stand for many. Mark rows of the table it is made from.");
         if (row < 0 || row >= looked.RowCount || wb.MarkName(looked, row) is not { } name)
             return GridChange.Refuse("This row cannot be named in the book (it is of no file and has no key): mark it by a condition (`mark CONDITION` under the table).");
+        // A row a named mark marks (`mark 失敗 = 全体["Robot.log:120"]`): its bookmark taken away, the name stays, as a
+        // value (`value 失敗 = …`), for the texts that quote it; and a `mark at` that names it too is taken out. (Taken
+        // for a row no line named, it was named again by a `mark at`, and stayed marked.)
+        if (!name.StartsWith('"') && wb.NamedMarksAt(name) is { Count: > 0 } byName)
+        {
+            var lines = bookText.Replace("\r\n", "\n").Split('\n');
+            var (edits, cuts) = TakeOut(wb, bookPath, lines, [named], name) ?? (new List<LineEdit>(), new List<LineCut>());
+            foreach (var m in byName)
+            {
+                int at = wb.LineOf(m.At) - 1, word = lines[at].IndexOf("mark", StringComparison.Ordinal);
+                edits.Add(new LineEdit(bookPath, at, word, word + 4, "value"));
+            }
+            string names = string.Join(", ", byName.Select(m => m.Row));
+            return new GridChange(true, $"The bookmark is taken away; {names} stays, as a value (value {byName[0].Row} = …), for what quotes it.", edits) { Cuts = cuts };
+        }
         return Named(wb, bookPath, bookText, name.StartsWith('"') ? named : null, [named], name);
     }
+
+    /// <summary>
+    /// A row bookmarked from the preview with a name (DESIGN.md §11.115): `mark NAME = TABLE["FILE:LINE"]` at the
+    /// margin of the book, a value that a text quotes (`{{ NAME.COLUMN }}`) and a ★ on the row. The row is named by its
+    /// file and line, as `at` names it; one a `mark at` names already is taken out of that line (one mark, with its name).
+    /// </summary>
+    public static GridChange MarkNamed(Workbook wb, string bookPath, string bookText, TableData named, TableData looked, int row, string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return GridChange.Refuse("");
+        if (named.Decl.IsPivot) return GridChange.Refuse($"'{named.Name}' is a pivot: its rows stand for many. Mark rows of the table it is made from.");
+        if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' cannot be the name of a mark: letters and digits, no blanks (a text quotes it: {{{{ {name}.COLUMN }}}}).");
+        var d = wb.Decl;
+        if (wb.FindTable(name) != null || d.Views.Any(v => v.Name == name) || d.Charts.Any(c => c.Name == name) || d.Pages.Any(p => p.Name == name) || d.Values.Any(v => v.Name == name))
+            return GridChange.Refuse($"The book has a '{name}' already.");
+        if (row < 0 || row >= looked.RowCount || wb.PlaceName(looked, row) is not { } place)
+            return GridChange.Refuse($"This row is of no file: give it a name in the book, mark {name} = first({named.Name} where …).");
+        if (wb.NamedMarksAt(place) is [var already, ..])
+            return GridChange.Refuse($"This row is marked by the name '{already.Row}' already (line {wb.LineOf(already.At)} of the book).");
+        string says = $"mark {name} = {named.Name}[\"{place.Replace('\\', '/').Replace("\"", "\"\"")}\"]";
+        var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        // Named by a `mark at` at the margin already: in place of that name, on that line (under the others it names).
+        var holding = wb.BookMarks.FirstOrDefault(m => m.Named.Any(a => SameName(a, place)));
+        if (holding != null)
+        {
+            int at = wb.LineOf(holding.At) - 1;
+            var left = holding.Named.Where(a => !SameName(a, place)).ToList();
+            return new GridChange(true, "", [new LineEdit(bookPath, at, 0, lines[at].Length, (left.Count == 0 ? "" : "mark at " + string.Join(", ", left.Select(Spelled)) + "\n") + says)]);
+        }
+        // Under the last mark at the margin, where the marks made from the preview are together; else at the end of the
+        // book, under an empty line.
+        if (wb.BookMarks.Count > 0 && wb.BookMarks.Max(m => wb.LineOf(m.At)) is var line && line > 0 && line <= lines.Length)
+            return new GridChange(true, "", [new LineEdit(bookPath, line - 1, lines[line - 1].Length, lines[line - 1].Length, "\n" + says)]);
+        int last = lines.Length;
+        while (last > 0 && lines[last - 1].Trim().Length == 0) last--;
+        if (last == 0) return new GridChange(true, "", [new LineEdit(bookPath, 0, 0, lines[0].Length, says)]);
+        return new GridChange(true, "", [new LineEdit(bookPath, last - 1, lines[last - 1].Length, lines[last - 1].Length, "\n\n" + says)]);
+    }
+
+    // Whether a name in a `mark at` line names this row (a place as `at` says it, or a key in quotes).
+    static bool SameName(string written, string name) => string.Equals(written.Replace('\\', '/'), name.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
+    // (A place with a blank or a comma in it is written in quotes, as `from` writes a path: the book reads it without them.)
+    static string Spelled(string one) => one.StartsWith('"') || !one.Any(c => char.IsWhiteSpace(c) || c is ',' or '"') ? one : "\"" + one.Replace("\"", "\"\"") + "\"";
 
     /// <summary>
     /// A row of a CSV file bookmarked from the file's own grid, or its bookmark taken away: by the file and the line
@@ -795,19 +853,22 @@ public static partial class GridEditor
     static GridChange Named(Workbook wb, string bookPath, string bookText, TableData? under, IReadOnlyList<TableData> among, string name)
     {
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
-        string Same(string one) => one.Replace('\\', '/');
-        // (A place with a blank or a comma in it is written in quotes, as `from` writes a path: the book reads it without them.)
-        static string Spelled(string one) => one.StartsWith('"') || !one.Any(c => char.IsWhiteSpace(c) || c is ',' or '"') ? one : "\"" + one.Replace("\"", "\"\"") + "\"";
-        // Marked by its name: the name is taken out of the line that has it (a row of a file: a line at the margin; a
-        // row by its key: a line of its table, `among`). A line it was the only name of goes with it.
-        var naming = wb.BookMarks.Concat(among.SelectMany(wb.MarksUnder)).Where(m => m.Named.Any(a => string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (TakeOut(wb, bookPath, lines, among, name) is var (edits, cuts)) return new GridChange(true, "", edits) { Cuts = cuts };
+        return NameAnew(wb, bookPath, lines, under, name);
+    }
+
+    // Marked by its name: the name is taken out of the line that has it (a row of a file: a line at the margin; a row by
+    // its key: a line of its table, `among`). A line it was the only name of goes with it. Null: no line names it.
+    static (List<LineEdit> Edits, List<LineCut> Cuts)? TakeOut(Workbook wb, string bookPath, string[] lines, IReadOnlyList<TableData> among, string name)
+    {
+        var naming = wb.BookMarks.Concat(among.SelectMany(wb.MarksUnder)).Where(m => m.Named.Any(a => SameName(a, name))).ToList();
         if (naming.Count > 0)
         {
             var edits = new List<LineEdit>();
             var cuts = new List<LineCut>();
             foreach (var holds in naming)
             {
-                var left = holds.Named.Where(a => !string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase)).ToList();
+                var left = holds.Named.Where(a => !SameName(a, name)).ToList();
                 string line = lines[wb.LineOf(holds.At) - 1];
                 // (A line at the margin goes with the empty line put there with it: the one over it at the end of the book,
                 // where nothing under it moves; else the one under it, when it stands alone between empty lines or at the top.)
@@ -818,8 +879,13 @@ public static partial class GridEditor
                 if (left.Count == 0) cuts.Add(new LineCut(bookPath, first, end));
                 else edits.Add(new LineEdit(bookPath, wb.LineOf(holds.At) - 1, line.IndexOf("at", line.IndexOf("mark", StringComparison.Ordinal) + 4, StringComparison.Ordinal) + 2, line.Length, " " + string.Join(", ", left.Select(Spelled))));
             }
-            return new GridChange(true, "", edits) { Cuts = cuts };
+            return (edits, cuts);
         }
+        return null;
+    }
+
+    static GridChange NameAnew(Workbook wb, string bookPath, string[] lines, TableData? under, string name)
+    {
         // Named anew: on the last line that names rows there (the book's margin, or the table), while that line is not long.
         var there = (under == null ? wb.BookMarks : wb.MarksUnder(under)).Where(m => m.Named.Count > 0).ToList();
         if (there.Count > 0 && lines[wb.LineOf(there[^1].At) - 1].TrimEnd().Length + name.Length < 110)

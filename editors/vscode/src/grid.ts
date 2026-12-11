@@ -68,8 +68,8 @@ export interface GridHandlers {
     newTable?(name: string): Promise<Said | undefined>;
     /** The rows a table marks: shown alone or with rows about them, a row marked or unmarked, the next marked row. */
     marked?(around: number | null, table: string): Promise<Said | undefined>;
-    /** `whole`: the row is of the table itself, not of it as the reader looks at it (a row under an opened row of a pivot). */
-    mark?(row: number, table: string, line?: number, whole?: boolean): Promise<Said | undefined>;
+    /** `whole`: the row is of the table itself, not of it as the reader looks at it (a row under an opened row of a pivot). `name`: bookmarked with that name. */
+    mark?(row: number, table: string, line?: number, whole?: boolean, name?: string): Promise<Said | undefined>;
     /** The marked row after (or before) a row: which it is of how many (row -1: none further that way). */
     nextMark?(row: number, back: boolean, table: string, named?: boolean): Promise<{ row: number; index: number; count: number }>;
     /** Where the marked rows of a table are, to be drawn beside its scroll bar (of very many, some of each stretch). */
@@ -79,8 +79,10 @@ export interface GridHandlers {
     deleteRows?(firstRow: number, lastRow: number, table: string): Promise<Said | undefined>;
     /** Writes into the book's lines the colors or the style of a chart (its own line, else the book's). */
     setLook?(chart: string, what: string, name: string | null, step: number): Promise<Said | undefined>;
-    /** The rows of the source that stand behind a row of a pivot, to show under it. */
-    detail?(row: number, table?: string): Promise<unknown>;
+    /** The rows of the source that stand behind a row of a pivot, to show under it: filtered and sorted as the reader did there. */
+    detail?(row: number, table: string | undefined, look: DetailLook): Promise<unknown>;
+    /** What a column under an opened row of a pivot holds among the rows behind it, for the list its filter chooses from. */
+    detailValues?(row: number, column: number, filters: ColumnFilter[], table?: string): Promise<{ values: { value: string; count: number }[]; complete: boolean } | undefined>;
     /** Opens the CSV files the book reads, in another pane than the preview. */
     /** Opens the CSV files of a book (`file`: that one alone, chosen from what `dataFiles` lists). */
     openData?(file?: string): Promise<Said | undefined>;
@@ -96,6 +98,13 @@ export interface ColumnFilter {
     column: number;
     text: string;
     values?: string[];
+}
+
+/** How the reader filtered and sorted the rows under the opened rows of a pivot (the page keeps it; columns by their places there). */
+export interface DetailLook {
+    filters?: ColumnFilter[];
+    sort?: number | null;
+    descending?: boolean;
 }
 
 /** The shades every other row can have, and the one chosen (the setting soro.stripes). */
@@ -147,12 +156,13 @@ type FromPage =
     | { type: 'addColumn'; text: string; table: string }
     | { type: 'newTable'; name: string }
     | { type: 'marked'; around: number | null; table: string }
-    | { type: 'mark'; row: number; table: string; line?: number; whole?: boolean }
+    | { type: 'mark'; row: number; table: string; line?: number; whole?: boolean; name?: string }
     | { type: 'nextMark'; row: number; back: boolean; table: string; named?: boolean }
     | { type: 'markedRows'; table: string; asked: number }
     | { type: 'column'; what: string; column: number; text?: string; table: string }
     | { type: 'deleteRows'; firstRow: number; lastRow: number; table: string }
-    | { type: 'detail'; row: number; table?: string };
+    | ({ type: 'detail'; row: number; table?: string } & DetailLook)
+    | { type: 'detailValues'; id: number; row: number; column: number; filters: ColumnFilter[]; table?: string };
 
 /**
  * The grid beside the editor: a CSV file on its own, or the tables of a book, one page for both.
@@ -370,7 +380,7 @@ export class GridPanel {
             case 'newTable': say(await this.handlers.newTable?.(m.name)); break;
             // (The grid runs a bar until it is told the answer came: told whatever became of the question.)
             case 'marked': try { say(await this.handlers.marked?.(m.around, m.table)); } finally { this.post({ type: 'markedDone' }); } break;
-            case 'mark': say(await this.handlers.mark?.(m.row, m.table, m.line, m.whole === true)); break;
+            case 'mark': say(await this.handlers.mark?.(m.row, m.table, m.line, m.whole === true, m.name)); break;
             case 'nextMark': { const at = await this.handlers.nextMark?.(m.row, m.back, m.table, m.named); if (at) this.post({ type: 'markAt', row: at.row, index: at.index, count: at.count, back: m.back, named: !!m.named }); break; }
             case 'markedRows': { const where = await this.handlers.markedRows?.(m.table); if (where) this.post({ type: 'markedRows', table: m.table, asked: m.asked, ...where }); break; }
             case 'column': say(await this.handlers.column?.(m.what, m.column, m.text ?? '', m.table)); break;
@@ -385,7 +395,8 @@ export class GridPanel {
             case 'pivotSet': say(await this.handlers.setPivot?.(m.table, m.rows, m.cols, m.fn, m.column)); break;
             case 'chartSet': say(await this.handlers.setChart?.(m.chart, m.kind)); break;
             case 'chartLook': say(await this.handlers.setLook?.(m.chart, m.what, m.name ?? null, m.step ?? 0)); break;
-            case 'detail': this.post({ type: 'detail', table: m.table, row: m.row, detail: await this.handlers.detail?.(m.row, m.table) ?? null }); break;
+            case 'detail': this.post({ type: 'detail', table: m.table, row: m.row, detail: await this.handlers.detail?.(m.row, m.table, { filters: m.filters, sort: m.sort, descending: m.descending }) ?? null }); break;
+            case 'detailValues': this.post({ type: 'values', id: m.id, ...(await this.handlers.detailValues?.(m.row, m.column, m.filters, m.table) ?? { values: [], complete: true }) }); break;
         }
     }
 }
@@ -505,8 +516,8 @@ export function words(): Record<string, string> {
         deleteColumn: t('Delete the column'),
         unsaved: t('Not saved: its file has changes. Ctrl+S saves it.'),
         marks: t('Marks'),
-        marksWhy: t('Show only the rows the table marks (`mark` under it), each with the rows about it. Alt+Down and Alt+Up go to the next and the last marked row; Alt+PageDown and Alt+PageUp, to those bookmarked by their line (`mark at`).'),        nextMark: t('The next marked row (Alt+↓). The last: Alt+End'),
-        lastMark: t('The marked row before (Alt+↑). The first: Alt+Home'),
+        marksWhy: t('Show only the rows the table marks (`mark` under it), each with the rows about it. Alt+Down and Alt+Up go to the next and the last marked row; Alt+PageDown and Alt+PageUp, to those bookmarked by their line (`mark at`).'),        nextMark: t('Alt+↓: the next marked row\nAlt+PgDn: the next row bookmarked by its line\nAlt+End: the last marked row'),
+        lastMark: t('Alt+↑: the marked row before\nAlt+PgUp: the row bookmarked by its line before\nAlt+Home: the first marked row'),
         markRulerWhy: t('Where the {0} marked rows are: press a line to go to its row'),
         noMarkAfter: t('No marked row after this one ({0} marked)'),
         noMarkBefore: t('No marked row before this one ({0} marked)'),
@@ -517,6 +528,8 @@ export function words(): Record<string, string> {
         aroundWhy: t('How many rows before and after each marked row are shown with it'),
         markRow: t('Bookmark the row'),
         unmarkRow: t('Remove the bookmark'),
+        markNamed: t('Bookmark the row with a name...'),
+        markNamedAbout: t('A text quotes the row by its name: {{ NAME.COLUMN }}'),
         markedBy: t('Marked by: mark {0} (go to it in the book)'),
         newTable: t('New table'),
         newTableAbout: t('Its name. A CSV file of that name is made beside the book, and the book reads it: then name its columns.'),

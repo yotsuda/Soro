@@ -21,7 +21,7 @@ interface SheetChanged { uri: string; version: number; rows: number; columns: nu
 interface BookMessage { uri: string; version: number; book: unknown }
 
 /** A text of a book as the server sends it, and as the page is given it: with the HTML made of its Markdown. */
-interface BookText { text: string; line: number; shown?: string | null; html?: string }
+interface BookText { text: string; line: number; shown?: string | null; html?: string; /** For each line of `shown`, the line of `text` it comes from (-1: of none). */ shownLines?: number[] | null }
 
 // The HTML of each text that was made, by the text: a book is sent again at every key, and its texts are mostly the same.
 // Only what the books shown now have is kept (forgetTexts): a text typed on leaves one behind at every key.
@@ -693,7 +693,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             edit.replace(document.uri, document.lineAt(line).range, `${now[1]}widths ${chosen.widths.join(', ')}`);
             await vscode.workspace.applyEdit(edit);
         }),
-        vscode.commands.registerCommand('soro.export', (given?: unknown, as?: 'xlsx' | 'csv' | 'png' | 'svg', table?: string) => exportAs(given, as, table)),
+        vscode.commands.registerCommand('soro.export', (given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'png' | 'svg', table?: string) => exportAs(given, as, table)),
         vscode.commands.registerCommand('soro.goToLine', goToLine),
         // Each grid follows the file of its kind being looked at.
         vscode.window.onDidChangeActiveTextEditor(editor => {
@@ -1132,7 +1132,8 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             void vscode.commands.executeCommand('soro.showTable', of(), name.trim());
             return undefined;
         },
-        detail: (row, table) => client!.sendRequest('soro/table/detail', { uri: of(), table, row }),
+        detail: (row, table, look) => client!.sendRequest('soro/table/detail', { uri: of(), table, row, ...look }),
+        detailValues: (row, column, filters, table) => client!.sendRequest('soro/table/detailValues', { uri: of(), table, row, column, filters }),
         // A pivot put together otherwise from the preview: the book's lines are written anew, as one step Undo takes back.
         fields: table => client!.sendRequest('soro/pivot/fields', { uri: of(), table }),
         setPivot: async (table, rows, cols, fn, column) => {
@@ -1203,7 +1204,7 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             const answer = await client!.sendRequest<{ ok: boolean; message: string } | null>('soro/table/marked', { uri: of(), table, around });
             return answer?.message ? { message: answer.message, bad: !answer.ok } : undefined;
         },
-        mark: (row, table, _line, whole) => change('soro/table/mark', { uri: of(), table, row, whole: whole === true }, beside()),
+        mark: (row, table, _line, whole, name) => change('soro/table/mark', { uri: of(), table, row, whole: whole === true, ...(name === undefined ? {} : { name }) }, beside()),
         markedRows: async table => (await client!.sendRequest<{ rows: number[]; count: number; total: number; named?: number[] } | null>('soro/table/markedRows', { uri: of(), table })) ?? { rows: [], count: 0, total: 0 },
         nextMark: async (row, back, table, named) => (await client!.sendRequest<{ row: number; index: number; count: number } | null>('soro/table/nextMark', { uri: of(), table, row, back, named: !!named })) ?? { row: -1, index: 0, count: 0 },
         jump: async (row, column, table) => {
@@ -1329,12 +1330,6 @@ function bookInFront(): { uri: string; table?: string; panel?: GridPanel } | und
     return editor?.document.languageId === 'soro' ? { uri: editor.document.uri.toString() } : undefined;
 }
 
-/**
- * The Export button. Of a book (its text or its preview in front): the whole book as an Excel workbook of formulas, or
- * one table of it as a CSV file of values (the table shown in the preview; from the text, one is chosen). Of a grid of
- * rows of JSON: an Excel workbook, or a CSV file of the rows. Of a CSV file's grid: an Excel workbook, without asking.
- * `as` and `table` say it without asking (for the tests). Answers with the path of what was written.
- */
 /** Writes the chart a preview shows as a picture beside the book (`BOOK.CHART.png`), and answers with its path. */
 async function writePicture(panel: GridPanel, uri: string, chart: string, as: 'png' | 'svg'): Promise<string | undefined> {
     const data = await panel.picture(as);
@@ -1351,7 +1346,14 @@ async function writePicture(panel: GridPanel, uri: string, chart: string, as: 'p
     return target;
 }
 
-async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'png' | 'svg', table?: string): Promise<string | undefined> {
+/**
+ * The Export button. Of a book's preview: the tab it shows (a chart as a picture, a page as Markdown, a table or a view
+ * as a CSV file of values), or the whole book, every tab of it, as an Excel workbook (DESIGN.md §11.116). The button is
+ * not on the book's text; the command, from there, has a tab chosen. Of a grid of rows of JSON: an Excel workbook, or
+ * a CSV file of the rows. Of a CSV file's grid: an Excel workbook, without asking. `as` and `table` say it without
+ * asking (for the tests). Answers with the path of what was written.
+ */
+async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'png' | 'svg', table?: string): Promise<string | undefined> {
     const said = (written: string, rows?: number): string => {
         const open = t('Open');
         const reveal = t(process.platform === 'win32' ? 'Reveal in File Explorer' : process.platform === 'darwin' ? 'Reveal in Finder' : 'Open Containing Folder');
@@ -1374,11 +1376,11 @@ async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'png' | 'svg', ta
     const shown = beside ? { uri: beside.uri, table: beside.table, panel: beside.panel } : front;
     // A chart in front, in the preview: its picture first (what a chart is exported for), then the book as ever.
     const charts = (shown ? latest.get(shown.uri)?.book as { charts?: { name: string }[] } | undefined : undefined)?.charts ?? [];
-    if (shown?.panel && shown.table && charts.some(c => c.name === shown.table) && as !== 'xlsx' && as !== 'csv') {
+    if (shown?.panel && shown.table && charts.some(c => c.name === shown.table) && as !== 'xlsx' && as !== 'csv' && as !== 'md') {
         const pictures = [
             { label: '$(file-media) ' + t('PNG image of the chart {0}', shown.table), detail: t('As it is drawn here, twice as fine: to paste into a slide or a document.'), id: 'png' as const },
             { label: '$(file-media) ' + t('SVG image of the chart {0}', shown.table), detail: t('As it is drawn here, in lines and letters: sharp at any size, and to be edited.'), id: 'svg' as const },
-            { label: '$(soro-export) ' + t('Excel workbook (.xlsx)'), detail: t('The whole of it, calculated in Excel as it is here.'), id: 'xlsx' as const },
+            { label: '$(soro-export) ' + t('Excel workbook (.xlsx)'), detail: t('Every tab of the book; its tables calculated in Excel as they are here.'), id: 'xlsx' as const },
         ];
         const picked = as ?? (await vscode.window.showQuickPick(pictures, { placeHolder: t('Soro: export as') }))?.id;
         if (!picked) return undefined;
@@ -1389,16 +1391,28 @@ async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'png' | 'svg', ta
     // (A picture is of a chart: asked for with none shown, nothing is written, and it is said.)
     if (as === 'png' || as === 'svg') { void vscode.window.showWarningMessage(t('Soro: a picture is of a chart: show the chart in the preview first.')); return undefined; }
     if (shown) {
-        const kind = await choose(shown.table ? t('CSV file of the table {0}', shown.table) : t('CSV file of one table…'), t('Its rows as values: what a calculated column came to, a log or a text of columns as plain CSV.'));
+        // The tab the preview shows, first: a page as Markdown, what it quotes put in; a table or a view as a CSV file.
+        // Then the whole book, every tab of it, as an Excel workbook. (With the book's text in front: a tab is chosen.)
+        const pages = (latest.get(shown.uri)?.book as { pages?: { name: string }[] | null } | undefined)?.pages ?? [];
+        const tab = table ?? (shown.panel ? shown.table : undefined);
+        const page = tab !== undefined && pages.some(p => p.name === tab);
+        const ofTab = tab === undefined
+            ? { label: '$(table) ' + t('One tab: a table as CSV, a page as Markdown…'), detail: t('A table or a view as its values in a CSV file; a page as Markdown, what it quotes put in.'), id: 'tab' as const }
+            : page
+                ? { label: '$(markdown) ' + t('Markdown of the page {0}', tab), detail: t('Its text, what it quotes put in as it is shown here.'), id: 'tab' as const }
+                : { label: '$(table) ' + t('CSV file of the table {0}', tab), detail: t('Its rows as values: what a calculated column came to, a log or a text of columns as plain CSV.'), id: 'tab' as const };
+        const whole = { label: '$(soro-export) ' + t('Excel workbook (.xlsx)'), detail: t('Every tab of the book; its tables calculated in Excel as they are here.'), id: 'xlsx' as const };
+        const kind = as === 'xlsx' ? 'xlsx' : as === 'csv' || as === 'md' ? 'tab'
+            : (await vscode.window.showQuickPick([ofTab, whole], { placeHolder: t('Soro: export as') }))?.id;
         if (!kind) return undefined;
         if (kind === 'xlsx') return exportXlsx();
-        let name = table ?? shown.table;
-        if (!name) {
-            const answer = await client!.sendRequest<{ tables?: string[] }>('soro/exportTable', { uri: shown.uri });
-            name = (answer.tables?.length ?? 0) <= 1 ? answer.tables?.[0] : await vscode.window.showQuickPick(answer.tables!, { placeHolder: t('Soro: which table?') });
+        let name = tab;
+        if (name === undefined) {
+            const answer = await client!.sendRequest<{ tabs?: string[] }>('soro/exportTab', { uri: shown.uri });
+            name = (answer.tabs?.length ?? 0) <= 1 ? answer.tabs?.[0] : await vscode.window.showQuickPick(answer.tabs!, { placeHolder: t('Soro: which tab?') });
             if (!name) return undefined;
         }
-        const answer = await client!.sendRequest<{ path?: string; rows?: number; error?: string }>('soro/exportTable', { uri: shown.uri, table: name });
+        const answer = await client!.sendRequest<{ path?: string; rows?: number; error?: string }>('soro/exportTab', { uri: shown.uri, tab: name });
         if (!answer.path) { void vscode.window.showErrorMessage(t('Soro: the file was not written. {0}', answer.error ?? '')); return undefined; }
         return said(answer.path, answer.rows);
     }

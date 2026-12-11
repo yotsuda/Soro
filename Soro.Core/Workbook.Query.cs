@@ -479,9 +479,17 @@ public sealed partial class Workbook
     /// (`{{ 明細 show 品目, 金額 where … }}`: those columns, in that order), at most <see cref="MaxQuotedRows"/> rows of them. What cannot be answered is said in its place. Not in code: between
     /// backticks, and in a block between lines of ~~~, the braces stay as they are written.
     /// </summary>
-    public string Embed(string markdown)
+    public string Embed(string markdown) => Embedded(markdown).Text;
+
+    /// <summary>
+    /// <see cref="Embed"/>, and for each line of what it makes, the line of <paramref name="markdown"/> it comes from
+    /// (from 0; -1 for a line no line of it wrote: the warning over a book calculated on part of its files). A table
+    /// quoted is several lines of one, and empty lines are taken away. Lines is null when nothing is quoted: each line
+    /// is its own. (So that a click on a text in the preview goes to the line it is written on.)
+    /// </summary>
+    public (string Text, int[]? Lines) Embedded(string markdown)
     {
-        if (!markdown.Contains("{{", StringComparison.Ordinal)) return markdown;
+        if (!markdown.Contains("{{", StringComparison.Ordinal)) return (markdown, null);
         // Worked out once for the book: a calculated book does not change (a changed one is another book, which takes
         // what each quote came to when neither it nor what it read changed: Quoted), and the preview is made again each
         // time a table is looked at otherwise. (`{{ count(全体.行 where …) }}` over a log of 1.4 million rows took 3.7
@@ -489,15 +497,24 @@ public sealed partial class Workbook
         return _embedded.GetOrAdd(markdown, EmbedNow);
     }
 
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _embedded = new(StringComparer.Ordinal);
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string, int[]?)> _embedded = new(StringComparer.Ordinal);
 
-    string EmbedNow(string markdown)
+    (string, int[]?) EmbedNow(string markdown)
     {
+        // Each line is made apart (`result`), and taken, line by line, with the line it is made of (`of`).
+        var shown = new List<(string Line, int Of)>();
         var result = new StringBuilder();
+        int of = -1;
+        void Take()
+        {
+            if (of >= 0) foreach (var part in result.ToString().Split('\n')) shown.Add((part, of));
+            result.Clear();
+        }
         bool block = false, quoted = false;
         foreach (var line in markdown.Split('\n'))
         {
-            if (result.Length > 0) result.Append('\n');
+            Take();
+            of++;
             // (A block of code in the text: between lines of ~~~, or of ``` in a text opened with four backticks.)
             if (line.TrimStart().StartsWith("~~~", StringComparison.Ordinal) || line.TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; result.Append(line); continue; }
             if (block) { result.Append(line); continue; }
@@ -540,12 +557,16 @@ public sealed partial class Workbook
                 else result.Append(line[i++]);
             }
         }
-        // (A table stands apart from what is around it: no more empty lines than that takes.)
-        var text = Regex.Replace(result.ToString(), @"\n{3,}", "\n\n").Trim('\n');
+        Take();
+        // (A table stands apart from what is around it: no more empty lines than that takes. None before the text, none after it.)
+        var kept = new List<(string Line, int Of)>();
+        foreach (var s in shown)
+            if (s.Line.Length > 0 || kept.Count > 0 && kept[^1].Line.Length > 0) kept.Add(s);
+        if (kept.Count > 0 && kept[^1].Line.Length == 0) kept.RemoveAt(kept.Count - 1);
         // A book calculated on part of its files (to check it first, Sampled): what the text quotes is of those files
         // only, and says so above it, as the answer that shows it does (DESIGN.md §11.100).
-        if (quoted && Sampled.Count > 0) text = $"> ⚠ The numbers below are of part of the files only: {string.Join("; ", Sampled)}.\n\n" + text;
-        return text;
+        if (quoted && Sampled.Count > 0) kept.InsertRange(0, [($"> ⚠ The numbers below are of part of the files only: {string.Join("; ", Sampled)}.", -1), ("", -1)]);
+        return (string.Join("\n", kept.Select(s => s.Line)), [.. kept.Select(s => s.Of)]);
     }
 
     // What stands in a text for `{{ question }}`: a unit of the book, made when a text is shown (a text that was not

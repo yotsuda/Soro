@@ -216,6 +216,26 @@ public class TextTests
         Assert.Equal("items: 1 of 2 rows\n    amount  id\n  1,200 円  b", wb.Query("items show amount, id where kind = \"server\"", places: false).Replace("\r\n", "\n"));
     }
 
+    [Fact]
+    public void Each_line_of_a_text_shown_says_the_line_it_is_written_on()
+    {
+        // (So that a click on a block of a text in the preview goes to its line: a table quoted is several lines of one,
+        // and the empty lines around it are made one.)
+        var wb = Calc("table items from data.csv\n  col amount : 円\n");
+        var written = "\n# Items\n\nThere are {{ count(items.id) }}.\n\n{{ items show id }}\n\nThe end.\n";
+        var (text, lines) = wb.Embedded(written);
+        Assert.Equal(wb.Embed(written), text);
+        Assert.Equal("# Items\n\nThere are 2.\n\n| id |\n|---|\n| a |\n| b |\n\nThe end.", text);
+        Assert.Equal([1, 2, 3, 4, 5, 5, 5, 5, 5, 7], lines);
+        Assert.Equal([0, 0, 0, 0], wb.Embedded("{{ items show id }}").Lines);
+        // Quoting nothing, each line is its own.
+        Assert.Equal(("# Plain\ntext", (int[]?)null), wb.Embedded("# Plain\ntext"));
+        // The preview is given them with the text shown, and only then.
+        var model = BookModel.Build(Calc("table items from data.csv\n```md\nThere are {{ count(items.id) }}.\n```\n```md\nPlain.\n```\n"));
+        Assert.Equal([0], model.Texts![0].ShownLines);
+        Assert.Null(model.Texts[1].ShownLines);
+    }
+
     [Theory]
     [InlineData("page report\n  col x = 1\n", "SR110", "unknown keyword 'col' under page")]
     [InlineData("page two words\n", "SR110", "is not a name")]

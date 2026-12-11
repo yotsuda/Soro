@@ -244,7 +244,7 @@
         },
         {
           "command": "soro.export",
-          "when": "editorLangId == soro || activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows' || activeCustomEditorId == 'soro.preview' || activeWebviewPanelId == 'soro.grid'",
+          "when": "activeCustomEditorId == 'soro.sheet' || activeCustomEditorId == 'soro.rows' || activeCustomEditorId == 'soro.preview' || activeWebviewPanelId == 'soro.grid'",
           "group": "navigation"
         },
         {

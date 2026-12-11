@@ -80,6 +80,10 @@ public sealed partial class Workbook
         m.Row is { } name && _values.TryGetValue(name, out var slot) && ReadValue(slot) is RowValue row && PlaceName(Of(row), row.Row) is { } place
             ? place.Replace('\\', '/') : null;
 
+    /// <summary>The named marks (`mark NAME = ROW` at the margin) whose row is at a place, as <see cref="PlaceName"/> says it.</summary>
+    public List<MarkDecl> NamedMarksAt(string place) =>
+        [.. BookMarks.Where(m => m.Row != null && NamedMarkPlace(m) is { } at && string.Equals(at, place.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase))];
+
     /// <summary>Whether a table marks rows at all (it has a `mark` line).</summary>
     public bool HasMarks(TableData t) => Named(t, 0).Table is { Decl.IsPivot: false } named && (MarksUnder(named).Count > 0 || BookMarks.Count > 0 && named.RowCount > 0 && Under(named, 0).Table != null);
 
@@ -412,7 +416,11 @@ public sealed partial class Workbook
             foreach (var m in MarksUnder(t).Where(m => m.Condition != null))
             {
                 var v = Chooses(Eval(m.Condition!.Root, new Ctx(t, 0, null, m.Condition, null)));
-                if (v is ErrorValue e) Error(e.Code, $"mark: {e.Message}", m.At, t.Name);
+                // (`mark 失敗 = first(…)` under a table is a condition, `失敗` a column it does not have: the name of a
+                // mark is given at the margin, and it is said so. DESIGN.md §11.115.)
+                if (v is ErrorValue { Code: "SR201" } unknown && Syntax.BookParser.NamedMarkName(m.Condition.Text) is { } name && t.Find(name) == null)
+                    Error("SR201", $"mark: {unknown.Message}. A mark with a name is written at the margin of the book, not under a table: mark {name} = {t.Name}[\"FILE:LINE\"], or mark {name} = first({t.Name} where …)", m.At, t.Name);
+                else if (v is ErrorValue e) Error(e.Code, $"mark: {e.Message}", m.At, t.Name);
                 else if (v is not BoolValue) Error("SR303", $"a mark is a condition (true or false for each row), but '{m.Condition.Text}' is {Kind(v)}: write, say, {m.Condition.Text} has \"text\", or mark at FILE:LINE", m.At, t.Name);
             }
     }

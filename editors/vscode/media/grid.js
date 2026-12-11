@@ -159,6 +159,8 @@
     const INSET = 28;                 // how far the rows under a row stand in from the row numbers
     const linesOf = d => 1 + d.rows.length + (d.total > d.rows.length ? 1 : 0);
     const lettersOf = text => [...String(text)].reduce((n, letter) => n + (letter.charCodeAt(0) > 0xFF ? 2 : 1), 0);
+    // (A name over the rows under an opened row has the ▼ of its filter beside it: room for three letters more.)
+    const nameLetters = name => lettersOf(name) + 3;
 
     // ---- a pivot's outline ----
     //
@@ -235,7 +237,7 @@
     }
 
     function toggle(g) {
-        if (!opened.has(g)) { vscode.postMessage({ type: 'detail', table, row: g }); return; }
+        if (!opened.has(g)) { askDetail(g); return; }
         opened.delete(g);
         reshow();
     }
@@ -344,7 +346,21 @@
             return node;
         };
         // (The names take a grip at their right, as the grid's do: the rows under every opened row of the pivot follow.)
-        if (at.d === 0) d.header.forEach((name, c) => { const node = part(name, c); node.append(detailGrip(at.g, c)); inset.append(node); });
+        // And the ▼ of a filter, as the grid's names have it: the rows under every opened row of the pivot are filtered.
+        if (at.d === 0) d.header.forEach((name, c) => {
+            const node = part(name, c);
+            node.classList.add('has-drop');
+            const look = detailLook(), order = look.sorted && look.sorted.column === c;
+            const drop = el('div', 'drop' + ((look.texts[c] || '').trim() || look.values[c] || order ? ' on' : ''), order ? (look.sorted.descending ? '↓' : '↑') : '▼');
+            drop.addEventListener('mousedown', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!menu.hidden && menuFor && menuFor.g === at.g && menuColumn === c) closeMenu(); else openMenu(c, node, detailMenu(at.g));
+            });
+            drop.addEventListener('dblclick', e => e.stopPropagation());
+            node.append(drop, detailGrip(at.g, c));
+            inset.append(node);
+        });
         else if (source) source.cells.forEach((text, c) => {
             const node = part(text, c);
             node.dataset.source = source.row;
@@ -356,6 +372,45 @@
         else inset.append(el('div', 'more', say('moreRows', (d.total - d.rows.length).toLocaleString())));
         row.append(inset);
         return row;
+    }
+
+    // How the reader filtered and sorted the rows under the opened rows of a pivot, by the pivot: as a table's, by the ▼
+    // at each name over them. Every opened row of the pivot is filtered alike (its rows have the same columns, as they
+    // have the same widths), and a row opened after it is too. The page keeps it while it is open, and sends it each
+    // time the rows are asked for: the server filters every row behind the row, not only those it sends.
+    // (`good`: as the server last took it. A condition it cannot read is put back to that.)
+    const detailLooks = new Map();
+    function detailLook(name = table) {
+        if (!detailLooks.has(name)) detailLooks.set(name, { texts: [], values: [], sorted: null, good: null });
+        return detailLooks.get(name);
+    }
+    function lookFilters(look) {
+        const filters = [];
+        for (let column = 0; column < Math.max(look.texts.length, look.values.length); column++) {
+            const text = look.texts[column] || '', values = look.values[column];
+            if (text.trim() || values) filters.push({ column, text, values });
+        }
+        return filters;
+    }
+    function askDetail(g, name = table) {
+        const look = detailLook(name);
+        vscode.postMessage({ type: 'detail', table: name, row: g, filters: lookFilters(look), sort: look.sorted ? look.sorted.column : null, descending: !!(look.sorted && look.sorted.descending) });
+    }
+    // The menu of a column under an opened row (see openMenu): it filters and sorts the rows under every opened row.
+    function detailMenu(g) {
+        const look = detailLook(), d = opened.get(g);
+        const again = () => { for (const k of opened.keys()) askDetail(k); };
+        return {
+            g,
+            get texts() { return look.texts; },
+            get values() { return look.values; },
+            get sorted() { return look.sorted; },
+            name: c => d.header[c],
+            apply: again,
+            sort(c, descending) { look.sorted = c === null ? null : { column: c, descending }; closeMenu(); again(); view.focus(); },
+            ask: (id, c) => vscode.postMessage({ type: 'detailValues', id, table, row: g, column: c, filters: lookFilters(look) }),
+            book: false,
+        };
     }
     let chart = null;                 // the chart shown, when the tab is one
     let page = null;                  // the page shown (a tab of text alone), when the tab is one
@@ -375,6 +430,7 @@
     let format = null;                // how the file is written, as the layout told it (a file edited in the grid)
     const SIGNS = { ',': 'comma', '\t': 'tab', ';': 'semicolon', '|': 'bar' };     // the signs between fields, and the words for them
     let menuId = 0, menuColumn = -1;
+    let menuFor = null;               // whose columns the menu of a column filters: gridMenu, or a detailMenu
     let dragging = false;
     let frame = 0;
     let messageTimer = 0, tipTimer = 0, tipId = 0;
@@ -587,9 +643,18 @@
             if (m.table === table && canOpen) drawFields(m.fields);
         } else if (m.type === 'detail') {
             if (m.table !== table || !m.detail) return;
-            const d = m.detail;
+            const d = m.detail, look = detailLook();
+            // A condition of a filter the server could not read: the filters are put back as they were, and it says why.
+            if (d.refused) {
+                const good = look.good || { texts: [], values: [], sorted: null };
+                Object.assign(look, { texts: good.texts.slice(), values: good.values.slice(), sorted: good.sorted });
+                showMessage(d.refused, true);
+                draw();
+                return;
+            }
+            look.good = { texts: look.texts.slice(), values: look.values.slice(), sorted: look.sorted };
             const mine = keptWidths[DETAIL + d.source] || {};
-            d.widths = d.header.map((name, c) => mine[name] || pixels(Math.max(lettersOf(name), ...d.rows.slice(0, 50).map(r => lettersOf(r.cells[c])))));
+            d.widths = d.header.map((name, c) => mine[name] || pixels(Math.max(nameLetters(name), ...d.rows.slice(0, 50).map(r => lettersOf(r.cells[c])))));
             opened.set(m.row, d);
             reshow();
         } else if (m.type === 'cursor') {
@@ -764,7 +829,7 @@
             over.clear();
             if (same) {
                 // The book was calculated again: the rows under the opened rows are asked for again (a row that is gone is closed).
-                for (const g of [...opened.keys()]) { if (g >= tableRows) opened.delete(g); else vscode.postMessage({ type: 'detail', table: t.name, row: g }); }
+                for (const g of [...opened.keys()]) { if (g >= tableRows) opened.delete(g); else askDetail(g, t.name); }
             } else { opened.clear(); closed.clear(); }
             rebuild();
             columns = t.columns.length;
@@ -1028,6 +1093,8 @@
                     const keep = child.tagName === 'A' && attribute.name === 'href' && /^https?:\/\//i.test(attribute.value)
                         || child.tagName === 'INPUT' && ['type', 'checked'].includes(attribute.name)
                         || child.tagName === 'OL' && attribute.name === 'start'
+                        // (The line of the text a block is written on, as VS Code's Markdown marks it: a click goes there. See textsOf.)
+                        || attribute.name === 'data-line' && /^\d+$/.test(attribute.value)
                         || (child.tagName === 'TH' || child.tagName === 'TD') && attribute.name === 'style' && /^text-align:\s*(left|right|center);?$/.test(attribute.value);
                     if (!keep) child.removeAttribute(attribute.name);
                 }
@@ -1040,21 +1107,32 @@
         return holder.content;
     }
 
-    // Texts as they are shown: each leads, clicked, to the line of the book it is written on; a link in it is opened
-    // by VS Code (outside this page).
+    // Texts as they are shown: each block of one (a paragraph, a heading, an item of a list, a row of a table) leads,
+    // clicked, to the line of the book it is written on; a link in it is opened by VS Code (outside this page).
+    // VS Code's Markdown marks each block by its line in what it was given (data-line, from 0): the text with what it
+    // quotes put in, when it quotes something, whose lines the server tells the text's lines of (shownLines; -1: the
+    // warning over a book calculated on part of its files, of no line). The text's first line is under its fence.
     function textsOf(texts) {
         const box = el('div', 'texts');
         for (const text of texts) {
             const one = el('div', 'text');
             if (text.html) one.append(cleaned(text.html)); else one.append(el('pre', '', text.text));
-            // (The line is the element's, not the handler's: a text shown again keeps its element, and takes the line it
+            // (The lines are the element's, not the handler's: a text shown again keeps its element, and takes the line it
             // is on now, a line typed above it moving it. See same.)
             one.dataset.line = text.line ?? '';
+            one.dataset.lines = text.html && text.shownLines ? text.shownLines.join(',') : '';
             one.addEventListener('click', e => {
                 const link = e.target.closest ? e.target.closest('a[href]') : null;
                 e.preventDefault();
-                if (link) vscode.postMessage({ type: 'openLink', url: link.getAttribute('href') });
-                else if (!String(window.getSelection()) && one.dataset.line !== '') vscode.postMessage({ type: 'reveal', line: +one.dataset.line, quiet: true });
+                if (link) { vscode.postMessage({ type: 'openLink', url: link.getAttribute('href') }); return; }
+                if (String(window.getSelection()) || one.dataset.line === '') return;
+                let line = +one.dataset.line;
+                const block = e.target.closest ? e.target.closest('[data-line]') : null;
+                if (block && one.contains(block)) {
+                    const at = +block.dataset.line, of = one.dataset.lines ? +one.dataset.lines.split(',')[at] : at;
+                    if (Number.isInteger(of)) line += 1 + of;
+                }
+                vscode.postMessage({ type: 'reveal', line, quiet: true });
             });
             box.append(one);
         }
@@ -2085,7 +2163,7 @@
             if (filterable) {
                 // As in a spreadsheet: the mark at the right of a name opens the column's filter.
                 const drop = el('div', 'drop', '▼');
-                drop.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); if (menuColumn === c) closeMenu(); else openMenu(c, cell); });
+                drop.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); if (menuFor === gridMenu && menuColumn === c) closeMenu(); else openMenu(c, cell, gridMenu); });
                 drop.addEventListener('dblclick', e => e.stopPropagation());
                 cell.classList.add('has-drop');
                 cell.append(drop);
@@ -2193,7 +2271,7 @@
             const d = opened.get(g);
             if (!d) return;
             if (e.detail === 2) {
-                widenDetail(d, c, pixels(Math.max(lettersOf(d.header[c]), ...d.rows.map(r => lettersOf(r.cells[c])))) );
+                widenDetail(d, c, pixels(Math.max(nameLetters(d.header[c]), ...d.rows.map(r => lettersOf(r.cells[c])))) );
                 keepDetail(d, c);
                 return;
             }
@@ -2267,9 +2345,17 @@
         measure.font = getComputedStyle(body).font;
         let most = 0;
         for (const row of body.children) { const cell = drawnCell(row, c); if (cell) most = Math.max(most, measure.measureText(cell.textContent).width); }
-        measure.font = getComputedStyle(name).font;
-        for (const part of name.querySelectorAll('.name, .type')) most = Math.max(most, measure.measureText(part.textContent).width + (part.className === 'type' ? 40 : 14));
-        return Math.ceil(most) + 22;
+        // The name is measured as it is laid out, all of it side by side: the ƒ of a calculated column, the name, its type
+        // beside it, and the room the ▼ of its filter takes. A copy of it, as wide as what is in it, says how wide that is.
+        // (Measured part by part, the name and its type each alone, the room for ƒ and for ▼ left out, a double click
+        // made the column too narrow for its name: `定価 円 ▼` was cut.)
+        const copy = name.cloneNode(true);
+        copy.style.cssText = 'position: absolute; left: 0; top: 0; width: max-content; visibility: hidden; pointer-events: none;';
+        head.append(copy);
+        // (offsetWidth is in the grid's own pixels, as the widths are, whatever it is zoomed to; a pixel more for what it rounds away.)
+        const named = copy.offsetWidth + 1;
+        copy.remove();
+        return Math.max(Math.ceil(most) + 22, named);
     }
 
     // Draws once for however many scrolls come before the next frame. A browser that holds its
@@ -2939,8 +3025,25 @@
         menuId++;
     }
 
+    // Whose columns the menu filters and sorts (`menuFor`): the grid's own, the table shown (this), or the rows under the
+    // opened rows of a pivot (detailMenu). Each says what its columns are filtered by now (texts, values, sorted), the
+    // name of a column, what is done when the filters change (apply), how it is sorted, and where the values of a column
+    // are asked for (ask); `book`: the order can be written into the book.
+    const gridMenu = {
+        get texts() { return filterTexts; },
+        get values() { return filterValues; },
+        get sorted() { return sorted; },
+        name: c => header[c] || say('column', c + 1),
+        apply() { if (!filterBar.hidden) buildFilters(); applyFilters(0); },
+        sort: (c, descending) => sortBy(c, descending),
+        ask: (id, c) => send('values', { id, column: c }),
+        book: true,
+    };
+
     // Opens under a column's name: a condition to type, and the values the column holds to choose from.
-    function openMenu(c, under) {
+    function openMenu(c, under, target = gridMenu) {
+        menuFor = target;
+        const filterTexts = target.texts, filterValues = target.values, sorted = target.sorted;
         menuColumn = c;
         menuId++;
         menuItems = [];
@@ -2977,8 +3080,7 @@
             const all = menuItems.length > 0 && seen.length === menuItems.length && seen.every(item => item.box.checked);
             if (menuItems.length > 0) filterValues[c] = all ? undefined : seen.filter(item => item.box.checked).map(item => item.value);
             closeMenu();
-            if (!filterBar.hidden) buildFilters();
-            applyFilters(0);
+            target.apply();
             view.focus();
         };
         ok.addEventListener('click', apply);
@@ -2986,8 +3088,7 @@
             filterTexts[c] = '';
             filterValues[c] = undefined;
             closeMenu();
-            if (!filterBar.hidden) buildFilters();
-            applyFilters(0);
+            target.apply();
             view.focus();
         });
         menu.onkeydown = e => {
@@ -3014,18 +3115,19 @@
             const row = el('div', 'more' + (sorted && sorted.column === c && sorted.descending === descending ? ' chosen' : ''));
             row.append(el('span', null, say(word)));
             row.addEventListener('mouseenter', () => { submenu.hidden = true; });
-            row.addEventListener('click', () => sortBy(c, descending));
+            row.addEventListener('click', () => target.sort(c, descending));
             return row;
         };
         const sorts = [order('sortAscending', false), order('sortDescending', true)];
         if (sorted) {
             const clear = el('div', 'more');
             clear.append(el('span', null, say('clearSort')));
-            clear.addEventListener('click', () => sortBy(null, false));
+            clear.addEventListener('click', () => target.sort(null, false));
             sorts.push(clear);
         }
         // Sorted by this column, a table of the book: the order can be made the book's own (DESIGN.md §11.64).
-        if (sorted && sorted.column === c && book && !page && !chart) {
+        // (Not the rows under an opened row of a pivot: no line of the book lists them.)
+        if (target.book && sorted && sorted.column === c && book && !page && !chart) {
             const write = el('div', 'more');
             write.append(el('span', null, say('sortToBook')));
             write.addEventListener('mouseenter', () => { submenu.hidden = true; });
@@ -3041,13 +3143,13 @@
         placeMenu();
         condition.focus();
         condition.select();
-        send('values', { id: menuId, column: c });
+        target.ask(menuId, c);
     }
 
     // The values the column holds, each with a box: ticked when rows with it are shown.
     function listValues(values, complete) {
         const list = menu.querySelector('.list'), note = menu.querySelector('.list + .note');
-        const chosen = filterValues[menuColumn];
+        const chosen = (menuFor || gridMenu).values[menuColumn];
         const has = chosen && new Set(chosen.map(v => v.toLowerCase()));
         list.replaceChildren();
         const item = (text, count, checked) => {
@@ -3078,7 +3180,8 @@
     window.addEventListener('resize', () => placeMenu());
     let menuUnder = null;
     function placeMenu() {
-        if (menu.hidden || !menuUnder) return;
+        // (A name over the rows under an opened row is made again when the rows are drawn: the menu stays where it is.)
+        if (menu.hidden || !menuUnder || !menuUnder.isConnected) return;
         const list = menu.querySelector('.list'), page = document.documentElement, box = menuUnder.getBoundingClientRect();
         if (list) list.style.maxHeight = '';
         const room = page.clientHeight - box.bottom - 8;
@@ -3145,11 +3248,12 @@
 
     // Gives a column a condition in place of what it had, and shows the rows.
     function setCondition(c, text) {
-        filterTexts[c] = text;
-        filterValues[c] = undefined;
+        // (Of the columns the menu was opened for: the grid's, or those under the opened rows of a pivot. See openMenu.)
+        const target = menuFor || gridMenu;
+        target.texts[c] = text;
+        target.values[c] = undefined;
         closeMenu();
-        if (!filterBar.hidden) buildFilters();
-        applyFilters(0);
+        target.apply();
         view.focus();
     }
 
@@ -3178,7 +3282,7 @@
         };
         const buttons = el('div', 'buttons');
         buttons.append(ok, cancel);
-        dialog.append(el('div', 'title', title), el('div', 'about', say('showRows', header[c] || say('column', c + 1))), content, buttons);
+        dialog.append(el('div', 'title', title), el('div', 'about', say('showRows', (menuFor || gridMenu).name(c))), content, buttons);
         dialog.hidden = false;
         first.focus();
         if (first.select) first.select();
@@ -3325,6 +3429,11 @@
 
     // Over a table of a book: its column renamed, given a type or hidden (written into the book, and for a name
     // into the file), its rows deleted. What a pivot or a view shows is calculated: a column of it is hidden, no more.
+    // The name a row is bookmarked with, asked for; `done` is given it (nothing when none is typed).
+    function askMarkName(done) {
+        askText(say('markNamed').replace(/\.\.\.$|…$/, ''), say('markNamedAbout'), '', name => { if (name.trim()) done(name.trim()); });
+    }
+
     function bookMenu(e) {
         const shown = shownTable();
         if (!shown || shown.view) return;
@@ -3336,10 +3445,10 @@
             const at = place(+under.dataset.r), source = sourceOf(at), d = opened.get(at.g);
             if (!source || !d) return;
             focusDetail(at);
-            const mark = () => vscode.postMessage({ type: 'mark', table: d.source, row: source.row, whole: true });
+            const mark = name => vscode.postMessage(Object.assign({ type: 'mark', table: d.source, row: source.row, whole: true }, name === undefined ? {} : { name }));
             const why = source.mark ? source.markBy : null;
             const items = [];
-            items.push([say(why && why.named ? 'unmarkRow' : 'markRow'), mark]);
+            items.push([say(why && why.named ? 'unmarkRow' : 'markRow'), () => mark()], [say('markNamed'), () => askMarkName(mark)]);
             for (const condition of (why && why.by) || []) items.push([say('markedBy', condition.text), () => reveal(condition.line)]);
             showContext(items, e);
             return;
@@ -3373,6 +3482,8 @@
             const pressed = cache.get(at.r);
             const why = pressed && pressed.mark ? pressed.markBy : null;
             items.push([say(why && why.named ? 'unmarkRow' : 'markRow'), () => send('mark', { row: at.r })]);
+            // With a name (`mark NAME = TABLE["FILE:LINE"]` at the margin): a text quotes the row by it. DESIGN.md §11.115.
+            items.push([say('markNamed'), () => askMarkName(name => send('mark', { row: at.r, name }))]);
             for (const condition of (why && why.by) || []) items.push([say('markedBy', condition.text), () => reveal(condition.line)]);
             const now = bounds(selection), last = Math.min(now.r1, tableRows - 1);
             if (shown.typed && last >= now.r0) items.push(null, [say('deleteRows', (last - now.r0 + 1).toLocaleString()), () => send('deleteRows', { firstRow: now.r0, lastRow: last })]);

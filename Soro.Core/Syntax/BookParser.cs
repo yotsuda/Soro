@@ -387,7 +387,11 @@ public static partial class BookParser
                     // At the margin: rows of files, named by the file and the line (`mark at web.log:120, db.csv:3`).
                     book.Marks.Add(s.Read("mark", () =>
                     {
-                        const string how = "at the margin a mark names rows of files: mark at FILE:LINE, FILE:LINE (a mark by a condition stands under its table: mark CONDITION)";
+                        const string how = "at the margin a mark names rows of files, mark at FILE:LINE, FILE:LINE, or gives one row a name, mark NAME = TABLE[\"FILE:LINE\"] (a mark by a condition stands under its table: mark CONDITION)";
+                        // (`mark 失敗 at Robot.log:120`, the name before `at`: that form is not taken, as the name of a row needs
+                        // the table whose columns it reads. It is said how the name is written. DESIGN.md §11.115.)
+                        if (MarkNamedAt().Match(rest) is { Success: true } namedAt && namedAt.Groups[1].Value != "at")
+                            throw new SyntaxException($"a mark is given a name with the table its row is of: mark {namedAt.Groups[1].Value} = TABLE[\"{namedAt.Groups[2].Value.Trim().Trim('"')}\"] (TABLE: the table that reads the file, whose columns {namedAt.Groups[1].Value}.COLUMN reads)");
                         if (rest != "at" && !rest.StartsWith("at ", StringComparison.Ordinal)) throw new SyntaxException(how);
                         // (A place in quotes, as `from` writes a path: `mark at "OneDrive - UiPath/Robot.log:120"`, the
                         // quotes not part of it. Without them, as `at` gives it. DESIGN.md §11.112.)
@@ -1207,6 +1211,14 @@ public static partial class BookParser
     // `mark NAME = FORMULA` at the margin: a row by a name.
     [System.Text.RegularExpressions.GeneratedRegex(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)(.+)$")]
     private static partial System.Text.RegularExpressions.Regex NamedMark();
+
+    // `mark NAME at FILE:LINE`: a name written where it is not taken (see the margin's `mark`).
+    [System.Text.RegularExpressions.GeneratedRegex(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s+at\s+(\S.*)$")]
+    private static partial System.Text.RegularExpressions.Regex MarkNamedAt();
+
+    /// <summary>The name a `mark NAME = …` line gives, when that is how it is written (null: it is not); under a table it is read as a condition.</summary>
+    internal static string? NamedMarkName(string text) =>
+        NamedMark().Match(text.Trim()) is { Success: true } m && m.Groups[1].Value != "at" ? m.Groups[1].Value : null;
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^fileDate\(\s*\)$")]
     private static partial System.Text.RegularExpressions.Regex FileDateCall();

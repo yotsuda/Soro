@@ -17,7 +17,8 @@ public sealed record ExportResult(string Path, int Sheets, int Formulas, IReadOn
 /// calculated column as a formula over the columns by name, a pivot as formulas that total its
 /// source table for the row's keys, a `total` line as the table's total row. Each `value` is a
 /// named cell on the sheet "values", and each `check` a cell on the sheet "checks" that is TRUE
-/// when it holds.
+/// when it holds. The other tabs of the preview are sheets too, as values: a view as its rows, a chart as the numbers
+/// it draws, a page as its text (what it quotes put in) in rich text. The sheets are in the order of the preview's tabs.
 ///
 /// Every formula cell also carries the result the book calculated, so the file reads the same in
 /// a viewer that does not calculate; Excel calculates everything again when it opens the file.
@@ -33,9 +34,14 @@ public static partial class XlsxExport
         var names = new Names();
         var tableNames = wb.Tables.ToDictionary(t => t, t => names.Defined(t.Name));
         var valueNames = wb.Decl.Values.Select(v => v.Name).Distinct().ToDictionary(n => n, n => names.Defined(n));
-        var formulas = new ExcelFormula(wb, t => tableNames[t], n => valueNames[n]);
+        // (A table without a name, which the book makes on the way to one it names, is no table of the workbook: a formula
+        // that would read it cannot be written, and the column is written as values.)
+        var formulas = new ExcelFormula(wb, t => tableNames.TryGetValue(t, out var name) ? name : throw new NotSupportedException("it reads rows the book puts together on the way (several sources, `where`, `sort`), which no table of the workbook holds"), n => valueNames[n]);
         var styles = new Styles();
         var sheets = new List<(string Name, string Xml, string? TableXml)>();
+        // The tabs of the preview, by the line each is written on: the sheets are in the order the preview has them (a
+        // page of findings written at the head of the book is the first sheet, as it is the first tab). DESIGN.md §11.116.
+        var tabs = new List<(int Line, (string Name, string Xml, string? TableXml) Sheet)>();
         int formulaCount = 0, tableId = 0;
 
         // ---- a sheet for each table ----
@@ -59,6 +65,9 @@ public static partial class XlsxExport
                         throw new NotSupportedException("the table joins the rows of others (`join`), which a formula of a table cannot say");
                     else if (column.Kind == ColumnKind.Linked && t.Source != null && t.RowMap != null)
                         throw new NotSupportedException("the table takes some of the rows of another, or in another order (`where`, `sort`), which a formula of a table cannot say");
+                    // (`from app/web.log as web, db.csv as db`: the rows of several sources, one after another.)
+                    else if (column.Kind == ColumnKind.Linked && t.Source != null && !tableNames.ContainsKey(t.Source))
+                        throw new NotSupportedException("the table puts together the rows of several sources, which a formula of a table cannot say");
                     else if (column.Kind == ColumnKind.Linked && t.Source != null)
                         columnFormulas[c] = $"INDEX({tableNames[t.Source]}[{ExcelFormula.Name(column.LinkedTo!.Name)}],ROW()-ROW({tableNames[t]}[[#Headers],[{ExcelFormula.Name(column.Name)}]]))";
                 }
@@ -101,8 +110,55 @@ public static partial class XlsxExport
             var tableXml = TableXml(++tableId, tableNames[t], t, dataRows, totals);
             // A column the table does not show is there (formulas use it), hidden as a spreadsheet hides a column.
             var hidden = t.Shown.Count == t.Columns.Count ? null : t.Columns.Select((column, c) => (column, c)).Where(x => !t.Shown.Contains(x.column)).Select(x => x.c).ToHashSet();
-            sheets.Add((names.Sheet(t.Name), sheet.Xml(widths, tablePart: true, freeze: true, hidden), tableXml));
+            tabs.Add((wb.LineOf(t.Decl.At), (names.Sheet(t.Name), sheet.Xml(widths, tablePart: true, freeze: true, hidden), tableXml)));
         }
+
+        // ---- the other tabs of the preview: views, charts, pages ----
+        // Each a sheet, so that the workbook has every tab the preview has (DESIGN.md §11.116). What they show is
+        // written as values: they are read off tables, whose sheets carry the formulas.
+
+        // (A cell as a spreadsheet takes it: a number as a number, else text.)
+        static Cell Plain(string text) => decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+            ? new Cell(null, n.ToString(CultureInfo.InvariantCulture), 0, null) : Cell.Text(text);
+        static List<int> Widths(IEnumerable<IReadOnlyList<string>> rows, int columns) =>
+            [.. Enumerable.Range(0, columns).Select(c => Math.Clamp(rows.Take(100).Select(r => c < r.Count ? TextReport.Width(r[c]) : 0).DefaultIfEmpty(0).Max() + 3, 8, 60))];
+        foreach (var view in Variants.Views(wb))
+        {
+            var sheet = new Sheet();
+            var rows = view.Plain.Count == view.Rows.Count ? view.Plain : view.Rows;
+            sheet.Row(view.Columns.Select(c => Cell.Text(c, Styles.Header)));
+            foreach (var row in rows) sheet.Row(row.Select(Plain));
+            tabs.Add((wb.LineOf(view.At), (names.Sheet(view.Name), sheet.Xml(Widths(rows.Prepend([.. view.Columns]), view.Columns.Count), tablePart: false, freeze: true), null)));
+        }
+        foreach (var chart in wb.Charts)
+        {
+            // (The numbers it draws, a column for each line or set of bars: Excel draws the chart from them.)
+            var sheet = new Sheet();
+            var head = new List<string> { chart.X };
+            head.AddRange(chart.Series.Select(s => chart.Unit.Length > 0 ? $"{s.Name} ({chart.Unit})" : s.Name));
+            sheet.Row(head.Select(h => Cell.Text(h, Styles.Header)));
+            for (int i = 0; i < chart.Categories.Count; i++)
+                sheet.Row(chart.Series.Select(s => i < s.Values.Length && s.Values[i] is { } v ? new Cell(null, v.ToString("R", CultureInfo.InvariantCulture), 0, null) : Cell.Blank).Prepend(Cell.Text(chart.Categories[i])));
+            tabs.Add((wb.LineOf(chart.At), (names.Sheet(chart.Name), sheet.Xml(Widths([head, .. chart.Categories.Select(c => (IReadOnlyList<string>)[c])], head.Count), tablePart: false, freeze: true), null)));
+        }
+        if (wb.Charts.Count > 0)
+            notes.Add($"A chart is written as the numbers it draws, not drawn ({string.Join(", ", wb.Charts.Select(c => c.Name))}): Excel draws it from them (Insert > Chart).");
+        foreach (var page in wb.Decl.Pages)
+        {
+            // (Its text, what it quotes put in, a line to a row, as rich text: see Markdown. A table in it, `| a | b |`,
+            // a cell to a column.)
+            var sheet = new Sheet();
+            var cells = new List<IReadOnlyList<string>>();
+            foreach (var (row, texts) in Markdown.Rows(CsvExport.Page(wb, page)))
+            {
+                sheet.Row(row);
+                cells.Add(texts);
+            }
+            int widest = cells.Count == 0 ? 1 : cells.Max(c => c.Count);
+            List<int> widths = widest == 1 ? [100] : Widths(cells.Where(c => c.Count > 1), widest);
+            tabs.Add((wb.LineOf(page.At), (names.Sheet(page.Name), sheet.Xml(widths, tablePart: false, freeze: false), null)));
+        }
+        sheets.AddRange(tabs.OrderBy(x => x.Line).Select(x => x.Sheet));
 
         // ---- values ----
 
@@ -148,9 +204,6 @@ public static partial class XlsxExport
 
         if (sheets.Count == 0) throw new InvalidOperationException("The book has nothing to export: no table was read.");
         Package(path, sheets, defined, styles);
-        // What the workbook does not carry is said, not left out silently.
-        if (wb.Views.Count + wb.Charts.Count > 0)
-            notes.Add($"Views and charts are not written to the workbook ({string.Join(", ", wb.Views.Select(v => v.Name).Concat(wb.Charts.Select(c => c.Name)))}): their tables are, and Excel can lay them out and draw them from those.");
         return new ExportResult(System.IO.Path.GetFullPath(path), sheets.Count, formulaCount, notes);
     }
 
@@ -232,6 +285,9 @@ public static partial class XlsxExport
     {
         public static readonly Cell Blank = new(null, null, 0, null);
         public static Cell Text(string text, int style = 0) => new("inlineStr", text, style, null);
+        /// <summary>Rich text: its runs (`&lt;r&gt;…&lt;/r&gt;`), each with its own font.</summary>
+        public static Cell Rich(string runs) => new(RichType, runs, 0, null);
+        public const string RichType = "rich";
 
         // A value of the book as a cell: a date as Excel's day number, a month as its text, a row as its key.
         public static Cell Of(Workbook wb, Value v, int style, string? formula)
@@ -270,8 +326,13 @@ public static partial class XlsxExport
                 if (cell.Type == null && cell.Value == null && cell.Formula == null && cell.Style == 0) continue;
                 _rows.Append($"<c r=\"{ColumnName(c)}{Count}\"");
                 if (cell.Style != 0) _rows.Append($" s=\"{cell.Style}\"");
-                if (cell.Type != null) _rows.Append($" t=\"{cell.Type}\"");
+                if (cell.Type != null) _rows.Append($" t=\"{(cell.Type == Cell.RichType ? "inlineStr" : cell.Type)}\"");
                 _rows.Append('>');
+                if (cell.Type == Cell.RichType)
+                {
+                    _rows.Append("<is>").Append(cell.Value).Append("</is></c>");
+                    continue;
+                }
                 if (cell.Formula is { } formula)
                 {
                     // An array formula says so, and which cells it fills: its own.
@@ -299,6 +360,130 @@ public static partial class XlsxExport
             if (tablePart) sb.Append("<tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts>");
             return sb.Append("</worksheet>").ToString();
         }
+    }
+
+    /// <summary>
+    /// A page's Markdown as rows of rich text, as a reader sees it rendered, not its marks: a heading large and bold
+    /// (`#` 18 points, `##` 15, `###` 13, deeper 11), `**bold**`, `*italic*`, `~~struck~~`, `` `code` `` in a font of
+    /// one width, a link its text in blue underlined, an item of a list after a bullet (`•`), a quote in italic gray, a
+    /// fenced block in the font of one width. A table, `| a | b |`, a cell to a column, its names bold, the line under
+    /// them left out; a cell that is a plain number a number. An empty line an empty row. DESIGN.md §11.116.
+    /// </summary>
+    static partial class Markdown
+    {
+        const string Body = "Yu Gothic", Mono = "Consolas", Blue = "FF0563C1", Gray = "FF595959";
+
+        // How a run is drawn. (A class: `new Look()` of a record struct is all zeros, a size of 0, not the defaults.)
+        sealed record Look(bool Bold = false, bool Italic = false, bool Strike = false, bool Code = false, bool Link = false, double Size = 11, string? Color = null);
+
+        public static IEnumerable<(List<Cell> Cells, List<string> Texts)> Rows(string markdown)
+        {
+            bool fenced = false, tableHead = false;
+            foreach (var line in markdown.Replace("\r\n", "\n").TrimEnd('\n').Split('\n'))
+            {
+                var trimmed = line.Trim();
+                if (trimmed.StartsWith("```") || trimmed.StartsWith("~~~")) { fenced = !fenced; continue; }
+                if (fenced) { yield return One(Run(line, new Look(Code: true)), line); continue; }
+                if (trimmed.StartsWith('|') && trimmed.EndsWith('|') && trimmed.Length > 1)
+                {
+                    var parts = TableCell().Split(trimmed[1..^1]).Select(x => x.Trim().Replace("\\|", "|")).ToList();
+                    if (parts.All(x => x.Length > 0 && x.Trim(':', '-').Length == 0)) { tableHead = false; continue; }   // |---|---:|
+                    // (The names: the first line of a table, the one the line of dashes is under.)
+                    bool names = !tableHead;
+                    tableHead = true;
+                    var cells = parts.Select(p => !names && decimal.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+                        ? new Cell(null, n.ToString(CultureInfo.InvariantCulture), 0, null)
+                        : Cell.Rich(Inline(p, new Look(Bold: names)))).ToList();
+                    yield return (cells, parts.Select(PlainText).ToList());
+                    continue;
+                }
+                tableHead = false;
+                if (trimmed.Length == 0 || HorizontalRule().IsMatch(trimmed)) { yield return ([], [""]); continue; }
+                if (Heading().Match(trimmed) is { Success: true } h)
+                {
+                    double size = h.Groups[1].Length switch { 1 => 18, 2 => 15, 3 => 13, _ => 11 };
+                    yield return One(Inline(h.Groups[2].Value, new Look(Bold: true, Size: size)), h.Groups[2].Value);
+                    continue;
+                }
+                if (trimmed.StartsWith('>'))
+                {
+                    var quoted = trimmed.TrimStart('>', ' ');
+                    yield return One(Inline(quoted, new Look(Italic: true, Color: Gray)), quoted);
+                    continue;
+                }
+                // (An item of a list: its bullet, as deep as it is written.)
+                if (Item().Match(line) is { Success: true } item)
+                {
+                    var lead = new string(' ', item.Groups[1].Length) + (char.IsDigit(item.Groups[2].Value[0]) ? item.Groups[2].Value : "•") + " ";
+                    yield return One(Run(lead, new Look()) + Inline(item.Groups[3].Value, new Look()), lead + item.Groups[3].Value);
+                    continue;
+                }
+                yield return One(Inline(line, new Look()), line);
+            }
+        }
+
+        static (List<Cell>, List<string>) One(string runs, string text) => ([Cell.Rich(runs)], [PlainText(text)]);
+
+        // The text as it is read, without its marks: for the widths of the columns.
+        static string PlainText(string text) => Strip().Replace(text, m => m.Groups["text"].Success ? m.Groups["text"].Value : m.Groups["lit"].Value);
+
+        // The runs of a line: its marks read, each part with how it is drawn. Marks nest (`**bold *and italic***`).
+        static string Inline(string text, Look look)
+        {
+            var sb = new StringBuilder();
+            int at = 0;
+            foreach (Match m in Marks().Matches(text))
+            {
+                if (m.Index > at) sb.Append(Run(text[at..m.Index], look));
+                at = m.Index + m.Length;
+                if (m.Groups["lit"].Success) sb.Append(Run(m.Groups["lit"].Value, look));
+                else if (m.Groups["code"].Success) sb.Append(Run(m.Groups["code"].Value, look with { Code = true }));
+                else if (m.Groups["bold"].Success) sb.Append(Inline(m.Groups["bold"].Value, look with { Bold = true }));
+                else if (m.Groups["strike"].Success) sb.Append(Inline(m.Groups["strike"].Value, look with { Strike = true }));
+                else if (m.Groups["italic"].Success) sb.Append(Inline(m.Groups["italic"].Value, look with { Italic = true }));
+                else if (m.Groups["link"].Success) sb.Append(Inline(m.Groups["link"].Value, look with { Link = true, Color = Blue }));
+            }
+            if (at < text.Length) sb.Append(Run(text[at..], look));
+            return sb.ToString();
+        }
+
+        // One run. (The parts of its look in the order Excel reads them: font, bold, italic, struck, color, size, underline.)
+        static string Run(string text, Look look)
+        {
+            if (text.Length == 0) return "";
+            var sb = new StringBuilder("<r><rPr>");
+            sb.Append($"<rFont val=\"{(look.Code ? Mono : Body)}\"/>");
+            if (look.Bold) sb.Append("<b/>");
+            if (look.Italic) sb.Append("<i/>");
+            if (look.Strike) sb.Append("<strike/>");
+            if (look.Color != null) sb.Append($"<color rgb=\"{look.Color}\"/>");
+            sb.Append($"<sz val=\"{look.Size.ToString(CultureInfo.InvariantCulture)}\"/>");
+            if (look.Link) sb.Append("<u/>");
+            return sb.Append($"</rPr><t xml:space=\"preserve\">{SecurityElement.Escape(text)}</t></r>").ToString();
+        }
+
+        // A mark of Markdown in a line: what it holds is `bold`, `italic`, …; `lit` a character a backslash keeps as it is.
+        const string MarkPattern = @"\\(?<lit>[\\`*_{}\[\]()#+\-.!|~>])|``?(?<code>[^`]+?)``?|\*\*(?<bold>.+?)\*\*|__(?<bold>.+?)__|~~(?<strike>.+?)~~"
+            + @"|\*(?<italic>[^*\s](?:[^*]*?[^*\s])?)\*|(?<!\w)_(?<italic>[^_\s](?:[^_]*?[^_\s])?)_(?!\w)|\[(?<link>[^\]]+)\]\([^)\s]+(?:\s+""[^""]*"")?\)";
+
+        [GeneratedRegex(MarkPattern)]
+        private static partial Regex Marks();
+
+        // (As Marks, all that a mark holds being its text: `text`, `lit`.)
+        [GeneratedRegex(@"\\(?<lit>[\\`*_{}\[\]()#+\-.!|~>])|``?(?<text>[^`]+?)``?|\*\*(?<text>.+?)\*\*|__(?<text>.+?)__|~~(?<text>.+?)~~|\*(?<text>[^*\s](?:[^*]*?[^*\s])?)\*|(?<!\w)_(?<text>[^_\s](?:[^_]*?[^_\s])?)_(?!\w)|\[(?<text>[^\]]+)\]\([^)\s]+(?:\s+""[^""]*"")?\)")]
+        private static partial Regex Strip();
+
+        [GeneratedRegex(@"^(#{1,6})\s+(.*?)\s*#*$")]
+        private static partial Regex Heading();
+
+        [GeneratedRegex(@"^(\s*)([-*+]|\d+[.)])\s+(.*)$")]
+        private static partial Regex Item();
+
+        [GeneratedRegex(@"^(?:-{3,}|\*{3,}|_{3,})$")]
+        private static partial Regex HorizontalRule();
+
+        [GeneratedRegex(@"(?<!\\)\|")]
+        private static partial Regex TableCell();
     }
 
     /// <summary>A1, B1, … Z1, AA1: the letters of a column counted from 1.</summary>

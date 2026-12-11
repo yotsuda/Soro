@@ -1680,6 +1680,23 @@ public sealed partial class Workbook
         return (values, counts.Count <= most);
     }
 
+    /// <summary>
+    /// Some rows of a table (the rows behind a row of a pivot, as rows of its source) as a reader has filtered and
+    /// sorted them under the opened row: those the filters hold for (each said of a column shown, by its place), in
+    /// the order of a column. As <see cref="Viewed(TableData, IReadOnlyList{ColumnFilter}, int?, bool, int?)"/> asks
+    /// a whole table: "top 10" and ">avg" are of these rows. Throws ArgumentException for a condition that cannot be read.
+    /// </summary>
+    public int[] ViewedAmong(TableData t, int[] rows, IReadOnlyList<ColumnFilter> filters, int? sortColumn = null, bool descending = false)
+    {
+        // (The rows as a table of their own, whose columns read the table's: nothing is copied, or kept.)
+        var among = Taking(t, rows);
+        return [.. ViewedRows(among, filters, sortColumn, descending, null).Select(r => rows[r])];
+    }
+
+    /// <summary>What a column holds among some rows of a table (the rows behind a row of a pivot), for the list a filter of theirs chooses from: as <see cref="ValuesOf"/>.</summary>
+    public (List<(string Value, int Count)> Values, bool Complete) ValuesAmong(TableData t, int[] rows, int column, IReadOnlyList<ColumnFilter> filters, int most = 1000) =>
+        ValuesOf(Taking(t, rows), column, filters, most);
+
     const int MaxPivotRows = 1_000_000;
 
     /// <summary>The most columns a pivot spreads a column into (`across`): more is said to be too many, and nothing is made.</summary>
