@@ -14,7 +14,7 @@ spreadsheet as code beside them, for you and your AI.**
   types and units, adds calculated columns, makes pivots and charts, and states what must hold.
   Soro calculates it again as you type, and says what does not add up, with the row and the reason.
 - **Because the book is text, an AI can write it**, and you can read the diff. Soro's MCP server
-  comes inside the extension.
+  comes inside the extension: see [With an AI](#with-an-ai).
 
 > Soro is an early preview.
 
@@ -106,6 +106,10 @@ table all from app as app, web.jsonl as web, db.csv as db
     app = message
     web = path + " " + text(status)
     db = query + " " + error
+  col took
+    app = took
+    web = ms * 1ms
+    db = took
   col file = file()
   col line = line()
   sort time
@@ -248,6 +252,18 @@ the same machine, a cell typed in a file of a million rows that a book reads, su
 checks comes back in about a twentieth of a second.
 
 ## With an AI
+
+**Analyze a folder of logs with Claude Code, in three steps:**
+
+1. Install the extension. Where Claude Code is installed, Soro asks whether to add its MCP server
+   to Claude Code.
+2. Answer **Add**.
+3. Start Claude Code in the folder of your logs (one already open does not see the server until it
+   is started again), and ask: *"Analyze the logs in this folder."*
+
+That is all. Claude Code looks at the logs with Soro's tools, writes a book that reads them, and
+tells you what it found. Open the book in VS Code to see its tables and charts, and to check
+the numbers yourself.
 
 An AI that writes a spreadsheet cannot see what its formulas come to. A book is text it can read
 and write whole; the engine tells it what is wrong and where; and the checks stay in the file to
