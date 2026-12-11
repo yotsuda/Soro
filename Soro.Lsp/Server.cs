@@ -445,7 +445,13 @@ public sealed partial class Server(JsonRpc rpc)
         await Task.Delay(DataPause);
         if (change != Volatile.Read(ref _dataChange)) return;
         foreach (var doc in _documents.Values) await Update(doc);
-        // What the lines over the tables say (how many rows, what a value came to) has changed with the data, not with the text.
+        await RefreshLenses();
+    }
+
+    // What the lines over the tables say (how many rows, what a value came to) has changed with the data, not with the
+    // text: the editor is asked for them again. (VS Code asks for them only when the text changes.)
+    async Task RefreshLenses()
+    {
         try { await rpc.InvokeAsync("workspace/codeLens/refresh"); }
         catch (Exception e) when (e is StreamJsonRpc.RemoteRpcException or StreamJsonRpc.ConnectionLostException or ObjectDisposedException or OperationCanceledException) { }
     }
@@ -824,6 +830,9 @@ public sealed partial class Server(JsonRpc rpc)
         if (doc.Calculating is { Settled.IsCompleted: false } going && going.Text == doc.Text) return new { known = true };
         if (doc.Book is { } book && doc.BookText == doc.Text && doc.Inputs?.Unchanged() == true) { await Republish(doc); return new { known = true }; }
         await Update(doc);
+        // (A CSV file changed on the disk: the lines over the tables said the rows of the file as it was, 928 rows of a
+        // file of 4,604, until the book's text was typed into.)
+        if (doc.BookText == doc.Text) await RefreshLenses();
         return new { known = true };
     }
 

@@ -20,6 +20,13 @@ public class LspTests
 
         [JsonRpcMethod("textDocument/publishDiagnostics")]
         public void Publish(JsonElement p) => Diagnostics.Add(p.Clone());
+
+        // How many times the editor was asked to take the lines over the tables (code lenses) again.
+        int _lensRefreshes;
+        public int LensRefreshes => Volatile.Read(ref _lensRefreshes);
+
+        [JsonRpcMethod("workspace/codeLens/refresh")]
+        public void RefreshLenses() => Interlocked.Increment(ref _lensRefreshes);
     }
 
     static (JsonRpc Rpc, Client Client) Start()
@@ -64,6 +71,11 @@ public class LspTests
         await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
         return (rpc, client, uri, csv);
     }
+
+    // The titles of the lines over the tables (code lenses), one after another.
+    static async Task<string> Lenses(JsonRpc rpc, string uri) => string.Join(" | ",
+        (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } }))
+            .EnumerateArray().Select(l => l.GetProperty("command").GetProperty("title").GetString()));
 
     // A row of the book's table as the grid asks for it.
     static async Task<JsonElement> Row(JsonRpc rpc, string uri, int row) =>
@@ -750,11 +762,16 @@ public class LspTests
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/refreshPreview", new { uri });
         Assert.Equal(2, Rows(Take(client.Previews)));
         Assert.Equal(before, File.GetLastWriteTimeUtc(csv));
+        int refreshes = client.LensRefreshes;
         // The file written to by another program: calculated again, with its third row.
         File.WriteAllText(csv, ItemsCsv + "c,300,new\n");
         File.SetLastWriteTimeUtc(csv, before.AddSeconds(5));
         await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/refreshPreview", new { uri });
         Assert.Equal(3, Rows(Take(client.Previews)));
+        // And the lines over the tables are asked for again, and say so: VS Code asks for them only when the book's text
+        // changes, and they said the rows of the file as it was (a screenshot showed 928 rows of a file of 4,604).
+        Assert.True(client.LensRefreshes > refreshes);
+        Assert.Contains("3 rows", await Lenses(rpc, uri));
         rpc.Dispose();
     }
 
