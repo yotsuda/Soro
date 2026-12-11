@@ -3930,7 +3930,7 @@
                 parts.push(say('sum', show(sum)), say('average', show(sum / count)), say('count', count.toLocaleString()));
             }
         }
-        selectionText.textContent = parts.join('  ');
+        selectionText.replaceChildren(...parts.map(part => el('span', null, part)));
     }
 
     function showMessage(text, bad) {
