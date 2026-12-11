@@ -72,7 +72,7 @@
     if (bookName) document.write(`<script src="data/${bookName}.js"><\/script>`);
     const words = {
         size: '{0} rows × {1} columns', selected: '{0} × {1} selected', sum: 'Sum {0}', average: 'Average {0}', count: 'Count {0}', column: 'Column {0}',
-        open: 'Open a book (.soro) to see its tables.', allHold: 'All {0} checks hold', someHold: '{0} of {1} checks hold', noChecks: 'No checks yet', total: 'total', line: 'line {0}',
+        open: 'Open a book (.soro) to see its tables.', allHold: 'All {0} checks hold', someHold: '{0} of {1} checks hold', total: 'total', line: 'line {0}',
     };
     // A book: the page is sent the book without its rows, and asks for them table by table, as from the server.
     function answerBook(m, post) {

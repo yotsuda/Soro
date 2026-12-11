@@ -582,7 +582,6 @@ export function words(): Record<string, string> {
         open: t('Open a book (.soro) to see its tables.'),
         allHold: t('All {0} checks hold'),
         someHold: t('{0} of {1} checks hold'),
-        noChecks: t('No checks yet'),
         total: t('total'),
         line: t('line {0}'),
     };

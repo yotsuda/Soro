@@ -572,7 +572,6 @@ body:not([data-stripes="off"]) .row.alt.warn .cell { background: color-mix(in sr
 #summary .open-data:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 #summary .checks.ok { color: var(--ok); }
 #summary .checks.bad { color: var(--bad); }
-#summary .checks.none { color: var(--soft); font-weight: normal; }
 .value { display: inline-flex; gap: 5px; align-items: baseline; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; font-variant-numeric: tabular-nums; }
 .value .name { font-weight: 600; }
 .value .eq { color: var(--soft); }

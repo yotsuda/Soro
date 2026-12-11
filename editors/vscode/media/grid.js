@@ -895,8 +895,9 @@
         const held = book.checks.filter(c => c.failed === 0 && c.notEvaluated === 0).length;
         const title = el('div', 'title');
         title.append(el('span', 'name', book.title || ''));
-        title.append(el('span', 'checks ' + (all === 0 ? 'none' : held === all ? 'ok' : 'bad'),
-            all === 0 ? say('noChecks') : held === all ? say('allHold', all) : say('someHold', held, all)));
+        // (A book of no checks says nothing of them: "No checks yet" at the head of every such book said nothing.)
+        if (all > 0)
+            title.append(el('span', 'checks ' + (held === all ? 'ok' : 'bad'), held === all ? say('allHold', all) : say('someHold', held, all)));
         // The CSV files the book reads, opened beside it: in another pane than this one.
         // The button says what it opens: the file by its name when the book reads one, else how many (and names them
         // when the mouse is over it). "Open the Data" told neither what nor where.
