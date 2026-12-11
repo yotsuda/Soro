@@ -86,11 +86,9 @@ public class ShowTests
     [InlineData("view 月別 from 月次\n  across 月\n  show 売上\n", "SR201", "unknown column '売上'")]
     [InlineData("view 月別 from どこか\n  across 月\n  show 実績\n", "SR201", "unknown table 'どこか'")]
     [InlineData("view 月次 from 月次\n  across 月\n  show 実績\n", "SR203", "used twice")]
-    [InlineData("chart 図 from 月次\n  kind bar\n", "SR110", "needs `y COLUMN")]
     [InlineData("chart 図 from 月次\n  kind pie\n  y 実績, 予算\n", "SR233", "a pie is of one column")]
     [InlineData("chart 図 from 月次\n  kind pie\n  y 実績\n  by 科目\n", "SR233", "and no `by`")]
     [InlineData("chart 図 from 月次\n  kind line\n  y 実績, 予算\n  by 科目\n", "SR231", "draws one column")]
-    [InlineData("chart 図 from 月次\n  kind bar\n  bar 実績\n", "SR110", "the kind and the columns are two lines under a chart: `kind bar`, then `y 実績`")]
     [InlineData("view 月別 月次\n", "SR110", "write: view NAME from TABLE")]
     public void What_cannot_be_shown_is_said_with_what_to_write(string more, string code, string says)
     {
@@ -98,6 +96,17 @@ public class ShowTests
         Assert.Contains(wb.Diagnostics, d => d.Code == code && d.Message.Contains(says));
         Assert.Empty(wb.Views);
         Assert.Empty(wb.Charts);
+    }
+
+    [Fact]
+    public void A_chart_without_y_draws_every_column_of_numbers_and_a_kind_alone_is_said_as_two_lines()
+    {
+        // (DESIGN.md §11.114: as a pivot of counts is drawn whole; its keys go along the bottom.)
+        var wb = Calc("chart 図 from 月次\n  kind bar\n");
+        var chart = Assert.Single(wb.Charts);
+        Assert.Contains("実績", chart.Series.Select(s => s.Name));
+        Assert.DoesNotContain(chart.Series, s => s.Name is "月" or "科目");
+        Assert.Contains(Calc("chart 図 from 月次\n  kind bar\n  bar 実績\n").Diagnostics, d => d.Code == "SR110" && d.Message.Contains("the kind and the columns are two lines under a chart: `kind bar`, then `y 実績`"));
     }
 
     [Fact]

@@ -718,7 +718,18 @@ public sealed partial class Workbook
         // (The windows of a key are of the rows the condition keeps, as those of a pivot's `rows` are of its `where`: the
         // runs of Svc's rows, not of every row of the table, where another writer filled Svc's silences. DESIGN.md §11.113.)
         // (What is calculated; the keys stay as written, for the pivot the answer gives, whose `where` does the same.)
-        var counting = keyed.Select(k => condition.Length > 0 && BookParser.WindowsOver(k.Formula.Text, condition) is var over && over != k.Formula.Text ? ExprParser.Parse(over) : k.Formula).ToList();
+        // (And a window of a key beside other keys is of the rows of each of their groups: of `by 発信, 区間 = runs(時刻 gap
+        // 10min)`, the runs of each writer. DESIGN.md §11.114.)
+        var plain = keyed.Where(k => !BookParser.HasWindow(k.Formula.Text)).ToList();
+        if (keyed.Any(k => BookParser.HasWindow(k.Formula.Text)) && plain.FirstOrDefault(k => table.Find(k.Formula.Text.Trim()) == null) is { Name: var formed } && formed != null)
+            return $"cannot group so: a window beside `{formed}` is of the rows of each of its groups, and `{formed}` is no column to count them by: a column of it first (`col {formed} = …` in the book, or `rows {formed} = …` of a pivot, as the answer to the question without the window gives it), or the window's own `by`";
+        var within = plain.Select(k => k.Formula.Text.Trim()).ToList();
+        var counting = keyed.Select(k =>
+        {
+            var over = BookParser.WindowsWithin(k.Formula.Text, within.Where(w => w != k.Formula.Text.Trim()).ToList());
+            if (condition.Length > 0) over = BookParser.WindowsOver(over, condition);
+            return over != k.Formula.Text ? ExprParser.Parse(over) : k.Formula;
+        }).ToList();
         var columns = new List<(string Name, Formula Formula)>();
         foreach (var a in asked) { if (Named(a, out var bad) is { } one) columns.Add(one); else return $"cannot group so: {bad}"; }
         Formula? keep = null;

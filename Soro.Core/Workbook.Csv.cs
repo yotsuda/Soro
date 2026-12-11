@@ -196,7 +196,7 @@ public sealed partial class Workbook
     // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern); null: none.
     static string? TextRows(TableData t, FileInfo file, Action<long, long>? along = null, CancellationToken stop = default) =>
         Database(file) is { } kind ? throw new InvalidDataException($"{file.Name} is a {kind} database, which Soro does not read: export its tables to CSV (sqlite3 {file.Name} -csv -header \"select * from TABLE\" > TABLE.csv) and read those")
-        : t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest, DatedOf(t, file)) : null;
+        : t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest, DatedOf(t, file), t.Decl.Levels) : null;
 
     // A file of a database (SQLite: its first bytes say so), which no reader of rows makes sense of: read as CSV, it
     // came out a table of binary (DESIGN.md §11.105). Asked of a file once for as long as it stays the same: a book is

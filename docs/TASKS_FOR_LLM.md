@@ -38,9 +38,10 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    braces. Check it against those lines:
    ```
    table app from app.log
-     format "{時刻:datetime} [{重さ}] {内容}"
+     format "{時刻:datetime} [{重さ:level}] {内容}"
    ```
-   `{NAME:TYPE}` is a column (types: `datetime`, `date`, `time`, `int`, `number`, `word`, `text`);
+   `{NAME:TYPE}` is a column (types: `datetime`, `date`, `time`, `int`, `number`, `word`, `text`,
+   `level`: a log's level as `level()` writes it, INFO and Information both Info);
    `{NAME}` runs to the next blank, the last to the end of the line; a blank is any blanks, and the
    rest is as written (`[`, `]`, `=>`, `-`). A line the format does not read goes on the row above,
    in its last column (a stack trace stays with its error); `line()` is the row's first line. A line
@@ -52,7 +53,7 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    [tag] of the line with the time (counted over the whole file: some lines write three, some six):
    ```
    table robot from "internal/Robot*.log"
-     format "{時刻:datetime} => [{重さ}] [{発信}] [{タグ2}] [{版}] [{タグ4}]? [{タグ5}]? [{タグ6}]? {内容}"
+     format "{時刻:datetime} => [{重さ:level}] [{発信}] [{タグ2}] [{版}] [{タグ4}]? [{タグ5}]? [{タグ6}]? {内容}"
    ```
    The lines under each row then go into `内容`, which the line left empty: ask `内容 has "Exception"`,
    group by `shape(firstLine(内容))` (the first line of a message with its stack trace under it), by
@@ -85,36 +86,37 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    folder "%LOCALAPPDATA%/UiPath/Logs"
    table studio from "*_UiPath.Studio*.log"
      day fileDate()
-     format "{時刻:time} => [{重さ}] [{発信}] [{スレッド}] {内容}"
+     format "{時刻:time} => [{重さ:level}] [{発信}] [{スレッド}] {内容}"
    table robot from "internal/Robot*.log"
-     format "{時刻:datetime} => [{重さ}] [{発信}] [{タグ2}] [{版}] [{タグ4}]? [{タグ5}]? [{タグ6}]? {内容}"
+     format "{時刻:datetime} => [{重さ:level}] [{発信}] [{タグ2}] [{版}] [{タグ4}]? [{タグ5}]? [{タグ6}]? {内容}"
    table oidc from internal/Oidc.log
      rest 本文
-     format "{時刻:datetime} => [{重さ}] [{発信}] {内容}"
+     format "{時刻:datetime} => [{重さ:level}] [{発信}] {内容}"
    table 実行 from "*_Execution.log"
    table 全体 from studio, robot, oidc, 実行
      zone +09:00
      col 時刻
        実行 = timeStamp
-     col 重さ = level(重さ)
+     col 重さ
        実行 = level(level)
      col 内容
        oidc = 本文 ?? 内容
        実行 = message
    ```
-   A column says on its own line what it is in most sources (`col 重さ = level(重さ)`; `col 時刻`:
-   each source's own `時刻`), and on the lines under it only the sources it differs in: a source
+   A column says on its own line what it is in most sources (`col 時刻`: each source's own `時刻`),
+   and on the lines under it only the sources it differs in: a source
    added later needs no line. `robot, oidc = …`: one formula for several sources. A row `rest` puts no line under has `本文`
    empty (not ""), so `本文 ?? 内容` is its own line then.
-   A text log named straight in `from` is said (SR223): it is no rows of JSON. `col 重さ = level(重さ)`
-   is the same formula in each source (its own `重さ`; `level` makes INF, Information and INFO one Info);
-   a line under it is a source it differs in. `exception(本文)` is the first exception a row names.
+   A text log named straight in `from` is said (SR223): it is no rows of JSON. The levels of the text
+   logs are read as `[{重さ:level}]` (INF, Information and INFO one Info), and those of the JSON log
+   made so, `実行 = level(level)`: then `重さ = "Error"` is of every source alike (a level written two
+   ways, INFO against "Info", is said: SR303). `exception(本文)` is the first exception a row names.
    Times without a zone beside times with one (+09:00) are said (SR228): when they are of the same
    clock, say it with `zone +09:00` (at the margin, for the book).
    A level `level` makes nothing of (`UiPath.Studio.Helm`: a line read a column off) is said (SR236),
    with the first row: look at that line against the `format`. A column in brackets, `[{発信}]`, runs
    to its bracket; a time takes the offset written straight after it (`+09:00`), and one after a blank
-   is its zone, under its name (`{時刻:datetime} {時刻:zone} [{重さ}]`): one column, the time with its
+   is its zone, under its name (`{時刻:datetime} {時刻:zone} [{重さ:level}]`): one column, the time with its
    zone, so logs of other zones are not read wrong without a word. A condition a page asks again and again
    (`内容 has "Connect timed out"` in five places) is a table: `table タイムアウト from 全体` with
    `where 内容 has "Connect timed out"` under it, then `count(タイムアウト)`. Many kinds of lines to leave out
@@ -174,8 +176,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05 10:00:00` (a time in a formula, as logs write it)
    - `count(全体 where 重さ = "Error")`: the rows (a table named alone; `count(終わらないジョブ)`)
    - a start with no end (a job that never finished): count the two by the id, those with no end first
-     (by a field the log writes for it, a state or an event's name, when there is one: the words of a
-     message are of the language of the machine, `開始されました` on one and `started` on another),
+     (by a field the log writes for it, a state, an event's name, or one only those rows fill, as
+     soro_inspectFile says, when there is one: the words of a message are of the language of the
+     machine, `開始されました` on one and `started` on another),
      `全体 show 終わり = count(where 内容 has "ended"), 始め = count(where 内容 has "started") by jobId sort 終わり top 20`
    - a question grouped by `by` ends with the pivot that keeps it, as the book writes it: copy it into
      the book when what it found is to stay.
@@ -219,8 +222,12 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    `起動.時刻 - 停止.時刻`. **When did it run?** A pivot of `rows 区間 = runs(時刻 gap 5min)` (a
    run ends where 5 minutes pass without a row) with `col 開始 = min(時刻)`, `col 終了 = max(時刻)`,
    under `where 発信 = "UiPath.Service.UserHost"`: the times it ran and stopped, not copied off a table.
+   Of every writer at once, `rows 発信, 区間 = runs(…)`: each writer's runs (the runs of a key beside
+   others are of each of their groups), and `prev(終了 by 発信)` the end of a writer's run before.
    An Execution.log writes the start and end of a job in the language of the machine (`実行開始`,
-   `Execution started`): search for both, or for the job's name.
+   `Execution started`); its end alone writes `totalExecutionTimeInSeconds`, and its start alone
+   `initiatedBy`: `soro_inspectFile` says which column only one kind of row fills, and `where
+   totalExecutionTimeInSeconds != empty` is the ends in any language.
    **Look at each version and writer over time**: `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 =
    count() by 元, 版` (or `発信`): a service stopped is where one version's last row is and the
    next's first is not, and an update is where a version gives way to another (a session took two

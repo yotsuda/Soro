@@ -158,25 +158,28 @@ public sealed partial class Workbook
 
     Chart? Draw(ChartDecl d, TableData t)
     {
-        if (d.Values.Count == 0)
-        {
-            Error("SR110", "a chart needs `y COLUMN, …` under it: the numbers it draws", d.At);
-            return null;
-        }
-        var values = d.Values.Select(v => ColumnOf(t, v, d.At)).ToList();
         var by = d.By == null ? null : ColumnOf(t, d.By, d.At);
         var x = d.X == null ? null : ColumnOf(t, d.X, d.At);
+        // (Without `y`: every column of numbers the table shows, but its keys and what goes along the bottom, as a pivot of
+        // counts is drawn whole. DESIGN.md §11.114.)
+        var values = d.Values.Count > 0 ? d.Values.Select(v => ColumnOf(t, v, d.At)).ToList()
+            : t.Columns.Where(c => c != by && c != x && !t.Keys.Contains(c) && Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue).Cast<Column?>().ToList();
+        if (values.Count == 0)
+        {
+            Error("SR110", $"'{t.Name}' has no column of numbers to draw: name them, `y COLUMN, …`", d.At, t.Name);
+            return null;
+        }
         if (values.Contains(null) || (d.By != null && by == null) || (d.X != null && x == null)) return null;
         if (by != null && values.Count > 1)
         {
-            Error("SR231", $"a chart split `by {d.By}` draws one column, a line or a set of bars for each value of '{d.By}': it has {values.Count} ({string.Join(", ", d.Values)})", d.At, t.Name);
+            Error("SR231", $"a chart split `by {d.By}` draws one column, a line or a set of bars for each value of '{d.By}': it has {values.Count} ({string.Join(", ", values.Select(v => v!.Name))})", d.At, t.Name);
             return null;
         }
 
         // A pie is the parts of one whole: one column, a slice for each row.
         if (d.Kind == "pie" && (values.Count > 1 || by != null))
         {
-            Error("SR233", $"a pie is of one column, a slice for each row: write one `y COLUMN`, and no `by`{(values.Count > 1 ? $" (it has {values.Count}: {string.Join(", ", d.Values)}; `kind stack` draws several as parts of a bar)" : " (`kind stack` draws what is split by a column)")}", d.At, t.Name);
+            Error("SR233", $"a pie is of one column, a slice for each row: write one `y COLUMN`, and no `by`{(values.Count > 1 ? $" (it has {values.Count}: {string.Join(", ", values.Select(v => v!.Name))}; `kind stack` draws several as parts of a bar)" : " (`kind stack` draws what is split by a column)")}", d.At, t.Name);
             return null;
         }
 

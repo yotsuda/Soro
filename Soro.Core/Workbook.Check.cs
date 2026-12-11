@@ -232,7 +232,10 @@ public sealed partial class Workbook
         foreach (var c in t.Columns)
         {
             if (c.Calc?.Made is not Cells { Failed.Length: > 0 } cells) continue;
-            foreach (var code in cells.Failed.GroupBy(r => cells.Values.FailedAt(r)!.Code))
+            // (Of a pivot of several keys, a combination no row stands behind is left out where it is shown, and what fails
+            // there is not said: `開始 - prev(終了)` of a writer's third run, which it never had. DESIGN.md §11.114.)
+            var failed = t.Groups is { Sets.Length: >= 2 } groups ? cells.Failed.Where(r => groups.Rows(r).Count > 0) : cells.Failed;
+            foreach (var code in failed.GroupBy(r => cells.Values.FailedAt(r)!.Code))
             {
                 int first = code.First(), count = code.Count();
                 var label = RowLabel(t, first);

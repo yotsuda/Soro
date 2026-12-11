@@ -34,7 +34,7 @@ public class LogReadingTests
         var dir = Logs();
         var robot = Inspector.Describe(Path.Combine(dir, "Robot.log"));
         Assert.StartsWith("Robot.log is a text, not rows: its lines begin with a time", robot);
-        Assert.Contains("  format \"{時刻:datetime} => [{重さ}] {内容}\"", robot);
+        Assert.Contains("  format \"{時刻:datetime} => [{重さ:level}] {内容}\"", robot);
         Assert.Contains("// read so, its columns are: 時刻: datetime (2026-12-08 18:06:01.475), 重さ: text, 内容: text", robot);
         var uia = Inspector.Describe(Path.Combine(dir, "x_UIAutomation.log"));
         Assert.StartsWith("x_UIAutomation.log is a text, not rows", uia);
@@ -230,7 +230,9 @@ public class LogReadingTests
         Assert.DoesNotContain(across.Diagnostics, d => d.Severity == Severity.Error);
         Assert.NotNull(across.FindTable("時別")!.Find("11:35"));
         // `show` with a formula, a comma inside it, and one named.
-        var shown = wb.Query("u show 重さ, left(内容, 10), n = len(内容) where 重さ = \"Error\"");
+        // (ERROR of the robot and Error of Studio are one level written two ways: compared as one, by level(). DESIGN.md §11.114.)
+        Assert.Contains("\"ERROR\" and \"Error\" are one level written two ways", wb.Query("u show 重さ where 重さ = \"Error\""));
+        var shown = wb.Query("u show 重さ, left(内容, 10), n = len(内容) where level(重さ) = \"Error\" and 内容 has \"NU1301\"");
         Assert.Contains("left(内容, 10)", shown);
         Assert.Matches(@"Error\s+NU1301 fai\s+11", shown);
         Assert.Contains("error", wb.Query("u show 重さ, left(無い, 3)"));
@@ -366,8 +368,8 @@ public class LogReadingTests
         // The name in braces is where the column is named: renamed there.
         Assert.Equal([(11, 13), (26, 28)], PatternRows.NameSpans("  format \"{時刻:datetime} [{時刻}]\"", "時刻"));
         // (Its lines write two or three tags: the first, who wrote the line, is a column. DESIGN.md §11.105.)
-        Assert.Contains("  format \"{時刻:datetime} => [{重さ}] [{発信}] {内容}\"", Inspector.Describe(Path.Combine(dir, "Robot.log")));
-        Assert.Contains("  format \"{時刻} {重さ} {内容}\"".Replace("{時刻}", "{時刻:datetime}"), Inspector.Describe(Path.Combine(dir, "Studio.log")));
+        Assert.Contains("  format \"{時刻:datetime} => [{重さ:level}] [{発信}] {内容}\"", Inspector.Describe(Path.Combine(dir, "Robot.log")));
+        Assert.Contains("  format \"{時刻} {重さ:level} {内容}\"".Replace("{時刻}", "{時刻:datetime}"), Inspector.Describe(Path.Combine(dir, "Studio.log")));
     }
 
     [Fact]
@@ -433,7 +435,7 @@ public class LogReadingTests
         // (The third line writes a second tag, `[Trace:UiPath.Studio.Helm]`, the others none: read where it is written, and
         // said, DESIGN.md §11.108.)
         var inspected = Inspector.Describe(Path.Combine(dir, "Helm.log"));
-        Assert.Contains("  format \"{時刻:datetime} {時刻:zone} [{重さ}] [{発信}] [{タグ2}]? {内容}\"", inspected);
+        Assert.Contains("  format \"{時刻:datetime} {時刻:zone} [{重さ:level}] [{発信}] [{タグ2}]? {内容}\"", inspected);
         Assert.Contains("the lines write 1 to 2 [tags] after the level", inspected);
         var zoned = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {時刻:zone} [{重さ}] [{発信}] {内容}\"\n", dir);
         var hz = zoned.FindTable("h")!;
@@ -441,7 +443,7 @@ public class LogReadingTests
         Assert.Equal(Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(h, r, h.Find("時刻")!))), Enumerable.Range(0, 3).Select(r => zoned.Format(zoned.GetCell(hz, r, hz.Find("時刻")!))));
         Assert.Equal(["+09:00"], hz.Find("時刻")!.Zones);
         Assert.Equal(["Information", "Information", "Error"], Enumerable.Range(0, 3).Select(r => zoned.Format(zoned.GetCell(hz, r, hz.Find("重さ")!))));
-        Assert.Contains("  format \"{時刻:time} => [{重さ}] [{発信}] [{スレッド}] {内容}\"", Inspector.Describe(Path.Combine(dir, "2026-11-12_UiPath.Studio.log")));
+        Assert.Contains("  format \"{時刻:time} => [{重さ:level}] [{発信}] [{スレッド}] {内容}\"", Inspector.Describe(Path.Combine(dir, "2026-11-12_UiPath.Studio.log")));
     }
 
     [Fact]
@@ -814,7 +816,7 @@ public class LogReadingTests
         // the line with six would put its extra tags in 内容 without a word.)
         var said = Inspector.Describe(Path.Combine(Tagged(), "Robot.log"));
         Assert.Contains("the lines write 3 to 6 [tags] after the level (3: 10 lines, 6: 1 lines", said);
-        Assert.Contains("  format \"{時刻:datetime} => [{重さ}] [{発信}] [{タグ2}] [{版}] [{タグ4}]? [{タグ5}]? [{タグ6}]? {内容}\"", said);
+        Assert.Contains("  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{タグ2}] [{版}] [{タグ4}]? [{タグ5}]? [{タグ6}]? {内容}\"", said);
     }
 
     [Fact]
@@ -1213,6 +1215,52 @@ public class LogReadingTests
         // (A text with the words in it is not moved: they are in quotes.)
         Assert.Contains("0 of 9 rows", Same("t show 時刻 where 内容 = \"a where b show c\""));
         Assert.Contains("could be of the rows or of the groups", Same("t show count() by 発信 where count() > 1"));
+    }
+    [Fact]
+    public void A_window_beside_other_keys_counts_the_rows_of_each_of_their_groups()
+    {
+        // (DESIGN.md §11.114: the runs of each writer, not of every row, where one's lines filled the other's silences.)
+        var wb = new Workbook(TwoWritersBook + "pivot 稼働 from t\n  rows 発信, 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\n  col 止まっていた = 開始 - (prev(終了 by 発信) ?? 開始)\n  sort 開始\n", TwoWriters());
+        // (A combination no row stands behind, Svc's third run, which it never had, fails nowhere that is said.)
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        var p = wb.FindTable("稼働")!;
+        var svc = Enumerable.Range(0, p.RowCount).Where(r => wb.Format(wb.GetCell(p, r, p.Find("発信")!)) == "Svc" && wb.GetCell(p, r, p.Find("開始")!) is not EmptyValue).ToList();
+        Assert.Equal(["1", "2"], svc.Select(r => wb.Format(wb.GetCell(p, r, p.Find("区間")!)).Trim()));
+        Assert.Equal("0:59:00", wb.Format(wb.GetCell(p, svc[1], p.Find("止まっていた")!)).Trim());
+        var asked = wb.Query("t show 開始 = min(時刻), 件数 = count() by 発信, 区間 = runs(時刻 gap 5min) sort 開始").Replace("\r\n", "\n");
+        Assert.Matches(@"Svc\s+2\s+2026-12-01 11:00:00\s+2", asked);
+        Assert.Matches(@"Js\s+3\s+2026-12-01 11:20:00\s+1", asked);
+        // (The runs of every row, split by writer: a column of the table, which is of all its rows.)
+        var whole = new Workbook(TwoWritersBook + "  col 全区間 = runs(時刻 gap 5min)\n", TwoWriters());
+        Assert.Matches(@"Svc\s+3\s+2026-12-01 11:00:00", whole.Query("t show 開始 = min(時刻) by 発信, 全区間 sort 開始"));
+        // (A key that is no column, beside a window: said, with how a column of it is made.)
+        Assert.Contains("is no column to count them by", wb.Query("t show count() by 日 = 時刻.date, 区間 = runs(時刻 gap 5min)"));
+    }
+
+    [Fact]
+    public void A_level_is_read_as_level_writes_it_and_one_level_written_two_ways_is_said()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 [INFO] up\n2026-12-01 10:01:00 [WARN] slow\n2026-12-01 10:02:00 [ERROR] down\n");
+        var raw = new Workbook("table t from a.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n", dir);
+        Assert.Contains("\"INFO\" and \"Info\" are one level written two ways", raw.Query("count(t where 重さ != \"Info\")"));
+        Assert.Contains("{重さ:level}", raw.Query("count(t where 重さ != \"Info\")"));
+        Assert.Equal("2", raw.Query("count(t where 重さ != \"INFO\")").Split("=> ")[^1].Trim());
+        var read = new Workbook("table t from a.log\n  format \"{時刻:datetime} [{重さ:level}] {内容}\"\n", dir);
+        Assert.Equal("2", read.Query("count(t where 重さ in (\"Warn\", \"Error\"))").Split("=> ")[^1].Trim());
+        Assert.Equal("Warn", read.Format(read.GetCell(read.FindTable("t")!, 1, read.FindTable("t")!.Find("重さ")!)));
+        Assert.Contains("[{重さ:level}]", Inspector.Describe(Path.Combine(dir, "a.log")));
+    }
+
+    [Fact]
+    public void Inspect_says_which_kind_of_row_a_column_some_rows_fill_is_of()
+    {
+        var dir = TestDirs.New();
+        var log = Path.Combine(dir, "x_Execution.log");
+        File.WriteAllText(log, "{\"message\":\"P1 の実行が開始されました。\",\"jobId\":\"a\",\"by\":\"Studio\"}\n{\"message\":\"P1 の実行が終了しました。\",\"jobId\":\"a\",\"secs\":3}\n{\"message\":\"P2 の実行が開始されました。\",\"jobId\":\"b\",\"by\":\"Studio\"}\n{\"message\":\"P2 の実行が終了しました。\",\"jobId\":\"b\",\"secs\":2}\n");
+        var said = Inspector.Describe(log);
+        Assert.Contains("filled on the rows whose message is like \"P1 の実行が終了しました。\" or \"P2 の実行が終了しました。\" (2 of 4), and on no other: those rows are `where secs != empty`", said);
+        Assert.Contains("`where by != empty`", said);
     }
 }
 

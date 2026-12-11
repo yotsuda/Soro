@@ -182,6 +182,12 @@ public static class Inspector
         var skeleton = new List<string>();
         string? key = null;
         bool timed = false;
+        // (What kind of row each is, by a column every row fills with few shapes of text (a message, `…の実行が終了しました。`):
+        // a column only some rows fill is told by it, as one kind of row's. DESIGN.md §11.114.)
+        var kindsOfRows = Enumerable.Range(0, Math.Min(header.Length, MostColumns))
+            .Where(d => Lexer.IsName(header[d]) && data.All(r => d < r.Length && r[d].Trim().Length > 0))
+            .Select(d => (Column: d, Shapes: data.Select(r => Workbook.Shape(r[d].Trim())).ToArray()))
+            .Where(k => k.Shapes.Distinct().Count() is >= 2 and <= 12).ToList();
         for (int c = 0; c < header.Length; c++)
         {
             if (c == MostColumns)
@@ -231,6 +237,21 @@ public static class Inspector
             else if (distinct.Count > 0)
             {
                 sb.AppendLine($"  {distinct.Count} different values, like: {string.Join(", ", distinct.Take(5).Select(Workbook.WithoutSecrets))}");
+            }
+            // (A column some rows fill: the kind of row it is of, when the others never are of it. Then a row is told by it,
+            // not by the words of a message, which are in the language of the machine that wrote it.)
+            if (empty > 0 && filled.Count > 0 && Lexer.IsName(header[c]))
+            {
+                var has = cells.Select(x => x.Text.Length > 0).ToArray();
+                foreach (var (d, shapes) in kindsOfRows)
+                {
+                    if (d == c) continue;
+                    var of = shapes.Where((_, i) => has[i]).Distinct().ToList();
+                    if (of.Count > 3 || shapes.Where((_, i) => !has[i]).Any(of.Contains)) continue;
+                    var like = of.Select(s => data[Array.FindIndex(shapes, x => x == s)][d].Trim()).Select(t => $"\"{Workbook.WithoutSecrets(t)}\"");
+                    sb.AppendLine($"  filled on the rows whose {header[d]} is like {string.Join(" or ", like)} ({filled.Count} of {data.Count}), and on no other: those rows are `where {header[c]} != empty`, in whatever language the {header[d]} is written");
+                    break;
+                }
             }
             if (filled.Any(x => x.Text.Length > 1 && x.Text[0] == '0' && char.IsAsciiDigit(x.Text[1]) && Workbook.TryNumber(x.Text, out _)))
                 sb.AppendLine("  codes that start with 0: kept as text, so 007 stays 007");

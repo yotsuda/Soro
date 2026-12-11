@@ -226,6 +226,7 @@ public sealed class TableDecl(string name, Statement at)
     public string? Day { get; set; }
     public Statement? DayAt { get; set; }
     public string[] Clocks { get; set; } = [];
+    public string[] Levels { get; set; } = [];        // the columns a `format` reads as levels, `{重さ:level}`
     /// <summary>
     /// `zone +09:00` under a table: the zone its times are of when they are written without one (a log of the clock of
     /// the machine), so that they are not said to be of another zone than those written with it (SR228). Nothing is

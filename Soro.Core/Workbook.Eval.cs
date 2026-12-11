@@ -484,6 +484,14 @@ public sealed partial class Workbook
 
         if (b.Op is "=" or "!=")
         {
+            // (One level written two ways, `重さ != "Info"` of a log that writes INFO: never equal, and every row was taken
+            // without a word. Said, with how the two are one. DESIGN.md §11.114.)
+            if ((l, r) is (TextValue { S: var ls }, TextValue { S: var rs }) && ls != rs && (b.Left is TextLit || b.Right is TextLit)
+                && Level(ls) is var lv && lv == Level(rs) && LevelRank(lv) != null)
+            {
+                var (cell, written) = b.Right is TextLit ? (b.Left, rs) : (b.Right, ls);
+                return Err("SR303", $"\"{ls}\" and \"{rs}\" are one level written two ways, and as texts never equal: write \"{(written == ls ? rs : ls)}\" as the cells write it, or compare level({ctx.Formula.Slice(cell)}) with \"{lv}\" (a format reads it so: {{{ctx.Formula.Slice(cell)}:level}})");
+            }
             var eq = Equal(l, r);
             if (eq == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{UnitHint(l, r, b, ctx)}");
             return BoolValue.Of(eq.Value == (b.Op == "="));

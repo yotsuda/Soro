@@ -92,7 +92,9 @@ public static partial class PatternRows
             "number" => @"[+-]?\d+(?:[.,]\d+)?",
             "word" => @"\w+",
             "text" => ".*?",
-            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, text, zone"),
+            // (A log's level, read as level() writes it: INFO, Information and I are Info. DESIGN.md §11.114.)
+            "level" => @"[A-Za-z]+",
+            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, text, zone, level"),
         };
         static char Closing(char open) => open switch { '[' => ']', '(' => ')', '<' => '>', '{' => '}', '"' => '"', '\'' => '\'', _ => '\0' };
         var parts = new List<(string? Name, string Text)>();   // a column, or what is written
@@ -159,8 +161,13 @@ public static partial class PatternRows
     }
 
     /// <summary>The columns a format reads as times of a day: `{時刻:time}`.</summary>
-    public static string[] Clocks(string format) =>
-        [.. Regex.Matches(format.Replace("{{", "").Replace("}}", ""), @"\{\s*([^{}:]+?)\s*:\s*time\s*\}").Select(m => m.Groups[1].Value)];
+    public static string[] Clocks(string format) => Typed(format, "time");
+
+    /// <summary>The columns a format reads as levels: `[{重さ:level}]`.</summary>
+    public static string[] Levels(string format) => Typed(format, "level");
+
+    static string[] Typed(string format, string type) =>
+        [.. Regex.Matches(format.Replace("{{", "").Replace("}}", ""), @"\{\s*([^{}:]+?)\s*:\s*" + type + @"\s*\}").Select(m => m.Groups[1].Value)];
 
     /// <summary>The pattern, when it is one a table can be read by; else what is wrong, as a SyntaxException.</summary>
     public static string Check(string pattern)
@@ -175,23 +182,25 @@ public static partial class PatternRows
     }
 
     /// <summary>The rows of the file as a CSV file: made once for the file as it stands and the pattern (and kept: see MadeFiles), and again when either has changed.</summary>
-    public static string Csv(string path, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default, string? rest = null, Dated? dated = null) =>
-        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, PieceBytes, rest, dated);
+    public static string Csv(string path, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default, string? rest = null, Dated? dated = null, string[]? levels = null) =>
+        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, PieceBytes, rest, dated, levels);
 
     /// <summary>The same, of a file as a folder listed it (its length and time as the listing says: not asked again).</summary>
-    public static string Csv(FileInfo file, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default, string? rest = null, Dated? dated = null) =>
-        Csv(file, pattern, lines, along, stop, PieceBytes, rest, dated);
+    public static string Csv(FileInfo file, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default, string? rest = null, Dated? dated = null, string[]? levels = null) =>
+        Csv(file, pattern, lines, along, stop, PieceBytes, rest, dated, levels);
 
     // (Pieces of another size: a test cuts a small file.)
-    internal static string Csv(string path, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest = null, Dated? dated = null) =>
-        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, pieceBytes, rest, dated);
+    internal static string Csv(string path, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest = null, Dated? dated = null, string[]? levels = null) =>
+        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, pieceBytes, rest, dated, levels);
 
-    static string Csv(FileInfo info, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest, Dated? dated)
+    // (`levels`: the columns read as levels, `{重さ:level}`, each written as level() writes it.)
+    static string Csv(FileInfo info, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest, Dated? dated, string[]? levels)
     {
         var path = info.FullName;
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
-        return MadeFiles.Of(info, "pattern", $"{pattern}\n{(lines == null ? "-" : "+" + lines)}{(rest == null ? "" : "\nrest " + rest)}{(dated == null ? "" : $"\nday {dated.Day:yyyy-MM-dd} {string.Join(",", dated.Clocks)}")}", ".csv",
-            csv => Make(path, info, csv, pattern, lines, along, stop, pieceBytes, rest, dated));
+        if (levels is { Length: 0 }) levels = null;
+        return MadeFiles.Of(info, "pattern", $"{pattern}\n{(lines == null ? "-" : "+" + lines)}{(rest == null ? "" : "\nrest " + rest)}{(dated == null ? "" : $"\nday {dated.Day:yyyy-MM-dd} {string.Join(",", dated.Clocks)}")}{(levels == null ? "" : "\nlevel " + string.Join(",", levels))}", ".csv",
+            csv => Make(path, info, csv, pattern, lines, along, stop, pieceBytes, rest, dated, levels));
     }
 
     /// <summary>
@@ -203,7 +212,7 @@ public static partial class PatternRows
 
     // The CSV of the file as it was asked for: up to the length it had then (a log written on meanwhile is read again
     // the next time, longer), so that what is made is what the name it is kept under says.
-    static void Make(string path, FileInfo info, string csv, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest, Dated? dated)
+    static void Make(string path, FileInfo info, string csv, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest, Dated? dated, string[]? levels)
     {
         // (With `rest`: a column after the groups, empty on the line of the row, which the lines under it go into.)
         var names = Names(pattern, rest);
@@ -232,7 +241,7 @@ public static partial class PatternRows
                 using var stream = new FileStream(parts[k], FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, room);
                 using var writer = new StreamWriter(stream, new UTF8Encoding(k == 0), room) { NewLine = "\n" };
                 var clock = clocks[k] = clocked == null ? null : new Clock(day, clocked);
-                var piece = pieces[k] = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names, clock);
+                var piece = pieces[k] = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names, clock, levels);
                 var head = heads[k] = new Head();
                 if (k == 0) piece.Write(names);
                 bool begun = k == 0;
@@ -444,8 +453,9 @@ public static partial class PatternRows
     private static partial Regex GroupRepeated();
 
     // The rows of a piece of the file, as they are written into its CSV file.
-    sealed class Piece(TextWriter writer, Regex rx, Regex? only, string[] names, Clock? clock = null)
+    sealed class Piece(TextWriter writer, Regex rx, Regex? only, string[] names, Clock? clock = null, string[]? levels = null)
     {
+        readonly bool[]? _level = levels == null ? null : [.. names.Select(levels.Contains)];
         // Each column's group (-1: the column `rest` names, which no group is), and whether the pattern may find it more
         // than once on a line (a name written twice, or a group inside a repeat): asked once, not of every row.
         readonly int[] _groups = [.. names.Select(rx.GroupNumberFromName)];
@@ -497,6 +507,7 @@ public static partial class PatternRows
                     var group = m!.Groups[_groups[c]];
                     row[c] = _twice[c] && group.Captures.Count > 1 ? string.Concat(group.Captures.Select(x => x.Value.Trim())) : group.ValueSpan.Trim().ToString();
                 }
+                if (_level != null) for (int c = 0; c < row.Length; c++) if (_level[c]) row[c] = Workbook.Level(row[c]);
                 _row = row;
                 clock?.Date(_row);
             }
@@ -700,7 +711,7 @@ public static partial class PatternRows
         bool spacedOffset = Most((l, m) => Regex.IsMatch(m.Groups[1].Value, @"\s[+-]\d{2}:?\d{2}$"));
         string head = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" + (spacedOffset ? " {時刻:zone}" : "") : "{時刻:time}" + (spacedOffset ? " {時差}" : "")) + (bracketed ? "]" : "")
             + (arrow ? " => " : spaced ? " " : "")
-            + (level ? (levelBracket ? "[{重さ}]" : "{重さ}") + (dash ? " - " : " ") : "");
+            + (level ? (levelBracket ? "[{重さ:level}]" : "{重さ:level}") + (dash ? " - " : " ") : "");
         // (Tags in brackets after the level, `[UiPath.Studio] [4]`: a column each. Counted over every line of the file with
         // a time and a level, not the first few: a line that writes fewer than the format reads goes, unread, onto the row
         // above it (DESIGN.md §11.108); and lines that write more stood after the first 2,000 of a robot's log, which were

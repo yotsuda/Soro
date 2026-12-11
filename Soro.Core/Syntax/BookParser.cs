@@ -128,11 +128,19 @@ public static partial class BookParser
                     // `rows 区間 = runs(時刻 gap 5min)`, the runs of Svc's rows, not of every row of the source, where
                     // another writer's lines filled Svc's silences (DESIGN.md §11.112). A window there without a `where`
                     // of its own takes the pivot's. Made once for the two lines (kept by the first `where`).
-                    if (pivot.Where is { } kept)
-                        for (int i = 0; i < pivot.PivotRowsMade.Count; i++)
-                            if (pivot.PivotRowsMade[i] is { Formula: { } formula } made && WindowsOver(formula.Text, kept.Text) is var over && over != formula.Text)
-                                pivot.PivotRowsMade[i] = pivot.WhereAt!.Read($"rows {made.Name} = {over}",
-                                    () => new ColDecl(made.Name, made.At) { TypeText = made.TypeText, Formula = ExprParser.Parse(over), Note = made.Note });
+                    // A window of a key beside other keys counts the rows of each of their groups apart: of `rows 発信,
+                    // 区間 = runs(時刻 gap 10min)`, the runs of each writer (DESIGN.md §11.114). The runs of every row,
+                    // split by writer, are a column of the source: `col 区間 = runs(時刻 gap 10min)`, `rows 区間, 発信`.
+                    var keys = pivot.PivotRows.Where(k => pivot.PivotRowsMade.FirstOrDefault(m => m.Name == k) is not { Formula: { } f } || !HasWindow(f.Text)).ToList();
+                    for (int i = 0; i < pivot.PivotRowsMade.Count; i++)
+                    {
+                        if (pivot.PivotRowsMade[i] is not { Formula: { } formula } made || made.Name == pivot.PivotCols) continue;
+                        var over = WindowsWithin(formula.Text, keys.Where(k => k != made.Name).ToList());
+                        if (pivot.Where is { } kept) over = WindowsOver(over, kept.Text);
+                        if (over != formula.Text)
+                            pivot.PivotRowsMade[i] = made.At.Read($"rows {made.Name} = {over}",
+                                () => new ColDecl(made.Name, made.At) { TypeText = made.TypeText, Formula = ExprParser.Parse(over), Note = made.Note });
+                    }
                     source.Cols.AddRange(pivot.PivotRowsMade);
                     source.ForPivots.AddRange(pivot.PivotRowsMade.Select(c => (c, pivot.Name)));
                 }
@@ -258,7 +266,7 @@ public static partial class BookParser
                         case "style": chart.Style = ChartLooks.Named("style", rest); break;
                         // (`line タイムアウト`: a kind and what it draws on one line. Said as two, written out: DESIGN.md §11.110.)
                         default: throw new SyntaxException(ChartDecl.Kinds.Contains(keyword)
-                            ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : ", then `y COLUMN, …`")}"
+                            ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : " (and `y COLUMN, …` under it, or without it every column of numbers is drawn)")}"
                             : $"unknown keyword '{keyword}' under chart (kind, y, x, by, colors, style, note)");
                     }
                 }
@@ -687,6 +695,7 @@ public static partial class BookParser
                     if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the format in quotes: format \"{時刻:datetime} [{重さ}] {内容}\"");
                     table.Pattern = PatternRows.Check(PatternRows.FromFormat(text[1..^1]));
                     table.Clocks = PatternRows.Clocks(text[1..^1]);
+                    table.Levels = PatternRows.Levels(text[1..^1]);
                     return null;
                 }
 
@@ -932,6 +941,43 @@ public static partial class BookParser
         var text = formula;
         foreach (int at in put.OrderDescending()) text = text[..at].TrimEnd() + $" where ({condition}) " + text[at..];
         return text;
+    }
+
+    // A formula whose windows count the rows of each group apart: ` by NAME, …` put in each that has no `by` of its own,
+    // before its `sort`, as it is written. Of `rows 発信, 区間 = runs(時刻 gap 10min)`: the runs of each writer, not of
+    // every row, where another writer's lines filled one's silences (DESIGN.md §11.114).
+    internal static string WindowsWithin(string formula, IReadOnlyCollection<string> names)
+    {
+        if (names.Count == 0) return formula;
+        var tokens = Lexer.Tokenize(formula);
+        var put = new List<int>();
+        for (int i = 0; i + 1 < tokens.Count; i++)
+        {
+            if (tokens[i].Kind != Tok.Name || !Windows.Contains(tokens[i].Text) || tokens[i + 1] is not { Kind: Tok.Sym, Text: "(" }) continue;
+            int depth = 0, at = -1, j = i + 1;
+            bool own = false;
+            for (; j < tokens.Count; j++)
+            {
+                var t = tokens[j];
+                if (t.Kind == Tok.Sym && t.Text is "(" or "[") depth++;
+                else if (t.Kind == Tok.Sym && t.Text is ")" or "]") { if (--depth == 0) break; }
+                else if (depth == 1 && t.Kind == Tok.Name && t.Text == "by") own = true;
+                else if (depth == 1 && t.Kind == Tok.Name && t.Text == "sort" && at < 0) at = t.Start;
+            }
+            if (!own && j < tokens.Count) put.Add(at >= 0 ? at : tokens[j].Start);
+        }
+        var text = formula;
+        foreach (int at in put.OrderDescending()) text = text[..at].TrimEnd() + $" by {string.Join(", ", names)} " + text[at..];
+        return text;
+    }
+
+    // Whether a formula has a window (`prev`, `next`, `cumsum`, `runs`) in it.
+    internal static bool HasWindow(string formula)
+    {
+        var tokens = Lexer.Tokenize(formula);
+        for (int i = 0; i + 1 < tokens.Count; i++)
+            if (tokens[i].Kind == Tok.Name && Windows.Contains(tokens[i].Text) && tokens[i + 1] is { Kind: Tok.Sym, Text: "(" }) return true;
+        return false;
     }
 
     // The parts of a text between a sign, where the sign stands outside quotes, parentheses and brackets.
