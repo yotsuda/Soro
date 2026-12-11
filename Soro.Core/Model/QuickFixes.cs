@@ -41,7 +41,10 @@ public static partial class QuickFixes
                 places.Add(new(at, 0, edit.Old.Length, edit.New));
                 continue;
             }
-            var found = Occurrences(text, edit.Old).ToList();
+            // (What the line says, not its comment after `//` nor a text in quotes: a name changed there is changed in
+            // what is calculated alone.)
+            int comment = Syntax.BookParser.IndexOutsideQuotes(text, "//") is >= 0 and var c ? c : text.Length;
+            var found = Occurrences(text, edit.Old).Where(i => i + edit.Old.Length <= comment && !Quoted(text, i)).ToList();
             if (found.Count == 0) return null;
             places.AddRange(found.Select(i => new Place(at, i, i + edit.Old.Length, edit.New)));
         }
@@ -66,6 +69,9 @@ public static partial class QuickFixes
 
     static bool Word(char c) => char.IsLetterOrDigit(c) || c == '_';
 
+    // Whether a place of a line is inside a text in quotes: an odd number of quotes before it.
+    static bool Quoted(string text, int at) => text.AsSpan(0, at).Count('"') % 2 == 1;
+
     /// <summary>A text indented under a line that takes it not: its lines moved to the margin.</summary>
     internal static Fix ToMargin(string written, int indent)
     {
@@ -75,8 +81,9 @@ public static partial class QuickFixes
             [.. lines.Select((l, i) => (l.TrimEnd('\r'), i)).Where(p => p.Item1.StartsWith(blanks, StringComparison.Ordinal)).Select(p => new Edit(blanks, "", p.i))]);
     }
 
-    // `unknown name 'x'`, `'t' has no column 'x'`, `no column of 't' has a name like 'x'`: the name a finding did not find.
-    [GeneratedRegex(@"unknown (?:table|column|name) '(?<n>[^']+)'|has no column '(?<n>[^']+)'|has a name like '(?<n>[^']+)'")]
+    // `unknown name 'x'`, `'t' has no column 'x'`, `no column of 't' has a name like 'x'`, `unknown function 'x'`: the name a
+    // finding did not find (`f`: of a function).
+    [GeneratedRegex(@"unknown (?:table|column|name) '(?<n>[^']+)'|has no column '(?<n>[^']+)'|has a name like '(?<n>[^']+)'|unknown function '(?<f>[^']+)'")]
     private static partial Regex Missing();
 
     // The names a finding lists beside it: `(columns: a, b)`, `(columns of 't': a, b; values: c; tables: d)`.
@@ -90,10 +97,13 @@ public static partial class QuickFixes
     internal static Diagnostic WithNear(Diagnostic d, string? written)
     {
         if (d.Fixes.Count > 0 || written == null || Missing().Match(d.Message) is not { Success: true } m) return d;
-        var name = m.Groups["n"].Value;
+        bool function = m.Groups["f"].Success;
+        var name = function ? m.Groups["f"].Value : m.Groups["n"].Value;
         if (!Occurrences(written, name).Any()) return d;
-        var near = Listed().Matches(d.Message)
-            .SelectMany(l => l.Groups["list"].Value.Split(','))
+        // (Of a function, the functions of a formula; else the names the finding lists.)
+        var listed = function ? Workbook.FunctionNames
+            : Listed().Matches(d.Message).SelectMany(l => l.Groups["list"].Value.Split(','));
+        var near = listed
             .Select(n => n.Trim()).Where(n => n.Length > 0 && n != name).Distinct()
             .Select(n => (Name: n, Apart: Apart(name, n))).Where(p => p.Apart <= Allowed(name, p.Name))
             .OrderBy(p => p.Apart).ThenBy(p => p.Name, StringComparer.Ordinal).Take(3).ToList();

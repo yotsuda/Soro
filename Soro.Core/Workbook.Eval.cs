@@ -809,7 +809,19 @@ public sealed partial class Workbook
         return null;
     }
 
-    const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    /// <summary>
+    /// The names of the functions of a formula, for the fixes of a name that is not one (`sun(…)`: `sum`). The same as
+    /// <see cref="Functions"/> says, without its words (a test holds them together). DESIGN.md §3.44.
+    /// </summary>
+    internal static readonly string[] FunctionNames =
+    [
+        "if", "round", "abs", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
+        "replace", "match", "shape", "level", "exception", "firstLine", "body", "file", "stem", "ext", "path", "folder", "folderPath",
+        "fileDate", "line", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
+        "countDistinct", "stdev", "stdevp", "var", "varp", "percentile", "cumsum", "prev", "next",
+    ];
+
+    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {

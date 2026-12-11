@@ -48,6 +48,36 @@ public class QuickFixTests
         Assert.DoesNotContain(new Workbook(Applied(book, said, said.Fixes[0]), dir).Diagnostics, d => d.Severity == Severity.Error);
     }
 
+    [Theory]
+    [InlineData("table items from items.csv\nvalue s = sun(items.price)\n", "sun", "sum")]
+    [InlineData("table items from items.csv\n  col r = rond(price)\n", "rond", "round")]
+    public void A_function_that_is_not_there_is_offered_the_near_functions(string book, string written, string meant)
+    {
+        var dir = Dir();
+        var said = Assert.Single(new Workbook(book, dir).Diagnostics, d => d.Code == "SR216");
+        Assert.Equal($"Change '{written}' to '{meant}'", said.Fixes[0].Title);
+        Assert.DoesNotContain(new Workbook(Applied(book, said, said.Fixes[0]), dir).Diagnostics, d => d.Severity == Severity.Error);
+    }
+
+    [Fact]
+    public void The_names_of_the_functions_are_the_ones_the_finding_lists()
+    {
+        // (The fixes take the names from a list of their own: the same as the finding of an unknown function says.)
+        var said = Workbook.Functions.Replace("first and last", "first, last");
+        var words = System.Text.RegularExpressions.Regex.Matches(said, @"(?<![(.])\b[a-z][A-Za-z]*\b(?!\()").Select(m => m.Value)
+            .Except(["and", "the", "aggregates", "a", "row", "where", "at"]);
+        Assert.Equal(words.Order(), Workbook.FunctionNames.Order());
+    }
+
+    [Fact]
+    public void A_name_is_changed_in_what_the_line_says_not_in_its_comment_or_its_texts()
+    {
+        var dir = Dir();
+        const string book = "table items from items.csv\n  col total = if(prise > 0, \"prise\", \"x\") // prise: a slip\n";
+        var said = Assert.Single(new Workbook(book, dir).Diagnostics, d => d.Code == "SR201");
+        Assert.Equal("  col total = if(price > 0, \"prise\", \"x\") // prise: a slip", Applied(book, said, said.Fixes[0]).Split('\n')[1]);
+    }
+
     [Fact]
     public void A_name_far_from_every_listed_one_is_offered_nothing()
     {

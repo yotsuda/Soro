@@ -1187,7 +1187,7 @@ public static partial class BookParser
         return at < 0 ? line : line[..at];
     }
 
-    static int IndexOutsideQuotes(string text, string what)
+    internal static int IndexOutsideQuotes(string text, string what)
     {
         bool quoted = false;
         for (int i = 0; i < text.Length; i++)
