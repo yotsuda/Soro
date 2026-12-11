@@ -124,6 +124,15 @@ public static partial class BookParser
             foreach (var pivot in Book.Tables.Where(t => t.IsPivot && t.PivotRowsMade.Count > 0))
                 if (Book.Tables.FirstOrDefault(t => t.Name == pivot.SourceTable && !t.IsPivot) is { } source)
                 {
+                    // What its `rows` calculate is calculated over the rows the pivot keeps: of `where 発信 = "Svc"` and
+                    // `rows 区間 = runs(時刻 gap 5min)`, the runs of Svc's rows, not of every row of the source, where
+                    // another writer's lines filled Svc's silences (DESIGN.md §11.112). A window there without a `where`
+                    // of its own takes the pivot's. Made once for the two lines (kept by the first `where`).
+                    if (pivot.Where is { } kept)
+                        for (int i = 0; i < pivot.PivotRowsMade.Count; i++)
+                            if (pivot.PivotRowsMade[i] is { Formula: { } formula } made && WindowsOver(formula.Text, kept.Text) is var over && over != formula.Text)
+                                pivot.PivotRowsMade[i] = pivot.WhereAt!.Read($"rows {made.Name} = {over}",
+                                    () => new ColDecl(made.Name, made.At) { TypeText = made.TypeText, Formula = ExprParser.Parse(over), Note = made.Note });
                     source.Cols.AddRange(pivot.PivotRowsMade);
                     source.ForPivots.AddRange(pivot.PivotRowsMade.Select(c => (c, pivot.Name)));
                 }
@@ -363,7 +372,10 @@ public static partial class BookParser
                     {
                         const string how = "at the margin a mark names rows of files: mark at FILE:LINE, FILE:LINE (a mark by a condition stands under its table: mark CONDITION)";
                         if (rest != "at" && !rest.StartsWith("at ", StringComparison.Ordinal)) throw new SyntaxException(how);
-                        var named = SplitOutside(rest[2..], ',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
+                        // (A place in quotes, as `from` writes a path: `mark at "OneDrive - UiPath/Robot.log:120"`, the
+                        // quotes not part of it. Without them, as `at` gives it. DESIGN.md §11.112.)
+                        var named = SplitOutside(rest[2..], ',').Select(n => n.Trim()).Where(n => n.Length > 0)
+                            .Select(n => n.Length >= 2 && n[0] == '"' && n[^1] == '"' ? n[1..^1].Replace("\"\"", "\"").Trim() : n).ToList();
                         if (named.Count == 0 || named.Any(one => !LineOfFile().IsMatch(one))) throw new SyntaxException(how);
                         return new MarkDecl(null, named, s);
                     }));
@@ -605,10 +617,16 @@ public static partial class BookParser
                     return null;
 
                 case "where":
-                    if (table.Where != null) throw new SyntaxException("a table has one `where`: join the conditions with `and`");
-                    table.Where = s.Read("formula", () => ExprParser.Parse(rest));
-                    table.WhereAt = s;
+                {
+                    // Each `where` narrows the rows more: the rows to take on one line, those to leave out on the next, and
+                    // no brackets to forget between them (as `mark`, a line each; DESIGN.md §11.112). One condition is
+                    // read of them, each in brackets, said at the first.
+                    var condition = s.Read("formula", () => ExprParser.Parse(rest));
+                    if (table.Where is { } before) table.Where = ExprParser.Parse($"({before.Text}) and ({condition.Text})");
+                    else table.Where = condition;
+                    table.WhereLines.Add(s);
                     return null;
+                }
 
                 case "sort":
                     foreach (var part in rest.Split(',').Select(p => p.Trim()))
@@ -887,6 +905,33 @@ public static partial class BookParser
     {
         var parsed = Csv.Parse(rest);
         return new RowDecl(parsed.Count == 0 ? [] : [.. parsed[0].Select(f => f.Trim())], s);
+    }
+
+    // A formula whose windows (`prev`, `next`, `cumsum`, `runs`) count only the rows a condition holds of: ` where (…)` put
+    // in each that has no `where` of its own, before its `by` or `sort`, as it is written.
+    static readonly string[] Windows = ["prev", "next", "cumsum", "runs"];
+    static string WindowsOver(string formula, string condition)
+    {
+        var tokens = Lexer.Tokenize(formula);
+        var put = new List<int>();
+        for (int i = 0; i + 1 < tokens.Count; i++)
+        {
+            if (tokens[i].Kind != Tok.Name || !Windows.Contains(tokens[i].Text) || tokens[i + 1] is not { Kind: Tok.Sym, Text: "(" }) continue;
+            int depth = 0, at = -1, j = i + 1;
+            bool own = false;
+            for (; j < tokens.Count; j++)
+            {
+                var t = tokens[j];
+                if (t.Kind == Tok.Sym && t.Text is "(" or "[") depth++;
+                else if (t.Kind == Tok.Sym && t.Text is ")" or "]") { if (--depth == 0) break; }
+                else if (depth == 1 && t.Kind == Tok.Name && t.Text == "where") own = true;
+                else if (depth == 1 && t.Kind == Tok.Name && t.Text is "by" or "sort" && at < 0) at = t.Start;
+            }
+            if (!own && j < tokens.Count) put.Add(at >= 0 ? at : tokens[j].Start);
+        }
+        var text = formula;
+        foreach (int at in put.OrderDescending()) text = text[..at].TrimEnd() + $" where ({condition}) " + text[at..];
+        return text;
     }
 
     // The parts of a text between a sign, where the sign stands outside quotes, parentheses and brackets.

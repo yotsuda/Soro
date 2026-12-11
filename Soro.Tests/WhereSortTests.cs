@@ -107,7 +107,6 @@ public class WhereSortTests
     [InlineData("table some from all\n  where amount = 1200\n", "SR233", "write the number with its unit (`1200円`)")]
     [InlineData("table some from all\n  where kind = \"tool\" and amount > 100\n", "SR233", "cannot be told for the row 'a' of 'all'; it is left out")]   // one row of them (c is empty)    [InlineData("table some from all\n  sort price\n", "SR205", "'all' has no column 'price' to sort by")]
     [InlineData("table some from all\n  sort amount down\n", "SR110", "write: sort COLUMN, COLUMN desc")]
-    [InlineData("table some from all\n  where kind = \"tool\"\n  where amount > 1円\n", "SR110", "one `where`")]
     public void What_cannot_be_done_is_said(string more, string code, string says)
     {
         var (wb, _) = Calc(more);

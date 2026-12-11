@@ -245,9 +245,14 @@ public sealed class TableDecl(string name, Statement at)
     /// <summary>`join`, `left join`, `full join`: the tables whose rows are put beside those of the table this one is made from, in order.</summary>
     public List<JoinDecl> Joins { get; } = [];
 
-    /// <summary>`where CONDITION`: of a table made from another, only the rows of that one the condition holds for.</summary>
+    /// <summary>
+    /// `where CONDITION`: of a table made from another, only the rows of that one the condition holds for. Several `where`
+    /// lines are one condition, each line in brackets and joined by `and` (DESIGN.md §11.112); what is wrong with it is
+    /// said at the first.
+    /// </summary>
     public Formula? Where { get; set; }
-    public Statement? WhereAt { get; set; }
+    public List<Statement> WhereLines { get; } = [];
+    public Statement? WhereAt => WhereLines.Count > 0 ? WhereLines[0] : null;
 
     /// <summary>`sort A, B desc`: the order of the rows of a table made from another.</summary>
     public List<(string Name, bool Descending)> Sort { get; } = [];

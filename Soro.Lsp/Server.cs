@@ -113,7 +113,7 @@ public sealed partial class Server(JsonRpc rpc)
                 }
         }
 
-        static string Ordering(TableDecl d) => $"{d.SortAt?.Text}\n{d.WhereAt?.Text}\n{d.TopAt?.Text}";
+        static string Ordering(TableDecl d) => $"{d.SortAt?.Text}\n{string.Join("\n", d.WhereLines.Select(w => w.Text))}\n{d.TopAt?.Text}";
 
         /// <summary>
         /// The rows a table filtered or sorted in the preview showed when the reader typed in it, and how many rows the

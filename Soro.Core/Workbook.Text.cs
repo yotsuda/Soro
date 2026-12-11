@@ -97,6 +97,24 @@ public sealed partial class Workbook
         System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(LogLevels.SelectMany(l => l.Spellings.Select(s => KeyValuePair.Create(s, l.Level))), StringComparer.OrdinalIgnoreCase)
             .GetAlternateLookup<ReadOnlySpan<char>>();
 
+    // Where a level stands among them, of the word level() gives for it (`Warn`: 3); null for any other text.
+    static int? LevelRank(string text) => Array.FindIndex(LogLevels, l => l.Level == text) is >= 0 and var i ? i : null;
+
+    // A format of a length of time as .NET writes it, with the letters that are no part of it quoted for it (`d日h時間`).
+    static string SpanFormat(string format)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < format.Length; i++)
+        {
+            char ch = format[i];
+            if (ch is '\'' or '"') { int close = format.IndexOf(ch, i + 1); if (close < 0) close = format.Length - 1; sb.Append(format, i, close - i + 1); i = close; }
+            else if (ch == '\\' && i + 1 < format.Length) { sb.Append(ch).Append(format[++i]); }
+            else if (ch is 'd' or 'h' or 'm' or 's' or 'f' or 'F' or '%') sb.Append(ch);
+            else sb.Append('\\').Append(ch);
+        }
+        return sb.ToString();
+    }
+
     public static string Level(string text) => LevelOfSpelling.TryGetValue(text.AsSpan().Trim(), out var level) ? level : text.Trim();
 
     // The first exception a text names, and what it says on its line: `System.TimeoutException: Connect timed out`.
@@ -185,6 +203,9 @@ public sealed partial class Workbook
                         NumberValue n => n.N.ToString("0.############################", CultureInfo.InvariantCulture),
                         DateValue d when format != null => d.D.ToString(format, CultureInfo.InvariantCulture),
                         DateTimeValue t when format != null => t.T.ToString(format, CultureInfo.InvariantCulture),
+                        // (A length of time in words: text(再開 - 停止, "d日h時間") is 6日13時間. The letters of no part of it
+                        // are written as they are, without the quotes .NET asks for. DESIGN.md §11.112.)
+                        SpanValue span when format != null => (span.S < TimeSpan.Zero ? "-" : "") + span.S.ToString(SpanFormat(format), CultureInfo.InvariantCulture),
                         BoolValue b => b.B ? "true" : "false",
                         var other => Format(other),
                     });

@@ -516,6 +516,16 @@ public sealed partial class Workbook
 
         if (b.Op is "<" or "<=" or ">" or ">=")
         {
+            // (Levels are texts, and `重さ >= "Warn"` compared them by their letters: "Error" and "Fatal" came before "Warn",
+            // and were left out without a word. Their order is no order of texts, in Soro as in Excel: said, with the
+            // levels at and above it. DESIGN.md §11.112.)
+            if ((l, r) is (TextValue { S: var ls }, TextValue { S: var rs }) && LevelRank(ls) is { } lr && LevelRank(rs) is { } rr)
+            {
+                var (level, rank) = b.Right is TextLit ? (rs, rr) : (ls, lr);
+                bool up = b.Right is TextLit == b.Op is ">" or ">=";
+                var at = LogLevels.Select((x, i) => (x.Level, i)).Where(x => up ? x.i > rank || x.i == rank && b.Op.EndsWith('=') : x.i < rank || x.i == rank && b.Op.EndsWith('=')).Select(x => $"\"{x.Level}\"");
+                return Err("SR303", $"levels are compared as texts by their letters, not by how grave they are (\"Error\" < \"Warn\"): write the levels, {ctx.Formula.Slice(b.Right is TextLit ? b.Left : b.Right)} in ({string.Join(", ", at)})");
+            }
             var order = Order(l, r);
             // (A number of milliseconds against a length of time: what makes the one the other is said.)
             string hint = (l, r) is (NumberValue, SpanValue) or (SpanValue, NumberValue) ? ": a number becomes a length of time multiplied by one (`ms * 1ms`, `秒 * 1s`)" : UnitHint(l, r, b, ctx);

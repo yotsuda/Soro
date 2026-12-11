@@ -40,8 +40,9 @@ public sealed partial class Workbook
     // one pattern for both, so the check never refuses what the question reads (DESIGN.md §11.107).
     // (`TABLE where COND around …`, `… marked …`: the table narrowed first, the rows a log of many lines a second writes
     // left out of what is looked at about a time. DESIGN.md §11.109.)
-    static readonly Regex MarkedQuery = new(@"^(\S+)(?:\s+where\s+(?<where>.+?))?\s+marked(?:\s+(\d+)|\s+((?:within|before|after)\s+.+))?$", RegexOptions.CultureInvariant);
-    static readonly Regex AroundQuery = new(@"^(\S+)(?:\s+where\s+(?<where>.+?))?\s+around\s+(.+?)\s+((?:within|before|after)\s+.+)$", RegexOptions.CultureInvariant);
+    // (`TABLE show A, B where … around …`: the columns first, as in every question of rows. DESIGN.md §11.112.)
+    static readonly Regex MarkedQuery = new(@"^(\S+)(?:\s+show\s+(?<show>.+?))?(?:\s+where\s+(?<where>.+?))?\s+marked(?:\s+(\d+)|\s+((?:within|before|after)\s+.+))?$", RegexOptions.CultureInvariant);
+    static readonly Regex AroundQuery = new(@"^(\S+)(?:\s+show\s+(?<show>.+?))?(?:\s+where\s+(?<where>.+?))?\s+around\s+(.+?)\s+((?:within|before|after)\s+.+)$", RegexOptions.CultureInvariant);
     static readonly Regex WindowSaid = new(@"^(?:within\s+(?<both>.+)|before\s+(?<before>.+?)(?:\s+after\s+(?<after>.+))?|after\s+(?<after>.+))$", RegexOptions.CultureInvariant);
 
     // `within 30s`: so long before and after a moment; `before 10s after 3min` (or either alone): so long before it and so
@@ -113,6 +114,9 @@ public sealed partial class Workbook
             narrowed = $" where {condition.Value.Trim()}";
             about = kept;
         }
+        var made = new List<(Column Column, Formula Formula)>();
+        List<Column>? only = null;
+        if (asked.Groups["show"] is { Success: true } show && ((only = Showing(t, show.Value, made, out var badShow)) == null || !Made(t, about, made, about.Count, out badShow))) return badShow;
         var told = new StringBuilder();
         moments = [.. moments.Distinct()];
         told.AppendLine($"{t.Name}{narrowed}: {about.Count} rows {asked.Groups[3].Value.Trim()} of {moments.Count} moments, by {time.Name}");
@@ -127,11 +131,11 @@ public sealed partial class Workbook
                 var its = about.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList();
                 told.AppendLine();
                 told.AppendLine($"― {Format(new DateTimeValue(m))}: {its.Count} rows");
-                if (its.Count > 0) TextReport.Grid(told, this, t, [.. its.Take(each)], its.Count, totals: false, null, places: true);
+                if (its.Count > 0) TextReport.Grid(told, this, t, [.. its.Take(each)], its.Count, totals: false, only, places: true);
             }
             return told.ToString().TrimEnd();
         }
-        TextReport.Grid(told, this, t, [.. about.Take(maxRows)], about.Count, totals: false, null, places: true);
+        TextReport.Grid(told, this, t, [.. about.Take(maxRows)], about.Count, totals: false, only, places: true);
         if (about.Count > maxRows && GetCell(t, about[maxRows - 1], time) is DateTimeValue { T: var last })
             told.AppendLine($"(the rows shown reach {Format(new DateTimeValue(last))}: those of the moments after it are not shown; ask fewer moments, or narrow with `where`)");
         return told.ToString().TrimEnd();
@@ -220,13 +224,16 @@ public sealed partial class Workbook
             int around = asked.Groups[2].Success ? int.Parse(asked.Groups[2].Value) : 0;
             string? within = null;
             List<int> about;
+            (TimeSpan Before, TimeSpan After) window = default;
+            Column? time = null;
             if (asked.Groups[3].Success)
             {
-                if (Window(asked.Groups[3].Value) is not { } window)
+                if (Window(asked.Groups[3].Value) is not { } windowSaid)
                     return WhereAfter(asked.Groups[3].Value) is { } where
                         ? $"`where` comes before `marked`, as it narrows the table looked in: {marking.Name} where {where} marked {asked.Groups[3].Value[..asked.Groups[3].Value.IndexOf(" where ", StringComparison.Ordinal)].Trim()}"
                         : $"after `marked`, so many rows or {WindowHow}: {marking.Name} marked within 30s";
-                if (TimeColumn(marking) is not { } time) return $"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each";
+                window = windowSaid;
+                if ((time = TimeColumn(marking)) == null) return $"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each";
                 AllCellsOf(marking, time);
                 about = Within(marking, time, [.. MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T)], window);
                 within = $"{asked.Groups[3].Value.Trim()} of each, by {time.Name}";
@@ -246,19 +253,38 @@ public sealed partial class Workbook
             told.AppendLine($"{marking.Name}{(asked.Groups["where"].Success ? $" where {asked.Groups["where"].Value.Trim()}" : "")}: {marked.Count} of {marking.RowCount} rows are marked" + (named.Count > 0 ? $", {named.Count} of them named by `mark at` (★)" : "")
                 + (around > 0 ? $"; shown with {around} rows before and after each ({about.Count} rows; * marks the marked ones{(named.Count > 0 ? ", ★ the named ones" : "")})" : "")
                 + (within != null ? $"; shown with the rows {within} ({about.Count} rows; * marks the marked ones{(named.Count > 0 ? ", ★ the named ones" : "")})" : ""));
-            if (about.Count > 0)
+            if (about.Count == 0) return told.ToString().TrimEnd();
+            var made = new List<(Column Column, Formula Formula)>();
+            List<Column>? columns = null;
+            if (asked.Groups["show"] is { Success: true } show && ((columns = Showing(marking, show.Value, made, out var badShow)) == null || !Made(marking, about, made, about.Count, out badShow))) return badShow;
+            bool sign = around > 0 || within != null || named.Count > 0;
+            // (Which are the marked ones, and which named, is said before each line: with rows about them, or with rows named.)
+            void Signed(IReadOnlyList<int> rows, int of)
             {
                 var grid = new StringBuilder();
-                TextReport.Grid(grid, this, marking, [.. about.Take(maxRows)], about.Count, totals: false, null, places: true);
-                // (Which are the marked ones, and which named, is said before each line: with rows about them, or with rows named.)
+                TextReport.Grid(grid, this, marking, rows, of, totals: false, columns, places: true);
                 var lines = grid.ToString().Replace("\r\n", "\n").TrimEnd().Split('\n');
-                bool sign = around > 0 || within != null || named.Count > 0;
                 for (int i = 0; i < lines.Length; i++)
                 {
-                    int? row = i >= 1 && i - 1 < Math.Min(about.Count, maxRows) ? about[i - 1] : null;
+                    int? row = i >= 1 && i - 1 < rows.Count ? rows[i - 1] : null;
                     told.AppendLine(!sign ? lines[i] : (row is { } r && named.Contains(r) ? "★" : row is { } m && marked.Contains(m) ? "*" : " ") + lines[i]);
                 }
             }
+            // (Of a few marked rows looked about by time, the rows of each under it, so many of each, as `around` shows
+            // them: of five marks, the 60 rows shown were of the first two. DESIGN.md §11.112.)
+            var moments = time == null ? [] : MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T).Distinct().Order().ToList();
+            if (moments.Count is > 1 and <= MostMomentsApart)
+            {
+                int each = Math.Max(MinRowsAMoment, maxRows / moments.Count);
+                foreach (var m in moments)
+                {
+                    var its = about.Where(r => GetCell(marking, r, time!) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList();
+                    told.AppendLine();
+                    told.AppendLine($"― {Format(new DateTimeValue(m))}: {its.Count} rows");
+                    Signed([.. its.Take(each)], its.Count);
+                }
+            }
+            else Signed([.. about.Take(maxRows)], about.Count);
             return told.ToString().TrimEnd();
         }
         if (Grouped(text, maxRows) is { } grouped) return grouped;
@@ -313,37 +339,9 @@ public sealed partial class Workbook
             return null;
         }
         Note(t.Rows);
-        List<Column>? only = null;
-        // (What `show` says that is no column of the table: a formula, `left(内容, 200)` or `n = len(内容)`, calculated for
-        // the rows asked for alone once they are known, DESIGN.md §11.102.)
         var made = new List<(Column Column, Formula Formula)>();
-        if (m.Groups[2].Success)
-        {
-            only = [];
-            foreach (var name in TopLevelParts(m.Groups[2].Value).Select(n => n.Trim()))
-            {
-                if (name.Length == 0) { said = $"a column is missing after `{t.Name} show`: write `{t.Name} show A, B`"; return null; }
-                if (t.Find(name) is null && !Regex.IsMatch(name, @"^distinct\s", RegexOptions.IgnoreCase) && !Lexer.IsName(name))
-                {
-                    var named = Regex.Match(name, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
-                    Formula formula;
-                    try { formula = ExprParser.Parse(named.Success ? named.Groups[2].Value : name); }
-                    catch (SyntaxException ex) { said = $"cannot read '{name}': {ex.Message}"; return null; }
-                    var shown = new Column(named.Success ? named.Groups[1].Value : name, ColumnKind.Data);
-                    made.Add((shown, formula));
-                    only.Add(shown);
-                    continue;
-                }
-                if (t.Find(name) is not { } column)
-                {
-                    said = Regex.Match(name, @"^distinct\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } distinct
-                        ? $"each value once, with how many rows have it: {t.Name} by {distinct.Groups[1].Value}"
-                        : $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)})";
-                    return null;
-                }
-                if (!only.Contains(column)) only.Add(column);
-            }
-        }
+        List<Column>? only = null;
+        if (m.Groups[2].Success && (only = Showing(t, m.Groups[2].Value, made, out said)) == null) return null;
         var rows = new List<int>();
         if (!m.Groups[3].Success) rows.AddRange(Listed(t));
         else
@@ -378,17 +376,58 @@ public sealed partial class Workbook
             rows = [.. Sorted(t, rows, keys)];
         }
         if (top is { } n && rows.Count > n) rows = rows[..n];
-        // (Of the rows that will be shown alone: a log of a million lines asked `show left(内容, 200)` shows 20 of them.)
+        return Made(t, rows, made, showing, out said) ? (t, rows, only) : null;
+    }
+
+    // The columns `show` names of a table, in that order (`TABLE show A, B`, of a list of rows, about a moment, about the
+    // marked rows: the same everywhere, DESIGN.md §11.112). What it says that is no column of the table, a formula
+    // (`left(内容, 200)`, `n = len(内容)`), is a column of its own, put in `made` to be calculated for the rows asked for
+    // alone once they are known (DESIGN.md §11.102). Null with what is wrong in `said`.
+    List<Column>? Showing(TableData t, string list, List<(Column Column, Formula Formula)> made, out string? said)
+    {
+        said = null;
+        var only = new List<Column>();
+        foreach (var name in TopLevelParts(list).Select(n => n.Trim()))
+        {
+            if (name.Length == 0) { said = $"a column is missing after `{t.Name} show`: write `{t.Name} show A, B`"; return null; }
+            if (t.Find(name) is null && !Regex.IsMatch(name, @"^distinct\s", RegexOptions.IgnoreCase) && !Lexer.IsName(name))
+            {
+                var named = Regex.Match(name, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
+                Formula formula;
+                try { formula = ExprParser.Parse(named.Success ? named.Groups[2].Value : name); }
+                catch (SyntaxException ex) { said = $"cannot read '{name}': {ex.Message}"; return null; }
+                var shown = new Column(named.Success ? named.Groups[1].Value : name, ColumnKind.Data);
+                made.Add((shown, formula));
+                only.Add(shown);
+                continue;
+            }
+            if (t.Find(name) is not { } column)
+            {
+                said = Regex.Match(name, @"^distinct\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } distinct
+                    ? $"each value once, with how many rows have it: {t.Name} by {distinct.Groups[1].Value}"
+                    : $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)})";
+                return null;
+            }
+            if (!only.Contains(column)) only.Add(column);
+        }
+        return only;
+    }
+
+    // The formulas `show` says, calculated for the rows that will be shown alone (a log of a million lines asked `show
+    // left(内容, 200)` shows 20 of them). False with what is wrong in `said`.
+    bool Made(TableData t, IReadOnlyList<int> rows, List<(Column Column, Formula Formula)> made, int showing, out string? said)
+    {
+        said = null;
         foreach (var (shown, formula) in made)
         {
             var cells = new CellStore(t.RowCount);
             for (int i = 0; i < rows.Count && i < showing; i++) cells.Set(rows[i], Eval(formula.Root, RowCtx(t, rows[i], formula, null)));
             // (A formula that cannot be calculated for the first row, a name the table has not: said, as a column it has not is.)
-            if (rows.Count > 0 && cells[rows[0]] is ErrorValue wrong) { said = $"'{shown.Name}': error {wrong.Code}: {wrong.Message}"; return null; }
+            if (rows.Count > 0 && cells[rows[0]] is ErrorValue wrong) { said = $"'{shown.Name}': error {wrong.Code}: {wrong.Message}"; return false; }
             shown.Cells = cells;
             shown.Calc = t.Rows;
         }
-        return (t, rows, only);
+        return true;
     }
 
     // A question of rows without its `sort …` and `top N`, and those.

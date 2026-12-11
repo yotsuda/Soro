@@ -39,7 +39,22 @@ public static partial class BookWriter
         return found;
     }
 
+    // The books whose last whole text proposed was refused: what was in it is not in the file. Edits made after it to that
+    // text find nothing there, and are told why (DESIGN.md §11.112).
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Refused = new(StringComparer.OrdinalIgnoreCase);
+
     public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5)
+    {
+        var full = Path.GetFullPath(path);
+        var (written, message) = Proposed(path, text, edits, rows);
+        if (written) Refused.TryRemove(full, out _);
+        else if (text != null) Refused[full] = true;
+        else if (Refused.ContainsKey(full) && message.StartsWith("Nothing was written. Edit", StringComparison.Ordinal) && (message.Contains("is not in the book") || message.Contains("no block of the book starts")))
+            message += " The whole text proposed before was refused, so it was not written: the book is as it was. Propose the whole `text` again, with the fix.";
+        return (written, message);
+    }
+
+    static (bool Written, string Message) Proposed(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows)
     {
         if (!path.EndsWith(".soro", StringComparison.OrdinalIgnoreCase)) return (false, "A book's file name ends with .soro.");
         bool hasEdits = edits is { Count: > 0 };

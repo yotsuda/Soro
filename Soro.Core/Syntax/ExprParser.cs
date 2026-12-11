@@ -331,13 +331,16 @@ public sealed class ExprParser
     // cumsum(if(prev(時刻) = empty or 時刻 - prev(時刻) >= 5min, 1, 0)). DESIGN.md §11.111.
     Expr Runs(Token name)
     {
-        const string how = "write runs(時刻 gap 5min): the rows in runs, a run ending where 5 minutes pass without a row (`by 発信` after it: the rows of each apart)";
+        const string how = "write runs(時刻 gap 5min): the rows in runs, a run ending where 5 minutes pass without a row (`where …` after it: of those rows alone; `by 発信`: the rows of each apart)";
         Expect("(");
         if (IsSym(")")) throw new SyntaxException(how);
         var of = Coalesce();
         if (!IsWord("gap")) throw new SyntaxException(how);
         _pos++;
         var gap = Coalesce();
+        // (`where`: only those rows, as `prev(x where …)` takes them; a pivot's `where` is put here for the runs of its rows.)
+        Expr? where = null;
+        if (IsWord("where")) { _pos++; where = Coalesce(); }
         var by = new List<string>();
         if (IsWord("by"))
         {
@@ -348,11 +351,11 @@ public sealed class ExprParser
         int end = Cur.End;
         Expect(")");
         int start = name.Start;
-        var before = new CallExpr("prev", true, [], of, null, by, null, start, end);
+        var before = new CallExpr("prev", true, [], of, where, by, null, start, end);
         var breaks = new BinaryExpr("or",
             new BinaryExpr("=", before, new EmptyLit(start, end), start, end),
             new BinaryExpr(">=", new BinaryExpr("-", of, before, start, end), gap, start, end), start, end);
         var step = new CallExpr("if", false, [breaks, new NumberLit(1, Unit.None, false, start, end), new NumberLit(0, Unit.None, false, start, end)], null, null, [], null, start, end);
-        return new CallExpr("cumsum", true, [], step, null, by, null, start, end);
+        return new CallExpr("cumsum", true, [], step, where, by, null, start, end);
     }
 }

@@ -1088,4 +1088,71 @@ public class LogReadingTests
         Assert.Equal("0:05:00", wb.Format(wb.Evaluate("間")).Trim());
         Assert.Contains("names 2 files", Assert.IsType<ErrorValue>(wb.Evaluate("二つ")).Message);
     }
+
+    // A log of two writers, the one (Svc) silent while the other (Js) goes on, in a folder with a blank in its name.
+    static string TwoWriters()
+    {
+        var dir = TestDirs.New();
+        Directory.CreateDirectory(Path.Combine(dir, "My Logs"));
+        File.WriteAllText(Path.Combine(dir, "My Logs", "a.log"), "2026-12-01 10:00:00 Info Svc heartbeat\n2026-12-01 10:01:00 Info Svc heartbeat\n2026-12-01 10:02:00 Warn Js 429 Too Many Requests\n2026-12-01 10:02:00 Error Js 429 Too Many Requests\n2026-12-01 10:30:00 Info Js Connect timed out\n2026-12-01 10:31:00 Info Js Connect timed out\n2026-12-01 11:00:00 Info Svc heartbeat\n2026-12-01 11:01:00 Fatal Svc crashed\n2026-12-01 11:20:00 Info Js Connect timed out\n");
+        return dir;
+    }
+    const string TwoWritersBook = "table t from \"My Logs/a.log\"\n  format \"{時刻:datetime} {重さ} {発信} {内容}\"\n";
+
+    [Fact]
+    public void Show_goes_with_around_and_marked_and_the_rows_of_each_mark_come_under_it()
+    {
+        var wb = new Workbook(TwoWritersBook + "mark at \"My Logs/a.log:3\", a.log:8\n", TwoWriters());
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        var around = wb.Query("t show 時刻, 内容 where 発信 = \"Js\" around 2026-12-01 10:02:00, 2026-12-01 11:20:00 within 1min");
+        Assert.Contains("― 2026-12-01 11:20:00: 1 rows", around);
+        Assert.DoesNotContain("重さ", around);
+        var marked = wb.Query("t show 時刻, 重さ marked within 1min");
+        Assert.Contains("― 2026-12-01 10:02:00: 3 rows", marked);
+        Assert.Contains("― 2026-12-01 11:01:00: 2 rows", marked);
+        Assert.Contains("★  2026-12-01 11:01:00  Fatal", marked);
+        Assert.DoesNotContain("内容", marked);
+    }
+
+    [Fact]
+    public void Each_where_line_keeps_fewer_rows()
+    {
+        var wb = new Workbook(TwoWritersBook + "table 注意 from t\n  where 重さ = \"Error\" or 内容 has \"crashed\"\n  where not (内容 has \"429\")\n", TwoWriters());
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        var t = wb.FindTable("注意")!;
+        Assert.Equal(1, t.RowCount);
+        Assert.Equal("crashed", wb.Format(wb.GetCell(t, 0, t.Find("内容")!)).Trim());
+    }
+
+    [Fact]
+    public void A_pivot_s_where_is_of_the_windows_of_its_rows()
+    {
+        var wb = new Workbook(TwoWritersBook + "pivot 稼働 from t\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\ntable 停止 from 稼働\n  col 長さ = 開始 - (prev(終了) ?? 開始)\ntable タイムアウト from t\n  where 内容 has \"timed out\"\ncheck count(タイムアウト where count(稼働 where 開始 <= 時刻 and 時刻 <= 終了) > 0) = 0\nvalue 間 = text(稼働[2].開始 - 稼働[1].終了, \"h時間m分\")\n", TwoWriters());
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        var p = wb.FindTable("稼働")!;
+        Assert.Equal(["1", "2"], Enumerable.Range(0, p.RowCount).Select(r => wb.Format(wb.GetCell(p, r, p.Find("区間")!)).Trim()));
+        Assert.Equal("0時間59分", wb.Format(wb.Evaluate("間")).Trim('"', ' '));
+        var stop = wb.FindTable("停止")!;
+        Assert.Equal("0:59:00", wb.Format(wb.GetCell(stop, 1, stop.Find("長さ")!)).Trim());
+    }
+
+    [Fact]
+    public void Levels_compared_by_their_letters_are_said_with_the_levels_to_write()
+    {
+        var wb = new Workbook(TwoWritersBook + "  col 重 = level(重さ)\nvalue 上 = count(t where 重 in (\"Warn\", \"Error\", \"Fatal\"))\nvalue 誤 = count(t where 重 >= \"Warn\")\n", TwoWriters());
+        Assert.Equal("3", wb.Format(wb.Evaluate("上")).Trim());
+        Assert.Contains("重 in (\"Warn\", \"Error\", \"Fatal\")", Assert.IsType<ErrorValue>(wb.Evaluate("誤")).Message);
+    }
+
+    [Fact]
+    public void Edits_after_a_whole_text_that_was_refused_are_told_it_was_not_written()
+    {
+        var dir = TwoWriters();
+        var path = Path.Combine(dir, "a.soro");
+        Assert.True(BookWriter.Propose(path, TwoWritersBook, null).Written);
+        Assert.False(BookWriter.Propose(path, TwoWritersBook + "table 注意 from t\n  where (内容 has\n", null).Written);
+        var (written, message) = BookWriter.Propose(path, null, [new TextEdit("", "table 注意 from t\n  where 重さ = \"Error\"\n", Block: "table 注意")]);
+        Assert.False(written);
+        Assert.Contains("was refused, so it was not written", message);
+    }
 }

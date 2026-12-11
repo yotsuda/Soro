@@ -751,7 +751,7 @@ public sealed partial class Workbook
             SourceFile = d.SourceFile, Widths = d.Widths, Pattern = d.Pattern, Lines = d.Lines, ColumnNames = d.ColumnNames,
             MaskSecrets = d.MaskSecrets, ReadOnly = d.ReadOnly,
         };
-        decl.Shape.AddRange(d.Shape.Where(s => s != d.WhereAt && s != d.SortAt && s != d.TopAt));
+        decl.Shape.AddRange(d.Shape.Where(s => !d.WhereLines.Contains(s) && s != d.SortAt && s != d.TopAt));
         decl.Keys.AddRange(d.Keys);
         decl.Cols.AddRange(d.Cols);
         decl.Masked.AddRange(d.Masked);

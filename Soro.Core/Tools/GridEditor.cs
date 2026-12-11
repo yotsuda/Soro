@@ -796,6 +796,8 @@ public static partial class GridEditor
     {
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         string Same(string one) => one.Replace('\\', '/');
+        // (A place with a blank or a comma in it is written in quotes, as `from` writes a path: the book reads it without them.)
+        static string Spelled(string one) => one.StartsWith('"') || !one.Any(c => char.IsWhiteSpace(c) || c is ',' or '"') ? one : "\"" + one.Replace("\"", "\"\"") + "\"";
         // Marked by its name: the name is taken out of the line that has it (a row of a file: a line at the margin; a
         // row by its key: a line of its table, `among`). A line it was the only name of goes with it.
         var naming = wb.BookMarks.Concat(among.SelectMany(wb.MarksUnder)).Where(m => m.Named.Any(a => string.Equals(Same(a), name, StringComparison.OrdinalIgnoreCase))).ToList();
@@ -814,7 +816,7 @@ public static partial class GridEditor
                 if (margin && lines.Skip(end + 1).All(l => l.Trim().Length == 0) && first > 0 && lines[first - 1].Trim().Length == 0) first--;
                 else if (margin && end + 1 < lines.Length && lines[end + 1].Trim().Length == 0 && (end == 0 || lines[end - 1].Trim().Length == 0)) end++;
                 if (left.Count == 0) cuts.Add(new LineCut(bookPath, first, end));
-                else edits.Add(new LineEdit(bookPath, wb.LineOf(holds.At) - 1, line.IndexOf("at", line.IndexOf("mark", StringComparison.Ordinal) + 4, StringComparison.Ordinal) + 2, line.Length, " " + string.Join(", ", left)));
+                else edits.Add(new LineEdit(bookPath, wb.LineOf(holds.At) - 1, line.IndexOf("at", line.IndexOf("mark", StringComparison.Ordinal) + 4, StringComparison.Ordinal) + 2, line.Length, " " + string.Join(", ", left.Select(Spelled))));
             }
             return new GridChange(true, "", edits) { Cuts = cuts };
         }
@@ -823,19 +825,19 @@ public static partial class GridEditor
         if (there.Count > 0 && lines[wb.LineOf(there[^1].At) - 1].TrimEnd().Length + name.Length < 110)
         {
             var end = there[^1];
-            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(end.At) - 1, lines[wb.LineOf(end.At) - 1].TrimEnd().Length, lines[wb.LineOf(end.At) - 1].Length, ", " + name)]);
+            return new GridChange(true, "", [new LineEdit(bookPath, wb.LineOf(end.At) - 1, lines[wb.LineOf(end.At) - 1].TrimEnd().Length, lines[wb.LineOf(end.At) - 1].Length, ", " + Spelled(name))]);
         }
         if (under != null)
         {
             int at = there.Count > 0 ? wb.LineOf(there[^1].At) - 1 : Under(wb, lines, under);
-            return new GridChange(true, "", [new LineEdit(bookPath, at, lines[at].Length, lines[at].Length, "\n  mark at " + name)]);
+            return new GridChange(true, "", [new LineEdit(bookPath, at, lines[at].Length, lines[at].Length, "\n  mark at " + Spelled(name))]);
         }
         // At the margin, at the end of the book, under an empty line: where a reader finds the marks made from the
         // preview together. (The book takes it without being calculated again: Workbook.Take.)
         int last = lines.Length;
         while (last > 0 && lines[last - 1].Trim().Length == 0) last--;
-        if (last == 0) return new GridChange(true, "", [new LineEdit(bookPath, 0, 0, lines[0].Length, "mark at " + name)]);
-        return new GridChange(true, "", [new LineEdit(bookPath, last - 1, lines[last - 1].Length, lines[last - 1].Length, "\n\nmark at " + name)]);
+        if (last == 0) return new GridChange(true, "", [new LineEdit(bookPath, 0, 0, lines[0].Length, "mark at " + Spelled(name))]);
+        return new GridChange(true, "", [new LineEdit(bookPath, last - 1, lines[last - 1].Length, lines[last - 1].Length, "\n\nmark at " + Spelled(name))]);
     }
 
     /// <summary>

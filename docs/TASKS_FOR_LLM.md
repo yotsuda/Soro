@@ -209,8 +209,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    marked 5`: with 5 rows before and after it (a log of many lines a second beside one of a few a day:
    by time, not by rows). Then tell the user what happened, by file and line. Leave a source out, or
    keep only the errors, with `where` before it: `全体 where 元 != "uia" marked within 30s`, `全体 where
-   重さ >= 4 around 終わらないジョブ.最初 within 30s` (`where` narrows the table looked in; written after
-   the window, it is not read). Of several moments, the rows of each come under it. A span of time
+   重さ in ("Error", "Fatal") around 終わらないジョブ.最初 within 30s` (`where` narrows the table looked in;
+   written after the window, it is not read; the columns to see first, `全体 show 時刻, 元, 内容 where …
+   around …`). Of several moments or marks, the rows of each come under it. A span of time
    with a condition: `全体 where 内容 has "Connect" around 2026-11-25 19:01 after 7d`. A row a finding
    quotes, in a formula: `全体["Robot.log:75177"].内容`, by its place as `at` gives it; kept as a
    value, it is a row with its columns: `value 停止 = 全体["internal/Robot0.log:37245"]`, then
