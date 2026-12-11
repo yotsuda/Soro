@@ -93,10 +93,12 @@
         across.append(pick([['', say('fieldNone')]].concat(names.filter(n => !rows.includes(n)).map(n => [n, n])), cols || '', v => { cols = v || null; apply(); }));
 
         // What is calculated: a function of a column of numbers. A formula that is more than that is the book's to change.
+        // A pivot of several columns of its own (`col lines = count()`, `col longest = max(took)`) has no one value: their
+        // names, to be changed in the book.
         const value = group(say('fieldValue'));
         if (!fn) {
-            const formula = el('span', 'formula', f.formula || '—');
-            formula.title = say('fieldFormula');
+            const formula = el('span', 'formula', f.own ? f.own.join(', ') : f.formula || '—');
+            formula.title = say(f.own ? 'fieldOwn' : 'fieldFormula');
             value.append(formula);
             return;
         }
@@ -110,7 +112,10 @@
             apply();
         }));
         const choice = fn === 'count' ? names : numbers;
-        value.append(pick((column && !choice.includes(column) ? [column] : []).concat(choice).map(n => [n, n]), column, v => { column = v; apply(); }));
+        // Counted, the rows themselves (`count()`) come first: without them a pivot that counts its rows showed an empty list.
+        const options = (column && !choice.includes(column) ? [column] : []).concat(choice).map(n => [n, n]);
+        if (fn === 'count') options.unshift(['', say('fieldAllRows')]);
+        value.append(pick(options, column, v => { column = v || null; apply(); }));
     }
 
     // At the top right: a box to look for a text in every cell.

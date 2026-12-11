@@ -64,6 +64,28 @@ public class PivotEditorTests
         Assert.Null(PivotEditor.Fields(new Workbook(Book, Dir()), "data"));
     }
 
+    const string Several = "table data from sales.csv\n\npivot summary from data\n  rows region\n  col lines = count()\n  col most = max(amount)\n";
+
+    [Fact]
+    public void A_pivot_of_several_columns_of_its_own_has_no_one_value_to_choose()
+    {
+        // (Its first `col` was taken for its value once: "Values: Count", and a list of columns with nothing chosen.)
+        var fields = PivotEditor.Fields(new Workbook(Several, Dir()), "summary")!;
+        Assert.Null(fields.Function);
+        Assert.Equal(["lines", "most"], fields.Own);
+        // Its rows changed, those columns stay what it calculates: none is added.
+        Assert.Equal("pivot summary from data\n  rows owner\n  col lines = count()\n  col most = max(amount)", Pivot(After(["owner"], null, null, null, Several).Text));
+        // Given a column across, its cells count the rows.
+        Assert.Contains("  rows region\n  across owner\n  cell count()\n", After(["region"], "owner", null, null, Several).Text);
+    }
+
+    [Fact]
+    public void A_pivot_that_counts_its_rows_says_count_of_no_column()
+    {
+        var fields = PivotEditor.Fields(new Workbook("table data from sales.csv\n\npivot summary from data\n  rows region\n  col lines = count()\n", Dir()), "summary")!;
+        Assert.Equal(("count", null, null), (fields.Function, fields.Column, fields.Own));
+    }
+
     [Fact]
     public void Other_columns_down_and_another_across_are_written_into_its_lines_and_the_rest_stays()
     {

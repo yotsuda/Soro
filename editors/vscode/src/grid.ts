@@ -453,6 +453,8 @@ export function words(): Record<string, string> {
         fieldAdd: t('+ add'),
         fieldRemove: t('(remove)'),
         fieldFormula: t('This is a formula of its own: change it in the book'),
+        fieldOwn: t('This pivot calculates these columns of its own: change them in the book'),
+        fieldAllRows: t('(rows)'),
         fn_sum: t('Sum'),
         fn_count: t('Count'),
         fn_avg: t('Average'),

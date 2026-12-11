@@ -272,6 +272,8 @@
   "+ add": "＋ 追加",
   "(remove)": "（外す）",
   "This is a formula of its own: change it in the book": "独自の式です。本のテキストで直してください",
+  "This pivot calculates these columns of its own: change them in the book": "このピボットは、自分の列でこれらを計算しています。本のテキストで直してください",
+  "(rows)": "（行）",
   "Sum": "合計",
   "Count": "個数",
   "Average": "平均",

@@ -1909,7 +1909,7 @@ public sealed partial class Server(JsonRpc rpc)
     [JsonRpcMethod("soro/pivot/fields")]
     public async Task<object?> PivotFieldsOf(JsonElement p) =>
         await Asked(p) is { Book: { } book } && PivotEditor.Fields(book, p.GetProperty("table").GetString() ?? "") is { } f
-            ? new { source = f.Source, columns = f.Columns.Select(c => new { name = c.Name, number = c.Number }), rows = f.Rows, cols = f.Cols, function = f.Function, column = f.Column, formula = f.Formula, functions = PivotEditor.Functions }
+            ? new { source = f.Source, columns = f.Columns.Select(c => new { name = c.Name, number = c.Number }), rows = f.Rows, cols = f.Cols, function = f.Function, column = f.Column, formula = f.Formula, own = f.Own, functions = PivotEditor.Functions }
             : null;
 
     /// <summary>

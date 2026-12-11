@@ -11,9 +11,11 @@ public sealed record PivotColumn(string Name, bool Number);
 /// column across (<paramref name="Cols"/>), and what is calculated (<paramref name="Function"/> of
 /// <paramref name="Column"/>; both null when the formula is more than one function of one column, which
 /// is then left as it is written: <paramref name="Formula"/>). <paramref name="Columns"/>: the
-/// columns of the table it is made from.
+/// columns of the table it is made from. <paramref name="Own"/>: of a pivot without `cell` that calculates several values
+/// in `col` lines of its own (`col lines = count()`, `col longest = max(took)`), the names of its columns: it has no one
+/// value to choose.
 /// </summary>
-public sealed record PivotFields(string Source, IReadOnlyList<PivotColumn> Columns, IReadOnlyList<string> Rows, string? Cols, string? Function, string? Column, string Formula);
+public sealed record PivotFields(string Source, IReadOnlyList<PivotColumn> Columns, IReadOnlyList<string> Rows, string? Cols, string? Function, string? Column, string Formula, IReadOnlyList<string>? Own = null);
 
 /// <summary>Lines of the book to put in the place of others (from <paramref name="StartLine"/>, from 0, up to <paramref name="EndLine"/>, not with it).</summary>
 public sealed record BookEdit(bool Ok, string Message, int StartLine, int EndLine, string Text)
@@ -46,9 +48,18 @@ public static partial class PivotEditor
     // The table with a name that a pivot is made from (a pivot with `where` has a table without one between).
     static TableData? SourceOf(Workbook wb, TableData pivot) => pivot.Decl.SourceTable is { } name ? wb.FindTable(name) : null;
 
-    // What the pivot calculates, as one line says it: the `cell` line, or without `across` the first `col` that is one function of one column.
+    // What the pivot calculates, as one line says it: the `cell` line, or without it the one `col` that is one function of
+    // one column (`col share = total / sum(…)` beside it is a formula of its own). With several such, it calculates several
+    // things, none of them its value: nothing (see Several). (The first was taken once: of `lines = count()`, `longest =
+    // max(took)`, the bar showed "Values: Count" and a list of columns with nothing chosen.)
     static string FormulaOf(TableData pivot) =>
-        pivot.Decl.Cell?.Formula?.Text ?? pivot.Decl.Cols.Select(c => c.Formula?.Text).FirstOrDefault(f => f != null && Simple().IsMatch(f.Trim())) ?? "";
+        pivot.Decl.Cell?.Formula?.Text ?? (Values(pivot) is [var one] ? one.Formula!.Text : "");
+
+    // The `col` lines of a pivot that are one function of one column.
+    static List<ColDecl> Values(TableData pivot) => [.. pivot.Decl.Cols.Where(c => c.Formula != null && Simple().IsMatch(c.Formula.Text.Trim()))];
+
+    // A pivot without `cell` that calculates several values in `col` lines of its own.
+    static bool Several(TableData pivot) => pivot.Decl.Cell == null && Values(pivot).Count > 1;
 
     public static PivotFields? Fields(Workbook wb, string table)
     {
@@ -59,7 +70,8 @@ public static partial class PivotEditor
         var formula = FormulaOf(pivot).Trim();
         var simple = Simple().Match(formula);
         return new PivotFields(source.Name, columns, pivot.Decl.PivotRows, pivot.Decl.PivotCols,
-            simple.Success ? simple.Groups[1].Value : null, simple.Success && simple.Groups[2].Success ? simple.Groups[2].Value : null, formula);
+            simple.Success ? simple.Groups[1].Value : null, simple.Success && simple.Groups[2].Success ? simple.Groups[2].Value : null, formula,
+            Several(pivot) ? [.. pivot.Decl.Cols.Where(c => c.Formula != null).Select(c => c.Name)] : null);
     }
 
     // `sum(金額)`, with what an empty cell counts as when the column has empty cells: `sum(金額 ?? 0円)`.
@@ -108,7 +120,10 @@ public static partial class PivotEditor
 
         var before = FormulaOf(pivot).Trim();
         var now = function == null ? before : Formula(wb, source, function, column);
-        if (now.Length == 0) now = "count()";
+        // (A pivot of several `col` lines of its own, its rows changed: those columns say what it calculates, and none is
+        // added. Given `across`, its cells count the rows.)
+        bool own = function == null && cols == null && Several(pivot);
+        if (now.Length == 0 && !own) now = "count()";
 
         // rows
         int at = Find("rows");
@@ -143,7 +158,7 @@ public static partial class PivotEditor
             if (before.Length > 0 && col.Groups[2].Value.Trim() == before) block[i] = col.Groups[1].Value + now + col.Groups[3].Value;
             said |= ColLine().Match(block[i]).Groups[2].Value.Trim() == now;
         }
-        if (cols == null && !said)
+        if (cols == null && !said && !own)
         {
             var taken = source.Columns.Select(c => c.Name).Concat(pivot.Decl.Cols.Select(c => c.Name)).ToHashSet();
             var name = bookText.Any(ch => ch > 0x2FFF) ? "計" : "total";
