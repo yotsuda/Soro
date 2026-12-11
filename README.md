@@ -5,7 +5,8 @@
 <p align="center"><b>A CSV file of any size, as a spreadsheet in VS Code. Logs and JSON too, read as tables.<br>
 And a spreadsheet as code beside them, for you and your AI.</b></p>
 
-> Soro is an early preview (0.1). It is not on the Marketplace yet: see [Installing](#installing).
+> Soro is an early preview (0.1). Install it from the
+> [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=yotsuda.soro).
 
 ![A CSV file of a million rows, open as a spreadsheet](editors/vscode/media/screenshots/grid.png)
 
@@ -307,11 +308,12 @@ the AI client on your machine that starts it.
 
 ## Installing
 
-Soro is not on the Marketplace yet. When it is, the extension will need nothing else: it will
-carry its language server and MCP server, with .NET inside them, for Windows (x64, Arm64), macOS
+Install [Soro CSV and Log Spreadsheet](https://marketplace.visualstudio.com/items?itemName=yotsuda.soro)
+from the Marketplace, or run `code --install-extension yotsuda.soro`. It needs nothing else: it
+carries its language server and MCP server, with .NET inside them, for Windows (x64, Arm64), macOS
 (Intel, Apple silicon) and Linux (x64, Arm64, Arm32, Alpine).
 
-Until then, build it and install it into VS Code. You need the
+To build it from the source and install it into VS Code instead, you need the
 [.NET 10 SDK](https://dotnet.microsoft.com/download), Node.js and PowerShell 7:
 
 ```
