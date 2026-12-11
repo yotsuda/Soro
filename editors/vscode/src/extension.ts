@@ -394,6 +394,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         if (!doc || !client) return;
         const answer = await client.sendRequest<{ ok: boolean; message: string; edits: ChartEdit[] } | null>('soro/chart/set', { uri, line, kind });
         if (answer?.ok) await putChartKind(doc, answer.edits);
+        else if (answer?.message) void vscode.window.showWarningMessage(`Soro: ${answer.message}`);
     }));
 
     // The MCP server the extension carries: for Claude Code by a command, for VS Code's own chat by itself.

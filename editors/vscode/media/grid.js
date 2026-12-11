@@ -386,6 +386,8 @@
     // own is of the bars; a new family is one line in each of these.
     const CHART_FAMILY = { bar: 'bar', barh: 'barh', stack: 'stack', line: 'line', area: 'area', pie: 'pie' };
     const CHART_KINDS = ['bar', 'barh', 'stack', 'line', 'area', 'pie'];        // every kind, in the order a reader turns through them (as the server has them)
+    // Whether a chart can be drawn as a kind: a pie is of one column (the book refuses a pie of more, SR233).
+    const canBe = (c, kind) => kind !== 'pie' || c.series.length <= 1;
     const CHART_MARKS = {
         bar: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="9" width="3" height="5"/><rect x="6.5" y="5" width="3" height="9"/><rect x="11" y="2" width="3" height="12"/></svg>',
         line: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1.5 12l4-5.5 3.5 3 5.5-7" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><rect x="1" y="14" width="14" height="1" fill="currentColor" stroke="none"/></svg>',
@@ -1548,12 +1550,18 @@
         }
         // The kinds a chart can be, each by its mark: pressed, the book's line is written anew (`bar` to `line`), and the
         // chart is drawn as that. So a reader sees what there is to choose from without knowing the words.
+        // (A kind the chart cannot be is shown, and says why, but not pressed: a pie of two columns was refused by the book,
+        // SR233, and the chart was gone.)
         const kindsBar = el('span', 'kinds');
         for (const kind of CHART_KINDS) {
             const one = el('button', kind === c.kind ? 'on' : '');
             one.type = 'button';
             one.innerHTML = CHART_MARKS[CHART_FAMILY[kind] || 'bar'];
             one.title = say('kindTurn', say('kind_' + kind));
+            if (!canBe(c, kind)) {
+                one.disabled = true;
+                one.title = say('pieOfOne', c.series.length, c.series.map(s => s.name).join(', '));
+            }
             one.setAttribute('aria-label', say('kind_' + kind));
             one.setAttribute('aria-pressed', String(kind === c.kind));
             one.addEventListener('click', () => { if (kind !== c.kind) vscode.postMessage({ type: 'chartSet', chart: c.name, kind }); });
@@ -2645,7 +2653,9 @@
             e.stopPropagation();
         }
         if (chart && (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-            const at = Math.max(CHART_KINDS.indexOf(chart.kind), 0), to = CHART_KINDS[Math.max(0, Math.min(at + (e.key === 'ArrowDown' ? 1 : -1), CHART_KINDS.length - 1))];
+            // (Past a kind it cannot be: to the next it can, or nowhere.)
+            const kinds = CHART_KINDS.filter(k => k === chart.kind || canBe(chart, k));
+            const at = Math.max(kinds.indexOf(chart.kind), 0), to = kinds[Math.max(0, Math.min(at + (e.key === 'ArrowDown' ? 1 : -1), kinds.length - 1))];
             if (to !== chart.kind) vscode.postMessage({ type: 'chartSet', chart: chart.name, kind: to });
             e.preventDefault();
             e.stopPropagation();

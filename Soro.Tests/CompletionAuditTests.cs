@@ -222,6 +222,20 @@ public class CompletionAuditTests
         Assert.Equal("  kind pie\n", await Step(at + 4, 9));
         Assert.Equal("  kind stack\n", await Step(at + 3, -1));
         Assert.Equal("refused", await Step(0, 1));
+
+        // A chart of two columns is no pie (SR233): asked for, said; stepped, the last is the area; not in its list, nor
+        // among the kinds typed after `kind`. (A pie of two was written, and the chart was gone from the preview.)
+        string two = Head + "chart both from byKind\n  kind area\n  y all, all\n";
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text = two } } });
+        var pie = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/chart/set", new { uri, chart = "both", kind = "pie" });
+        Assert.False(pie.GetProperty("ok").GetBoolean());
+        Assert.Contains("a pie is of one column", pie.GetProperty("message").GetString());
+        Assert.Null(await Step(at, 1));
+        Assert.Equal("  kind line\n", await Step(at, -1));
+        var kinds = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } })).EnumerateArray()
+            .Where(lens => lens.GetProperty("command").GetProperty("command").GetString() == "soro.chooseChartKind")
+            .Select(lens => lens.GetProperty("command").GetProperty("arguments")[2].EnumerateArray().Select(k => k.GetProperty("name").GetString()).ToList()).Single();
+        Assert.Equal(["bar", "barh", "stack", "line", "area"], kinds);
     }
 
     [Fact]

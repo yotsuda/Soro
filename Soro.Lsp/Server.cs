@@ -1719,6 +1719,10 @@ public sealed partial class Server(JsonRpc rpc)
     /// of the kinds: at the first and at the last it stays (the order has two ends, so that a reader knows where it is).
     /// Lines from `startLine` (from 0) up to `endLine`, not with it, are replaced by `text`.
     /// </summary>
+    // The kinds a chart can be: a pie is of one column, without `by` (SR233), and is not offered to one of more. Its own kind
+    // stays among them, so a list says what it is.
+    static string[] KindsOf(ChartDecl d) => d.Values.Count <= 1 && d.By == null ? ChartDecl.Kinds : [.. ChartDecl.Kinds.Where(k => k != "pie" || k == d.Kind)];
+
     [JsonRpcMethod("soro/chart/set")]
     public object? ChartSet(JsonElement p)
     {
@@ -1747,8 +1751,17 @@ public sealed partial class Server(JsonRpc rpc)
         for (int i = head + 1; i < lines.Length && Under(lines[i]); i++)
             if (System.Text.RegularExpressions.Regex.IsMatch(lines[i], @"^\s+kind(\s|$)")) { own = i; break; }
         string was = own < 0 ? "bar" : lines[own].Trim()[4..].Trim();
+        // The kinds it can be: a pie is of one column, without `by` (a pie of two was written, the book refused it, SR233,
+        // and the chart was gone from the preview). Stepped past; asked for, said.
+        bool several = false;
+        for (int i = head + 1; i < lines.Length && Under(lines[i]); i++)
+            if (System.Text.RegularExpressions.Regex.Match(lines[i], @"^\s+(y|by)\s+(.*)$") is { Success: true } said)
+                several |= said.Groups[1].Value == "by" || said.Groups[2].Value.Split(',', StringSplitOptions.RemoveEmptyEntries).Length > 1;
+        var kinds = several ? ChartDecl.Kinds.Where(k => k != "pie" || k == was).ToArray() : ChartDecl.Kinds;
+        if (kind != null && !kinds.Contains(kind))
+            return new { ok = false, message = "a pie is of one column, a slice for each row: leave one column in `y` and no `by` (`kind stack` draws several as parts of a bar)", edits = Array.Empty<object>() };
         // (A kind that is none, being typed: the first.)
-        string to = kind ?? ChartDecl.Kinds[Math.Clamp(Math.Max(Array.IndexOf(ChartDecl.Kinds, was), step > 0 ? -1 : 0) + step, 0, ChartDecl.Kinds.Length - 1)];
+        string to = kind ?? kinds[Math.Clamp(Math.Max(Array.IndexOf(kinds, was), step > 0 ? -1 : 0) + step, 0, kinds.Length - 1)];
         if (was == to) return new { ok = true, message = "", edits = Array.Empty<object>() };
         string indent = own >= 0 ? lines[own][..(lines[own].Length - lines[own].TrimStart().Length)]
             : Enumerable.Range(head + 1, Math.Max(0, lines.Length - head - 1)).TakeWhile(i => Under(lines[i])).Select(i => lines[i]).FirstOrDefault(x => x.Trim().Length > 0) is { } below ? below[..(below.Length - below.TrimStart().Length)] : "  ";
@@ -1940,7 +1953,7 @@ public sealed partial class Server(JsonRpc rpc)
             if (book.Charts.FirstOrDefault(c => c.Name == d.Name) is { } drawn)
                 Lens(book.LineOf(d.At), $"{Count(drawn.Categories.Count, "place")} × {drawn.Series.Count:N0} series", "soro.showTable", uri, d.Name);
             Lens(book.LineOf(d.At), $"Kind: {d.Kind} · Ctrl+Shift+↑/↓ to change · choose…", "soro.chooseChartKind", uri, book.LineOf(d.At) - 1,
-                ChartDecl.Kinds.Select(k => new { name = k, says = ChartKindSays.GetValueOrDefault(k, "") }).ToArray());
+                KindsOf(d).Select(k => new { name = k, says = ChartKindSays.GetValueOrDefault(k, "") }).ToArray());
         }
         // Over a `colors` and a `style` line (the book's, or a chart's own): the set it says, and how to change it.
         var written = doc.Text.Replace("\r\n", "\n").Split('\n');
@@ -2713,7 +2726,7 @@ public sealed partial class Server(JsonRpc rpc)
             return ChartLooks.Of(look.Groups[1].Value).Select((n, i) => Item(n, 20 /* an enum member */, ChartLookSays.GetValueOrDefault(n, ""), order: i)).ToList();
         // After `kind ` under a chart: the kinds of chart.
         if (kind == "chart" && System.Text.RegularExpressions.Regex.IsMatch(before, @"^\s+kind\s+\p{L}*$"))
-            return ChartDecl.Kinds.Select((k, i) => Item(k, 20 /* an enum member */, ChartKindSays.GetValueOrDefault(k, k), order: i)).ToList();
+            return (book?.Decl.Charts.FirstOrDefault(c => c.Name == name) is { } chart ? KindsOf(chart) : ChartDecl.Kinds).Select((k, i) => Item(k, 20 /* an enum member */, ChartKindSays.GetValueOrDefault(k, k), order: i)).ToList();
         if (before.Length == 0 || !char.IsWhiteSpace(before[0]))
         {
             string quote = before.All(Lexer.IsNameChar) ? Quote() : "";

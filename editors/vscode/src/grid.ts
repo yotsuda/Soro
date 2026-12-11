@@ -492,6 +492,7 @@ export function words(): Record<string, string> {
         pieOther: t('other ({0})'),
         pieLeftOut: t('{0} rows of nothing or less are not drawn.'),
         kindTurn: t('{0} (Ctrl+Shift+Up and Down: the kind before, the kind after)'),
+        pieOfOne: t('A pie is of one column, a slice for each row: this chart draws {0} ({1}). Leave one in `y`, or stack them'),
         lookColors: t('Colors: what the charts of the book are drawn in (Ctrl+Shift+Left and Right: the set before, the set after)'),
         lookStyle: t('Style: the shapes the charts of the book are drawn with'),
         solve: t('Solve'),
