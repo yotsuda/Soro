@@ -662,7 +662,7 @@ body:not([data-stripes="off"]) .row.alt.warn .cell { background: color-mix(in sr
     white-space: nowrap;
     overflow: hidden;
 }
-#selection { color: var(--vscode-editor-foreground); }
+#selection { color: var(--vscode-editor-foreground); white-space: pre; }   /* the two spaces between its parts stay two */
 #message { margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--vscode-editor-foreground); }
 #message.bad { color: var(--bad); }
 
