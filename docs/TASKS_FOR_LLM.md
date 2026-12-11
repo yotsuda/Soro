@@ -63,7 +63,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    out before the pattern with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). What goes on a row is cut at
    500 characters, and the rest is said (memory: a log's bodies would be held whole). For a few rows,
    read the body in the file at the row's line (soro_query with `places: true` gives it). A day that is only in the name of the file or its folder
-   (`2025-11-30_Orch1.log`): `col 日時 = datetime(fileDate(), 時刻)`. Many logs in folders:
+   (`2025-11-30_Orch1.log`): `day fileDate()` under the table, beside a `format` that reads the time
+   as `{時刻:time}`: `時刻` is then a time with its day, and a time an hour or more earlier than the
+   one before is of the next day (a log over midnight). Many logs in folders:
    `from Logs/**/*.log`, and `folder()` says which.
    It says, by kind and line, what **looks like a secret** (a token, a password written out), never
    the value: write `mask secrets` under the table and tell the user (it is a finding of its own). To put such
@@ -72,28 +74,39 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    each, with its own `format` (each is its own grid in the preview, and says its own rows), then
    one table of them all:
    ```
-   table studio from Studio/*.log
-     format "{時刻:datetime} {重さ} {内容}"
+   table studio from "Logs/*_UiPath.Studio*.log"
+     day fileDate()
+     format "{時刻:time} => [{重さ}] [{発信}] [{スレッド}] {内容}"
    table robot from Robot.log
      rest 本文
-     format "{時刻:datetime} => [{重さ}] {内容}"
+     format "{時刻:datetime} => [{重さ}] [{発信}] {内容}"
    table oidc from Oidc.log
      rest 本文
-     format "{時刻:datetime} => [{重さ}] {内容}"
-   table 全体 from studio, robot, oidc
+     format "{時刻:datetime} => [{重さ}] [{発信}] {内容}"
+   table 実行 from "Logs/*_Execution.log"
+   table 全体 from studio, robot, oidc, 実行
      zone +09:00
      col 時刻
+       実行 = timeStamp
      col 重さ = level(重さ)
+       実行 = level(level)
      col 内容
        robot, oidc = 本文 ?? 内容
+       実行 = message
    ```
-   `robot, oidc = …`: one formula for those sources. A row `rest` puts no line under has `本文`
+   A column says on its own line what it is in most sources (`col 重さ = level(重さ)`; `col 時刻`:
+   each source's own `時刻`), and on the lines under it only the sources it differs in: a source
+   added later needs no line. `robot, oidc = …`: one formula for those sources. A row `rest` puts no line under has `本文`
    empty (not ""), so `本文 ?? 内容` is its own line then.
    A text log named straight in `from` is said (SR223): it is no rows of JSON. `col 重さ = level(重さ)`
    is the same formula in each source (its own `重さ`; `level` makes INF, Information and INFO one Info);
    a line under it is a source it differs in. `exception(本文)` is the first exception a row names.
    Times without a zone beside times with one (+09:00) are said (SR228): when they are of the same
    clock, say it with `zone +09:00` (at the margin, for the book).
+   A level `level` makes nothing of (`UiPath.Studio.Helm`: a line read a column off) is said (SR236),
+   with the first row: look at that line against the `format`. A column in brackets, `[{発信}]`, runs
+   to its bracket; a time takes the offset written straight after it (`+09:00`), and one after a blank
+   is a column of its own (`{時刻:datetime} {時差} [{重さ}]`).
    **Summing up the errors of several sources**: group by the source too, `by 元, 型`, or a pivot of
    each: a `top 20` of them all is the largest source's (195 of Studio's once hid an Oidc
    `AuthorizeSignIn timed out` and a Helm error that a session before had found). **An event without
@@ -134,9 +147,11 @@ few and writes the book (it says so); the whole is read when the book is asked, 
      `全体 where 内容 has "RES Status:" and 状態 = empty` (a status of `ERROR` that `(\d+)` did not take)
    - `全体 show 時刻, 元, 内容 where 内容 has "timeout"` (`has`: the text anywhere, case ignored)
    - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05 10:00:00` (a time in a formula, as logs write it)
-   - `count(全体.内容 where 重さ = "Error")`
+   - `count(全体 where 重さ = "Error")`: the rows (a table named alone; `count(終わらないジョブ)`)
    - a start with no end (a job that never finished): count the two by the id, those with no end first,
      `全体 show 終わり = count(where 内容 has "ended"), 始め = count(where 内容 has "started") by jobId sort 終わり top 20`
+   - a question grouped by `by` ends with the pivot that keeps it, as the book writes it: copy it into
+     the book when what it found is to stay.
    - counts by source and weight: a pivot, then `soro_explain` on a cell says which rows it counts:
      ```
      pivot 件数 from 全体
@@ -150,7 +165,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
      `avg` and `check` still say an empty cell. `error = ""` holds for an empty cell.
      **With `or`, the whole condition fails on that row**, the other side too:
      `状態 >= 400 or 内容 has "ERROR/CANCELLED"` leaves out the `ERROR/CANCELLED` lines themselves,
-     whose `状態` is empty. Write `(状態 ?? 0) >= 400 or …`.
+     whose `状態` is empty. Write `(状態 ?? 0) >= 400 or …`. `and` and `or` side by side: write the
+     parentheses (`重さ = "Error" or (重さ = "Warn" and 元 = "robot")`); without them, how it was read
+     is said (SR237).
    - text inside a message: `match(内容, "code=(\d+)")` (a group: what it holds); a time written in a
      way of its own: `datetime(when, "dd/MM/yyyy HH:mm:ss")`; also `number`, `text`, `left`, `right`,
      `mid`, `replace`, `trim`, `lower`, `upper`, `len` (a level in lower case in one log and upper case
@@ -160,9 +177,10 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    - one row, at the margin of the book (not under a table): `mark at db.csv:2, web.log:2`. It marks
      that row in every table that reads the file. Where a row is: `soro_query` with `places: true`
      adds a column `at` (`db.csv:2`) to every row listed.
-6. **Read around the marks**: `soro_query` `全体 marked 5`: each marked row with 5 rows before
-   and after it, in the table's order (by time: what the other applications did then), `*` on
-   the marked ones. Then tell the user what happened, by file and line.
+6. **Read around the marks**: `soro_query` `全体 marked within 30s`: each marked row with the rows of
+   every source 30 seconds before and after it (by the table's time), `*` on the marked ones; `全体
+   marked 5`: with 5 rows before and after it (a log of many lines a second beside one of a few a day:
+   by time, not by rows). Then tell the user what happened, by file and line.
 7. **Large files** (millions of rows): a query with `where` and a mark by a condition go over every
    row once (seconds); `mark at` is instant. Query first, then mark the few rows found by `at`.
 8. **Leave a book that answers, not the rows.** The table of every line is what the others are
@@ -171,8 +189,8 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    ````
    page 所見
      ```md
-     PAT sent {{ count(全体.行 where 接続 = "PAT" and 日 = 2026-11-05 and 方式 != empty) }} requests
-     on 2026-11-05; {{ count(全体.行 where 接続 = "PAT" and 状態 = 401) }} came back 401.
+     As of {{ asof() }}: PAT sent {{ count(全体 where 接続 = "PAT" and 日 = 2026-11-05 and 方式 != empty) }}
+     requests on 2026-11-05; {{ count(全体 where 接続 = "PAT" and 状態 = 401) }} came back 401.
      ```
 
    pivot 日別の上位 from 全体

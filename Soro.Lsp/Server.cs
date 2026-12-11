@@ -2180,6 +2180,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("lines", "of a table from a text file read by a pattern: only the lines this finds are read, the others are left out first (lines \"^\\d{2}:\\d{2}:\\d{2}\")"),
         ("rest", "of a table from a text file read by a pattern: the column the lines under a row go into (a stack trace, a message on the line after its time), not its last group (rest 本文)"),
         ("zone", "the zone of the table's times that are written without one (zone +09:00): they are then not said to be of another zone than those written with it"),
+        ("day", "of a table from a text file read by a format: the day of its times of a day ({時刻:time}), day fileDate() (the day the name of the file says; a time an hour or more earlier than the one before is of the next day) or day 2026-12-01"),
         ("format", "of a table from a text file (a log written as text): each line as it is written, its columns in braces (format \"{時刻:datetime} => [{重さ}] {内容}\"; types datetime, date, time, int, number, word, text; a space is any blanks; the last column runs to the end of the line)"),
         ("pattern", "of a table from a text file (a log written as text): the regular expression each line is read by, its named groups the columns (pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\")"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
@@ -2268,13 +2269,14 @@ public sealed partial class Server(JsonRpc rpc)
         ("ext", "ext(): the ending of the file's name (log)"), ("path", "path(): the whole path of the file"),
         ("folder", "folder(): the name of the folder the file is in; folder(2): of the folder that one is in"),
         ("folderPath", "folderPath(): the path of the folder the file is in; folderPath(2): one folder up"),
+        ("asof", "asof(): when the files the book reads were last written, the last of them: what its numbers are as of ({{ asof() }})"),
         ("fileDate", "fileDate(): the day the name of the file says (2025-11-30_Orch1.log), or the name of a folder it is in; datetime(fileDate(), 時刻) a time of day on it"),
         ("line", "line(): the line of the file the row is written on"),
         ("source", "source(): the name of the source the row is of, in a table of several (from web.log as web, db.csv as db)"),
     ];
     // What is called with nothing in its brackets, ever; and what may be called with nothing or with something (folder(),
     // folder(2); count(), count(column)).
-    static readonly HashSet<string> NoArguments = ["file", "stem", "ext", "path", "fileDate", "line", "source"];
+    static readonly HashSet<string> NoArguments = ["file", "stem", "ext", "path", "fileDate", "line", "source", "asof"];
     static readonly HashSet<string> MayHaveArguments = ["folder", "folderPath", "count"];
     static readonly (string Name, string For)[] Aggregates =
     [

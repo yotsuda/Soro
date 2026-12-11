@@ -688,7 +688,7 @@ public sealed partial class Workbook
         return null;
     }
 
-    const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, source, and the aggregates sum, count, avg, min, max, median, product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, source, asof, and the aggregates sum, count, avg, min, max, median, product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {
@@ -739,6 +739,16 @@ public sealed partial class Workbook
                 // Halves go away from zero, as on paper and in Excel.
                 return n with { N = Math.Round(n.N, digits, MidpointRounding.AwayFromZero) };
             }
+            // When the files the book reads were last written (the last of them): what its numbers are as of, a log
+            // being written on as it is read (DESIGN.md §11.105).
+            case "asof":
+            {
+                if (c.Args.Count != 0) return Count("asof(): when the files the book reads were last written");
+                // (Of the rows read: a file written on is read again, and what this came to with it.)
+                foreach (var t in Tables) if (t.Files.Count > 0) Note(t.Rows);
+                var files = Tables.SelectMany(t => t.Files).Concat(_keyed.Values.SelectMany(t => t.Files)).Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToList();
+                return files.Count == 0 ? EmptyValue.Instance : new DateTimeValue(files.Max(File.GetLastWriteTime));
+            }
             // What a date has is written after a point: an AI that knows other languages writes month(…) first.
             case "month" or "year" or "day":
             {
@@ -761,7 +771,10 @@ public sealed partial class Workbook
     Value Aggregate(CallExpr call, Ctx ctx)
     {
         bool window = call.Name is "cumsum" or "prev" or "next";
-        var source = window ? null : QualifiedTable(call, ctx);
+        // `count(全体 where …)`, `count(終わらないジョブ)`: the rows of a table, named by itself (DESIGN.md §11.105).
+        TableData? counted = null;
+        if (CountedTable(call, ctx) is { } named) (counted, call) = (named, call with { Arg = null });
+        var source = window ? null : counted ?? QualifiedTable(call, ctx);
         // The rows are only read here, never changed: a pivot's rows are used as they are, and "all of them" is not written out.
         IReadOnlyList<int> rows;
         PivotGroups? pivot = null;
@@ -1363,6 +1376,9 @@ public sealed partial class Workbook
         }
         return Visit(call.Arg) ?? Visit(call.Where);
     }
+
+    TableData? CountedTable(CallExpr call, Ctx ctx) =>
+        call is { Name: "count", Arg: PathExpr { Segs: [NameSeg whole] } } && _tables.TryGetValue(whole.Name, out var t) && !IsColumnHere(whole.Name, ctx) ? t : null;
 
     static bool IsColumnHere(string name, Ctx ctx)
     {

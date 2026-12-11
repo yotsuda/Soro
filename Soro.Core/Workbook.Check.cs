@@ -21,6 +21,7 @@ public sealed partial class Workbook
 
     void Evaluate()
     {
+        Logic();
         foreach (var slot in _values.Values) ReadValue(slot);
 
         var told = Progress.Value;
@@ -43,6 +44,7 @@ public sealed partial class Workbook
             foreach (var c in t.Columns) Finish(t, c);
 
         foreach (var t in Tables) Failed(t);
+        foreach (var t in Tables) OddLevels(t);
 
         foreach (var t in Tables) Totals(t);
 
@@ -243,6 +245,89 @@ public sealed partial class Workbook
                     DataErrors.Add((t, r, c, cells.Values.FailedAt(r)!));
                 }
         }
+    }
+
+    // What level() could make no level of (`UiPath.Studio.Helm`: a line read a column off, or a level it does not
+    // know): kept as it is, so it came out as a level of its own, a column of a pivot, without a word. Said, with how
+    // many and the first row (DESIGN.md §11.105).
+    void OddLevels(TableData t)
+    {
+        var known = LogLevels.Select(l => l.Level).ToHashSet();
+        void Of(TableData table, Column c, string? source, string name)
+        {
+            if (c.Decl?.Formula is not { Root: CallExpr { Name: "level" } } formula) return;
+            var odd = new Dictionary<string, (int First, int Count)>();
+            for (int r = 0; r < table.RowCount; r++)
+            {
+                var said = Format(GetCell(table, r, c)).Trim();
+                if (said.Length == 0 || known.Contains(said)) continue;
+                odd[said] = odd.TryGetValue(said, out var was) ? (was.First, was.Count + 1) : (r, 1);
+            }
+            if (odd.Count == 0) return;
+            var most = odd.OrderByDescending(o => o.Value.Count).ToList();
+            var first = most[0].Value.First;
+            var where = PlaceName(table, first) ?? RowLabel(table, first);
+            Say(new Diagnostic("SR236", Severity.Warning,
+                $"{(source == null ? "" : source + " = ")}{formula.Text} made no level of {most.Sum(o => o.Value.Count):#,0} rows ({string.Join(", ", most.Take(3).Select(o => $"'{o.Key}' {o.Value.Count:#,0}"))}{(most.Count > 3 ? ", …" : "")}; the first at {where}): "
+                + "a line read a column off (see the line), or a level of its own (Trace, Debug, Info, Warn, Error, Fatal are what it makes)", 0, t.Name, name), c.Decl.At);
+        }
+        foreach (var p in t.Decl.Parts)
+            if (_keyed.TryGetValue($"{t.Key}/part {p.Alias}", out var part))
+                foreach (var c in part.Columns)
+                    Of(part, c, p.Alias, c.Decl?.At == null ? c.Name : t.Decl.Cols.FirstOrDefault(d => d.At == c.Decl.At)?.Name ?? c.Name);
+        foreach (var c in t.Columns) Of(t, c, null, c.Name);
+    }
+
+    /// <summary>
+    /// How a formula that says `and` and `or` side by side without parentheses is read (`and` first, as everywhere):
+    /// `A or (B and C)`. Null when it says them apart. DESIGN.md §11.105.
+    /// </summary>
+    internal static string? MixedLogic(Formula f)
+    {
+        // (An `and` written in parentheses stands alone; one the parser put under an `or` was not.)
+        bool Bare(Expr e)
+        {
+            int i = e.Start - 1, j = e.End;
+            while (i >= 0 && char.IsWhiteSpace(f.Text[i])) i--;
+            while (j < f.Text.Length && char.IsWhiteSpace(f.Text[j])) j++;
+            return !(i >= 0 && f.Text[i] == '(' && j < f.Text.Length && f.Text[j] == ')');
+        }
+        string? Find(Expr e) => e switch
+        {
+            BinaryExpr { Op: "or" } b when b.Left is BinaryExpr { Op: "and" } l && Bare(l) || b.Right is BinaryExpr { Op: "and" } r && Bare(r) =>
+                $"{Part(b.Left)} or {Part(b.Right)}",
+            BinaryExpr b => Find(b.Left) ?? Find(b.Right),
+            UnaryExpr u => Find(u.Operand),
+            MemberExpr m => Find(m.Of),
+            CallExpr c => c.Args.Select(Find).FirstOrDefault(s => s != null) ?? (c.Arg == null ? null : Find(c.Arg)) ?? (c.Where == null ? null : Find(c.Where)),
+            _ => null,
+        };
+        string Part(Expr e) => e is BinaryExpr { Op: "and" } && Bare(e) ? $"({f.Slice(e)})" : f.Slice(e);
+        return Find(f.Root);
+    }
+
+    // Each formula of the book that says `and` and `or` without parentheses: said, with how it is read. Read as meant
+    // or not, whoever wrote it could not tell (DESIGN.md §11.105).
+    void Logic()
+    {
+        void Of(Formula? f, Statement at, string? table, string? column = null)
+        {
+            if (f != null && MixedLogic(f) is { } read)
+                Say(new Diagnostic("SR237", Severity.Warning, $"`and` and `or` without parentheses: read as {read}. Write the parentheses as it is meant", 0, table, column), at);
+        }
+        foreach (var v in Decl.Values) Of(v.Formula, v.At, null);
+        foreach (var c in Decl.Checks) Of(c.Formula, c.At, null);
+        foreach (var t in Decl.Tables)
+        {
+            Of(t.Where, t.At, t.Name);
+            foreach (var c in t.Checks) Of(c.Formula, c.At, t.Name);
+            foreach (var c in t.Cols)
+            {
+                Of(c.Formula, c.At, t.Name, c.Name);
+                foreach (var f in c.ByPart ?? []) Of(f, c.At, t.Name, c.Name);
+            }
+        }
+        foreach (var m in Decl.Marks) Of(m.Condition, m.At, null);
     }
 
     static string Quote(string row) => row.StartsWith("row ") ? row[4..] : $"'{row}'";

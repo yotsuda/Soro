@@ -291,7 +291,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
         // The rows it runs over, as conditions on the columns of the table that holds them.
         var conditions = new List<string>();
-        var source = Qualified(c.Arg, s) ?? Qualified(c.Where, s);
+        // (`count(TABLE where …)`: the rows of that table.)
+        var counted = c is { Name: "count", Arg: PathExpr { Segs: [NameSeg whole] } } && wb.FindTable(whole.Name) is { } named && !InScope(whole.Name, s) ? named : null;
+        if (counted != null) c = c with { Arg = null };
+        var source = counted ?? Qualified(c.Arg, s) ?? Qualified(c.Where, s);
         if (source == null && s.Table is { Decl.IsPivot: true, Source: { } behind } pivot)
         {
             if (s.Array) throw No("an aggregate over the rows behind a pivot's row, asked for all rows at once");

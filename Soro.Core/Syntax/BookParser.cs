@@ -119,9 +119,14 @@ public static class BookParser
         // What is put together of the whole book: the columns a pivot's `rows` calculates go into its source.
         public void Finish()
         {
+            foreach (var t in Book.Tables.Where(t => t.Day != null && t.Clocks.Length == 0))
+                Say(t.DayAt!, "SR110", "`day` gives a day to the times a format reads as {NAME:time}: format \"{時刻:time} [{重さ}] {内容}\"");
             foreach (var pivot in Book.Tables.Where(t => t.IsPivot && t.PivotRowsMade.Count > 0))
                 if (Book.Tables.FirstOrDefault(t => t.Name == pivot.SourceTable && !t.IsPivot) is { } source)
+                {
                     source.Cols.AddRange(pivot.PivotRowsMade);
+                    source.ForPivots.AddRange(pivot.PivotRowsMade.Select(c => (c, pivot.Name)));
+                }
         }
 
         void Say(Statement s, string code, string message, int inner = 0) => Said.Add((s, inner, new Diagnostic(code, Severity.Error, message, 0)));
@@ -647,6 +652,7 @@ public static class BookParser
                     var text = rest.Trim();
                     if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the format in quotes: format \"{時刻:datetime} [{重さ}] {内容}\"");
                     table.Pattern = PatternRows.Check(PatternRows.FromFormat(text[1..^1]));
+                    table.Clocks = PatternRows.Clocks(text[1..^1]);
                     return null;
                 }
 
@@ -667,6 +673,19 @@ public static class BookParser
                     if (table.Zone != null) throw new SyntaxException("`zone` is said once for a table");
                     table.Zone = Zone(rest);
                     return null;
+                case "day":
+                {
+                    // `day fileDate()`: the day of the times of a day a format reads (DESIGN.md §11.105).
+                    const string how = "day fileDate() (the day the name of the file or its folder says), or day 2026-12-01";
+                    if (table.SourceFile == null) throw new SyntaxException("`day` gives a day to the times of a text file: it stands under `table NAME from FILE.log`, with `format`");
+                    if (table.Day != null) throw new SyntaxException("`day` is said once for a table");
+                    var said = rest.Trim();
+                    table.Day = System.Text.RegularExpressions.Regex.IsMatch(said, @"^fileDate\(\s*\)$") ? "fileDate()"
+                        : DateOnly.TryParseExact(said, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _) ? said
+                        : throw new SyntaxException(how);
+                    table.DayAt = s;
+                    return null;
+                }
                 case "rest":
                 {
                     // `rest 本文`: the lines under a row go into a column of their own, not into the last group.
@@ -729,7 +748,7 @@ public static class BookParser
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "pattern" or "format" or "lines" or "rest" or "zone" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };
@@ -761,7 +780,8 @@ public static class BookParser
         // .json, .log: see JsonRows), or columns at fixed places (.txt, .dat, .prn, or any of these with `widths`
         // under the table: see FixedRows). Anything else names a table.
         // Several files, with commas between (`from A.csv, B.csv`): read as one table, one after another.
-        string[] endings = [.. new[] { ".csv", ".tsv", ".tab", ".txt", ".dat", ".prn" }.Concat(JsonRows.Endings)];
+        // (A database, .db or .sqlite, is a file too: that it is no rows is said where it is read, with what to do.)
+        string[] endings = [.. new[] { ".csv", ".tsv", ".tab", ".txt", ".dat", ".prn", ".db", ".sqlite", ".sqlite3" }.Concat(JsonRows.Endings)];
         bool IsFile(string name) => endings.Any(end => name.EndsWith(end, StringComparison.OrdinalIgnoreCase));
         // Several sources of different shapes, each with a name (`from web.log as web, db.csv as db`): put one
         // under another, with the columns the table says for each (`col 時刻 = web.timestamp, db.日時`).

@@ -81,7 +81,9 @@ public static class PatternRows
     {
         static string Of(string type) => type switch
         {
-            "datetime" => @"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?" + Offset + "?",
+            // (Its offset only when written straight after it, `+09:00` or `Z`; and taken whole, never given back: a
+            // line is read as every other line is. One written after a blank is a column of its own, `{tz}`.)
+            "datetime" => @"(?>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)",
             "date" => @"\d{4}[-/]\d{2}[-/]\d{2}",
             "time" => @"\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?",
             "int" => @"[+-]?\d+",
@@ -124,12 +126,19 @@ public static class PatternRows
                     rx.Append(!char.IsWhiteSpace(runs[j][0]) ? Regex.Escape(runs[j]) : beforeLast && j == runs.Count - 1 ? @"\s*" : @"\s+");
                 continue;
             }
-            string type = text.Length > 0 ? Of(text) : k == last && parts.Count == last + 1 ? ".*" : @"\S+";
+            // (A column without a type runs to the next blank; one before a mark, `[{重さ}]`, `{a},{b}`, to the mark.)
+            string type = text.Length > 0 ? Of(text) : k == last && parts.Count == last + 1 ? ".*"
+                : k + 1 < parts.Count && parts[k + 1] is { Name: null, Text: [var mark, ..] } && !char.IsWhiteSpace(mark) ? "[^" + Regex.Escape(mark.ToString()).Replace("]", @"\]") + "]+"
+                : @"\S+";
             if (k == last && parts.Count == last + 1 && type == ".*?") type = ".*";
             rx.Append($"(?<{name}>{type})");
         }
         return rx.Append(parts.Count == last + 1 ? "$" : @"\s*$").ToString();
     }
+
+    /// <summary>The columns a format reads as times of a day: `{時刻:time}`.</summary>
+    public static string[] Clocks(string format) =>
+        [.. Regex.Matches(format.Replace("{{", "").Replace("}}", ""), @"\{\s*([^{}:]+?)\s*:\s*time\s*\}").Select(m => m.Groups[1].Value)];
 
     /// <summary>The pattern, when it is one a table can be read by; else what is wrong, as a SyntaxException.</summary>
     public static string Check(string pattern)
@@ -144,32 +153,42 @@ public static class PatternRows
     }
 
     /// <summary>The rows of the file as a CSV file: made once for the file as it stands and the pattern (and kept: see MadeFiles), and again when either has changed.</summary>
-    public static string Csv(string path, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default, string? rest = null) =>
-        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, PieceBytes, rest);
+    public static string Csv(string path, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default, string? rest = null, Dated? dated = null) =>
+        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, PieceBytes, rest, dated);
 
     /// <summary>The same, of a file as a folder listed it (its length and time as the listing says: not asked again).</summary>
-    public static string Csv(FileInfo file, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default, string? rest = null) =>
-        Csv(file, pattern, lines, along, stop, PieceBytes, rest);
+    public static string Csv(FileInfo file, string pattern, string? lines = null, Action<long, long>? along = null, CancellationToken stop = default, string? rest = null, Dated? dated = null) =>
+        Csv(file, pattern, lines, along, stop, PieceBytes, rest, dated);
 
     // (Pieces of another size: a test cuts a small file.)
-    internal static string Csv(string path, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest = null) =>
-        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, pieceBytes, rest);
+    internal static string Csv(string path, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest = null, Dated? dated = null) =>
+        Csv(new FileInfo(Path.GetFullPath(path)), pattern, lines, along, stop, pieceBytes, rest, dated);
 
-    static string Csv(FileInfo info, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest)
+    static string Csv(FileInfo info, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest, Dated? dated)
     {
         var path = info.FullName;
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
-        return MadeFiles.Of(info, "pattern", $"{pattern}\n{(lines == null ? "-" : "+" + lines)}{(rest == null ? "" : "\nrest " + rest)}", ".csv", csv => Make(path, info, csv, pattern, lines, along, stop, pieceBytes, rest));
+        return MadeFiles.Of(info, "pattern", $"{pattern}\n{(lines == null ? "-" : "+" + lines)}{(rest == null ? "" : "\nrest " + rest)}{(dated == null ? "" : $"\nday {dated.Day:yyyy-MM-dd} {string.Join(",", dated.Clocks)}")}", ".csv",
+            csv => Make(path, info, csv, pattern, lines, along, stop, pieceBytes, rest, dated));
     }
+
+    /// <summary>
+    /// The day the times of a file are of (`day fileDate()`), and the columns that are times of a day (`{時刻:time}`):
+    /// each written with its day, the next day after a time earlier by an hour or more than the one before (a log over
+    /// midnight). DESIGN.md §11.105.
+    /// </summary>
+    public sealed record Dated(DateOnly Day, string[] Clocks);
 
     // The CSV of the file as it was asked for: up to the length it had then (a log written on meanwhile is read again
     // the next time, longer), so that what is made is what the name it is kept under says.
-    static void Make(string path, FileInfo info, string csv, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest)
+    static void Make(string path, FileInfo info, string csv, string pattern, string? lines, Action<long, long>? along, CancellationToken stop, long pieceBytes, string? rest, Dated? dated)
     {
         // (With `rest`: a column after the groups, empty on the line of the row, which the lines under it go into.)
         var names = Names(pattern, rest);
         var (encoding, mark) = EncodingOf(path);
-        var cuts = Cuts(path, encoding, mark, info.Length, pieceBytes);
+        // (Times given a day are read in their order, one after another: whether a day has passed is of the time before.)
+        var cuts = dated == null ? Cuts(path, encoding, mark, info.Length, pieceBytes) : [mark];
+        var clocks = dated == null ? null : new Clock(dated, [.. dated.Clocks.Select(c => Array.IndexOf(names, c)).Where(i => i >= 0)]);
         // The pieces of the file, side by side, each into a CSV file of its own; the first is the CSV of the whole, and the
         // others are put after it in their order.
         var parts = new string[cuts.Length];
@@ -189,7 +208,7 @@ public static class PatternRows
                 int room = (int)Math.Clamp(to - cuts[k], 4096, 1 << 14);
                 using var stream = new FileStream(parts[k], FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, room);
                 using var writer = new StreamWriter(stream, new UTF8Encoding(k == 0), room) { NewLine = "\n" };
-                var piece = pieces[k] = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names);
+                var piece = pieces[k] = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names, clocks);
                 var head = heads[k] = new Head();
                 if (k == 0) piece.Write(names);
                 bool begun = k == 0;
@@ -217,7 +236,7 @@ public static class PatternRows
             using (var whole = new FileStream(parts[0], FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 16))
             using (var writer = new StreamWriter(whole, new UTF8Encoding(false), 1 << 16) { NewLine = "\n" })
             {
-                var open = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names);
+                var open = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names, clocks);
                 open.Adopt(pieces[0]);
                 for (int k = 1; k < cuts.Length; k++)
                 {
@@ -322,7 +341,25 @@ public static class PatternRows
     }
 
     // The rows of a piece of the file, as they are written into its CSV file.
-    sealed class Piece(StreamWriter writer, Regex rx, Regex? only, string[] names)
+    // The day the times of a file have come to, as its rows are read in their order.
+    sealed class Clock(Dated dated, int[] columns)
+    {
+        DateOnly _day = dated.Day;
+        TimeSpan? _last;
+
+        public void Date(string[] row)
+        {
+            foreach (int c in columns)
+            {
+                if (!TimeSpan.TryParse(row[c].Replace(",", "."), System.Globalization.CultureInfo.InvariantCulture, out var time)) continue;
+                if (_last is { } last && time < last - TimeSpan.FromHours(1)) _day = _day.AddDays(1);
+                _last = time;
+                row[c] = $"{_day:yyyy-MM-dd} {row[c]}";
+            }
+        }
+    }
+
+    sealed class Piece(StreamWriter writer, Regex rx, Regex? only, string[] names, Clock? clock = null)
     {
         string[]? _row;
         readonly StringBuilder _carried = new();   // what goes on the row's last column, from the lines under it
@@ -362,6 +399,7 @@ public static class PatternRows
             {
                 Close();
                 _row = [.. names.Select(n => m!.Groups[n].Value.Trim())];
+                clock?.Date(_row);
             }
             else if (_row != null)
             {
@@ -488,7 +526,7 @@ public static class PatternRows
     // DESIGN.md §11.101), and a level in brackets after it (after `=>` too, or straight after the bracket of the time:
     // `[2026-11-11T16:35:40.591][Info]`).
     const string Offset = @"(?:Z|\s?[+-]\d{2}:?\d{2})";
-    static readonly Regex Stamp = new(@"^\[?((?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,7})?)?" + Offset + @"?)\]?(?:\s+|(?=\[))(?:=>\s*)?(\[?(?:TRACE|DEBUG|INFO|INFORMATION|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL|VERBOSE|TRC|DBG|INF|WRN|ERR|FTL)\]?)?", RegexOptions.IgnoreCase);
+    static readonly Regex Stamp = new(@"^\[?((?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,7})?)?" + Offset + @"?)\]?(?:\s+|(?=\[))(?:=>\s*)?(\[?(?:TRACE|DEBUG|INFORMATION|INFO|NOTICE|WARNING|WARN|ERROR|FATAL|CRITICAL|VERBOSE|TRC|DBG|INF|WRN|ERR|FTL)\]?)?", RegexOptions.IgnoreCase);
 
     /// <summary>
     /// For a text file that is no table as it stands (no commas, no tabs, no rows of JSON): its first lines, and a
@@ -530,19 +568,46 @@ public static class PatternRows
         bool spaced = Most((l, m) => after(l, m).StartsWith(' ') || after(l, m).StartsWith('\t'));
         bool levelBracket = level && Most((l, m) => m.Groups[2].Success && m.Groups[2].Value.StartsWith('['));
         bool dash = level && Most((l, m) => m.Groups[2].Success && l[(m.Groups[2].Index + m.Groups[2].Length)..].TrimStart().StartsWith("- "));
-        var format = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" : "{時刻:time}") + (bracketed ? "]" : "")
+        // (An offset written after a blank, `15:08:30.860 +09:00`, is a column of its own: a datetime takes only one
+        // written straight after it.)
+        bool spacedOffset = Most((l, m) => Regex.IsMatch(m.Groups[1].Value, @"\s[+-]\d{2}:?\d{2}$"));
+        string head = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" : "{時刻:time}") + (spacedOffset ? " {時差}" : "") + (bracketed ? "]" : "")
             + (arrow ? " => " : spaced ? " " : "")
-            + (level ? (levelBracket ? "[{重さ}]" : "{重さ}") + (dash ? " - " : " ") : "")
-            + "{内容}";
-        // (Said only when it reads every line the pattern does: else the pattern.)
-        try
+            + (level ? (levelBracket ? "[{重さ}]" : "{重さ}") + (dash ? " - " : " ") : "");
+        // (Tags in brackets after the level, `[UiPath.Studio] [4]`: a column each.)
+        string tags = "";
+        if (level && !dash)
         {
-            var byFormat = new Regex(FromFormat(format));
-            var byPattern = new Regex(guessed);
-            var read = sample.Where(l => byPattern.IsMatch(l)).ToList();
-            if (read.Count == 0 || !read.All(l => byFormat.IsMatch(l))) format = null;
+            var bracketTags = new Regex(@"\G\s*\[([^\]\s]+)\]");
+            var counts = stamps.Select(x => (Line: x.Line, From: x.M.Groups[2].Success ? x.M.Groups[2].Index + x.M.Groups[2].Length : -1))
+                .Select(x => x.From < 0 ? 0 : bracketTags.Matches(x.Line[x.From..]).Count).ToList();
+            // (As many as every line writes; when the lines write more or fewer, the first alone, which says who wrote the
+            // line: past it, a column would be one thing on one line and another on the next.)
+            int common = counts.Count == 0 ? 0 : counts.Distinct().Count() == 1 ? Math.Min(3, counts[0]) : Math.Min(1, counts.Min());
+            if (common > 0)
+            {
+                var first = stamps.First(x => x.M.Groups[2].Success);
+                var values = bracketTags.Matches(first.Line[(first.M.Groups[2].Index + first.M.Groups[2].Length)..]).Take(common).Select(t => t.Groups[1].Value).ToList();
+                var named = new List<string>();
+                foreach (var v in values)
+                    named.Add(v.All(char.IsDigit) && !named.Contains("スレッド") ? "スレッド"
+                        : Regex.IsMatch(v, @"^\d+(\.\d+)+$") && !named.Contains("版") ? "版"
+                        : !named.Contains("発信") ? "発信" : "タグ" + (named.Count + 1));
+                tags = string.Concat(named.Select(n => "[{" + n + "}] "));
+            }
         }
-        catch (Syntax.SyntaxException) { format = null; }
-        return (lines, guessed, format);
+        // (Said only when it reads every line the pattern does: else the pattern. With the tags first, then without.)
+        var byPattern = new Regex(guessed);
+        var read = sample.Where(l => byPattern.IsMatch(l)).ToList();
+        foreach (var format in tags.Length > 0 ? new[] { head + tags + "{内容}", head + "{内容}" } : [head + "{内容}"])
+        {
+            try
+            {
+                var byFormat = new Regex(FromFormat(format));
+                if (read.Count > 0 && read.All(l => byFormat.IsMatch(l))) return (lines, guessed, format);
+            }
+            catch (Syntax.SyntaxException) { }
+        }
+        return (lines, guessed, null);
     }
 }

@@ -18,26 +18,80 @@ public sealed partial class Workbook
     /// <para><paramref name="places"/>: rows are listed with where each is written (`db.csv:3`, as `mark at` names it). A list of marked rows always is.</para>
     public string Query(string text, int maxRows = 50, bool places = false)
     {
+        var answer = Asked(text, maxRows, places);
+        // (`and` and `or` side by side without parentheses: how it was read, after the answer. DESIGN.md §11.105.)
+        return MixedIn(text) is { } read ? $"{answer}\n(`and` and `or` without parentheses: read as {read}. Write the parentheses as it is meant.)" : answer;
+    }
+
+    // The column a table's rows are in time by: the first it is sorted by, when that holds times; else the first that does.
+    Column? TimeColumn(TableData t)
+    {
+        // (Of its first rows: the column is worked out whole once it is the one.)
+        bool Times(Column c)
+        {
+            return Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is DateTimeValue;
+        }
+        if (t.Decl.Sort is [var (first, _), ..] && t.Find(first) is { } sorted && Times(sorted)) return sorted;
+        return t.Columns.FirstOrDefault(Times);
+    }
+
+    static string? MixedIn(string text)
+    {
+        foreach (var said in new[] { text }.Concat(Regex.Matches(text, @"\bwhere\s+(.+?)(?=\s+(?:by|sort|top|show|across|cell)\s|$)").Select(m => m.Groups[1].Value)))
+        {
+            try { if (MixedLogic(ExprParser.Parse(said)) is { } read) return read; }
+            catch (SyntaxException) { }
+        }
+        return null;
+    }
+
+    string Asked(string text, int maxRows, bool places)
+    {
         // `TABLE marked`, `TABLE marked 5`: the rows the table marks (`mark` under it), alone or each with so many rows
         // before and after it, in the table's order.
-        if (System.Text.RegularExpressions.Regex.Match(text.Trim(), @"^(\S+)\s+marked(?:\s+(\d+))?$") is { Success: true } asked && FindTable(asked.Groups[1].Value) is { } marking)
+        // `TABLE marked within 30s`: with the rows of so long before and after each, by the table's time (a log of many
+        // lines a second beside one of a few a day: so many rows says nothing there. DESIGN.md §11.105).
+        if (System.Text.RegularExpressions.Regex.Match(text.Trim(), @"^(\S+)\s+marked(?:\s+(\d+)|\s+within\s+(.+))?$") is { Success: true } asked && FindTable(asked.Groups[1].Value) is { } marking)
         {
             if (!HasMarks(marking)) return $"'{marking.Name}' marks no rows: write `mark CONDITION` or `mark at FILE:LINE` under it.";
             int around = asked.Groups[2].Success ? int.Parse(asked.Groups[2].Value) : 0;
-            var about = About(marking, [.. Enumerable.Range(0, marking.RowCount)], around);
+            string? within = null;
+            List<int> about;
+            if (asked.Groups[3].Success)
+            {
+                var span = Evaluate(asked.Groups[3].Value.Trim());
+                if (span is not SpanValue { S: var length }) return $"`within` is followed by a length of time: {marking.Name} marked within 30s (or 5min, 2h)";
+                if (TimeColumn(marking) is not { } time) return $"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each";
+                AllCellsOf(marking, time);
+                var listed = Listed(marking);
+                DateTime? At(int r) => GetCell(marking, r, time) is DateTimeValue { T: var at } ? at : null;
+                var moments = MarkedRows(marking).Select(At).OfType<DateTime>().Order().ToList();
+                // (The marked moment nearest each row: of those in order, the one at or after it, or the one before.)
+                bool Near(DateTime at)
+                {
+                    int i = moments.BinarySearch(at);
+                    if (i >= 0) return true;
+                    i = ~i;
+                    return i < moments.Count && moments[i] - at <= length || i > 0 && at - moments[i - 1] <= length;
+                }
+                about = [.. listed.Where(r => At(r) is { } at && Near(at))];
+                within = $"{asked.Groups[3].Value.Trim()} by {time.Name}";
+            }
+            else about = About(marking, [.. Enumerable.Range(0, marking.RowCount)], around);
             var marked = MarkedRows(marking).ToHashSet();
             // (The rows a `mark at` names, by hand, apart from those a condition marks: ★ before them, DESIGN.md §11.71.)
             var named = NamedMarkedRows(marking).ToHashSet();
             var told = new StringBuilder();
             told.AppendLine($"{marking.Name}: {marked.Count} of {marking.RowCount} rows are marked" + (named.Count > 0 ? $", {named.Count} of them named by `mark at` (★)" : "")
-                + (around > 0 ? $"; shown with {around} rows before and after each ({about.Count} rows; * marks the marked ones{(named.Count > 0 ? ", ★ the named ones" : "")})" : ""));
+                + (around > 0 ? $"; shown with {around} rows before and after each ({about.Count} rows; * marks the marked ones{(named.Count > 0 ? ", ★ the named ones" : "")})" : "")
+                + (within != null ? $"; shown with the rows within {within} of each ({about.Count} rows; * marks the marked ones{(named.Count > 0 ? ", ★ the named ones" : "")})" : ""));
             if (about.Count > 0)
             {
                 var grid = new StringBuilder();
                 TextReport.Grid(grid, this, marking, [.. about.Take(maxRows)], about.Count, totals: false, null, places: true);
                 // (Which are the marked ones, and which named, is said before each line: with rows about them, or with rows named.)
                 var lines = grid.ToString().Replace("\r\n", "\n").TrimEnd().Split('\n');
-                bool sign = around > 0 || named.Count > 0;
+                bool sign = around > 0 || within != null || named.Count > 0;
                 for (int i = 0; i < lines.Length; i++)
                 {
                     int? row = i >= 1 && i - 1 < Math.Min(about.Count, maxRows) ? about[i - 1] : null;
@@ -478,6 +532,14 @@ public sealed partial class Workbook
                 return right[c] ? pad + flat : flat + pad;
             })).TrimEnd());
         if (top == null && shown < results.Count) sb.AppendLine($"  … {results.Count - shown:#,0} more groups");
+        // (The same, as a pivot of the book: to keep what the question found, written as the book writes it. DESIGN.md §11.105.)
+        sb.AppendLine("In the book, as a pivot:");
+        sb.AppendLine($"  pivot {table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))} from {table.Name}");
+        if (condition.Length > 0) sb.AppendLine($"    where {condition}");
+        sb.AppendLine($"    rows {string.Join(", ", keys)}");
+        foreach (var (name, formula) in columns) sb.AppendLine($"    col {name} = {formula.Text}");
+        sb.AppendLine($"    sort {sort ?? columns[0].Name + " desc"}");
+        if (top is { } most) sb.AppendLine($"    top {most}");
         return sb.ToString().TrimEnd();
     }
 

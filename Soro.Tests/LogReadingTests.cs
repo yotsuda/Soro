@@ -326,7 +326,7 @@ public class LogReadingTests
     [Fact]
     public void A_format_says_a_line_as_it_is_written_and_inspectFile_starts_with_one()
     {
-        Assert.Equal(@"^(?<時刻>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|\s?[+-]\d{2}:?\d{2})?)\s+=>\s+\[(?<重さ>\S+)]\s*(?<内容>.*)$",
+        Assert.Equal(@"^(?<時刻>(?>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?))\s+=>\s+\[(?<重さ>[^\]]+)]\s*(?<内容>.*)$",
             PatternRows.FromFormat("{時刻:datetime} => [{重さ}] {内容}"));
         Assert.Equal(@"^(?<n>[+-]?\d+),(?<s>\S+)\s+(?<t>.*?)\s+end\s*$", PatternRows.FromFormat("{n:int},{s} {t:text} end"));
         var dir = RobotBelow();
@@ -341,7 +341,8 @@ public class LogReadingTests
         Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻} {内容}\"\n  pattern \"(?<a>.*)\"\n", dir).Diagnostics, d => d.Message.Contains("one `format` or `pattern`"));
         // The name in braces is where the column is named: renamed there.
         Assert.Equal([(11, 13), (26, 28)], PatternRows.NameSpans("  format \"{時刻:datetime} [{時刻}]\"", "時刻"));
-        Assert.Contains("  format \"{時刻:datetime} => [{重さ}] {内容}\"", Inspector.Describe(Path.Combine(dir, "Robot.log")));
+        // (Its lines write two or three tags: the first, who wrote the line, is a column. DESIGN.md §11.105.)
+        Assert.Contains("  format \"{時刻:datetime} => [{重さ}] [{発信}] {内容}\"", Inspector.Describe(Path.Combine(dir, "Robot.log")));
         Assert.Contains("  format \"{時刻} {重さ} {内容}\"".Replace("{時刻}", "{時刻:datetime}"), Inspector.Describe(Path.Combine(dir, "Studio.log")));
     }
 
@@ -374,5 +375,143 @@ public class LogReadingTests
         Assert.DoesNotContain("line 0", report);
         Assert.Contains("1200", wb.Query("t where 行 = 1200"));
         Assert.DoesNotContain("1,200", wb.Query("t where 行 = 1200"));
+    }
+
+    // ---- the fifth time (DESIGN.md §11.105) ----
+
+    static string Helm()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "Helm.log"),
+            "2026-12-02 15:08:30.860 +09:00 [Information] [UiPath.Studio.Helm] Helm 26.10.1\n"
+            + "2026-12-02 15:08:30.867 +09:00 [Information] [UiPath.Studio.Helm] Startup: OS=Windows\n"
+            + "2026-12-02 15:08:49.915 +09:00 [Error] [UiPath.Studio.Helm] [Trace:UiPath.Studio.Helm] OpenProject failed\n"
+            + " ---> System.IO.FileNotFoundException: Could not find file\n");
+        File.WriteAllText(Path.Combine(dir, "2026-11-12_UiPath.Studio.log"),
+            "23:59:58.1000 => [Info] [UiPath.Studio] [4] Saving\n23:59:59.9000 => [Error] [UiPath.Studio] [4] Failed\n00:00:01.2000 => [Info] [UiPath.Studio] [7] Saved\n");
+        return dir;
+    }
+
+    [Fact]
+    public void A_format_reads_every_line_alike_and_a_column_in_brackets_runs_to_its_bracket()
+    {
+        // The time takes its offset only when written straight after it, and never gives it back: a line whose message
+        // has brackets in it is read as the others are (the third line was read a column off, without a word).
+        var dir = Helm();
+        var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n", dir);
+        var h = wb.FindTable("h")!;
+        Assert.Equal(["Information", "Information", "Error"], Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(h, r, h.Find("重さ")!))));
+        Assert.Equal("+09:00", wb.Format(wb.GetCell(h, 2, h.Find("tz")!)));
+        Assert.Equal(@"^\[(?<a>[^\]]+)]\s*(?<b>.*)$", PatternRows.FromFormat("[{a}] {b}"));
+        Assert.Equal(@"^(?<a>[^,]+),(?<b>.*)$", PatternRows.FromFormat("{a},{b}"));
+        // soro_inspectFile says the offset as a column, and the tags each line writes as many of.
+        Assert.Contains("  format \"{時刻:datetime} {時差} [{重さ}] [{発信}] {内容}\"", Inspector.Describe(Path.Combine(dir, "Helm.log")));
+        Assert.Contains("  format \"{時刻:time} => [{重さ}] [{発信}] [{スレッド}] {内容}\"", Inspector.Describe(Path.Combine(dir, "2026-11-12_UiPath.Studio.log")));
+    }
+
+    [Fact]
+    public void What_level_makes_no_level_of_is_said_with_how_many_and_where()
+    {
+        var dir = Helm();
+        // (Read a column off on purpose: the level is the tag after it.)
+        var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {tz} [{x}] [{重さ}] {内容}\"\ntable u from h\n  col 段 = level(重さ)\n", dir);
+        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR236");
+        Assert.Equal(Severity.Warning, said.Severity);
+        Assert.Contains("made no level of 3 rows ('UiPath.Studio.Helm' 3; the first at Helm.log:1)", said.Message);
+        Assert.DoesNotContain(new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] {内容}\"\ntable u from h\n  col 段 = level(重さ)\n", dir).Diagnostics, d => d.Code == "SR236");
+    }
+
+    [Fact]
+    public void And_and_or_without_parentheses_are_said_with_how_they_are_read()
+    {
+        var dir = Helm();
+        const string table = "table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n";
+        var wb = new Workbook(table + "table e from h\n  where 重さ = \"Error\" or 重さ = \"Warn\" and 発信 = \"x\"\n", dir);
+        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR237");
+        Assert.Contains("read as 重さ = \"Error\" or (重さ = \"Warn\" and 発信 = \"x\")", said.Message);
+        foreach (var meant in new[] { "(重さ = \"Error\" or 重さ = \"Warn\") and 発信 = \"x\"", "重さ = \"Error\" or (重さ = \"Warn\" and 発信 = \"x\")", "(重さ = \"Error\" and 発信 = \"x\") or 重さ = \"Warn\"", "重さ = \"Error\" or 重さ = \"Warn\"" })
+            Assert.DoesNotContain(new Workbook(table + $"table e from h\n  where {meant}\n", dir).Diagnostics, d => d.Code == "SR237");
+        Assert.Contains("read as 重さ = \"Error\" or (重さ = \"Warn\" and 発信 = \"x\")", wb.Query("h where 重さ = \"Error\" or 重さ = \"Warn\" and 発信 = \"x\""));
+        Assert.DoesNotContain("parentheses", wb.Query("h where (重さ = \"Error\" or 重さ = \"Warn\") and 発信 = \"x\""));
+    }
+
+    [Fact]
+    public void A_column_a_pivot_calculates_in_its_source_is_not_shown_there()
+    {
+        var dir = Helm();
+        var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\npivot p from h\n  rows 型 = shape(内容)\n  col n = count()\n", dir);
+        Assert.Empty(wb.Diagnostics);
+        Assert.DoesNotContain(wb.FindTable("h")!.Shown, c => c.Name == "型");
+        Assert.Contains("not shown: 型 (for pivot p)", TextReport.Render(wb, 3));
+        Assert.Equal(3, wb.FindTable("p")!.RowCount);
+    }
+
+    [Fact]
+    public void Marked_rows_are_shown_with_those_of_so_long_about_them()
+    {
+        var dir = Helm();
+        var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n  mark 重さ = \"Error\"\n", dir);
+        var near = wb.Query("h marked within 30s");
+        Assert.Contains("1 of 3 rows are marked; shown with the rows within 30s by 時刻 of each (3 rows", near);
+        var close = wb.Query("h marked within 5s");
+        Assert.Contains("(1 rows", close);
+        Assert.Contains("`within` is followed by a length of time", wb.Query("h marked within soon"));
+    }
+
+    [Fact]
+    public void A_day_makes_the_times_of_a_day_times_with_their_day_and_midnight_passes()
+    {
+        var dir = Helm();
+        var wb = new Workbook("table s from \"*_UiPath.Studio.log\"\n  day fileDate()\n  format \"{時刻:time} => [{重さ}] [{発信}] [{スレッド}] {内容}\"\n", dir);
+        Assert.Empty(wb.Diagnostics);
+        var s = wb.FindTable("s")!;
+        Assert.Equal([new DateTime(2026, 11, 12, 23, 59, 58, 100), new DateTime(2026, 11, 12, 23, 59, 59, 900), new DateTime(2026, 11, 13, 0, 0, 1, 200)],
+            Enumerable.Range(0, 3).Select(r => ((DateTimeValue)wb.GetCell(s, r, s.Find("時刻")!)).T));
+        Assert.Equal("2026-11-12", Assert.IsType<DateTimeValue>(new Workbook("table s from \"*_UiPath.Studio.log\"\n  day 2026-11-12\n  format \"{時刻:time} => [{重さ}] {内容}\"\n", dir) is var fixedDay ? fixedDay.GetCell(fixedDay.FindTable("s")!, 0, fixedDay.FindTable("s")!.Find("時刻")!) : null).T.ToString("yyyy-MM-dd"));
+        Assert.Contains(new Workbook("table s from \"*_UiPath.Studio.log\"\n  day fileDate()\n  format \"{時刻} => [{重さ}] {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("`day` gives a day to the times a format reads as {NAME:time}"));
+        Assert.Contains(new Workbook("table s from \"*_UiPath.Studio.log\"\n  day yesterday\n  format \"{時刻:time} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("day fileDate()"));
+    }
+
+    [Fact]
+    public void A_table_named_alone_is_counted_by_its_rows()
+    {
+        var dir = Helm();
+        var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\ntable e from h\n  where 重さ = \"Error\"\n\nvalue all = count(h)\nvalue errors = count(h where 重さ = \"Error\")\nvalue kept = count(e)\n", dir);
+        Assert.Empty(wb.Diagnostics);
+        Assert.Equal(["3", "1", "1"], new[] { "all", "errors", "kept" }.Select(v => wb.Embed("{{ " + v + " }}")));
+        Assert.Equal("1", wb.Embed("{{ count(h where 内容 has \"OpenProject\") }}"));
+        // In Excel too: the rows of the table.
+        var excel = new ExcelFormula(wb, x => x.Name, v => v);
+        Assert.Equal("ROWS(h)", excel.ForValue(wb.Decl.Values.Single(v => v.Name == "all").Formula));
+        Assert.Equal("SUMPRODUCT(((h[重さ]=\"Error\"))*1)", excel.ForValue(wb.Decl.Values.Single(v => v.Name == "errors").Formula));
+    }
+
+    [Fact]
+    public void A_question_by_groups_is_given_as_the_pivot_that_keeps_it()
+    {
+        var dir = Helm();
+        const string table = "table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n";
+        var wb = new Workbook(table, dir);
+        var answer = wb.Query("h show count() where 発信 has \"Helm\" by 重さ").Replace("\r\n", "\n");
+        Assert.Contains("In the book, as a pivot:\n  pivot h_by_重さ from h\n    where 発信 has \"Helm\"\n    rows 重さ\n    col count = count()\n    sort count desc", answer);
+        // Written into the book, it is that.
+        var pivot = string.Join("\n", answer[answer.IndexOf("  pivot ")..].Split('\n').Select(l => l.Length >= 2 ? l[2..] : l));
+        var kept = new Workbook(table + pivot + "\n", dir);
+        Assert.Empty(kept.Diagnostics);
+        var p = kept.FindTable("h_by_重さ")!;
+        Assert.Equal(["Information 2", "Error 1"], Enumerable.Range(0, p.RowCount).Select(r => $"{kept.Format(kept.GetCell(p, r, p.Columns[0]))} {kept.Format(kept.GetCell(p, r, p.Columns[1]))}"));
+    }
+
+    [Fact]
+    public void Asof_is_when_the_files_were_last_written_and_a_database_is_said_to_be_one()
+    {
+        var dir = Helm();
+        var when = new DateTime(2026, 12, 11, 10, 44, 0);
+        File.SetLastWriteTime(Path.Combine(dir, "Helm.log"), when);
+        var wb = new Workbook("table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n", dir);
+        Assert.Equal(when, Assert.IsType<DateTimeValue>(wb.Evaluate("asof()")).T);
+        File.WriteAllBytes(Path.Combine(dir, "x.db"), [.. "SQLite format 3\0"u8.ToArray(), .. new byte[100]]);
+        var said = Assert.Single(new Workbook("table x from x.db\n", dir).Diagnostics, d => d.Code == "SR223");
+        Assert.Contains("x.db is a SQLite database, which Soro does not read: export its tables to CSV", said.Message);
     }
 }

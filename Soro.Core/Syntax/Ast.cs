@@ -185,6 +185,12 @@ public sealed class TableDecl(string name, Statement at)
     /// group by is a column there, as the others are), put there when the book has been read. DESIGN.md §11.102.
     /// </summary>
     public List<ColDecl> PivotRowsMade { get; } = [];
+
+    /// <summary>
+    /// Of a pivot's source: the columns pivots made of it calculate here (`rows 型 = shape(内容)`), each with the pivot's
+    /// name. They are not shown here: the name was written in the pivot (DESIGN.md §11.105).
+    /// </summary>
+    public List<(ColDecl Col, string Pivot)> ForPivots { get; } = [];
     public string? PivotCols { get; set; }
 
     /// <summary>What a pivot calculates where a row and a column meet. Its name is "cell".</summary>
@@ -208,6 +214,14 @@ public sealed class TableDecl(string name, Statement at)
     /// group. Null: into the last group. DESIGN.md §11.102.
     /// </summary>
     public string? Rest { get; set; }
+
+    /// <summary>
+    /// `day fileDate()` (or `day 2026-12-01`): the day of the times a format reads as `{NAME:time}`, which are then
+    /// times with their day. With the columns that are such times. DESIGN.md §11.105.
+    /// </summary>
+    public string? Day { get; set; }
+    public Statement? DayAt { get; set; }
+    public string[] Clocks { get; set; } = [];
     /// <summary>
     /// `zone +09:00` under a table: the zone its times are of when they are written without one (a log of the clock of
     /// the machine), so that they are not said to be of another zone than those written with it (SR228). Nothing is

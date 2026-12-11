@@ -372,7 +372,7 @@ public sealed partial class Workbook
 
         // `show A, B`: which columns a table shows, and in what order; `hide A, B`: columns it does not show.
         // A name, or a pattern (* stands for any letters). In a pivot, `cell` stands for the columns its `across` makes.
-        foreach (var t in Tables.Where(t => t.Decl.Show.Count + t.Decl.Hide.Count > 0 && t.Columns.Count > 0))
+        foreach (var t in Tables.Where(t => t.Decl.Show.Count + t.Decl.Hide.Count + t.Decl.ForPivots.Count > 0 && t.Columns.Count > 0))
         {
             // The columns a name or a pattern stands for; none is a mistake, said with the columns there are.
             List<Column> Meant(string name, string what, Statement? line)
@@ -399,7 +399,8 @@ public sealed partial class Workbook
                 foreach (var c in Meant(name, "show", t.Decl.ShowAt))
                     if (!shown.Contains(c) && !(name.Contains('*') && named.Contains(c))) shown.Add(c);
             // Without `show` (or with one that names nothing there is), every column, as the table has them.
-            if (shown.Count == 0) shown.AddRange(t.Columns);
+            // (Those a pivot calculates here for its `rows` are not: their name was written in the pivot. DESIGN.md §11.105.)
+            if (shown.Count == 0) shown.AddRange(t.Columns.Where(c => !t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl))));
             // What is hidden is taken from what would be shown: `show *` with `hide 原価`, or `hide` alone.
             var hidden = t.Decl.Hide.SelectMany(name => Meant(name, "hide", t.Decl.HideAt)).ToHashSet();
             if (hidden.Count > 0 && shown.All(hidden.Contains))

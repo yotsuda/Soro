@@ -52,7 +52,7 @@
       }
     },
     {
-      "match": "^\\s*(check|warn|key|total|rows|cell|across|kind|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|given|expect|readonly|mark|mask|top|lines|rest|zone|format|pattern|by|x|y)\\b",
+      "match": "^\\s*(check|warn|key|total|rows|cell|across|kind|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|given|expect|readonly|mark|mask|top|lines|rest|zone|day|format|pattern|by|x|y)\\b",
       "captures": { "1": { "name": "keyword.control.soro" } }
     },
     {
@@ -80,7 +80,7 @@
     },
     { "name": "keyword.operator.word.soro", "match": "\\b(where|by|sort|and|or|not|in)\\b" },
     { "name": "constant.language.soro", "match": "\\b(true|false|empty)\\b" },
-    { "name": "support.function.soro", "match": "\\b(sum|count|avg|min|max|median|percentile|cumsum|prev|next|product|countn|stdev|stdevp|var|varp|timespan|if|round|abs|file|stem|ext|path|folder|folderPath|fileDate|line|source|text|number|date|datetime|len|trim|lower|upper|left|right|mid|replace|match|shape|level|exception|firstLine|body)(?=\\()" },
+    { "name": "support.function.soro", "match": "\\b(sum|count|avg|min|max|median|percentile|cumsum|prev|next|product|countn|stdev|stdevp|var|varp|timespan|if|round|abs|file|stem|ext|path|folder|folderPath|fileDate|line|source|asof|text|number|date|datetime|len|trim|lower|upper|left|right|mid|replace|match|shape|level|exception|firstLine|body)(?=\\()" },
     { "name": "keyword.operator.soro", "match": "\\?\\?|!=|<=|>=|[-+*/=<>]" }
   ],
   "repository": {

@@ -195,7 +195,23 @@ public sealed partial class Workbook
 
     // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern); null: none.
     static string? TextRows(TableData t, FileInfo file, Action<long, long>? along = null, CancellationToken stop = default) =>
-        t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest) : null;
+        Database(file) is { } kind ? throw new InvalidDataException($"{file.Name} is a {kind} database, which Soro does not read: export its tables to CSV (sqlite3 {file.Name} -csv -header \"select * from TABLE\" > TABLE.csv) and read those")
+        : t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest, DatedOf(t, file)) : null;
+
+    // A file of a database (SQLite: its first bytes say so), which no reader of rows makes sense of: read as CSV, it
+    // came out a table of binary (DESIGN.md §11.105).
+    static string? Database(FileInfo file)
+    {
+        if (!file.Exists || file.Length < 16) return null;
+        Span<byte> head = stackalloc byte[16];
+        using (var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1)) stream.ReadAtLeast(head, 16, throwOnEndOfStream: false);
+        return head.SequenceEqual("SQLite format 3\0"u8) ? "SQLite" : null;
+    }
+
+    // The day of the times of a file `day` gives (null: none, or the name of the file and its folder say no day).
+    static PatternRows.Dated? DatedOf(TableData t, FileInfo file) =>
+        t.Decl.Day is not { } day || t.Decl.Clocks.Length == 0 ? null
+        : (day == "fileDate()" ? DayOf(file.FullName) : DateOnly.ParseExact(day, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) is { } on ? new PatternRows.Dated(on, t.Decl.Clocks) : null;
 
     /// <summary>
     /// The files a pattern names: `*` and `?` within a name, `**` for any folders below (`Logs/**/*.log`: the logs in
