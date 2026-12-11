@@ -34,7 +34,7 @@ public class LogReadingTests
         var dir = Logs();
         var robot = Inspector.Describe(Path.Combine(dir, "Robot.log"));
         Assert.StartsWith("Robot.log is a text, not rows: its lines begin with a time", robot);
-        Assert.Contains("=>\\s*\\[?(?<重さ>", robot);
+        Assert.Contains("  format \"{時刻:datetime} => [{重さ}] {内容}\"", robot);
         Assert.Contains("// read so, its columns are: 時刻: datetime (2026-12-08 18:06:01.475), 重さ: text, 内容: text", robot);
         var uia = Inspector.Describe(Path.Combine(dir, "x_UIAutomation.log"));
         Assert.StartsWith("x_UIAutomation.log is a text, not rows", uia);
@@ -319,5 +319,60 @@ public class LogReadingTests
         // (The robot writes +09:00: `local` on a machine of that zone is the same.)
         Assert.Equal(here != "+09:00", Warned("local"));
         Assert.False(Warned("+09:00"));
+    }
+
+    // ---- the fourth time (DESIGN.md §11.104) ----
+
+    [Fact]
+    public void A_format_says_a_line_as_it_is_written_and_inspectFile_starts_with_one()
+    {
+        Assert.Equal(@"^(?<時刻>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|\s?[+-]\d{2}:?\d{2})?)\s+=>\s+\[(?<重さ>\S+)]\s*(?<内容>.*)$",
+            PatternRows.FromFormat("{時刻:datetime} => [{重さ}] {内容}"));
+        Assert.Equal(@"^(?<n>[+-]?\d+),(?<s>\S+)\s+(?<t>.*?)\s+end\s*$", PatternRows.FromFormat("{n:int},{s} {t:text} end"));
+        var dir = RobotBelow();
+        var wb = new Workbook("table r from Robot.log\n  rest 本文\n  format \"{時刻:datetime} => [{重さ}] {内容}\"\n", dir);
+        Assert.Empty(wb.Diagnostics);
+        var r = wb.FindTable("r")!;
+        Assert.Equal(3, r.RowCount);
+        Assert.Equal("ERROR", wb.Format(wb.GetCell(r, 1, r.Find("重さ")!)));
+        Assert.Contains("read as: 時刻 datetime", TextReport.Render(wb, 1));
+        // What cannot be read is said; one of `format` and `pattern`.
+        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻:when} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("'when' is no type of a format"));
+        Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻} {内容}\"\n  pattern \"(?<a>.*)\"\n", dir).Diagnostics, d => d.Message.Contains("one `format` or `pattern`"));
+        // The name in braces is where the column is named: renamed there.
+        Assert.Equal([(11, 13), (26, 28)], PatternRows.NameSpans("  format \"{時刻:datetime} [{時刻}]\"", "時刻"));
+        Assert.Contains("  format \"{時刻:datetime} => [{重さ}] {内容}\"", Inspector.Describe(Path.Combine(dir, "Robot.log")));
+        Assert.Contains("  format \"{時刻} {重さ} {内容}\"".Replace("{時刻}", "{時刻:datetime}"), Inspector.Describe(Path.Combine(dir, "Studio.log")));
+    }
+
+    [Fact]
+    public void One_formula_for_several_sources_on_one_line()
+    {
+        var dir = RobotBelow();
+        var wb = new Workbook(RobotRest + Studio + "table u from r, s\n  col 時刻\n  col 内容\n    r, s = 本文 ?? 内容\n", dir);
+        Assert.Contains(wb.Diagnostics, d => d.Message.Contains("本文"));    // s has no 本文
+        var both = new Workbook(RobotRest + RobotRest.Replace("table r ", "table q ") + "table u from r, q\n  col 時刻\n  col 内容\n    r, q = 本文 ?? 内容\n", dir);
+        Assert.Empty(both.Diagnostics);
+        var u = both.FindTable("u")!;
+        Assert.Equal("Started", both.Format(both.GetCell(u, 2, u.Find("内容")!)).Trim());
+        Assert.Contains(new Workbook(RobotRest + Studio + "table u from r, s\n  col 内容\n    r, x = 内容\n", dir).Diagnostics, d => d.Message.Contains("'x' is no source of 'u'"));
+        // A row with no line under it: its 本文 is empty, so `??` takes 内容.
+        File.WriteAllText(Path.Combine(dir, "Robot.log"), "2026-12-03T11:00:00+09:00 => [INFO] alone\n2026-12-03T11:00:01+09:00 => [INFO] head\nbody\n");
+        var alone = new Workbook(RobotRest + "  col 何 = 本文 ?? 内容\n", dir);
+        var t = alone.FindTable("r")!;
+        Assert.Equal(["alone", "body"], Enumerable.Range(0, 2).Select(i => alone.Format(alone.GetCell(t, i, t.Find("何")!)).Trim()));
+    }
+
+    [Fact]
+    public void The_report_shows_what_show_shows_and_a_line_has_no_separator()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "big.log"), string.Concat(Enumerable.Range(0, 1200).Select(i => $"2026-12-03 11:00:00 Info line {i}\n")));
+        var wb = new Workbook("table t from big.log\n  format \"{時刻:datetime} {重さ} {内容}\"\n  col 行 = line()\n  show 時刻, 行\n", dir);
+        var report = TextReport.Render(wb, 3);
+        Assert.Contains("not shown: 重さ, 内容", report);
+        Assert.DoesNotContain("line 0", report);
+        Assert.Contains("1200", wb.Query("t where 行 = 1200"));
+        Assert.DoesNotContain("1,200", wb.Query("t where 行 = 1200"));
     }
 }

@@ -641,7 +641,8 @@ public sealed partial class Workbook
         if (table == null || RowPlace(table, row) is not var (file, line)) return EmptyValue.Instance;
         // (The line as the file has it: of rows of JSON, and of a text whose columns the book names, the first row is the
         // first line; of a CSV file, the line under its names.)
-        if (c.Name == "line") return new NumberValue(Headless(table, file) ? line : line + 1, Unit.None);
+        // (A number that names a line, as a year does: written without a separator, 28889, as `mark at` takes it.)
+        if (c.Name == "line") return new NumberValue(Headless(table, file) ? line : line + 1, Unit.None, Plain: true);
         return OfFile(file, c.Name, up);
     }
 

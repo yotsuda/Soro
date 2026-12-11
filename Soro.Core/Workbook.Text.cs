@@ -15,7 +15,9 @@ public sealed partial class Workbook
     // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
     static readonly Regex Guid = new(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", RegexOptions.CultureInvariant);
-    static readonly Regex DigitRun = new(@"\d+", RegexOptions.CultureInvariant);
+    // (Not a short run straight after a letter: a part of a name, Win32, x64, O365, v1, Robot0, which every line of its kind
+    // writes the same. A longer one is an id, Client27858262. DESIGN.md §11.104.)
+    static readonly Regex DigitRun = new(@"(?<![A-Za-z]\d{0,2})(?<![A-Za-z])\d+|(?<=[A-Za-z])\d{4,}", RegexOptions.CultureInvariant);
     // (Also a number in hex, 0x80004005, which digits alone made 9x9D9; a long run of hex, a trace's id; and what a URL
     // asks after its `?`, which differs at every request: DESIGN.md §11.102.)
     static readonly Regex Hex = new(@"\b0[xX][0-9a-fA-F]+\b|\b(?=[0-9a-fA-F]*\d)(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{16,}\b", RegexOptions.CultureInvariant);

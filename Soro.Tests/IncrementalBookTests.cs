@@ -637,7 +637,7 @@ public class IncrementalBookTests
         desk.Tree = desk.Tree.WithChange(3, 0, 3, 0, "x1,2027-01-15,100,1\n");
         var moved = desk.Calculate(book);
         Same(moved, desk.Fresh(book));
-        Assert.Equal("4,992", moved.Format(Cell(moved, 4990, "at")));
+        Assert.Equal("4992", moved.Format(Cell(moved, 4990, "at")));
         Assert.False(Taken(after, moved, 4990, "at"));
         Assert.True(Taken(after, moved, 4990, "price"));
     }

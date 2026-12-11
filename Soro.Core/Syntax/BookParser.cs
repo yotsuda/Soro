@@ -462,12 +462,29 @@ public static class BookParser
         ColDecl? Child(TableDecl table, Statement s, string keyword, string rest, int indent)
         {
             const string pivotWords = "rows, across, cell, col, total, check, note";
-            const string tableWords = "key, col, total, check, note, names, widths, pattern, lines, rest, zone, readonly, mark, or a row starting with '- '";
+            const string tableWords = "key, col, total, check, note, names, widths, format, pattern, lines, rest, zone, readonly, mark, or a row starting with '- '";
             if (table.IsPivot && keyword is "key" or "-")
                 throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
             if (!table.IsPivot && keyword is "rows" or "across" or "cell")
                 throw new SyntaxException($"'{keyword}' belongs under pivot{(keyword == "across" ? " or view" : "")} (under table: {tableWords})");
-            // Further in, under a column of a table of several sources: what it is in one of them, by its name (`web = ts`).
+            // Further in, under a column of a table of several sources: what it is in one of them, by its name (`web = ts`),
+            // or in several, with commas between (`robot, oidc = 本文 ?? 内容`: one formula, DESIGN.md §11.104).
+            var several = indent >= 4 && table.Parts.Count > 1 ? System.Text.RegularExpressions.Regex.Match(keyword + " " + rest, @"^((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)+[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)(.*)$") : null;
+            if (several is { Success: true } && _lastCol is { } among)
+            {
+                var names = several.Groups[1].Value.Split(',').Select(n => n.Trim()).ToList();
+                if (names.FirstOrDefault(n => !table.Parts.Any(p => p.Alias == n)) is { } unknown)
+                    throw new SyntaxException($"'{unknown}' is no source of '{table.Name}' (sources: {string.Join(", ", table.Parts.Select(p => p.Alias))})");
+                if (_bySourceAt != among.At) { _bySourceAt = among.At; _bySource.Clear(); }
+                var formula = s.Read("formula", () => ExprParser.Parse(several.Groups[2].Value.Trim()));
+                foreach (var n in names)
+                {
+                    if (_bySource.Any(b => b.Source == n)) throw new SyntaxException($"what '{among.Name}' is in '{n}' is said once");
+                    _bySource.Add((n, formula, s));
+                }
+                table.Cols[table.Cols.FindLastIndex(c => c.At == among.At)] = BySource(table, among);
+                return among;
+            }
             if (indent >= 4 && _lastCol is { } over && table.Parts.Count > 1 && table.Parts.Any(p => p.Alias == keyword) && System.Text.RegularExpressions.Regex.IsMatch(rest, @"^=(?!=)"))
             {
                 if (_bySourceAt != over.At)
@@ -614,11 +631,22 @@ public static class BookParser
                 {
                     // `pattern "REGEX"`: each line of a text file read by a regular expression, its named groups the columns.
                     if (table.SourceFile == null) throw new SyntaxException("`pattern` says how the lines of a text file are read: it stands under `table NAME from FILE.log`");
-                    if (table.Pattern != null) throw new SyntaxException("`pattern` is said once for a table");
+                    if (table.Pattern != null) throw new SyntaxException("a text is read by one `format` or `pattern`");
                     if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `pattern`, not both");
                     var text = rest.Trim();
                     if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the pattern in quotes: pattern \"(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)\"");
                     table.Pattern = PatternRows.Check(text[1..^1]);
+                    return null;
+                }
+                case "format":
+                {
+                    // `format "{時刻:datetime} => [{重さ}] {内容}"`: the same, said as the line is written (DESIGN.md §11.104).
+                    if (table.SourceFile == null) throw new SyntaxException("`format` says how the lines of a text file are read: it stands under `table NAME from FILE.log`");
+                    if (table.Pattern != null) throw new SyntaxException("a text is read by one `format` or `pattern`");
+                    if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `format`, not both");
+                    var text = rest.Trim();
+                    if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the format in quotes: format \"{時刻:datetime} [{重さ}] {内容}\"");
+                    table.Pattern = PatternRows.Check(PatternRows.FromFormat(text[1..^1]));
                     return null;
                 }
 
@@ -701,7 +729,7 @@ public static class BookParser
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "pattern" or "lines" or "rest" or "zone" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "pattern" or "format" or "lines" or "rest" or "zone" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };

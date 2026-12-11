@@ -55,6 +55,14 @@ public static class PatternRows
     {
         var named = new List<(int From, int To)>();
         var called = new List<(int From, int To)>();
+        // (A `format` line names it `{NAME}` or `{NAME:TYPE}`.)
+        if (line.TrimStart().StartsWith("format ", StringComparison.Ordinal))
+        {
+            foreach (var whole in new[] { "{" + name + "}", "{" + name + ":" })
+                for (int at = line.IndexOf(whole, StringComparison.Ordinal); at >= 0; at = line.IndexOf(whole, at + 1, StringComparison.Ordinal))
+                    named.Add((at + 1, at + 1 + name.Length));
+            return [.. named.OrderBy(s => s.From)];
+        }
         foreach (var (open, close, into) in new[] { ("(?<", '>', named), ("(?'", '\'', named), (@"\k<", '>', called), (@"\k'", '\'', called) })
         {
             string whole = open + name + close;
@@ -62,6 +70,65 @@ public static class PatternRows
                 into.Add((at + open.Length, at + open.Length + name.Length));
         }
         return [.. named.OrderBy(s => s.From), .. called.OrderBy(s => s.From)];
+    }
+
+    /// <summary>
+    /// The pattern a `format` says (`{時刻:datetime} => [{重さ}] {内容}`): each `{NAME}` or `{NAME:TYPE}` a named group,
+    /// the rest as it is written, a run of blanks any blanks. A column runs to the next blank (`{NAME:text}`: to what
+    /// follows it), the last to the end of the line. `{{` and `}}` are braces. DESIGN.md §11.104.
+    /// </summary>
+    public static string FromFormat(string format)
+    {
+        static string Of(string type) => type switch
+        {
+            "datetime" => @"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?" + Offset + "?",
+            "date" => @"\d{4}[-/]\d{2}[-/]\d{2}",
+            "time" => @"\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?",
+            "int" => @"[+-]?\d+",
+            "number" => @"[+-]?\d+(?:[.,]\d+)?",
+            "word" => @"\w+",
+            "text" => ".*?",
+            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, text"),
+        };
+        var parts = new List<(string? Name, string Text)>();   // a column, or what is written
+        var written = new StringBuilder();
+        for (int i = 0; i < format.Length; i++)
+        {
+            char ch = format[i];
+            if ((ch == '{' || ch == '}') && i + 1 < format.Length && format[i + 1] == ch) { written.Append(ch); i++; continue; }
+            if (ch == '}') throw new Syntax.SyntaxException("a `}` closes no column: write `}}` for a brace");
+            if (ch != '{') { written.Append(ch); continue; }
+            int close = format.IndexOf('}', i);
+            if (close < 0) throw new Syntax.SyntaxException("a column of a format is closed by `}`: {内容}");
+            if (written.Length > 0) { parts.Add((null, written.ToString())); written.Clear(); }
+            var inside = format[(i + 1)..close];
+            int colon = inside.IndexOf(':');
+            var name = (colon < 0 ? inside : inside[..colon]).Trim();
+            if (!Syntax.Lexer.IsName(name)) throw new Syntax.SyntaxException($"'{name}' cannot be the name of a column: {{NAME}} or {{NAME:TYPE}}");
+            parts.Add((name, colon < 0 ? "" : inside[(colon + 1)..].Trim()));
+            i = close;
+        }
+        if (written.Length > 0) parts.Add((null, written.ToString()));
+        if (!parts.Any(p => p.Name != null)) throw new Syntax.SyntaxException("name the columns of a line in braces: format \"{時刻:datetime} {内容}\"");
+        int last = parts.FindLastIndex(p => p.Name != null);
+        var rx = new StringBuilder("^");
+        for (int k = 0; k < parts.Count; k++)
+        {
+            var (name, text) = parts[k];
+            if (name == null)
+            {
+                // (Blanks are any blanks; before the last column, none too: a line may say nothing after its level.)
+                bool beforeLast = k + 1 == last && parts.Count == last + 1;
+                var runs = Regex.Split(text, @"(\s+)").Where(r => r.Length > 0).ToList();
+                for (int j = 0; j < runs.Count; j++)
+                    rx.Append(!char.IsWhiteSpace(runs[j][0]) ? Regex.Escape(runs[j]) : beforeLast && j == runs.Count - 1 ? @"\s*" : @"\s+");
+                continue;
+            }
+            string type = text.Length > 0 ? Of(text) : k == last && parts.Count == last + 1 ? ".*" : @"\S+";
+            if (k == last && parts.Count == last + 1 && type == ".*?") type = ".*";
+            rx.Append($"(?<{name}>{type})");
+        }
+        return rx.Append(parts.Count == last + 1 ? "$" : @"\s*$").ToString();
     }
 
     /// <summary>The pattern, when it is one a table can be read by; else what is wrong, as a SyntaxException.</summary>
@@ -427,13 +494,19 @@ public static class PatternRows
     /// For a text file that is no table as it stands (no commas, no tabs, no rows of JSON): its first lines, and a
     /// pattern to start from when its lines begin with a time (and a level). Null: it does not look like a log.
     /// </summary>
-    public static (string[] Lines, string? Pattern) Guess(string path)
+    public static (string[] Lines, string? Pattern) Guess(string path) => Guessed(path) is var (lines, pattern, _) ? (lines, pattern) : default;
+
+    /// <summary>
+    /// The same, and the `format` that says it as the line is written (`{時刻:datetime} => [{重さ}] {内容}`), when that
+    /// reads every line the pattern reads (else null: the pattern is said). DESIGN.md §11.104.
+    /// </summary>
+    public static (string[] Lines, string? Pattern, string? Format) Guessed(string path)
     {
         var lines = Lines(path).Where(l => l.Trim().Length > 0).Take(8).ToArray();
         // (Of a log whose lines with a time stand among many without, such as bodies of answers: the lines with a time.)
         var sample = Lines(path).Where(l => l.Trim().Length > 0).Take(2000).ToList();
         var timedLines = sample.Where(l => Stamp.IsMatch(l)).Take(8).ToArray();
-        if (timedLines.Length == 0) return (lines, null);
+        if (timedLines.Length == 0) return (lines, null, null);
         if (lines.Count(l => Stamp.IsMatch(l)) * 2 < lines.Length) lines = timedLines;
         int timed = lines.Count(l => Stamp.IsMatch(l));
         bool level = lines.Count(l => Stamp.Match(l) is { Success: true } m && m.Groups[2].Success) * 2 >= timed;
@@ -448,6 +521,28 @@ public static class PatternRows
         // (`2026-12-08T18:06:01.47+09:00 => [INFO] …`: the arrow between the time and the level.)
         bool arrow = lines.Count(l => Stamp.Match(l) is { Success: true } m && l[(m.Groups[1].Index + m.Groups[1].Length)..].TrimStart(']', ' ').StartsWith("=>")) * 2 >= timed;
         string between = (bracketed ? @"\s*" : @"\s+") + (arrow ? @"=>\s*" : "");
-        return (lines, level ? start + between + @"\[?(?<重さ>[A-Za-z]+)\]?\s+(?:-\s+)?(?<内容>.*)$" : start + between + @"(?<内容>.*)$");
+        var guessed = level ? start + between + @"\[?(?<重さ>[A-Za-z]+)\]?\s+(?:-\s+)?(?<内容>.*)$" : start + between + @"(?<内容>.*)$";
+
+        // The same as the line is written: what stands between the parts, as most of the lines write it.
+        var stamps = lines.Select(l => (Line: l, M: Stamp.Match(l))).Where(x => x.M.Success).ToList();
+        bool Most(Func<string, Match, bool> holds) => stamps.Count(x => holds(x.Line, x.M)) * 2 > stamps.Count;
+        string after(string l, Match m) => l[(m.Groups[1].Index + m.Groups[1].Length + (bracketed ? 1 : 0))..];
+        bool spaced = Most((l, m) => after(l, m).StartsWith(' ') || after(l, m).StartsWith('\t'));
+        bool levelBracket = level && Most((l, m) => m.Groups[2].Success && m.Groups[2].Value.StartsWith('['));
+        bool dash = level && Most((l, m) => m.Groups[2].Success && l[(m.Groups[2].Index + m.Groups[2].Length)..].TrimStart().StartsWith("- "));
+        var format = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" : "{時刻:time}") + (bracketed ? "]" : "")
+            + (arrow ? " => " : spaced ? " " : "")
+            + (level ? (levelBracket ? "[{重さ}]" : "{重さ}") + (dash ? " - " : " ") : "")
+            + "{内容}";
+        // (Said only when it reads every line the pattern does: else the pattern.)
+        try
+        {
+            var byFormat = new Regex(FromFormat(format));
+            var byPattern = new Regex(guessed);
+            var read = sample.Where(l => byPattern.IsMatch(l)).ToList();
+            if (read.Count == 0 || !read.All(l => byFormat.IsMatch(l))) format = null;
+        }
+        catch (Syntax.SyntaxException) { format = null; }
+        return (lines, guessed, format);
     }
 }

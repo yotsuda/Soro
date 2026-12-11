@@ -33,7 +33,11 @@ public static class TextReport
                 sb.AppendLine("  read as: " + string.Join(", ", t.Columns.Where(c => PatternRows.Names(t.Decl.Pattern, t.Decl.Rest).Contains(c.Name)).Select(c =>
                     $"{c.Name} {Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => wb.GetCell(t, r, c)).Where(v => v is not EmptyValue).GroupBy(Inspector.KindName).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty"}")));
             // (No rows asked for: the names of its columns, on a line.)
-            if (maxRows == 0 && t.Columns.Count > 0) { sb.AppendLine("  columns: " + string.Join(", ", t.Columns.Select(c => c.Name))); continue; }
+            // (The columns `show` shows, as the preview has them: the others are calculated, and named after them.
+            // DESIGN.md §11.104.)
+            var hidden = t.Columns.Except(t.Shown).Select(c => c.Name).ToList();
+            if (maxRows == 0 && t.Columns.Count > 0) { sb.AppendLine("  columns: " + string.Join(", ", t.Shown.Select(c => c.Name)) + (hidden.Count > 0 ? $" (not shown: {string.Join(", ", hidden)})" : "")); continue; }
+            if (hidden.Count > 0 && t.Columns.Count > 0) sb.AppendLine($"  not shown: {string.Join(", ", hidden)}");
             // (A pivot with `sort` or `top`: as it is listed, with the totals of those rows.)
             if (t.Columns.Count > 0)
             {
@@ -151,7 +155,7 @@ public static class TextReport
     public static void Grid(StringBuilder sb, Workbook wb, TableData t, IReadOnlyList<int> rows, int of, bool totals, IReadOnlyList<Column>? only = null, bool places = false)
     {
         // (only: those of its columns, in that order; else all of them.)
-        var columns = only ?? t.Columns;
+        var columns = only ?? t.Shown;
         string[] Extra(string text) => places ? [text] : [];
         var lines = new List<string[]>();
         lines.Add([.. columns.Select(c => c.Name), .. Extra("at")]);

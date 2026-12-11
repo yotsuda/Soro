@@ -2071,7 +2071,7 @@ public sealed partial class Server(JsonRpc rpc)
         {
             for (int depth = 0; t != null && depth < 8; t = Table(t.SourceTable), depth++)
             {
-                if (t.Pattern != null && Under(t, "pattern") is { } written && PatternRows.NameSpans(lines[written - 1], name) is [var span, ..])
+                if (t.Pattern != null && (Under(t, "pattern") ?? Under(t, "format")) is { } written && PatternRows.NameSpans(lines[written - 1], name) is [var span, ..])
                     return (new Place(written, span.From, span.To), t);
                 if (t.Cols.FirstOrDefault(c => c.Name == name) is { } col) return (new Place(book.LineOf(col.At)), t);
                 if (t.Keys.Contains(name)) return (new Place(Under(t, "key") ?? book.LineOf(t.At)), t);
@@ -2097,11 +2097,13 @@ public sealed partial class Server(JsonRpc rpc)
         // A line of a source under a column of a table made of several (`    studio = 日時`, DESIGN.md §11.97): what
         // its formula names is that source's (a column of the same name the table makes is another); the alias is the
         // source.
-        if (indented && around is { Parts.Count: > 0 } && System.Text.RegularExpressions.Regex.Match(text, @"^\s+([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } sourceLine
-            && around.Parts.FirstOrDefault(pt => pt.Alias == sourceLine.Groups[1].Value) is { } part)
+        // (`    robot, oidc = 本文 ?? 内容`: each alias is its source; a name of the formula, the first of them that has it.)
+        if (indented && around is { Parts.Count: > 0 } && System.Text.RegularExpressions.Regex.Match(text, @"^\s+((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)*[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } sourceLine
+            && sourceLine.Groups[1].Value.Split(',').Select(n => n.Trim()).Select(n => around.Parts.FirstOrDefault(pt => pt.Alias == n)).ToList() is var aliased && aliased.All(p => p != null))
         {
-            if (start < sourceLine.Length) return Line(part.IsFile ? part.At : Table(part.Source)?.At ?? part.At);
-            if (!part.IsFile && Column(Table(part.Source), word) is { } theirs) return Is(theirs);
+            if (start < sourceLine.Length) return aliased.FirstOrDefault(p => p!.Alias == word) is { } part ? Line(part.IsFile ? part.At : Table(part.Source)?.At ?? part.At) : null;
+            foreach (var p in aliased)
+                if (!p!.IsFile && Column(Table(p.Source), word) is { } theirs) return Is(theirs);
         }
         if (indented && Column(around, word) is { } under) return Is(under);
         if (Line(Table(word)?.At ?? decl.Views.FirstOrDefault(v => v.Name == word)?.At ?? decl.Charts.FirstOrDefault(c => c.Name == word)?.At
@@ -2178,6 +2180,7 @@ public sealed partial class Server(JsonRpc rpc)
         ("lines", "of a table from a text file read by a pattern: only the lines this finds are read, the others are left out first (lines \"^\\d{2}:\\d{2}:\\d{2}\")"),
         ("rest", "of a table from a text file read by a pattern: the column the lines under a row go into (a stack trace, a message on the line after its time), not its last group (rest 本文)"),
         ("zone", "the zone of the table's times that are written without one (zone +09:00): they are then not said to be of another zone than those written with it"),
+        ("format", "of a table from a text file (a log written as text): each line as it is written, its columns in braces (format \"{時刻:datetime} => [{重さ}] {内容}\"; types datetime, date, time, int, number, word, text; a space is any blanks; the last column runs to the end of the line)"),
         ("pattern", "of a table from a text file (a log written as text): the regular expression each line is read by, its named groups the columns (pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\")"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
         ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),

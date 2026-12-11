@@ -34,13 +34,17 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    Text in columns at fixed places: a `table … from x.txt` with `widths` (section 3 of `write`);
    `soro_inspectFile` gives the widths it would cut by.
    **A log written as text** (`2027-01-05 10:00:01 [ERROR] …`): `soro_inspectFile` says so, shows
-   its first lines and gives a `pattern` to start from. Check the pattern against those lines:
+   its first lines and gives a `format` to start from: the line as it is written, its columns in
+   braces. Check it against those lines:
    ```
    table app from app.log
-     pattern "^(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] (?<内容>.*)$"
+     format "{時刻:datetime} [{重さ}] {内容}"
    ```
-   Its named groups are the columns. A line the pattern does not find goes on the row above, in its
-   last column (a stack trace stays with its error); `line()` is the row's first line.
+   `{NAME:TYPE}` is a column (types: `datetime`, `date`, `time`, `int`, `number`, `word`, `text`);
+   `{NAME}` runs to the next blank, the last to the end of the line; a blank is any blanks, and the
+   rest is as written (`[`, `]`, `=>`, `-`). A line the format does not read goes on the row above,
+   in its last column (a stack trace stays with its error); `line()` is the row's first line. A line
+   no format says: `pattern "REGEX"` instead, its named groups the columns.
    **A log that writes its message on the line under its time** (a robot's:
    `2026-12-03T11:35:48+09:00 => [ERROR] [UiPath.Service.UserHost] [25.10.19.0]`, then
    `System.TimeoutException: Connect timed out`): the line with the time holds only tags, and what
@@ -48,7 +52,7 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    ```
    table robot from Robot.log
      rest 本文
-     pattern "^(?<時刻>\S+)\s+=>\s*\[(?<重さ>\w+)\]\s+(?<内容>.*)$"
+     format "{時刻:datetime} => [{重さ}] {内容}"
    ```
    The lines under each row go into `本文`, not into `内容`: ask `本文 has "Exception"`, group by
    `shape(本文)`. **Never leave them out with `lines` there**: the rows would all be INFO with nothing
@@ -65,26 +69,37 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    the value: write `mask secrets` under the table and tell the user (it is a finding of its own). To put such
    a log with others, name the table as a source: `from app, db` (a table is named by its own name; a
    file named among them takes `as`: `from app, db.csv as db`). Several logs written as text: a table
-   each, with its own `pattern` (each is its own grid in the preview, and says its own rows), then
+   each, with its own `format` (each is its own grid in the preview, and says its own rows), then
    one table of them all:
    ```
    table studio from Studio/*.log
-     pattern "^(?<時刻>\S+ \S+) (?<重さ>\w+) (?<内容>.*)$"
+     format "{時刻:datetime} {重さ} {内容}"
    table robot from Robot.log
      rest 本文
-     pattern "^(?<時刻>\S+)\s+=>\s*\[(?<重さ>\w+)\]\s+(?<内容>.*)$"
-   table 全体 from studio, robot
+     format "{時刻:datetime} => [{重さ}] {内容}"
+   table oidc from Oidc.log
+     rest 本文
+     format "{時刻:datetime} => [{重さ}] {内容}"
+   table 全体 from studio, robot, oidc
      zone +09:00
      col 時刻
      col 重さ = level(重さ)
      col 内容
-       robot = if(本文 = "", 内容, 本文)
+       robot, oidc = 本文 ?? 内容
    ```
+   `robot, oidc = …`: one formula for those sources. A row `rest` puts no line under has `本文`
+   empty (not ""), so `本文 ?? 内容` is its own line then.
    A text log named straight in `from` is said (SR223): it is no rows of JSON. `col 重さ = level(重さ)`
    is the same formula in each source (its own `重さ`; `level` makes INF, Information and INFO one Info);
    a line under it is a source it differs in. `exception(本文)` is the first exception a row names.
    Times without a zone beside times with one (+09:00) are said (SR228): when they are of the same
    clock, say it with `zone +09:00` (at the margin, for the book).
+   **Summing up the errors of several sources**: group by the source too, `by 元, 型`, or a pivot of
+   each: a `top 20` of them all is the largest source's (195 of Studio's once hid an Oidc
+   `AuthorizeSignIn timed out` and a Helm error that a session before had found). **An event without
+   its end** (a job started and never finished): look at every source about its time,
+   `全体 where 日時 >= … and 日時 <= … sort 日時`: another source often says why (Studio's
+   `Waiting for ExecutionCompleted timed out`).
 2. **One table for all of them**, the rows of each source one under another, by time:
    ```
    table 全体 from app/web.log as web, db.csv as db
@@ -232,6 +247,9 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
 3. **A silence**: the line after which nothing happened for long (of the same thread):
    `col 次まで = (next(時刻 by スレッド) ?? 時刻) - 時刻`, then `max(app.次まで)` or a table sorted by it.
    (`prev` the same way: the time since the line before. Both are empty at the ends: `?? 時刻`.)
+   **How often** something comes (a heartbeat, a retry): the same column of its rows alone, then the
+   median, `median(app.次まで where 内容 has "Heartbeat")`: of the rows of that kind,
+   `col 次まで = next(時刻 where 内容 has "Heartbeat") - 時刻`.
 
 **In a table of several logs**, the duration of one source only:
 - a column for every source, then choose by the source: `col 所要 = web.elapsed_ms * 1ms, db.所要`

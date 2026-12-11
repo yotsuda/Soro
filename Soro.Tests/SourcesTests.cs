@@ -350,7 +350,8 @@ public class SourcesTests
         File.WriteAllText(Path.Combine(dir, "app.log"), TextLog);
         var said = Inspector.Describe(Path.Combine(dir, "app.log"));
         Assert.Contains("is a text, not rows", said);
-        var pattern = said.Split('\n').Single(l => l.TrimStart().StartsWith("pattern ")).Trim();
+        // (Said as the line is written, `format`, when that reads it: else `pattern`.)
+        var pattern = said.Split('\n').Single(l => l.TrimStart().StartsWith("format ") || l.TrimStart().StartsWith("pattern ")).Trim();
         // The pattern it gives reads the log.
         var wb = new Workbook($"table app from app.log\n  {pattern}\n", dir);
         Assert.Empty(wb.Diagnostics);

@@ -524,11 +524,12 @@ public static partial class GridEditor
             // it), not the table's it is under; the alias before it is no column.
             int sourceFrom = -1;
             bool sourceMine = false;
-            if (!margin && block is { Parts.Count: > 0 } && System.Text.RegularExpressions.Regex.Match(line, @"^\s+([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } sourceLine
-                && block.Parts.FirstOrDefault(pt => pt.Alias == sourceLine.Groups[1].Value) is { } part)
+            // (`    robot, oidc = …`: of each of those sources.)
+            if (!margin && block is { Parts.Count: > 0 } && System.Text.RegularExpressions.Regex.Match(line, @"^\s+((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)*[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } sourceLine
+                && sourceLine.Groups[1].Value.Split(',').Select(n => block.Parts.FirstOrDefault(pt => pt.Alias == n.Trim())).ToList() is var parts && parts.All(p => p != null))
             {
                 sourceFrom = sourceLine.Length;
-                sourceMine = !part.IsFile && made.Contains(part.Source);
+                sourceMine = parts.Any(p => !p!.IsFile && made.Contains(p.Source));
             }
             string trimmed = line.TrimStart();
             if (trimmed.StartsWith("note ", StringComparison.Ordinal) || trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal)) continue;
@@ -614,7 +615,7 @@ public static partial class GridEditor
             var lines = bookText.Replace("\r\n", "\n").Split('\n');
             int head = wb.LineOf(t.Decl.At) - 1, written = -1;
             for (int l = head; l < lines.Length && (l == head || lines[l].Length == 0 || char.IsWhiteSpace(lines[l][0])); l++)
-                if (lines[l].TrimStart().StartsWith("pattern ", StringComparison.Ordinal)) { written = l; break; }
+                if (lines[l].TrimStart().StartsWith("pattern ", StringComparison.Ordinal) || lines[l].TrimStart().StartsWith("format ", StringComparison.Ordinal)) { written = l; break; }
             if (written < 0 || PatternRows.NameSpans(lines[written], column.Name) is not { Count: > 0 } spans)
                 return GridChange.Refuse($"'{column.Name}' is named in the pattern of '{t.Name}' in a way this cannot find: rename it in the pattern.");
             edits.AddRange(spans.Select(s => new LineEdit(bookPath, written, s.From, s.To, name)));
