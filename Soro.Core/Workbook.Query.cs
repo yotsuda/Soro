@@ -116,7 +116,11 @@ public sealed partial class Workbook
         }
         var made = new List<(Column Column, Formula Formula)>();
         List<Column>? only = null;
-        if (asked.Groups["show"] is { Success: true } show && ((only = Showing(t, show.Value, made, out var badShow)) == null || !Made(t, about, made, about.Count, out badShow))) return badShow;
+        if (asked.Groups["show"] is { Success: true } show)
+        {
+            if (!Showing(t, show.Value, made, out var listed, out var badShow) || !Made(t, about, made, about.Count, out badShow)) return badShow;
+            only = listed;
+        }
         var told = new StringBuilder();
         moments = [.. moments.Distinct()];
         told.AppendLine($"{t.Name}{narrowed}: {about.Count} rows {asked.Groups[3].Value.Trim()} of {moments.Count} moments, by {time.Name}");
@@ -256,7 +260,11 @@ public sealed partial class Workbook
             if (about.Count == 0) return told.ToString().TrimEnd();
             var made = new List<(Column Column, Formula Formula)>();
             List<Column>? columns = null;
-            if (asked.Groups["show"] is { Success: true } show && ((columns = Showing(marking, show.Value, made, out var badShow)) == null || !Made(marking, about, made, about.Count, out badShow))) return badShow;
+            if (asked.Groups["show"] is { Success: true } show)
+            {
+                if (!Showing(marking, show.Value, made, out var listed, out var badShow) || !Made(marking, about, made, about.Count, out badShow)) return badShow;
+                columns = listed;
+            }
             bool sign = around > 0 || within != null || named.Count > 0;
             // (Which are the marked ones, and which named, is said before each line: with rows about them, or with rows named.)
             void Signed(IReadOnlyList<int> rows, int of)
@@ -326,7 +334,7 @@ public sealed partial class Workbook
     // `Columns`: the columns asked for after the table's name (`TABLE show A, B`), null when none were (then all of them).
     // `sort A, B desc` and `top N` after: in that order, so many of them, as the lines under a table say it (DESIGN.md §11.94).
     // `showing`: how many of the rows will be shown, the first: a formula `show` says is calculated for those.
-    (TableData Table, List<int> Rows, List<Column>? Columns)? RowsOf(string text, int showing, out string? said)
+    (TableData Table, List<int> Rows, List<Column>? Columns)? RowsOf(string text, int showing, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said)
     {
         said = null;
         (text, var sort, var top) = SortTop(text);
@@ -341,7 +349,11 @@ public sealed partial class Workbook
         Note(t.Rows);
         var made = new List<(Column Column, Formula Formula)>();
         List<Column>? only = null;
-        if (m.Groups[2].Success && (only = Showing(t, m.Groups[2].Value, made, out said)) == null) return null;
+        if (m.Groups[2].Success)
+        {
+            if (!Showing(t, m.Groups[2].Value, made, out var listed, out said)) return null;
+            only = listed;
+        }
         var rows = new List<int>();
         if (!m.Groups[3].Success) rows.AddRange(Listed(t));
         else
@@ -382,20 +394,20 @@ public sealed partial class Workbook
     // The columns `show` names of a table, in that order (`TABLE show A, B`, of a list of rows, about a moment, about the
     // marked rows: the same everywhere, DESIGN.md §11.112). What it says that is no column of the table, a formula
     // (`left(内容, 200)`, `n = len(内容)`), is a column of its own, put in `made` to be calculated for the rows asked for
-    // alone once they are known (DESIGN.md §11.102). Null with what is wrong in `said`.
-    List<Column>? Showing(TableData t, string list, List<(Column Column, Formula Formula)> made, out string? said)
+    // alone once they are known (DESIGN.md §11.102). False with what is wrong in `said`.
+    bool Showing(TableData t, string list, List<(Column Column, Formula Formula)> made, out List<Column> only, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said)
     {
         said = null;
-        var only = new List<Column>();
+        only = [];
         foreach (var name in TopLevelParts(list).Select(n => n.Trim()))
         {
-            if (name.Length == 0) { said = $"a column is missing after `{t.Name} show`: write `{t.Name} show A, B`"; return null; }
+            if (name.Length == 0) { said = $"a column is missing after `{t.Name} show`: write `{t.Name} show A, B`"; return false; }
             if (t.Find(name) is null && !Regex.IsMatch(name, @"^distinct\s", RegexOptions.IgnoreCase) && !Lexer.IsName(name))
             {
                 var named = Regex.Match(name, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
                 Formula formula;
                 try { formula = ExprParser.Parse(named.Success ? named.Groups[2].Value : name); }
-                catch (SyntaxException ex) { said = $"cannot read '{name}': {ex.Message}"; return null; }
+                catch (SyntaxException ex) { said = $"cannot read '{name}': {ex.Message}"; return false; }
                 var shown = new Column(named.Success ? named.Groups[1].Value : name, ColumnKind.Data);
                 made.Add((shown, formula));
                 only.Add(shown);
@@ -406,16 +418,16 @@ public sealed partial class Workbook
                 said = Regex.Match(name, @"^distinct\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } distinct
                     ? $"each value once, with how many rows have it: {t.Name} by {distinct.Groups[1].Value}"
                     : $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)})";
-                return null;
+                return false;
             }
             if (!only.Contains(column)) only.Add(column);
         }
-        return only;
+        return true;
     }
 
     // The formulas `show` says, calculated for the rows that will be shown alone (a log of a million lines asked `show
     // left(内容, 200)` shows 20 of them). False with what is wrong in `said`.
-    bool Made(TableData t, IReadOnlyList<int> rows, List<(Column Column, Formula Formula)> made, int showing, out string? said)
+    bool Made(TableData t, IReadOnlyList<int> rows, List<(Column Column, Formula Formula)> made, int showing, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? said)
     {
         said = null;
         foreach (var (shown, formula) in made)
