@@ -444,6 +444,12 @@ public static class ChartLooks
 public sealed class BookDecl
 {
     /// <summary>
+    /// The columns whose `col` line could not be read, by table: what speaks of one is not said again (`'タイムアウト' has
+    /// no column '区間'` beside the finding of the line itself: one mistake, one finding. DESIGN.md §11.111).
+    /// </summary>
+    public HashSet<(string Table, string Column)> UnreadColumns { get; } = [];
+
+    /// <summary>
     /// `mark at FILE:LINE, …` at the margin: rows of the files that are bookmarked, in every table of the book that reads
     /// them (a row of a file is the same row whichever table shows it). A mark by a condition stands under its table.
     /// </summary>

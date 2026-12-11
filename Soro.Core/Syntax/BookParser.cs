@@ -577,7 +577,15 @@ public static partial class BookParser
 
                 case "col":
                 {
-                    var col = s.Read("col", () => Col(rest, s));
+                    ColDecl col;
+                    try { col = s.Read("col", () => Col(rest, s)); }
+                    catch (SyntaxException)
+                    {
+                        int k = 0;
+                        while (k < rest.Length && Lexer.IsNameChar(rest[k])) k++;
+                        if (k > 0) Book.UnreadColumns.Add((table.Name, rest[..k]));
+                        throw;
+                    }
                     table.Cols.Add(Sourced(table, col));
                     return col;
                 }
@@ -914,7 +922,7 @@ public static partial class BookParser
         if (tail.StartsWith('='))
         {
             var expr = tail[1..];
-            int colon = IndexOutsideQuotes(expr, ":");
+            int colon = TypeColon(expr);
             if (colon >= 0)
             {
                 type = expr[(colon + 1)..].Trim();
@@ -931,6 +939,25 @@ public static partial class BookParser
             throw new SyntaxException("write: col NAME : TYPE, or col NAME = EXPRESSION");
         }
         return new ColDecl(name, s) { TypeText = type, Formula = formula, Note = note };
+    }
+
+    // Where the type of a calculated column begins (`= 単価 * 数量 : 円`): a colon outside quotes and brackets that is not
+    // in a time (`if(時刻 < 2026-12-02 15:08:38, …)`: the colon of 15:08 was taken for it, and the formula cut there, so
+    // a time was refused under a table and taken in a question. DESIGN.md §11.111). -1: none.
+    static int TypeColon(string expr)
+    {
+        bool quoted = false;
+        int depth = 0;
+        for (int i = 0; i < expr.Length; i++)
+        {
+            char ch = expr[i];
+            if (ch == '"') quoted = !quoted;
+            else if (quoted) continue;
+            else if (ch is '(' or '[') depth++;
+            else if (ch is ')' or ']') depth--;
+            else if (ch == ':' && depth == 0 && !(i > 0 && char.IsAsciiDigit(expr[i - 1]) && i + 1 < expr.Length && char.IsAsciiDigit(expr[i + 1]))) return i;
+        }
+        return -1;
     }
 
     // `check` for an error when it does not hold, `warn` for a warning: the word that begins the line says it, as every

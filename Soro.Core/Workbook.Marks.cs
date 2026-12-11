@@ -102,16 +102,31 @@ public sealed partial class Workbook
     [System.Text.RegularExpressions.GeneratedRegex(@"^\s*[^:""\s][^""]*:\d+\s*$")]
     private static partial System.Text.RegularExpressions.Regex PlaceSaid();
 
-    // Each row of a table by its place, as `at` says it (`全体["Robot.log:75177"]`): worked out once a version, the first
-    // time a row is named so.
-    IReadOnlyDictionary<string, int> RowsAt(TableData t) => _rowsAt.GetOrAdd(t, table =>
+    // The row of a table at a place, as `at` or `mark at` says it (`全体["Robot.log:75177"]`, `robot["internal/Robot0.log:37245"]`:
+    // the file by as much of its path as tells it): the row, or what is wrong (no row there, or more than one file of that
+    // name). Each row by the file and the line it is read from, the line first: naming every row as `at` does took 35
+    // seconds of a robot's 75,000 (DESIGN.md §11.111).
+    (int Row, string? Wrong) RowAt(TableData t, string place) => _rowAt.GetOrAdd((t, place.Trim()), key =>
     {
-        var at = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var (table, said) = key;
+        int colon = said.LastIndexOf(':');
+        if (colon <= 0 || !int.TryParse(said[(colon + 1)..], out int n)) return (-1, $"'{said}' is no place: a file and its line, Robot.log:120");
+        string file = said[..colon].Replace('\\', '/');
+        var found = new List<(int Row, string File)>();
         for (int r = 0; r < table.RowCount; r++)
-            if (PlaceName(table, r) is { } place) at.TryAdd(place, r);
-        return at;
+        {
+            var (under, at, _) = Under(table, r);
+            if (under == null || RowPlace(under, at) is not var (path, line) || (Headless(under, path) ? line : line + 1) != n || !Names(file, path)) continue;
+            found.Add((r, path));
+        }
+        return found.Select(f => f.File).Distinct(StringComparer.OrdinalIgnoreCase).Count() switch
+        {
+            0 => (-1, $"no row of '{table.Name}' is at {said}: a row is named by its place as `at` gives it (a question lists it)"),
+            1 => (found[0].Row, null),
+            _ => (-1, $"'{file}' names {found.Count} files '{table.Name}' reads ({string.Join(", ", found.Select(f => FileName(f.File)).Distinct().Take(3))}): name one by its folder too, {table.Name}[\"{FileName(found[0].File)}:{n}\"]"),
+        };
     });
-    readonly System.Collections.Concurrent.ConcurrentDictionary<TableData, IReadOnlyDictionary<string, int>> _rowsAt = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(TableData, string), (int, string?)> _rowAt = new();
 
     /// <summary>Where a row is written, as `mark at` names it: the file and its line (`db.csv:3`, the line as the file has it). Null: in no file.</summary>
     public string? PlaceName(TableData t, int row)

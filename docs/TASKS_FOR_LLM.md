@@ -212,7 +212,13 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    重さ >= 4 around 終わらないジョブ.最初 within 30s` (`where` narrows the table looked in; written after
    the window, it is not read). Of several moments, the rows of each come under it. A span of time
    with a condition: `全体 where 内容 has "Connect" around 2026-11-25 19:01 after 7d`. A row a finding
-   quotes, in a formula: `全体["Robot.log:75177"].内容`, by its place as `at` gives it.
+   quotes, in a formula: `全体["Robot.log:75177"].内容`, by its place as `at` gives it; kept as a
+   value, it is a row with its columns: `value 停止 = 全体["internal/Robot0.log:37245"]`, then
+   `起動.時刻 - 停止.時刻`. **When did it run?** A pivot of `rows 区間 = runs(時刻 gap 5min)` (a
+   run ends where 5 minutes pass without a row) with `col 開始 = min(時刻)`, `col 終了 = max(時刻)`,
+   under `where 発信 = "UiPath.Service.UserHost"`: the times it ran and stopped, not copied off a table.
+   An Execution.log writes the start and end of a job in the language of the machine (`実行開始`,
+   `Execution started`): search for both, or for the job's name.
    **Look at each version and writer over time**: `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 =
    count() by 元, 版` (or `発信`): a service stopped is where one version's last row is and the
    next's first is not, and an update is where a version gives way to another (a session took two

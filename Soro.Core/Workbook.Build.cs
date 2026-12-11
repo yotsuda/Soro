@@ -48,9 +48,16 @@ public sealed partial class Workbook
         }
     }
 
+    // `'t' has no column '区間'`, `unknown name '区間' (columns of 't': …)`: the table and the column a finding misses.
+    [System.Text.RegularExpressions.GeneratedRegex(@"'(?<t>[^']+)' has no column '(?<c>[^']+)'|unknown name '(?<d>[^']+)' \(columns of '(?<u>[^']+)'")]
+    private static partial System.Text.RegularExpressions.Regex MissingColumn();
+
     // (Said as a unit is made: it is the unit's to say again when a version after takes it.)
     void Say(Diagnostic said, Statement? at)
     {
+        // (What follows from a `col` line that could not be read: that line's finding says it. DESIGN.md §11.111.)
+        if (Decl.UnreadColumns.Count > 0 && said.Code is "SR201" or "SR205" && MissingColumn().Match(said.Message) is { Success: true } m
+            && Decl.UnreadColumns.Contains((m.Groups["t"].Success ? m.Groups["t"].Value : m.Groups["u"].Value, m.Groups["c"].Success ? m.Groups["c"].Value : m.Groups["d"].Value))) return;
         if (t_beside != null) Alone($"saying {said.Code}");
         lock (_said)
         {
@@ -727,7 +734,9 @@ public sealed partial class Workbook
         }
         else (t.Rows, t.Keeps) = (Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), [source.Rows]), true);
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
-        foreach (var c in source.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
+        // (Not those a pivot calculates in the source for its `rows`: their name is the pivot's, hidden in the source, and
+        // a table made from it that has a column of that name of its own was refused, SR204. DESIGN.md §11.111.)
+        foreach (var c in source.Columns.Where(c => !source.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl)))) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
     }
 
     // The table without a name under one that reads a file (or has rows in the book) and chooses some of them: it reads

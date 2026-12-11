@@ -320,8 +320,8 @@ public sealed partial class Workbook
                 if (table.Keys.Count == 0 && index.Keys.Count == 1 && Eval(index.Keys[0], ctx.Quiet()) is TextValue { S: var place } && PlaceSaid().IsMatch(place))
                 {
                     Note(table.Rows);
-                    if (!RowsAt(table).TryGetValue(place.Trim(), out int at))
-                        return Err("SR310", $"no row of '{head}' is at {place}: a row is named by its place as `at` gives it (a question lists it)");
+                    var (at, wrong) = RowAt(table, place);
+                    if (wrong != null) return Err("SR310", wrong);
                     v = new RowValue(table.Name, at);
                 }
                 else if (table.Keys.Count == 0) return Err("SR211", $"'{head}' has no key, so its rows cannot be named: add `key` under table {head}, or name a row of a file by its place, {head}[\"Robot.log:120\"]");

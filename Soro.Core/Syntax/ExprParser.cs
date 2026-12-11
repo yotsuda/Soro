@@ -289,6 +289,7 @@ public sealed class ExprParser
 
     Expr Call(Token name)
     {
+        if (name.Text == "runs") return Runs(name);
         Expect("(");
         var args = new List<Expr>();
         Expr? arg = null, where = null;
@@ -322,5 +323,36 @@ public sealed class ExprParser
         int end = Cur.End;
         Expect(")");
         return new CallExpr(name.Text, aggregate, args, arg, where, by, sort, name.Start, end);
+    }
+
+    // `runs(時刻 gap 5min)`: which run of rows a row is in, 1, 2, …, a run ending where so long passes without a row (a
+    // service up, then down for six days, then up again: the times it ran, as values, not read off a table and copied).
+    // In the order of the table, `by` as `prev` takes it. It is what two columns write, said in one:
+    // cumsum(if(prev(時刻) = empty or 時刻 - prev(時刻) >= 5min, 1, 0)). DESIGN.md §11.111.
+    Expr Runs(Token name)
+    {
+        const string how = "write runs(時刻 gap 5min): the rows in runs, a run ending where 5 minutes pass without a row (`by 発信` after it: the rows of each apart)";
+        Expect("(");
+        if (IsSym(")")) throw new SyntaxException(how);
+        var of = Coalesce();
+        if (!IsWord("gap")) throw new SyntaxException(how);
+        _pos++;
+        var gap = Coalesce();
+        var by = new List<string>();
+        if (IsWord("by"))
+        {
+            _pos++;
+            by.Add(ExpectName());
+            while (IsSym(",")) { _pos++; by.Add(ExpectName()); }
+        }
+        int end = Cur.End;
+        Expect(")");
+        int start = name.Start;
+        var before = new CallExpr("prev", true, [], of, null, by, null, start, end);
+        var breaks = new BinaryExpr("or",
+            new BinaryExpr("=", before, new EmptyLit(start, end), start, end),
+            new BinaryExpr(">=", new BinaryExpr("-", of, before, start, end), gap, start, end), start, end);
+        var step = new CallExpr("if", false, [breaks, new NumberLit(1, Unit.None, false, start, end), new NumberLit(0, Unit.None, false, start, end)], null, null, [], null, start, end);
+        return new CallExpr("cumsum", true, [], step, null, by, null, start, end);
     }
 }

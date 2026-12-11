@@ -1043,4 +1043,49 @@ public class LogReadingTests
         Assert.DoesNotContain("page 所見", File.ReadAllText(path));
         Assert.Contains("no block of the book starts `page 無い`", BookWriter.Propose(path, null, [new TextEdit("", "x", Block: "page 無い")]).Message);
     }
+
+    [Fact]
+    public void A_time_in_a_calculated_column_is_not_taken_for_its_type()
+    {
+        var wb = new Workbook("table t\n  key k\n  col 時刻 : datetime\n  col a = if(時刻 < 2026-12-02 15:08:38, \"前\", 時刻 < 2026-12-04T00:17:31, \"中\", \"後\")\n  col b = (時刻 - 2026-12-02 00:00).hours : number\n  - x, 2026-12-02 10:00:00\n  - y, 2026-12-03 10:00:00\n", TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var t = wb.FindTable("t")!;
+        Assert.Equal(["前", "中"], Enumerable.Range(0, 2).Select(r => wb.Format(wb.GetCell(t, r, t.Find("a")!)).Trim()));
+        Assert.Equal("10", wb.Format(wb.GetCell(t, 0, t.Find("b")!)).Trim());
+    }
+
+    [Fact]
+    public void What_a_column_that_cannot_be_read_takes_from_it_is_not_said_again()
+    {
+        var wb = new Workbook("table t\n  key k\n  col n : number\n  col 区間 = if(n < 1, \"a\" \"b\")\n  col m = 区間\n  - x, 1\npivot p from t\n  rows 区間\n  col c = count()\ncheck sum(t.区間) = 0\n", TestDirs.New());
+        var errors = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
+        Assert.Equal("SR110", Assert.Single(errors).Code);
+    }
+
+    [Fact]
+    public void Runs_numbers_the_rows_by_the_silences_between_them()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 A one\n2026-12-01 10:01:00 B one\n2026-12-01 10:02:00 A two\n2026-12-01 11:00:00 A three\n2026-12-01 11:03:00 B two\n");
+        var wb = new Workbook("table t from a.log\n  format \"{時刻:datetime} {発信} {内容}\"\n  col 塊 = runs(時刻 gap 10min)\n  col 各 = runs(時刻 gap 30min by 発信)\npivot 稼働 from t\n  where 発信 = \"A\"\n  rows 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var t = wb.FindTable("t")!;
+        Assert.Equal(["1", "1", "1", "2", "2"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(t, r, t.Find("塊")!)).Trim()));
+        Assert.Equal(["1", "1", "1", "2", "2"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(t, r, t.Find("各")!)).Trim()));
+        Assert.Equal(2, wb.FindTable("稼働")!.RowCount);
+        Assert.Contains("write runs(時刻 gap 5min)", new Workbook("table t from a.log\n  format \"{時刻:datetime} {発信} {内容}\"\n  col 塊 = runs(時刻)\n", dir).Diagnostics.First(d => d.Code == "SR110").Message);
+    }
+
+    [Fact]
+    public void A_row_named_by_its_place_with_its_folder_is_a_value_with_its_columns()
+    {
+        var dir = TestDirs.New();
+        Directory.CreateDirectory(Path.Combine(dir, "internal"));
+        File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 Info outer\n");
+        File.WriteAllText(Path.Combine(dir, "internal", "a.log"), "2026-12-01 09:00:00 Info stop\n2026-12-01 09:05:00 Info start\n");
+        var wb = new Workbook("table t from a.log, internal/a.log\n  format \"{時刻:datetime} {重さ} {内容}\"\nvalue 停止 = t[\"internal/a.log:1\"]\nvalue 起動 = t[\"internal/a.log:2\"]\nvalue 間 = 起動.時刻 - 停止.時刻\nvalue 二つ = t[\"a.log:1\"]\n", dir);
+        Assert.Equal("stop", wb.Format(wb.Evaluate("停止.内容")).Trim());
+        Assert.Equal("0:05:00", wb.Format(wb.Evaluate("間")).Trim());
+        Assert.Contains("names 2 files", Assert.IsType<ErrorValue>(wb.Evaluate("二つ")).Message);
+    }
 }

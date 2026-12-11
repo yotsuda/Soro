@@ -153,6 +153,10 @@ without a type takes the narrowest one all its cells fit.
   スレッド)` is the time of the first answer after this line on its thread (a request and its answer
   on two lines with no id to join them); `prev(x where …)` the last before; `cumsum(1 where …)` how
   many up to here. The clauses go `where`, `by`, `sort`.
+- Runs: `runs(時刻 gap 5min)` is which run of rows this row is in, 1, 2, …: a run ends where 5 minutes
+  pass without a row (`by 発信`: the rows of each writer apart). The times a service ran, as values:
+  a pivot of `rows 区間 = runs(時刻 gap 5min)` with `col 開始 = min(時刻)`, `col 終了 = max(時刻)`.
+- A time is written as a log writes it, anywhere in a formula: `if(時刻 < 2026-12-02 15:08:38, "前", "後")`.
 
 Units are calculated: `人日 × 円/人日` is `円`, and `円 + 人日` is an error. Numbers are decimal:
 0.1 + 0.2 is 0.3.
