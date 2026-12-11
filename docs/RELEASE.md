@@ -20,8 +20,10 @@
 - Marketplace のトークンをリポジトリのシークレット `VSCE_PAT` に入れる。
   Marketplace → Manage で、パブリッシャー `yotsuda` を持つ Microsoft アカウントの PAT を作る
   （Organization: All accessible organizations、Scopes: Marketplace の Manage）。Lily#・Kakiwari と同じパブリッシャー。
-- スクリーンショットを `editors/vscode/media/` に置き、`editors/vscode/README.md` から参照する
-  （画像は GitHub の raw URL から読まれるので、push されている必要がある）。まだ無い。
+- スクリーンショットは `editors/vscode/media/screenshots/` にあり、`editors/vscode/README.md` が GitHub の raw URL
+  （`raw.githubusercontent.com/yotsuda/Soro/main/…`）で参照する（2026-12-12）。パッケージには入れない（`.vscodeignore`）。
+  README の画像は main に push されてから見える: タグより先に main を push する。撮り方は samples/tour の本と
+  `C:\Data` に作った大きな CSV・JSON Lines（作るスクリプトはリポジトリに入れていない）。
 - 名前の重なり（2026-12-06 に検索で調べた範囲）: Marketplace に "Soro" という拡張は見つからなかった。
   米国に SORO の登録商標が 1 件ある（登録 5680610、2019 年。指定商品は未確認）。大麻業界向けの CRM の
   会社 Soro Software（2019 年に買収された）も同名。表計算・CSV の製品は見つからなかった。
