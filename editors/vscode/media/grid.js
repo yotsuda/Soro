@@ -841,10 +841,14 @@
             formulas = t.columns.map(c => [c.formula ? `${c.name} = ${c.formula}` : null, c.note].filter(Boolean).join('\n'));
             totals = t.totals || null;
             totalLines = t.totalLines || [];
-            // While a cell is typed the columns keep their widths: they change only with the columns themselves.
+            // While a cell is typed the columns keep their widths, so that they do not jump about; a column whose values no
+            // longer fit is widened, never narrowed (the data of a book changed on the disk, and a pivot's sums grew longer
+            // than the cells left from before: "32,496.5 U…"). A width the reader chose stays (useKept).
             // (Wide enough for the name and the button of the column's filter beside it.)
             // (And in a pivot, the columns its rows are grouped by have the mark that opens a row before the name.)
-            if (!same || before !== columns) { widths = t.widths.map((w, c) => Math.max(pixels(w), filterable ? Math.min(lettersOf(header[c] || '') * 8 + 46, 360) : 0) + (t.pivot && t.columns[c].kind === 'key' ? 18 : 0)); useKept(); }
+            const fitting = t.widths.map((w, c) => Math.max(pixels(w), filterable ? Math.min(lettersOf(header[c] || '') * 8 + 46, 360) : 0) + (t.pivot && t.columns[c].kind === 'key' ? 18 : 0));
+            widths = !same || before !== columns ? fitting : widths.map((w, c) => Math.max(w, fitting[c]));
+            useKept();
             if (same) stale(); else fresh();
         }
         drawTabs();
