@@ -72,7 +72,7 @@ At the left edge:
 
 | line | meaning |
 |---|---|
-| `book TITLE` | the book; `note TEXT` under it says what it is for |
+| `book TITLE` | the book's title, shown at the head of the preview and the report; may be left out (nothing else depends on it). `note TEXT` under it says what it is for |
 | `value NAME = EXPRESSION` | one value: a rate, a budget, a version to compare |
 | `table NAME from FILE.csv` | reads a CSV file (`.tsv` and `.tab` too; the encoding and the sign between fields are found from the file); `runs/*.csv` reads several with the same header, and so does a list with commas between (`from A.csv, B.csv`: in that order) |
 | `table NAME from FILE.txt` with `widths 8, 22, 6` under it | reads a text whose columns stand at fixed places: each column that wide in places of the line (a kana, a kanji or a full-width letter takes two), the last taking what is left. The first line names the columns, or `names A, B, C` does (`names` under a table from a CSV file too: one without a line of names, whose first line is then a row). Empty lines and lines that only rule the table off (`----`) are no rows. Read only |
