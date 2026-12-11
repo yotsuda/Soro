@@ -1,6 +1,6 @@
 {
   "name": "soro",
-  "displayName": "Soro CSV Spreadsheet",
+  "displayName": "Soro CSV and Log Spreadsheet",
   "description": "%description%",
   "version": "0.1.0",
   "publisher": "yotsuda",
@@ -30,6 +30,12 @@
     "pivot",
     "excel",
     "calculation",
+    "log",
+    "log analysis",
+    "json",
+    "jsonl",
+    "tsv",
+    "timeline",
     "ai",
     "japanese"
   ],

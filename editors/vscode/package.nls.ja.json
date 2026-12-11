@@ -1,5 +1,5 @@
 {
-  "description": "Soro: CSV を、テキストの横の速いグリッドで。範囲の選択・コピー・カット・貼り付け（Excel からも）。本（.soro）を置けば、型・計算の列・ピボット・検算が足されます。",
+  "description": "どんな大きさの CSV も表計算のグリッドに。ログも読めます（テキストの行、JSON Lines、いくつものファイルを 1 本の時系列に）。遅い行やエラーを探せます。データの横に置く本（.soro）は AI にも書け、型・計算の列・ピボット・検査を足します。",
   "editor.sheet": "Soro のグリッド",
   "editor.preview": "Soro のプレビュー",
   "editor.rows": "Soro のグリッド（JSON の行）",

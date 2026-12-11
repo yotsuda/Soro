@@ -1,5 +1,5 @@
 {
-  "description": "Soro: CSV files as a fast grid beside their text, and a spreadsheet language on top. Select, copy, cut and paste blocks, from Excel too; add a book (.soro) for types, calculated columns, pivots and checks.",
+  "description": "A spreadsheet for CSV files of any size, which reads logs too (text lines, JSON Lines, many files joined into one timeline) to find the slow lines and the errors. A book beside the data, which an AI can write, gives it types, calculated columns, pivots and checks.",
   "editor.sheet": "Soro Grid",
   "editor.preview": "Soro Preview",
   "editor.rows": "Soro Grid (rows of JSON)",

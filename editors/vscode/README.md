@@ -1,4 +1,4 @@
-# Soro CSV Spreadsheet
+# Soro CSV and Log Spreadsheet
 
 **A CSV file of any size, as a spreadsheet in VS Code — and spreadsheets as code, for you and your AI.**
 
