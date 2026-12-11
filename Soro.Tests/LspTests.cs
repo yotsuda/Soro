@@ -323,6 +323,35 @@ public class LspTests
     }
 
     [Fact]
+    public async Task A_table_among_its_own_sources_is_looked_in_once_for_a_name()
+    {
+        // (A name looked for in the sources of a table made of several, which are each other's or the table itself: it
+        // went round them until the server's stack ran out, and the server with it.)
+        const string book = """
+            table c
+              key k
+              - 1
+
+            table a from b as x, c as y
+              col n = z
+              col w = k
+
+            table b from a as p, c as q
+              col m = z
+
+            table d from d as s, c as t
+              col o = z
+            """;
+        var (rpc, _, uri, _) = await Open(book);
+        var lines = book.Replace("\r\n", "\n").Split('\n');
+        async Task<JsonElement> From(int line, string word) =>
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/definition", new { textDocument = new { uri }, position = new { line = line - 1, character = lines[line - 1].IndexOf(word, StringComparison.Ordinal) + 1 } });
+        foreach (var line in new[] { 6, 10, 13 })
+            Assert.NotEqual(JsonValueKind.Object, (await From(line, "z")).ValueKind);
+        Assert.Equal(1, (await From(7, "k")).GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+    }
+
+    [Fact]
     public async Task A_name_on_a_line_of_a_source_is_that_sources_column_to_go_to_and_to_rename()
     {
         const string book = """

@@ -10,7 +10,7 @@ namespace Soro.Syntax;
 /// what is put together of statements (a table, the book) is put together again.
 /// </para>
 /// </summary>
-public static class BookParser
+public static partial class BookParser
 {
     /// <summary>The declarations of a book's text, with what cannot be read in it.</summary>
     public static BookDecl Parse(string text, List<Diagnostic> diagnostics)
@@ -361,7 +361,7 @@ public static class BookParser
                         const string how = "at the margin a mark names rows of files: mark at FILE:LINE, FILE:LINE (a mark by a condition stands under its table: mark CONDITION)";
                         if (rest != "at" && !rest.StartsWith("at ", StringComparison.Ordinal)) throw new SyntaxException(how);
                         var named = SplitOutside(rest[2..], ',').Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
-                        if (named.Count == 0 || named.Any(one => !System.Text.RegularExpressions.Regex.IsMatch(one, @":\d+$"))) throw new SyntaxException(how);
+                        if (named.Count == 0 || named.Any(one => !LineOfFile().IsMatch(one))) throw new SyntaxException(how);
                         return new MarkDecl(null, named, s);
                     }));
                     return null;
@@ -474,7 +474,8 @@ public static class BookParser
                 throw new SyntaxException($"'{keyword}' belongs under pivot{(keyword == "across" ? " or view" : "")} (under table: {tableWords})");
             // Further in, under a column of a table of several sources: what it is in one of them, by its name (`web = ts`),
             // or in several, with commas between (`robot, oidc = 本文 ?? 内容`: one formula, DESIGN.md §11.104).
-            var several = indent >= 4 && table.Parts.Count > 1 ? System.Text.RegularExpressions.Regex.Match(keyword + " " + rest, @"^((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)+[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)(.*)$") : null;
+            var several = indent >= 4 && table.Parts.Count > 1 && rest.Contains('=') && (keyword.Contains(',') || rest.Contains(','))
+                ? SeveralSources().Match(keyword + " " + rest) : null;
             if (several is { Success: true } && _lastCol is { } among)
             {
                 var names = several.Groups[1].Value.Split(',').Select(n => n.Trim()).ToList();
@@ -490,7 +491,7 @@ public static class BookParser
                 table.Cols[table.Cols.FindLastIndex(c => c.At == among.At)] = BySource(table, among);
                 return among;
             }
-            if (indent >= 4 && _lastCol is { } over && table.Parts.Count > 1 && table.Parts.Any(p => p.Alias == keyword) && System.Text.RegularExpressions.Regex.IsMatch(rest, @"^=(?!=)"))
+            if (indent >= 4 && _lastCol is { } over && table.Parts.Count > 1 && IsAssigned(rest) && table.Parts.Any(p => p.Alias == keyword))
             {
                 if (_bySourceAt != over.At)
                 {
@@ -505,7 +506,7 @@ public static class BookParser
             }
             // (What the other sources are, as other languages say it, `else =` or `default =`: it is the formula on the
             // column's own line. DESIGN.md §11.102.)
-            if (indent >= 4 && _lastCol is { } above && table.Parts.Count > 1 && keyword is "else" or "default" or "otherwise" or "_" && System.Text.RegularExpressions.Regex.IsMatch(rest, @"^=(?!=)"))
+            if (indent >= 4 && _lastCol is { } above && table.Parts.Count > 1 && keyword is "else" or "default" or "otherwise" or "_" && IsAssigned(rest))
                 throw new SyntaxException($"what '{above.Name}' is in the sources not named under it is the formula on its own line: col {above.Name} = {rest[1..].Trim()}, then a line for each source it differs in ({table.Parts[0].Alias} = …)");
 
             switch (keyword)
@@ -664,9 +665,13 @@ public static class BookParser
                     if (table.Lines != null) throw new SyntaxException("`lines` is said once for a table");
                     var text = rest.Trim();
                     if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the lines to read as a pattern in quotes: lines \"^\\d\\d:\\d\\d\"");
-                    try { _ = new System.Text.RegularExpressions.Regex(text[1..^1]); }
-                    catch (ArgumentException e) { throw new SyntaxException($"the pattern of `lines` cannot be read: {e.Message}"); }
-                    table.Lines = text[1..^1];
+                    // (Tried once for the statement: not each time the book is read again.)
+                    table.Lines = s.Read("lines", () =>
+                    {
+                        try { _ = new System.Text.RegularExpressions.Regex(text[1..^1]); }
+                        catch (ArgumentException e) { throw new SyntaxException($"the pattern of `lines` cannot be read: {e.Message}"); }
+                        return text[1..^1];
+                    });
                     return null;
                 }
                 case "zone":
@@ -680,7 +685,7 @@ public static class BookParser
                     if (table.SourceFile == null) throw new SyntaxException("`day` gives a day to the times of a text file: it stands under `table NAME from FILE.log`, with `format`");
                     if (table.Day != null) throw new SyntaxException("`day` is said once for a table");
                     var said = rest.Trim();
-                    table.Day = System.Text.RegularExpressions.Regex.IsMatch(said, @"^fileDate\(\s*\)$") ? "fileDate()"
+                    table.Day = FileDateCall().IsMatch(said) ? "fileDate()"
                         : DateOnly.TryParseExact(said, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _) ? said
                         : throw new SyntaxException(how);
                     table.DayAt = s;
@@ -852,7 +857,7 @@ public static class BookParser
             if (named.Count == 0) throw new SyntaxException("write: mark at \"KEY\", or mark CONDITION (a row of a file is marked at the margin of the book: mark at FILE:LINE)");
             foreach (var one in named)
             {
-                if (System.Text.RegularExpressions.Regex.IsMatch(one, @":\d+$") && one[0] != '"')
+                if (LineOfFile().IsMatch(one) && one[0] != '"')
                     throw new SyntaxException($"'{one}' is a row of a file: it is marked at the margin of the book, not under a table (it is that row in every table that reads the file). Write `mark at {one}` on a line of its own, set at the margin");
                 if (!(one.Length >= 2 && one[0] == '"' && one[^1] == '"'))
                     throw new SyntaxException($"'{one}' names no row: under a table a row is named by its key in quotes (\"設計\")");
@@ -1015,7 +1020,7 @@ public static class BookParser
         if (zone is "Z" or "z") return "Z";
         // (`zone local`: this machine's, as it is now: the clock the logs of this machine were written by.)
         if (zone == "local") { var o = TimeZoneInfo.Local.GetUtcOffset(DateTime.Now); return $"{(o < TimeSpan.Zero ? "-" : "+")}{o:hh\\:mm}"; }
-        if (!System.Text.RegularExpressions.Regex.IsMatch(zone, @"^[+-]\d{2}:\d{2}$")) throw new SyntaxException("write the zone as a time writes it: zone +09:00 (or zone Z; zone local for this machine's)");
+        if (!ZoneOffset().IsMatch(zone)) throw new SyntaxException("write the zone as a time writes it: zone +09:00 (or zone Z; zone local for this machine's)");
         return zone;
     }
 
@@ -1051,4 +1056,20 @@ public static class BookParser
         }
         return -1;
     }
+
+    // (`= formula`, not `==`: what a source of a table of several is said to be.)
+    static bool IsAssigned(string rest) => rest.StartsWith('=') && !rest.StartsWith("==", StringComparison.Ordinal);
+
+    // (The patterns a statement is tried against each time the book is read: made once.)
+    [System.Text.RegularExpressions.GeneratedRegex(@"^((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)+[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)(.*)$")]
+    private static partial System.Text.RegularExpressions.Regex SeveralSources();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@":\d+$")]
+    private static partial System.Text.RegularExpressions.Regex LineOfFile();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^fileDate\(\s*\)$")]
+    private static partial System.Text.RegularExpressions.Regex FileDateCall();
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[+-]\d{2}:\d{2}$")]
+    private static partial System.Text.RegularExpressions.Regex ZoneOffset();
 }

@@ -130,8 +130,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     "and" => s.Array ? $"(({l})*({r})>0)" : $"AND({l},{r})",
                     "or" => s.Array ? $"(({l})+({r})>0)" : $"OR({l},{r})",
                     "!=" => $"({l}<>{r})",
-                    // (The text anywhere in it, large and small letters alike: as SEARCH finds it.)
-                    "has" => $"ISNUMBER(SEARCH({r},{l}))",
+                    // (The text anywhere in it, large and small letters alike. Not SEARCH: there * ? ~ are wildcards, and
+                    // `has "*"` would hold of every text.)
+                    "has" => $"ISNUMBER(FIND(UPPER({r}),UPPER({l})))",
                     "starts" => $"(LEFT({l},LEN({r}))={r})",
                     "ends" => $"(RIGHT({l},LEN({r}))={r})",
                     _ => $"({l}{b.Op}{r})",
@@ -156,8 +157,12 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 ("left", 2) => $"LEFT({args[0]},{args[1]})", ("right", 2) => $"RIGHT({args[0]},{args[1]})",
                 ("mid", 3) => $"MID({args[0]},{args[1]},{args[2]})", ("replace", 3) => $"SUBSTITUTE({args[0]},{args[1]},{args[2]})",
                 ("number", 1) => $"VALUE({args[0]})",
-                // (A level: each spelling compared, as level() does; another text as it is, trimmed.)
-                ("level", 1) => Workbook.LogLevels.Reverse().Aggregate($"TRIM({args[0]})", (rest, l) => $"IF(OR({string.Join(",", l.Spellings.Select(w => $"UPPER(TRIM({args[0]}))=\"{w}\""))}),\"{l.Level}\",{rest})"),
+                // (A level: the spelling looked up among them all, as level() does (= is large and small letters alike, and
+                // knows no wildcards); another text as it is, trimmed. The text is written twice, not once for each spelling:
+                // a formula of its own in it stays well under Excel's length.)
+                ("level", 1) when s.Array => throw No("level() over a whole column at once has no plain formula"),
+                ("level", 1) => $"IFERROR(LOOKUP(2,1/(TRIM({args[0]})={{{string.Join(",", Workbook.LogLevels.SelectMany(l => l.Spellings).Select(w => $"\"{w}\""))}}}),"
+                    + $"{{{string.Join(",", Workbook.LogLevels.SelectMany(l => l.Spellings.Select(_ => $"\"{l.Level}\"")))}}}),TRIM({args[0]}))",
                 // (The first line and the rest, as cut at the first line break: a cell of Excel keeps them as CHAR(10).)
                 ("firstLine", 1) => $"TRIM(IFERROR(LEFT({args[0]},FIND(CHAR(10),{args[0]})-1),{args[0]}))",
                 ("body", 1) => $"IFERROR(MID({args[0]},FIND(CHAR(10),{args[0]})+1,LEN({args[0]})),\"\")",

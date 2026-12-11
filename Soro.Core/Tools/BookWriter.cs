@@ -9,7 +9,7 @@ public sealed record TextEdit(string Old, string New, bool All = false);
 /// data makes of it (an empty cell, a check that does not hold) is written and reported: that is
 /// what a book is for.
 /// </summary>
-public static class BookWriter
+public static partial class BookWriter
 {
     /// <summary>How many files of a table a proposed book is checked on (see <see cref="Workbook.SampleFiles"/>).</summary>
     public const int TrialFiles = 5;
@@ -69,32 +69,51 @@ public static class BookWriter
     }
 
     // The tables whose lines differ between the two texts of a book (a table, a pivot: its line and the lines under it),
-    // and those made from them, in the book's order.
+    // and those made from them, in the book's order. A line changed that every table may read (a `value`, a `zone`, a
+    // `mark`, a `folder`, the `book` block, one the book does not know): what any table holds may be other now, so all
+    // are. (What only reads the tables changes none: a view, a chart, a page, a check or a warning of the book, a
+    // scenario, a test, a solve. Nor does a comment.)
     static HashSet<string> Changed(string before, string after, Workbook wb)
     {
-        static Dictionary<string, string> Blocks(string text)
+        static (Dictionary<string, string> Tables, string Others) Blocks(string text)
         {
-            var blocks = new Dictionary<string, string>();
-            string? name = null;
-            var lines = new System.Text.StringBuilder();
+            var tables = new Dictionary<string, string>();
+            var others = new System.Text.StringBuilder();
+            // (The block a line is of: a table's, with its lines; the others', all in one; or one that changes no table.)
+            System.Text.StringBuilder? into = null;
+            string? table = null;
+            void End()
+            {
+                if (table != null) tables[table] = into!.ToString();
+                table = null;
+            }
             foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
             {
-                bool under = line.Length > 0 && char.IsWhiteSpace(line[0]) || line.Trim().Length == 0;
-                if (under && name != null) { lines.Append(line).Append('\n'); continue; }
-                if (name != null) blocks[name] = lines.ToString().TrimEnd();
-                name = null;
-                lines.Clear();
-                if (System.Text.RegularExpressions.Regex.Match(line, @"^(?:table|pivot)\s+([\p{L}_][\p{L}\p{Nd}_]*)") is { Success: true } m)
+                if (line.Trim().Length == 0 || line.TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
+                if (char.IsWhiteSpace(line[0])) { into?.Append(line).Append('\n'); continue; }
+                End();
+                var m = Block().Match(line);
+                switch (m.Groups[1].Value)
                 {
-                    name = m.Groups[1].Value;
-                    lines.Append(line).Append('\n');
+                    case "table" or "pivot" when m.Groups[2].Success:
+                        table = m.Groups[2].Value;
+                        into = new System.Text.StringBuilder();
+                        break;
+                    case "view" or "chart" or "page" or "check" or "warn" or "scenario" or "test" or "solve":
+                        into = null;
+                        continue;
+                    default:
+                        into = others;
+                        break;
                 }
+                into.Append(line).Append('\n');
             }
-            if (name != null) blocks[name] = lines.ToString().TrimEnd();
-            return blocks;
+            End();
+            return (tables, others.ToString());
         }
         var (was, now) = (Blocks(before), Blocks(after));
-        var changed = now.Where(b => !was.TryGetValue(b.Key, out var old) || old != b.Value).Select(b => b.Key).ToHashSet();
+        if (was.Others != now.Others) return [.. wb.Tables.Select(t => t.Name)];
+        var changed = now.Tables.Where(b => !was.Tables.TryGetValue(b.Key, out var old) || old != b.Value).Select(b => b.Key).ToHashSet();
         // (A table made from a changed one: its rows are other rows now.)
         for (bool more = true; more;)
         {
@@ -105,4 +124,7 @@ public static class BookWriter
         }
         return changed;
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(\S+)(?:\s+([\p{L}_][\p{L}\p{Nd}_]*))?")]
+    private static partial System.Text.RegularExpressions.Regex Block();
 }

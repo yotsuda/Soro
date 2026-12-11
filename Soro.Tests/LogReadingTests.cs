@@ -280,6 +280,23 @@ public class LogReadingTests
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR235");
     }
 
+    [Fact]
+    public void A_file_outside_the_books_folder_that_no_end_of_its_path_tells_is_named_by_its_whole_path()
+    {
+        var dir = TestDirs.New();
+        var book = Path.Combine(dir, "book");
+        Directory.CreateDirectory(book);
+        foreach (var at in new[] { dir, book }) File.WriteAllText(Path.Combine(at, "Robot.log"), $"2026-12-03 11:00:00 Info {(at == dir ? "out" : "in")}1\n2026-12-03 11:00:01 Info x\n");
+        const string pattern = "  pattern \"^(?<時刻>\\S+ \\S+) (?<重さ>\\w+) (?<内容>.*)$\"\n";
+        const string tables = "table a from Robot.log\n" + pattern + "table b from ../Robot.log\n" + pattern;
+        var outside = Path.Combine(dir, "Robot.log");
+        var name = new Workbook(tables, book).FileName(outside);
+        Assert.DoesNotContain("..", name);
+        // (The name it gives is one a `mark at` line names the file by.)
+        var marked = Assert.Single(new Workbook($"mark at {name}:1\n" + tables, book).Query("b marked").Split('\n'), l => l.StartsWith('★'));
+        Assert.Contains("out1", marked);
+    }
+
     // ---- what was left of the third time (DESIGN.md §11.103) ----
 
     [Fact]
@@ -289,8 +306,10 @@ public class LogReadingTests
         var t = wb.FindTable("t")!;
         Assert.Equal(["Info", "Info", "Warn", "Error", "Fatal", "Debug", "Trace", "odd"], Enumerable.Range(0, 8).Select(r => wb.Format(wb.GetCell(t, r, t.Find("n")!))));
         var excel = new ExcelFormula(wb, x => x.Name, v => v).ForColumn(t, t.Find("n")!);
-        Assert.StartsWith("IF(OR(UPPER(TRIM(t[[#This Row],[l]]))=\"T\",", excel);
-        Assert.EndsWith(",\"Fatal\",TRIM(t[[#This Row],[l]])))))))", excel);
+        Assert.StartsWith("IFERROR(LOOKUP(2,1/(TRIM(t[[#This Row],[l]])={\"T\",\"TRC\",", excel);
+        Assert.EndsWith(",\"Fatal\"}),TRIM(t[[#This Row],[l]]))", excel);
+        // (The text twice, not once for each of the 27 spellings: a formula of its own in it stays short.)
+        Assert.Equal(2, excel.Split("t[[#This Row],[l]]").Length - 1);
     }
 
     [Fact]
@@ -605,6 +624,11 @@ public class LogReadingTests
         var (_, last) = BookWriter.Propose(path, null, [new TextEdit("  sort 時刻\n", "  sort 時刻 desc\n")]);
         Assert.Contains("given with their rows (u)", last);
         Assert.Contains("Startup", changed);
+        // A line every table may read (a value): all are given with their rows. The text of a page changes none.
+        var (_, valued) = BookWriter.Propose(path, null, [new TextEdit("page 所見\n", "value few = 2\n\npage 所見\n")]);
+        Assert.Contains("given with their rows (h, s, u)", valued);
+        var (_, paged) = BookWriter.Propose(path, null, [new TextEdit("  {{ count(u) }} lines", "  {{ count(u) }} rows")]);
+        Assert.Contains("No table changed", paged);
     }
 
     // ---- the seventh time (DESIGN.md §11.107) ----
@@ -705,6 +729,19 @@ public class LogReadingTests
     }
 
     [Fact]
+    public void First_in_a_column_is_the_same_row_for_all_when_it_reads_its_own_table_and_each_rows_when_it_reads_the_row()
+    {
+        var wb = new Workbook("table u\n  key k\n  col v : int\n  - a, 1\n  - b, 5\n  - c, 9\n"
+            + "table t\n  key a\n  col n : int\n  - x, 0\n  - y, 4\n  - z, 7\n  col 同じ = first(u where v > 2).k\n  col 越え = first(u where v > n).k\n  col 最後 = last(u).k\n", TestDirs.New());
+        Assert.Empty(wb.Diagnostics);
+        var t = wb.FindTable("t")!;
+        string[] Of(string c) => [.. Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(t, r, t.Find(c)!)))];
+        Assert.Equal(["b", "b", "b"], Of("同じ"));
+        Assert.Equal(["a", "b", "c"], Of("越え"));
+        Assert.Equal(["c", "c", "c"], Of("最後"));
+    }
+
+    [Fact]
     public void An_edit_without_old_adds_at_the_end_of_the_book()
     {
         var dir = Helm();
@@ -713,5 +750,24 @@ public class LogReadingTests
         var (written, message) = BookWriter.Propose(path, null, [new TextEdit("", "pivot 重さ別 from u\n  rows 重さ\n  col n = count()\n")]);
         Assert.True(written, message);
         Assert.EndsWith("  sort 時刻\n\npivot 重さ別 from u\n  rows 重さ\n  col n = count()\n", File.ReadAllText(path));
+    }
+
+    // (`shape` and `match` kept their compiled patterns in one place by the pattern alone: whichever asked first on a
+    // thread made it for both, so `$` was the end of every line in `match` or not, by which came first.)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Shape_and_match_read_the_same_pattern_each_their_own_way(bool shapeFirst)
+    {
+        var wb = new Workbook("value a = 1\n", TestDirs.New());
+        // (A pattern of this test's own: none other on the thread has asked it.)
+        var pattern = $"(\\d+)ms$(?#{Guid.NewGuid():N})";
+        string Asked(string function) => wb.Query($"{function}(\"req=c end 4100ms\n   at Pay.Run()\", \"{pattern}\")").Split("=> ")[^1].Trim();
+        string matched, shaped;
+        if (shapeFirst) { shaped = Asked("shape"); matched = Asked("match"); }
+        else { matched = Asked("match"); shaped = Asked("shape"); }
+        Assert.Equal("\"4100\"", matched);
+        // (`$` the end of the text alone: nothing at the end of the first line is kept from shaping.)
+        Assert.Contains("9ms", shaped);
     }
 }

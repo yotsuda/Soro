@@ -16,7 +16,7 @@ namespace Soro;
 /// file that its first line of the text has (the lines that go on it are inside its last cell): so the line of a
 /// row is its line in the text. For reading: nothing is written back to such a file.
 /// </summary>
-public static class PatternRows
+public static partial class PatternRows
 {
     static void Delete(string file)
     {
@@ -28,7 +28,7 @@ public static class PatternRows
     // (One for each thread: a Regex keeps one runner, and the threads that read the pieces of a file side by side, asking
     // one Regex, made a runner each for every line.)
     [ThreadStatic] static Dictionary<string, Regex>? _fast;
-    static Regex Reading(string pattern)
+    internal static Regex Reading(string pattern)
     {
         _fast ??= [];
         if (!_fast.TryGetValue(pattern, out var rx)) _fast[pattern] = rx = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
@@ -188,9 +188,8 @@ public static class PatternRows
         // (With `rest`: a column after the groups, empty on the line of the row, which the lines under it go into.)
         var names = Names(pattern, rest);
         var (encoding, mark) = EncodingOf(path);
-        // (Times given a day are read in their order, one after another: whether a day has passed is of the time before.)
-        var cuts = dated == null ? Cuts(path, encoding, mark, info.Length, pieceBytes) : [mark];
-        var clocks = dated == null ? null : new Clock(dated, [.. dated.Clocks.Select(c => Array.IndexOf(names, c)).Where(i => i >= 0)]);
+        var cuts = Cuts(path, encoding, mark, info.Length, pieceBytes);
+        int[]? clocked = dated == null ? null : [.. dated.Clocks.Select(c => Array.IndexOf(names, c)).Where(i => i >= 0)];
         // The pieces of the file, side by side, each into a CSV file of its own; the first is the CSV of the whole, and the
         // others are put after it in their order.
         var parts = new string[cuts.Length];
@@ -203,14 +202,17 @@ public static class PatternRows
             // its rows, the last left open. The first piece starts with the file, with no row open.
             var pieces = new Piece[cuts.Length];
             var heads = new Head[cuts.Length];
-            Parallel.For(0, cuts.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = stop }, k =>
+            var clocks = new Clock?[cuts.Length];
+            var side = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = stop };
+            void Read(int k, DateOnly day, bool tell)
             {
                 long to = k + 1 < cuts.Length ? cuts[k + 1] : end;
                 // (Less than the large objects' heap takes: what the writer holds is three bytes a character. DESIGN.md §11.59.)
                 int room = (int)Math.Clamp(to - cuts[k], 4096, 1 << 14);
                 using var stream = new FileStream(parts[k], FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, room);
                 using var writer = new StreamWriter(stream, new UTF8Encoding(k == 0), room) { NewLine = "\n" };
-                var piece = pieces[k] = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names, clocks);
+                var clock = clocks[k] = clocked == null ? null : new Clock(day, clocked);
+                var piece = pieces[k] = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names, clock);
                 var head = heads[k] = new Head();
                 if (k == 0) piece.Write(names);
                 bool begun = k == 0;
@@ -219,6 +221,7 @@ public static class PatternRows
                 void Along(TextLines of)
                 {
                     stop.ThrowIfCancellationRequested();
+                    if (!tell) return;
                     along?.Invoke(Interlocked.Add(ref read, of.Read - told), info.Length);
                     told = of.Read;
                 }
@@ -233,12 +236,32 @@ public static class PatternRows
                 }
                 Along(own);
                 head.Begun = begun;
-            });
+            }
+            Parallel.For(0, cuts.Length, side, k => Read(k, dated?.Day ?? default, tell: true));
+            // Times given a day: each piece dated its own as if the file began with it. Whether a day has passed at its first
+            // time is of the last time of the pieces before it, so the day each truly starts on is known only now, in their
+            // order; a piece that starts on another day than the file's (a log over midnight, after the midnight) is read
+            // again from that day. (Of a log of one day: none.)
+            if (dated != null)
+            {
+                var again = new List<(int Piece, DateOnly Day)>();
+                var day = dated.Day;
+                TimeSpan? last = null;
+                for (int k = 0; k < cuts.Length; k++)
+                {
+                    if (clocks[k] is not { First: { } first } clock) continue;
+                    var starts = Clock.Passed(last, first) ? day.AddDays(1) : day;
+                    if (starts != dated.Day) again.Add((k, starts));
+                    (day, last) = (starts.AddDays(clock.Crossed), clock.Last);
+                }
+                Parallel.ForEach(again, side, a => Read(a.Piece, a.Day, tell: false));
+            }
             // Put together in their order, after the first piece: each head on the row left open, then the piece's rows.
             using (var whole = new FileStream(parts[0], FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 16))
             using (var writer = new StreamWriter(whole, new UTF8Encoding(false), 1 << 16) { NewLine = "\n" })
             {
-                var open = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names, clocks);
+                // (Only the lines no row is open for are taken here, and they start none: nothing to date.)
+                var open = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names);
                 open.Adopt(pieces[0]);
                 for (int k = 1; k < cuts.Length; k++)
                 {
@@ -261,6 +284,23 @@ public static class PatternRows
         catch (AggregateException e) when (e.InnerExceptions.All(x => x is OperationCanceledException)) { throw new OperationCanceledException(stop); }
         // (The first is the made file's own, deleted by MadeFiles if it is not made.)
         finally { for (int k = 1; k < parts.Length; k++) Delete(parts[k]); }
+    }
+
+    /// <summary>
+    /// The rows of the first lines of the file (as many as <paramref name="most"/>) as a CSV text, read as the whole file
+    /// is: for a look at what its columns hold, without reading all of it (a log of hundreds of MB).
+    /// </summary>
+    internal static string SampleCsv(string path, string pattern, string? lines, int most)
+    {
+        var names = Names(pattern);
+        var (encoding, mark) = EncodingOf(path);
+        var text = new StringWriter { NewLine = "\n" };
+        var piece = new Piece(text, Reading(pattern), lines == null ? null : Reading(lines), names);
+        piece.Write(names);
+        using var all = new TextLines(path, encoding, mark);
+        for (int n = 0; n < most && all.Next(out var line); n++) piece.Take(line, piece.Kind(line, out var m), m);
+        piece.Close();
+        return text.ToString();
     }
 
     /// <summary>The bytes of a piece of a file read on its own: one of 2.6 GB took 33 seconds read through by one thread.</summary>
@@ -342,27 +382,54 @@ public static class PatternRows
         }
     }
 
-    // The rows of a piece of the file, as they are written into its CSV file.
-    // The day the times of a file have come to, as its rows are read in their order.
-    sealed class Clock(Dated dated, int[] columns)
+    // The day the times of a piece of a file have come to, as its rows are read in their order, from the day it starts
+    // on; and what the pieces after it need of it: its first and last times, and how many midnights it passed between.
+    sealed class Clock(DateOnly day, int[] columns)
     {
-        DateOnly _day = dated.Day;
-        TimeSpan? _last;
+        DateOnly _day = day;
+        string? _said;                              // the day as it is written before a time, "2027-01-05 "
+
+        public TimeSpan? First, Last;
+        public int Crossed;
+
+        // (A time earlier by an hour or more than the one before it is of the next day.)
+        public static bool Passed(TimeSpan? before, TimeSpan time) => before is { } last && time < last - TimeSpan.FromHours(1);
 
         public void Date(string[] row)
         {
             foreach (int c in columns)
             {
                 if (!TimeSpan.TryParse(row[c].Replace(",", "."), System.Globalization.CultureInfo.InvariantCulture, out var time)) continue;
-                if (_last is { } last && time < last - TimeSpan.FromHours(1)) _day = _day.AddDays(1);
-                _last = time;
-                row[c] = $"{_day:yyyy-MM-dd} {row[c]}";
+                if (Passed(Last, time)) { _day = _day.AddDays(1); _said = null; Crossed++; }
+                First ??= time;
+                Last = time;
+                row[c] = (_said ??= _day.ToString("yyyy-MM-dd ", System.Globalization.CultureInfo.InvariantCulture)) + row[c];
             }
         }
     }
 
-    sealed class Piece(StreamWriter writer, Regex rx, Regex? only, string[] names, Clock? clock = null)
+    // Whether a pattern may find a group more than once on a line: its name written twice (`{時刻:datetime} {時刻:zone}`),
+    // or a repeat after a group, `(…)+`, `(…)*`, `(…){2}`, which may hold it. (Said of more than may: then it is asked.)
+    static bool MayRepeat(string pattern, string name) =>
+        Count(pattern, "(?<" + name + ">") + Count(pattern, "(?'" + name + "'") > 1 || GroupRepeated().IsMatch(pattern);
+
+    static int Count(string text, string part)
     {
+        int n = 0;
+        for (int at = text.IndexOf(part, StringComparison.Ordinal); at >= 0; at = text.IndexOf(part, at + part.Length, StringComparison.Ordinal)) n++;
+        return n;
+    }
+
+    [GeneratedRegex(@"\)[*+{]")]
+    private static partial Regex GroupRepeated();
+
+    // The rows of a piece of the file, as they are written into its CSV file.
+    sealed class Piece(TextWriter writer, Regex rx, Regex? only, string[] names, Clock? clock = null)
+    {
+        // Each column's group (-1: the column `rest` names, which no group is), and whether the pattern may find it more
+        // than once on a line (a name written twice, or a group inside a repeat): asked once, not of every row.
+        readonly int[] _groups = [.. names.Select(rx.GroupNumberFromName)];
+        readonly bool[] _twice = [.. names.Select(n => MayRepeat(rx.ToString(), n))];
         string[]? _row;
         readonly StringBuilder _carried = new();   // what goes on the row's last column, from the lines under it
         int _left;                                  // lines under it left out (past MostCarried)
@@ -402,7 +469,15 @@ public static class PatternRows
                 Close();
                 // (A name read twice is one column, what was read put together: a time and its zone written a blank after
                 // it, `{時刻:datetime} {時刻:zone}`, is `15:08:49.915+09:00`. DESIGN.md §11.107.)
-                _row = [.. names.Select(n => m!.Groups[n] is { Captures.Count: > 1 } twice ? string.Concat(twice.Captures.Select(c => c.Value.Trim())) : m.Groups[n].Value.Trim())];
+                // (Of a group found once, its text without asking for its captures: a collection of them made for every cell.)
+                var row = new string[names.Length];
+                for (int c = 0; c < row.Length; c++)
+                {
+                    if (_groups[c] < 0) { row[c] = ""; continue; }
+                    var group = m!.Groups[_groups[c]];
+                    row[c] = _twice[c] && group.Captures.Count > 1 ? string.Concat(group.Captures.Select(x => x.Value.Trim())) : group.ValueSpan.Trim().ToString();
+                }
+                _row = row;
                 clock?.Date(_row);
             }
             else if (_row != null)

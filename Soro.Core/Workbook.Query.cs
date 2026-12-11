@@ -110,7 +110,8 @@ public sealed partial class Workbook
         var file = files[0];
         // (A row begins at a line the table reading the file reads as one; a file read so by none: its rows are a line each.)
         var readBy = _keyed.Values.Concat(Tables).FirstOrDefault(t => t.Decl.Pattern != null && t.Files.Contains(file, StringComparer.OrdinalIgnoreCase));
-        var begins = readBy == null ? null : new Regex(readBy.Decl.Pattern!, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        // (Every line up to the one asked is matched: the compiled pattern the file was read with.)
+        var begins = readBy == null ? null : PatternRows.Reading(readBy.Decl.Pattern!);
         var lines = new List<string>();
         int start = 0, last = 0;
         bool more = false;
@@ -122,7 +123,7 @@ public sealed partial class Workbook
         for (int n = 1; reading.ReadLine() is { } l; n++)
         {
             last = n;
-            bool begin = begins == null || begins.IsMatch(l.TrimEnd());
+            bool begin = begins == null || begins.IsMatch(l.AsSpan().TrimEnd());
             if (n <= line)
             {
                 if (begin || lines.Count == MostWholeLines) { lines.Clear(); start = n; }
@@ -187,7 +188,7 @@ public sealed partial class Workbook
             return told.ToString().TrimEnd();
         }
         if (Grouped(text, maxRows) is { } grouped) return grouped;
-        if (RowsOf(text, out var said) is var (t, rows, only))
+        if (RowsOf(text, maxRows, out var said) is var (t, rows, only))
         {
             var sb = new StringBuilder();
             sb.AppendLine($"{t.Name}: {rows.Count} of {Listed(t).Count} rows");
@@ -224,7 +225,8 @@ public sealed partial class Workbook
     // answered (then `said` is why).
     // `Columns`: the columns asked for after the table's name (`TABLE show A, B`), null when none were (then all of them).
     // `sort A, B desc` and `top N` after: in that order, so many of them, as the lines under a table say it (DESIGN.md §11.94).
-    (TableData Table, List<int> Rows, List<Column>? Columns)? RowsOf(string text, out string? said)
+    // `showing`: how many of the rows will be shown, the first: a formula `show` says is calculated for those.
+    (TableData Table, List<int> Rows, List<Column>? Columns)? RowsOf(string text, int showing, out string? said)
     {
         said = null;
         (text, var sort, var top) = SortTop(text);
@@ -302,14 +304,14 @@ public sealed partial class Workbook
             rows = [.. Sorted(t, rows, keys)];
         }
         if (top is { } n && rows.Count > n) rows = rows[..n];
+        // (Of the rows that will be shown alone: a log of a million lines asked `show left(内容, 200)` shows 20 of them.)
         foreach (var (shown, formula) in made)
         {
-            var cells = new Value[t.RowCount];
-            Array.Fill(cells, EmptyValue.Instance);
-            foreach (int r in rows) cells[r] = Eval(formula.Root, RowCtx(t, r, formula, null));
+            var cells = new CellStore(t.RowCount);
+            for (int i = 0; i < rows.Count && i < showing; i++) cells.Set(rows[i], Eval(formula.Root, RowCtx(t, rows[i], formula, null)));
             // (A formula that cannot be calculated for the first row, a name the table has not: said, as a column it has not is.)
             if (rows.Count > 0 && cells[rows[0]] is ErrorValue wrong) { said = $"'{shown.Name}': error {wrong.Code}: {wrong.Message}"; return null; }
-            shown.Cells = CellStore.Of(cells);
+            shown.Cells = cells;
             shown.Calc = t.Rows;
         }
         return (t, rows, only);
@@ -409,13 +411,13 @@ public sealed partial class Workbook
             return $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
         }
         if (question.Length == 0) return Failed("nothing is asked: write a table, a table with its columns (`TABLE show A, B`) or with `where`, or an expression");
-        if (RowsOf(question, out var said) is var (t, rows, only))
+        if (RowsOf(question, MaxQuotedRows, out var said) is var (t, rows, only))
         {
             if (rows.Count == 0) return $"\n\n*{Plain(t.Name)}: no rows*\n\n";
             var columns = only ?? t.Shown;
             foreach (var c in columns) Note(t, c);
             // Numbers stand at the right, as they do in the grid: told by the first cell of the column that holds something.
-            bool Right(Column c) => rows.Take(50).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue;
+            bool Right(Column c) => rows.Take(MaxQuotedRows).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue;
             var table = new StringBuilder("\n\n");
             table.Append("| ").AppendJoin(" | ", columns.Select(c => Plain(c.Name))).Append(" |\n");
             table.Append('|').AppendJoin('|', columns.Select(c => Right(c) ? "---:" : "---")).Append("|\n");

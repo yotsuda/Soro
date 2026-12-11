@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Text;
 using Soro.Syntax;
 
@@ -249,33 +250,73 @@ public sealed partial class Workbook
 
     // What level() could make no level of (`UiPath.Studio.Helm`: a line read a column off, or a level it does not
     // know): kept as it is, so it came out as a level of its own, a column of a pivot, without a word. Said, with how
-    // many and the first row (DESIGN.md §11.105).
+    // many and the first row (DESIGN.md §11.105). A unit, which reads the column: a keystroke elsewhere in the book
+    // takes it as it was, and of a file's table, each chunk's odd levels are a unit of their own, so a log that grows
+    // is read again only in its new chunks.
     void OddLevels(TableData t)
     {
-        var known = LogLevels.Select(l => l.Level).ToHashSet();
         void Of(TableData table, Column c, string? source, string name)
         {
-            if (c.Decl?.Formula is not { Root: CallExpr { Name: "level" } } formula) return;
-            var odd = new Dictionary<string, (int First, int Count)>();
-            for (int r = 0; r < table.RowCount; r++)
+            if (c.Decl?.Formula is not { Root: CallExpr { Name: "level" } } formula || table.Key == null) return;
+            Made(new LeafKey("oddLevels", c.Name, table.Key), new Green(c.Decl.At, t.Name, name, source), () =>
             {
-                var said = Format(GetCell(table, r, c)).Trim();
-                if (said.Length == 0 || known.Contains(said)) continue;
-                odd[said] = odd.TryGetValue(said, out var was) ? (was.First, was.Count + 1) : (r, 1);
-            }
-            if (odd.Count == 0) return;
-            var most = odd.OrderByDescending(o => o.Value.Count).ToList();
-            var first = most[0].Value.First;
-            var where = PlaceName(table, first) ?? RowLabel(table, first);
-            Say(new Diagnostic("SR236", Severity.Warning,
-                $"{(source == null ? "" : source + " = ")}{formula.Text} made no level of {most.Sum(o => o.Value.Count):#,0} rows ({string.Join(", ", most.Take(3).Select(o => $"'{o.Key}' {o.Value.Count:#,0}"))}{(most.Count > 3 ? ", …" : "")}; the first at {where}): "
-                + "a line read a column off (see the line), or a level of its own (Trace, Debug, Info, Warn, Error, Fatal are what it makes)", 0, t.Name, name), c.Decl.At);
+                Note(table.Rows);
+                Note(table, c);
+                var odd = new Dictionary<string, (int First, int Count)>();
+                void Add(IReadOnlyDictionary<string, (int First, int Count)> found, int firstRow)
+                {
+                    foreach (var (level, (first, count)) in found)
+                        odd[level] = odd.TryGetValue(level, out var was) ? (was.First, was.Count + count) : (firstRow + first, count);
+                }
+                if (table.Segments.Count > 0)
+                    foreach (var s in table.Segments)
+                    {
+                        _stop.ThrowIfCancellationRequested();
+                        Add(OfChunk(table, s, ("oddLevels", c.Name), () => OddIn(table, c, s.FirstRow, s.Cells.Rows.Length, chunk: true)), s.FirstRow);
+                    }
+                else Add(OddIn(table, c, 0, table.RowCount, chunk: false), 0);
+                if (odd.Count == 0) return false;
+
+                var most = odd.OrderByDescending(o => o.Value.Count).ToList();
+                var first = most[0].Value.First;
+                var where = PlaceName(table, first) ?? RowLabel(table, first);
+                Say(new Diagnostic("SR236", Severity.Warning,
+                    $"{(source == null ? "" : source + " = ")}{formula.Text} made no level of {most.Sum(o => o.Value.Count):#,0} rows ({string.Join(", ", most.Take(3).Select(o => $"'{o.Key}' {o.Value.Count:#,0}"))}{(most.Count > 3 ? ", …" : "")}; the first at {where}): "
+                    + "a line read a column off (see the line), or a level of its own (Trace, Debug, Info, Warn, Error, Fatal are what it makes)", 0, t.Name, name), c.Decl.At);
+                return true;
+            });
         }
         foreach (var p in t.Decl.Parts)
             if (_keyed.TryGetValue($"{t.Key}/part {p.Alias}", out var part))
                 foreach (var c in part.Columns)
                     Of(part, c, p.Alias, c.Decl?.At == null ? c.Name : t.Decl.Cols.FirstOrDefault(d => d.At == c.Decl.At)?.Name ?? c.Name);
         foreach (var c in t.Columns) Of(t, c, null, c.Name);
+    }
+
+    // (Of a class of its own: the levels are those of another part of the book's class, whose fields may be set after this part's.)
+    static class Known
+    {
+        public static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> Levels =
+            LogLevels.Select(l => l.Level).ToFrozenSet(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+    }
+
+    // The levels level() could not make of some rows (from `from`, `count` of them): each with its first row, counted
+    // from `from`, and how many. Of a chunk, read at its own rows.
+    Dictionary<string, (int First, int Count)> OddIn(TableData table, Column c, int from, int count, bool chunk)
+    {
+        var odd = new Dictionary<string, (int First, int Count)>();
+        for (int i = 0; i < count; i++)
+        {
+            if ((i & 0xFFF) == 0xFFF) _stop.ThrowIfCancellationRequested();
+            Value v;
+            if (chunk) { At(table, from + i); v = Read(table, from + i, c); }
+            else v = GetCell(table, from + i, c);
+            var said = Format(v).AsSpan().Trim();
+            if (said.Length == 0 || Known.Levels.Contains(said)) continue;
+            var level = said.ToString();
+            odd[level] = odd.TryGetValue(level, out var was) ? (was.First, was.Count + 1) : (i, 1);
+        }
+        return odd;
     }
 
     /// <summary>

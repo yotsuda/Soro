@@ -590,6 +590,33 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void What_level_made_no_level_of_is_taken_after_an_edit_elsewhere_and_read_again_only_in_the_chunk_typed_in()
+    {
+        // (DESIGN.md §11.105: it went through every row of the column at every keystroke, a log of millions of rows too.)
+        string book = Book.Replace("check taxed > 0円", "check taxed > 0円\n  col lv = level(id)");
+        var desk = new Desk(Csv(5000));
+        var before = desk.Calculate(book);
+        Assert.Contains("made no level of 5,000 rows", Assert.Single(before.Diagnostics, d => d.Code == "SR236").Message);
+        var key = Assert.Single(before.Units.Keys, k => k is LeafKey { Kind: "oddLevels" });
+
+        // An edit of the book that the column does not read: the unit as it was, and what it said said again.
+        string other = book.Replace("value rate = 10%", "value rate = 11%");
+        var elsewhere = desk.Calculate(other);
+        Equivalence.Same(desk.Fresh(other), elsewhere, "an edit the levels do not read");
+        Assert.Same(before.Units[key], elsewhere.Units[key]);
+        Assert.Single(elsewhere.Diagnostics, d => d.Code == "SR236");
+
+        // A cell typed in the file: read again in its chunk only.
+        desk.Tree = desk.Tree.WithChange(2501, 0, 2501, 1, "Q");
+        var typed = desk.Calculate(other);
+        Equivalence.Same(desk.Fresh(other), typed, "a cell typed under the levels");
+        var chunks = typed.Units.Where(u => u.Key is ChunkKey { What: ("oddLevels", "lv") }).ToList();
+        Assert.True(chunks.Count > 1);
+        Assert.Equal(chunks.Count - 1, chunks.Count(u => elsewhere.Units.TryGetValue(u.Key, out var was) && ReferenceEquals(was, u.Value)));
+        Assert.Contains("made no level of 5,000 rows", Assert.Single(typed.Diagnostics, d => d.Code == "SR236").Message);
+    }
+
+    [Fact]
     public void What_reads_a_column_made_again_is_taken_once_its_cells_came_to_what_they_were()
     {
         // (DESIGN.md §11.50: the blocks of a column made again come back to those of the version before when it is worked

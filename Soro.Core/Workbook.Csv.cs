@@ -199,14 +199,19 @@ public sealed partial class Workbook
         : t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest, DatedOf(t, file)) : null;
 
     // A file of a database (SQLite: its first bytes say so), which no reader of rows makes sense of: read as CSV, it
-    // came out a table of binary (DESIGN.md §11.105).
+    // came out a table of binary (DESIGN.md §11.105). Asked of a file once for as long as it stays the same: a book is
+    // read again at every edit, and a table of 609 files opened each of them for it.
     static string? Database(FileInfo file)
     {
         if (!file.Exists || file.Length < 16) return null;
+        if (_databases.TryGetValue(file.FullName, out var known) && known.Length == file.Length && known.Written == file.LastWriteTimeUtc) return known.Kind;
         Span<byte> head = stackalloc byte[16];
         using (var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1)) stream.ReadAtLeast(head, 16, throwOnEndOfStream: false);
-        return head.SequenceEqual("SQLite format 3\0"u8) ? "SQLite" : null;
+        var kind = head.SequenceEqual("SQLite format 3\0"u8) ? "SQLite" : null;
+        _databases[file.FullName] = (file.Length, file.LastWriteTimeUtc, kind);
+        return kind;
     }
+    static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string? Kind)> _databases = new(StringComparer.OrdinalIgnoreCase);
 
     // The day of the times of a file `day` gives (null: none, or the name of the file and its folder say no day).
     static PatternRows.Dated? DatedOf(TableData t, FileInfo file) =>
@@ -650,7 +655,7 @@ public sealed partial class Workbook
             if (c.Type.Kind == TypeKind.DateTime)
             {
                 var zones = new HashSet<string>();
-                foreach (var (file, from, to) in outlined) zones.UnionWith(ZonesOf(t.RecordOf!, from, to, file, field));
+                foreach (var (file, _, _) in outlined) zones.UnionWith(ZonesOf(file, field));
                 foreach (var s in t.Segments) if (s.Outlined == null) zones.UnionWith(ZonesOf(s.Cells, field));
                 // (Those written without a zone are of the zone the table says, or the book: `zone +09:00`.)
                 if ((t.Decl.Zone ?? Decl.Zone) is { } said && zones.Remove("")) zones.Add(said);
@@ -661,33 +666,41 @@ public sealed partial class Workbook
         }
     }
 
-    // The zones the times of a field are written in (`+09:00`, `Z`; "" for none), the first few: kept with the file and
-    // with the chunk, as the kinds are.
-    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, System.Collections.Concurrent.ConcurrentDictionary<int, string[]>> _zones = new();
-    [System.Text.RegularExpressions.GeneratedRegex(@"(?:Z|[+-]\d{2}(?::?\d{2})?)$")]
-    private static partial System.Text.RegularExpressions.Regex ZoneRx();
-    static string ZoneOf(string text) => ZoneRx().Match(text) is { Success: true } m && m.Index > 10 ? m.Value : "";
+    // The zones the times of a field are written in (`+09:00`, `Z`; "" for none), the first few: seen as the kinds are,
+    // in the same reading of the rows (a column of times is read whole for its kind: every row is of the one kind), and
+    // kept with the file and with the chunk, as the kinds are. (Asked only of a column of times.)
+    static readonly ConditionalWeakTable<object, ConcurrentDictionary<int, string[]>> _zones = new();
+    static string[] ZonesOf(object fileOrChunk, int field) => _zones.TryGetValue(fileOrChunk, out var of) && of.TryGetValue(field, out var zones) ? zones : [];
 
-    static string[] ZonesOf(int[] records, int from, int to, CsvFile file, int field) => _zones.GetOrCreateValue(file).GetOrAdd(field, _ =>
+    // The zone a time is written in at its end, as `(?:Z|[+-]\d{2}(?::?\d{2})?)$` finds it (after its day and time,
+    // past the 10th character): `+09:00`, `+0900`, `+09`, `Z`; empty for none.
+    static ReadOnlySpan<char> ZoneOf(ReadOnlySpan<char> text)
     {
-        var seen = new HashSet<string>();
-        var column = file.Column(field);
-        for (int row = from; row < to && seen.Count < 3; row++)
-            if (column[records[row]].Trim() is { Length: > 0 } text) seen.Add(ZoneOf(text));
-        return [.. seen];
-    });
+        int n = text.Length;
+        int at = n >= 6 && IsSign(text[n - 6]) && Digits(text.Slice(n - 5, 2)) && text[n - 3] == ':' && Digits(text[(n - 2)..]) ? n - 6
+            : n >= 5 && IsSign(text[n - 5]) && Digits(text[(n - 4)..]) ? n - 5
+            : n >= 3 && IsSign(text[n - 3]) && Digits(text[(n - 2)..]) ? n - 3
+            : n >= 1 && text[n - 1] == 'Z' ? n - 1
+            : -1;
+        return at > 10 ? text[at..] : [];
 
-    static string[] ZonesOf(ChunkCells cells, int field) => _zones.GetOrCreateValue(cells).GetOrAdd(field, _ =>
-    {
-        var seen = new HashSet<string>();
-        foreach (var record in cells.Rows)
+        static bool IsSign(char c) => c is '+' or '-';
+        // (`\d`: any digit, as the regular expression reads one.)
+        static bool Digits(ReadOnlySpan<char> part)
         {
-            var text = record.Field(field).Trim();
-            if (text.Length > 0) seen.Add(ZoneOf(text.ToString()));
-            if (seen.Count >= 3) break;
+            foreach (char c in part) if (!char.IsDigit(c)) return false;
+            return true;
         }
-        return [.. seen];
-    });
+    }
+
+    // (Each zone once, the first three: a few strings for a column, not one for each row.)
+    static void SeeZone(List<string> seen, ReadOnlySpan<char> text)
+    {
+        if (seen.Count >= 3) return;
+        var zone = ZoneOf(text);
+        foreach (var s in seen) if (zone.SequenceEqual(s)) return;
+        seen.Add(zone.ToString());
+    }
 
     // Of a large file: the kinds of value a column holds, in every row (the rows from to to, by their records). (Of a
     // column the book speaks of: it is read whole anyway. A column left aside is not asked: it is text, see PrepareCsv.)
@@ -695,9 +708,18 @@ public sealed partial class Workbook
     static int KindsOf(int[] records, int from, int to, CsvFile file, int field) => file.Kinds.GetOrAdd(field, _ =>
     {
         int mask = 0;
+        var zones = new List<string>();
         var column = file.Column(field);
         for (int row = from; row < to; row++)
-            if (column[records[row]].AsSpan().Trim().Length > 0) mask |= (int)KindOfRaw(column[records[row]].Trim());
+        {
+            var text = column[records[row]].Trim();
+            if (text.Length == 0) continue;
+            var kind = KindOfRaw(text);
+            mask |= (int)kind;
+            if (kind == RawKind.DateTime) SeeZone(zones, text);
+        }
+        // (Before the kinds are kept: whoever finds them finds the zones.)
+        _zones.GetOrCreateValue(file)[field] = [.. zones];
         return mask;
     });
 
@@ -707,12 +729,17 @@ public sealed partial class Workbook
     {
         lock (cells.Kinds) if (cells.Kinds.TryGetValue(field, out int known)) return known;
         int mask = 0;
+        var zones = new List<string>();
         foreach (var record in cells.Rows)
         {
             var text = record.Field(field).Trim();
-            if (text.Length > 0) mask |= (int)KindOfRaw(text);
+            if (text.Length == 0) continue;
+            var kind = KindOfRaw(text);
+            mask |= (int)kind;
             if ((mask & (int)RawKind.Text) != 0 || (mask & (mask - 1)) != 0) break;
+            if (kind == RawKind.DateTime) SeeZone(zones, text);
         }
+        _zones.GetOrCreateValue(cells)[field] = [.. zones];
         lock (cells.Kinds) return cells.Kinds[field] = mask;
     }
 }

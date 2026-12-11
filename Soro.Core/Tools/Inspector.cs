@@ -59,16 +59,20 @@ public static class Inspector
 
     // What each column of a table that reads a file by a pattern is read as (the kinds Soro makes of the groups: a
     // time is a datetime already, a run of digits a number), with a value of it: so no formula is written to make what
-    // is there (DESIGN.md §11.101: `datetime(left(時刻, 27), …)` of a 時刻 read as a datetime failed on every row).
+    // is there (DESIGN.md §11.101: `datetime(left(時刻, 27), …)` of a 時刻 read as a datetime failed on every row). Of
+    // the rows of the first lines, as a table reads them: a look, not a reading of the whole file.
     internal static string? ReadAs(string path, string? lines, string pattern)
     {
+        var sample = Path.Combine(Path.GetTempPath(), $"soro-sample-{Guid.NewGuid():N}.csv");
         try
         {
-            var book = $"table t from \"{path.Replace('\\', '/')}\"\n" + (lines != null ? $"  lines \"{lines}\"\n" : "") + $"  pattern \"{pattern}\"\n";
-            var wb = new Workbook(book, Path.GetDirectoryName(path)!);
+            File.WriteAllText(sample, PatternRows.SampleCsv(path, pattern, lines, SampleLines), new UTF8Encoding(false));
+            // (Read whole, never in outline: nothing of it stays open, and it is deleted after.)
+            var wb = new Workbook($"table t from \"{sample.Replace('\\', '/')}\"\n", Path.GetTempPath(), new BookSources { OutlineOver = long.MaxValue });
             if (wb.FindTable("t") is not { } t || t.RowCount == 0) return null;
+            var groups = PatternRows.Names(pattern);
             var said = new List<string>();
-            foreach (var c in t.Columns.Where(c => PatternRows.Names(pattern).Contains(c.Name)))
+            foreach (var c in t.Columns.Where(c => groups.Contains(c.Name)))
             {
                 var values = Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => wb.GetCell(t, r, c)).Where(v => v is not EmptyValue).ToList();
                 var kind = values.GroupBy(KindName).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty";
@@ -78,7 +82,11 @@ public static class Inspector
             return said.Count == 0 ? null : string.Join(", ", said);
         }
         catch (Exception) { return null; }
+        finally { try { File.Delete(sample); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     }
+
+    // The lines a look at a text's columns reads (LogShapes reads more, for the kinds of its lines).
+    const int SampleLines = 20_000;
 
     internal static string KindName(Value v) => v switch
     {

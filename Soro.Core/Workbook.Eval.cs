@@ -279,9 +279,9 @@ public sealed partial class Workbook
 
         // 1b. A column that came by a `join`, read with the name its table was joined under: 顧客.名前. (Not inside an
         // aggregate over that very table, where the name means the table's own rows.)
+        bool within = false;
         if (found == null && p.Segs.Count > 1 && p.Segs[1] is NameSeg joinedName)
         {
-            bool within = false;
             if (_tables.TryGetValue(head, out var whole))
                 for (var c = ctx; c != null && !within; c = c.Outer) within = c.Table == whole;
             // (A loop, not a lambda: one that took `head` would be made at the start of every reading of a path.)
@@ -300,8 +300,9 @@ public sealed partial class Workbook
             v = ReadValue(slot);
         }
         // 2b. In a row of a table of several sources, a source's column by its name: `実行.jobId` is the row's jobId when
-        // the row is of 実行, else empty (DESIGN.md §11.106). As `col ジョブ = empty` with `実行 = jobId` under it.
-        else if (p.Segs.Count > 1 && p.Segs[1] is NameSeg ofPart && FromPart(ctx, head) is var (part, partRow))
+        // the row is of 実行, else empty (DESIGN.md §11.106). As `col ジョブ = empty` with `実行 = jobId` under it. (Not
+        // inside an aggregate over a table of that name, as 1b found: there it is that table's rows.)
+        else if (!within && p.Segs.Count > 1 && p.Segs[1] is NameSeg ofPart && FromPart(ctx, head) is var (part, partRow))
         {
             if (part.Find(ofPart.Name) is not { } partColumn) return Err("SR201", $"'{head}' has no column '{ofPart.Name}' (columns: {ColumnNames(part)})");
             v = partRow < 0 ? EmptyValue.Instance : Read(part, partRow, partColumn);
@@ -650,14 +651,12 @@ public sealed partial class Workbook
     }
 
     // The source of a table of several a row asking is of, by its name, and the row there (-1: the row is of another
-    // source). Null: no row asking is of such a table with a source of that name, or the name is a table whose own rows
-    // are asked over (`sum(実行.秒 where …)` inside `count(実行 …)`: that table's rows).
+    // source). Null: no row asking is of such a table with a source of that name. (Of a name that is a table whose own
+    // rows are asked over, `sum(実行.秒 where …)` inside `count(実行 …)`, the caller has found it is that table's rows.)
     (TableData Part, int Row)? FromPart(Ctx ctx, string alias)
     {
-        if (_tables.TryGetValue(alias, out var whole))
-            for (var c = ctx; c != null; c = c.Outer) if (c.Table == whole) return null;
         for (var c = ctx; c != null; c = c.Outer)
-            if (c.Table != null && PartOf(c.Table, c.Row, alias) is { } found) return found;
+            if (HasPart(c.Table, alias) && PartOf(c.Table!, c.Row, alias) is { } found) return found;
         return null;
     }
 
@@ -682,19 +681,27 @@ public sealed partial class Workbook
 
     // Whether a table, or one it is made from, is of several sources one of which has that name: in an aggregate over its
     // rows, `実行.秒` is that source's column of each row, not the table 実行 (DESIGN.md §11.107).
-    static bool HasPart(TableData? t, string alias)
+    // (Asked by every aggregate on every row, before the sum of a whole column is looked up: the names are found once a
+    // table, not by going through its columns and the tables under it each time.)
+    bool HasPart(TableData? t, string alias) => t != null && Array.IndexOf(_partAliases.GetOrAdd(t, PartAliases), alias) >= 0;
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<TableData, string[]> _partAliases = new(ReferenceEqualityComparer.Instance);
+
+    static string[] PartAliases(TableData? t)
     {
+        List<string>? aliases = null;
         for (int depth = 0; t != null && depth < 64; t = t.Source, depth++)
             foreach (var col in t.Columns)
             {
                 if (col.Joined == null) continue;
-                if (col.Joined.Any(part => part.Table?.PartAlias == alias)) return true;
+                foreach (var part in col.Joined)
+                    if (part.Table?.PartAlias is { } alias && !(aliases ??= []).Contains(alias)) aliases.Add(alias);
                 break;
             }
-        return false;
+        return aliases == null ? [] : [.. aliases];
     }
 
-    static bool IsPartHere(string alias, Ctx ctx)
+    bool IsPartHere(string alias, Ctx ctx)
     {
         for (var c = ctx; c != null; c = c.Outer)
             if (HasPart(c.Table, alias) || HasPart(c.Group?.Source, alias)) return true;
@@ -827,10 +834,13 @@ public sealed partial class Workbook
             case "asof":
             {
                 if (c.Args.Count != 0) return Count("asof(): when the files the book reads were last written");
-                // (Of the rows read: a file written on is read again, and what this came to with it.)
-                foreach (var t in Tables) if (t.Files.Count > 0) Note(t.Rows);
-                var files = Tables.SelectMany(t => t.Files).Concat(_keyed.Values.SelectMany(t => t.Files)).Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToList();
-                return files.Count == 0 ? EmptyValue.Instance : new DateTimeValue(files.Max(File.GetLastWriteTime));
+                // (Asked of the disk once a version, not on every row a column of it is calculated for.)
+                Calc? known;
+                lock (_wholeColumns) known = _asOf;
+                if (known != null) { Recall(known); return (Value)known.Made!; }
+                known = Remember(AsOf);
+                lock (_wholeColumns) _asOf ??= known;
+                return (Value)known.Made!;
             }
             // What a date has is written after a point: an AI that knows other languages writes month(…) first.
             case "month" or "year" or "day":
@@ -843,6 +853,16 @@ public sealed partial class Workbook
         }
     }
 
+    Calc? _asOf;
+
+    Value AsOf()
+    {
+        // (Of the rows read: a file written on is read again, and what this came to with it.)
+        foreach (var t in Tables) if (t.Files.Count > 0) Note(t.Rows);
+        var files = Tables.SelectMany(t => t.Files).Concat(_keyed.Values.SelectMany(t => t.Files)).Distinct(StringComparer.OrdinalIgnoreCase).Where(File.Exists).ToList();
+        return files.Count == 0 ? EmptyValue.Instance : new DateTimeValue(files.Max(File.GetLastWriteTime));
+    }
+
     // `first(全体 where 内容 has "UserHost.dll")`, `last(…)`: the first or the last row of a table, in its order, that the
     // condition holds for (empty: none). Its columns after a point, and `.at`, where it is written: what a finding says of
     // one row (its time, its place, how long after another) is read from the book, not written by hand (DESIGN.md §11.107).
@@ -850,6 +870,46 @@ public sealed partial class Workbook
     {
         if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out var t) || c.By.Count > 0 || c.Sort != null)
             return Err("SR216", $"{c.Name}(TABLE where CONDITION) is the {c.Name} row of a table, in its order, that the condition holds for: {c.Name}(全体 where 内容 has \"timeout\").時刻, {c.Name}(…).at");
+        // The same row on whatever row asks, when the condition reads only the table's own rows: found once, not once a
+        // row of a column that says it (each of which would go through the table).
+        Calc? known;
+        lock (_wholeColumns) _rowsOf.TryGetValue((c, t), out known);
+        if (known != null)
+        {
+            Recall(known);
+            return known.Made is ErrorValue failed ? failed with { Propagated = true } : (Value)known.Made!;
+        }
+        return c.Where == null || OfItsRows(t, c.Where, ctx) ? RowOnce(c, ctx, t) : FirstOrLast(c, ctx, t);
+    }
+
+    readonly Dictionary<(CallExpr Call, TableData Table), Calc> _rowsOf = new();
+
+    // (Apart, so that what it makes to be called later is made only here: once a call.)
+    Value RowOnce(CallExpr c, Ctx ctx, TableData t)
+    {
+        var memo = Remember(() => FirstOrLast(c, ctx, t));
+        lock (_wholeColumns) _rowsOf.TryAdd((c, t), memo);
+        return (Value)memo.Made!;
+    }
+
+    // Whether a condition of first() or last() reads nothing but the row of its table it is asked of: its columns, by
+    // their names (none of them a column of a row asking around it), and what is written in it. Else (a value of the
+    // book, an aggregate, a column of the row asking) it may come to another row for each row that asks.
+    bool OfItsRows(TableData t, Expr e, Ctx ctx) => e switch
+    {
+        NumberLit or TextLit or DateLit or DateTimeLit or SpanLit or MonthLit or BoolLit or EmptyLit => true,
+        UnaryExpr u => OfItsRows(t, u.Operand, ctx),
+        MemberExpr m => OfItsRows(t, m.Of, ctx),
+        BinaryExpr b => OfItsRows(t, b.Left, ctx) && OfItsRows(t, b.Right, ctx),
+        PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) != null,
+        PathExpr { Segs: [NameSeg table, NameSeg name] } => table.Name == t.Name && t.Find(table.Name) == null && t.Find(name.Name) != null
+            && !IsColumnHere(table.Name, ctx) && !IsPartHere(table.Name, ctx),
+        CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
+        _ => false,
+    };
+
+    Value FirstOrLast(CallExpr c, Ctx ctx, TableData t)
+    {
         Note(t.Rows);
         var rows = Listed(t);
         for (int i = 0; i < rows.Count; i++)

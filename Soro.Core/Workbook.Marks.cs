@@ -119,15 +119,30 @@ public sealed partial class Workbook
     /// </summary>
     public string FileName(string file)
     {
-        var path = Path.GetRelativePath(FilesDir, file).Replace('\\', '/');
-        var others = DataFiles.Where(f => !string.Equals(f, file, StringComparison.OrdinalIgnoreCase)).ToList();
-        var parts = path.Split('/');
-        for (int k = parts.Length - 1; k > 0; k--)
+        if (_allFiles is not { } all) return FileName(file, DataFiles);
+        if (!_fileNames.TryGetValue(file, out var name)) _fileNames[file] = name = FileName(file, all);
+        return name;
+    }
+
+    // The name of each file, kept once the book knows all the files it reads (CheckMarks), and worked out when it is
+    // first asked: a place is named on every row the preview or a report shows, which is no time to go through the others.
+    volatile IReadOnlyList<string>? _allFiles;
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _fileNames = new(StringComparer.OrdinalIgnoreCase);
+
+    string FileName(string file, IReadOnlyList<string> files)
+    {
+        var parts = Path.GetRelativePath(FilesDir, file).Replace('\\', '/').Split('/');
+        // (Of a file outside the book's folder, no end that climbs out of it: `../x.log` names no file, as Names reads it.)
+        for (int k = parts.Length - 1, from = Array.LastIndexOf(parts, "..") + 1; k >= from; k--)
         {
             var tail = string.Join('/', parts[k..]);
-            if (!others.Any(f => Names(tail, f))) return tail;
+            bool other = false;
+            foreach (var f in files)
+                if (!string.Equals(f, file, StringComparison.OrdinalIgnoreCase) && Names(tail, f)) { other = true; break; }
+            if (!other) return tail;
         }
-        return path;
+        // (No end of its path tells it from the others: the whole of it.)
+        return FullPath(file);
     }
 
     /// <summary>
@@ -138,10 +153,14 @@ public sealed partial class Workbook
     {
         said = said.Replace('\\', '/').Trim('/');
         if (said.Length == 0) return false;
-        var path = Path.GetFullPath(file).Replace('\\', '/');
+        var path = FullPath(file);
         if (Path.IsPathRooted(said)) return string.Equals(Path.GetFullPath(said).Replace('\\', '/'), path, StringComparison.OrdinalIgnoreCase);
-        return path.EndsWith("/" + said, StringComparison.OrdinalIgnoreCase);
+        return path.Length > said.Length && path[^(said.Length + 1)] == '/' && path.EndsWith(said, StringComparison.OrdinalIgnoreCase);
     }
+
+    // A file's whole path, with `/` between its folders: asked of the same few files again and again, so kept.
+    string FullPath(string file) => _fullPaths.GetOrAdd(file, static f => Path.GetFullPath(f).Replace('\\', '/'));
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _fullPaths = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The rows of files that the book marks at its margin (`mark at FILE:LINE`): each file by its path, and the line
@@ -323,6 +342,7 @@ public sealed partial class Workbook
         // A place that names more than one file the book reads (Robot.log in two folders): every one of them is marked,
         // which is seldom what was meant. Said, with how to name one. DESIGN.md §11.102.
         var files = DataFiles;
+        _allFiles = files;
         foreach (var m in BookMarks.Concat(Decl.Tables.SelectMany(d => d.Marks)))
             foreach (var place in m.Named)
             {

@@ -2066,10 +2066,13 @@ public sealed partial class Server(JsonRpc rpc)
         // Where a column of a table is written, and the table it is written under: its name in the pattern the
         // table's text is read by (the name is made there: a `col` line under it gives it a type), its `col` line,
         // or the table's `key` line; of a table made from another (a pivot, `table B from A`), a name it does not
-        // write itself is the other's.
-        (Place, TableDecl)? Column(TableDecl? t, string name)
+        // write itself is the other's. (`seen`: the tables looked in already, those of the sources of a table made of
+        // several too; one looked in again has nothing new to say: a table among its own sources, or two tables each
+        // other's, is gone round once.)
+        (Place, TableDecl)? Column(TableDecl? t, string name, HashSet<TableDecl>? seen = null)
         {
-            for (int depth = 0; t != null && depth < 8; t = Table(t.SourceTable), depth++)
+            seen ??= new(ReferenceEqualityComparer.Instance);
+            for (; t != null && seen.Add(t); t = Table(t.SourceTable))
             {
                 if (t.Pattern != null && (Under(t, "pattern") ?? Under(t, "format")) is { } written && PatternRows.NameSpans(lines[written - 1], name) is [var span, ..])
                     return (new Place(written, span.From, span.To), t);
@@ -2077,9 +2080,8 @@ public sealed partial class Server(JsonRpc rpc)
                 if (t.Keys.Contains(name)) return (new Place(Under(t, "key") ?? book.LineOf(t.At)), t);
                 // (Of a table made of several, a column each source has by that name: where the first that has it says
                 // it; the column is the table's all the same, DESIGN.md §11.97.)
-                if (t.Parts.Count > 0 && depth < 4)
-                    foreach (var part in t.Parts.Where(pt => !pt.IsFile))
-                        if (Column(Table(part.Source), name) is ({ } inSource, _)) return (inSource, t);
+                foreach (var part in t.Parts)
+                    if (!part.IsFile && Column(Table(part.Source), name, seen) is ({ } inSource, _)) return (inSource, t);
             }
             return null;
         }

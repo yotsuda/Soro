@@ -28,6 +28,7 @@ foreach (int rows in sizes)
     Tree(text, rows);
     await Server(text, rows);
     Book(text, rows);
+    Log(rows);
 }
 
 static bool IsRelease()
@@ -158,7 +159,7 @@ static void Book(string text, int rows)
 
         pivot 月別 from 経費
           rows 月
-          cols 科目
+          across 科目
           cell sum(金額)
           col 計 = sum(金額)
 
@@ -202,6 +203,59 @@ static void Book(string text, int rows)
     if (wb!.HasErrors) Console.WriteLine("  ! the book has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error));
     Report("book: the model for its preview (500 rows of each table)", Time(5, () => BookModel.Build(wb, 500).ToJson()));
     Directory.Delete(dir, true);
+}
+
+// The log layer: a log written as text, read by a format (its rows made into a CSV, kept: see MadeFiles), with the
+// lines of a stack trace under some rows; then the same log with times of a day only, given their day (over many
+// midnights). The file is touched before each run, so that it is read, not handed back; what a run made is deleted.
+static void Log(int rows)
+{
+    var dir = Directory.CreateTempSubdirectory("soro-bench").FullName;   // removed at the end of this method
+    const string Dated = "{時刻:datetime} [{重さ}] {内容}", Clock = "{時刻:time} [{重さ}] {内容}";
+    var full = WriteLog(Path.Combine(dir, "app.log"), rows, withDay: true);
+    var clock = WriteLog(Path.Combine(dir, "clock.log"), rows, withDay: false);
+    Console.WriteLine($"log: {new FileInfo(full).Length / 1_000_000.0:N1} MB");
+    int runs = rows > 200_000 ? 3 : 7;
+    var day = new PatternRows.Dated(new DateOnly(2027, 1, 5), PatternRows.Clocks(Clock));
+    var touched = DateTime.UtcNow.AddDays(-1);
+    string Made(string path, string format, PatternRows.Dated? on) => PatternRows.Csv(path, PatternRows.FromFormat(format), dated: on);
+    void Touch(string path) => File.SetLastWriteTimeUtc(path, touched = touched.AddSeconds(1));
+    // (A book that holds a large one open in outline: left, to be swept with the made files of a month ago.)
+    static void Gone(string made) { try { File.Delete(made); } catch (IOException) { } }
+
+    Report("log: read the file into rows", Time(runs, () => { Touch(full); File.Delete(Made(full, Dated, null)); }));
+    Report("log: the same, times of a day given their day", Time(runs, () => { Touch(clock); File.Delete(Made(clock, Clock, day)); }));
+
+    // As a book reads it: its level, its first line, the shape of that, and a pivot of the levels.
+    Workbook? wb = null;
+    void Whole(string what, string path, string format, PatternRows.Dated? on)
+    {
+        var book = $"table l from {Path.GetFileName(path)}\n" + (on != null ? "  day 2027-01-05\n" : "") + $"  format \"{format}\"\n"
+            + "  col 段 = level(重さ)\n  col 頭 = firstLine(内容)\n  col 形 = shape(頭)\n\npivot 段別 from l\n  rows 段\n  col 件数 = count()\n";
+        Report(what, Time(runs, () => { Touch(path); wb = new Workbook(book, dir); Gone(Made(path, format, on)); }));
+        if (wb!.HasErrors) Console.WriteLine("  ! the book has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error));
+    }
+    Whole("log: a book of it: level, first line, shape, a pivot", full, Dated, null);
+    Whole("log: the same, times of a day given their day", clock, Clock, day);
+    Directory.Delete(dir, true);
+}
+
+// A log of requests: a time (with its day or without), a level, a message with an id, and every 50th row a stack trace.
+static string WriteLog(string path, int rows, bool withDay)
+{
+    string[] levels = ["INF", "WRN", "ERR", "DBG"];
+    var start = new DateTime(2027, 1, 5, 22, 0, 0);
+    var sb = new StringBuilder();
+    for (int r = 0; r < rows; r++)
+    {
+        var at = start.AddMilliseconds(r * 1337L);
+        sb.Append(at.ToString(withDay ? "yyyy-MM-dd HH:mm:ss.fff" : "HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture))
+          .Append(" [").Append(levels[r % 23 == 0 ? 2 : r % 7 == 0 ? 1 : r % 5 == 0 ? 3 : 0]).Append("] 要求 ").Append(r)
+          .Append(" を処理しました id=").Append(r * 7919 % 100_000).Append(" in ").Append(r % 900).Append("ms\n");
+        if (r % 50 == 0) sb.Append("   at Soro.Pay.Run() in Pay.cs:line 42\n   at Soro.Program.Main()\n");
+    }
+    File.WriteAllText(path, sb.ToString(), new UTF8Encoding(false));
+    return path;
 }
 
 sealed class Client

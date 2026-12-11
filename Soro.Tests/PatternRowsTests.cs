@@ -80,4 +80,46 @@ public class PatternRowsTests
         File.WriteAllText(path, "");
         Assert.Empty(PatternRows.AllLines(path));
     }
+
+    // (Times of a day given their day were read by one thread, as whether a day has passed is of the time before: each
+    // piece now dates its own, and those that start after a midnight are read again from their day.)
+    [Fact]
+    public void A_log_over_midnights_read_in_pieces_is_dated_as_one_reader_dates_it()
+    {
+        var dir = TestDirs.New();
+        var text = new StringBuilder("started by hand\n\n");
+        for (int i = 0; i < 300; i++) text.Append($"  前置き {i}\n");
+        for (int i = 0; i < 6000; i++)
+        {
+            // (From 22:00, 47 seconds apart: over four midnights, which a cut can fall at or next to.)
+            var clock = TimeSpan.FromTicks((TimeSpan.FromHours(22) + TimeSpan.FromSeconds(i * 47L)).Ticks % TimeSpan.TicksPerDay);
+            text.Append($"{clock:hh\\:mm\\:ss}.{i % 1000:000} {(i % 5 == 0 ? "ERROR" : "INFO")} 要求 {i}\n");
+            if (i % 11 == 0) text.Append("   at Soro.Frame.行() in 場所.cs:line 1\n");
+        }
+        var whole = Path.Combine(dir, "whole.log");
+        File.WriteAllText(whole, text.ToString(), new UTF8Encoding(false));
+        var dated = new PatternRows.Dated(new DateOnly(2027, 1, 5), ["時刻"]);
+        var once = File.ReadAllBytes(PatternRows.Csv(whole, Pattern, null, null, default, long.MaxValue / 4, dated: dated));
+        var read = Encoding.UTF8.GetString(once);
+        Assert.Contains("\n2027-01-05 22:00:00.000,ERROR,", read);
+        Assert.Contains("\n2027-01-09 ", read);
+        Assert.DoesNotContain("2027-01-10", read);
+        foreach (long apart in new long[] { 1000, 4099, 65536 })
+        {
+            var cut = Path.Combine(dir, $"cut{apart}.log");
+            File.Copy(whole, cut);
+            var pieces = File.ReadAllBytes(PatternRows.Csv(cut, Pattern, null, null, default, apart, dated: dated));
+            Assert.True(once.AsSpan().SequenceEqual(pieces), $"pieces of {apart} bytes dated another CSV ({pieces.Length:#,0} bytes, not {once.Length:#,0})");
+        }
+    }
+
+    [Fact]
+    public void A_group_the_pattern_finds_more_than_once_is_what_it_found_put_together()
+    {
+        var dir = TestDirs.New();
+        var path = Path.Combine(dir, "letters.log");
+        File.WriteAllText(path, "a,b,c,rest\nx,end\n", new UTF8Encoding(false));
+        var rows = File.ReadAllLines(PatternRows.Csv(path, @"^(?:(?<字>\w),)+(?<残り>.*)$"));
+        Assert.Equal(["字,残り", "abc,rest", "x,end"], rows);
+    }
 }

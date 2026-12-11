@@ -14,18 +14,42 @@ public sealed partial class Workbook
 
     // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
-    static readonly Regex Guid = new(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Guid();
     // (Not a short run straight after a letter: a part of a name, Win32, x64, O365, v1, Robot0, which every line of its kind
     // writes the same. A longer one is an id, Client27858262. DESIGN.md §11.104. Nor one before a colon: the hour of a time
     // written after its day, 2026-12-03T14:05, which kept a group of its own for each hour, §11.106.)
-    static readonly Regex DigitRun = new(@"(?<![A-Za-z]\d{0,2})(?<![A-Za-z])\d+|(?<=[A-Za-z])\d{4,}|(?<=[A-Za-z])\d{1,3}(?=:)", RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"(?<![A-Za-z]\d{0,2})(?<![A-Za-z])\d+|(?<=[A-Za-z])\d{4,}|(?<=[A-Za-z])\d{1,3}(?=:)", RegexOptions.CultureInvariant)]
+    private static partial Regex DigitRun();
     // (Also a number in hex, 0x80004005, which digits alone made 9x9D9; a long run of hex, a trace's id; and what a URL
     // asks after its `?`, which differs at every request: DESIGN.md §11.102.)
-    static readonly Regex Hex = new(@"\b0[xX][0-9a-fA-F]+\b|\b(?=[0-9a-fA-F]*\d)(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{16,}\b", RegexOptions.CultureInvariant);
-    static readonly Regex UrlAsks = new(@"(?<=\S)\?[\w.%$-]+=[^\s""'<>]*", RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"\b0[xX][0-9a-fA-F]+\b|\b(?=[0-9a-fA-F]*\d)(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{16,}\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Hex();
+    [GeneratedRegex(@"(?<=\S)\?[\w.%$-]+=[^\s""'<>]*", RegexOptions.CultureInvariant)]
+    private static partial Regex UrlAsks();
 
     /// <summary>A text with its GUIDs made &lt;guid&gt;, numbers in hex &lt;hex&gt;, what a URL asks after `?` `?…`, and each run of digits 9.</summary>
-    public static string Shape(string text) => DigitRun.Replace(Hex.Replace(UrlAsks.Replace(Guid.Replace(text, "<guid>"), "?…"), "<hex>"), "9");
+    /// <remarks>
+    /// A column of a log's rows shapes every row, side by side. Each pass is made as code (no interpreter's runner made
+    /// for the threads that share it), and a pass that cannot find anything is not made: a GUID has its `-`, what a URL
+    /// asks its `?`, a number in hex and a run of digits a digit. (A text that a pass leaves as it was is the same string.)
+    /// </remarks>
+    public static string Shape(string text)
+    {
+        if (text.Contains('-')) text = Guid().Replace(text, "<guid>");
+        if (text.Contains('?')) text = UrlAsks().Replace(text, "?…");
+        if (!HasDigit(text)) return text;
+        return DigitRun().Replace(Hex().Replace(text, "<hex>"), "9");
+
+        // (`\d`: any digit, as the regular expression reads one; most texts are ASCII, and asked so first.)
+        static bool HasDigit(string text)
+        {
+            var span = text.AsSpan();
+            if (span.IndexOfAnyInRange('0', '9') >= 0) return true;
+            if (!System.Text.Ascii.IsValid(span)) foreach (char c in span) if (char.IsDigit(c)) return true;
+            return false;
+        }
+    }
 
     /// <summary>The same, but what <paramref name="keep"/> finds is kept as it is (`shape(内容, "Status:\d+")`): the parts between are shaped.</summary>
     public static string Shape(string text, Regex keep)
@@ -53,24 +77,43 @@ public sealed partial class Workbook
         ("Fatal", ["F", "FTL", "FATAL", "CRIT", "CRITICAL"]),
     ];
 
-    public static string Level(string text)
-    {
-        var said = text.Trim().ToUpperInvariant();
-        foreach (var (level, spellings) in LogLevels) if (spellings.Contains(said)) return level;
-        return text.Trim();
-    }
+    // (Each spelling to its level, asked of the text as it stands, trimmed, in any case: a column of a log's rows asks it
+    // of every row, without a string made for the asking.)
+    static readonly System.Collections.Frozen.FrozenDictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> LevelOfSpelling =
+        System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(LogLevels.SelectMany(l => l.Spellings.Select(s => KeyValuePair.Create(s, l.Level))), StringComparer.OrdinalIgnoreCase)
+            .GetAlternateLookup<ReadOnlySpan<char>>();
+
+    public static string Level(string text) => LevelOfSpelling.TryGetValue(text.AsSpan().Trim(), out var level) ? level : text.Trim();
 
     // The first exception a text names, and what it says on its line: `System.TimeoutException: Connect timed out`.
     static readonly Regex Thrown = new(@"\b(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*Exception\b(?::[^\r\n]*)?", RegexOptions.CultureInvariant);
 
     public static string Exception(string text) => Thrown.Match(text) is { Success: true } m ? m.Value.TrimEnd() : "";
 
-    // The first line of a text that is not empty, and the lines after it (a log's row with its stack trace under it).
-    static (string First, string After) Lines(string text)
+    // The first line of a text that is not empty, and the lines after it (a log's row with its stack trace under it):
+    // found where it ends, not by cutting the text into its lines (a row may hold a stack of thousands).
+    static string FirstLine(string text) => FirstFilled(text, out var line, out _) ? text.AsSpan(line).Trim().ToString() : "";
+
+    static string Body(string text)
     {
-        var lines = text.Replace("\r\n", "\n").Split('\n');
-        int first = Array.FindIndex(lines, l => l.Trim().Length > 0);
-        return first < 0 ? ("", "") : (lines[first].Trim(), string.Join("\n", lines[(first + 1)..]).Trim('\n'));
+        if (!FirstFilled(text, out _, out int after)) return "";
+        var rest = text[after..];
+        return (rest.Contains('\r') ? rest.Replace("\r\n", "\n") : rest).Trim('\n');
+    }
+
+    // Where the first line that is not empty is, and where the line after it starts (the end, if none does).
+    static bool FirstFilled(string text, out Range line, out int after)
+    {
+        for (int at = 0; at <= text.Length;)
+        {
+            int end = text.IndexOf('\n', at);
+            int next = end < 0 ? text.Length : end;
+            if (!text.AsSpan(at, next - at).IsWhiteSpace()) { line = at..next; after = end < 0 ? text.Length : end + 1; return true; }
+            if (end < 0) break;
+            at = end + 1;
+        }
+        (line, after) = (default, 0);
+        return false;
     }
 
     // The patterns of `match`, compiled once for each thread: a column of a log's rows runs one on every row (a million),
@@ -78,7 +121,9 @@ public sealed partial class Workbook
     // same whoever asks). One for each thread, as a Regex keeps one runner: threads that asked one Regex made a runner for
     // nearly every match, 2.6 GB of them in one calculation of a book. (Patterns typed one letter at a time are each one:
     // past so many, they are let go.)
-    [ThreadStatic] static Dictionary<string, Regex>? _patterns;
+    // (`shape` and `match` each their own: the same pattern is read by them in two ways, `match` with `^` and `$` at
+    // every line.)
+    [ThreadStatic] static Dictionary<string, Regex>? _shapes, _matches;
     const int MostPatterns = 500;
 
     Value TextFunction(CallExpr c, Ctx ctx)
@@ -184,7 +229,7 @@ public sealed partial class Workbook
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (count == 1) return new TextValue(Shape(s));
                 if (TextOf(1, out var pattern) is { } badPattern) return badPattern;
-                var patterns = _patterns ??= [];
+                var patterns = _shapes ??= [];
                 if (!patterns.TryGetValue(pattern, out var keep))
                 {
                     try { keep = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1)); }
@@ -203,8 +248,8 @@ public sealed partial class Workbook
                 {
                     "level" => Level(s),
                     "exception" => Exception(s),
-                    "firstLine" => Lines(s).First,
-                    _ => Lines(s).After,
+                    "firstLine" => FirstLine(s),
+                    _ => Body(s),
                 };
                 return made.Length == 0 ? EmptyValue.Instance : new TextValue(made);
             }
@@ -251,7 +296,7 @@ public sealed partial class Workbook
                 if (count != 2) return Usage("match(TEXT, \"PATTERN\"): a regular expression; with a group, what the group holds (match(内容, \"code=(\\d+)\"))");
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (TextOf(1, out var pattern) is { } badPattern) return badPattern;
-                var patterns = _patterns ??= [];
+                var patterns = _matches ??= [];
                 if (!patterns.TryGetValue(pattern, out var rx))
                 {
                     // `^` and `$` at the start and end of every line of the text: a row of a log with a stack trace under it holds

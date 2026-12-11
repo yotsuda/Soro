@@ -31,8 +31,8 @@ public static class TextReport
             Texts(sb, wb, t.Decl.Texts);
             // (Of a table read by a pattern: what each group is read as, so no formula is written to make what is there:
             // a time is a datetime already. DESIGN.md §11.101.)
-            if (t.Decl.Pattern != null && t.RowCount > 0)
-                sb.AppendLine("  read as: " + string.Join(", ", t.Columns.Where(c => PatternRows.Names(t.Decl.Pattern, t.Decl.Rest).Contains(c.Name)).Select(c =>
+            if (t.Decl.Pattern != null && t.RowCount > 0 && PatternRows.Names(t.Decl.Pattern, t.Decl.Rest).ToHashSet() is var grouped)
+                sb.AppendLine("  read as: " + string.Join(", ", t.Columns.Where(c => grouped.Contains(c.Name)).Select(c =>
                     $"{c.Name} {Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => wb.GetCell(t, r, c)).Where(v => v is not EmptyValue).GroupBy(Inspector.KindName).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty"}")));
             // (No rows asked for: the names of its columns, on a line.)
             // (The columns `show` shows, as the preview has them: the others are calculated, and named after them.

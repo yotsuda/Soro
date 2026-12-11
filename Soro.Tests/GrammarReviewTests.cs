@@ -207,7 +207,7 @@ public class GrammarReviewTests
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var t = wb.FindTable("t")!;
         Assert.Equal(["Error", "Warn", "Info", "trace"], Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(t, r, t.Find("w")!))));
-        Assert.Equal("IF(ISNUMBER(SEARCH(\"err\",t[[#This Row],[level]])),\"Error\",IF(ISNUMBER(SEARCH(\"warn\",t[[#This Row],[level]])),\"Warn\",IF(ISNUMBER(SEARCH(\"info\",t[[#This Row],[level]])),\"Info\",t[[#This Row],[level]])))",
+        Assert.Equal("IF(ISNUMBER(FIND(UPPER(\"err\"),UPPER(t[[#This Row],[level]]))),\"Error\",IF(ISNUMBER(FIND(UPPER(\"warn\"),UPPER(t[[#This Row],[level]]))),\"Warn\",IF(ISNUMBER(FIND(UPPER(\"info\"),UPPER(t[[#This Row],[level]]))),\"Info\",t[[#This Row],[level]])))",
             new ExcelFormula(wb, x => x.Name, v => v).ForColumn(t, t.Find("w")!));
         // An even count has no value for what is left.
         Assert.Contains("write if(CONDITION, THEN, ELSE), or more ways", wb.Query("if(true, 1, false, 2)"));
