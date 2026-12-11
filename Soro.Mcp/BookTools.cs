@@ -153,7 +153,7 @@ public static class BookTools
         if (!File.Exists(path)) return $"No book at {path}.";
         var book = Workbook.Load(path);
         var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
-        if (blocking.Count > 0) return $"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking)}";
+        if (blocking.Count > 0) return $"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}";
         try
         {
             var result = XlsxExport.Write(book, output ?? Path.ChangeExtension(path, ".xlsx"));

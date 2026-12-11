@@ -46,6 +46,12 @@ public enum Severity { Error, Warning, Info }
 /// <summary>One finding. <see cref="Line"/> is the 1-based line of the book, 0 when there is none.</summary>
 public sealed record Diagnostic(string Code, Severity Severity, string Message, int Line, string? Table = null, string? Column = null)
 {
+    /// <summary>
+    /// The changes to the book that do what the finding says, each one way to right it (the editor's quick fixes, and
+    /// what the tools tell an AI). Empty when the finding names no change of the text. See <see cref="QuickFixes"/>.
+    /// </summary>
+    public IReadOnlyList<Fix> Fixes { get; init; } = [];
+
     public override string ToString()
     {
         var where = Table == null ? "" : Column == null ? $" ({Table})" : $" ({Table}.{Column})";

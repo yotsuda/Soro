@@ -10,7 +10,8 @@ does not add up, naming the row and the reason.
    is empty and which cells do not fit. Do not read a CSV file yourself: it may be large.
 2. **Write the book** with `soro_proposeBook`. It is refused, with what to fix, when it cannot be
    read (a line that does not parse, a name that is not there). Otherwise it is written and you get
-   every table's first rows, the totals, the checks and the findings.
+   every table's first rows, the totals, the checks and the findings. A finding Soro knows the
+   change for has `fix:` lines under it (`fix: Change 'prise' to 'price'`): one way each to right it.
    **Then open it in VS Code** at once, without being asked: run `code "<the .soro file's full path>"`
    in your shell, so the user sees the book and its preview as you work on it. Once for each book is
    enough: VS Code shows what later edits change by itself.

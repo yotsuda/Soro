@@ -418,6 +418,48 @@ public class LspTests
     }
 
     // The texts of the files a rename's WorkspaceEdit changes, each as it is after its edits (by its path).
+    [Fact]
+    public async Task The_light_bulb_on_a_finding_offers_its_fixes_and_makes_them()
+    {
+        // (DESIGN.md §3.44.)
+        const string book = """
+            value limit = 250円
+            table items from items.csv
+              key id
+              col price : 円
+              col twice = prise * 2
+              check twice <= limit or price > 0 and twice > 0
+            """;
+        var (rpc, client, uri, _) = await Open(book);
+        string bookPath = new Uri(uri.Replace("%3A", ":")).LocalPath;
+        var published = Take(client.Diagnostics).GetProperty("diagnostics").EnumerateArray().ToList();
+
+        async Task<List<JsonElement>> Actions(string code)
+        {
+            var said = published.First(d => d.GetProperty("code").GetString() == code);
+            return [.. (await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeAction",
+                new { textDocument = new { uri }, range = said.GetProperty("range"), context = new { diagnostics = new[] { said } } })).EnumerateArray()];
+        }
+
+        var name = Assert.Single(await Actions("SR201"));
+        Assert.Equal("Change 'prise' to 'price'", name.GetProperty("title").GetString());
+        Assert.Equal("quickfix", name.GetProperty("kind").GetString());
+        Assert.True(name.GetProperty("isPreferred").GetBoolean());
+        var renamed = Applied(name.GetProperty("edit"), new() { [bookPath] = book.Replace("\r\n", "\n") })[bookPath];
+        Assert.Equal("  col twice = price * 2", renamed.Split('\n')[4]);
+
+        var logic = await Actions("SR237");
+        Assert.Equal(2, logic.Count);
+        Assert.False(logic[0].GetProperty("isPreferred").GetBoolean());
+        var read = Applied(logic[0].GetProperty("edit"), new() { [bookPath] = book.Replace("\r\n", "\n") })[bookPath];
+        Assert.Equal("  check twice <= limit or (price > 0 and twice > 0)", read.Split('\n')[5]);
+
+        // The name typed right meanwhile: nothing to fix on that line.
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { range = new { start = new { line = 4, character = 14 }, end = new { line = 4, character = 19 } }, text = "price" } } });
+        Assert.Empty(await Actions("SR201"));
+        rpc.Dispose();
+    }
+
     static Dictionary<string, string> Applied(JsonElement edit, Dictionary<string, string> texts)
     {
         var after = new Dictionary<string, string>(texts, StringComparer.OrdinalIgnoreCase);

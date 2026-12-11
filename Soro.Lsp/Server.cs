@@ -272,6 +272,8 @@ public sealed partial class Server(JsonRpc rpc)
             textDocumentSync = new { openClose = true, change = 2 /* what changed, not the whole text */, save = true },
             documentSymbolProvider = true,
             codeLensProvider = new { resolveProvider = false },
+            // The light bulb on a finding: its fixes (DESIGN.md §3.44).
+            codeActionProvider = new { codeActionKinds = new[] { "quickfix" } },
             hoverProvider = true,
             definitionProvider = true,
             // F2 on a column's name: the book (and the first line of its CSV file) changed wherever the column is named.
@@ -1978,6 +1980,42 @@ public sealed partial class Server(JsonRpc rpc)
     }
 
     // ---- the editor ----
+
+    /// <summary>
+    /// The quick fixes of the findings the editor asks about (the light bulb on a line of the book): each fix of each, as
+    /// the book's text now stands. A fix whose text the line no longer says is not offered (DESIGN.md §3.44).
+    /// </summary>
+    [JsonRpcMethod("textDocument/codeAction")]
+    public async Task<object> CodeAction(JsonElement p)
+    {
+        var uri = p.GetProperty("textDocument").GetProperty("uri").GetString() ?? "";
+        if (await Settled(uri) is not { } doc || doc.Book is not { } book) return Array.Empty<object>();
+        if (!p.TryGetProperty("context", out var context) || !context.TryGetProperty("diagnostics", out var asked)) return Array.Empty<object>();
+        string text;
+        lock (doc) text = doc.Text;
+        var lines = text.Split('\n');
+        var actions = new List<object>();
+        foreach (var said in asked.EnumerateArray())
+        {
+            if (!said.TryGetProperty("code", out var code) || code.ValueKind != JsonValueKind.String) continue;
+            int line = said.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32() + 1;
+            foreach (var d in Variants.All(book).Where(d => d.Code == code.GetString() && d.Line == line && d.Fixes.Count > 0))
+                foreach (var fix in d.Fixes)
+                {
+                    if (QuickFixes.Locate(lines, d.Line, fix) is not { } places) continue;
+                    var edits = places.Select(e => new { range = new { start = new { line = e.Line, character = e.Start }, end = new { line = e.Line, character = e.End } }, newText = e.Text }).ToArray();
+                    actions.Add(new
+                    {
+                        title = fix.Title, kind = "quickfix", diagnostics = new[] { said.Clone() },
+                        // (The one fix of a finding is the one to take: Ctrl+. and Enter, or the editor's "fix all".)
+                        isPreferred = d.Fixes.Count == 1,
+                        // (The book by its path, as a rename names the files it changes.)
+                        edit = new { changes = new Dictionary<string, object> { [new Uri(Path.GetFullPath(doc.Path)).AbsoluteUri] = edits } },
+                    });
+                }
+        }
+        return actions;
+    }
 
     /// <summary>
     /// The lines shown over the lines of a book: what a table holds (rows and columns; a press shows it in the preview),

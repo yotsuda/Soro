@@ -64,7 +64,8 @@ public sealed partial class Workbook
             lock (_said)
             {
                 if (_diagnostics is { } known && known.Tree == _tree && known.Count == _said.Count) return known.Seen;
-                var seen = _said.Select(s => s.Said with { Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }).ToList();
+                // (A name that is not there, written on its line: the names the finding lists that are near it, as fixes.)
+                var seen = _said.Select(s => QuickFixes.WithNear(s.Said with { Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 ? s.At?.Text : null)).ToList();
                 // (A stable sort: those of one line in the order they were found.)
                 seen = [.. seen.Select((d, i) => (d, i)).OrderBy(p => p.d.Line).ThenBy(p => p.i).Select(p => p.d)];
                 _diagnostics = (_tree, _said.Count, seen);

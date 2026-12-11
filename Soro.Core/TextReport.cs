@@ -156,10 +156,16 @@ public static class TextReport
         if (all.Count > 0)
         {
             sb.AppendLine();
-            foreach (var d in all) sb.AppendLine(d.ToString());
+            foreach (var d in all) sb.AppendLine(Finding(d));
         }
         return sb.ToString();
     }
+
+    /// <summary>
+    /// A finding as the reports write it, with its fixes under it as the editor's light bulb offers them: what to write,
+    /// for whoever reads it (DESIGN.md §3.44).
+    /// </summary>
+    public static string Finding(Diagnostic d) => d + string.Concat(d.Fixes.Select(f => $"\n  fix: {f.Title}"));
 
     /// <summary>Some rows of a table as aligned columns; <paramref name="of"/> is how many rows they were taken from.</summary>
     /// <para><paramref name="places"/>: a last column `at`, where each row is written (`db.csv:3`), as `mark at` names it.</para>

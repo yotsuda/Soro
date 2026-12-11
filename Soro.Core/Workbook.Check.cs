@@ -326,7 +326,14 @@ public sealed partial class Workbook
     /// How a formula that says `and` and `or` side by side without parentheses is read (`and` first, as everywhere):
     /// `A or (B and C)`. Null when it says them apart. DESIGN.md §11.105.
     /// </summary>
-    internal static string? MixedLogic(Formula f)
+    internal static string? MixedLogic(Formula f) => MixedLogicFixes(f)?.Read;
+
+    /// <summary>
+    /// A formula that says `and` and `or` side by side without parentheses: how it is read, what of it is written so, and
+    /// the fixes that write the parentheses (DESIGN.md §3.44): as it is read, and the other way, `(A or B) and C`, when
+    /// there is one other way (one `and` beside the `or`, of two parts).
+    /// </summary>
+    internal static (string Read, IReadOnlyList<Fix> Fixes)? MixedLogicFixes(Formula f)
     {
         // (An `and` written in parentheses stands alone; one the parser put under an `or` was not.)
         bool Bare(Expr e)
@@ -336,18 +343,32 @@ public sealed partial class Workbook
             while (j < f.Text.Length && char.IsWhiteSpace(f.Text[j])) j++;
             return !(i >= 0 && f.Text[i] == '(' && j < f.Text.Length && f.Text[j] == ')');
         }
-        string? Find(Expr e) => e switch
+        bool BareAnd(Expr e) => e is BinaryExpr { Op: "and" } && Bare(e);
+        BinaryExpr? Find(Expr e) => e switch
         {
-            BinaryExpr { Op: "or" } b when b.Left is BinaryExpr { Op: "and" } l && Bare(l) || b.Right is BinaryExpr { Op: "and" } r && Bare(r) =>
-                $"{Part(b.Left)} or {Part(b.Right)}",
+            BinaryExpr { Op: "or" } b when BareAnd(b.Left) || BareAnd(b.Right) => b,
             BinaryExpr b => Find(b.Left) ?? Find(b.Right),
             UnaryExpr u => Find(u.Operand),
             MemberExpr m => Find(m.Of),
             CallExpr c => c.Args.Select(Find).FirstOrDefault(s => s != null) ?? (c.Arg == null ? null : Find(c.Arg)) ?? (c.Where == null ? null : Find(c.Where)),
             _ => null,
         };
-        string Part(Expr e) => e is BinaryExpr { Op: "and" } && Bare(e) ? $"({f.Slice(e)})" : f.Slice(e);
-        return Find(f.Root);
+        string Part(Expr e) => BareAnd(e) ? $"({f.Slice(e)})" : f.Slice(e);
+        if (Find(f.Root) is not { } either) return null;
+        string read = $"{Part(either.Left)} or {Part(either.Right)}", written = f.Slice(either);
+        var fixes = new List<Fix> { new($"Write it as it is read: {read}", [new Edit(written, read)]) };
+        // The other way: the `or` first. Only of `A or B and C` and `A and B or C` (not of an `and` on each side, nor of
+        // `A or B and C and D`, `A or B or C and D` and `A and B and C or D`, which have more ways than two).
+        string? other = (either.Left, either.Right) switch
+        {
+            (var l, BinaryExpr { Op: "and" } r) when !BareAnd(l) && l is not BinaryExpr { Op: "or" } && BareAnd(r) && r.Left is not BinaryExpr { Op: "and" } =>
+                $"({f.Slice(l)} or {f.Slice(r.Left)}) and {f.Slice(r.Right)}",
+            (BinaryExpr { Op: "and" } l, var r) when BareAnd(l) && !BareAnd(r) && l.Left is not BinaryExpr { Op: "and" } =>
+                $"{f.Slice(l.Left)} and ({f.Slice(l.Right)} or {f.Slice(r)})",
+            _ => null,
+        };
+        if (other != null) fixes.Add(new($"Write it as {other}", [new Edit(written, other)]));
+        return (read, fixes);
     }
 
     // Each formula of the book that says `and` and `or` without parentheses: said, with how it is read. Read as meant
@@ -356,8 +377,8 @@ public sealed partial class Workbook
     {
         void Of(Formula? f, Statement at, string? table, string? column = null)
         {
-            if (f != null && MixedLogic(f) is { } read)
-                Say(new Diagnostic("SR237", Severity.Warning, $"`and` and `or` without parentheses: read as {read}. Write the parentheses as it is meant", 0, table, column), at);
+            if (f != null && MixedLogicFixes(f) is { } mixed)
+                Say(new Diagnostic("SR237", Severity.Warning, $"`and` and `or` without parentheses: read as {mixed.Read}. Write the parentheses as it is meant", 0, table, column) { Fixes = mixed.Fixes }, at);
         }
         foreach (var v in Decl.Values) Of(v.Formula, v.At, null);
         foreach (var c in Decl.Checks) Of(c.Formula, c.At, null);

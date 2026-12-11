@@ -116,7 +116,7 @@ public static partial class BookWriter
         if (blocking.Count > 0)
             return (false, $"Not written: the book cannot be read as it stands. Fix these and propose it again"
                 + (File.Exists(full) ? " (the book on the disk is as it was)" : ": there is no file yet, so give the whole `text` again (`edits` change a book that is on the disk)")
-                + $".\n\n{string.Join("\n", blocking)}");
+                + $".\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}");
 
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.WriteAllText(full, result);

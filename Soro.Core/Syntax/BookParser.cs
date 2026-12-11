@@ -165,8 +165,9 @@ public static partial class BookParser
                     else if (_current is PageDecl pageUnder) pageUnder.Texts.Add(written);
                     // (A text of the book is written at the margin, one way: indented under `book` it was the book's too, and a
                     // line put between them, `colors ocean`, made it a text under nothing.)
-                    else if (_current is BookDecl) throw new SyntaxException("a text of the book is written at the margin, not under `book`: take away the two spaces before its lines");
-                    else if (_current != Unread) throw new SyntaxException("this text is indented, but the line above takes nothing under it: write it at the margin for the book, or under a table, a pivot, a view, a chart or a page");
+                    // (Each with its fix: its lines moved to the margin. DESIGN.md §3.44.)
+                    else if (_current is BookDecl) Said.Add((s, 0, new Diagnostic("SR110", Severity.Error, "a text of the book is written at the margin, not under `book`: take away the two spaces before its lines", 0) { Fixes = [QuickFixes.ToMargin(s.Text, fence)] }));
+                    else if (_current != Unread) Said.Add((s, 0, new Diagnostic("SR110", Severity.Error, "this text is indented, but the line above takes nothing under it: write it at the margin for the book, or under a table, a pivot, a view, a chart or a page", 0) { Fixes = [QuickFixes.ToMargin(s.Text, fence)] }));
                 }
                 catch (SyntaxException ex)
                 {
