@@ -107,7 +107,9 @@ body {
 #head .grip.left:hover { background: linear-gradient(to right, var(--accent) 1px, transparent 1px); }
 body.resizing, body.resizing * { cursor: col-resize !important; }
 #head .cell.unnamed { font-weight: normal; font-style: italic; color: var(--soft); }
-#head .cell.on, .num-cell.on { background: var(--head-on); }
+/* (Each of these is laid over the editor's ground: they stay over rows that go under them, and the accent of a theme may be
+   partly clear: the rows showed through the name of a selected column.) */
+#head .cell.on, .num-cell.on { background: linear-gradient(var(--head-on), var(--head-on)), var(--vscode-editor-background); }
 .corner { position: sticky; left: 0; z-index: 4; }
 
 .num-cell {
@@ -146,7 +148,7 @@ body.vscode-dark[data-stripes="orange"] { --stripe-head: color-mix(in srgb, #e76
 body.vscode-dark[data-stripes="violet"] { --stripe-head: color-mix(in srgb, #9887ef 32%, var(--head)); }
 #view:not(.pivot) #head .cell:not(.on) { background: var(--stripe-head, var(--head)); }
 /* Over names in a hue, the name of a selected column is deeper than it is over gray ones: it must still stand out among them (blue above all). */
-body:not([data-stripes="gray"]):not([data-stripes="off"]) #view:not(.pivot) #head .cell.on { background: color-mix(in srgb, var(--accent) 55%, var(--head)); }
+body:not([data-stripes="gray"]):not([data-stripes="off"]) #view:not(.pivot) #head .cell.on { --on: color-mix(in srgb, var(--accent) 55%, var(--head)); background: linear-gradient(var(--on), var(--on)), var(--vscode-editor-background); }
 .cell.num { text-align: right; }
 /* A cell the row does not have: the row is shorter than the header. */
 .row .cell.none { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--soft) 14%, transparent) 5px 6px); }
@@ -697,7 +699,7 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 #view.pivot .row.warn .cell { background: color-mix(in srgb, var(--warn) 14%, var(--vscode-editor-background)); }
 #view.pivot .row .cell.sel { background: color-mix(in srgb, var(--accent) 22%, var(--vscode-editor-background)); }
 #view.pivot .row .cell.act { background: var(--vscode-editor-background); }
-#view.pivot #head .cell.on { background: color-mix(in srgb, var(--accent) 30%, var(--head)); }
+#view.pivot #head .cell.on { --on: color-mix(in srgb, var(--accent) 30%, var(--head)); background: linear-gradient(var(--on), var(--on)), var(--vscode-editor-background); }
 /* In the bar: the same two hues before the two labels. */
 #fields .label.rows::before, #fields .label.cols::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 2px; vertical-align: -1px; }
 #fields .label.rows::before { background: var(--rows-hue); }
