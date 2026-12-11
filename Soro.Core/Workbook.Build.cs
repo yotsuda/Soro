@@ -415,11 +415,13 @@ public sealed partial class Workbook
         CheckMarks();
         CountSecrets();
 
-        // A column of the name of a value or a table (a pivot 件数 and a column 件数 of another): only a formula of the table
-        // that says the name alone could mean either, and is said; one that says neither is no matter (DESIGN.md §11.102).
+        // A column of the name of a value: only a formula of the table that says the name alone could mean either, and is
+        // said; one that says neither is no matter (DESIGN.md §11.102). Of the name of a table (a pivot ジョブ by a column
+        // ジョブ), nothing: in a formula of a row the name is the column, as a name is read (a table alone is nothing there;
+        // `count(ジョブ)` counts the column too), and a pivot named as what it groups by is natural (§11.106).
         foreach (var t in Tables)
         {
-            var both = t.Columns.Select(c => c.Name).Where(n => _values.ContainsKey(n) || _tables.ContainsKey(n)).ToHashSet();
+            var both = t.Columns.Select(c => c.Name).Where(_values.ContainsKey).ToHashSet();
             if (both.Count == 0) continue;
             IEnumerable<(Formula? Formula, Statement At)> said = [
                 .. t.Decl.Cols.Where(d => d.ByPart == null).Select(d => (d.Formula, d.At)),
@@ -428,7 +430,7 @@ public sealed partial class Workbook
                 (t.Decl.Cell?.Formula, t.Decl.At), (t.Decl.Where, t.Decl.At)];
             foreach (var (formula, at) in said)
                 if (formula != null && Names(formula.Root).FirstOrDefault(both.Contains) is { } name)
-                    Error("SR203", $"'{name}' is both a column of '{t.Name}' and a {(_values.ContainsKey(name) ? "value" : "table")}, and '{formula.Text}' could mean either; rename one", at, t.Name, name);
+                    Error("SR203", $"'{name}' is both a column of '{t.Name}' and a value, and '{formula.Text}' could mean either; rename one", at, t.Name, name);
         }
     }
 

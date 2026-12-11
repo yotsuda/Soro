@@ -45,8 +45,99 @@ public sealed partial class Workbook
         return null;
     }
 
+    // The rows of a table (in its order) whose time is within so long of one of these moments.
+    List<int> Within(TableData t, Column time, List<DateTime> moments, TimeSpan length)
+    {
+        moments.Sort();
+        // (The moment nearest each row: of those in order, the one at or after it, or the one before.)
+        bool Near(DateTime at)
+        {
+            int i = moments.BinarySearch(at);
+            if (i >= 0) return true;
+            i = ~i;
+            return i < moments.Count && moments[i] - at <= length || i > 0 && at - moments[i - 1] <= length;
+        }
+        return [.. Listed(t).Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && Near(at))];
+    }
+
+    // `TABLE around 2026-11-12 14:53:22, 終わらないジョブ.最初 within 30s`: the rows of so long about those moments, without
+    // a mark: times as a formula writes them, or a column of times of another table, each of its rows a moment
+    // (DESIGN.md §11.106).
+    string? Around(string text, int maxRows)
+    {
+        if (Regex.Match(text.Trim(), @"^(\S+)\s+around\s+(.+?)\s+within\s+(.+)$") is not { Success: true } asked || FindTable(asked.Groups[1].Value) is not { } t) return null;
+        if (Evaluate(asked.Groups[3].Value.Trim()) is not SpanValue { S: var length }) return $"`within` is followed by a length of time: {t.Name} around 2026-11-12 14:53:22 within 30s (or 5min, 2h)";
+        if (TimeColumn(t) is not { } time) return $"'{t.Name}' has no column of times to look about those moments by";
+        var moments = new List<DateTime>();
+        foreach (var part in TopLevelParts(asked.Groups[2].Value).Select(p => p.Trim().TrimStart('(').TrimEnd(')').Trim()))
+        {
+            if (Regex.Match(part, @"^([\p{L}_][\p{L}\p{Nd}_]*)\.([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } of && FindTable(of.Groups[1].Value) is { } other && other.Find(of.Groups[2].Value) is { } column)
+            {
+                AllCellsOf(other, column);
+                moments.AddRange(Listed(other).Select(r => GetCell(other, r, column)).OfType<DateTimeValue>().Select(v => v.T));
+                continue;
+            }
+            if (Evaluate(part) is DateTimeValue { T: var at }) { moments.Add(at); continue; }
+            return $"`{part}` is no time: write a time as a formula does (2026-11-12 14:53:22), or a column of times of a table (終わらないジョブ.最初)";
+        }
+        AllCellsOf(t, time);
+        var about = Within(t, time, moments, length);
+        var told = new StringBuilder();
+        told.AppendLine($"{t.Name}: {about.Count} rows within {asked.Groups[3].Value.Trim()} of {moments.Count} moments, by {time.Name}");
+        if (about.Count > 0) TextReport.Grid(told, this, t, [.. about.Take(maxRows)], about.Count, totals: false, null, places: true);
+        return told.ToString().TrimEnd();
+    }
+
+    /// <summary>The most lines `TABLE at FILE:LINE` gives of a row.</summary>
+    public const int MostWholeLines = 2000;
+
+    // `全体 at Robot.log:69864`: the row written at that line, whole, as the file has it: its line and the lines under it
+    // up to the next row (a stack trace whose end is past the 500 characters a cell keeps, DESIGN.md §11.106).
+    string? WholeRow(string text)
+    {
+        if (Regex.Match(text.Trim(), @"^(\S+)\s+at\s+(.+):(\d+)$") is not { Success: true } asked || FindTable(asked.Groups[1].Value) is null) return null;
+        string said = asked.Groups[2].Value.Trim().Trim('"');
+        int line = int.Parse(asked.Groups[3].Value);
+        var files = DataFiles.Where(f => Names(said, f)).ToList();
+        if (files.Count == 0) return $"the book reads no file '{said}'";
+        if (files.Count > 1) return $"'{said}' names {files.Count} files the book reads ({string.Join(", ", files.Take(3).Select(FileName))}): name one by its folder too, {FileName(files[0])}:{line}";
+        var file = files[0];
+        // (A row begins at a line the table reading the file reads as one; a file read so by none: its rows are a line each.)
+        var readBy = _keyed.Values.Concat(Tables).FirstOrDefault(t => t.Decl.Pattern != null && t.Files.Contains(file, StringComparer.OrdinalIgnoreCase));
+        var begins = readBy == null ? null : new Regex(readBy.Decl.Pattern!, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        var lines = new List<string>();
+        int start = 0, last = 0;
+        bool more = false;
+        // (Shared: a log is read as it is being written.)
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
+        using var reading = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
+        // (A line within a row, under its first: the row from its first line. The lines before the line asked are kept
+        // from the last that began a row; past so many of them, the row is given from the line asked.)
+        for (int n = 1; reading.ReadLine() is { } l; n++)
+        {
+            last = n;
+            bool begin = begins == null || begins.IsMatch(l.TrimEnd());
+            if (n <= line)
+            {
+                if (begin || lines.Count == MostWholeLines) { lines.Clear(); start = n; }
+                lines.Add(l);
+                continue;
+            }
+            if (begin) break;
+            if (lines.Count == MostWholeLines) { more = true; break; }
+            lines.Add(l);
+        }
+        if (last < line || line < 1) return $"{FileName(file)} has no line {line}";
+        while (lines.Count > 1 && lines[^1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
+        var within = start < line ? $"; line {line} is within the row that begins at line {start}" : "";
+        return $"{FileName(file)}:{start}, the row whole ({lines.Count} lines{(more ? $", the first {MostWholeLines}" : "")}{within}):\n" + string.Join("\n", lines.Select(l => "  " + l.TrimEnd()));
+    }
+
     string Asked(string text, int maxRows, bool places)
     {
+        if (Around(text, maxRows) is { } nearby) return nearby;
+        if (WholeRow(text) is { } whole) return whole;
+
         // `TABLE marked`, `TABLE marked 5`: the rows the table marks (`mark` under it), alone or each with so many rows
         // before and after it, in the table's order.
         // `TABLE marked within 30s`: with the rows of so long before and after each, by the table's time (a log of many
@@ -63,18 +154,7 @@ public sealed partial class Workbook
                 if (span is not SpanValue { S: var length }) return $"`within` is followed by a length of time: {marking.Name} marked within 30s (or 5min, 2h)";
                 if (TimeColumn(marking) is not { } time) return $"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each";
                 AllCellsOf(marking, time);
-                var listed = Listed(marking);
-                DateTime? At(int r) => GetCell(marking, r, time) is DateTimeValue { T: var at } ? at : null;
-                var moments = MarkedRows(marking).Select(At).OfType<DateTime>().Order().ToList();
-                // (The marked moment nearest each row: of those in order, the one at or after it, or the one before.)
-                bool Near(DateTime at)
-                {
-                    int i = moments.BinarySearch(at);
-                    if (i >= 0) return true;
-                    i = ~i;
-                    return i < moments.Count && moments[i] - at <= length || i > 0 && at - moments[i - 1] <= length;
-                }
-                about = [.. listed.Where(r => At(r) is { } at && Near(at))];
+                about = Within(marking, time, [.. MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T)], length);
                 within = $"{asked.Groups[3].Value.Trim()} by {time.Name}";
             }
             else about = About(marking, [.. Enumerable.Range(0, marking.RowCount)], around);
@@ -536,7 +616,8 @@ public sealed partial class Workbook
         sb.AppendLine("In the book, as a pivot:");
         sb.AppendLine($"  pivot {table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))} from {table.Name}");
         if (condition.Length > 0) sb.AppendLine($"    where {condition}");
-        sb.AppendLine($"    rows {string.Join(", ", keys)}");
+        // (A key named other than it is written, `実行.jobId` as 実行_jobId: by its name, `rows 実行_jobId = 実行.jobId`.)
+        sb.AppendLine($"    rows {string.Join(", ", keyed.Select(k => k.Name == k.Formula.Text.Trim() ? k.Name : $"{k.Name} = {k.Formula.Text.Trim()}"))}");
         foreach (var (name, formula) in columns) sb.AppendLine($"    col {name} = {formula.Text}");
         sb.AppendLine($"    sort {sort ?? columns[0].Name + " desc"}");
         if (top is { } most) sb.AppendLine($"    top {most}");

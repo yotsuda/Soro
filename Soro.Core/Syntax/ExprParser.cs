@@ -43,6 +43,7 @@ public sealed class ExprParser
         (new(@"&&"), "write `and`"),
         (new(@"\|\|"), "write `or`"),
         (new(@"=~"), "write `has` (the text anywhere, large and small letters alike), or match(A, \"REGEX\")"),
+        (new(@"!\s*has\b"), "write `not has`: 型 not has \"Heartbeat\""),
         (new(@"!(?!=)"), "write `not (…)`; `!=` is not equal"),
         (new(@"\bis\s+not\s+(null|empty)\b", RegexOptions.IgnoreCase), "write `A != empty`"),
         (new(@"\bis\s+(null|empty)\b", RegexOptions.IgnoreCase), "write `A = empty`"),
@@ -120,12 +121,15 @@ public sealed class ExprParser
             var right = Add();
             left = new BinaryExpr(op, left, right, left.Start, right.End);
         }
-        // `内容 has "timeout"`: the text holds that text somewhere.
-        else if (IsWord("has"))
+        // `内容 has "timeout"`: the text holds that text somewhere; `型 not has "Heartbeat"`: it does not (as `not in`, it is
+        // `not (… has …)`, DESIGN.md §11.106).
+        else if (IsWord("has") || IsWord("not") && At(1, "has"))
         {
-            _pos++;
+            bool not = IsWord("not");
+            _pos += not ? 2 : 1;
             var right = Add();
-            left = new BinaryExpr("has", left, right, left.Start, right.End);
+            var has = new BinaryExpr("has", left, right, left.Start, right.End);
+            left = not ? new UnaryExpr("not", has, left.Start, right.End) : has;
         }
         // `重さ in ("Error", "Warn")`, `重さ not in (…)`: as SQL, KQL and Python say it. It is `=` to one of them, said with
         // `or`, so it is calculated, read back and handed to Excel as that is (DESIGN.md §11.100).

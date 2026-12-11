@@ -237,13 +237,18 @@ public class LogReadingTests
     }
 
     [Fact]
-    public void A_column_of_a_tables_name_is_said_only_where_a_formula_could_mean_either()
+    public void A_column_of_a_tables_name_is_the_column_in_a_formula_of_a_row()
     {
         var dir = RobotBelow();
         const string pivots = "pivot 件数 from r\n  rows 重さ\n  col n = count()\npivot 別 from r\n  rows 重さ\n  col 件数 = count()\n";
         Assert.DoesNotContain(new Workbook(RobotRest + pivots, dir).Diagnostics, d => d.Code == "SR203");
-        var either = new Workbook(RobotRest + pivots + "  col 倍 = 件数 * 2\n", dir);
-        Assert.Contains(either.Diagnostics, d => d.Code == "SR203" && d.Message.Contains("could mean either"));
+        // In a formula of a row the name is the column: a table alone means nothing there (DESIGN.md §11.106).
+        var both = new Workbook(RobotRest + pivots + "  col 倍 = 件数 * 2\n", dir);
+        Assert.Empty(both.Diagnostics);
+        var t = both.FindTable("別")!;
+        Assert.Equal(both.Format(both.GetCell(t, 0, t.Find("件数")!)) is var n ? (int.Parse(n) * 2).ToString() : "", both.Format(both.GetCell(t, 0, t.Find("倍")!)));
+        // A pivot named as the column it groups by, with that column in its `where`.
+        Assert.Empty(new Workbook(RobotRest + "table j from r\n  col ジョブ = 重さ\npivot ジョブ from j\n  where ジョブ != empty\n  rows ジョブ\n  col n = count()\n", dir).Diagnostics);
     }
 
     [Fact]
@@ -513,5 +518,85 @@ public class LogReadingTests
         File.WriteAllBytes(Path.Combine(dir, "x.db"), [.. "SQLite format 3\0"u8.ToArray(), .. new byte[100]]);
         var said = Assert.Single(new Workbook("table x from x.db\n", dir).Diagnostics, d => d.Code == "SR223");
         Assert.Contains("x.db is a SQLite database, which Soro does not read: export its tables to CSV", said.Message);
+    }
+
+    // ---- the sixth time (DESIGN.md §11.106) ----
+
+    const string HelmAndStudio = "table h from Helm.log\n  format \"{時刻:datetime} {tz} [{重さ}] [{発信}] {内容}\"\n"
+        + "table s from \"*_UiPath.Studio.log\"\n  day fileDate()\n  format \"{時刻:time} => [{重さ}] [{発信}] [{スレッド}] {内容}\"\n"
+        + "table u from h, s\n  col 時刻\n  col 重さ = level(重さ)\n  col 内容\n  sort 時刻\n";
+
+    [Fact]
+    public void A_sources_column_in_a_row_of_several_sources_is_its_value_or_empty()
+    {
+        var dir = Helm();
+        var wb = new Workbook(HelmAndStudio + "  col 差 = h.tz\n", dir);
+        Assert.Empty(wb.Diagnostics);
+        var u = wb.FindTable("u")!;
+        Assert.Equal(["", "", "", "+09:00", "+09:00", "+09:00"], Enumerable.Range(0, u.RowCount).Select(r => wb.Format(wb.GetCell(u, r, u.Find("差")!))).Order());
+        var grouped = wb.Query("u show count() by s.スレッド").Replace("\r\n", "\n");
+        Assert.Contains("3 groups", grouped);
+        // (The pivot it gives is one the book reads.)
+        var pivot = grouped[(grouped.IndexOf("In the book, as a pivot:\n") + "In the book, as a pivot:\n".Length)..];
+        Assert.Contains("rows s_スレッド = s.スレッド", pivot);
+        var kept = new Workbook(HelmAndStudio + "\n" + string.Join("\n", pivot.Split('\n').Select(l => l[2..])) + "\n", dir);
+        Assert.Empty(kept.Diagnostics);
+        Assert.Equal(3, kept.FindTable("u_by_s_スレッド")!.RowCount);
+        // (Inside an aggregate over the source itself, the name is that table's rows, as before.)
+        Assert.Equal("3", wb.Embed("{{ count(h.tz where 重さ != empty) }}"));
+    }
+
+    [Fact]
+    public void Not_has_says_a_text_does_not_hold_another()
+    {
+        var dir = Helm();
+        var wb = new Workbook(HelmAndStudio, dir);
+        Assert.Equal("2", wb.Embed("{{ count(h where 内容 not has \"OpenProject\") }}"));
+        Assert.Contains("write `not has`", wb.Query("h where 内容 !has \"OpenProject\""));
+    }
+
+    [Fact]
+    public void Around_shows_the_rows_of_so_long_about_times_without_a_mark()
+    {
+        var dir = Helm();
+        var wb = new Workbook(HelmAndStudio + "table e from u\n  where 重さ = \"Error\"\n", dir);
+        Assert.Contains("u: 1 rows within 1s of 1 moments, by 時刻", wb.Query("u around 2026-12-02 15:08:49.5 within 1s"));
+        // Each row of a column of another table is a moment: the errors of every source, with what came about them.
+        var about = wb.Query("u around e.時刻 within 2s");
+        // (Helm's error alone; Studio's with the line 1.8s before it and the one 1.3s after it, over midnight.)
+        Assert.Contains("u: 4 rows within 2s of 2 moments", about);
+        Assert.Contains("is no time", wb.Query("u around soon within 2s"));
+    }
+
+    [Fact]
+    public void A_row_is_given_whole_as_the_file_has_it()
+    {
+        var dir = Helm();
+        var wb = new Workbook(HelmAndStudio, dir);
+        var whole = wb.Query("u at Helm.log:3").Replace("\r\n", "\n");
+        Assert.Equal("Helm.log:3, the row whole (2 lines):\n  2026-12-02 15:08:49.915 +09:00 [Error] [UiPath.Studio.Helm] [Trace:UiPath.Studio.Helm] OpenProject failed\n   ---> System.IO.FileNotFoundException: Could not find file", whole);
+        Assert.Contains("the book reads no file 'Nope.log'", wb.Query("u at Nope.log:3"));
+        // A line under the row's first: the row from its first line.
+        Assert.StartsWith("Helm.log:3, the row whole (2 lines; line 4 is within the row that begins at line 3):", wb.Query("u at Helm.log:4"));
+        Assert.Contains("has no line 99", wb.Query("u at Helm.log:99"));
+    }
+
+    [Fact]
+    public void An_edit_is_answered_with_the_tables_it_changed_and_the_others_by_their_columns()
+    {
+        var dir = Helm();
+        var path = Path.Combine(dir, "logs.soro");
+        Assert.True(BookWriter.Propose(path, HelmAndStudio + "\npage 所見\n  ```md\n  {{ count(u) }} rows\n  ```\n", null).Written);
+        var (written, message) = BookWriter.Propose(path, null, [new TextEdit("  {{ count(u) }} rows", "  {{ count(u) }} lines")]);
+        Assert.True(written);
+        Assert.Contains("No table changed: each is given by its columns", message);
+        Assert.DoesNotContain("Startup", message);
+        Assert.Contains("6 lines", message);
+        var (_, changed) = BookWriter.Propose(path, null, [new TextEdit("  col 内容\n", "  col 内容\n  col 長さ = len(内容)\n")]);
+        Assert.Contains("given with their rows (u)", changed);
+        // (A line far under the table's own line.)
+        var (_, last) = BookWriter.Propose(path, null, [new TextEdit("  sort 時刻\n", "  sort 時刻 desc\n")]);
+        Assert.Contains("given with their rows (u)", last);
+        Assert.Contains("Startup", changed);
     }
 }

@@ -249,6 +249,8 @@ public class GrammarReviewTests
         Assert.Equal("HeartbeatV2 Duration:9:9:9.9 job <guid> took 9ms", Workbook.Shape("HeartbeatV2 Duration:00:00:00.0412635 job 3f2504e0-4f89-11d3-9a0c-0305e82c3301 took 120ms"));
         // A short run of digits after a letter is part of a name; a long one is an id (DESIGN.md §11.104).
         Assert.Equal("Win32Exception x64 O365 json v1 TLS 9.9 [9] Client9 Robot0.log", Workbook.Shape("Win32Exception x64 O365 json v1 TLS 1.3 [4] Client27858262 Robot0.log"));
+        // (The hour of a time written after its day is a digit of the time, not of a name: one shape for every hour. §11.106.)
+        Assert.Equal("Start:9-9-9T9:9:9.9+9:9 HeartbeatV2", Workbook.Shape("Start:2026-12-03T14:05:01.12+09:00 HeartbeatV2"));
         // A number in hex, a trace's id, and what a URL asks after `?` (DESIGN.md §11.102); a word of hex letters alone stays.
         Assert.Equal("HRESULT <hex> trace <hex> GET https://x/api/Jobs?… ok? added", Workbook.Shape("HRESULT 0x80004005 trace 37d7e0737a90cc84f079c03672a4884d GET https://x/api/Jobs?$filter=State%20eq%201&top=5 ok? added"));
         var wb = new Workbook("table t\n  key k\n  col m : text\n  - a, \"retry 1 of 3\"\n  - b, \"retry 2 of 3\"\n  - c, done\n", TestDirs.New());

@@ -21,10 +21,11 @@ public static class BookWriter
         if ((text != null) == hasEdits) return (false, "Give either `text` (the whole book) or `edits` (changes to the book as it stands).");
 
         var result = text ?? "";
+        string? before = null;
         if (hasEdits)
         {
             if (!File.Exists(path)) return (false, $"No book at {path} to edit (a book that could not be read was not written): propose its whole `text`, with the fixes.");
-            result = File.ReadAllText(path).Replace("\r\n", "\n");
+            before = result = File.ReadAllText(path).Replace("\r\n", "\n");
             for (int i = 0; i < edits!.Count; i++)
             {
                 var old = edits[i].Old.Replace("\r\n", "\n");
@@ -57,6 +58,49 @@ public static class BookWriter
         var trial = wb.Sampled.Count == 0 ? ""
             : $"\n\nChecked on part of the files, and written: {string.Join("; ", wb.Sampled)}. The numbers below are of those files only. "
               + "The whole is read when the book is asked (soro_readBook, soro_query), which may take a while; try a pattern on one folder first.";
-        return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}\n\n{TextReport.Render(wb, rows)}");
+        // (Of edits: the tables they changed with their rows, and those made from them; the others by their columns. A book
+        // of a table of 22 columns gave all of it again at every edit of a page. DESIGN.md §11.106.)
+        var changed = hasEdits ? Changed(before ?? "", result, wb) : null;
+        var shown = changed == null ? "" : changed.Count == 0 ? "\n\nNo table changed: each is given by its columns (soro_readBook gives their rows)."
+            : $"\n\nThe tables the edits changed, and those made from them, are given with their rows ({string.Join(", ", changed)}); the others by their columns (soro_readBook gives their rows).";
+        return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}{shown}\n\n{TextReport.Render(wb, rows, changed)}");
+    }
+
+    // The tables whose lines differ between the two texts of a book (a table, a pivot: its line and the lines under it),
+    // and those made from them, in the book's order.
+    static HashSet<string> Changed(string before, string after, Workbook wb)
+    {
+        static Dictionary<string, string> Blocks(string text)
+        {
+            var blocks = new Dictionary<string, string>();
+            string? name = null;
+            var lines = new System.Text.StringBuilder();
+            foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
+            {
+                bool under = line.Length > 0 && char.IsWhiteSpace(line[0]) || line.Trim().Length == 0;
+                if (under && name != null) { lines.Append(line).Append('\n'); continue; }
+                if (name != null) blocks[name] = lines.ToString().TrimEnd();
+                name = null;
+                lines.Clear();
+                if (System.Text.RegularExpressions.Regex.Match(line, @"^(?:table|pivot)\s+([\p{L}_][\p{L}\p{Nd}_]*)") is { Success: true } m)
+                {
+                    name = m.Groups[1].Value;
+                    lines.Append(line).Append('\n');
+                }
+            }
+            if (name != null) blocks[name] = lines.ToString().TrimEnd();
+            return blocks;
+        }
+        var (was, now) = (Blocks(before), Blocks(after));
+        var changed = now.Where(b => !was.TryGetValue(b.Key, out var old) || old != b.Value).Select(b => b.Key).ToHashSet();
+        // (A table made from a changed one: its rows are other rows now.)
+        for (bool more = true; more;)
+        {
+            more = false;
+            foreach (var t in wb.Tables)
+                if (!changed.Contains(t.Name) && (t.Decl.SourceTable is { } from && changed.Contains(from) || t.Decl.Parts.Any(p => !p.IsFile && changed.Contains(p.Source))))
+                    more = changed.Add(t.Name);
+        }
+        return changed;
     }
 }

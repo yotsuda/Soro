@@ -299,6 +299,14 @@ public sealed partial class Workbook
         {
             v = ReadValue(slot);
         }
+        // 2b. In a row of a table of several sources, a source's column by its name: `実行.jobId` is the row's jobId when
+        // the row is of 実行, else empty (DESIGN.md §11.106). As `col ジョブ = empty` with `実行 = jobId` under it.
+        else if (p.Segs.Count > 1 && p.Segs[1] is NameSeg ofPart && FromPart(ctx, head) is var (part, partRow))
+        {
+            if (part.Find(ofPart.Name) is not { } partColumn) return Err("SR201", $"'{head}' has no column '{ofPart.Name}' (columns: {ColumnNames(part)})");
+            v = partRow < 0 ? EmptyValue.Instance : Read(part, partRow, partColumn);
+            next = 2;
+        }
         else if (_tables.TryGetValue(head, out var table))
         {
             if (p.Segs.Count < 2)
@@ -616,6 +624,33 @@ public sealed partial class Workbook
             (t, row) = into ?? (from, t.SourceRow(row));
         }
         return (null, -1, source);
+    }
+
+    // The source of a table of several a row asking is of, by its name, and the row there (-1: the row is of another
+    // source). Null: no row asking is of such a table with a source of that name, or the name is a table whose own rows
+    // are asked over (`sum(実行.秒 where …)` inside `count(実行 …)`: that table's rows).
+    (TableData Part, int Row)? FromPart(Ctx ctx, string alias)
+    {
+        if (_tables.TryGetValue(alias, out var whole))
+            for (var c = ctx; c != null; c = c.Outer) if (c.Table == whole) return null;
+        for (var c = ctx; c != null; c = c.Outer)
+        {
+            if (c.Table == null) continue;
+            var (t, row) = (c.Table, c.Row);
+            while (row >= 0 && row < t.RowCount)
+            {
+                foreach (var col in t.Columns)
+                {
+                    if (col.Joined == null) continue;
+                    foreach (var part in col.Joined)
+                        if (part.Table?.PartAlias == alias) { Note(t.Rows); return (part.Table, part.Rows[row]); }
+                    break;
+                }
+                if (t.Source is not { } from) break;
+                (t, row) = (from, t.SourceRow(row));
+            }
+        }
+        return null;
     }
 
     Value Place(CallExpr c, Ctx ctx)

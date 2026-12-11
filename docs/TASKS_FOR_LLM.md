@@ -55,14 +55,18 @@ few and writes the book (it says so); the whole is read when the book is asked, 
      format "{時刻:datetime} => [{重さ}] {内容}"
    ```
    The lines under each row go into `本文`, not into `内容`: ask `本文 has "Exception"`, group by
-   `shape(本文)`. **Never leave them out with `lines` there**: the rows would all be INFO with nothing
+   `shape(firstLine(本文))` (the first line of a message with its stack trace under it), or by
+   `exception(本文)`. **Do not trust the levels**: a robot's log wrote 26,880 `Connect timed out` at
+   INFO, and 11 lines at Error; `重さ = "Error"` would have hidden that its service was down for six
+   days. Look at the whole first, `全体 show count() by 元, 例外 = exception(内容)`, then narrow down. **Never leave them out with `lines` there**: the rows would all be INFO with nothing
    said (a whole robot's log came to that once, and nearly to a wrong conclusion).
    `soro_inspectFile` also counts the **kinds of lines** (by how they start) and says which start with
    a time. The others go on the row above (a stack trace, a message under its time): keep them.
    Only when they are no part of any row (the bodies of answers between requests, HTML), leave them
    out before the pattern with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). What goes on a row is cut at
-   500 characters, and the rest is said (memory: a log's bodies would be held whole). For a few rows,
-   read the body in the file at the row's line (soro_query with `places: true` gives it). A day that is only in the name of the file or its folder
+   500 characters, and the rest is said (memory: a log's bodies would be held whole). A row whole, as
+   the file has it (a stack trace deeper than that): `soro_query` `全体 at Robot.log:69864` (the line
+   `places: true` gives). A day that is only in the name of the file or its folder
    (`2025-11-30_Orch1.log`): `day fileDate()` under the table, beside a `format` that reads the time
    as `{時刻:time}`: `時刻` is then a time with its day, and a time an hour or more earlier than the
    one before is of the next day (a log over midnight). Many logs in folders:
@@ -111,8 +115,13 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    each: a `top 20` of them all is the largest source's (195 of Studio's once hid an Oidc
    `AuthorizeSignIn timed out` and a Helm error that a session before had found). **An event without
    its end** (a job started and never finished): look at every source about its time,
-   `全体 where 日時 >= … and 日時 <= … sort 日時`: another source often says why (Studio's
-   `Waiting for ExecutionCompleted timed out`).
+   `全体 around 終わらないジョブ.最初 within 30s` (a column of times of a table, each row a moment;
+   or the times written out, `全体 around 2026-11-12 14:53:22, 2026-11-13 10:19:01 within 30s`):
+   another source often says why (Studio's `Waiting for ExecutionCompleted timed out`). **And the
+   other way**: each timeout or exception that names an event (`ExecutionCompleted`, a job), every
+   one of them, `全体 where 内容 has "ExecutionCompleted timed out"`, with what it was of: a job that
+   ended may still have had its end not come through (a session saw only the one beside an
+   unfinished job, and lost the one of 11-13 a session before had found).
 2. **One table for all of them**, the rows of each source one under another, by time:
    ```
    table 全体 from app/web.log as web, db.csv as db
@@ -176,7 +185,8 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    - by a condition, under the table: `mark 重さ = "Error"`, `mark 内容 has "timeout"`;
    - one row, at the margin of the book (not under a table): `mark at db.csv:2, web.log:2`. It marks
      that row in every table that reads the file. Where a row is: `soro_query` with `places: true`
-     adds a column `at` (`db.csv:2`) to every row listed.
+     adds a column `at` (`db.csv:2`) to every row listed. A file name found in several folders
+     (`Robot.log` of each day) is not enough (SR235): copy `at` as given, with its folder.
 6. **Read around the marks**: `soro_query` `全体 marked within 30s`: each marked row with the rows of
    every source 30 seconds before and after it (by the table's time), `*` on the marked ones; `全体
    marked 5`: with 5 rows before and after it (a log of many lines a second beside one of a few a day:
@@ -269,13 +279,12 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    median, `median(app.次まで where 内容 has "Heartbeat")`: of the rows of that kind,
    `col 次まで = next(時刻 where 内容 has "Heartbeat") - 時刻`.
 
-**In a table of several logs**, the duration of one source only:
-- a column for every source, then choose by the source: `col 所要 = web.elapsed_ms * 1ms, db.所要`
-  and `where 元 = "db" and 所要 >= 1s` (`元` is `source()`); per source at once: a pivot with
-  `rows 元` and `col p95 = percentile(所要, 95%)`;
-- or a column only that source has: `col web所要 = web.elapsed_ms * 1ms, empty`. The other rows are
-  empty there, so `where web所要 >= 1s` and `mark web所要 >= 1s` take that source's rows alone, and
-  `percentile(全体.web所要, 95%)` is of it alone.
+**In a table of several logs**, a column of one source: its name after the source's, `実行.jobId`, is
+the row's when the row is of that source, else empty, in a question and in a formula alike:
+`全体 show count() by 実行.jobId`, `where 実行.totalExecutionTimeInSeconds >= 60`. To keep one as a
+column: `col 所要 = empty` with `web = elapsed_ms * 1ms` under it; then `where 所要 >= 1s` and
+`mark 所要 >= 1s` take that source's rows alone, and `percentile(全体.所要, 95%)` is of it alone.
+Per source at once: a pivot with `rows 元` and `col p95 = percentile(所要, 95%)` (`元` is `source()`).
 
 ## Budget against actuals, or any data with totals to check
 
@@ -324,7 +333,8 @@ are and where to look.
      ## What happened
 
      At 09:58:09 a payment waited **{{ max(all.took where source = "db") }}** for a lock
-     (`db.csv:3`); the web server answered 504 (`web.jsonl:5`).
+     (`db.csv:3`); the web server answered 504 (`web.jsonl:5`). Of all the requests,
+     {{ text(count(all where took >= 3s) / count(all), "0%") }} took 3 seconds or more.
 
      {{ slow where took >= 3s }}
 
@@ -333,7 +343,9 @@ are and where to look.
      - Find what held the lock on `payments` at 09:58:03–09:58:14.
      ```
    ````
-   `{{ VALUE }}` is a number, `{{ TABLE where … }}` those rows as a table. Beside it: the tables
+   `{{ VALUE }}` is a number, `{{ TABLE where … }}` those rows as a table. **No number by hand**, a
+   share least of all: `text(A / B, "0%")` (a session wrote "93%" by hand beside counts it quoted;
+   it was 74%). Beside it: the tables
    the findings rest on (`slow`, a pivot by source), `mark` on the rows that matter, a `check` for
    what must hold from now on, and a ```` ```md ```` under the book saying in a line what it is.
 3. **Point to it**: "open `incident.soro` and its preview (Ctrl+K V), tab *Findings*". Each table,

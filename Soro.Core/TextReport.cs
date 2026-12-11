@@ -5,7 +5,9 @@ namespace Soro;
 /// <summary>The whole book as text: each table with its first rows and totals, then the checks and the findings.</summary>
 public static class TextReport
 {
-    public static string Render(Workbook wb, int maxRows = 20)
+    /// <param name="whole">When given: the tables shown with their rows; the others by their columns alone (what an edit
+    /// changed, after the edit, DESIGN.md §11.106).</param>
+    public static string Render(Workbook wb, int maxRows = 20, IReadOnlySet<string>? whole = null)
     {
         var sb = new StringBuilder();
         if (wb.Decl.Title != null) sb.AppendLine($"book {wb.Decl.Title}");
@@ -38,7 +40,7 @@ public static class TextReport
             var forPivots = t.Columns.Except(t.Shown).Where(c => t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl))).ToList();
             var hidden = t.Columns.Except(t.Shown).Except(forPivots).Select(c => c.Name)
                 .Concat(forPivots.GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Name))} (for pivot {g.Key})")).ToList();
-            if (maxRows == 0 && t.Columns.Count > 0) { sb.AppendLine("  columns: " + string.Join(", ", t.Shown.Select(c => c.Name)) + (hidden.Count > 0 ? $" (not shown: {string.Join(", ", hidden)})" : "")); continue; }
+            if ((maxRows == 0 || whole != null && !whole.Contains(t.Name)) && t.Columns.Count > 0) { sb.AppendLine("  columns: " + string.Join(", ", t.Shown.Select(c => c.Name)) + (hidden.Count > 0 ? $" (not shown: {string.Join(", ", hidden)})" : "")); continue; }
             if (hidden.Count > 0 && t.Columns.Count > 0) sb.AppendLine($"  not shown: {string.Join(", ", hidden)}");
             // (A pivot with `sort` or `top`: as it is listed, with the totals of those rows.)
             if (t.Columns.Count > 0)
