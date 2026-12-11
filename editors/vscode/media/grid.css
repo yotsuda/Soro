@@ -49,7 +49,9 @@ body {
 #where .columns .column:hover { text-decoration: underline; }
 #stage { flex: 1; min-height: 0; min-width: 0; overflow: hidden; position: relative; }
 #stage:has(> #view[hidden]) { display: none; }
-#view { width: 100%; height: 100%; overflow: auto; outline: none; position: relative; zoom: var(--zoom, 1); }
+/* As tall as the table, the pane at most: the bar to scroll sideways stands under the last row of a short table, not
+   at the foot of the pane under an empty space (DESIGN.md §3.45). */
+#view { width: 100%; height: auto; max-height: 100%; overflow: auto; outline: none; position: relative; zoom: var(--zoom, 1); }
 #view.held, #view.held * { cursor: grabbing !important; }
 .texts { zoom: var(--zoom, 1); }
 
