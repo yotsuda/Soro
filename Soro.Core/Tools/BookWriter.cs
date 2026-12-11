@@ -1,7 +1,12 @@
 namespace Soro;
 
-/// <summary>A change to the text of a book: <see cref="Old"/>, copied from the book as it stands, becomes <see cref="New"/>.</summary>
-public sealed record TextEdit(string Old, string New, bool All = false);
+/// <summary>
+/// A change to the text of a book: <see cref="Old"/>, copied from the book as it stands, becomes <see cref="New"/>. Or
+/// <see cref="Block"/>: a block by its first line (`page 所見`, `table タイムアウト`), the whole of it with the lines under
+/// it, becomes <see cref="New"/> (DESIGN.md §11.110: a page of findings rewritten by copying it whole into `old` was
+/// the most fragile thing a session did).
+/// </summary>
+public sealed record TextEdit(string Old, string New, bool All = false, string? Block = null);
 
 /// <summary>
 /// Writes a book only when it can be read: a book that does not parse, or names a table, a column
@@ -13,6 +18,26 @@ public static partial class BookWriter
 {
     /// <summary>How many files of a table a proposed book is checked on (see <see cref="Workbook.SampleFiles"/>).</summary>
     public const int TrialFiles = 5;
+
+    // Where a block stands: its first line, at the margin, starts with the words given (and a blank or its end after them),
+    // and it runs over the lines under it, further in or empty, but not the empty ones it ends with. Null: none, or more than one.
+    static (int At, int Length)? BlockAt(string book, string head)
+    {
+        if (head.Length == 0) return null;
+        var lines = book.Split('\n');
+        (int At, int Length)? found = null;
+        for (int i = 0, at = 0; i < lines.Length; at += lines[i].Length + 1, i++)
+        {
+            var line = lines[i];
+            if (!line.StartsWith(head, StringComparison.Ordinal) || line.Length > head.Length && !char.IsWhiteSpace(line[head.Length])) continue;
+            if (found != null) return null;
+            int end = at + line.Length + 1;
+            for (int j = i + 1, to = end; j < lines.Length && (lines[j].Length == 0 || char.IsWhiteSpace(lines[j][0])); to += lines[j].Length + 1, j++)
+                if (lines[j].Trim().Length > 0) end = to + lines[j].Length + 1;
+            found = (at, Math.Min(end, book.Length) - at);
+        }
+        return found;
+    }
 
     public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5)
     {
@@ -34,6 +59,14 @@ public static partial class BookWriter
             {
                 var old = edits[i].Old.Replace("\r\n", "\n");
                 var replacement = edits[i].New.Replace("\r\n", "\n");
+                if (edits[i].Block is { } block)
+                {
+                    if (old.Length > 0) return (false, $"Nothing was written. Edit {i + 1}: give `block` or `old`, not both.");
+                    if (BlockAt(before, block.Trim()) is not { } span)
+                        return (false, $"Nothing was written. Edit {i + 1}: no block of the book starts `{block.Trim()}` at the margin (a line such as `page 所見` or `table タイムアウト`), or more than one does: write as much of its first line as tells it.");
+                    places.Add((span.At, span.Length, replacement.Length == 0 || replacement.EndsWith('\n') ? replacement : replacement + "\n", i));
+                    continue;
+                }
                 // (No `old`: `new` goes at the end of the book, after a line between, a table or a page added. DESIGN.md §11.107.)
                 if (old.Length == 0) { added.Add(replacement); continue; }
                 var found = new List<int>();

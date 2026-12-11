@@ -111,7 +111,7 @@ public class TextTests
 
           {{ byKind }}
 
-          As it is written: `{{ byKind }}`, and in a block:
+          As it is written: `\{{ byKind }}`, a value as code: `{{ count(items.id) }}`, and in a block:
           ~~~
           {{ sum(items.amount) }}
           ~~~
@@ -140,13 +140,13 @@ public class TextTests
         var model = BookModel.Build(wb).Pages!.Single();
         var text = model.Texts.Single();
         // As written, and as shown: a value where it was asked for, rows as a table of the columns their table shows
-        // (numbers at the right), a table whole; what stands in code is left as it is written.
+        // (numbers at the right), a table whole; a value between backticks as code, and `\{{` and a block of ~~~ as written.
         Assert.Contains("{{ count(items.id) }}", text.Text);
         var shown = text.Shown!;
         Assert.Contains("**2** purchases, 1,500 円 in all.", shown);
         Assert.Contains("\n\n| id | amount |\n|---|---:|\n| b | 1,200 円 |\n\n", shown);
         Assert.Contains("\n\n| kind | total |\n|---|---:|\n| tool | 300 円 |\n| server | 1,200 円 |\n\n", shown);
-        Assert.Contains("As it is written: `{{ byKind }}`, and in a block:\n~~~\n{{ sum(items.amount) }}\n~~~", shown);
+        Assert.Contains("As it is written: `{{ byKind }}`, a value as code: `2`, and in a block:\n~~~\n{{ sum(items.amount) }}\n~~~", shown);
         // No rows, and what cannot be answered, are said in their place.
         Assert.Contains("*items: no rows*", shown);
         Assert.Contains("⚠ `{{ sum(items.nothing) }}`: error SR201", shown);

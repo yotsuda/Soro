@@ -965,4 +965,82 @@ public class LogReadingTests
         File.WriteAllText(Path.Combine(dir, "Robot1.log"), "2026-11-30 10:00:00 [Info] zero\n");
         Assert.Contains("written in turn with Robot1.log", Inspector.Describe(Path.Combine(dir, "Robot.log")));
     }
+
+    // ---- the tenth time (DESIGN.md §11.110) ----
+
+    [Fact]
+    public void The_files_of_a_log_written_in_turn_are_read_in_the_order_of_their_times()
+    {
+        var dir = TestDirs.New();
+        // (By their names: Robot.log, Robot0.log, Robot1.log. By their times: Robot1, Robot0, Robot.)
+        File.WriteAllText(Path.Combine(dir, "Robot.log"), "2026-12-08T10:00:00+09:00 => [INFO] latest\n");
+        File.WriteAllText(Path.Combine(dir, "Robot0.log"), "2026-12-01T10:00:00+09:00 => [INFO] middle\n");
+        File.WriteAllText(Path.Combine(dir, "Robot1.log"), "2026-11-25T10:00:00+09:00 => [INFO] oldest\n");
+        var wb = new Workbook("table r from Robot*.log\n  format \"{時刻:datetime} => [{重さ}] {内容}\"\n", dir);
+        Assert.Equal("\"Robot1.log:1\"", wb.Query("first(r).at").Split("=> ")[^1].Trim());
+        Assert.Equal("latest", wb.Format(wb.Evaluate("last(r).内容")));
+        // (Files named one by one: in the order written.)
+        var named = new Workbook("table r from Robot.log, Robot1.log\n  format \"{時刻:datetime} => [{重さ}] {内容}\"\n", dir);
+        Assert.Equal("latest", named.Format(named.Evaluate("first(r).内容")));
+    }
+
+    [Fact]
+    public void Inspect_counts_the_tags_over_the_whole_file_and_leaves_the_message_in_its_last_column()
+    {
+        var dir = TestDirs.New();
+        var lines = new System.Text.StringBuilder();
+        for (int i = 0; i < 2500; i++) lines.Append($"2026-12-08T18:06:{i % 60:00}+09:00 => [INFO] [UiPath.RobotJS.UserHost] [UiPath.RobotJS.UserHost] [25.10.20.0]\nSystem.TimeoutException: Connect timed out.\n");
+        lines.Append("2026-12-10T14:14:35+09:00 => [INFO] [UiPath.Service.UserHost] [UiPath.Service.UserHost] [25.10.20.0] [RobotService.ConnectOrchestrator] [] [00-80e1]\nConnected\n");
+        File.WriteAllText(Path.Combine(dir, "Robot.log"), lines.ToString());
+        var said = Inspector.Describe(Path.Combine(dir, "Robot.log"));
+        // (The line of six stands after the first 2,000: counted all the same.)
+        Assert.Contains("[{版}] [{タグ4}]? [{タグ5}]? [{タグ6}]? {内容}", said);
+        Assert.DoesNotContain("rest 本文", said);
+        Assert.Contains("it is 内容, for the format reads every [tag]", said);
+        var wb = new Workbook("table r from Robot.log\n  format \"{時刻:datetime} => [{重さ}] [{発信}] [{タグ2}] [{版}] [{タグ4}]? [{タグ5}]? [{タグ6}]? {内容}\"\n", dir);
+        Assert.Equal("2,500", wb.Format(wb.Evaluate("count(r where 内容 = \"System.TimeoutException: Connect timed out.\")")));
+    }
+
+    [Fact]
+    public void A_kind_written_as_a_keyword_under_a_chart_is_said_as_its_two_lines()
+    {
+        var wb = new Workbook("table t\n  key k\n  col n : number\n  - a, 1\nchart c from t\n  line n, m\n", ".");
+        Assert.Contains(wb.Diagnostics, d => d.Message.Contains("`kind line`, then `y n, m`"));
+    }
+
+    [Fact]
+    public void A_quote_between_backticks_is_its_value_as_code()
+    {
+        var wb = new Workbook(HelmBook, Helm());
+        Assert.Equal("at `Helm.log:3`", wb.Embed("at `{{ last(h).at }}`"));
+        Assert.Equal("`{{ x }}` and {{ y }}", wb.Embed("`\\{{ x }}` and \\{{ y }}"));
+        Assert.Contains("does not go between backticks", wb.Embed("`{{ h }}`"));
+        Assert.Equal("~~~\n{{ count(h) }}\n~~~", wb.Embed("~~~\n{{ count(h) }}\n~~~"));
+    }
+
+    [Fact]
+    public void A_cell_of_many_lines_in_a_quoted_table_is_its_first_line()
+    {
+        var wb = new Workbook(HelmBook, Helm());
+        var table = wb.Embed("{{ h show 内容 where 重さ = \"Error\" }}");
+        Assert.Contains("OpenProject failed (+1 lines)", table);
+        Assert.DoesNotContain("FileNotFoundException", table);
+    }
+
+    [Fact]
+    public void An_edit_of_a_block_writes_the_whole_of_it_anew()
+    {
+        var dir = Helm();
+        var path = Path.Combine(dir, "b.soro");
+        Assert.True(BookWriter.Propose(path, HelmBook + "\npage 所見\n  ```md\n  An old line with \"quotes\" and \\ in it.\n  ```\n\ntable e from h\n  where 重さ = \"Error\"\n", null).Written);
+        var (written, message) = BookWriter.Propose(path, null, [new TextEdit("", "page 所見\n  ```md\n  新しい所見: {{ count(e) }} 件\n  ```", Block: "page 所見")]);
+        Assert.True(written, message);
+        var text = File.ReadAllText(path);
+        Assert.Contains("page 所見\n  ```md\n  新しい所見: {{ count(e) }} 件\n  ```\n\ntable e from h\n", text);
+        Assert.DoesNotContain("An old line", text);
+        // (Taken out; a block that is not there, said.)
+        Assert.True(BookWriter.Propose(path, null, [new TextEdit("", "", Block: "page 所見")]).Written);
+        Assert.DoesNotContain("page 所見", File.ReadAllText(path));
+        Assert.Contains("no block of the book starts `page 無い`", BookWriter.Propose(path, null, [new TextEdit("", "x", Block: "page 無い")]).Message);
+    }
 }

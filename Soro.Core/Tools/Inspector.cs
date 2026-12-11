@@ -29,13 +29,19 @@ public static class Inspector
         // (No `lines` in the start: the lines without a time are mostly what goes on a row, a stack trace or the message
         // under its time, and `lines` would leave them out. It is said below as a choice, with that. DESIGN.md §11.102.)
         bool below = PatternRows.MessageOnNextLine(path);
-        if (below) sb.AppendLine("  rest 本文");
+        // (The message on the line after: in 内容 itself when the format reads every [tag] of the line with the time, for
+        // 内容 is empty there and the lines under it go on it; `rest 本文` only when tags would be left in 内容, to keep
+        // the lines apart from them. A table of several logs then reads 内容 of each, without `本文 ?? 内容`. DESIGN.md
+        // §11.110.)
+        bool apart = below && (format == null || TagsLeft(path, PatternRows.FromFormat(format)));
+        if (apart) sb.AppendLine("  rest 本文");
         // (As the line is written, when that reads the lines the pattern does: a pattern is the way out, DESIGN.md §11.104.)
         sb.AppendLine(format != null ? $"  format \"{format}\"" : $"  pattern \"{pattern}\"");
         if (tags != null) sb.AppendLine($"  // {tags}");
         if (format != null) pattern = PatternRows.FromFormat(format);
-        if (ReadAs(path, null, pattern) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}{(below ? ", 本文: text (the lines under each)" : "")}");
-        if (below) sb.AppendLine("  // the message of most lines is on the line after them (the line with the time holds only [tags]): `rest 本文` keeps those lines in a column of their own, and `lines` would leave them out");
+        if (ReadAs(path, null, pattern) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}{(apart ? ", 本文: text (the lines under each)" : "")}");
+        if (apart) sb.AppendLine("  // the message of most lines is on the line after them (the line with the time holds only [tags]): `rest 本文` keeps those lines in a column of their own, and `lines` would leave them out");
+        else if (below) sb.AppendLine("  // the message of most lines is on the line after them: it is 内容, for the format reads every [tag] of the line with the time (do not add `lines`, which would leave it out)");
         if (!pattern.Contains(@"\d{4}")) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, col 日時 = datetime(fileDate(), 時刻) (fileDate(): the day the name of the file or its folder says)");
         LogShapes.Describe(sb, path);
         // (A log written on in turn, `Robot.log` and `Robot1.log`: the first line of the older one is where the file begins,
@@ -43,6 +49,17 @@ public static class Inspector
         if (Rotated(path) is { } others)
             sb.AppendLine($"  // the log is written in turn with {others}: the first line of a file is where the file begins, not where what it says began (it may go on from the file before, which is gone)");
         return sb.ToString().TrimEnd();
+    }
+
+    // Whether a format leaves tags in brackets in 内容, its last column, on lines with a time (`[UiPath.RobotJS.UserHost]
+    // [25.10.20.0]` after a format that reads only the first): then the lines under a row are better apart from them.
+    static bool TagsLeft(string path, string pattern)
+    {
+        var reading = new Regex(pattern);
+        if (PatternRows.Names(pattern) is not [.., var last]) return true;
+        foreach (var line in PatternRows.AllLines(path).Take(SampleLines))
+            if (reading.Match(line) is { Success: true } m && Regex.IsMatch(m.Groups[last].Value, @"^\s*(?:\[[^\]]*\]\s*)+$")) return true;
+        return false;
     }
 
     // The other files a log is written in turn with: `Robot.log`, `Robot0.log`, `Robot1.log`, `Robot.1.log`, of one stem but for

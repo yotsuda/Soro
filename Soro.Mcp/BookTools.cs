@@ -6,9 +6,10 @@ namespace Soro.Mcp;
 
 /// <summary>An edit to a book: <see cref="Old"/> copied from the book as it stands, replaced by <see cref="New"/>.</summary>
 public sealed record BookEdit(
-    [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true. Empty: `new` is added at the end of the book (a table, a page).")] string Old,
-    [property: Description("What replaces it.")] string New,
-    [property: Description("Replace every occurrence instead of exactly one.")] bool All = false);
+    [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true. Empty, without `block`: `new` is added at the end of the book (a table, a page).")] string? Old,
+    [property: Description("What replaces it. Empty with `block`: the block is taken out.")] string New,
+    [property: Description("Replace every occurrence instead of exactly one.")] bool All = false,
+    [property: Description("Instead of `old`: a block by the start of its first line, at the margin (`page 所見`, `table タイムアウト`). The whole block, its first line and every line under it, is replaced by `new` (the block written anew, its first line too). For rewriting a page or a table without copying it.")] string? Block = null);
 
 /// <summary>A change to the rows of a CSV file; see <see cref="RowOp"/>.</summary>
 public sealed record RowChange(
@@ -78,13 +79,13 @@ public static class BookTools
     public static string ProposeBook(
         [Description("The book's absolute path (.soro). Its CSV files are found from its folder.")] string path,
         [Description("The whole text of the book. Leave out when giving `edits`.")] string? text = null,
-        [Description("Changes to the existing book. Each `old` is found in the book as it stands (soro_readBook's source), not in what another edit puts there; edits that change the same text are refused. Leave out when giving `text`.")] BookEdit[]? edits = null,
+        [Description("Changes to the existing book. Each `old` is found in the book as it stands (soro_readBook's source), not in what another edit puts there; edits that change the same text are refused. To rewrite a whole page or table, give its `block` (`page 所見`) instead of copying it into `old`. Leave out when giving `text`.")] BookEdit[]? edits = null,
         [Description("How many rows of each table to show in the answer (default 5).")] int rows = 5,
         IProgress<ProgressNotificationValue>? progress = null)
     {
         Tell(progress);
         BookCache.Forget(path);
-        var (_, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old, e.New, e.All)).ToList(), Math.Max(rows, 0));
+        var (_, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old ?? "", e.New, e.All, e.Block)).ToList(), Math.Max(rows, 0));
         return message;
     }
 

@@ -361,6 +361,11 @@ public sealed partial class Workbook
                 of = [.. infos.Select(f => f.FullName)];
                 Array.Sort(of, StringComparer.Ordinal);
                 listings.Add((full, of));
+                // (The files of a log by the times they begin, when each writes its day: a log written in turn, `Robot.log`,
+                // `Robot0.log`, `Robot1.log`, by its names was 12-08, 12-01, then the latest, and `first()` of it said
+                // 12-08 and `last()` 12-01. DESIGN.md §11.110.)
+                if (t.Decl.Pattern is { } reading && of.Length > 1 && of.Select(f => PatternRows.FirstTime(Listed(f), reading)).ToArray() is var begins && begins.All(b => b != null))
+                    of = [.. of.Select((f, i) => (f, i)).OrderBy(x => begins[x.i]).Select(x => x.f)];
             }
             else of = File.Exists(full) ? [full] : [];
             if (of.Length == 0)

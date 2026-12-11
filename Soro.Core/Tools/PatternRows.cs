@@ -610,6 +610,33 @@ public static partial class PatternRows
         return timed > 0 && bare * 10 >= timed * 3;
     }
 
+    /// <summary>
+    /// The first time a log read by a pattern writes, of the first line the pattern reads (a time and its day: of a time
+    /// alone, null): what puts its files in order, `Robot1.log` before `Robot0.log` before `Robot.log` (DESIGN.md §11.110).
+    /// Asked once of a file for as long as it stays the same: a book is read again at every edit.
+    /// </summary>
+    public static DateTime? FirstTime(FileInfo file, string pattern)
+    {
+        if (_firstTimes.TryGetValue((file.FullName, pattern), out var known) && known.Length == file.Length && known.Written == file.LastWriteTimeUtc) return known.At;
+        DateTime? at = null;
+        try
+        {
+            var reading = new Regex(pattern);
+            int[] groups = [.. reading.GetGroupNumbers().Where(n => n > 0)];
+            foreach (var line in Lines(file.FullName).Take(1000))
+            {
+                if (reading.Match(line) is not { Success: true } m) continue;
+                foreach (int n in groups)
+                    if (m.Groups[n].Success && Workbook.TryDateTime(m.Groups[n].Value.Trim(), out var t)) { at = t; break; }
+                break;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+        _firstTimes[(file.FullName, pattern)] = (file.Length, file.LastWriteTimeUtc, at);
+        return at;
+    }
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<(string File, string Pattern), (long Length, DateTime Written, DateTime? At)> _firstTimes = new();
+
     /// <summary>Every line of the file, in its own encoding (for the kinds of lines a log has).</summary>
     public static IEnumerable<string> AllLines(string path) => Lines(path);
 
@@ -674,38 +701,53 @@ public static partial class PatternRows
         string head = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" + (spacedOffset ? " {時刻:zone}" : "") : "{時刻:time}" + (spacedOffset ? " {時差}" : "")) + (bracketed ? "]" : "")
             + (arrow ? " => " : spaced ? " " : "")
             + (level ? (levelBracket ? "[{重さ}]" : "{重さ}") + (dash ? " - " : " ") : "");
-        // (Tags in brackets after the level, `[UiPath.Studio] [4]`: a column each. Counted over every line of the sample
-        // with a time and a level, not the first few: a line that writes fewer than the format reads goes, unread, onto
-        // the row above it. DESIGN.md §11.108.)
+        // (Tags in brackets after the level, `[UiPath.Studio] [4]`: a column each. Counted over every line of the file with
+        // a time and a level, not the first few: a line that writes fewer than the format reads goes, unread, onto the row
+        // above it (DESIGN.md §11.108); and lines that write more stood after the first 2,000 of a robot's log, which were
+        // all of one writer, so the format had no `[{タグ}]?` for them (§11.110). What is kept of each line is how many
+        // it writes and the kind at each place, not its tags.)
         string tags = "", someTags = "";
         string? told = null;
         if (level && !dash)
         {
             var bracketTags = new Regex(@"\G\s*\[([^\]\s]*)\]");
-            var tagged = sample.Select(l => Stamp.Match(l) is { Success: true } m && m.Groups[2].Success
-                    ? bracketTags.Matches(l[(m.Groups[2].Index + m.Groups[2].Length)..]).Select(t => t.Groups[1].Value).ToArray() : null)
-                .OfType<string[]>().ToList();
             static string KindOf(string tag) => tag.Length == 0 ? "" : tag.All(char.IsDigit) ? "スレッド" : Regex.IsMatch(tag, @"^\d+(\.\d+)+$") ? "版" : "発信";
-            int fewest = tagged.Count == 0 ? 0 : tagged.Min(t => t.Length), most = tagged.Count == 0 ? 0 : tagged.Max(t => t.Length);
+            var linesOf = new SortedDictionary<int, int>();          // how many tags → how many lines write so many
+            var kindsAt = new List<HashSet<string>>();               // the kinds each place holds, over every line
+            var firstOf = new Dictionary<int, string[]>();           // a line's tags, the first of each number
+            foreach (var l in Lines(path))
+            {
+                if (Stamp.Match(l) is not { Success: true, Groups: var g } || !g[2].Success) continue;
+                var found = bracketTags.Matches(l, g[2].Index + g[2].Length);
+                linesOf[found.Count] = linesOf.GetValueOrDefault(found.Count) + 1;
+                for (int i = 0; i < found.Count; i++)
+                {
+                    if (kindsAt.Count <= i) kindsAt.Add([]);
+                    kindsAt[i].Add(KindOf(found[i].Groups[1].Value));
+                }
+                if (!firstOf.ContainsKey(found.Count)) firstOf[found.Count] = [.. found.Select(t => t.Groups[1].Value)];
+            }
+            int counted = linesOf.Values.Sum();
+            int fewest = counted == 0 ? 0 : linesOf.Keys.First(), most = counted == 0 ? 0 : linesOf.Keys.Last();
             // (As many as every line writes. When some lines write more, those after them are `[{タグ}]?`, if the ones all
             // write are of a kind at each place on every line (a name, a number, a version): else past the first, which says
             // who wrote the line, a column would be one thing on one line and another on the next (`[UserHost] [HubConnection]
             // [版]` and `[UserHost] [版]`).)
-            bool alike = fewest > 0 && Enumerable.Range(0, fewest).All(i => tagged.Select(t => KindOf(t[i])).Distinct().Count() == 1);
+            bool alike = fewest > 0 && Enumerable.Range(0, fewest).All(i => kindsAt[i].Count == 1);
             int common = fewest == most ? Math.Min(3, fewest) : alike && fewest <= 3 ? fewest : Math.Min(1, fewest);
             int some = fewest != most && alike && fewest <= 3 ? Math.Min(3, most - fewest) : 0;
             if (common > 0)
             {
                 var named = new List<string>();
-                foreach (var v in tagged.First(t => t.Length >= common).Take(common))
+                foreach (var v in firstOf.First(f => f.Key >= common).Value.Take(common))
                     named.Add(KindOf(v) is var kind && kind.Length > 0 && !named.Contains(kind) ? kind : "タグ" + (named.Count + 1));
                 tags = string.Concat(named.Select(n => "[{" + n + "}] "));
                 someTags = string.Concat(Enumerable.Range(common + 1, some).Select(n => "[{タグ" + n + "}]? "));
             }
             if (fewest != most)
                 told = $"the lines write {fewest} to {most} [tags] after the level ("
-                    + string.Join(", ", tagged.GroupBy(t => t.Length).OrderByDescending(g => g.Count()).Take(4).Select(g => $"{g.Key}: {g.Count():#,0} lines"))
-                    + $" of the first {sample.Count:#,0}): " + (some > 0
+                    + string.Join(", ", linesOf.OrderByDescending(n => n.Value).Take(4).Select(n => $"{n.Key}: {n.Value:#,0} lines"))
+                    + $" of {counted:#,0}): " + (some > 0
                         ? $"the format reads the {common} every line writes, and `[{{タグ}}]?` each of {some} more that some write (empty where a line does not); the rest of a line is 内容"
                         : $"the format reads {(common > 0 ? "the first, who wrote the line" : "none of them")}, and the rest are in 内容: past it, the same place holds one thing on one line and another on the next. `[{{x}}]?` reads a tag that some lines write");
         }

@@ -48,15 +48,19 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    **A log that writes its message on the line under its time** (a robot's:
    `2026-12-03T11:35:48+09:00 => [ERROR] [UiPath.Service.UserHost] [25.10.19.0]`, then
    `System.TimeoutException: Connect timed out`): the line with the time holds only tags, and what
-   happened is on the lines under it. `soro_inspectFile` says so, and its start has `rest 本文`:
+   happened is on the lines under it. `soro_inspectFile` says so, and gives a format that reads every
+   [tag] of the line with the time (counted over the whole file: some lines write three, some six):
    ```
-   table robot from Robot.log
-     rest 本文
-     format "{時刻:datetime} => [{重さ}] {内容}"
+   table robot from "internal/Robot*.log"
+     format "{時刻:datetime} => [{重さ}] [{発信}] [{タグ2}] [{版}] [{タグ4}]? [{タグ5}]? [{タグ6}]? {内容}"
    ```
-   The lines under each row go into `本文`, not into `内容`: ask `本文 has "Exception"`, group by
-   `shape(firstLine(本文))` (the first line of a message with its stack trace under it), or by
-   `exception(本文)`. **Do not trust the levels**: a robot's log wrote 26,880 `Connect timed out` at
+   The lines under each row then go into `内容`, which the line left empty: ask `内容 has "Exception"`,
+   group by `shape(firstLine(内容))` (the first line of a message with its stack trace under it), by
+   `exception(内容)`, or by `版` itself (no `match` to dig it out of the text). A format that leaves
+   tags in `内容` (it reads only the first) takes `rest 本文` beside it, the lines under a row then in
+   `本文` (soro_inspectFile says which). The files of a log written in turn (`Robot.log`, `Robot0.log`,
+   `Robot1.log`) are read in the order of the times they begin, not of their names: `first()` and
+   `last()` of it are its first and last in time. **Do not trust the levels**: a robot's log wrote 26,880 `Connect timed out` at
    INFO, and 11 lines at Error; `重さ = "Error"` would have hidden that its service was down for six
    days. Look at the whole first, `全体 show count() by 元, 例外 = exception(内容)`, then narrow down. **Never leave them out with `lines` there**: the rows would all be INFO with nothing
    said (a whole robot's log came to that once, and nearly to a wrong conclusion).
@@ -81,9 +85,8 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    table studio from "Logs/*_UiPath.Studio*.log"
      day fileDate()
      format "{時刻:time} => [{重さ}] [{発信}] [{スレッド}] {内容}"
-   table robot from Robot.log
-     rest 本文
-     format "{時刻:datetime} => [{重さ}] [{発信}] {内容}"
+   table robot from "internal/Robot*.log"
+     format "{時刻:datetime} => [{重さ}] [{発信}] [{タグ2}] [{版}] [{タグ4}]? [{タグ5}]? [{タグ6}]? {内容}"
    table oidc from Oidc.log
      rest 本文
      format "{時刻:datetime} => [{重さ}] [{発信}] {内容}"
@@ -95,12 +98,12 @@ few and writes the book (it says so); the whole is read when the book is asked, 
      col 重さ = level(重さ)
        実行 = level(level)
      col 内容
-       robot, oidc = 本文 ?? 内容
+       oidc = 本文 ?? 内容
        実行 = message
    ```
    A column says on its own line what it is in most sources (`col 重さ = level(重さ)`; `col 時刻`:
    each source's own `時刻`), and on the lines under it only the sources it differs in: a source
-   added later needs no line. `robot, oidc = …`: one formula for those sources. A row `rest` puts no line under has `本文`
+   added later needs no line. `robot, oidc = …`: one formula for several sources. A row `rest` puts no line under has `本文`
    empty (not ""), so `本文 ?? 内容` is its own line then.
    A text log named straight in `from` is said (SR223): it is no rows of JSON. `col 重さ = level(重さ)`
    is the same formula in each source (its own `重さ`; `level` makes INF, Information and INFO one Info);

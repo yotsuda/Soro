@@ -437,14 +437,30 @@ public sealed partial class Workbook
             if (block) { result.Append(line); continue; }
             for (int i = 0; i < line.Length;)
             {
-                if (line[i] == '`')
+                if (line[i] == '\\' && string.CompareOrdinal(line, i + 1, "{{", 0, 2) == 0) { result.Append("{{"); i += 3; }
+                else if (line[i] == '`')
                 {
-                    // A span of code: to the same number of backticks again.
+                    // A span of code: to the same number of backticks again. What it quotes is put in as code, as it is, not
+                    // as Markdown (`` `{{ first(t).at }}` `` was left as written, without a word, and a session saw it only
+                    // in the page).
                     int ticks = i;
                     while (ticks < line.Length && line[ticks] == '`') ticks++;
                     int close = line.IndexOf(new string('`', ticks - i), ticks, StringComparison.Ordinal);
                     int end = close < 0 ? line.Length : close + (ticks - i);
-                    result.Append(line, i, end - i);
+                    if (close < 0) { result.Append(line, i, end - i); i = end; continue; }
+                    result.Append(line, i, ticks - i);
+                    for (int j = ticks; j < close;)
+                    {
+                        if (line[j] == '\\' && string.CompareOrdinal(line, j + 1, "{{", 0, 2) == 0 && j + 3 <= close) { result.Append("{{"); j += 3; }
+                        else if (line[j] == '{' && j + 1 < close && line[j + 1] == '{' && line.IndexOf("}}", j + 2, close - j - 2, StringComparison.Ordinal) is >= 0 and var shut)
+                        {
+                            result.Append(Quoted(line[(j + 2)..shut].Trim(), code: true));
+                            quoted = true;
+                            j = shut + 2;
+                        }
+                        else result.Append(line[j++]);
+                    }
+                    result.Append(line, close, end - close);
                     i = end;
                 }
                 else if (line[i] == '{' && i + 1 < line.Length && line[i + 1] == '{' && line.IndexOf("}}", i + 2, StringComparison.Ordinal) is >= 0 and var closing)
@@ -469,24 +485,27 @@ public sealed partial class Workbook
     // What stands in a text for `{{ question }}`: a unit of the book, made when a text is shown (a text that was not
     // changed, of a book whose tables it quotes were not, is not worked out again: DESIGN.md §11.3). What it is made of
     // is the question, and what the tables hide.
-    string Quoted(string question)
+    // (`code`: between backticks. The value as it is, on one line, and a table is no value there.)
+    string Quoted(string question, bool code = false)
     {
-        lock (_units) { _asked = true; return Made(new LeafKey("quote", question), new Green(question, Hiding), () => QuotedNow(question)); }
+        lock (_units) { _asked = true; return Made(new LeafKey(code ? "quote as code" : "quote", question), new Green(question, Hiding), () => QuotedNow(question, code)); }
     }
 
 
-    string QuotedNow(string question)
+    string QuotedNow(string question, bool code)
     {
-        static string Plain(string text) => Regex.Replace(text.Replace('\n', ' ').Replace("\r", ""), @"[\\`*_\[\]<|]", @"\$0");
+        string Plain(string text) => code ? text.Replace('\n', ' ').Replace("\r", "").Replace('`', '\'')
+            : Regex.Replace(text.Replace('\n', ' ').Replace("\r", ""), @"[\\`*_\[\]<|]", @"\$0");
         // (What cannot be answered may be answered once the book names what it asks for: it is not taken again.)
         string Failed(string why)
         {
             if (_making is { } making) making.Loose = true;
-            return $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
+            return code ? $"⚠ {{{{ {question.Replace('`', '\'')} }}}}: {Plain(why)}" : $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
         }
         if (question.Length == 0) return Failed("nothing is asked: write a table, a table with its columns (`TABLE show A, B`) or with `where`, or an expression");
         if (RowsOf(question, MaxQuotedRows, out var said) is var (t, rows, only))
         {
+            if (code) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
             if (rows.Count == 0) return $"\n\n*{Plain(t.Name)}: no rows*\n\n";
             var columns = only ?? t.Shown;
             foreach (var c in columns) Note(t, c);
@@ -496,7 +515,9 @@ public sealed partial class Workbook
             table.Append("| ").AppendJoin(" | ", columns.Select(c => Plain(c.Name))).Append(" |\n");
             table.Append('|').AppendJoin('|', columns.Select(c => Right(c) ? "---:" : "---")).Append("|\n");
             foreach (int r in rows.Take(MaxQuotedRows))
-                table.Append("| ").AppendJoin(" | ", columns.Select(c => GetCell(t, r, c) is var v && v is ErrorValue e ? $"#{e.Code}" : Plain(Shown(t, r, c)))).Append(" |\n");
+                // (A cell of many lines as the grid shows it, its first line and how many more: a stack trace whole broke
+                // the table of a page. DESIGN.md §11.110.)
+                table.Append("| ").AppendJoin(" | ", columns.Select(c => GetCell(t, r, c) is var v && v is ErrorValue e ? $"#{e.Code}" : Plain(TextReport.OneLine(Shown(t, r, c))))).Append(" |\n");
             if (rows.Count > MaxQuotedRows) table.Append($"\n*… {rows.Count - MaxQuotedRows:N0} more rows of {rows.Count:N0}*\n");
             return table.Append('\n').ToString();
         }

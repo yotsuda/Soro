@@ -247,7 +247,10 @@ public static partial class BookParser
                         case "note": chart.Note = rest; break;
                         case "colors": chart.Colors = ChartLooks.Named("colors", rest); break;
                         case "style": chart.Style = ChartLooks.Named("style", rest); break;
-                        default: throw new SyntaxException($"unknown keyword '{keyword}' under chart (kind, y, x, by, colors, style, note)");
+                        // (`line タイムアウト`: a kind and what it draws on one line. Said as two, written out: DESIGN.md §11.110.)
+                        default: throw new SyntaxException(ChartDecl.Kinds.Contains(keyword)
+                            ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : ", then `y COLUMN, …`")}"
+                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, colors, style, note)");
                     }
                 }
                 else if (_current is ScenarioDecl scenario)
