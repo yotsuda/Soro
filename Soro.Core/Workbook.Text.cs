@@ -9,6 +9,20 @@ namespace Soro;
 // its own, a code inside a message, a level in lower case in one log and in upper case in another.
 public sealed partial class Workbook
 {
+    // `内容 has word "429"`: the text holds the other where no letter, digit or `_` stands right before or after it, large
+    // and small letters alike: `HTTP response 429`, not `Duration 14290ms` (DESIGN.md §11.108).
+    static bool HasWord(string whole, string word)
+    {
+        if (word.Length == 0) return false;
+        static bool Joins(char ch) => char.IsLetterOrDigit(ch) || ch == '_';
+        for (int at = whole.IndexOf(word, StringComparison.OrdinalIgnoreCase); at >= 0; at = whole.IndexOf(word, at + 1, StringComparison.OrdinalIgnoreCase))
+        {
+            int end = at + word.Length;
+            if ((at == 0 || !Joins(whole[at - 1]) || !Joins(word[0])) && (end == whole.Length || !Joins(whole[end]) || !Joins(word[^1]))) return true;
+        }
+        return false;
+    }
+
     /// <summary>The functions of text a formula calls.</summary>
     public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "shape", "level", "exception", "firstLine", "body"];
 

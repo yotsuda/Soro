@@ -479,8 +479,8 @@ public sealed partial class Workbook
 
         // `内容 has "timeout"`: whether a text holds another somewhere, large and small letters alike (as a search does).
         // An empty cell holds nothing.
-        // (`starts` and `ends` alike: at its start, at its end.)
-        if (b.Op is "has" or "starts" or "ends")
+        // (`starts` and `ends` alike: at its start, at its end. `has word`: where no letter or digit stands beside it.)
+        if (b.Op is "has" or "has word" or "starts" or "ends")
         {
             if (r is not TextValue part) return Err("SR303", $"`{b.Op}` looks for a text, but in '{ctx.Formula.Slice(b)}' the right is {Kind(r)}: write it in quotes");
             if (l is EmptyValue) return BoolValue.False;
@@ -489,6 +489,7 @@ public sealed partial class Workbook
             {
                 "starts" => whole.S.StartsWith(part.S, StringComparison.OrdinalIgnoreCase),
                 "ends" => whole.S.EndsWith(part.S, StringComparison.OrdinalIgnoreCase),
+                "has word" => HasWord(whole.S, part.S),
                 _ => whole.S.Contains(part.S, StringComparison.OrdinalIgnoreCase),
             });
         }

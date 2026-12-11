@@ -123,11 +123,13 @@ public sealed class ExprParser
         }
         // `内容 has "timeout"`: the text holds that text somewhere; `starts`, `ends`: at its start, at its end. `not has`: it
         // does not (as `not in`, `not (… has …)`, DESIGN.md §11.106). A list in parentheses is any of them, `内容 has ("A",
-        // "B")`, said with `or` as `in` is (§11.107); `not has (…)`, none of them.
+        // "B")`, said with `or` as `in` is (§11.107); `not has (…)`, none of them. `has word "429"`: as a word of its own,
+        // with no letter or digit beside it (not in `Duration 14290ms`, §11.108).
         else if (TextOps.FirstOrDefault(op => IsWord(op) || IsWord("not") && At(1, op)) is { } textOp)
         {
             bool not = IsWord("not");
             _pos += not ? 2 : 1;
+            if (textOp == "has" && IsWord("word") && _pos + 1 < _tokens.Count && (_tokens[_pos + 1].Kind == Tok.String || At(1, "("))) { _pos++; textOp = "has word"; }
             var parts = new List<Expr>();
             int end;
             if (IsSym("(") && ListAhead())

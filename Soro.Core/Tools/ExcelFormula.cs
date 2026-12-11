@@ -133,6 +133,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     // (The text anywhere in it, large and small letters alike. Not SEARCH: there * ? ~ are wildcards, and
                     // `has "*"` would hold of every text.)
                     "has" => $"ISNUMBER(FIND(UPPER({r}),UPPER({l})))",
+                    "has word" => throw No("`has word` has no plain formula: write `has`"),
                     "starts" => $"(LEFT({l},LEN({r}))={r})",
                     "ends" => $"(RIGHT({l},LEN({r}))={r})",
                     _ => $"({l}{b.Op}{r})",

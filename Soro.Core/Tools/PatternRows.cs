@@ -94,6 +94,7 @@ public static partial class PatternRows
             "text" => ".*?",
             _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, text, zone"),
         };
+        static char Closing(char open) => open switch { '[' => ']', '(' => ')', '<' => '>', '{' => '}', '"' => '"', '\'' => '\'', _ => '\0' };
         var parts = new List<(string? Name, string Text)>();   // a column, or what is written
         var written = new StringBuilder();
         for (int i = 0; i < format.Length; i++)
@@ -115,10 +116,27 @@ public static partial class PatternRows
         if (written.Length > 0) parts.Add((null, written.ToString()));
         if (!parts.Any(p => p.Name != null)) throw new Syntax.SyntaxException("name the columns of a line in braces: format \"{時刻:datetime} {内容}\"");
         int last = parts.FindLastIndex(p => p.Name != null);
+        // (`[{操作}]?`: a tag that some lines write and others do not, with the blanks before it: empty where it is not.
+        // DESIGN.md §11.108.)
+        var optional = new string?[parts.Count];   // of such a column, the blanks before its bracket
+        for (int k = 1; k + 1 < parts.Count; k++)
+            if (parts[k].Name != null && k != last && parts[k - 1] is { Name: null, Text: var before } && before.EndsWith('[')
+                && parts[k + 1] is { Name: null, Text: var after } && after.StartsWith("]?"))
+            {
+                var kept = before[..^1].TrimEnd();
+                optional[k] = kept.Length < before.Length - 1 ? @"\s+" : "";
+                parts[k - 1] = (null, kept);
+                parts[k + 1] = (null, after[2..]);
+            }
         var rx = new StringBuilder("^");
         for (int k = 0; k < parts.Count; k++)
         {
             var (name, text) = parts[k];
+            if (optional[k] is { } blanks)
+            {
+                rx.Append($@"(?:{blanks}\[(?<{name}>{(text.Length > 0 ? Of(text) : @"[^\]]*")})\])?");
+                continue;
+            }
             if (name == null)
             {
                 // (Blanks are any blanks; before the last column, none too: a line may say nothing after its level.)
@@ -128,9 +146,11 @@ public static partial class PatternRows
                     rx.Append(!char.IsWhiteSpace(runs[j][0]) ? Regex.Escape(runs[j]) : beforeLast && j == runs.Count - 1 ? @"\s*" : @"\s+");
                 continue;
             }
-            // (A column without a type runs to the next blank; one before a mark, `[{重さ}]`, `{a},{b}`, to the mark.)
+            // (A column without a type runs to the next blank; one before a mark, `[{重さ}]`, `{a},{b}`, to the mark. Between
+            // brackets it may be empty, `[]`: what a bracket holds is that column, whatever it holds.)
             string type = text.Length > 0 ? Of(text) : k == last && parts.Count == last + 1 ? ".*"
-                : k + 1 < parts.Count && parts[k + 1] is { Name: null, Text: [var mark, ..] } && !char.IsWhiteSpace(mark) ? "[^" + Regex.Escape(mark.ToString()).Replace("]", @"\]") + "]+"
+                : k + 1 < parts.Count && parts[k + 1] is { Name: null, Text: [var mark, ..] } && !char.IsWhiteSpace(mark)
+                    ? "[^" + Regex.Escape(mark.ToString()).Replace("]", @"\]") + "]" + (k > 0 && parts[k - 1] is { Name: null, Text: [.., var open] } && Closing(open) == mark ? "*" : "+")
                 : @"\S+";
             if (k == last && parts.Count == last + 1 && type == ".*?") type = ".*";
             rx.Append($"(?<{name}>{type})");
@@ -611,19 +631,20 @@ public static partial class PatternRows
     /// For a text file that is no table as it stands (no commas, no tabs, no rows of JSON): its first lines, and a
     /// pattern to start from when its lines begin with a time (and a level). Null: it does not look like a log.
     /// </summary>
-    public static (string[] Lines, string? Pattern) Guess(string path) => Guessed(path) is var (lines, pattern, _) ? (lines, pattern) : default;
+    public static (string[] Lines, string? Pattern) Guess(string path) => Guessed(path) is var (lines, pattern, _, _) ? (lines, pattern) : default;
 
     /// <summary>
     /// The same, and the `format` that says it as the line is written (`{時刻:datetime} => [{重さ}] {内容}`), when that
-    /// reads every line the pattern reads (else null: the pattern is said). DESIGN.md §11.104.
+    /// reads every line the pattern reads (else null: the pattern is said). DESIGN.md §11.104. And, when the lines write
+    /// more or fewer [tags] after the level, how many and how the format reads them (§11.108).
     /// </summary>
-    public static (string[] Lines, string? Pattern, string? Format) Guessed(string path)
+    public static (string[] Lines, string? Pattern, string? Format, string? Tags) Guessed(string path)
     {
         var lines = Lines(path).Where(l => l.Trim().Length > 0).Take(8).ToArray();
         // (Of a log whose lines with a time stand among many without, such as bodies of answers: the lines with a time.)
         var sample = Lines(path).Where(l => l.Trim().Length > 0).Take(2000).ToList();
         var timedLines = sample.Where(l => Stamp.IsMatch(l)).Take(8).ToArray();
-        if (timedLines.Length == 0) return (lines, null, null);
+        if (timedLines.Length == 0) return (lines, null, null, null);
         if (lines.Count(l => Stamp.IsMatch(l)) * 2 < lines.Length) lines = timedLines;
         int timed = lines.Count(l => Stamp.IsMatch(l));
         bool level = lines.Count(l => Stamp.Match(l) is { Success: true } m && m.Groups[2].Success) * 2 >= timed;
@@ -653,40 +674,53 @@ public static partial class PatternRows
         string head = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" + (spacedOffset ? " {時刻:zone}" : "") : "{時刻:time}" + (spacedOffset ? " {時差}" : "")) + (bracketed ? "]" : "")
             + (arrow ? " => " : spaced ? " " : "")
             + (level ? (levelBracket ? "[{重さ}]" : "{重さ}") + (dash ? " - " : " ") : "");
-        // (Tags in brackets after the level, `[UiPath.Studio] [4]`: a column each.)
-        string tags = "";
+        // (Tags in brackets after the level, `[UiPath.Studio] [4]`: a column each. Counted over every line of the sample
+        // with a time and a level, not the first few: a line that writes fewer than the format reads goes, unread, onto
+        // the row above it. DESIGN.md §11.108.)
+        string tags = "", someTags = "";
+        string? told = null;
         if (level && !dash)
         {
-            var bracketTags = new Regex(@"\G\s*\[([^\]\s]+)\]");
-            var counts = stamps.Select(x => (Line: x.Line, From: x.M.Groups[2].Success ? x.M.Groups[2].Index + x.M.Groups[2].Length : -1))
-                .Select(x => x.From < 0 ? 0 : bracketTags.Matches(x.Line[x.From..]).Count).ToList();
-            // (As many as every line writes; when the lines write more or fewer, the first alone, which says who wrote the
-            // line: past it, a column would be one thing on one line and another on the next.)
-            int common = counts.Count == 0 ? 0 : counts.Distinct().Count() == 1 ? Math.Min(3, counts[0]) : Math.Min(1, counts.Min());
+            var bracketTags = new Regex(@"\G\s*\[([^\]\s]*)\]");
+            var tagged = sample.Select(l => Stamp.Match(l) is { Success: true } m && m.Groups[2].Success
+                    ? bracketTags.Matches(l[(m.Groups[2].Index + m.Groups[2].Length)..]).Select(t => t.Groups[1].Value).ToArray() : null)
+                .OfType<string[]>().ToList();
+            static string KindOf(string tag) => tag.Length == 0 ? "" : tag.All(char.IsDigit) ? "スレッド" : Regex.IsMatch(tag, @"^\d+(\.\d+)+$") ? "版" : "発信";
+            int fewest = tagged.Count == 0 ? 0 : tagged.Min(t => t.Length), most = tagged.Count == 0 ? 0 : tagged.Max(t => t.Length);
+            // (As many as every line writes. When some lines write more, those after them are `[{タグ}]?`, if the ones all
+            // write are of a kind at each place on every line (a name, a number, a version): else past the first, which says
+            // who wrote the line, a column would be one thing on one line and another on the next (`[UserHost] [HubConnection]
+            // [版]` and `[UserHost] [版]`).)
+            bool alike = fewest > 0 && Enumerable.Range(0, fewest).All(i => tagged.Select(t => KindOf(t[i])).Distinct().Count() == 1);
+            int common = fewest == most ? Math.Min(3, fewest) : alike && fewest <= 3 ? fewest : Math.Min(1, fewest);
+            int some = fewest != most && alike && fewest <= 3 ? Math.Min(3, most - fewest) : 0;
             if (common > 0)
             {
-                var first = stamps.First(x => x.M.Groups[2].Success);
-                var values = bracketTags.Matches(first.Line[(first.M.Groups[2].Index + first.M.Groups[2].Length)..]).Take(common).Select(t => t.Groups[1].Value).ToList();
                 var named = new List<string>();
-                foreach (var v in values)
-                    named.Add(v.All(char.IsDigit) && !named.Contains("スレッド") ? "スレッド"
-                        : Regex.IsMatch(v, @"^\d+(\.\d+)+$") && !named.Contains("版") ? "版"
-                        : !named.Contains("発信") ? "発信" : "タグ" + (named.Count + 1));
+                foreach (var v in tagged.First(t => t.Length >= common).Take(common))
+                    named.Add(KindOf(v) is var kind && kind.Length > 0 && !named.Contains(kind) ? kind : "タグ" + (named.Count + 1));
                 tags = string.Concat(named.Select(n => "[{" + n + "}] "));
+                someTags = string.Concat(Enumerable.Range(common + 1, some).Select(n => "[{タグ" + n + "}]? "));
             }
+            if (fewest != most)
+                told = $"the lines write {fewest} to {most} [tags] after the level ("
+                    + string.Join(", ", tagged.GroupBy(t => t.Length).OrderByDescending(g => g.Count()).Take(4).Select(g => $"{g.Key}: {g.Count():#,0} lines"))
+                    + $" of the first {sample.Count:#,0}): " + (some > 0
+                        ? $"the format reads the {common} every line writes, and `[{{タグ}}]?` each of {some} more that some write (empty where a line does not); the rest of a line is 内容"
+                        : $"the format reads {(common > 0 ? "the first, who wrote the line" : "none of them")}, and the rest are in 内容: past it, the same place holds one thing on one line and another on the next. `[{{x}}]?` reads a tag that some lines write");
         }
-        // (Said only when it reads every line the pattern does: else the pattern. With the tags first, then without.)
+        // (Said only when it reads every line the pattern does: else the pattern. With the tags first, then fewer, then none.)
         var byPattern = new Regex(guessed);
         var read = sample.Where(l => byPattern.IsMatch(l)).ToList();
-        foreach (var format in tags.Length > 0 ? new[] { head + tags + "{内容}", head + "{内容}" } : [head + "{内容}"])
+        foreach (var format in new[] { head + tags + someTags + "{内容}", head + tags + "{内容}", head + "{内容}" }.Distinct())
         {
             try
             {
                 var byFormat = new Regex(FromFormat(format));
-                if (read.Count > 0 && read.All(l => byFormat.IsMatch(l))) return (lines, guessed, format);
+                if (read.Count > 0 && read.All(l => byFormat.IsMatch(l))) return (lines, guessed, format, told);
             }
             catch (Syntax.SyntaxException) { }
         }
-        return (lines, guessed, null);
+        return (lines, guessed, null, told);
     }
 }

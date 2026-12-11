@@ -15,7 +15,7 @@ public static class Inspector
     // start for a table that reads each line by a pattern. Null: it does not look like one.
     static string? AsText(string path, string name)
     {
-        var (lines, pattern, format) = PatternRows.Guessed(path);
+        var (lines, pattern, format, tags) = PatternRows.Guessed(path);
         if (pattern == null) return null;
         var sb = new StringBuilder();
         sb.AppendLine($"{name} is a text, not rows: its lines begin with a time (a log written as text). A table reads each line by a regular expression whose named groups are the columns; a line it does not find goes on the row above (a stack trace under its error).");
@@ -31,6 +31,7 @@ public static class Inspector
         if (below) sb.AppendLine("  rest 本文");
         // (As the line is written, when that reads the lines the pattern does: a pattern is the way out, DESIGN.md §11.104.)
         sb.AppendLine(format != null ? $"  format \"{format}\"" : $"  pattern \"{pattern}\"");
+        if (tags != null) sb.AppendLine($"  // {tags}");
         if (format != null) pattern = PatternRows.FromFormat(format);
         if (ReadAs(path, null, pattern) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}{(below ? ", 本文: text (the lines under each)" : "")}");
         if (below) sb.AppendLine("  // the message of most lines is on the line after them (the line with the time holds only [tags]): `rest 本文` keeps those lines in a column of their own, and `lines` would leave them out");

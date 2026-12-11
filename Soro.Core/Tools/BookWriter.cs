@@ -25,17 +25,32 @@ public static partial class BookWriter
         if (hasEdits)
         {
             if (!File.Exists(path)) return (false, $"No book at {path} to edit (a book that could not be read was not written): propose its whole `text`, with the fixes.");
-            before = result = File.ReadAllText(path).Replace("\r\n", "\n");
+            before = File.ReadAllText(path).Replace("\r\n", "\n");
+            // (Each `old` is found in the book as it stands, as the one who wrote the edits read it: not in what an edit
+            // before it put there, a table added with a `sort 時刻` like one already in the book. DESIGN.md §11.108.)
+            var places = new List<(int At, int Length, string New, int Edit)>();
+            var added = new List<string>();
             for (int i = 0; i < edits!.Count; i++)
             {
                 var old = edits[i].Old.Replace("\r\n", "\n");
+                var replacement = edits[i].New.Replace("\r\n", "\n");
                 // (No `old`: `new` goes at the end of the book, after a line between, a table or a page added. DESIGN.md §11.107.)
-                if (old.Length == 0) { result = result.TrimEnd('\n') + "\n\n" + edits[i].New.Replace("\r\n", "\n").Trim('\n') + "\n"; continue; }
-                int count = old.Length == 0 ? 0 : result.Split(old).Length - 1;
-                if (count == 0) return (false, $"Nothing was written. Edit {i + 1}: `old` is not in the book. Copy it exactly from soro_readBook's source.");
-                if (count > 1 && !edits[i].All) return (false, $"Nothing was written. Edit {i + 1}: `old` occurs {count} times. Add a line around it so it occurs once, or set `all`.");
-                result = result.Replace(old, edits[i].New.Replace("\r\n", "\n"));
+                if (old.Length == 0) { added.Add(replacement); continue; }
+                var found = new List<int>();
+                for (int at = before.IndexOf(old, StringComparison.Ordinal); at >= 0; at = before.IndexOf(old, at + old.Length, StringComparison.Ordinal)) found.Add(at);
+                if (found.Count == 0) return (false, $"Nothing was written. Edit {i + 1}: `old` is not in the book. Copy it exactly from soro_readBook's source.");
+                if (found.Count > 1 && !edits[i].All) return (false, $"Nothing was written. Edit {i + 1}: `old` occurs {found.Count} times. Add a line around it so it occurs once, or set `all`.");
+                places.AddRange(found.Select(at => (at, old.Length, replacement, i)));
             }
+            places.Sort((a, b) => a.At.CompareTo(b.At));
+            for (int k = 1; k < places.Count; k++)
+                if (places[k].At < places[k - 1].At + places[k - 1].Length)
+                    return (false, $"Nothing was written. Edits {Math.Min(places[k - 1].Edit, places[k].Edit) + 1} and {Math.Max(places[k - 1].Edit, places[k].Edit) + 1} change the same text of the book: make them one edit.");
+            var written = new System.Text.StringBuilder(before.Length);
+            int from = 0;
+            foreach (var (at, length, replacement, _) in places) { written.Append(before, from, at - from).Append(replacement); from = at + length; }
+            result = written.Append(before, from, before.Length - from).ToString();
+            foreach (var more in added) result = result.TrimEnd('\n') + "\n\n" + more.Trim('\n') + "\n";
         }
         if (!result.EndsWith('\n')) result += "\n";
 

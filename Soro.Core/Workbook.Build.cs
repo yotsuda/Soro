@@ -275,6 +275,22 @@ public sealed partial class Workbook
 
     // ---- building the tables ----
 
+    // Whole paths of one folder written again and again (`"C:/Users/…/UiPath/Logs/…"` six times): `folder` writes it once
+    // (a session that had it in the guide wrote the path six times). Said, with the folder; nothing when the book says one.
+    // DESIGN.md §11.108.
+    void OneFolder()
+    {
+        if (Decl.Folder != null) return;
+        var whole = Decl.Tables.Select(d => (d.SourceFile, d.At)).Concat(Decl.Tables.SelectMany(d => d.Parts.Where(p => p.IsFile).Select(p => ((string?)p.Source, p.At))))
+            .Where(f => f.Item1 is { } p && Path.IsPathRooted(p)).Select(f => (Parts: f.Item1!.Replace('\\', '/').Split('/'), f.At)).ToList();
+        if (whole.Count < 3) return;
+        int common = 0;
+        while (whole.All(w => common < w.Parts.Length - 1 && string.Equals(w.Parts[common], whole[0].Parts[common], StringComparison.OrdinalIgnoreCase))) common++;
+        if (common < 3) return;
+        var folder = string.Join("/", whole[0].Parts.Take(common));
+        Say(new Diagnostic("SR238", Severity.Info, $"{whole.Count} paths begin with \"{folder}\": write `folder \"{folder}\"` once at the margin, and each path from there (`from \"{string.Join("/", whole[0].Parts.Skip(common))}\"`)", 0), whole[0].At);
+    }
+
     void Build()
     {
         foreach (var v in Decl.Values)
@@ -414,6 +430,7 @@ public sealed partial class Workbook
 
         CheckMarks();
         CountSecrets();
+        OneFolder();
 
         // A column of the name of a value: only a formula of the table that says the name alone could mean either, and is
         // said; one that says neither is no matter (DESIGN.md §11.102). Of the name of a table (a pivot ジョブ by a column

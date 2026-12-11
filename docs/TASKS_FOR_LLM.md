@@ -113,13 +113,20 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    is its zone, under its name (`{時刻:datetime} {時刻:zone} [{重さ}]`): one column, the time with its
    zone, so logs of other zones are not read wrong without a word. Many kinds of lines to leave out
    at once: `内容 not has ("Connect timed out", "HeartbeatV2")`; a line that starts so,
-   `内容 starts "Started "` (no counting of letters with `left`).
+   `内容 starts "Started "` (no counting of letters with `left`); a number as a word of its own,
+   `内容 has word "429"` (`has "429"` also finds `Duration 14290ms`: 25 rows where 5 were meant).
+   Lines that write more [tags] than others (`[INFO] [UserHost] [UserHost] [25.10.20.0]` beside the
+   same with `[RobotService.ConnectOrchestrator] [] [00-80e1…]` after it): `[{操作}]?` reads one that
+   some lines write, empty in the others, `format "{時刻:datetime} => [{重さ}] [{発信}] [{カテゴリ}]
+   [{版}] [{操作}]? [{x}]? [{trace}]? {内容}"`. soro_inspectFile says how many the lines write, and
+   gives these when the tags all lines write are alike.
    **Summing up the errors of several sources**: group by the source too, `by 元, 型`, or a pivot of
    each: a `top 20` of them all is the largest source's (195 of Studio's once hid an Oidc
    `AuthorizeSignIn timed out` and a Helm error that a session before had found). **An event without
    its end** (a job started and never finished): look at every source about its time,
    `全体 around 終わらないジョブ.最初 within 30s` (a column of times of a table, each row a moment;
-   or the times written out, `全体 around 2026-11-12 14:53:22, 2026-11-13 10:19:01 within 30s`):
+   or the times written out, `全体 around 2026-11-12 14:53:22, 2026-11-13 10:19:01 within 30s`;
+   more after it than before, `before 10s after 3min`, not `時刻 >= … and 時刻 <= …` for each):
    another source often says why (Studio's `Waiting for ExecutionCompleted timed out`). **And the
    other way**: each timeout or exception that names an event (`ExecutionCompleted`, a job), every
    one of them, `全体 where 内容 has "ExecutionCompleted timed out"`, with what it was of: a job that
@@ -138,20 +145,20 @@ few and writes the book (it says so); the whole is read when the book is asked, 
      col 内容
        web = message
        db = エラー内容
-     col ファイル = file()
-     col 行 = line()
      sort 時刻
    ```
    `col NAME` with a line for each source under it (`web = timestamp`): what the column is in that
    source (any formula of its columns, by their names). A source with no line: its column of that
    name. `col NAME = FORMULA` on one line: the same formula for every row. `source()`, `file()`, `line()`:
-   where the row is from; keep `ファイル` and `行`, they are how you name a row later.
+   where the row is from, to group by (`by file()`). A row is named later by its place, which needs
+   no column: each list of rows of files gives it as `at` (`Robot.log:69864`), and a page writes
+   `first(全体 where …).at`.
 3. **Check each time column is a time**: `soro_inspectFile` says `datetime` for it. Two sources may
    write times in two ways, as long as each is read as a time. One read as `text` (a way of writing
    Soro does not know) does not sort with the others: tell the user.
 4. **Narrow down** with questions, not by reading rows:
    - where something is concentrated, without a pivot in the book: `全体 where 重さ = "Error" by
-     ファイル top 5` (`count()`, the number of rows, when nothing is shown); more than one thing: `全体 show count(), 最長 = max(所要) by 元, 内容 top 10`
+     file() top 5` (`count()`, the number of rows, when nothing is shown); more than one thing: `全体 show count(), 最長 = max(所要) by 元, 内容 top 10`
      (what to show first, then `where`, then `by`, then `sort` and `top`, as SQL writes it: `… by 元, 内容 sort 最長 desc top 10`; without `sort`, the largest of the first thing shown first);
      the same message but for its ids, times and counts: `by 型 = shape(内容)` (digits made 9, GUIDs `<guid>`);
      by a formula of a row: `by 日 = 日時.date`, `by text(日時, "yyyy-MM-dd HH")` (no column needed)
@@ -160,7 +167,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    - `全体 show 時刻, 元, 内容 where 内容 has "timeout"` (`has`: the text anywhere, case ignored)
    - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05 10:00:00` (a time in a formula, as logs write it)
    - `count(全体 where 重さ = "Error")`: the rows (a table named alone; `count(終わらないジョブ)`)
-   - a start with no end (a job that never finished): count the two by the id, those with no end first,
+   - a start with no end (a job that never finished): count the two by the id, those with no end first
+     (by a field the log writes for it, a state or an event's name, when there is one: the words of a
+     message are of the language of the machine, `開始されました` on one and `started` on another),
      `全体 show 終わり = count(where 内容 has "ended"), 始め = count(where 内容 has "started") by jobId sort 終わり top 20`
    - a question grouped by `by` ends with the pivot that keeps it, as the book writes it: copy it into
      the book when what it found is to stay.
