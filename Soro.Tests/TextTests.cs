@@ -92,6 +92,9 @@ public class TextTests
     [InlineData("```md end\ntext\n```\n", "does not open a text")]
     [InlineData("table t from data.csv\n  ```md\n text\n  ```\n", "starts left of its fence")]
     [InlineData("value x = 1\n  ```md\n  text\n  ```\n", "the line above takes nothing under it")]
+    // (One way: a text of the book is at the margin. Indented under `book` it was the book's too, and a `colors` line put
+    // between them made it a text under nothing.)
+    [InlineData("book Sales\n  ```md\n  text\n  ```\n", "a text of the book is written at the margin, not under `book`")]
     [InlineData("```md\ntext\n```md\n", "closes the text with more than backticks")]
     [InlineData("```md\ntext\n```lily#\nc4\n```\n```\n", "open the text with four backticks")]
     public void A_text_that_is_not_written_so_is_said_with_how_it_is_written(string book, string says)
