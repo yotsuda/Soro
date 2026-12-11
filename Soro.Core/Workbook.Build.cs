@@ -1886,6 +1886,14 @@ public sealed partial class Workbook
 
     static string ColumnNames(TableData t) => string.Join(", ", t.Columns.Select(c => c.Name));
 
+    // Of a table of several sources, the sources that have a column it has not, said with how it is named: `版` of
+    // robot alone is `robot.版` there (DESIGN.md §11.108). Empty when none has (or the table has no sources).
+    string OfSources(TableData t, string name)
+    {
+        var having = t.Decl.Parts.Where(p => _keyed.TryGetValue($"{t.Key}/part {p.Alias}", out var part) && part.Find(name) != null).Select(p => p.Alias).ToList();
+        return having.Count == 0 ? "" : $"; '{name}' is a column of {string.Join(", ", having)}: `{having[0]}.{name}` here (empty in the rows of the others), or `col {name}` with what it is in each";
+    }
+
     ColType ResolveType(ColDecl d, TableData t)
     {
         switch (d.TypeText)

@@ -390,7 +390,13 @@ are and where to look.
    `{{ VALUE }}` is a number, `{{ TABLE where … }}` those rows as a table. **No number by hand**, a
    share least of all: `text(A / B, "0%")` (a session wrote "93%" by hand beside counts it quoted;
    it was 74%), nor a time or a place of one row: `first(全体 where …).時刻`, `.at`, and two such
-   times less one another for how long between (`{{ first(b).時刻 - first(a).時刻 }}`). Beside it: the tables
+   times less one another for how long between (`{{ first(b).時刻 - first(a).時刻 }}`; in words, as a
+   finding says it, `{{ text(first(b).時刻 - first(a).時刻, "d日h時間") }}`: 6日20時間). A row a finding
+   rests on, named once: `mark 最後の心拍 = 全体["internal/Robot0.log:37245"]` or `mark 起動失敗 =
+   first(全体 where 内容 has "RegisterListenerPort timed out")` at the margin, then `{{ 最後の心拍.時刻 }}`
+   at `{{ 最後の心拍.at }}` in the page, and the row starred in the preview: the page and the ★ are of
+   one row. A row of a pivot by what it is, not by a number counted: `first(稼働区間 where 発信 =
+   "UiPath.Service.UserHost" and 止まっていた > 1h).開始` (when the service came back). Beside it: the tables
    the findings rest on (`slow`, a pivot by source), `mark` on the rows that matter, a `check` for
    what must hold from now on, and a ```` ```md ```` under the book saying in a line what it is.
 3. **Point to it**: "open `incident.soro` and its preview (Ctrl+K V), tab *Findings*". Each table,

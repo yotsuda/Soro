@@ -375,6 +375,15 @@ public static partial class BookParser
                     book.ReadOnly = true;
                     return null;
                 case "mark":
+                    // A row by a name (`mark 最後の心拍 = 全体["internal/Robot0.log:37245"]`, `mark 起動失敗 = first(全体 where
+                    // …)`): a value, a row, as `value` makes it, and that row marked; a finding quotes it by its name,
+                    // `{{ 最後の心拍.時刻 }}`, and the preview stars it. DESIGN.md §11.115.
+                    if (NamedMark().Match(rest) is { Success: true } naming && naming.Groups[1].Value != "at")
+                    {
+                        book.Values.Add(s.Read("value", () => new ValueDecl(RequireName(naming.Groups[1].Value), ExprParser.Parse(naming.Groups[2].Value.Trim()), s)));
+                        book.Marks.Add(s.Read("mark", () => new MarkDecl(null, [], s) { Row = naming.Groups[1].Value }));
+                        return null;
+                    }
                     // At the margin: rows of files, named by the file and the line (`mark at web.log:120, db.csv:3`).
                     book.Marks.Add(s.Read("mark", () =>
                     {
@@ -1194,6 +1203,10 @@ public static partial class BookParser
 
     [System.Text.RegularExpressions.GeneratedRegex(@":\d+$")]
     private static partial System.Text.RegularExpressions.Regex LineOfFile();
+
+    // `mark NAME = FORMULA` at the margin: a row by a name.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)(.+)$")]
+    private static partial System.Text.RegularExpressions.Regex NamedMark();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^fileDate\(\s*\)$")]
     private static partial System.Text.RegularExpressions.Regex FileDateCall();

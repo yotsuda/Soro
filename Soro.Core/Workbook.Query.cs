@@ -422,7 +422,7 @@ public sealed partial class Workbook
             {
                 said = Regex.Match(name, @"^distinct\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } distinct
                     ? $"each value once, with how many rows have it: {t.Name} by {distinct.Groups[1].Value}"
-                    : $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)})";
+                    : $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)}){OfSources(t, name)}";
                 return false;
             }
             if (!only.Contains(column)) only.Add(column);
@@ -712,7 +712,7 @@ public sealed partial class Workbook
         }
         // (A plain name that is no column: said with the columns there are.)
         if (keys.FirstOrDefault(k => Regex.IsMatch(k, @"^[\p{L}_][\p{L}\p{Nd}_]*$") && table.Find(k) == null) is { } unknown)
-            return $"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}); a formula of a row also groups (`日 = 日時.date`)";
+            return $"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}; a formula of a row also groups (`日 = 日時.date`)";
         var keyed = new List<(string Name, Formula Formula)>();
         foreach (var k in keys) { if (Named(k, out var bad) is { } one) keyed.Add(one); else return $"cannot group so: {bad}"; }
         // (The windows of a key are of the rows the condition keeps, as those of a pivot's `rows` are of its `where`: the

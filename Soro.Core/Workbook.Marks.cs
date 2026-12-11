@@ -65,12 +65,20 @@ public sealed partial class Workbook
         foreach (var m in BookMarks.Concat(under))
         {
             if (m.Condition != null) marks.Conditions.Add(m.Condition);
+            if (NamedMarkPlace(m) is { } row) marks.Places.Add(row);
             foreach (var at in m.Named)
                 if (at.StartsWith('"')) marks.Keys.Add(at[1..^1].Replace("\"\"", "\""));
                 else marks.Places.Add(at.Replace('\\', '/'));
         }
         lock (_found) return _found.TryAdd(t, marks) ? marks : _found[t];
     }
+
+    // Where the row a named mark is is written (`mark 最後の心拍 = 全体["internal/Robot0.log:37245"]`), as `at` gives it:
+    // it is marked as `mark at` marks it, in every table that reads that row. Null: the value is no row, or a row of no
+    // file (said: CheckMarks).
+    string? NamedMarkPlace(MarkDecl m) =>
+        m.Row is { } name && _values.TryGetValue(name, out var slot) && ReadValue(slot) is RowValue row && PlaceName(Of(row), row.Row) is { } place
+            ? place.Replace('\\', '/') : null;
 
     /// <summary>Whether a table marks rows at all (it has a `mark` line).</summary>
     public bool HasMarks(TableData t) => Named(t, 0).Table is { Decl.IsPivot: false } named && (MarksUnder(named).Count > 0 || BookMarks.Count > 0 && named.RowCount > 0 && Under(named, 0).Table != null);
@@ -198,7 +206,7 @@ public sealed partial class Workbook
     /// </summary>
     public IEnumerable<(string File, int Line)> MarkedAtMargin()
     {
-        foreach (var place in BookMarks.SelectMany(m => m.Named))
+        foreach (var place in BookMarks.SelectMany(m => NamedMarkPlace(m) is { } row ? [.. m.Named, row] : m.Named))
         {
             int colon = place.LastIndexOf(':');
             if (colon <= 0 || !int.TryParse(place[(colon + 1)..], out int n)) continue;
@@ -315,7 +323,8 @@ public sealed partial class Workbook
         if (marks.All != null) return marks.All;
         // (A table of no unit of its own, made to look at another: worked out, not kept.)
         if (t.Key == null || !ReferenceEquals(TableOf(t.Key), t)) return marks.All = MarkedNow(t, marks);
-        var green = new Green([.. BookMarks.Concat(MarksUnder(t)).Select(m => m.At)]);
+        // (And where the rows named marks are: `first(全体 where …)` finds another row when the files change.)
+        var green = new Green([.. BookMarks.Concat(MarksUnder(t)).Select(m => m.At), .. BookMarks.Select(NamedMarkPlace)]);
         lock (_units) { _asked = true; return marks.All = Made(new LeafKey("marked", t.Key, t.Name), green, () => MarkedNow(t, marks)); }
     }
 
@@ -374,6 +383,15 @@ public sealed partial class Workbook
         var files = DataFiles;
         _allFiles = files;
         foreach (var m in BookMarks.Concat(Decl.Tables.SelectMany(d => d.Marks)))
+        {
+            // (A named mark marks its row, or it is said why it marks nothing. DESIGN.md §11.115.)
+            if (m.Row is { } name && NamedMarkPlace(m) == null && _values.TryGetValue(name, out var slot) && ReadValue(slot) is var v && v is not ErrorValue)
+                Say(new Diagnostic("SR254", Severity.Warning, v switch
+                {
+                    EmptyValue => $"'{name}' finds no row: the mark marks nothing",
+                    RowValue => $"'{name}' is a row of no file, and is marked by its key under its table: mark at \"KEY\"",
+                    _ => $"'{name}' is {Kind(v)}, not a row: a mark names a row, `mark {name} = first(TABLE where …)` or `TABLE[\"FILE:LINE\"]` (a value that is no row is `value {name} = …`)",
+                }, 0), m.At);
             foreach (var place in m.Named)
             {
                 int colon = place.LastIndexOf(':');
@@ -389,6 +407,7 @@ public sealed partial class Workbook
                 if (named.Count > 1)
                     Say(new Diagnostic("SR235", Severity.Warning, $"'{place[..colon]}' names {named.Count} files the book reads ({string.Join(", ", named.Take(3).Select(FileName))}{(named.Count > 3 ? ", …" : "")}): the line is marked in each. Name one by its folder too: mark at {FileName(named[0])}:{place[(colon + 1)..]}", 0), m.At);
             }
+        }
         foreach (var t in Tables.Where(t => MarksUnder(t).Count > 0 && t.RowCount > 0))
             foreach (var m in MarksUnder(t).Where(m => m.Condition != null))
             {

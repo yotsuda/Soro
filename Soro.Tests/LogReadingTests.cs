@@ -1262,5 +1262,60 @@ public class LogReadingTests
         Assert.Contains("filled on the rows whose message is like \"P1 の実行が終了しました。\" or \"P2 の実行が終了しました。\" (2 of 4), and on no other: those rows are `where secs != empty`", said);
         Assert.Contains("`where by != empty`", said);
     }
+
+    [Fact]
+    public void A_row_is_named_by_a_mark_and_quoted_by_its_name_and_starred()
+    {
+        // (DESIGN.md §11.115: one line for the row a finding rests on, the page's and the preview's.)
+        var wb = new Workbook(TwoWritersBook + "mark 落ちた = first(t where 重さ = \"Fatal\")\nmark 無い = first(t where 内容 has \"zzz\")\nmark 数 = count(t)\n", TwoWriters());
+        Assert.Equal("2026-12-01 11:01:00", wb.Query("落ちた.時刻").Split("=> ")[^1].Trim());
+        Assert.Contains("a.log:8", wb.Query("落ちた.at"));
+        var t = wb.FindTable("t")!;
+        Assert.True(wb.IsNamed(t, 7));
+        Assert.Equal(1, Enumerable.Range(0, t.RowCount).Count(r => wb.IsNamed(t, r)));
+        var said = wb.Diagnostics.Where(d => d.Code == "SR254").Select(d => d.Message).ToList();
+        Assert.Contains(said, m => m.Contains("'無い' finds no row"));
+        Assert.Contains(said, m => m.Contains("'数' is a plain number, not a row"));
+        Assert.Contains("value 落ちた = row 8 of t, a.log:8", TextReport.Render(wb, 0));
+    }
+
+    [Fact]
+    public void A_column_some_sources_have_is_said_with_how_it_is_named()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "x,ver\n1,v1\n2,v2\n");
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "x\n3\n");
+        var wb = new Workbook("table u from a.csv as a, b.csv as b\n  col x\n", dir);
+        Assert.Contains("'ver' is a column of a: `a.ver` here", wb.Query("u show count() by ver"));
+        Assert.Contains("'ver' is a column of a: `a.ver` here", wb.Query("count(u where ver = \"v1\")"));
+        Assert.Contains("v2", wb.Query("u show x, a.ver"));
+    }
+
+    [Fact]
+    public void What_a_column_is_read_as_is_of_the_cells_that_hold_something_wherever_they_are()
+    {
+        // (A tag only the later lines write was said "empty", and taken for one the format never reads. §11.115.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.log"), string.Concat(Enumerable.Range(0, 30).Select(i => $"2026-12-01 10:{i:00}:00 [INFO] [Svc] beat\n")) + "2026-12-01 11:00:00 [INFO] [Svc] [Http] call\n");
+        var wb = new Workbook("table t from a.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{タグ}]? {内容}\"\n", dir);
+        var report = TextReport.Render(wb, 5);
+        Assert.Contains("タグ text (from row 31)", report);
+        Assert.DoesNotContain("タグ empty", report);
+    }
+
+    [Fact]
+    public void An_edit_that_changes_no_table_names_the_pages_it_left_as_they_were()
+    {
+        var dir = Helm();
+        var path = Path.Combine(dir, "logs.soro");
+        Assert.True(BookWriter.Propose(path, HelmAndStudio + "\npage 所見\n  ```md\n  {{ count(u) }} rows\n  ```\n\npage 次\n  ```md\n  to do\n  ```\n", null).Written);
+        var (written, message) = BookWriter.Propose(path, null, [new TextEdit("  to do", "  to do soon")]);
+        Assert.True(written);
+        Assert.Contains("page 所見: as it was (soro_readBook gives it)", message);
+        Assert.Contains("to do soon", message);
+        var (_, changed) = BookWriter.Propose(path, null, [new TextEdit("  col 内容\n", "  col 内容\n  col 長さ = len(内容)\n")]);
+        // (A table changed: what a page quotes may be other now, and it is given again.)
+        Assert.DoesNotContain("page 所見: as it was", changed);
+    }
 }
 

@@ -7,7 +7,9 @@ public static class TextReport
 {
     /// <param name="whole">When given: the tables shown with their rows; the others by their columns alone (what an edit
     /// changed, after the edit, DESIGN.md §11.106).</param>
-    public static string Render(Workbook wb, int maxRows = 20, IReadOnlySet<string>? whole = null)
+    /// <param name="same">The pages an edit left as they were, of a book whose tables it changed none of: named, not given
+    /// again (DESIGN.md §11.115).</param>
+    public static string Render(Workbook wb, int maxRows = 20, IReadOnlySet<string>? whole = null, IReadOnlySet<string>? same = null)
     {
         var sb = new StringBuilder();
         if (wb.Decl.Title != null) sb.AppendLine($"book {wb.Decl.Title}");
@@ -17,7 +19,10 @@ public static class TextReport
         if (values.Count > 0)
         {
             sb.AppendLine();
-            foreach (var (name, value) in values) sb.AppendLine($"value {name} = {wb.Format(value)}");
+            // (A row, as the book names it: its table and where it is written, `row 20305 of 全体, Robot0.log:37245`, not its
+            // number alone. DESIGN.md §11.115.)
+            foreach (var (name, value) in values)
+                sb.AppendLine($"value {name} = {wb.Format(value)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place ? ", " + place : "")}" : ""));
         }
 
         foreach (var t in wb.Tables)
@@ -37,9 +42,17 @@ public static class TextReport
             Texts(sb, wb, t.Decl.Texts);
             // (Of a table read by a pattern: what each group is read as, so no formula is written to make what is there:
             // a time is a datetime already. DESIGN.md §11.101.)
+            // (Of the first 200 cells that hold something, wherever they are: a tag only the lines after the first 2,000
+            // write was said "empty", and taken for one the format never reads. "empty" is of every row. DESIGN.md §11.115.)
             if (t.Decl.Pattern != null && t.RowCount > 0 && PatternRows.Names(t.Decl.Pattern, t.Decl.Rest).ToHashSet() is var grouped)
                 sb.AppendLine("  read as: " + string.Join(", ", t.Columns.Where(c => grouped.Contains(c.Name)).Select(c =>
-                    $"{c.Name} {Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => wb.GetCell(t, r, c)).Where(v => v is not EmptyValue).GroupBy(Inspector.KindName).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty"}")));
+                {
+                    var held = Enumerable.Range(0, t.RowCount).Select(r => (Row: r, Value: wb.GetCell(t, r, c))).Where(x => x.Value is not EmptyValue).Take(200).ToList();
+                    if (held.Count == 0) return $"{c.Name} empty";
+                    var kind = held.GroupBy(x => Inspector.KindName(x.Value)).OrderByDescending(g => g.Count()).First().Key;
+                    // (Empty in the rows shown: where the first that is not.)
+                    return held[0].Row >= Math.Min(t.RowCount, maxRows) && maxRows > 0 ? $"{c.Name} {kind} (from row {held[0].Row + 1:#,0})" : $"{c.Name} {kind}";
+                })));
             // (No rows asked for: the names of its columns, on a line.)
             // (The columns `show` shows, as the preview has them: the others are calculated, and named after them.
             // DESIGN.md §11.104.)
@@ -73,6 +86,7 @@ public static class TextReport
         foreach (var p in wb.Decl.Pages)
         {
             sb.AppendLine();
+            if (same?.Contains(p.Name) == true) { sb.AppendLine($"page {p.Name}: as it was (soro_readBook gives it)"); continue; }
             sb.AppendLine($"page {p.Name}");
             Texts(sb, wb, p.Texts);
         }

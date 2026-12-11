@@ -125,12 +125,12 @@ public static partial class BookWriter
               + "The whole is read when the book is asked (soro_readBook, soro_query), which may take a while; try a pattern on one folder first.";
         // (Of edits: the tables they changed with their rows, and those made from them; the others by their columns. A book
         // of a table of 22 columns gave all of it again at every edit of a page. DESIGN.md §11.106.)
-        var changed = hasEdits ? Changed(before ?? "", result, wb) : null;
+        var (changed, same) = hasEdits ? Changed(before ?? "", result, wb) : (null, null);
         var shown = changed == null ? "" : changed.Count == 0 ? "\n\nNo table changed: each is given by its columns (soro_readBook gives their rows)."
             : $"\n\nThe tables the edits changed, and those made from them, are given with their rows ({string.Join(", ", changed)}); the others by their columns (soro_readBook gives their rows).";
         // (A word on how the book is written, once, as it is written: not a finding each reading of it repeats.)
         var advice = wb.OneFolder() is { } folder ? $"\n\nOne folder: {folder}." : "";
-        return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}{shown}{advice}\n\n{TextReport.Render(wb, rows, changed)}");
+        return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}{shown}{advice}\n\n{TextReport.Render(wb, rows, changed, same)}");
     }
 
     // The tables whose lines differ between the two texts of a book (a table, a pivot: its line and the lines under it),
@@ -138,19 +138,22 @@ public static partial class BookWriter
     // `mark`, a `folder`, the `book` block, one the book does not know): what any table holds may be other now, so all
     // are. (What only reads the tables changes none: a view, a chart, a page, a check or a warning of the book, a
     // scenario, a test, a solve. Nor does a comment.)
-    static HashSet<string> Changed(string before, string after, Workbook wb)
+    // (And the pages the edits left as they were, when they changed no table: what such a page quotes is as it was.)
+    static (HashSet<string> Tables, HashSet<string> SamePages) Changed(string before, string after, Workbook wb)
     {
-        static (Dictionary<string, string> Tables, string Others) Blocks(string text)
+        static (Dictionary<string, string> Tables, Dictionary<string, string> Pages, string Others) Blocks(string text)
         {
             var tables = new Dictionary<string, string>();
+            var pages = new Dictionary<string, string>();
             var others = new System.Text.StringBuilder();
-            // (The block a line is of: a table's, with its lines; the others', all in one; or one that changes no table.)
+            // (The block a line is of: a table's or a page's, with its lines; the others', all in one; or one that changes
+            // no table.)
             System.Text.StringBuilder? into = null;
-            string? table = null;
+            (Dictionary<string, string> Of, string Name)? block = null;
             void End()
             {
-                if (table != null) tables[table] = into!.ToString();
-                table = null;
+                if (block is var (of, name)) of[name] = into!.ToString();
+                block = null;
             }
             foreach (var line in text.Replace("\r\n", "\n").Split('\n'))
             {
@@ -160,8 +163,8 @@ public static partial class BookWriter
                 var m = Block().Match(line);
                 switch (m.Groups[1].Value)
                 {
-                    case "table" or "pivot" when m.Groups[2].Success:
-                        table = m.Groups[2].Value;
+                    case "table" or "pivot" or "page" when m.Groups[2].Success:
+                        block = (m.Groups[1].Value == "page" ? pages : tables, m.Groups[2].Value);
                         into = new System.Text.StringBuilder();
                         break;
                     case "view" or "chart" or "page" or "check" or "warn" or "scenario" or "test" or "solve":
@@ -174,11 +177,12 @@ public static partial class BookWriter
                 into.Append(line).Append('\n');
             }
             End();
-            return (tables, others.ToString());
+            return (tables, pages, others.ToString());
         }
         var (was, now) = (Blocks(before), Blocks(after));
-        if (was.Others != now.Others) return [.. wb.Tables.Select(t => t.Name)];
+        if (was.Others != now.Others) return ([.. wb.Tables.Select(t => t.Name)], []);
         var changed = now.Tables.Where(b => !was.Tables.TryGetValue(b.Key, out var old) || old != b.Value).Select(b => b.Key).ToHashSet();
+        var same = changed.Count > 0 || was.Tables.Count != now.Tables.Count ? [] : now.Pages.Where(p => was.Pages.TryGetValue(p.Key, out var old) && old == p.Value).Select(p => p.Key).ToHashSet();
         // (A table made from a changed one: its rows are other rows now.)
         for (bool more = true; more;)
         {
@@ -187,7 +191,7 @@ public static partial class BookWriter
                 if (!changed.Contains(t.Name) && (t.Decl.SourceTable is { } from && changed.Contains(from) || t.Decl.Parts.Any(p => !p.IsFile && changed.Contains(p.Source))))
                     more = changed.Add(t.Name);
         }
-        return changed;
+        return (changed, same);
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^(\S+)(?:\s+([\p{L}_][\p{L}\p{Nd}_]*))?")]

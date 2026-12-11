@@ -144,7 +144,11 @@ public sealed class ColDecl(string name, Statement at)
 /// (`mark 内容 has "timeout"`, any formula a `where` takes), or named (`mark at web.log:120, db.csv:3`: the file and
 /// the line of each; `mark at "設計"`: the key of a row).
 /// </summary>
-public sealed record MarkDecl(Formula? Condition, IReadOnlyList<string> Named, Statement At);
+public sealed record MarkDecl(Formula? Condition, IReadOnlyList<string> Named, Statement At)
+{
+    /// <summary>`mark 最後の心拍 = 全体["Robot0.log:37245"]` at the margin: the value of that name, a row, which the mark marks.</summary>
+    public string? Row { get; init; }
+}
 
 /// <summary>One of the sources of a table that has several (`web.log as web`): a file (by its ending) or a table, and its name there.</summary>
 public sealed record PartDecl(string Source, string Alias, bool IsFile, Statement At);

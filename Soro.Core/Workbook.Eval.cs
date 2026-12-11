@@ -380,7 +380,7 @@ public sealed partial class Workbook
             known.Add($"tables: {string.Join(", ", _tables.Keys)}");
             // (What other languages call nothing is `empty` here: DESIGN.md §11.95.)
             if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"an empty cell is `empty` in Soro: A = empty, A != empty, A ?? 0");
-            return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)})");
+            return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)}){(ctx.Table == null ? "" : OfSources(ctx.Table, head))}");
         }
 
         for (; next < p.Segs.Count; next++)
@@ -421,7 +421,7 @@ public sealed partial class Workbook
         var col = of.Find(name);
         // `.at`: where the row is written, as `mark at` names it (`Robot0.log:37247`); empty for a row of no file.
         if (col == null && name == "at") return PlaceName(of, rv.Row) is { } place ? new TextValue(place) : EmptyValue.Instance;
-        if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}' (columns: {ColumnNames(of)})");
+        if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}' (columns: {ColumnNames(of)}){OfSources(of, name)}");
         return Read(of, rv.Row, col);
     }
 
