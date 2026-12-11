@@ -551,7 +551,7 @@ public sealed partial class Workbook
         {
             var trace = new List<(string Text, Value Value)>();
             var v = Eval(slot.Decl.Formula.Root, new Ctx(null, 0, null, slot.Decl.Formula, trace));
-            sb.AppendLine($"{head} = {slot.Decl.Formula.Text}   (line {slot.Decl.At})");
+            sb.AppendLine($"{head} = {slot.Decl.Formula.Text}   (line {LineOf(slot.Decl.At)})");
             foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Shown(value)}");
             sb.Append($"  => {Result(v)}");
             return sb.ToString();
@@ -584,7 +584,7 @@ public sealed partial class Workbook
                 var f = column.Decl!.Formula!;
                 var trace = new List<(string Text, Value Value)>();
                 Eval(f.Root, RowCtx(table, row, f, trace, column));
-                sb.AppendLine($"{label} = {f.Text}   (line {column.Decl.At})");
+                sb.AppendLine($"{label} = {f.Text}   (line {LineOf(column.Decl.At)})");
                 if (column.CellIndex >= 0 && table.Groups != null)
                     sb.AppendLine($"  over the {table.Groups.Rows(row, column.CellIndex).Count} rows of '{table.Source!.Name}' where {table.Decl.PivotCols} is {column.Name}");
                 foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Shown(value)}");

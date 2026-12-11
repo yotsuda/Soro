@@ -520,7 +520,8 @@ public class WorkbookTests
     {
         var wb = Sample("estimate/estimate.soro");
         var text = wb.Explain("明細[\"移行\"].金額");
-        Assert.Contains("明細[\"移行\"].金額 = 工数 * 単価", text);
+        // (The line of the formula, not its text: a declaration holds its statement, and its line is asked of the book.)
+        Assert.Contains("明細[\"移行\"].金額 = 工数 * 単価   (line 21)", text);
         Assert.Contains("単価 = 90,000 円/人日", text);
         Assert.EndsWith("=> 450,000 円", text);
     }
