@@ -329,6 +329,7 @@
         const row = el('div', 'row detail' + (at.d === 0 ? ' names' : ''));
         row.style.top = topOf(r) + 'px';
         row.dataset.r = r;
+        row.dataset.g = at.g;
         const source = at.d >= 1 && at.d <= d.rows.length ? d.rows[at.d - 1] : null;
         const number = el('div', 'num-cell', source ? String(source.number ?? source.line) : '');
         if (source && source.place) number.title = source.place;
@@ -342,7 +343,8 @@
             node.style.width = d.widths[c] + 'px';
             return node;
         };
-        if (at.d === 0) d.header.forEach((name, c) => inset.append(part(name, c)));
+        // (The names take a grip at their right, as the grid's do: the rows under every opened row of the pivot follow.)
+        if (at.d === 0) d.header.forEach((name, c) => { const node = part(name, c); node.append(detailGrip(at.g, c)); inset.append(node); });
         else if (source) source.cells.forEach((text, c) => {
             const node = part(text, c);
             node.dataset.source = source.row;
@@ -586,7 +588,8 @@
         } else if (m.type === 'detail') {
             if (m.table !== table || !m.detail) return;
             const d = m.detail;
-            d.widths = d.header.map((name, c) => pixels(Math.max(lettersOf(name), ...d.rows.slice(0, 50).map(r => lettersOf(r.cells[c])))));
+            const mine = keptWidths[DETAIL + d.source] || {};
+            d.widths = d.header.map((name, c) => mine[name] || pixels(Math.max(lettersOf(name), ...d.rows.slice(0, 50).map(r => lettersOf(r.cells[c])))));
             opened.set(m.row, d);
             reshow();
         } else if (m.type === 'cursor') {
@@ -2177,6 +2180,54 @@
         return handle;
     }
 
+    // The line at the right of a name over the rows opened under a pivot's row: the same, for the source's columns. The
+    // width is the column's under every row opened of that source, and kept as the grid's are (under the source's name
+    // after ▸, which no table's name has).
+    const DETAIL = '▸';
+    function detailGrip(g, c) {
+        const handle = el('div', 'grip');
+        handle.addEventListener('mousedown', e => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const d = opened.get(g);
+            if (!d) return;
+            if (e.detail === 2) {
+                widenDetail(d, c, pixels(Math.max(lettersOf(d.header[c]), ...d.rows.map(r => lettersOf(r.cells[c])))) );
+                keepDetail(d, c);
+                return;
+            }
+            const from = e.clientX, before = d.widths[c];
+            const move = m => widenDetail(d, c, before + (m.clientX - from) / zoom);
+            const up = () => {
+                window.removeEventListener('mousemove', move);
+                window.removeEventListener('mouseup', up);
+                document.body.classList.remove('resizing');
+                keepDetail(d, c);
+            };
+            document.body.classList.add('resizing');
+            window.addEventListener('mousemove', move);
+            window.addEventListener('mouseup', up);
+        });
+        handle.addEventListener('dblclick', e => e.stopPropagation());
+        return handle;
+    }
+    function widenDetail(d, c, width) {
+        const px = Math.round(Math.min(Math.max(width, 28), 4000));
+        for (const [g, other] of opened) {
+            if (other.source !== d.source || other.header[c] !== d.header[c]) continue;
+            other.widths[c] = px;
+            for (const row of body.querySelectorAll(`.row.detail[data-g="${g}"] .inset`)) if (row.children[c] && !row.children[c].classList.contains('more')) row.children[c].style.width = px + 'px';
+        }
+        resize();
+    }
+    function keepDetail(d, c) {
+        const key = DETAIL + d.source;
+        const mine = keptWidths[key] = keptWidths[key] || {};
+        mine[d.header[c]] = d.widths[c];
+        vscode.postMessage({ type: 'widths', table: key, widths: mine });
+    }
+
     // The widths the reader has given to columns, by table ('' for a file) and by the column's name: they are
     // kept for when the file or the book is opened again (by name, so that a column that has moved keeps its own).
     let keptWidths = {};
@@ -2560,6 +2611,10 @@
             if (at.r !== selection.r1 || c !== selection.c1) select(selection.r0, selection.c0, at.r, c);
             return;
         }
+        // Resting on a cell of the rows opened under a pivot's row whose value does not fit (cut off, or of several
+        // lines): the whole of it.
+        const part = e.target.closest && e.target.closest('.row.detail .part');
+        if (part) { cutTip(part); return; }
         // Resting on a calculated cell of a book asks how it came out.
         if (!at || at.c < 0 || (kinds[at.c] !== 'computed' && kinds[at.c] !== 'cell')) { hideTip(); return; }
         const anchor = `${at.r},${at.c}`;
@@ -3783,6 +3838,29 @@
         tip.style.left = Math.max(8, Math.min(box.left, document.documentElement.clientWidth - tip.offsetWidth - 8)) + 'px';
         const below = box.bottom + 4;
         tip.style.top = (below + tip.offsetHeight > document.documentElement.clientHeight ? Math.max(box.top - tip.offsetHeight - 4, 4) : below) + 'px';
+    }
+
+    // The whole value of a cell under an opened row, by the cell: shown at once when it rests there a moment, if it is
+    // cut off or has more lines than the one shown (its text keeps them: ⏎ is only how the cell writes them).
+    function cutTip(part) {
+        if (document.body.classList.contains('resizing')) return;
+        const anchor = 'part:' + part.parentNode.parentNode.dataset.r + ':' + [...part.parentNode.children].indexOf(part);
+        if (tip.dataset.anchor === anchor) return;
+        hideTip();
+        const row = part.parentNode.parentNode, d = opened.get(+row.dataset.g);
+        const at = place(+row.dataset.r), c = [...part.parentNode.children].indexOf(part);
+        const text = d && at.d >= 1 && d.rows[at.d - 1] ? String(d.rows[at.d - 1].cells[c] ?? '') : part.textContent.replace(/⏎/g, '\n');
+        if (part.scrollWidth <= part.clientWidth && !text.includes('\n')) return;
+        tip.dataset.anchor = anchor;
+        tipTimer = setTimeout(() => {
+            if (!part.isConnected || !part.matches(':hover')) return;
+            tip.textContent = text;
+            tip.hidden = false;
+            const box = part.getBoundingClientRect();
+            tip.style.left = Math.max(8, Math.min(box.left, document.documentElement.clientWidth - tip.offsetWidth - 8)) + 'px';
+            const below = box.bottom + 4;
+            tip.style.top = (below + tip.offsetHeight > document.documentElement.clientHeight ? Math.max(box.top - tip.offsetHeight - 4, 4) : below) + 'px';
+        }, 450);
     }
 
     function hideTip() {

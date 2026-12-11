@@ -99,7 +99,9 @@ body {
 #head .cell, .corner { background: var(--head); font-weight: 600; cursor: pointer; }
 /* The line between two columns' names is dragged to change the width of the column at its left; double-clicked, the column fits its cells. */
 #head .cell { position: relative; }
-#head .grip { position: absolute; top: 0; right: 0; width: 5px; height: 100%; cursor: col-resize; }
+#head .grip, .row.detail.names .grip { position: absolute; top: 0; right: 0; width: 5px; height: 100%; cursor: col-resize; }
+.row.detail.names .part { position: relative; }
+.row.detail.names .grip:hover { background: linear-gradient(to left, var(--accent) 2px, transparent 2px); }
 #head .grip.left { right: auto; left: 0; width: 4px; }
 #head .grip:hover { background: linear-gradient(to left, var(--accent) 2px, transparent 2px); }
 #head .grip.left:hover { background: linear-gradient(to right, var(--accent) 1px, transparent 1px); }
