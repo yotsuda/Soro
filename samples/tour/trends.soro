@@ -1,8 +1,9 @@
 book Sales 2025–2026
-  ```md
-  Two years of orders in four regions: **{{ sum(orders.amount) }}** in all,
-  **{{ sum(orders.amount where year = 2026) }}** of it in 2026.
-  ```
+
+```md
+Two years of orders in four regions: **{{ sum(orders.amount) }}** in all,
+**{{ sum(orders.amount where year = 2026) }}** of it in 2026.
+```
 
 table orders from sales-2025-2026.csv
   key id
