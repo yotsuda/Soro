@@ -2250,7 +2250,7 @@
             if (e.button !== 0) return;
             e.preventDefault();
             e.stopPropagation();                // not a click on the column's name: the selection stays
-            if (e.detail === 2) { widen(c, fitting(c)); keep(c); return; }
+            if (e.detail === 2) { fitAll(c); return; }
             const from = e.clientX, before = widths[c];
             const move = m => widen(c, before + (m.clientX - from) / zoom);
             const up = () => {
@@ -2322,11 +2322,27 @@
         const mine = keptWidths[table || ''];
         if (mine) widths = widths.map((w, c) => mine[header[c] ?? ''] || w);
     }
-    function keep(c) {
-        if (chart || !header[c]) return;
+    function keep(...cs) {
+        if (chart) return;
         const mine = keptWidths[table || ''] = keptWidths[table || ''] || {};
-        mine[header[c]] = widths[c];
+        const named = cs.filter(c => header[c]);
+        if (named.length === 0) return;
+        for (const c of named) mine[header[c]] = widths[c];
         vscode.postMessage({ type: 'widths', table: table || '', widths: mine });
+    }
+
+    // A double click on the line at the right of a column's name: the column as wide as it needs. When it is one of
+    // columns selected whole (by their names, or every one from the corner), each of them, as a spreadsheet does
+    // (DESIGN.md §3.46).
+    function fitAll(c) {
+        const b = selection && bounds(selection);
+        const whole = b && b.r0 === 0 && b.r1 >= rows - 1 && b.c0 <= c && c <= b.c1;
+        const cs = whole ? Array.from({ length: b.c1 - b.c0 + 1 }, (_, i) => b.c0 + i) : [c];
+        // (Measured first, all of them, then widened: a column widened before the next is measured may move that one
+        // out of the columns drawn.)
+        const fits = cs.map(fitting);
+        cs.forEach((k, i) => widen(k, fits[i]));
+        keep(...cs);
     }
 
     // Gives a column a width, on the cells that are there: nothing is made again, so a drag is smooth.
@@ -2353,7 +2369,18 @@
         const measure = document.createElement('canvas').getContext('2d');
         measure.font = getComputedStyle(body).font;
         let most = 0;
-        for (const row of body.children) { const cell = drawnCell(row, c); if (cell) most = Math.max(most, measure.measureText(cell.textContent).width); }
+        for (const row of body.children) {
+            const cell = drawnCell(row, c);
+            if (cell) { most = Math.max(most, measure.measureText(cell.textContent).width); continue; }
+            // A column out of those drawn (a table of many columns has cells only for those in view): its text as it would
+            // be drawn, from the row it is of. (All of them fitted at once from the corner reach such columns.)
+            if (row.dataset.r === undefined || row.classList.contains('detail')) continue;
+            const r = +row.dataset.r, at = place(r);
+            if (at.d >= 0) continue;
+            const data = at.d === -2 ? nodeOf(at.level, at.p) : isNewRow(r) ? null : cache.get(at.g);
+            const text = data && !(levels && at.d !== -2 && c < levels.length - 1) && data.cells[c];
+            if (text) most = Math.max(most, measure.measureText(text.replace(/\r?\n/g, '⏎')).width);
+        }
         // The name is measured as it is laid out, all of it side by side: the ƒ of a calculated column, the name, its type
         // beside it, and the room the ▼ of its filter takes. A copy of it, as wide as what is in it, says how wide that is.
         // (Measured part by part, the name and its type each alone, the room for ƒ and for ▼ left out, a double click
