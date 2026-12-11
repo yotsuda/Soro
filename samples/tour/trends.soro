@@ -1,0 +1,55 @@
+book Sales 2025–2026
+  ```md
+  Two years of orders in four regions: **{{ sum(orders.amount) }}** in all,
+  **{{ sum(orders.amount where year = 2026) }}** of it in 2026.
+  ```
+
+table orders from sales-2025-2026.csv
+  key id
+  col qty : int
+  col price : USD
+  col amount = qty * price
+  col month = date.yearMonth
+  col year = date.year
+  total qty, amount
+
+// What each region sold, month by month.
+pivot monthly from orders
+  rows month
+  across region
+  cell sum(amount)
+  col total = sum(amount)
+
+chart trend from monthly
+  kind line
+  y East, West, North, South
+
+// What each product brought in, region by region.
+pivot byProduct from orders
+  rows product
+  across region
+  cell sum(amount)
+  col total = sum(amount)
+  total cell, total
+  sort total desc
+
+chart mix from byProduct
+  kind stack
+  y East, West, North, South
+
+chart share from byProduct
+  kind pie
+  y total
+
+// The year against the year before, for each region.
+pivot byYear from orders
+  rows region
+  across year
+  cell sum(amount)
+  total cell
+
+chart years from byYear
+  kind barh
+
+check sum(monthly.total) = sum(orders.amount)
+check sum(byProduct.total) = sum(orders.amount)
