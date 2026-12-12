@@ -135,7 +135,7 @@ public sealed partial class Server
         ("stdev", "stdev(column): the deviation of a sample"), ("stdevp", "stdevp(column): the deviation of all there is"),
         ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),
         ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(時刻 by スレッド): of the same thread)"),
-        ("next", "next(column): the row after (the time until the next line: (next(時刻) ?? 時刻) - 時刻)"),
+        ("next", "next(column): the row after (the time until the next line: next(時刻) - 時刻)"),
         ("percentile", "percentile(column, 95%): the value 95% of them are at or under (p95 of a latency)"),
     ];
 

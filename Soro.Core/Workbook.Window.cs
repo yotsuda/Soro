@@ -236,7 +236,7 @@ public sealed partial class Workbook
                     across = took.Carry(making, ctx.Formula, null, Came.Across, AcrossOf(t, took.Index, call, ctx.Formula, k));
                 var answers = (Answers)across;
                 var place = answers.Of[i];
-                return place.Chunk == null ? EmptyValue.Instance : answers.Came[i] ?? Eval(call.Arg!, ctx.Inner(t, place.Row));
+                return place.Chunk == null ? EmptyValue.NoRow : answers.Came[i] ?? Eval(call.Arg!, ctx.Inner(t, place.Row));
             }
             var keys = chunk.Keys!;
             if (chunk.Counting.TryGetValue(group, out var sorted))
@@ -488,7 +488,7 @@ public sealed partial class Workbook
                 row = t.Segments[having[j]].FirstRow + (call.Name == "next" ? rows[0] : rows[^1]);
             }
         }
-        Value value = EmptyValue.Instance;
+        Value value = EmptyValue.NoRow;
         if (row >= 0)
         {
             var was = Enter(new Calc("window beyond", ""), null, -1);

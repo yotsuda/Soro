@@ -317,6 +317,28 @@ public class IncrementalBookTests
         AsTheRowsSay(back, 5003);
     }
 
+    // What lies between a row and the next, where there is none yet: a row that comes later and is of the same thread makes
+    // it something, though far from the rows it is said of, and though its cell is empty (DESIGN.md §11.123).
+    [Fact]
+    public void A_row_that_comes_where_there_was_none_is_seen_by_the_difference_with_it()
+    {
+        const string book = "table items from items.csv\n  col gap = next(n by thr) - n\n";
+        var desk = new Desk(Log(5000));
+        string Gap(Workbook wb, int row) => wb.GetCell(wb.FindTable("items")!, row, wb.FindTable("items")!.Find("gap")!) is ErrorValue e ? e.Code : wb.Format(wb.GetCell(wb.FindTable("items")!, row, wb.FindTable("items")!.Find("gap")!));
+        var before = desk.Calculate(book);
+        Assert.Empty(before.Diagnostics);
+        Assert.Equal(("10", "", ""), (Gap(before, 80), Gap(before, 90), Gap(before, 4999)));      // (the last of the thread z)
+        int end = desk.Tree.Text.Count(c => c == '\n');
+        desk.Tree = desk.Tree.WithChange(end, 0, end, 0, "r5000,false,z,\n");
+        var grown = desk.Calculate(book);
+        Equivalence.Same(desk.Fresh(book), grown, "a row with an empty cell came after the last of its thread");
+        Assert.Equal("SR301", Gap(grown, 90));
+        desk.Tree = desk.Tree.WithChange(end, 14, end, 14, "5000");
+        var filled = desk.Calculate(book);
+        Equivalence.Same(desk.Fresh(book), filled, "its cell was filled in");
+        Assert.Equal("4,910", Gap(filled, 90));
+    }
+
     [Fact]
     public void A_window_over_the_chunks_is_worked_out_side_by_side_and_what_each_thread_read_is_kept()
     {

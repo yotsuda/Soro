@@ -1191,11 +1191,43 @@ public class LogReadingTests
     [Fact]
     public void The_run_before_in_a_pivot_says_how_long_it_was_down()
     {
-        var wb = new Workbook(TwoWritersBook + "pivot 稼働 from t\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\n  col 止まった = prev(終了)\n  col 止まっていた = 開始 - (prev(終了) ?? 開始)\n", TwoWriters());
+        var wb = new Workbook(TwoWritersBook + "pivot 稼働 from t\n  where 発信 = \"Svc\"\n  rows 区間 = runs(時刻 gap 5min)\n  col 開始 = min(時刻)\n  col 終了 = max(時刻)\n  col 止まった = prev(終了)\n  col 止まっていた = 開始 - prev(終了)\n", TwoWriters());
         Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
         var p = wb.FindTable("稼働")!;
         Assert.Equal("2026-12-01 10:01:00", wb.Format(wb.GetCell(p, 1, p.Find("止まった")!)).Trim());
         Assert.Equal("0:59:00", wb.Format(wb.GetCell(p, 1, p.Find("止まっていた")!)).Trim());
+        // (Before the first run, none: not 0:00:00.)
+        Assert.Equal("", wb.Format(wb.GetCell(p, 0, p.Find("止まっていた")!)).Trim());
+    }
+
+    // `next(時刻) - 時刻` on the last row: nothing lies between it and a row that is not there. (It was SR301, and one such
+    // row failed whatever was asked of the column; `?? 時刻` made a silence of 0 s of it. DESIGN.md §11.123.)
+    [Fact]
+    public void What_lies_between_a_row_and_one_that_is_not_there_is_empty()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "at,thr,n\n2026-12-01 10:00:00,a,100\n2026-12-01 10:00:10,b,110\n2026-12-01 10:00:40,a,99\n");
+        string Column(Workbook wb, string name) => string.Join("|", Enumerable.Range(0, 3).Select(r => wb.GetCell(wb.FindTable("t")!, r, wb.FindTable("t")!.Find(name)!) is ErrorValue e ? e.Code : wb.Format(wb.GetCell(wb.FindTable("t")!, r, wb.FindTable("t")!.Find(name)!)).Trim()));
+        var wb = new Workbook("table t from a.csv\n  col 次まで = next(at) - at\n  col 前から = at - prev(at by thr)\n  col 両側 = next(at) - prev(at)\n  col 秒 = (next(at) - at).seconds\n  col 分 = (next(at) - at) / 1min\n  col 伸び = round(n / prev(n) - 1, 2) : %\n  col 逆 = -(next(n) - n)\n  col 零 = (next(at) - at) ?? 0s\n"
+            + "value 中央 = median(t.次まで)\nvalue 直接 = median(next(t.at) - t.at)\nvalue 最短 = min(t.次まで)\nvalue 平均 = avg(t.次まで where t.次まで != empty)\n", dir);
+        Assert.Equal("0:00:10|0:00:30|", Column(wb, "次まで"));
+        Assert.Equal("||0:00:40", Column(wb, "前から"));
+        Assert.Equal("|0:00:40|", Column(wb, "両側"));
+        Assert.Equal("10|30|", Column(wb, "秒"));
+        Assert.Equal("|10%|-10%", Column(wb, "伸び"));
+        Assert.Equal("-10|11|", Column(wb, "逆"));
+        Assert.Equal("0:00:10|0:00:30|0:00:00", Column(wb, "零"));
+        Assert.Equal(("0:00:20", "0:00:10", "0:00:20"), (wb.Format(wb.Evaluate("中央")), wb.Format(wb.Evaluate("最短")), wb.Format(wb.Evaluate("平均"))));
+
+        // What is not of the two rows is said as it was: a sum that begins nowhere, a cell that is empty, a row that is there
+        // with an empty cell, a comparison, and what reads the empty cell.
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "at,n\n2026-12-01 10:00:00,1\n,2\n2026-12-01 10:00:40,3\n");
+        var strict = new Workbook("table t from b.csv\n  col 次まで = next(at) - at\n  col 残 = prev(残) + n\n  col 長い = next(n) - n > 1\n  col 差 = next(n) - n\n  col 倍 = 差 * 2\n", dir);
+        Assert.Equal("SR301|SR301|", Column(strict, "次まで"));
+        Assert.StartsWith("SR301", Column(strict, "残"));
+        Assert.Equal("false|false|SR301", Column(strict, "長い"));
+        Assert.Equal("2|2|SR301", Column(strict, "倍"));
+        Assert.Contains(strict.Diagnostics, d => d.Message.Contains("'prev(残)' is empty") && d.Message.Contains("?? <value>"));
     }
 
     [Fact]

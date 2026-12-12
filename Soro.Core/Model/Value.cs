@@ -27,6 +27,22 @@ public sealed record BoolValue : Value
 public sealed record EmptyValue : Value
 {
     public static readonly EmptyValue Instance = new();
+
+    /// <summary>
+    /// What `next(…)` and `prev(…)` are where no row comes after or before: empty as a cell is, but for what is taken of
+    /// the two rows (see <see cref="NoStep"/>). The row there is, with an empty cell, is <see cref="Instance"/>.
+    /// </summary>
+    public static readonly EmptyValue NoRow = new() { _of = 1 };
+
+    /// <summary>
+    /// What lies between a row and one that is not there (`next(時刻) - 時刻` on the last row, `売上 / prev(売上)` on the
+    /// first): nothing, and nothing is missing, so it is no mistake, nor what is calculated of it (DESIGN.md §11.123).
+    /// </summary>
+    public static readonly EmptyValue NoStep = new() { _of = 2 };
+
+    // (Part of what makes two of them the same: a window's answer carried from version to version is another one when a
+    // row comes where there was none, though its cell is empty.)
+    byte _of;
 }
 
 /// <summary>

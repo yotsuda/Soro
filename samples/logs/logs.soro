@@ -13,7 +13,7 @@ table logs from 2026-11-07_Execution.log
   col day = timeStamp.date
   col hour = timeStamp.hour
   // The time since the line before: where the robot waited.
-  col waited = timeStamp - (prev(timeStamp) ?? timeStamp)
+  col waited = timeStamp - prev(timeStamp)
 
 table errors from logs
   where level = "Error"

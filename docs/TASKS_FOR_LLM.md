@@ -312,15 +312,15 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    the first `RES` after the request:
    ```
    col 種別 = match(内容, "^(REQ|RES)")
-   col 応答 = next(時刻 where 種別 = "RES" by スレッド)
-   col 所要 = if(種別 = "REQ", (応答 ?? 時刻) - 時刻, empty)
+   col 所要 = if(種別 = "REQ", next(時刻 where 種別 = "RES" by スレッド) - 時刻, empty)
    ```
-   (`時刻` must be a time with its day, to subtract: see above for a day in the file name. `所要` 0
-   with an empty `応答`: no answer came.) Then `soro_query` `app show 最長 = max(所要) where
+   (`時刻` must be a time with its day, to subtract: see above for a day in the file name. A `REQ`
+   with an empty `所要`: no answer came.) Then `soro_query` `app show 最長 = max(所要) where
    種別 = "REQ" by 内容 top 10`.
 3. **A silence**: the line after which nothing happened for long (of the same thread):
-   `col 次まで = (next(時刻 by スレッド) ?? 時刻) - 時刻`, then `max(app.次まで)` or a table sorted by it.
-   (`prev` the same way: the time since the line before. Both are empty at the ends: `?? 時刻`.)
+   `col 次まで = next(時刻 by スレッド) - 時刻`, then `max(app.次まで)` or a table sorted by it.
+   (`prev` the same way: the time since the line before. At the ends it is empty, not 0: `max`, `min`,
+   `median` pass it over; `avg(app.次まで where app.次まで != empty)`.)
    **How often** something comes (a heartbeat, a retry): the same column of its rows alone, then the
    median, `median(app.次まで where 内容 has "Heartbeat")`: of the rows of that kind,
    `col 次まで = next(時刻 where 内容 has "Heartbeat") - 時刻`.

@@ -151,7 +151,9 @@ without a type takes the narrowest one all its cells fit.
   - `by 月, 科目` keeps the rows whose 月 and 科目 equal this row's;
   - `count(where 版 = 対象)` counts rows.
 - Order: `cumsum(x by 科目 sort 月)` is the running total up to this row, `prev(x)` the value on the
-  row before (empty on the first), `next(x)` the row after. A balance: `col 残高 = (prev(残高) ?? 0円) + 金額`.
+  row before (empty on the first), `next(x)` the row after (empty on the last). What lies between the two rows, `next(時刻) - 時刻`,
+  `売上 / prev(売上) - 1`, is empty where there is no such row: no mistake, and not 0 (do not write `?? 時刻`:
+  it adds a silence of 0 s). A sum says where it begins: `col 残高 = (prev(残高) ?? 0円) + 金額`.
   With `where`, the rows that count, the row asking need not be one: `next(時刻 where 種別 = "RES" by
   スレッド)` is the time of the first answer after this line on its thread (a request and its answer
   on two lines with no id to join them); `prev(x where …)` the last before; `cumsum(1 where …)` how
@@ -166,7 +168,7 @@ without a type takes the narrowest one all its cells fit.
   the runs of Svc's rows, not of every row; so is the `where` of a question, `全体 show min(時刻) where … by
   区間 = runs(時刻 gap 10min)`). The times it was down, between them, in the same pivot: `col 止まった =
   prev(終了)` (the run before's end: `prev` in a pivot is of its rows; of several writers, `prev(終了 by
-  発信)`), `col 止まっていた = 開始 - (prev(終了) ?? 開始)`; `{{ 稼働 }}` in a page says when it ran and when it was down. Whether a row falls in one of
+  発信)`), `col 止まっていた = 開始 - prev(終了)` (empty for the first); `{{ 稼働 }}` in a page says when it ran and when it was down. Whether a row falls in one of
   them: `count(稼働 where 開始 <= 時刻 and 時刻 <= 終了) > 0` (`時刻` is the row's, 開始 and 終了 the run's:
   `check count(タイムアウト where count(稼働 where 開始 <= 時刻 and 時刻 <= 終了) > 0) = 0`). One thing a
   log writes on two lines (a WARN and an ERROR of the same moment) is one run: `col 事象 = runs(時刻 gap

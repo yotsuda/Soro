@@ -165,10 +165,8 @@ public sealed partial class Workbook
     // A formula's type says what its result must be: `: %` shows a ratio as a percentage, a unit is checked.
     static Value ApplyType(Value v, Column c)
     {
-        if (v is not NumberValue n)
-        {
-            return v;
-        }
+        // (A cell that is empty is empty, whatever its formula had no row for: what reads it finds an empty cell.)
+        if (v is not NumberValue n) return v is EmptyValue ? EmptyValue.Instance : v;
         string name = c.Decl?.Beside ?? c.Name;
         switch (c.Type.Kind)
         {
@@ -220,7 +218,7 @@ public sealed partial class Workbook
                 var v = Eval(u.Operand, ctx);
                 if (v is ErrorValue) return v;
                 if (u.Op == "not") return v is BoolValue b ? BoolValue.Of(!b.B) : Err("SR303", $"'not' needs true/false, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
-                if (v is EmptyValue) return EmptyOperand(u.Operand, ctx);
+                if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(u.Operand, ctx);
                 if (v is SpanValue less) return new SpanValue(-less.S);
                 return v is NumberValue n ? n with { N = -n.N } : Err("SR303", $"'-' needs a number, but '{ctx.Formula.Slice(u.Operand)}' is {Kind(v)}");
             }
@@ -266,6 +264,15 @@ public sealed partial class Workbook
     /// an empty cell read from a cell that failed. (A `check` stays strict: there an empty cell is said.)
     /// </summary>
     internal static Value Chooses(Value v) => v is ErrorValue { Code: "SR301", Propagated: false } ? BoolValue.False : v;
+
+    // Whether an operator is of a row and one that is not there: the difference and the ratio of the two (`-`, `/`), and
+    // whatever is calculated of one (`next(時刻) - 時刻`, then `/ 1min`). Not a sum: `prev(残高) + 金額` begins somewhere,
+    // and where is said (`?? 0円`). An empty cell beside it is said as ever. (DESIGN.md §11.123.)
+    static bool NoStep(string op, Value l, Value r)
+    {
+        bool Of(Value v) => v is EmptyValue e && (e == EmptyValue.NoStep || op is "-" or "/" && e == EmptyValue.NoRow);
+        return (Of(l) || Of(r)) && (l is not EmptyValue || Of(l)) && (r is not EmptyValue || Of(r));
+    }
 
     static ErrorValue EmptyOperand(Expr e, Ctx ctx)
     {
@@ -535,6 +542,7 @@ public sealed partial class Workbook
         if (b.Op == "+" && (l is TextValue || r is TextValue) && l is TextValue or EmptyValue && r is TextValue or EmptyValue)
             return new TextValue(((l as TextValue)?.S ?? "") + ((r as TextValue)?.S ?? ""));
 
+        if (b.Op is "+" or "-" or "*" or "/" && NoStep(b.Op, l, r)) return EmptyValue.NoStep;
         if (l is EmptyValue) return EmptyOperand(b.Left, ctx);
         if (r is EmptyValue) return EmptyOperand(b.Right, ctx);
 
@@ -871,7 +879,7 @@ public sealed partial class Workbook
                 if (c.Args.Count != 1) return Count("abs(NUMBER)");
                 var v = Eval(c.Args[0], ctx);
                 if (v is ErrorValue) return v;
-                if (v is EmptyValue) return EmptyOperand(c.Args[0], ctx);
+                if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(c.Args[0], ctx);
                 return v is NumberValue n ? n with { N = Math.Abs(n.N) } : Err("SR303", $"abs needs a number, but '{Text(0)}' is {Kind(v)}");
             }
             case "round":
@@ -879,7 +887,7 @@ public sealed partial class Workbook
                 if (c.Args.Count is not (1 or 2)) return Count("round(NUMBER) or round(NUMBER, DIGITS)");
                 var v = Eval(c.Args[0], ctx);
                 if (v is ErrorValue) return v;
-                if (v is EmptyValue) return EmptyOperand(c.Args[0], ctx);
+                if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(c.Args[0], ctx);
                 if (v is not NumberValue n) return Err("SR303", $"round needs a number, but '{Text(0)}' is {Kind(v)}");
                 int digits = 0;
                 if (c.Args.Count == 2)
@@ -1286,10 +1294,10 @@ public sealed partial class Workbook
         // The rows that count (`where`), by their place in the order: the last before this row, the first after it.
         int found = Array.BinarySearch(w.Counting, at);
         int before = found >= 0 ? found - 1 : ~found - 1, after = found >= 0 ? found + 1 : ~found;
-        if (call.Name == "prev") return before < 0 ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[before]]));
+        if (call.Name == "prev") return before < 0 ? EmptyValue.NoRow : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[before]]));
         // The row after it: what comes next (the time until the next line, of the line before a silence; with `where`,
         // the next answer after a request).
-        if (call.Name == "next") return after >= w.Counting.Length ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]]));
+        if (call.Name == "next") return after >= w.Counting.Length ? EmptyValue.NoRow : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]]));
         int upTo = found >= 0 ? found + 1 : ~found;
         if (Cumsum(call, ctx, source, w, group, direct, upTo) is { } summed) return summed;
         rows = [.. w.Counting.Take(upTo).Select(p => w.Order[p])];
