@@ -49,6 +49,33 @@ public static class BookTools
         }
     }
 
+    // Where the client works (its roots: folders, as file URIs), when it says: a file written outside them is refused, so
+    // that a path an AI was talked into (a prompt injected in what it read) writes nowhere the user did not open. A client
+    // that names no roots is not asked; it is the user's own, which runs this server where they chose.
+    static async Task<string?> OutsideRoots(McpServer server, string path, CancellationToken cancel)
+    {
+        if (server.ClientCapabilities?.Roots == null) return null;
+        List<string> folders;
+        try
+        {
+            var listed = await server.RequestRootsAsync(new ModelContextProtocol.Protocol.ListRootsRequestParams(), cancel);
+            folders = [.. listed.Roots.Select(r => Uri.TryCreate(r.Uri, UriKind.Absolute, out var u) && u.IsFile ? Path.GetFullPath(u.LocalPath) : null).OfType<string>()];
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { return null; }      // (no answer: as a client without roots)
+        return Outside(path, folders);
+    }
+
+    /// <summary>Refused, when the path is in none of the folders (none: anywhere); else null.</summary>
+    public static string? Outside(string path, IReadOnlyList<string> folders)
+    {
+        if (folders.Count == 0) return null;
+        var full = Path.GetFullPath(path);
+        bool Under(string folder) => string.Equals(full, folder, StringComparison.OrdinalIgnoreCase)
+            || full.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return folders.Any(Under) ? null
+            : $"Not written: {full} is outside the folders this client works in ({string.Join(", ", folders)}). Write it in one of them, or ask the user to open its folder there.";
+    }
+
     [McpServerTool(Name = "soro_readGuide", ReadOnly = true, Idempotent = true)]
     [Description("The guide, in two parts. `write` (the default): how to write a Soro book: every line, types and expressions, pivots, solve, scenarios, bookmarks, and what Soro refuses to guess; read it once before writing the first book. `tasks`: how to go about a task with Soro, step by step: reading logs (several applications, by time, bookmarks), budget against actuals, an estimate and what-if, putting data right, handing a book on.")]
     public static string ReadGuide([Description("`write` (how to write a book) or `tasks` (how to go about a task).")] string part = "write")
@@ -90,13 +117,14 @@ public static class BookTools
 
     [McpServerTool(Name = "soro_proposeBook", Destructive = true)]
     [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix. Otherwise it is written, and you get every table with its first rows, the totals, the checks and the findings. A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
-    public static string ProposeBook(
+    public static async Task<string> ProposeBook(McpServer server,
         [Description("The book's absolute path (.soro). Its CSV files are found from its folder.")] string path,
         [Description("The whole text of the book. Leave out when giving `edits`.")] string? text = null,
         [Description("Changes to the existing book. Each `old` is found in the book as it stands (soro_readBook's source), not in what another edit puts there; edits that change the same text are refused. To rewrite a whole page or table, give its `block` (`page 所見`) instead of copying it into `old`. Leave out when giving `text`.")] BookEdit[]? edits = null,
         [Description("How many rows of each table to show in the answer (default 5).")] int rows = 5,
-        IProgress<ProgressNotificationValue>? progress = null)
-        => Reported("soro_proposeBook", () =>
+        IProgress<ProgressNotificationValue>? progress = null,
+        CancellationToken cancel = default)
+        => await OutsideRoots(server, path, cancel) ?? Reported("soro_proposeBook", () =>
     {
         Tell(progress);
         BookCache.Forget(path);
@@ -164,11 +192,12 @@ public static class BookTools
 
     [McpServerTool(Name = "soro_export", Destructive = true)]
     [Description("Writes a book as an Excel workbook (.xlsx) that calculates the same things itself: each table is a sheet with an Excel table, calculated columns and pivots are formulas over the columns by name, each `value` is a named cell, each `check` a cell that is TRUE when it holds. Returns the path, and names any column that had to be written as values because its formula has no plain Excel form.")]
-    public static string Export(
+    public static async Task<string> Export(McpServer server,
         [Description("The book's absolute path (.soro).")] string path,
         [Description("Where to write the workbook. Default: beside the book, with the extension .xlsx.")] string? output = null,
-        [Description("Write over a file there that Soro did not write as it is (made otherwise, or changed since in Excel). Only when the user said so: by default such a file is left alone, and the answer says so.")] bool overwrite = false)
-        => Reported("soro_export", () =>
+        [Description("Write over a file there that Soro did not write as it is (made otherwise, or changed since in Excel). Only when the user said so: by default such a file is left alone, and the answer says so.")] bool overwrite = false,
+        CancellationToken cancel = default)
+        => await OutsideRoots(server, output ?? Path.ChangeExtension(path, ".xlsx"), cancel) ?? Reported("soro_export", () =>
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         // (What is written is a workbook, and only a workbook is written over: not a file of another kind by mistake.)

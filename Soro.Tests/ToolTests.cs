@@ -128,6 +128,18 @@ public class ToolTests
     }
 
 
+    [Fact]
+    public void A_file_is_written_only_in_the_folders_an_MCP_client_works_in_when_it_names_some()
+    {
+        var root = Path.Combine(TestDirs.New(), "work");
+        Assert.Null(BookTools.Outside(Path.Combine(root, "book.xlsx"), [root]));
+        Assert.Null(BookTools.Outside(Path.Combine(root, "sub", "book.soro"), [root + Path.DirectorySeparatorChar]));
+        Assert.Contains("outside the folders", BookTools.Outside(Path.Combine(root + "-other", "book.xlsx"), [root]));     // (not a folder whose name starts so)
+        Assert.Contains("outside the folders", BookTools.Outside(Path.Combine(root, "..", "elsewhere.xlsx"), [root]));
+        Assert.Null(BookTools.Outside(@"C:\anywhere\book.xlsx", []));                                                     // no roots named: anywhere
+    }
+
+
     // ---- changing rows ----
 
     [Fact]
