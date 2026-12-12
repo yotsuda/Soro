@@ -260,6 +260,11 @@ public sealed partial class Server(JsonRpc rpc)
 
     static bool IsCsv(string uri) => uri.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
 
+    // Files on the disk and books not saved yet. Not another of a client's documents: the old version a diff shows
+    // (`git:…?{…}`), whose CSV file was read as a book and whose book was calculated over the files as they are now.
+    static bool Served(string uri) =>
+        uri.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("untitled:", StringComparison.OrdinalIgnoreCase);
+
     // VS Code writes a Windows path with its colon escaped: file:///c%3A/books/x.soro.
     public static string PathOf(string uri) =>
         Uri.TryCreate(uri.Replace("%3A", ":", StringComparison.OrdinalIgnoreCase), UriKind.Absolute, out var u) && u.IsFile ? u.LocalPath : uri;
@@ -320,6 +325,7 @@ public sealed partial class Server(JsonRpc rpc)
         var uri = item.GetProperty("uri").GetString()!;
         int version = item.GetProperty("version").GetInt32();
         var text = item.GetProperty("text").GetString()!;
+        if (!Served(uri)) return Task.CompletedTask;
         if (IsCsv(uri))
         {
             var sheet = new Sheet { Uri = uri, Path = Path.GetFullPath(PathOf(uri)), Version = version, Tree = CsvTree.Parse(text) };
