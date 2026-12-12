@@ -239,6 +239,24 @@ public class CsvStoreTests
         var copy = File.ReadAllText(pair.Path + ".copy.csv");
         Assert.StartsWith("time,level,message\n2027-01-01 00:00:00,WARN,line 0\n2027-01-01 00:00:01,INFO,line 1\n", copy);
         Assert.EndsWith(",INFO,line " + (copy.Split('\n').Length - 3) + "\n", copy);
+
+        // The reader said to write over it: what was written on at its end is lost, what was changed here is saved.
+        Assert.True(pair.Store.OnlyGrew);
+        pair.Store.Save(overOthers: true);
+        Assert.Equal(copy, File.ReadAllText(pair.Path));
+        Assert.False(pair.Store.Stale);
+    }
+
+    [Fact]
+    public void A_file_written_over_otherwise_is_not_saved_over_though_the_reader_said_so()
+    {
+        var pair = new Pair(Data, new UTF8Encoding(false)).Open();
+        pair.Store.SetCell(0, 1, "A");
+        File.WriteAllText(pair.Path, "x,y\r\n1,2\r\n");
+        File.SetLastWriteTimeUtc(pair.Path, DateTime.UtcNow.AddMinutes(1));
+        Assert.False(pair.Store.OnlyGrew);
+        Assert.Throws<IOException>(() => pair.Store.Save(overOthers: true));
+        Assert.Equal("x,y\r\n1,2\r\n", File.ReadAllText(pair.Path));
     }
 
     [Theory]

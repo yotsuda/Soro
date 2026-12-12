@@ -408,7 +408,9 @@ public sealed partial class Server
             // A large file takes a while to write (minutes, on a slow disk): the editor is told how far it has come.
             string uri = p.GetProperty("uri").GetString()!;
             long told = 0;
-            store.Save(path, (done, total) =>
+            // (`overwrite`: the reader said to write over what another program wrote on at its end: see CsvStore.Save.)
+            bool overOthers = p.TryGetProperty("overwrite", out var o) && o.ValueKind == JsonValueKind.True;
+            store.Save(path, overOthers: overOthers, progress: (done, total) =>
             {
                 long now = Environment.TickCount64;
                 if (now - told < 250) return;
@@ -458,7 +460,7 @@ public sealed partial class Server
     /// </summary>
     [JsonRpcMethod("soro/store/reload")]
     public object? StoreReload(JsonElement p) => WithStore(p, store =>
-        store.Reload() ? Changed(store, true, "") : store.IsChanged && store.Stale ? new { ok = false, stale = true } : Changed(store, false, ""));
+        store.Reload() ? Changed(store, true, "") : store.IsChanged && store.Stale ? new { ok = false, stale = true, grew = store.OnlyGrew } : Changed(store, false, ""));
 
     /// <summary>The row written on a line of the file (from 0), -1 when the line has none.</summary>
     [JsonRpcMethod("soro/store/rowAt")]

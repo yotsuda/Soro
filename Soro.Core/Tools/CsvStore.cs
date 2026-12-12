@@ -315,6 +315,9 @@ public sealed partial class CsvStore
     /// <summary>Whether the file on the disk was written by something else after it was read here (see <see cref="Changed"/>).</summary>
     public bool Stale => !ReadOnly && !_file.IsCurrent();
 
+    /// <summary>Whether the file on the disk was written on since, at its end only (a log): what was read is there still.</summary>
+    public bool OnlyGrew => Stale && _file.OnlyGrew();
+
     /// <summary>Done with: nothing of it is kept on the disk.</summary>
     public void Close() => Forget();
 
@@ -755,9 +758,11 @@ public sealed partial class CsvStore
     /// can still be taken back after a save.
     /// </summary>
     /// <para><paramref name="progress"/> is told, now and then, how many bytes of the work are done and how many there are (the file is written, then gone over again where it now lies).</para>
-    public void Save(string? path = null, Action<long, long>? progress = null)
+    /// <para><paramref name="overOthers"/>: the reader said to write over what another program wrote on at the end of the
+    /// file meanwhile (a log): what it wrote is lost. Of a file written over otherwise, nothing can be saved over it.</para>
+    public void Save(string? path = null, Action<long, long>? progress = null, bool overOthers = false)
     {
-        StillThere(System.IO.Path.GetFullPath(path ?? Path));
+        if (!(overOthers && path == null && OnlyGrew)) StillThere(System.IO.Path.GetFullPath(path ?? Path));
         // What can be taken back and made again outlasts the file it was made on only as text, read from it now: the
         // nearest changes, as many as come to so much of the file; those before them cannot be taken back after the save.
         // (All of them, after every row of a large file was taken out, were more text than memory holds, and the file

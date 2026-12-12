@@ -20,6 +20,8 @@ class SheetDocument implements vscode.CustomDocument {
     columns: number | undefined;
     /** Whether what the server had to say of how the file was opened has been said. */
     noticed = false;
+    /** The reader said to write over what another program wrote on at the end of the file: the next save does. */
+    overwriteNext = false;
 
     constructor(readonly uri: vscode.Uri, private readonly closed: () => void) { }
 
@@ -86,12 +88,21 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         const written = (): void => {
             if (timer) clearTimeout(timer);
             timer = setTimeout(async () => {
-                const answer = await this.ask<(Answer & { stale?: undefined }) | { ok: false; stale: true } | null>('reload', document);
+                const answer = await this.ask<(Answer & { stale?: undefined }) | { ok: false; stale: true; grew: boolean } | null>('reload', document);
                 if (answer?.stale) {
-                    // Changed here too: a save would write pieces of the two files, and is refused; the reader decides.
+                    // Changed here too: a save would write pieces of the two files, and is refused; the reader decides. As
+                    // VS Code asks of a text: read the file as it now is (what was changed here is lost), or save under
+                    // another name; and, of a file only written on at its end (a log), write over it (what was written on
+                    // is lost). Each through VS Code's own command, so that it knows whether the file is changed.
                     const message = t('{0} was changed on the disk by another program. What you changed here cannot be saved over it: save it under another name, or revert the file to read it as it now is.', path.basename(uri.fsPath));
                     for (const panel of document.panels) panel.post({ type: 'say', bad: true, message });
-                    void vscode.window.showWarningMessage(message);
+                    const revert = t('Revert'), saveAs = t('Save As…'), over = t('Overwrite');
+                    const picked = await vscode.window.showWarningMessage(message, ...[revert, saveAs, ...(answer.grew ? [over] : [])]);
+                    if (!picked) return;
+                    await vscode.commands.executeCommand('vscode.openWith', uri, SheetEditor.viewType);
+                    if (picked === revert) await vscode.commands.executeCommand('workbench.action.files.revert');
+                    else if (picked === saveAs) await vscode.commands.executeCommand('workbench.action.files.saveAs');
+                    else { document.overwriteNext = true; await vscode.commands.executeCommand('workbench.action.files.save'); }
                 }
                 else if (answer?.ok) this.tell(document, answer);
             }, 400);
@@ -331,7 +342,9 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
     async saveCustomDocument(document: SheetDocument): Promise<void> {
         // A large file takes a while to write, minutes on a slow disk: once it has taken more than a moment, a notice
         // says that it is being saved and how far it has come, so that it is not taken for stuck.
-        const save = this.ask<Answer>('save', document);
+        // (Once, when the reader said to write over what another program wrote on at the end of the file.)
+        const save = this.ask<Answer>('save', document, document.overwriteNext ? { overwrite: true } : undefined);
+        document.overwriteNext = false;
         let last: { done: number; total: number } | undefined;
         let tell: ((m: { done: number; total: number }) => void) | undefined;
         this.saving.set(document.key, m => { last = m; tell?.(m); });
