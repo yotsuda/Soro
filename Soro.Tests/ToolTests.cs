@@ -121,6 +121,23 @@ public class ToolTests
     }
 
     [Fact]
+    public void Rows_are_changed_in_the_file_as_the_book_reads_it_its_encoding_delimiter_and_quotes_kept()
+    {
+        // A '"' inside a field opens no quote, a quoted field nobody touched stays as it was written.
+        var dir = Folder(("book.soro", ItemsBook), ("items.csv", "id,price,note\r\npipe,5,5\" wide\r\na,100,He said \"hi\"\r\nb,200,\"x, y\"\r\n"));
+        var (book, csv) = (Path.Combine(dir, "book.soro"), Path.Combine(dir, "items.csv"));
+        Assert.True(RowEditor.Apply(book, "items", [new RowOp("delete", "pipe"), new RowOp("set", "b", "price", "250")]) is (true, _));
+        Assert.Equal("id,price,note\r\na,100,He said \"hi\"\r\nb,250,\"x, y\"\r\n", File.ReadAllText(csv));
+
+        // Shift_JIS stays Shift_JIS; a tab-separated file stays one.
+        var sjis = System.Text.Encoding.GetEncoding(932);
+        File.WriteAllBytes(csv, sjis.GetBytes("id\tprice\tnote\r\nりんご\t100\t赤い\r\nみかん\t80\t黄色\r\n"));
+        var (written, message) = RowEditor.Apply(book, "items", [new RowOp("set", "みかん", "price", "90")]);
+        Assert.True(written, message);
+        Assert.Equal("id\tprice\tnote\r\nりんご\t100\t赤い\r\nみかん\t90\t黄色\r\n", sjis.GetString(File.ReadAllBytes(csv)));
+    }
+
+    [Fact]
     public void A_change_that_repeats_a_key_writes_nothing()
     {
         var (book, csv) = Items();

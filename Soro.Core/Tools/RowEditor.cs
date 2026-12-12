@@ -39,11 +39,13 @@ public static class RowEditor
         if (unreadable.Count > 0) return (false, $"'{t.Name}' does not load cleanly; this comes first:\n{string.Join("\n", unreadable)}");
         if (ops.Count == 0) return (false, "No changes were given.");
 
-        var docs = new Dictionary<string, CsvDocument>();
-        CsvDocument Doc(string file) => docs.TryGetValue(file, out var d) ? d : docs[file] = new CsvDocument(file);
+        // The files are changed as the grid changes them (CsvStore): read in their own encoding and delimiter, quoted as
+        // the book reads them, and each written to a new file beside it that then takes its place.
+        var fields = t.Columns.Where(c => c.Raw != null).ToList();
+        var changes = new Dictionary<string, List<TableOp>>(StringComparer.OrdinalIgnoreCase);
+        void Add(TableOp op) => (changes.TryGetValue(op.File, out var l) ? l : changes[op.File] = []).Add(op);
 
         // Every change is found before any is made, so a row keeps its name while the others move.
-        var actions = new List<Action>();
         for (int i = 0; i < ops.Count; i++)
         {
             var op = ops[i];
@@ -55,31 +57,26 @@ public static class RowEditor
                 {
                     int row = Locate(wb, t, op.Row, out var problem);
                     if (row < 0) return (false, Refuse(problem));
-                    var (file, index, _) = wb.Place(t, row);
-                    var doc = Doc(file);
-                    var target = doc.RowAt(index);
-                    if (op.Op == "delete") { actions.Add(() => doc.Remove(target)); break; }
+                    var (file, _, line) = wb.Place(t, row);
+                    int record = wb.TreeRead(file) is { } tree ? tree.RecordAtLine(line).Record - 1 : line - 1;
+                    if (op.Op == "delete") { Add(new TableOp(file, TableOp.DeleteRows) { Row = record, Last = record }); break; }
 
                     var column = op.Column == null ? null : t.Find(op.Column);
                     if (column == null) return (false, Refuse($"'{t.Name}' has no column '{op.Column}' (columns: {string.Join(", ", t.Columns.Select(c => c.Name))})."));
                     if (column.Raw == null)
                         return (false, Refuse($"'{column.Name}' is calculated (line {wb.LineOf(column.Decl?.At)} of the book): change its formula, or the columns it uses."));
-                    int at = Array.IndexOf(doc.Header, column.Name);
-                    var value = op.Value ?? "";
-                    actions.Add(() => doc.Set(target, at, value));
+                    Add(new TableOp(file, TableOp.Set) { Row = record, Field = fields.IndexOf(column), Value = op.Value ?? "" });
                     break;
                 }
 
                 case "add":
                 {
                     if (t.Files.Count != 1) return (false, Refuse($"'{t.Name}' reads {t.Files.Count} files, and a new row needs to know which: this is not supported yet."));
-                    var doc = Doc(t.Files[0]);
                     var values = op.Values ?? new Dictionary<string, string>();
-                    var unknown = values.Keys.Where(k => !doc.Header.Contains(k)).ToList();
+                    var unknown = values.Keys.Where(k => !fields.Any(c => c.Name == k)).ToList();
                     if (unknown.Count > 0)
-                        return (false, Refuse($"{t.Files[0]} has no column {string.Join(", ", unknown)} (columns: {string.Join(", ", doc.Header)}). A calculated column is not given a value."));
-                    string[] fields = [.. doc.Header.Select(h => values.GetValueOrDefault(h, ""))];
-                    actions.Add(() => doc.Add(fields));
+                        return (false, Refuse($"{Path.GetFileName(t.Files[0])} has no column {string.Join(", ", unknown)} (columns: {string.Join(", ", fields.Select(c => c.Name))}). A calculated column is not given a value."));
+                    Add(new TableOp(t.Files[0], TableOp.Append) { Fields = [.. fields.Select(c => values.GetValueOrDefault(c.Name, ""))] });
                     break;
                 }
 
@@ -88,20 +85,50 @@ public static class RowEditor
             }
         }
 
-        var before = docs.Keys.ToDictionary(f => f, File.ReadAllBytes);
-        foreach (var action in actions) action();
-        foreach (var doc in docs.Values) doc.Save();
+        var before = changes.Keys.ToDictionary(f => f, File.ReadAllBytes);
+        var stores = new List<CsvStore>();
+        try
+        {
+            foreach (var (file, fileOps) in changes)
+            {
+                var store = CsvStore.Open(file);
+                stores.Add(store);
+                var made = store.Table(fileOps);
+                if (!made.Ok) return (false, $"Nothing was written: {made.Message}");
+            }
+            foreach (var store in stores) store.Save();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            PutBack(before);
+            return (false, $"Nothing was written: {e.Message}");
+        }
+        finally
+        {
+            foreach (var store in stores) store.Close();
+        }
 
         var after = new Workbook(bookText, baseDir, previous: wb);
         var broken = after.Diagnostics.Where(d => d.Table == t.Name && d.Code is "SR210" or "SR223").ToList();
         if (broken.Count > 0)
         {
-            foreach (var (file, bytes) in before) File.WriteAllBytes(file, bytes);
+            PutBack(before);
             return (false, $"Nothing was written: the table would not load any more.\n{string.Join("\n", broken)}");
         }
 
-        var files = string.Join(", ", docs.Keys.Select(Path.GetFileName));
+        var files = string.Join(", ", changes.Keys.Select(Path.GetFileName));
         return (true, $"{ops.Count} change(s) written to {files}. The book now:\n\n{TextReport.Findings(after)}");
+    }
+
+    // The files as they were, each written beside itself and then put in its place, as a save writes it.
+    static void PutBack(Dictionary<string, byte[]> before)
+    {
+        foreach (var (file, bytes) in before)
+        {
+            var aside = file + ".soro-saving";
+            File.WriteAllBytes(aside, bytes);
+            File.Move(aside, file, overwrite: true);
+        }
     }
 
     static int Locate(Workbook wb, TableData t, string? name, out string problem)
