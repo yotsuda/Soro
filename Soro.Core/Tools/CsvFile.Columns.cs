@@ -108,11 +108,7 @@ public sealed partial class CsvFile
         var chars = System.Buffers.ArrayPool<char>.Shared.Rent(_encoding.GetMaxCharCount(length));
         try
         {
-            using (var stream = Read(Path, 4096))
-            {
-                stream.Seek(start, SeekOrigin.Begin);
-                stream.ReadExactly(bytes, 0, length);
-            }
+            ReadAt(start, bytes.AsSpan(0, length));
             int count = _encoding.GetChars(bytes, 0, length, chars, 0);
             reader(chars.AsSpan(0, count));
         }

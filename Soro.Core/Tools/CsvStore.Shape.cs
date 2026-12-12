@@ -95,6 +95,7 @@ public sealed partial class CsvStore
     // Writes every record anew, as one change that can be taken back. `columns`: how many columns there are after it.
     SheetChange Reshape(Func<GreenRecord, int, string> rewrite, int columns)
     {
+        using var open = _file.Held();
         if (_file.Length > MostToReshape)
             return SheetChange.Refuse($"Putting a column in or taking one out writes every row anew, in memory. This file ({_file.Length / 1_000_000:N0} MB) is larger than the {MostToReshape / (1 << 20)} MB that is done for. Nothing was changed.");
         // (Every row written anew is written as text: bytes of the file that are no character of its encoding, which a

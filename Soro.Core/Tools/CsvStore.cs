@@ -456,6 +456,7 @@ public sealed partial class CsvStore
     // The text of some records. A record that has no line break after it gets one unless it is the last of all.
     string Text(int from, int count)
     {
+        using var open = _file.Held();
         var sb = new System.Text.StringBuilder();
         int to = Math.Min(from + count, RecordCount);
         // (A file with nothing in it has no piece to start at.)
@@ -501,6 +502,7 @@ public sealed partial class CsvStore
     /// </summary>
     public (CsvSheet Sheet, int LineShift) Rows(int from, int count)
     {
+        using var open = _file.Held();
         from = Math.Clamp(from, 0, RowCount);
         count = Math.Clamp(count, 0, RowCount - from);
         var (head, headLines) = Head();
@@ -549,6 +551,7 @@ public sealed partial class CsvStore
     // taken back as one. Refused part way: none is made.
     SheetChange Batched(Func<SheetChange> changes)
     {
+        using var open = _file.Held();
         _deferred = [];
         try
         {
@@ -569,6 +572,7 @@ public sealed partial class CsvStore
     // Several changes that the reader made as one: taken back as one.
     SheetChange Together(Func<SheetChange> changes)
     {
+        using var open = _file.Held();
         _group = [];
         try
         {
@@ -665,6 +669,7 @@ public sealed partial class CsvStore
     /// <summary>A block of cells as a spreadsheet takes it.</summary>
     public string Copy(int firstRow, int firstColumn, int lastRow, int lastColumn)
     {
+        using var open = _file.Held();
         var sb = new System.Text.StringBuilder();
         firstRow = Math.Max(firstRow, 0);
         foreach (var (at, count) in Runs(firstRow, lastRow - firstRow + 1))
@@ -950,6 +955,8 @@ public sealed partial class CsvStore
         var lineBreak = encoding.GetBytes(LineBreak);
         try
         {
+            // (Let go before the new file takes its place, below.)
+            using (_file.Held())
             using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
             using (var apart = aside == null ? null : new FileStream(aside, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
             {
@@ -1041,6 +1048,7 @@ public sealed partial class CsvStore
     // back comes to no more than KeepAtMost bytes of the file; and how many are let go.
     List<List<Step>> Outlasting(Stack<List<Step>> stack, out int lost)
     {
+        using var open = _file.Held();
         var kept = new List<List<Step>>();
         long bytes = 0;
         lost = 0;

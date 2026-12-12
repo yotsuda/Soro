@@ -69,11 +69,38 @@ public class CsvStoreViewTests
         Assert.True(store.Redo());
         Assert.Equal(left, All());
 
-        // (One pass each: these took minutes one run at a time.)
-        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 20);
+        // (One pass each: these took minutes one run at a time. Two or three seconds alone, 28 beside all the other tests.
+        // That the file is opened once for each is counted below, not timed.)
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 90);
     }
 
-
+    // However many pieces the changes cut the file into, what reads it opens it once (DESIGN.md §11.119); then it is let go.
+    [Fact]
+    public void A_file_cut_up_by_changes_is_opened_once_for_all_its_pieces()
+    {
+        const int Count = 400;
+        var path = Path.Combine(TestDirs.New(), "data.csv");
+        File.WriteAllText(path, "id,kind,note\n" + string.Concat(Enumerable.Range(0, Count).Select(i => $"{i},{(i % 2 == 0 ? "even" : "odd")},n{i}\n")));
+        var store = CsvStore.Open(path);
+        int Opens(Action read)
+        {
+            int before = store.File_.Opened;
+            read();
+            return store.File_.Opened - before;
+        }
+        store.Filter([new ColumnFilter(1, "even")]);
+        Assert.InRange(Opens(() => Assert.True(store.Clear(0, 2, store.ShownCount - 1, 2).Ok)), 0, 1);
+        Assert.InRange(Opens(() => Assert.True(store.Undo())), 0, 1);
+        Assert.InRange(Opens(() => Assert.True(store.DeleteRows(0, store.ShownCount - 1).Ok)), 0, 1);
+        Assert.InRange(Opens(() => Assert.True(store.Undo())), 0, 1);
+        Assert.InRange(Opens(() => Assert.True(store.Redo())), 0, 1);
+        store.Filter([]);
+        Assert.Equal(1, Opens(() => Assert.Equal(Count / 2, store.Shown(0, store.RowCount).Count())));
+        Assert.Equal(1, Opens(() => store.Filter([new ColumnFilter(2, "n1")])));
+        // (Nothing holds it after: another file may be put in its place, and it may be taken away.)
+        File.Delete(path);
+        Assert.False(File.Exists(path));
+    }
 
     [Fact]
     public void The_rows_shown_are_put_in_the_order_of_a_column_and_the_file_stays_as_it_is()

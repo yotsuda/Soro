@@ -83,6 +83,7 @@ public sealed partial class CsvStore
     // The rows to show: those the filters hold for, in the order asked for. Null: every row, as in the file.
     int[]? View(ColumnFilter[] filters)
     {
+        using var open = _file.Held();
         var rows = filters.Length == 0 ? null : Matching(filters);
         if (_sort is not { } sort) return rows;
         rows ??= [.. Enumerable.Range(0, RowCount)];
@@ -308,6 +309,7 @@ public sealed partial class CsvStore
     // What a column holds in each row of the file (by the row's place in it).
     string[] ValuesOf(int column)
     {
+        using var open = _file.Held();
         var parts = Parts();
         var keepers = new Keeper[parts.Count];
         Parallel.For(0, parts.Count, i =>
@@ -468,6 +470,7 @@ public sealed partial class CsvStore
     // The numbers a column holds in every row of the file, in order.
     decimal[] NumbersOf(int column)
     {
+        using var open = _file.Held();
         var parts = Parts();
         var gatherers = new Gatherer[parts.Count];
         Parallel.For(0, parts.Count, i =>
@@ -514,6 +517,7 @@ public sealed partial class CsvStore
     /// </summary>
     public (List<(string Value, int Count)> Values, bool Complete) Values(int column, int most = 1000)
     {
+        using var open = _file.Held();
         var all = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         bool complete = true;
         var others = _filters.Where(f => f.Column != column).ToArray();
@@ -614,6 +618,7 @@ public sealed partial class CsvStore
     // for the filters of the other columns, below, so that two columns do not wait for each other).
     int[] Matching(ColumnFilter[]? filters = null, bool whole = false)
     {
+        using var open = _file.Held();
         filters ??= _filters;
         // The numbers of a column are read once, and only when a condition asks for them ("top 10",
         // ">avg"). They are the numbers of the rows the other columns' filters let through: with the
@@ -650,6 +655,7 @@ public sealed partial class CsvStore
     /// <summary>Some of the rows shown, as the grid shows them: each with the line of the file it is on (from 1) and its cells.</summary>
     public List<(int Line, string[] Cells)> Shown(int from, int count)
     {
+        using var open = _file.Held();
         var rows = new List<(int, string[])>();
         foreach (var (at, n) in Runs(from, count))
         {
@@ -669,6 +675,7 @@ public sealed partial class CsvStore
     /// </summary>
     public (int Row, int Column)? Find(string text, int row, int column, bool backward = false, bool regex = false)
     {
+        using var open = _file.Held();
         var pattern = regex && text.Length > 0 ? Pattern(text) : null;
         int total = ShownCount;
         if (text.Length == 0 || total == 0) return null;
@@ -751,6 +758,7 @@ public sealed partial class CsvStore
     /// </summary>
     public (SheetChange Change, int Cells) ReplaceAll(string text, string with, bool regex = false)
     {
+        using var open = _file.Held();
         if (text.Length == 0) return (SheetChange.Refuse("There is nothing to look for."), 0);
         if (Unwritable(with) is { } refused) return (refused, 0);
         var (pattern, put) = Replacement(text, with, regex);

@@ -533,15 +533,15 @@ public sealed partial class CsvFile
     {
         long start = mark ? 0 : _starts[fromRecord], left = _starts[toRecord] - start;
         if (left <= 0) return;
-        using var stream = Read(Path, 1 << 20);
-        stream.Seek(start, SeekOrigin.Begin);
+        using var held = Held();
         var buffer = new byte[(int)Math.Min(left, 1 << 22)];
         while (left > 0)
         {
-            int read = stream.Read(buffer, 0, (int)Math.Min(left, buffer.Length));
-            if (read <= 0) throw new EndOfStreamException($"{Path} is shorter than it was.");
-            target.Write(buffer, 0, read);
-            left -= read;
+            var some = buffer.AsSpan(0, (int)Math.Min(left, buffer.Length));
+            ReadAt(start, some);
+            target.Write(some);
+            start += some.Length;
+            left -= some.Length;
         }
     }
 
@@ -561,10 +561,69 @@ public sealed partial class CsvFile
         long start = _starts[fromRecord];
         var bytes = new byte[checked((int)(_starts[toRecord] - start))];
         if (bytes.Length == 0) return "";
-        using var stream = Read(Path, 4096);
-        stream.Seek(start, SeekOrigin.Begin);
-        stream.ReadExactly(bytes);
+        ReadAt(start, bytes);
         return _encoding.GetString(bytes);
+    }
+
+    // ---- the file held open ----
+
+    readonly object _holding = new();
+    Microsoft.Win32.SafeHandles.SafeFileHandle? _handle;
+    int _holders;
+
+    /// <summary>How many times the file was opened to read a piece of it (what the tests count).</summary>
+    internal int Opened { get; private set; }
+
+    /// <summary>
+    /// The file kept open until this is disposed, for what reads it in many pieces (rows here and there, a file cut up by
+    /// changes): opening it costs far more than reading a row (2.6 ms against 0.003 where it was
+    /// measured), and opened for each of the 15,000 pieces of a file it took most of a minute (DESIGN.md §11.119). It is
+    /// opened at the first thing read, and let go when the last who holds it is done: another program, or a save, may
+    /// put a new file in its place.
+    /// </summary>
+    internal IDisposable Held()
+    {
+        lock (_holding) _holders++;
+        return new Holder(this);
+    }
+
+    sealed class Holder(CsvFile file) : IDisposable
+    {
+        CsvFile? _file = file;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _file, null) is not { } file) return;
+            lock (file._holding)
+            {
+                if (--file._holders > 0) return;
+                file._handle?.Dispose();
+                file._handle = null;
+            }
+        }
+    }
+
+    // Some bytes of the file, all of them. (May be asked by several threads at once.)
+    void ReadAt(long at, Span<byte> into)
+    {
+        using var held = Held();
+        Microsoft.Win32.SafeHandles.SafeFileHandle handle;
+        lock (_holding)
+        {
+            if (_handle == null)
+            {
+                _handle = File.OpenHandle(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                Opened++;
+            }
+            handle = _handle;
+        }
+        while (into.Length > 0)
+        {
+            int read = RandomAccess.Read(handle, into, at);
+            if (read <= 0) throw new EndOfStreamException($"{Path} is shorter than it was.");
+            at += read;
+            into = into[read..];
+        }
     }
 
     // The header, ending in a line break, so rows can follow it.
