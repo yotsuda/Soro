@@ -847,14 +847,14 @@ public class LogReadingTests
     // A book held open by something else for a moment (a virus scanner, an indexer) is written when it is let go, not
     // refused (DESIGN.md §11.122).
     [Fact]
-    public void A_book_something_else_holds_for_a_moment_is_written()
+    public async Task A_book_something_else_holds_for_a_moment_is_written()
     {
         var path = Path.Combine(TestDirs.New(), "b.soro");
         File.WriteAllText(path, "value a = 1\n");
         var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         var letGo = Task.Run(async () => { await Task.Delay(200); held.Dispose(); });
         var (written, message) = BookWriter.Propose(path, "value a = 2\n", null);
-        letGo.Wait();
+        await letGo;
         Assert.True(written, message);
         Assert.Equal("value a = 2\n", File.ReadAllText(path));
     }

@@ -89,11 +89,24 @@ public class CsvFileTests
         Assert.Equal("これは日本語だけでできた長い行で、最初の読み込みの終わりが文字の途中に来る", file.Rows(file.RowCount - 1, 1).Sheet.Window(0, 1)[0].Cells[1]);
     }
 
+    // As on a Japanese machine, whatever this one is: a text its look does not tell is read in the system's own encoding.
+    // (These tests returned at once on any other, and were counted as passed there: on every machine of CI.)
+    sealed class InJapanese : IDisposable
+    {
+        readonly System.Globalization.CultureInfo _was = System.Globalization.CultureInfo.CurrentCulture;
+        public InJapanese()
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("ja-JP");
+            Assert.Equal(932, System.Globalization.CultureInfo.CurrentCulture.TextInfo.ANSICodePage);
+        }
+        public void Dispose() => System.Globalization.CultureInfo.CurrentCulture = _was;
+    }
+
     [Fact]
     public void In_Shift_JIS_the_second_byte_of_a_character_is_not_taken_for_a_bar_between_fields()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        if (System.Globalization.CultureInfo.CurrentCulture.TextInfo.ANSICodePage != 932) return;
+        using var _ = new InJapanese();
         // ポ is 83 7C in Shift_JIS, and 7C is the bar. ソ is 83 5C, 能 is 94 5C.
         var text = "名前|メモ|数\r\nポスト|ポポポ|1\r\nソース|\"能|力\"|2\r\nスポーツ|ポ|3\r\n";
         var (file, _) = Both(text, Encoding.GetEncoding(932));
@@ -133,7 +146,7 @@ public class CsvFileTests
     public void Text_that_is_not_UTF8_is_read_in_the_systems_own_encoding()
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        if (System.Globalization.CultureInfo.CurrentCulture.TextInfo.ANSICodePage != 932) return;      // the test's text is Japanese
+        using var _ = new InJapanese();
         Same("名前,値段,メモ\r\nりんご,100,\"赤い, ソース\"\r\n表,200,能\r\n", Encoding.GetEncoding(932));
     }
 
