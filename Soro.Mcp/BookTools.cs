@@ -37,19 +37,32 @@ public static class BookTools
         + "soro_solve finds values for a `solve` block of the book (what price breaks even, how to share out a budget: conditions to meet, something to make as large or small as it can be) and says whether what it found is the best there is: use it instead of trying values yourself. "
         + "soro_export hands the book on as an Excel workbook that calculates the same things itself: formulas, not results.";
 
+    // What went wrong in a tool, said to the AI that called it: thrown, the SDK said only that an error occurred, and the
+    // AI could tell neither why nor what to do (a file held by another program, a path it may not read). Said on stderr too.
+    static string Reported(string tool, Func<string> run)
+    {
+        try { return run(); }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Console.Error.WriteLine($"{tool}: {e}");
+            return $"{tool} did not get through: {e.Message} ({e.GetType().Name})";
+        }
+    }
+
     [McpServerTool(Name = "soro_readGuide", ReadOnly = true, Idempotent = true)]
     [Description("The guide, in two parts. `write` (the default): how to write a Soro book: every line, types and expressions, pivots, solve, scenarios, bookmarks, and what Soro refuses to guess; read it once before writing the first book. `tasks`: how to go about a task with Soro, step by step: reading logs (several applications, by time, bookmarks), budget against actuals, an estimate and what-if, putting data right, handing a book on.")]
     public static string ReadGuide([Description("`write` (how to write a book) or `tasks` (how to go about a task).")] string part = "write")
+        => Reported("soro_readGuide", () =>
     {
         string name = part.Trim().ToLowerInvariant() switch { "tasks" or "task" => "TASKS_FOR_LLM.md", "write" or "" => "GUIDE_FOR_LLM.md", _ => "" };
         if (name.Length == 0) return $"There is no part '{part}': the parts are `write` (how to write a book) and `tasks` (how to go about a task).";
         using var stream = typeof(BookTools).Assembly.GetManifestResourceStream(name);
         return stream is null ? "The guide is missing from this build." : new StreamReader(stream).ReadToEnd();
-    }
+    });
 
     [McpServerTool(Name = "soro_inspectFile", ReadOnly = true, Idempotent = true)]
     [Description("Describes a data file without returning its rows (CSV, TSV, rows of JSON, a log written as text, a text of columns at fixed places): for each column its kind (number, date, yearMonth, text), how many cells are empty, its range or its values, and the cells that do not fit; then a start for the `table` that reads it. Also a log written as text (.log, .txt): its first lines, the kinds of its lines and how many of each, a `pattern` and a `lines` to read it by; and a text of columns at fixed places, with the `widths` to cut it by. What looks like a secret (a token, a password written out) is said by kind and line, never shown. Use it before writing a table, instead of reading the file.")]
-    public static string InspectFile([Description("The file's absolute path: CSV or TSV, rows of JSON (.jsonl, .ndjson, .json, .log), a log written as text (.log, .txt), or a text of columns at fixed places.")] string path) => Inspector.Describe(path);
+    public static string InspectFile([Description("The file's absolute path: CSV or TSV, rows of JSON (.jsonl, .ndjson, .json, .log), a log written as text (.log, .txt), or a text of columns at fixed places.")] string path) => Reported("soro_inspectFile", () => Inspector.Describe(path));
 
     // How reading a book of many files goes is sent to the client as progress (when it asked for it).
     static void Tell(IProgress<ProgressNotificationValue>? progress) =>
@@ -62,6 +75,7 @@ public static class BookTools
         [Description("The book's absolute path (.soro).")] string path,
         [Description("How many rows of each table to show (default 10).")] int rows = 10,
         IProgress<ProgressNotificationValue>? progress = null)
+        => Reported("soro_readBook", () =>
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         Tell(progress);
@@ -72,7 +86,7 @@ public static class BookTools
         string report;
         lock (loaded) report = TextReport.Render(loaded, Math.Max(rows, 0)) + "\n" + TextReport.Took(loaded, took, since);
         return report + "\n\n## Source\n\n```soro\n" + text + (text.EndsWith('\n') ? "" : "\n") + "```\n";
-    }
+    });
 
     [McpServerTool(Name = "soro_proposeBook", Destructive = true)]
     [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix. Otherwise it is written, and you get every table with its first rows, the totals, the checks and the findings. A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
@@ -82,12 +96,13 @@ public static class BookTools
         [Description("Changes to the existing book. Each `old` is found in the book as it stands (soro_readBook's source), not in what another edit puts there; edits that change the same text are refused. To rewrite a whole page or table, give its `block` (`page 所見`) instead of copying it into `old`. Leave out when giving `text`.")] BookEdit[]? edits = null,
         [Description("How many rows of each table to show in the answer (default 5).")] int rows = 5,
         IProgress<ProgressNotificationValue>? progress = null)
+        => Reported("soro_proposeBook", () =>
     {
         Tell(progress);
         BookCache.Forget(path);
         var (_, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old ?? "", e.New, e.All, e.Block)).ToList(), Math.Max(rows, 0));
         return message;
-    }
+    });
 
     [McpServerTool(Name = "soro_explain", ReadOnly = true, Idempotent = true)]
     [Description("Shows how one cell got its value: its formula, the value of every name in it for that row, and the result. Name the cell as in a formula: 明細[\"設計\"].金額, 月次[2027-01, \"外注費\"].実績, or the name of a `value`.")]
@@ -96,6 +111,7 @@ public static class BookTools
         [Description("The cell: TABLE[KEY].COLUMN, with text keys in double quotes.")] string cell,
         [Description("Optional: the name of a scenario or the title of a test of the book. The cell is then explained as the book has it there (why a test failed, how a scenario came to its number).")] string? @in = null,
         IProgress<ProgressNotificationValue>? progress = null)
+        => Reported("soro_explain", () =>
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         Tell(progress);
@@ -106,7 +122,7 @@ public static class BookTools
             var (other, wrong) = Variants.BookOf(book, @in);
             return other == null ? wrong! : other.Explain(cell);
         }
-    }
+    });
 
     [McpServerTool(Name = "soro_query", ReadOnly = true, Idempotent = true)]
     [Description("Answers a question about a book without changing it. `TABLE` or `TABLE where CONDITION` lists rows (明細 where 金額 > 100万円); `TABLE show COLUMN, COLUMN` with or without a condition after it lists those columns of them (明細 show 品目, 金額 where 金額 > 100万円); `sort COLUMN desc` and `top N` after it put them in order and keep so many (明細 sort 金額 desc top 10). `TABLE marked` lists the rows the table bookmarks (`mark at web.log:120` at the margin of the book, `mark 内容 has \"timeout\"` under the table), and `TABLE marked 5` each of them with 5 rows before and after it, a * before the marked ones (★ before a row a `mark at` names, bookmarked by hand, whether or not a condition marks it too): to read what happened about an event in a log; `TABLE marked within 30s` with the rows of so long before and after each, by time (`marked before 10s after 3min`: so long before, and so long after). `TABLE around 2026-11-12 14:53:22, 2026-11-13 10:19:01 within 30s` (or `around 他の表.時刻 within 30s`, each of its rows a moment; `before 10s after 3min` for a window that is not the same on both sides) the rows about those times, without a mark, under each moment. `where CONDITION` goes before `marked` and `around`, to look only at the rows it keeps: `全体 where 元 != \"uia\" around 2026-11-12 14:53:22 within 30s`. `TABLE at Robot.log:69864` the row written at that line, whole as the file has it, past what a cell keeps. `TABLE show count(), most = max(ms) where CONDITION by COLUMN, COLUMN top 5` counts by those columns without changing the book (`count()` when `show` is left out; what to show comes first, as in SQL), the largest of the first first, or as `sort most desc` after the columns says (by the names of what is shown): where the 401s are, which files are slowest. Anything else is an expression as in a `value` line, answered with the values it used: sum(明細.金額 where 役割 = \"実装\"), count(取引.金額 where 月 = 2027-01).")]
@@ -117,6 +133,7 @@ public static class BookTools
         [Description("List each row with where it is written, as a last column `at` (`db.csv:3`): to report a row by its file and line, or to write `mark at` for it. Default: so for the rows of a table that reads files, not for a pivot or a table written in the book. (A list of marked rows always has it.)")] bool? places = null,
         [Description("Optional: the name of a scenario or the title of a test of the book. The question is then asked of the book as it is there.")] string? @in = null,
         IProgress<ProgressNotificationValue>? progress = null)
+        => Reported("soro_query", () =>
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         // (How the question is written, and the names it uses where the book alone says them: before any file is read.)
@@ -130,7 +147,7 @@ public static class BookTools
             var (other, wrong) = Variants.BookOf(book, @in);
             return other == null ? wrong! : other.Query(query, Math.Max(rows, 1), places);
         }
-    }
+    });
 
     [McpServerTool(Name = "soro_solve", Destructive = true)]
     [Description("Solves a `solve` block of a book: finds numbers for the values it varies so that its conditions hold and, when it says `maximize` or `minimize`, that is as large or as small as it can be; then writes them into the book (the lines `value NAME = NUMBER`). Write the block first with soro_proposeBook: `solve NAME`, under it `vary VALUE, …` (values that are numbers written in the book), optionally `maximize FORMULA` or `minimize FORMULA`, and `subject to` with one condition a line under it (`A <= B`, `A >= B`, `A = B`, with units as anywhere). Answers with its standing: `optimal` (nothing better there is: for what is linear in the values), `found` (the conditions are met; nothing was to be made large or small, or one value makes one equation hold that is not linear), `as it was`, `infeasible` (no values meet the conditions), `unbounded` (a condition that holds it is missing), `not linear` (Soro cannot solve it: change the model or try values yourself with soro_proposeBook), `wrong` (what to fix). With it: each value found and what it was, the objective, and every condition with both its sides. Use it instead of trying values yourself.")]
@@ -138,11 +155,12 @@ public static class BookTools
         [Description("The book's absolute path (.soro).")] string path,
         [Description("The solve's name. May be left out when the book has one.")] string? name = null,
         [Description("Write the values found into the book (default true). False: show them only.")] bool write = true)
+        => Reported("soro_solve", () =>
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         if (write) BookCache.Forget(path);
         return Solver.SolveFile(path, name, write).Report;
-    }
+    });
 
     [McpServerTool(Name = "soro_export", Destructive = true)]
     [Description("Writes a book as an Excel workbook (.xlsx) that calculates the same things itself: each table is a sheet with an Excel table, calculated columns and pivots are formulas over the columns by name, each `value` is a named cell, each `check` a cell that is TRUE when it holds. Returns the path, and names any column that had to be written as values because its formula has no plain Excel form.")]
@@ -150,6 +168,7 @@ public static class BookTools
         [Description("The book's absolute path (.soro).")] string path,
         [Description("Where to write the workbook. Default: beside the book, with the extension .xlsx.")] string? output = null,
         [Description("Write over a file there that Soro did not write as it is (made otherwise, or changed since in Excel). Only when the user said so: by default such a file is left alone, and the answer says so.")] bool overwrite = false)
+        => Reported("soro_export", () =>
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         // (What is written is a workbook, and only a workbook is written over: not a file of another kind by mistake.)
@@ -168,7 +187,7 @@ public static class BookTools
         {
             return $"Not exported: {e.Message}";
         }
-    }
+    });
 
     [McpServerTool(Name = "soro_editRows", Destructive = true)]
     [Description("Changes the data of a table that reads a CSV file: sets cells, adds rows, deletes rows. Only the rows touched change in the file. All the changes are written or none: an unknown row or column, or a change that would repeat a key, writes nothing. Returns how the book's checks and findings stand afterwards.")]
@@ -176,9 +195,10 @@ public static class BookTools
         [Description("The book's absolute path (.soro).")] string path,
         [Description("The table, as named in the book. It must read a CSV file.")] string table,
         [Description("The changes, applied together.")] RowChange[] changes)
+        => Reported("soro_editRows", () =>
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         var (_, message) = RowEditor.Apply(path, table, [.. changes.Select(c => new RowOp(c.Op, c.Row, c.Column, c.Value, c.Values))]);
         return message;
-    }
+    });
 }

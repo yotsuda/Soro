@@ -1,3 +1,4 @@
+using System.Text;
 using Soro.Mcp;
 
 namespace Soro.Tests;
@@ -94,6 +95,24 @@ public class ToolTests
         var t = wb.FindTable("spent")!;
         Assert.Equal(new NumberValue(30, Unit.Of("円")), wb.GetCell(t, 0, t.Find("left")!));
     }
+
+    [Fact]
+    public void A_file_is_looked_at_as_the_book_reads_it_its_encoding_and_delimiter_found_and_a_large_one_in_part()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var dir = TestDirs.New();
+        var sjis = Path.Combine(dir, "売上.tsv");
+        File.WriteAllBytes(sjis, Encoding.GetEncoding(932).GetBytes("店舗\t金額\n本店\t1200\n支店\t800\n"));
+        var said = Inspector.Describe(sjis);
+        Assert.StartsWith("売上.tsv: 2 rows, 2 columns", said);
+        Assert.Contains("店舗: text", said);
+        Assert.Contains("金額: number", said);
+
+        var large = Path.Combine(dir, "large.csv");
+        File.WriteAllText(large, "n\n" + string.Concat(Enumerable.Range(0, 30_000).Select(i => $"{i}\n")));
+        Assert.StartsWith("large.csv: 30,000 rows, 1 columns (what follows is of the first 20,000)", Inspector.Describe(large));
+    }
+
 
     // ---- changing rows ----
 

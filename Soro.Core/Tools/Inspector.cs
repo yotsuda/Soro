@@ -135,6 +135,26 @@ public static class Inspector
         _ => "text",
     };
 
+    // The rows looked at: at most so many. The whole file is counted, not read (a log of millions of rows is looked at in a
+    // moment, and nothing of it held but these).
+    const int SampleRows = 20_000;
+
+    // The first rows of a CSV file, read as the grid and a book read it (its encoding and its sign between fields found;
+    // blank lines left out), and how many rows it has in all. (Read whole as UTF-8 and split at commas, a file of
+    // Shift_JIS came out garbled and one of tabs as one column, and a large one was held all in memory.)
+    static (List<string[]> Rows, int Total) Sample(string path)
+    {
+        var file = CsvFile.Open(path);
+        var rows = new List<string[]>();
+        int total = 0;
+        if (file.RecordCount > 0)
+            foreach (var record in CsvTree.Parse(file.Text(0, Math.Min(file.RecordCount, SampleRows + 1)), file.Delimiter).From(0))
+                if (!record.IsBlank) rows.Add([.. Enumerable.Range(0, record.FieldCount).Select(record.Field)]);
+        // (The rows after the header in all: blank records are few, and counted only among those read.)
+        total = Math.Max(file.RecordCount - 1 - (Math.Min(file.RecordCount, SampleRows + 1) - rows.Count), 0);
+        return (rows, total);
+    }
+
     public static string Describe(string path)
     {
         if (!File.Exists(path)) return $"No file at {path}.";
@@ -147,7 +167,8 @@ public static class Inspector
         // Not the log of a robot, where a time and a level stand before each object.
         if (PatternRows.LooksLikeTextLog(path) && AsText(path, name) is { } log) return log;
         List<string[]> rows;
-        try { rows = Csv.Parse(File.ReadAllText(JsonRows.Data(path))); }
+        int total;
+        try { (rows, total) = Sample(JsonRows.Data(path)); }
         catch (InvalidDataException e) { return AsText(path, name) ?? (Path.GetExtension(path).ToLowerInvariant() is ".json" or ".jsonl" or ".ndjson" ? e.Message : AsLines(path, name)); }
         // A text of one column whose lines begin with a time: a log written as text, to be read by a pattern.
         if (rows.Count > 0 && rows[0].Length == 1 && AsText(path, name) is { } text) return text;
@@ -159,7 +180,7 @@ public static class Inspector
         if (rows.Count > 0 && rows[0].Length == 1 && FixedRows.Guess(path) is { Fixed: true } guess)
         {
             widths = guess.Widths;
-            rows = Csv.Parse(File.ReadAllText(FixedRows.Csv(path, widths)));
+            (rows, total) = Sample(FixedRows.Csv(path, widths));
         }
         if (rows.Count == 0) return $"{name} is empty: its first line must name the columns.";
 
@@ -168,7 +189,7 @@ public static class Inspector
         // (Many columns are said in short past the first ones: the answer is read whole by whoever asked.)
         const int MostColumns = 60;
         var sb = new StringBuilder();
-        sb.AppendLine($"{name}: {data.Count} rows, {header.Length} columns" + (widths != null ? $" (a text of columns at fixed places, cut as `widths {string.Join(", ", widths)}` would; check it against the file: a kanji takes two places)" : ""));
+        sb.AppendLine($"{name}: {total:N0} rows, {header.Length} columns" + (data.Count < total ? $" (what follows is of the first {data.Count:N0})" : "") + (widths != null ? $" (a text of columns at fixed places, cut as `widths {string.Join(", ", widths)}` would; check it against the file: a kanji takes two places)" : ""));
 
         var twice = header.GroupBy(h => h).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         if (twice.Count > 0) sb.AppendLine($"  ! two columns share the name {string.Join(", ", twice)}: a table cannot read this file until they differ");
