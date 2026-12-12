@@ -2017,6 +2017,9 @@ Reconnect」は、登録のあとに始めたセッションでつながって�
   問い合わせに答える（`.Query`）
 - `TextReport`: `soro check` の出力
 - `Tools/`: `Inspector`（CSV を調べる）、`BookWriter`（本を書く）、`RowEditor`（行を直す）。CLI と MCP が同じものを呼ぶ
+- `Soro.Lsp/`: `Server`（起動・文書・CSV）、`Server.Book`（本の計算・プレビュー・書き出し）、`Server.Table`（グリッドの
+  表・ブックマーク・グラフ・ピボット）、`Server.Editor`（クイックフィックス・定義・名前の変更）、`Server.Completion`
+  （補完・ヒント・ホバー）、`Server.Store`（グリッドで編集する CSV）。前は `Server.cs` 1 つに 3,000 行（2026-12-12 に分けた）
 
 決めたこと:
 
@@ -3424,7 +3427,7 @@ red-green の形にする。何を読んだか（`Workbook.ReadFiles`: ファイ
 
 ### 11.25 印の付いた行は単位（2026-12-09）
 
-CSV やログのグリッドを開いていると、`FileMarks`（Server.cs）は版ごとに、印を付ける表の全行に `IsMarked` を聞いていた。
+CSV やログのグリッドを開いていると、`FileMarks`（Server.Book.cs）は版ごとに、印を付ける表の全行に `IsMarked` を聞いていた。
 印の付いた行は版ごとに作り直していた（`_found` が TableData をキーにしていた）。そのため、ページの 1 語を書き換えるだけでも、
 条件を全行で評価し直していた。orchlogs.soro（`mark 状態 = 429`、`mark 状態 >= 500`、「全体」146 万行）では 1 版 4,430 ms だった。
 

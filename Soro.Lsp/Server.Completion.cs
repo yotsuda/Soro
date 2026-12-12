@@ -1,0 +1,742 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Soro.Syntax;
+using StreamJsonRpc;
+
+namespace Soro.Lsp;
+
+// What can be written at the cursor, the call being written, and what a name under the mouse is.
+public sealed partial class Server
+{
+    // The words a line under each kind of block starts with, each with what it is for (shown beside it in the list).
+    static readonly (string Word, string For)[] TableWords =
+    [
+        ("col", "a column: its type (col 金額 : 円) or a formula (col 粗利 = 売上 - 原価)"), ("key", "the columns that name a row"),
+        ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("total", "columns to add up in a row at the bottom"),
+        ("show", "the columns shown, in this order"), ("hide", "columns not shown"),
+        ("where", "of a table made from another: only the rows this holds for"), ("sort", "of a table made from another: the order of the rows"),
+        ("join", "of a table made from another: each row beside the rows of TABLE that go with it (join 顧客 on 顧客ID); a row that has none is left out"),
+        ("left join", "as join, and a row that has none is kept, with the joined columns empty"),
+        ("full join", "as left join, and the rows of TABLE that no row took are added"),
+        ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
+        ("readonly", "the cells of the table are not changed from the preview of the book"),
+        ("mark", "rows that are bookmarked: by a condition (mark 内容 has \"timeout\"), or by a key (mark at \"設計\"); the preview shows them alone or with the rows about them"),
+        ("top", "of a table made from another: only the first so many rows, after sort (top 20)"),
+        ("mask", "kept out of what is shown (report, answers, preview): mask secrets (what looks like a token or a password in any cell), or mask COLUMN (that column whole)"),
+        ("lines", "of a table from a text file read by a pattern: only the lines this finds are read, the others are left out first (lines \"^\\d{2}:\\d{2}:\\d{2}\")"),
+        ("rest", "of a table from a text file read by a pattern: the column the lines under a row go into (a stack trace, a message on the line after its time), not its last group (rest 本文)"),
+        ("zone", "the zone of the table's times that are written without one (zone +09:00): they are then not said to be of another zone than those written with it"),
+        ("day", "of a table from a text file read by a format: the day of its times of a day ({時刻:time}), day fileDate() (the day the name of the file says; a time an hour or more earlier than the one before is of the next day) or day 2026-12-01"),
+        ("format", "of a table from a text file (a log written as text): each line as it is written, its columns in braces (format \"{時刻:datetime} => [{重さ}] {内容}\"; types datetime, date, time, int, number, word, text; a space is any blanks; the last column runs to the end of the line)"),
+        ("pattern", "of a table from a text file (a log written as text): the regular expression each line is read by, its named groups the columns (pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\")"),
+        ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
+        ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
+        ("note", "what the table is"),
+    ];
+    static readonly (string Word, string For)[] PivotWords =
+    [
+        ("rows", "the columns whose values make the rows"), ("across", "the column whose values become columns"),
+        ("cell", "what is calculated where a row and a column meet"), ("col", "a column calculated for each row (col 計 = sum(金額))"),
+        ("total", "columns to add up in a row at the bottom"), ("where", "only the rows of the table this holds for"),
+        ("sort", "the order its rows are listed in (sort n desc); it is then shown flat, not as an outline"), ("top", "only the first so many rows are listed, after sort (top 20)"),
+        ("mask", "kept out of what is shown: mask secrets, or mask COLUMN"),
+        ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("show", "the columns shown, in this order"), ("hide", "columns not shown"), ("note", "what the pivot is"),
+    ];
+    static readonly (string Word, string For)[] ViewWords = [("across", "the key column whose values go across"), ("show", "the columns under each of them"),
+        ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"), ("note", "what the view is")];
+    static readonly Dictionary<string, string> ChartKindSays = new()
+    {
+        ["bar"] = "bars, side by side: to compare numbers",
+        ["barh"] = "bars lying, the names down the left: to compare numbers of things with long names, or of many",
+        ["stack"] = "bars, one on another: the parts of each whole, and the wholes",
+        ["line"] = "a line: how a number goes along days or months",
+        ["area"] = "a line with what is under it filled: how much, along days or months",
+        ["pie"] = "a pie: the parts of one whole (one column, a slice for each row)",
+    };
+    static readonly (string Word, string For)[] SolveWords =
+    [
+        ("vary", "the values that may be changed: numbers written in the book (value NAME = 10)"),
+        ("maximize", "what is to be as large as it can be: a formula"), ("minimize", "what is to be as small as it can be: a formula"),
+        ("subject to", "the conditions, one a line under it: A <= B, A >= B, A = B"),
+    ];
+    static readonly Dictionary<string, string> ChartLookSays = new()
+    {
+        ["standard"] = "as it comes: Soro's own, on the ground of the editor",
+        ["paper"] = "warm light: red, blue, green, yellow, orange", ["field"] = "cool light: green, blue, orange, red, yellow",
+        ["classic"] = "neutral light: blue, orange, green, red, yellow", ["calm"] = "soft light: blue, orange, green, red, teal",
+        ["vivid"] = "white, saturated: blue, orange, green, red, yellow", ["ocean"] = "cool light, sea and sand: blue, teal, yellow, orange, red",
+        ["slate"] = "quiet light, business: blue, teal, orange, green, red", ["dusk"] = "warm light, evening: pink, orange, yellow, blue, red",
+        ["sakura"] = "pale light, pastel: pink, blue, green, yellow, purple", ["ember"] = "dark, warm: orange, yellow, red, blue, green",
+        ["night"] = "dark, cool: blue, orange, green, red, yellow", ["ink"] = "dark: orange, blue, green, red, yellow",
+        ["soft"] = "round and thick: round bars, a smooth line, no lines across, a pie with a hole",
+        ["sharp"] = "square: square bars, square marks on a line",
+        ["fine"] = "thin and bare: thin bars, a thin line, no lines across",
+    };
+    static readonly (string Word, string For)[] ChartWords = [("kind", "what is drawn: bar, barh, stack, line, area or pie (bars when it says none)"), ("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"),
+        ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
+    static readonly (string Word, string For)[] TopWords =
+    [
+        ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("view", "view NAME from TABLE"),
+        ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("warn", "what should hold: a warning when it does not"), ("book", "the title of the book"),
+        ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
+        ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
+        ("scenario", "scenario NAME: the book as it would be with other values (VALUE = NUMBER under it); the scenarios are laid out side by side"),
+        ("test", "test WORDS: what the book must come to with given values (`given` and `expect` under it)"),
+        ("colors", "colors NAME: what the charts of the book are drawn in (standard, or a set of Kakiwari's: paper, ocean, night…)"),
+        ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
+        ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
+        ("folder", "folder \"C:/logs\": the folder the files a table names (from …) are found in, when their path is not whole"),
+        ("zone", "zone +09:00: the zone of the book's times that are written without one (each table may say its own)"),
+        ("mark", "mark at FILE:LINE: rows of files that are bookmarked, in every table that reads them (a mark by a condition stands under its table)"),
+    ];
+    // What a formula calls: each with what it is given, and what it gives.
+    static readonly (string Name, string For)[] Scalars =
+    [
+        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"),
+        ("text", "text(value) or text(value, \"format\"): as a text (text(時刻, \"yyyy-MM-dd HH\"))"), ("number", "number(text): the number a text writes (\"1,200\" → 1200)"),
+        ("timespan", "timespan(text): the length of time a text writes (\"4100ms\", \"2.5s\", \"0:01:30\")"),
+        ("date", "date(text) or date(text, \"format\"): the date a text writes (date(日付, \"dd/MM/yyyy\"))"),
+        ("datetime", "datetime(text) or datetime(text, \"format\"): the time a text writes (datetime(when, \"dd/MM/yyyy HH:mm:ss\"))"),
+        ("len", "len(text): how many letters"), ("trim", "trim(text): without blanks at its ends"),
+        ("lower", "lower(text): in small letters"), ("upper", "upper(text): in capital letters"),
+        ("left", "left(text, count): its first letters"), ("right", "right(text, count): its last letters"), ("mid", "mid(text, from, count): letters from the from-th (from 1)"),
+        ("replace", "replace(text, old, new): every old put as new"),
+        ("match", "match(text, \"pattern\"): what a regular expression finds; with a group, what the group holds (match(内容, \"code=(\\d+)\"))"),
+        ("shape", "shape(text): the text with each run of digits 9, each GUID <guid>, a number in hex <hex> and what a URL asks ?…, so lines that differ only by an id, a time or a count come to one (by shape(内容)); shape(text, \"pattern\"): what the pattern finds is kept as it is"),
+        ("level", "level(text): a level of a log, however it is written, as one of Trace, Debug, Info, Warn, Error, Fatal (INF, Information and I are Info); another text as it is"),
+        ("exception", "exception(text): the first exception a text names, with what it says (System.TimeoutException: Connect timed out); empty when it names none"),
+        ("firstLine", "firstLine(text): the first line of a text that is not empty"),
+        ("body", "body(text): the lines of a text after its first that is not empty (the stack trace under an error)"),
+    ];
+    // What a row is read from: in a formula of a table that reads files. (Offered after what is used more.)
+    static readonly (string Name, string For)[] Places =
+    [
+        ("file", "file(): the name of the file the row is read from (web.log)"), ("stem", "stem(): that name without its ending (web)"),
+        ("ext", "ext(): the ending of the file's name (log)"), ("path", "path(): the whole path of the file"),
+        ("folder", "folder(): the name of the folder the file is in; folder(2): of the folder that one is in"),
+        ("folderPath", "folderPath(): the path of the folder the file is in; folderPath(2): one folder up"),
+        ("asof", "asof(): when the files the book reads were last written, the last of them: what its numbers are as of ({{ asof() }})"),
+        ("first", "first(TABLE where CONDITION): the first row of a table, in its order, that the condition holds for; a column after a point, or .at, where it is written: first(全体 where 内容 has \"timeout\").時刻"),
+        ("last", "last(TABLE where CONDITION): the last row of a table, in its order, that the condition holds for: last(全体 where 重さ = \"Error\").at"),
+        ("fileDate", "fileDate(): the day the name of the file says (2025-11-30_Orch1.log), or the name of a folder it is in; datetime(fileDate(), 時刻) a time of day on it"),
+        ("line", "line(): the line of the file the row is written on"),
+        ("source", "source(): the name of the source the row is of, in a table of several (from web.log as web, db.csv as db)"),
+    ];
+    // What is called with nothing in its brackets, ever; and what may be called with nothing or with something (folder(),
+    // folder(2); count(), count(column)).
+    static readonly HashSet<string> NoArguments = ["file", "stem", "ext", "path", "fileDate", "line", "source", "asof"];
+    static readonly HashSet<string> MayHaveArguments = ["folder", "folderPath", "count"];
+    static readonly (string Name, string For)[] Aggregates =
+    [
+        ("sum", "sum(column): added up"), ("count", "count(column): how many hold a value; count(): how many rows"), ("avg", "avg(column): the average"),
+        ("max", "max(column): the largest"), ("min", "min(column): the smallest"), ("median", "median(column): the middle one"),
+        ("product", "product(column): multiplied together"), ("countn", "countn(column): how many are numbers"), ("countDistinct", "countDistinct(column): how many different values (on how many days: countDistinct(日))"),
+        ("stdev", "stdev(column): the deviation of a sample"), ("stdevp", "stdevp(column): the deviation of all there is"),
+        ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),
+        ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(時刻 by スレッド): of the same thread)"),
+        ("next", "next(column): the row after (the time until the next line: (next(時刻) ?? 時刻) - 時刻)"),
+        ("percentile", "percentile(column, 95%): the value 95% of them are at or under (p95 of a latency)"),
+    ];
+
+    // The words after which the names of columns come: when one is chosen from the list, the list of columns opens.
+    static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "across", "by", "x", "y"];
+
+    /// <summary>
+    /// What can be written at the cursor: at the start of a line, the words a line starts with there; after a
+    /// word that takes columns (`col `, `show a, `), the columns of the table; after `from `, the tables and the files.
+    /// </summary>
+    /// <summary>
+    /// What can be written at the cursor, **in the order of the alphabet** (2026-12-07, the user: a few letters typed
+    /// bring what is wanted, and a list in one order is found in). The groups it is made of below (columns, then what
+    /// is called, …) say what is offered; the order is by the names alone.
+    /// </summary>
+    [JsonRpcMethod("textDocument/completion")]
+    public async Task<object?> Completion(JsonElement p)
+    {
+        if (await Offered(p) is not { } offered) return null;
+        var items = System.Text.Json.JsonSerializer.SerializeToNode(offered);
+        if (items is System.Text.Json.Nodes.JsonArray list)
+            foreach (var item in list)
+                if (item is System.Text.Json.Nodes.JsonObject one && one["label"]?.GetValue<string>() is { } label)
+                {
+                    // (`data`: the place it has among what is offered here by what it is: columns, then what is called…
+                    // Nothing shows by it; the tests read which groups are offered, and in what order they were thought of.)
+                    one["data"] = one["sortText"]?.GetValue<string>() ?? "";
+                    one["sortText"] = label.ToLowerInvariant();
+                }
+        return items;
+    }
+
+    async Task<object?> Offered(JsonElement p)
+    {
+        var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
+        if (await Settled(uri) is not { } doc) return null;
+        var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
+        int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
+        if (at >= lines.Length) return null;
+        var before = lines[at][..Math.Min(character, lines[at].Length)];
+        var book = doc.Book;
+        // In a text (between ```md and ```), nothing is the book: nothing is offered. But for what a text quotes of the book
+        // (`{{ … }}`): there a value, a table and what a formula calls are written, as after `value NAME =`.
+        bool quoting = false;
+        if (InText(lines, at))
+        {
+            int open = before.LastIndexOf("{{", StringComparison.Ordinal);
+            if (open < 0 || before.IndexOf("}}", open, StringComparison.Ordinal) >= 0) return null;
+            var asked = before[(open + 2)..].TrimStart();
+            // `{{ TABLE show ` the columns of that table; `{{ TABLE where ` what a condition on its rows is made of.
+            var of = System.Text.RegularExpressions.Regex.Match(asked, @"^([\p{L}_][\p{L}\p{N}_]*)\s+show\s+(.*)$");
+            if (of.Success && book?.FindTable(of.Groups[1].Value) is { } quoted && !of.Groups[2].Value.Contains(" where "))
+            {
+                var said = of.Groups[2].Value.Split(',');
+                if (!said[^1].Trim().All(Lexer.IsNameChar)) return null;
+                var taken = said.SkipLast(1).Select(n => n.Trim()).ToHashSet();
+                return quoted.Columns.Where(c => Lexer.IsName(c.Name) && !taken.Contains(c.Name)).Select((c, i) => (object)new { label = c.Name, kind = 5, sortText = $"{i:D4}", insertText = c.Name }).ToList();
+            }
+            // (The rest is read as a formula written at the margin.)
+            before = "value _ = " + asked;
+            quoting = true;
+        }
+        // After `//`, the line is a note to the reader: nothing of the book is written there.
+        if (!quoting)
+        {
+            bool inQuotes = false;
+            for (int i = 0; i + 1 < before.Length; i++)
+            {
+                if (before[i] == '"') inQuotes = !inQuotes;
+                else if (!inQuotes && before[i] == '/' && before[i + 1] == '/') return null;
+            }
+        }
+
+        // The block the line is in: the line before it that starts at the margin.
+        int head = at;
+        while (head >= 0 && (head == at || lines[head].Length == 0 || char.IsWhiteSpace(lines[head][0]) || lines[head].StartsWith("//", StringComparison.Ordinal))) head--;
+        var block = head < 0 ? [] : lines[head].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string kind = block.Length > 0 ? block[0] : "", name = block.Length > 1 ? block[1] : "";
+        // Under a scenario, and under a test's `given`: the values of the book, each to be given a number; after its `=`,
+        // and under a test's `expect`, what a formula at the margin is made of.
+        if (kind is "scenario" or "test" && before.Length > 0 && char.IsWhiteSpace(before[0]))
+        {
+            string under = before.TrimStart();
+            int depth = before.Length - under.Length;
+            string part = "given";
+            if (kind == "test")
+            {
+                part = "";
+                for (int i = at - 1; i > head && part.Length == 0; i--)
+                    if (lines[i].TrimStart() is var above && (above == "given" || above == "expect" || above.StartsWith("given ", StringComparison.Ordinal) || above.StartsWith("expect ", StringComparison.Ordinal)))
+                        part = above.StartsWith("given", StringComparison.Ordinal) ? "given" : "expect";
+                if (depth <= 2) part = "";
+            }
+            // (And the tables that can be given rows: those that read a CSV file or are written in the book. After
+            // `TABLE show `, the columns its rows are given by.)
+            if (part == "given" && under.All(Lexer.IsNameChar))
+                return (book?.Decl.Values ?? []).Select((v, i) => (object)new { label = v.Name, kind = 21, detail = v.Formula.Text.Trim(), sortText = $"{i:D4}", insertText = v.Name + " = " })
+                    .Concat((book?.Tables ?? []).Where(t => !t.Decl.IsPivot && t.Decl.SourceTable == null).Select((t, i) => (object)new { label = t.Name + " show", kind = 7, detail = "rows of this table, one a line under it: - a, b", sortText = $"{500 + i:D4}", insertText = t.Name + " show " })).ToList();
+            var rowsOf = System.Text.RegularExpressions.Regex.Match(under, @"^([\p{L}_][\p{L}\p{N}_]*)\s+show\s+(.*)$");
+            if (part == "given" && rowsOf.Success && !under.Contains('=') && book?.FindTable(rowsOf.Groups[1].Value) is { } givenTable)
+            {
+                var listedColumns = rowsOf.Groups[2].Value.Split(',');
+                if (!listedColumns[^1].Trim().All(Lexer.IsNameChar)) return null;
+                var taken = listedColumns.SkipLast(1).Select(n => n.Trim()).ToHashSet();
+                return givenTable.Columns.Where(c => c.Kind == ColumnKind.Data && Lexer.IsName(c.Name) && !taken.Contains(c.Name)).Select((c, i) => (object)new { label = c.Name, kind = 5, sortText = $"{i:D4}", insertText = c.Name }).ToList();
+            }
+            if (part == "given" && under.StartsWith('-')) return null;
+            if (part == "given" && under.Contains('=')) before = "value _ = " + under[(under.IndexOf('=') + 1)..];
+            else if (part == "expect") before = "value _ = " + under;
+        }
+        // Under a solve: after `vary `, the values that are numbers written in the book; in what is made large or small and
+        // in a condition, what a formula at the margin is made of (it is asked of the book, as a `value` line is).
+        if (kind == "solve" && before.Length > 0 && char.IsWhiteSpace(before[0]))
+        {
+            string under = before.TrimStart();
+            int depth = before.Length - under.Length;
+            var varying = System.Text.RegularExpressions.Regex.Match(under, @"^vary\s+(.*)$");
+            if (varying.Success && depth <= 2)
+            {
+                var said = varying.Groups[1].Value.Split(',');
+                if (!said[^1].Trim().All(Lexer.IsNameChar)) return null;
+                var taken = said.SkipLast(1).Select(n => n.Trim()).ToHashSet();
+                return (book?.Decl.Values ?? []).Where(v => !taken.Contains(v.Name) && (v.Formula.Root is NumberLit || v.Formula.Root is UnaryExpr { Operand: NumberLit }))
+                    .Select((v, i) => (object)new { label = v.Name, kind = 21, detail = v.Formula.Text.Trim(), sortText = $"{i:D4}", insertText = v.Name }).ToList();
+            }
+            var formula = System.Text.RegularExpressions.Regex.Match(under, @"^(?:maximize|minimize|subject\s+to)\s+(.*)$");
+            if (formula.Success) before = "value _ = " + formula.Groups[1].Value;
+            else if (depth > 2) before = "value _ = " + under;
+        }
+        var table = book?.FindTable(name);
+        TableData? Source() => kind switch
+        {
+            "pivot" => table?.Decl.SourceTable is { } s ? book!.FindTable(s) : null,
+            "view" or "chart" => block.Length > 3 ? book?.FindTable(block[3]) : null,
+            _ => table,
+        };
+
+        // (`place`: ' ' puts an item before the others of the list, '~' after them; a pattern is a line to fill in, its name chosen first.)
+        static object Item(string label, int itemKind, string? detail = null, string? insert = null, bool again = false, int order = 0, char? place = null, bool pattern = false, string? filter = null) => new
+        {
+            label, kind = itemKind, detail, insertText = insert ?? label, insertTextFormat = pattern ? 2 : 1, filterText = filter, sortText = $"{place}{order:D4}",
+            // A word that takes columns: once it is in, the list of the columns is asked for.
+            command = again ? new { title = "", command = "editor.action.triggerSuggest" } : null,
+        };
+        IEnumerable<object> Words((string Word, string For)[] words) =>
+            words.Select((w, i) => Item(w.Word, 14 /* keyword */, w.For, w.Word + " ", TakeColumns.Contains(w.Word) || w.Word is "stripes", i));
+        // The first value a column holds (of its first rows): what it is like, shown beside its name.
+        Value? Sample(TableData? of, Column c)
+        {
+            if (of == null || book == null) return null;
+            try { return Enumerable.Range(0, Math.Min(of.RowCount, 50)).Select(r => book.GetCell(of, r, c)).FirstOrDefault(v => v is NumberValue or TextValue or DateValue or DateTimeValue or SpanValue or MonthValue or BoolValue); }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException or KeyNotFoundException) { return null; }
+        }
+        string? About(TableData? of, Column c)
+        {
+            string? type = c.Type.Kind == TypeKind.Infer ? null : c.Type.ToString();
+            if (Sample(of, c) is not { } v) return type;
+            var shown = book!.Format(v);
+            if (shown.Length > 24) shown = shown[..24] + "…";
+            return type == null ? $"e.g. {shown}" : $"{type}, e.g. {shown}";
+        }
+        IEnumerable<object> Columns(TableData? of, IEnumerable<string> taken, Func<Column, bool>? which = null) =>
+            (of?.Columns ?? []).Where(c => !taken.Contains(c.Name) && (Lexer.IsName(c.Name) || c.Alias != null) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
+
+        // After the name of a block: `from`.
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
+            return new List<object> { Item("from", 14, "what it is made from", "from ", again: true) };
+
+        // After `from `: the tables of the book, and for a table the CSV files beside it.
+        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|view|chart)\s+(?<own>\S+)\s+from\s+(\S*)$");
+        if (from.Success)
+        {
+            // (What is typed so far may lead into a folder: `runs/`, `../data/`. The list is of that folder, and what is put in is the name alone.)
+            var typedPath = from.Groups[2].Value.Replace('\\', '/');
+            string into = typedPath.Contains('/') ? typedPath[..(typedPath.LastIndexOf('/') + 1)] : "";
+            // (Any table but the one this line names: the block the line is in is this line itself, not the one before it.)
+            var items = into.Length > 0 ? [] : (book?.Tables ?? []).Where(t => t.Name != from.Groups["own"].Value)
+                .Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", order: 100 + i)).ToList();
+            if (from.Groups[1].Value == "table")
+                try
+                {
+                    // (From the book's `folder` when it says one: the files of `from` are found there.)
+                    var folder = Path.GetFullPath(Path.Combine(book?.FilesDir ?? doc.Dir, into));
+                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab" or ".jsonl" or ".ndjson" or ".log" or ".txt" or ".dat" or ".prn").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i)));
+                    // The folders in it, to go into (not the hidden ones), and the one above it, last: a book mostly reads what lies beside it or under it.
+                    items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
+                        .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the files in it", again: true, order: 300 + i)));
+                    if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Item("../", 19, "the folder above", again: true, order: 900));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+            return items;
+        }
+
+        // ---- on a line that joins ----
+
+        var joining = System.Text.RegularExpressions.Regex.Match(before, @"^\s+(?:(?:left|full)\s+)?join\s+(.*)$");
+        if (joining.Success && kind == "table")
+        {
+            var said = joining.Groups[1].Value;
+            // The table to join: any table but this one.
+            if (!said.Any(char.IsWhiteSpace))
+                return (book?.Tables ?? []).Where(t => t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", t.Name + " ", again: true, order: i)).ToList();
+            var parts = said.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var other = book?.FindTable(parts[0]);
+            int onAt = Array.IndexOf(parts, "on");
+            // After the table: `on` (what the rows are matched by), or `as` (another name for it, when it is joined twice).
+            if (onAt < 0)
+                return System.Text.RegularExpressions.Regex.IsMatch(said, @"^\S+(\s+as\s+\S+)?\s+\p{L}*$")
+                    ? new List<object> { Item("on", 14, "the columns the rows are matched by: on COLUMN (the same name in both), or on COLUMN = COLUMN_OF_" + parts[0], "on ", again: true, order: 0) }
+                        .Concat(parts.Length == 1 || parts.Length == 2 && !said.EndsWith(' ') ? [Item("as", 14, "another name for the joined table: its columns are read as NAME.COLUMN", "as ", order: 1)] : Array.Empty<object>()).ToList()
+                    : null;
+            // After `on`: a column of the table this one is made from; after `=`, a column of the joined table.
+            var last = said[(said.LastIndexOf(" on ", StringComparison.Ordinal) + 4)..].Split(',')[^1];
+            if (last.Contains('='))
+                return last[(last.IndexOf('=') + 1)..].Trim().All(Lexer.IsNameChar) ? Columns(other, []).ToList() : null;
+            if (!last.Trim().All(c => Lexer.IsNameChar(c) || c == '.')) return null;
+            var basis = block.Length > 3 ? book?.FindTable(block[3]) : null;
+            // (The columns both have come first: joined on by one name, nothing more is written.)
+            return (basis?.Columns ?? []).Where(c => Lexer.IsName(c.Name) || c.Alias != null).OrderBy(c => other?.Find(c.Name) == null)
+                .Select((c, n) => Item(c.Name, 5 /* field */, About(basis, c), order: n)).ToList();
+        }
+
+        // ---- in a formula, and around it ----
+
+        var line = before.TrimStart();
+        bool indented = before.Length > 0 && char.IsWhiteSpace(before[0]);
+        // `col NAME ` with nothing after: what comes next is `=` (a formula) or `:` (a type). A column the file has gets a
+        // type first; a new name can only be a formula. Chosen, it is put in with a blank, and the list after it opens.
+        var named = System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)\s+$");
+        if (indented && named.Success && kind is "table" or "pivot")
+        {
+            bool there = kind == "table" && table?.Find(named.Groups[1].Value) is { Kind: not ColumnKind.Computed };
+            // (A column the file has cannot be a formula too: only its type is said.)
+            var next = new List<object>();
+            if (!there) next.Add(Item("=", 24 /* operator */, "a formula: what the column is, calculated for each row", "= ", again: true, order: 0));
+            if (kind == "table") next.Add(Item(":", 24, "its type: a unit (円), int, number, date, month, or a table it names a row of", ": ", again: true, order: there ? 0 : 1));
+            return next;
+        }
+
+        // `value NAME ` with nothing after: `=` comes next.
+        if (!indented && System.Text.RegularExpressions.Regex.IsMatch(line, @"^value\s+[\p{L}_][\p{L}\p{N}_]*\s+$"))
+            return new List<object> { Item("=", 24 /* operator */, "what the value is: a number with its unit (250円), or a formula", "= ", again: true) };
+
+        // Where a formula is written: after `col NAME =`, `cell`, `check`, `warn`, `where`, and at the margin `value NAME =`, `check` and `warn`.
+        var written = System.Text.RegularExpressions.Regex.Match(line, indented
+            ? @"^(col)\s+[\p{L}_][\p{L}\p{N}_]*\s*=(.*)$|^(cell|check|warn|where)\s(.*)$"
+            : @"^(value)\s+[\p{L}_][\p{L}\p{N}_]*\s*=(.*)$|^(check|warn)\s(.*)$");
+        if (written.Success)
+        {
+            string starts = written.Groups[1].Success ? written.Groups[1].Value : written.Groups[3].Value;
+            string text = written.Groups[1].Success ? written.Groups[2].Value : written.Groups[4].Value;
+            // After `:` at the end of a column's line: its type.
+            if (starts == "col" && System.Text.RegularExpressions.Regex.IsMatch(text, @":\s*[^\s:]*$") || System.Text.RegularExpressions.Regex.IsMatch(line, @"^col\s+[\p{L}_][\p{L}\p{N}_]*\s*:\s*[^\s:=]*$"))
+                return Types();
+            // `table.`: the columns of that table.
+            var dotted = System.Text.RegularExpressions.Regex.Match(text, @"([\p{L}_][\p{L}\p{N}_]*)\.[\p{L}\p{N}_]*$");
+            // `NAME.` of a table joined under another name (`join 拠点 as 出発`): that table's columns.
+            if (dotted.Success && book?.FindTable(dotted.Groups[1].Value) == null && indented
+                && (table?.Decl.Joins ?? Source()?.Decl.Joins ?? []).FirstOrDefault(j => j.Alias == dotted.Groups[1].Value) is { } renamed)
+                return Columns(book?.FindTable(renamed.Table), []).ToList();
+            if (dotted.Success && book?.FindTable(dotted.Groups[1].Value) == null)
+            {
+                // `date.`: the parts a date has (its month with the year, its year, its day); of a month, its year.
+                var owner = (indented ? table?.Find(dotted.Groups[1].Value) : null) ?? Source()?.Find(dotted.Groups[1].Value);
+                var holder = indented && table?.Find(dotted.Groups[1].Value) != null ? table : Source();
+                var first = owner == null || holder == null ? null : Enumerable.Range(0, Math.Min(holder.RowCount, 50)).Select(r => book!.GetCell(holder, r, owner)).FirstOrDefault(v => v is not EmptyValue);
+                return first switch
+                {
+                    DateValue => [Item("yearMonth", 10 /* property */, "the date cut at its month: 2027-01 (to group rows by)", order: 0), Item("year", 10, "the year: 2027", order: 1),
+                        Item("month", 10, "the month of the year: 1 to 12", order: 2), Item("day", 10, "the day of the month: 15", order: 3)],
+                    MonthValue => [Item("year", 10, "the year: 2027", order: 0), Item("month", 10, "the month of the year: 1 to 12", order: 1)],
+                    SpanValue => [Item("milliseconds", 10, "all of it in thousandths of a second: 0:00:01.500 is 1500", order: 4), Item("seconds", 10, "all of it in seconds, a number: 1:30:00 is 5400", order: 0), Item("minutes", 10, "all of it in minutes: 1:30:00 is 90", order: 1),
+                        Item("hours", 10, "all of it in hours: 1:30:00 is 1.5", order: 2), Item("days", 10, "all of it in days: 36:00:00 is 1.5", order: 3)],
+                    DateTimeValue => [Item("date", 10, "its day: 2027-01-31 (to group rows by day)", order: 0), Item("hour", 10, "the hour of the day: 0 to 23", order: 1),
+                        Item("minute", 10, "the minute of the hour: 0 to 59", order: 2), Item("second", 10, "the second of the minute: 0 to 59", order: 3),
+                        Item("yearMonth", 10, "its day cut at its month: 2027-01", order: 4), Item("year", 10, "the year: 2027", order: 5),
+                        Item("month", 10, "the month of the year: 1 to 12", order: 6), Item("day", 10, "the day of the month: 15", order: 7)],
+                    _ => (List<object>?)null,
+                };
+            }
+            if (dotted.Success)
+            {
+                // (Of the table the line is in: not the column the line itself says.)
+                var self = starts == "col" && dotted.Groups[1].Value == name ? System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
+                return Columns(book?.FindTable(dotted.Groups[1].Value), [self]).ToList();
+            }
+            // After a column and `=` or `!=`: the values the column holds, to compare it with (texts in their quotes, months as they are).
+            var compared = System.Text.RegularExpressions.Regex.Match(text, @"([\p{L}_][\p{L}\p{N}_]*)\s*!?=\s*(?:(?<quote>"")(?<typed>[^""]*)|[\p{L}\p{N}_]*)$");
+            var held = new List<object>();
+            if (compared.Success && indented)
+            {
+                var holder = table?.Find(compared.Groups[1].Value) != null ? table : Source();
+                var column = holder?.Find(compared.Groups[1].Value);
+                bool quoted = compared.Groups["quote"].Success;
+                if (column != null && Sample(holder, column) is TextValue or MonthValue)
+                {
+                    var distinct = new HashSet<string>();
+                    foreach (var v in Enumerable.Range(0, Math.Min(holder!.RowCount, 5000)).Select(r => book!.GetCell(holder, r, column)))
+                    {
+                        string? said = v switch { TextValue t when !t.S.Contains('"') && t.S.Length <= 60 => t.S, MonthValue when !quoted => book!.Format(v), _ => null };
+                        if (said == null || !distinct.Add(said) || distinct.Count > 40) continue;
+                        // (Inside the quotes already: the rest of the text, and the quote that closes it.)
+                        held.Add(v is MonthValue ? Item(said, 12 /* value */, order: distinct.Count, place: ' ')
+                            : quoted ? Item(said, 12, insert: said + "\"", order: distinct.Count, place: ' ')
+                            : Item($"\"{said}\"", 12, order: distinct.Count, place: ' ', filter: said));
+                    }
+                }
+                if (quoted) return held;
+            }
+            // A name is to come: at the start, after a blank, an operator, a bracket or a comma. (Not in the middle of a number: 0円.)
+            var partial = System.Text.RegularExpressions.Regex.Match(text, @"(^|[\s(,+\-*/=<>])[\p{L}_][\p{L}\p{N}_]*$|(^|[\s(,+\-*/=<>])$");
+            if (!partial.Success) return null;
+
+            // (One that is given nothing is put in whole, with its closing bracket: there is nothing to type between them. One
+            // that may be given something or nothing is put in whole too, the cursor between the brackets and the list open
+            // there: closed, it is given nothing.)
+            IEnumerable<object> Calls((string Name, string For)[] some, int from) =>
+                some.Select((f, i) => NoArguments.Contains(f.Name) ? Item(f.Name, 3 /* function */, f.For, f.Name + "()", order: from + i)
+                    : MayHaveArguments.Contains(f.Name) ? Item(f.Name, 3 /* function */, f.For, f.Name + "($0)", again: true, order: from + i, pattern: true)
+                    : Item(f.Name, 3 /* function */, f.For, f.Name + "(", again: true, order: from + i));
+            // (Not the column the line itself says: a column is not calculated from itself.)
+            var own = starts == "col" ? System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
+            IEnumerable<object> Named(TableData? of, int from) =>
+                (of?.Columns ?? []).Where(c => (Lexer.IsName(c.Name) || c.Alias != null) && c.Name != own).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: from + i));
+            // (Not the value the line itself says.)
+            var ownValue = starts == "value" ? System.Text.RegularExpressions.Regex.Match(line, @"^value\s+([\p{L}_][\p{L}\p{N}_]*)").Groups[1].Value : "";
+            var values = (book?.Decl.Values ?? []).Where(v => v.Name != ownValue).Select((v, i) => Item(v.Name, 21 /* constant */, v.Formula.Text, order: 600 + i));
+            // (Every table but the one the line is in; a line at the margin is in none.)
+            var tables = (book?.Tables ?? []).Where(t => !indented || t.Name != name).Select((t, i) => Item(t.Name, 7 /* class */, t.Decl.IsPivot ? "pivot" : "table", t.Name + ".", again: true, order: 700 + i));
+            var all = new List<object>(held);
+            if (indented && kind == "pivot")
+            {
+                // A pivot's formula is of many rows: what adds them up comes first, then the pivot's own columns (calculated
+                // with by name), then those of the table it is made of (to go inside sum(…)).
+                all.AddRange(Calls(Aggregates, 0));
+                if (starts == "col") all.AddRange(Named(table, 100));
+                all.AddRange(Named(Source(), 300));
+                all.AddRange(Calls(Scalars, 500));
+            }
+            else
+            {
+                // A table's formula is of one row: its columns first, then what is called.
+                all.AddRange(Named(indented ? table : null, 0));
+                all.AddRange(Calls(Scalars, 300));
+                all.AddRange(Calls(Aggregates, 400));
+                if (indented) all.AddRange(Calls(Places, 450));
+            }
+            all.AddRange(values);
+            all.AddRange(tables);
+            // A name the list has twice (a column of the pivot and of its table) is offered once.
+            var seen = new HashSet<string>();
+            return all.Where(item => seen.Add((string)item.GetType().GetProperty("label")!.GetValue(item)!)).ToList();
+        }
+        // After `col NAME :` (no formula): its type.
+        if (indented && System.Text.RegularExpressions.Regex.IsMatch(line, @"^col\s+[\p{L}_][\p{L}\p{N}_]*\s*:\s*[^\s:=]*$")) return Types();
+
+        List<object> Types()
+        {
+            // The types there are, the units the book already uses, and the tables a column can name a row of.
+            var units = (book?.Decl.Tables ?? []).SelectMany(t => t.Cols).Select(c => c.TypeText?.Trim()).OfType<string>()
+                .Where(u => u.Length > 0 && u is not ("int" or "number" or "text" or "date" or "datetime" or "timespan" or "yearMonth" or "bool" or "%") && book?.FindTable(u) == null).Distinct().ToList();
+            // (A unit is any name: 円 is offered in a book that has none yet, to show that one can be written.)
+            var types = units.Select((u, i) => Item(u, 11 /* unit */, "a unit this book uses: amounts of it add up, and do not mix with another", order: i))
+                .Concat(units.Count == 0 ? [Item("円", 11, "a unit: any name can be one (円, USD, 個, kg). Amounts of it add up, and do not mix with another", order: 0)] : [])
+                .Concat(new (string Type, string For)[]
+                {
+                    ("int", "a whole number: 12"), ("number", "a number, with decimals or not: 12.5"), ("%", "a ratio, shown in percent: 0.25 is 25%"),
+                    ("date", "a day: 2027-01-05"), ("datetime", "a day and a time: 2027-01-05 10:24:19"), ("timespan", "a length of time: 1:30:00 (in a formula 90min, 1.5h, 3d, 45s)"), ("yearMonth", "a month of a year: 2027-01"), ("text", "words, as they are"), ("bool", "true or false"),
+                }.Select((type, i) => Item(type.Type, 25 /* type */, type.For, order: 100 + i)))
+                .Concat((book?.Tables ?? []).Where(t => t.Name != name && !t.Decl.IsPivot).Select((t, i) => Item(t.Name, 7, "a row of this table", order: 200 + i)));
+            // A unit is any name, so there is no list of them: a few are shown last, as examples of what can be written (money of
+            // several countries, things counted), without those the book uses already.
+            var examples = new[] { "円", "USD", "EUR", "個", "人", "時間", "kg" }.Where(u => !units.Contains(u) && !(units.Count == 0 && u == "円") && book?.FindTable(u) == null)
+                .Select((u, i) => Item(u, 11, "a unit, for example: any name can be one", order: 300 + i));
+            return types.Concat(examples).ToList();
+        }
+
+        // A text in Markdown: the fence that opens it, the place for the text, and the fence that closes it.
+        object Text() => Item("```md", 15 /* a block to fill in */, "a text in Markdown: what the book, or the table, is about (shown over the tables, or over the table)", Fence(), place: '~', pattern: true);
+        // (Begun as a page's is: a heading to write over (under a block, its name), an empty line as Markdown wants one
+        // after a heading, and a line that quotes the book: under a table, a column of that table. The editor puts every
+        // line as far in as the first, so none is indented here.)
+        string Fence()
+        {
+            bool under = before.Length > 0 && char.IsWhiteSpace(before[0]);
+            string title = under && Lexer.IsName(name) ? name : "Title";
+            // (Not under a table: its name stands over its text in the preview already.)
+            return "```md\n" + (under && kind != "page" ? "" : "# ${1:" + title + "}\n\n") + Quote(under ? table : null) + "$0\n```";
+        }
+        // A backtick typed at the start of a line (one, two or three): the fence is offered at once, and taken, it stands in
+        // place of what was typed (and of the backticks the editor may have put after the cursor to close them).
+        if (before.Trim().Length > 0 && before.Trim().All(c => c == '`'))
+        {
+            int first = before.Length - before.TrimStart().Length, last = character;
+            while (last < lines[at].Length && lines[at][last] == '`') last++;
+            return new List<object>
+            {
+                new
+                {
+                    label = "```md", kind = 15, detail = "a text in Markdown: what the book, or the table, is about (shown over the tables, or over the table)",
+                    filterText = "```md", sortText = "0000", insertTextFormat = 2, preselect = true,
+                    textEdit = new { range = new { start = new { line = at, character = first }, end = new { line = at, character = last } }, newText = Fence() },
+                },
+            };
+        }
+        // At the margin (a word begun there, or nothing yet): the words a block starts with. `page` comes whole: its name
+        // to type, and under it the fence its text is written in (a page is nothing else).
+        // (Its text comes with a line that quotes the book, so that a reader sees a text can: the sum of the first column
+        // of numbers the book has, else its first value, else a sum of two numbers. The formula is chosen, to write over.)
+        string Quote(TableData? first = null)
+        {
+            foreach (var t in (book?.Tables ?? []).OrderBy(t => t != first).ThenBy(t => t.Decl.IsPivot))
+                if (Lexer.IsName(t.Name) && t.Columns.FirstOrDefault(c => Lexer.IsName(c.Name) && Sample(t, c) is NumberValue { Percent: false }) is { } c)
+                    return $"{c.Name}: {{{{ ${{2:sum({t.Name}.{c.Name})}} }}}}";
+            return (book?.Decl.Values ?? []).FirstOrDefault() is { } v ? $"{v.Name}: {{{{ ${{2:{v.Name}}} }}}}" : "{{ ${2:1 + 2} }}";
+        }
+        // After `colors ` and `style ` (at the margin for the book, under a chart for that chart): the sets there are.
+        var look = System.Text.RegularExpressions.Regex.Match(before, @"^\s*(colors|style)\s+\p{L}*$");
+        if (look.Success && (!char.IsWhiteSpace(before[0]) || kind == "chart"))
+            return ChartLooks.Of(look.Groups[1].Value).Select((n, i) => Item(n, 20 /* an enum member */, ChartLookSays.GetValueOrDefault(n, ""), order: i)).ToList();
+        // After `kind ` under a chart: the kinds of chart.
+        if (kind == "chart" && System.Text.RegularExpressions.Regex.IsMatch(before, @"^\s+kind\s+\p{L}*$"))
+            return (book?.Decl.Charts.FirstOrDefault(c => c.Name == name) is { } chart ? KindsOf(chart) : ChartDecl.Kinds).Select((k, i) => Item(k, 20 /* an enum member */, ChartKindSays.GetValueOrDefault(k, k), order: i)).ToList();
+        if (before.Length == 0 || !char.IsWhiteSpace(before[0]))
+        {
+            string quote = before.All(Lexer.IsNameChar) ? Quote() : "";
+            // `chart` comes as a chart worth drawing, each part of it chosen in turn to write over: of the pivot nearest
+            // above the line (a chart is of few rows, and a pivot makes few), else of the table nearest above; its first
+            // column of numbers, as bars, or as a line when the rows go along days or months.
+            string? Drawn()
+            {
+                if (book == null) return null;
+                bool Number(TableData t, Column c) => Lexer.IsName(c.Name) && !t.Keys.Contains(c) && Sample(t, c) is NumberValue;
+                var of = book.Tables.Where(t => Lexer.IsName(t.Name) && t.Columns.Any(c => Number(t, c)))
+                    .OrderByDescending(t => t.Decl.IsPivot).ThenByDescending(t => book.LineOf(t.Decl.At) <= at + 1).ThenByDescending(t => book.LineOf(t.Decl.At)).FirstOrDefault();
+                if (of == null) return null;
+                var value = of.Columns.FirstOrDefault(c => Number(of, c) && Sample(of, c) is NumberValue { Percent: false }) ?? of.Columns.First(c => Number(of, c));
+                // Along the bottom: what the key says a row is; without a key, the first column that is no number (said
+                // with `x` when it is not the one the chart would take by itself, the first).
+                var along = of.Keys.FirstOrDefault() ?? of.Columns.FirstOrDefault(c => Lexer.IsName(c.Name) && Sample(of, c) is not (NumberValue or null));
+                bool days = along != null && Sample(of, along) is DateValue or MonthValue or DateTimeValue;
+                string x = of.Keys.Count == 0 && along != null && along != of.Columns.First(c => c != value) ? $"\n  x ${{4:{along.Name}}}" : "";      // (x stands over y, as it is read)
+                return $"chart ${{1:name}} from ${{2:{of.Name}}}\n  kind {(days ? "line" : "bar")}{x}\n  y ${{3:{value.Name}}}$0";
+            }
+            string? drawn = before.All(Lexer.IsNameChar) ? Drawn() : null;
+            return before.All(Lexer.IsNameChar)
+                ? Words(TopWords).Select((item, i) => TopWords[i].Word == "page"
+                    ? Item("page", 15 /* a block to fill in */, TopWords[i].For, "page ${1:name}\n  ```md\n  # ${1:name}\n\n  " + quote + "$0\n  ```", order: i, pattern: true)
+                    // (No table to draw yet: the word, and the kinds to choose from after its stroke.)
+                    : TopWords[i].Word == "scenario" ? Item("scenario", 15, TopWords[i].For, "scenario ${1:name}\n  ${2:value} = $0", order: i, pattern: true)
+                    : TopWords[i].Word == "test" ? Item("test", 15, TopWords[i].For, "test ${1:what it tests}\n  given\n    ${2:value} = ${3:number}\n  expect\n    ${4:value} = $0", order: i, pattern: true)
+                    : TopWords[i].Word == "solve" ? Item("solve", 15, TopWords[i].For, "solve ${1:name}\n  vary ${2:value}\n  maximize ${3:formula}\n  subject to\n    ${4:formula} <= ${5:limit}$0", order: i, pattern: true)
+                    : TopWords[i].Word == "chart" ? drawn != null ? Item("chart", 15, TopWords[i].For, drawn, order: i, pattern: true) : Item("chart", 15, TopWords[i].For, "chart ${1:name} from ${2:table}\n  kind bar\n  y $0", order: i, pattern: true)
+                    : item).Append(Text()).ToList()
+                : null;
+        }
+        // Under a block, at the start of the line: the words of that kind of block.
+        var typed = before.TrimStart();
+        // (`left ` and `full `: `join` comes next.)
+        if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^(left|full)\s+\p{L}*$"))
+            return new List<object> { Item("join", 14, "join TABLE on COLUMN", "join ", again: true) };
+        if (typed.All(Lexer.IsNameChar))
+            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "test" => Words([("given", "the values the test is made with, one a line under it: NAME = NUMBER"), ("expect", "what must hold then, one a line under it: A = B")]), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
+                .Concat(kind is "table" or "pivot" or "view" or "chart" or "page" ? [Text()] : []).ToList();
+
+        // After `stripes `: the shades.
+        if (kind is "table" or "view" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^stripes\s+\p{L}*$"))
+            return TableDecl.Shades.Select((shade, i) => Item(shade, 16 /* color */, order: i)).ToList();
+
+        // After a word that takes columns: the columns, without those the line has already.
+        var takes = System.Text.RegularExpressions.Regex.Match(typed, @"^(\p{L}+)\s+(.*)$");
+        if (!takes.Success || !TakeColumns.Contains(takes.Groups[1].Value)) return null;
+        string word = takes.Groups[1].Value, rest = takes.Groups[2].Value;
+        // After a column to sort by: `desc`, for the other way.
+        if (word == "sort" && System.Text.RegularExpressions.Regex.IsMatch(rest.Split(',')[^1], @"^\s*[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
+            return new List<object> { Item("desc", 14, "from the largest down") };
+        // `col` names one column, then says its type or its formula: the list is for the name only. The others take a list.
+        if (word is "col" or "across" or "by" or "x" ? rest.Any(c => !Lexer.IsNameChar(c)) : rest.Split(',')[^1].Trim().Any(c => !Lexer.IsNameChar(c) && c != '*')) return null;
+        var listed = rest.Split(',').SkipLast(1).Select(n => n.Trim().Split(' ')[0]).ToHashSet();
+        // After `show` and `hide`: nor those another `show` or `hide` line of the block names (a block may have several,
+        // and a column both shown and hidden is said twice over, once against itself).
+        if (word is "show" or "hide")
+            for (int other = head + 1; other < lines.Length && (lines[other].Length == 0 || char.IsWhiteSpace(lines[other][0]) || lines[other].StartsWith("//", StringComparison.Ordinal)); other++)
+                if (other != at && System.Text.RegularExpressions.Regex.Match(lines[other], @"^\s+(?:show|hide)\s+(.*)$") is { Success: true } said)
+                    listed.UnionWith(said.Groups[1].Value.Split("//")[0].Split(',').Select(n => n.Trim()).Where(n => n.Length > 0));
+        var source = Source();
+        IEnumerable<object> Sums(TableData? of)
+        {
+            int i = 0;
+            foreach (var c in of?.Columns ?? [])
+            {
+                if (!Lexer.IsName(c.Name) || Sample(of, c) is not NumberValue { Percent: false, Plain: false } n) continue;
+                // An empty cell is nothing to add: said in the formula, as zero of the column's unit.
+                bool empty = Enumerable.Range(0, Math.Min(of!.RowCount, 5000)).Any(r => book!.GetCell(of, r, c) is EmptyValue);
+                string inside = empty ? $"{c.Name} ?? 0{(n.Unit.IsNone || n.Unit.IsAny ? "" : n.Unit.ToString())}" : c.Name;
+                yield return Item($"name = sum({inside})", 15, $"the sum of {c.Name}", $"${{1:name}} = sum({inside})", order: i++, place: '~', pattern: true);
+            }
+            yield return Item("name = count()", 15, "the number of rows", "${1:name} = count()", order: i, place: '~', pattern: true);
+        }
+        return ((kind, word) switch
+        {
+            // A column of a table that has no line of its own yet: `col` gives it a type. (A new one, with a formula, is typed.)
+            // And a new one, calculated: its name is typed, then its formula.
+            ("table", "col") => Columns(table, table?.Decl.Cols.Select(c => c.Name) ?? [], c => c.Kind != ColumnKind.Computed)
+                .Concat(rest.Length == 0 ? [Item("name = …", 15 /* a line to fill in */, "a new column, calculated for each row", "${1:name} = $0", place: '~', pattern: true)] : []),
+            // (Its own calculated columns too: a table is sorted by what it calculates for each row.)
+            ("table", "sort") => Columns(table, listed),
+            // (What is added up is a number, or a length of time.)
+            ("table", "total") => Columns(table, listed, c => Sample(table, c) is NumberValue or SpanValue),
+            ("table", _) => Columns(table, listed),
+            ("pivot", "rows" or "across") => Columns(source, listed),
+            // A pivot's column is a new name and a formula over the rows: the sums of the table's numbers, and the count, to start from.
+            ("pivot", "col") => rest.Length == 0 ? Sums(source) : [],
+            // (`total cell`: the cells where a row and a column meet are added up too.)
+            ("pivot", "total") => (table?.Decl.Cell != null && !listed.Contains("cell") ? new[] { Item("cell", 14, "the cells where a row and a column meet", place: ' ') } : [])
+                .Concat(Columns(table, listed, c => c.Kind != ColumnKind.Cell && !table!.Keys.Contains(c))),
+            ("pivot", _) => Columns(table, listed),
+            // (A bar and a line are as long as a number is.)
+            ("chart", "y") => Columns(source, listed, c => Sample(source, c) is NumberValue),
+            ("view" or "chart", _) => Columns(source, listed),
+            _ => [],
+        }).ToList();
+    }
+
+    // Whether a line is in a text: after a line that opens a fence (```md) and not after the one that closes it.
+    static bool InText(string[] lines, int at)
+    {
+        // (Opened by three backticks or more, closed by a line of as many or more: a line with fewer is of the text.)
+        int open = 0;
+        for (int i = 0; i < at && i < lines.Length; i++)
+        {
+            int ticks = BookParser.Ticks(lines[i]);
+            if (open == 0) { if (ticks >= 3) open = ticks; }
+            else if (ticks >= open) open = 0;
+        }
+        return open > 0;
+    }
+
+    /// <summary>Inside the brackets of what a formula calls: what it is given, the one being written marked.</summary>
+    [JsonRpcMethod("textDocument/signatureHelp")]
+    public async Task<object?> SignatureHelp(JsonElement p)
+    {
+        if (await Settled(p.GetProperty("textDocument").GetProperty("uri").GetString()!) is not { } doc) return null;
+        var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
+        int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
+        if (at >= lines.Length) return null;
+        var before = lines[at][..Math.Min(character, lines[at].Length)];
+        // (Not in a line of words: a note, the title of the book, a comment.)
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^\s*(note|book)\s|^\s*//") || InText(lines, at)) return null;
+
+        // The brackets open at the cursor, each with the name before it and the commas passed inside it.
+        var open = new List<(string Name, int Commas)>();
+        bool quoted = false;
+        for (int i = 0; i < before.Length; i++)
+        {
+            char c = before[i];
+            if (c == '"') quoted = !quoted;
+            else if (quoted) continue;
+            else if (c == '(')
+            {
+                int start = i;
+                while (start > 0 && Lexer.IsNameChar(before[start - 1])) start--;
+                open.Add((before[start..i], 0));
+            }
+            else if (c == ')' && open.Count > 0) open.RemoveAt(open.Count - 1);
+            else if (c == ',' && open.Count > 0) open[^1] = (open[^1].Name, open[^1].Commas + 1);
+        }
+        if (open.Count == 0) return null;
+        var (name, commas) = open[^1];
+        var called = Scalars.Concat(Aggregates).Concat(Places).FirstOrDefault(f => f.Name == name);
+        if (called.Name == null) return null;
+        // `sum(column): added up`: how it is written, then what it gives.
+        int colon = called.For.IndexOf(':');
+        string label = colon < 0 ? called.For : called.For[..colon];
+        var given = label[(label.IndexOf('(') + 1)..label.IndexOf(')')].Split(", ", StringSplitOptions.RemoveEmptyEntries);
+        return new
+        {
+            signatures = new[] { new { label, documentation = colon < 0 ? null : called.For[(colon + 1)..].Trim(), parameters = given.Select(g => new { label = g }).ToArray() } },
+            activeSignature = 0,
+            activeParameter = Math.Min(commas, Math.Max(given.Length - 1, 0)),
+        };
+    }
+
+    /// <summary>On the line of a calculated column or a `value`: how its first row, or the value, came out.</summary>
+    [JsonRpcMethod("textDocument/hover")]
+    public async Task<object?> Hover(JsonElement p)
+    {
+        if (await Settled(p.GetProperty("textDocument").GetProperty("uri").GetString()!) is not { } doc || doc.Book is not { } book) return null;
+        int line = p.GetProperty("position").GetProperty("line").GetInt32() + 1;
+
+        string? text = null;
+        if (book.Decl.Values.FirstOrDefault(v => book.LineOf(v.At) == line) is { } value) text = book.Explain(value.Name);
+        else
+        {
+            foreach (var t in book.Tables)
+            {
+                var column = t.Columns.FirstOrDefault(c => c.Decl is { Formula: not null } decl && book.LineOf(decl.At) == line);
+                if (column == null) continue;
+                text = t.RowCount == 0 ? $"'{t.Name}' has no rows yet." : book.ExplainCell(t, 0, column);
+                break;
+            }
+        }
+        return text == null ? null : new { contents = new { kind = "markdown", value = "```\n" + text + "\n```" } };
+    }
+}

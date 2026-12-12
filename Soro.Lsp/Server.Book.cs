@@ -1,0 +1,457 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Soro.Syntax;
+using StreamJsonRpc;
+
+namespace Soro.Lsp;
+
+// What the server does with a book: calculates it, previews it, explains a cell of it, writes it out.
+public sealed partial class Server
+{
+    // ---- books ----
+
+    // Calculates the book as it stands and sends the findings and the preview. With a version, a
+    // text that has been replaced meanwhile is skipped: only the newest is worth calculating.
+    // A book is calculated away from where the editor's messages are taken in, so that the next message is heard
+    // while it goes on: a text typed on meanwhile gives the calculation up (it is of a text that is no more), and one
+    // that goes on too long is given up and said to. Books are calculated one at a time; without this, one book
+    // that took minutes held up every other book and every preview, and typing changed nothing.
+    // Patient: asked for from the notice of a book given up, so calculated with no limit (typing on still gives it up).
+    async Task Update(Document doc, int? version = null, bool patient = false)
+    {
+        Calculation mine;
+        lock (doc)
+        {
+            doc.Calculating?.Stop.Cancel();
+            mine = doc.Calculating = new Calculation(doc.Text);
+        }
+        await _gate.WaitAsync();
+        try
+        {
+            if (version is { } v && v != doc.Version) return;
+            if (mine.Stop.IsCancellationRequested) return;       // asked for anew since: that one calculates it
+            var text = doc.Text;
+            // The CSV files open in the editor are read as they stand there, saved or not. The book is calculated from the
+            // one before: what neither its lines nor the files it read changed is taken as it was (DESIGN.md §11.3), a mark
+            // or a word of a text in a moment, a cell typed in a file with the rows about it.
+            Workbook book;
+            Workbook? begun = null;
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(mine.Stop.Token))
+            {
+                if (!patient) limit.CancelAfter(CalculationLimit);
+                try
+                {
+                    // How the reading goes is sent to the editor (a bar while a book of many files opens), at most a few times
+                    // a second; and each step gives the book its time again.
+                    long sent = 0, began = Environment.TickCount64;
+                    var calculating = Task.Run(() =>
+                    {
+                        Workbook.Progress.Value = (done, of, what) =>
+                        {
+                            if (!patient) try { limit.CancelAfter(CalculationLimit); } catch (ObjectDisposedException) { }
+                            long now = Environment.TickCount64;
+                            // (A book calculated in a moment, as one is after a letter typed, shows no bar: it came and went at
+                            // every letter. Only one that has gone on for a while is told.)
+                            if (now - began < ProgressAfter.TotalMilliseconds) return;
+                            if (now - Interlocked.Read(ref sent) < 200 && done != of) return;
+                            Interlocked.Exchange(ref sent, now);
+                            _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, done, of, what });
+                        };
+                        try { return new Workbook(text, doc.Dir, doc.Sources, limit.Token, doc.Unfinished ?? doc.Book, b => begun = b); }
+                        finally
+                        {
+                            Workbook.Progress.Value = null;
+                            if (Interlocked.Read(ref sent) != 0) _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, end = true });
+                        }
+                    });
+                    // (Not waited out here: the next message is heard while it goes on, a letter typed meanwhile too, which
+                    // gives this calculation up. What the editor asks of the book waits for it instead: see Settled.)
+                    book = await calculating;
+                }
+                catch (OperationCanceledException)
+                {
+                    // (Given up, by a letter typed on or by the time it took: what it made to the end is the next one's.)
+                    if (begun != null) doc.Unfinished = begun;
+                    if (mine.Stop.IsCancellationRequested) return;
+                    // Too long: said on the book's first line and in a notice, and what was shown before stays.
+                    string said = $"Calculating this book was given up after {CalculationLimit.TotalSeconds:N0} seconds. Something in it makes very much: a pivot over a column of very many values, a join that pairs every row with every row, a file of very many rows read whole. Take the last change back, make it smaller, or calculate it again with no time limit.";
+                    await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new
+                    {
+                        uri = doc.Uri, version = doc.Version,
+                        diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "SR190", source = "Soro", message = said } },
+                    });
+                    // The notice holds a button for it: the editor waits for no answer, and the gate is not held while it is shown.
+                    _ = OfferAgain(doc, $"Soro: {Path.GetFileName(doc.Path)}: {said}");
+                    return;
+                }
+                catch (Exception e)
+                {
+                    // Something Soro itself got wrong while it calculated. It is said, on the book's first line: without
+                    // a word the preview stood still at what it showed, and nothing told why (an empty file open in a
+                    // grid did this once).
+                    string said = $"Soro could not calculate this book ({e.GetType().Name}: {e.Message}). What is shown is the book as it was before. This is a fault of Soro, not of the book.";
+                    await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new
+                    {
+                        uri = doc.Uri, version = doc.Version,
+                        diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "SR191", source = "Soro", message = said } },
+                    });
+                    return;
+                }
+            }
+            doc.Rewritten(doc.Book, book);
+            doc.Book = book;
+            doc.Unfinished = null;
+            doc.BookText = text;
+            // (What it read, as its tables' units keep it: the disk is asked only when the editor asks whether it changed.)
+            doc.Inputs = BookInputs.Of(book);
+            // (Calculated: one who asks for the book from here on is shown this one. Left until the end, a preview that
+            // asked while the bookmarks of the files were still being told was told nothing at all.)
+            mine.Settle();
+
+            var lines = text.Replace("\r\n", "\n").Split('\n');
+            var diagnostics = Variants.All(book).Select(d => new
+            {
+                range = LineRange(lines, d.Line),
+                severity = d.Severity switch { Severity.Error => 1, Severity.Warning => 2, _ => 3 },
+                code = d.Code,
+                source = "Soro",
+                message = d.Table == null ? d.Message : $"{d.Message} ({(d.Column == null ? d.Table : $"{d.Table}.{d.Column}")})",
+            }).ToArray();
+            await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri = doc.Uri, version = doc.Version, diagnostics });
+            // The preview, at once. (Typed fast, the versions in between are not shown one by one: each letter gives the
+            // calculation of the one before up, DESIGN.md §11.33, §11.35. A pause after each preview only kept the last
+            // letter waiting, §11.36.)
+            await SendPreview(doc, book);
+            foreach (var sheet in _sheets.Values) await PublishSheet(sheet);
+            _ = FileMarks(doc, book);
+        }
+        finally
+        {
+            mine.Settle();
+            _gate.Release();
+        }
+    }
+
+    // The preview of a book as it is now.
+    Task SendPreview(Document doc, Workbook book) =>
+        rpc.NotifyWithParameterObjectAsync("soro/preview", new { uri = doc.Uri, version = doc.Version, book = Model(doc, book) });
+
+    public const string CalculateAgain = "Calculate again, no time limit";
+
+    // The notice of a book given up, with a button that calculates it again with no limit. Pressed after the book was
+    // closed, it does nothing.
+    async Task OfferAgain(Document doc, string message)
+    {
+        try
+        {
+            var chosen = await rpc.InvokeWithParameterObjectAsync<JsonElement?>("window/showMessageRequest",
+                new { type = 2, message, actions = new[] { new { title = CalculateAgain } } });
+            if (chosen is { ValueKind: JsonValueKind.Object } c && c.TryGetProperty("title", out var title) && title.GetString() == CalculateAgain
+                && _documents.TryGetValue(doc.Uri, out var still) && still == doc)
+                await Update(doc, patient: true);
+        }
+        catch (Exception) { }   // the editor gone, or one that cannot show buttons: the finding on the first line still says it
+    }
+
+    // A finding belongs to a line of the book: the range is that line, from its first word to its end.
+    static object LineRange(string[] lines, int line)
+    {
+        int index = Math.Clamp(line - 1, 0, Math.Max(lines.Length - 1, 0));
+        var text = lines.Length == 0 ? "" : lines[index];
+        int start = text.Length - text.TrimStart().Length;
+        return new { start = new { line = index, character = start }, end = new { line = index, character = Math.Max(text.TrimEnd().Length, start) } };
+    }
+
+    // What is asked of an open book waits until what is calculated of it is settled, for a moment at most (Patience): what
+    // the editor asks after a letter typed is answered from the book as it now is. Two kinds of request wait two ways.
+
+    // A request that changes the book or its files (a paste, a column added, a solve): the messages after it wait with it,
+    // so that what is asked is done in the order asked, of the book the reader was shown. It waits for the calculation
+    // going on when it was asked (none begins meanwhile: the messages wait).
+    Document? Find(JsonElement p)
+    {
+        if (!p.TryGetProperty("uri", out var uri) || !_documents.TryGetValue(uri.GetString() ?? "", out var doc)) return null;
+        doc.Calculating?.Settled.Wait(Patience);
+        return doc;
+    }
+
+    // A request that only reads, asked as letters are typed (the words to offer, a hover, the rows the preview shows): the
+    // messages after it are heard while it waits (DESIGN.md §11.35). The editor asks for the words to offer at every
+    // letter, and a request that held the messages up made each letter's book in turn again. A letter typed meanwhile
+    // gives the calculation up and begins another: that one is waited for in its turn.
+    Task<Document?> Asked(JsonElement p) =>
+        p.TryGetProperty("uri", out var uri) ? Settled(uri.GetString() ?? "") : Task.FromResult<Document?>(null);
+
+    async Task<Document?> Settled(string uri)
+    {
+        if (!_documents.TryGetValue(uri, out var doc)) return null;
+        long until = Environment.TickCount64 + (long)Patience.TotalMilliseconds;
+        while (doc.Calculating is { Settled: { IsCompleted: false } going } && until - Environment.TickCount64 is > 0 and var left)
+            await Task.WhenAny(going, Task.Delay((int)left)).ConfigureAwait(false);
+        return doc;
+    }
+
+    /// <summary>The client asks for the book again: a preview panel just opened, or a CSV file changed on disk.</summary>
+    [JsonRpcMethod("soro/refreshPreview")]
+    public async Task<object> RefreshPreview(JsonElement p)
+    {
+        // (`known` false: the book is not open here yet, as when a preview that VS Code brought back asks before the
+        // book's text has been handed over. The one who asked asks again.)
+        if (await Asked(p) is not { } doc) return new { known = false };
+        // What changed on the disk, told with the asking (so it is known before the book is calculated): `changed`, the
+        // paths; `all`, anything may have (the window came back to the front). What the patterns found there is listed again.
+        if (p.TryGetProperty("all", out var all) && all.ValueKind == JsonValueKind.True) doc.Sources.Changed(null);
+        else if (p.TryGetProperty("changed", out var changed) && changed.ValueKind == JsonValueKind.Array)
+            doc.Sources.Changed([.. changed.EnumerateArray().Select(c => c.GetString()).OfType<string>().Select(PathOf)]);
+        // Nothing to calculate anew: the book is being calculated from this text now (a preview that opened as it
+        // began: given up and begun again, a book of many files took twice as long), or it was, and nothing it reads has
+        // changed since (the window came back to the front: a book of a million rows was calculated again for minutes).
+        // The preview is told what there is.
+        if (doc.Calculating is { Settled.IsCompleted: false } going && going.Text == doc.Text) return new { known = true };
+        if (doc.Book is { } book && doc.BookText == doc.Text && doc.Inputs?.Unchanged() == true) { await Republish(doc); return new { known = true }; }
+        await Update(doc);
+        // (A CSV file changed on the disk: the lines over the tables said the rows of the file as it was, 928 rows of a
+        // file of 4,604, until the book's text was typed into.)
+        if (doc.BookText == doc.Text) await RefreshLenses();
+        return new { known = true };
+    }
+
+    /// <summary>A book to start from for a CSV file: one pivot, chosen from what its columns hold (see PivotAdvisor).</summary>
+    [JsonRpcMethod("soro/advisePivot")]
+    public object? AdvisePivot(JsonElement p)
+    {
+        try
+        {
+            var path = Path.GetFullPath(PathOf(p.GetProperty("uri").GetString()!));
+            if (!File.Exists(path)) return null;
+            // (`by`: the column the reader chose in the file's grid.)
+            string? by = p.TryGetProperty("by", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() : null;
+            var advice = PivotAdvisor.For(path, p.TryGetProperty("japanese", out var j) && j.ValueKind == JsonValueKind.True, by);
+            return new { book = advice.Book, message = advice.Message };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException or InvalidDataException) { return null; }
+    }
+
+    /// <summary>
+    /// For a file a book is to be made for: whether it looks like one of columns at fixed places (no commas or tabs
+    /// between its fields), its first lines, and the widths Soro would choose, for the reader to say where the columns are.
+    /// </summary>
+    [JsonRpcMethod("soro/columnsAt")]
+    public object? ColumnsAt(JsonElement p)
+    {
+        try
+        {
+            var path = Path.GetFullPath(PathOf(p.GetProperty("uri").GetString()!));
+            if (!File.Exists(path)) return null;
+            var (isFixed, lines, widths) = FixedRows.Guess(path);
+            // (A log of rows of JSON has no commas either, when its objects have one key: it is not cut into columns.)
+            if (isFixed && JsonRows.Is(path) && lines.Length > 0 && JsonRows.HoldsObject(lines[0])) isFixed = false;
+            return new { @fixed = isFixed, lines, widths };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UriFormatException or ArgumentException) { return null; }
+    }
+
+    /// <summary>The CSV files a book reads, to open them beside it.</summary>
+    /// <summary>
+    /// The CSV files a book reads; with `table`, those the cells of that table are kept in (its own, or those of the
+    /// table it is made from). `inBook`: the rows of that table are written in the book itself.
+    /// </summary>
+    [JsonRpcMethod("soro/book/files")]
+    public async Task<object?> BookFiles(JsonElement p)
+    {
+        if (await Asked(p) is not { Book: { } book }) return null;
+        if (!p.TryGetProperty("table", out var named) || named.ValueKind != JsonValueKind.String)
+            // (`folders`: those the patterns list, with the folders under them, to be watched: DESIGN.md §11.17.)
+            // (`groups`: the files of each table that reads them, for the preview to choose one from: DESIGN.md §11.80.)
+            return new
+            {
+                files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray(), folders = book.ListedFolders.Select(f => new Uri(f).AbsoluteUri).ToArray(), inBook = false,
+                groups = book.Tables.Where(t => t.Source == null && t.FilesRead.Count > 0).Select(t => new { table = t.Name, files = t.FilesRead.Select(f => new Uri(f).AbsoluteUri).ToArray() }).ToArray(),
+            };
+        var table = book.FindTable(named.GetString() ?? "");
+        // `unsaved`: those of them that are open in a grid with changes that are not saved (what a save is for).
+        return new
+        {
+            files = FilesOf(table).Select(f => new Uri(f).AbsoluteUri).ToArray(),
+            unsaved = FilesOf(table).Where(Changed).Select(f => new Uri(f).AbsoluteUri).ToArray(),
+            inBook = table != null && Kept(table).Decl.SourceFile == null,
+        };
+    }
+
+    // The table that keeps the rows of a table: itself, or the one it is made from (and that one from another).
+    static TableData Kept(TableData table) { while (table.Source != null) table = table.Source; return table; }
+    static IReadOnlyList<string> FilesOf(TableData? table) => table == null ? [] : Kept(table).FilesRead;
+
+    // Whether a table has changes that are not saved: its file is open in a grid and changed there.
+    bool Unsaved(TableData table) => FilesOf(table).Any(Changed);
+    bool Changed(string file) => _stores.Values.Any(s => s.IsChanged && string.Equals(s.Path, file, StringComparison.OrdinalIgnoreCase));
+
+    // The row of a table that a row of the preview is: another, while the reader has the table filtered or sorted there.
+    static int TableRow(Document doc, Workbook book, TableData? table, int shown)
+    {
+        if (table == null) return -1;
+        var looked = doc.Looked(book, table);
+        return ReferenceEquals(looked, table) ? shown : shown >= 0 && shown < looked.RowCount ? looked.SourceRow(shown) : -1;
+    }
+
+    /// <summary>How the cell under the pointer got its value: `row` counts the preview's rows from 0.</summary>
+    [JsonRpcMethod("soro/explain")]
+    public async Task<object> Explain(JsonElement p)
+    {
+        if (await Asked(p) is not { Book: { } book } doc) return new { text = "" };
+        var table = book.FindTable(p.GetProperty("table").GetString() ?? "");
+        var column = ColumnOf(table, p);
+        int row = TableRow(doc, book, table, p.GetProperty("row").GetInt32());
+        if (table == null || column == null || row < 0 || row >= table.RowCount) return new { text = "" };
+        return new { text = book.ExplainCell(table, row, column) };
+    }
+
+    /// <summary>
+    /// Where a cell of the book's preview is written, for the editor to show it selected: a cell of
+    /// the data is its field in the CSV file (typing then replaces it), a calculated cell is the line
+    /// of the book with its formula. Lines and characters count from 0.
+    /// </summary>
+    [JsonRpcMethod("soro/locate")]
+    public async Task<object?> Locate(JsonElement p)
+    {
+        if (await Asked(p) is not { Book: { } book } doc) return null;
+        var table = book.FindTable(p.GetProperty("table").GetString() ?? "");
+        var column = ColumnOf(table, p);
+        int row = TableRow(doc, book, table, p.GetProperty("row").GetInt32());
+        if (table == null || column == null || row < 0 || row >= table.RowCount) return null;
+
+        var (file, line, field) = book.Locate(table, row, column);
+        // A file open in the editor is looked up in its tree, without putting its whole text together.
+        if (file != null && field >= 0 && OpenTree(file) is { } tree)
+        {
+            var (record, _) = tree.RecordAtLine(line);
+            if (record >= 1 && new CsvSheet(tree).Locate(record - 1, field) is { } place)
+                return new { uri = new Uri(file).AbsoluteUri, line = place.StartLine, start = place.StartCharacter, end = place.StartLine == place.EndLine ? place.EndCharacter : place.StartCharacter };
+        }
+        var lines = (file == null ? doc.Text : book.ReadFile(file)).Replace("\r\n", "\n").Split('\n');
+        var text = line >= 0 && line < lines.Length ? lines[line] : "";
+        var (start, end) = field >= 0 ? Csv.FieldSpan(text, field) : (text.Length - text.TrimStart().Length, text.TrimEnd().Length);
+        return new { uri = file == null ? doc.Uri : new Uri(file).AbsoluteUri, line, start, end = Math.Max(start, end) };
+    }
+
+    /// <summary>
+    /// Writes the book, as it stands in the editor, as an Excel workbook of formulas beside it (or
+    /// at `path`). Answers with where, and what had to be written as values.
+    /// </summary>
+    [JsonRpcMethod("soro/export")]
+    public object Export(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
+        var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : Path.ChangeExtension(doc.Path, ".xlsx");
+        if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
+        try
+        {
+            var result = XlsxExport.Write(book, path);
+            return new { path = result.Path, sheets = result.Sheets, formulas = result.Formulas, notes = result.Notes };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // A workbook that is open in Excel cannot be written over: say so, instead of failing.
+            return new { error = e.Message };
+        }
+    }
+
+    /// <summary>
+    /// Writes a tab of the book's preview, the book as it stands in the editor, beside the book (`BOOK-TAB.csv`, or at
+    /// `path`): a table or a view as a CSV file of its values, the columns it shows; a page as Markdown (`BOOK-PAGE.md`),
+    /// what its texts quote put in. Without `tab`, answers with the tabs there are to choose from.
+    /// </summary>
+    [JsonRpcMethod("soro/exportTab")]
+    public object ExportTab(JsonElement p)
+    {
+        if (Find(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
+        var asked = p.TryGetProperty("tab", out var named) ? named.GetString() : null;
+        var views = Variants.Views(book).ToList();
+        if (string.IsNullOrEmpty(asked))
+            return new { tabs = book.Tables.Select(t => t.Name).Concat(views.Select(v => v.Name)).Concat(book.Decl.Pages.Select(g => g.Name)).ToArray() };
+        var table = book.FindTable(asked);
+        var view = table == null ? views.FirstOrDefault(v => v.Name == asked) : null;
+        var page = table == null && view == null ? book.Decl.Pages.FirstOrDefault(g => g.Name == asked) : null;
+        if (table == null && view == null && page == null) return new { error = $"The book has no table, view or page '{asked}'." };
+        var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target
+            : Path.Combine(Path.GetDirectoryName(doc.Path) ?? ".", $"{Path.GetFileNameWithoutExtension(doc.Path)}-{asked}.{(page != null ? "md" : "csv")}");
+        try
+        {
+            // Never over a file the book reads: that would be its data written over with what was made of it.
+            if (book.DataFiles.Any(f => string.Equals(Path.GetFullPath(f), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)))
+                return new { error = $"{Path.GetFileName(path)} is a file the book reads: it is not written over. Choose another name." };
+            if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
+            if (page != null)
+            {
+                CsvExport.WritePage(book, page, path);
+                return new { path };
+            }
+            bool guard = p.TryGetProperty("guardFormulas", out var g) && g.ValueKind == JsonValueKind.True;
+            int rows = table != null ? CsvExport.Write(book, table, path, guard) : CsvExport.Write(view!, path, guard);
+            return new { path, rows };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return new { error = e.Message };
+        }
+    }
+
+    /// <summary>
+    /// Writes a CSV file as an Excel workbook beside it: one sheet, its rows as a table, numbers and dates as such.
+    /// The file as it stands in its grid, saved or not. A file with more rows than a sheet holds is not written.
+    /// </summary>
+    [JsonRpcMethod("soro/exportCsv")]
+    public object ExportCsv(JsonElement p)
+    {
+        try
+        {
+            var file = Path.GetFullPath(PathOf(p.GetProperty("uri").GetString() ?? ""));
+            if (!File.Exists(file)) return new { error = "The file is not on the disk." };
+            const int most = 1_048_575;         // the rows of a sheet, less the one for the names
+            if (new FileInfo(file).Length > 400L << 20)
+                return new { error = $"The file is too large for a workbook: a sheet holds {most:N0} rows." };
+            // A book of one table over the file, as a reader would write it; the table is named after the file when that is a name.
+            var name = Path.GetFileNameWithoutExtension(file);
+            if (!Lexer.IsName(name)) name = "data";
+            var book = new Workbook($"table {name} from {Path.GetFileName(file)}\n", Path.GetDirectoryName(file) ?? ".", new BookSources(OpenTree));
+            if (book.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error) is { } wrong) return new { error = wrong.Message };
+            if (book.Tables.Count == 0 || book.Tables[0].RowCount > most)
+                return new { error = $"The file has more rows than a sheet holds ({most:N0})." };
+            var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : Path.ChangeExtension(file, ".xlsx");
+            if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
+            var result = XlsxExport.Write(book, path);
+            return new { path = result.Path, sheets = result.Sheets, formulas = result.Formulas, notes = result.Notes };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or UriFormatException or ArgumentException)
+        {
+            return new { error = e.Message };
+        }
+    }
+
+    // Whether the reader said to write over a file there that Soro did not write as it is (asked when the answer was `exists`).
+    static bool Overwrite(JsonElement p) => p.TryGetProperty("overwrite", out var o) && o.ValueKind == JsonValueKind.True;
+
+    /// <summary>
+    /// Writes a picture of a chart the preview made (`data`: base64 of a PNG, or the text of an SVG) at `path`, as the
+    /// other exports are written (Exported): `exists` when a file is there that Soro did not write as it is.
+    /// </summary>
+    [JsonRpcMethod("soro/writePicture")]
+    public object WritePicture(JsonElement p)
+    {
+        var path = p.GetProperty("path").GetString() ?? "";
+        var data = p.GetProperty("data").GetString() ?? "";
+        bool png = path.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
+        if (!png && !path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) return new { error = "A picture is written as .png or .svg." };
+        if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
+        try
+        {
+            var bytes = png ? Convert.FromBase64String(data) : new System.Text.UTF8Encoding(false).GetBytes(data);
+            Exported.Write(path, stream => stream.Write(bytes));
+            return new { path = Path.GetFullPath(path) };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return new { error = e.Message };
+        }
+    }
+}
