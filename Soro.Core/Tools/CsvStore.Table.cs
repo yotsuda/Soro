@@ -42,6 +42,9 @@ public sealed partial class CsvStore
     {
         if (ReadOnly) return SheetChange.Refuse("The file is shown to be read: nothing is changed in it.");
         if (ops.Count == 0) return new SheetChange(true, "", []);
+        foreach (var op in ops)
+            foreach (var text in op.Fields.Prepend(op.Value))
+                if (Unwritable(text) is { } refused) return refused;
         // A column: every record is written anew (see Reshape), one change by itself.
         if (ops[0].Kind is TableOp.AddColumn or TableOp.RenameColumn or TableOp.DeleteColumn)
         {

@@ -1,3 +1,4 @@
+using System.Text;
 using Soro.Syntax;
 
 namespace Soro;
@@ -44,6 +45,7 @@ public sealed partial class CsvStore
     public SheetChange RenameColumn(int column, string name)
     {
         if (RecordCount == 0 || column < 0) return SheetChange.Refuse("There is no such column.");
+        if (Unwritable(name) is { } refused) return refused;
         // The header as the one row of a small sheet (under itself, as that sheet's header): typed into as a cell is.
         var head = Head().Text;
         var sheet = new CsvSheet(CsvTree.Parse(head + head, Delimiter));
@@ -55,6 +57,30 @@ public sealed partial class CsvStore
         if (_columns is { } known) _columns = Math.Max(known, after.MaxFieldCount);
         Done([new Step(0, 1, Splice(0, 1, [Written([record])]))]);
         return new SheetChange(true, "", []);
+    }
+
+    // ---- what can be written in the file ----
+
+    Encoding? _strict;
+
+    /// <summary>
+    /// Refused, when the text has a character the file's encoding cannot write (an emoji, 𠮷, in a file of Shift_JIS):
+    /// saved, it would be a '?', and the character lost without a word (DESIGN.md §10.7). Null: it can be written.
+    /// </summary>
+    SheetChange? Unwritable(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || ReadOnly) return null;
+        _strict ??= Encoding.GetEncoding(_file.Encoding.CodePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        try
+        {
+            _strict.GetByteCount(text);
+            return null;
+        }
+        catch (EncoderFallbackException e)
+        {
+            var what = e.CharUnknownHigh != '\0' ? new string([e.CharUnknownHigh, e.CharUnknownLow]) : e.CharUnknown.ToString();
+            return SheetChange.Refuse($"'{what}' cannot be written in this file's encoding ({EncodingName}): nothing was changed.");
+        }
     }
 
     // ---- columns ----
@@ -69,6 +95,10 @@ public sealed partial class CsvStore
     {
         if (_file.Length > MostToReshape)
             return SheetChange.Refuse($"Putting a column in or taking one out writes every row anew, in memory. This file ({_file.Length / 1_000_000:N0} MB) is larger than the {MostToReshape / (1 << 20)} MB that is done for. Nothing was changed.");
+        // (Every row written anew is written as text: bytes of the file that are no character of its encoding, which a
+        // log may hold a few of, would be written as the character that stands for them, and be lost.)
+        if (_file.HasBrokenBytes())
+            return SheetChange.Refuse($"The file holds bytes that are no character in {EncodingName}: putting a column in or taking one out writes every row anew, and they would be lost. Nothing was changed.");
         var all = new string[RecordCount];
         const int Most = 4096;
         for (int from = 0; from < RecordCount; from += Most)
@@ -92,6 +122,7 @@ public sealed partial class CsvStore
     public SheetChange InsertColumn(int column, string name = "")
     {
         if (RecordCount == 0) return SheetChange.Refuse("The file has no header yet.");
+        if (Unwritable(name) is { } refused) return refused;
         column = Math.Clamp(column, 0, ColumnCount);
         var sign = Delimiter.ToString();
         var quoted = name.IndexOfAny([Delimiter, '"', '\n', '\r']) >= 0 ? "\"" + name.Replace("\"", "\"\"") + "\"" : name;

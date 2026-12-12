@@ -752,6 +752,7 @@ public sealed partial class CsvStore
     public (SheetChange Change, int Cells) ReplaceAll(string text, string with, bool regex = false)
     {
         if (text.Length == 0) return (SheetChange.Refuse("There is nothing to look for."), 0);
+        if (Unwritable(with) is { } refused) return (refused, 0);
         var (pattern, put) = Replacement(text, with, regex);
         // The rows in the order of the file, whatever order they are shown in: next to one another they are read together.
         int[]? rows = _view == null ? null : _sort == null ? _view : [.. _view.Order()];

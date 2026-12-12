@@ -451,6 +451,34 @@ public sealed partial class CsvFile
         return info.Exists && info.Length == _length && info.LastWriteTimeUtc == _written;
     }
 
+    /// <summary>
+    /// Whether the file holds bytes that are no character of its encoding (a log may hold a few, and still be read as
+    /// UTF-8): read, each is the character that stands for any such; written anew as text, the bytes would be lost.
+    /// </summary>
+    public bool HasBrokenBytes()
+    {
+        var strict = Encoding.GetEncoding(_encoding.CodePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        var decoder = strict.GetDecoder();
+        using var stream = Read(Path, 1 << 20);
+        var bytes = new byte[1 << 20];
+        var chars = new char[strict.GetMaxCharCount(bytes.Length)];
+        // (The mark at the start, of UTF-8 or UTF-16, is no character of the text.)
+        var mark = _encoding.GetPreamble();
+        int read = stream.ReadAtLeast(bytes, mark.Length, throwOnEndOfStream: false);
+        int skip = read >= mark.Length && mark.Length > 0 && bytes.AsSpan(0, mark.Length).SequenceEqual(mark) ? mark.Length : 0;
+        try
+        {
+            for (bool first = true; ; first = false)
+            {
+                if (!first) read = stream.Read(bytes);
+                bool last = read == 0;
+                decoder.GetChars(bytes, first ? skip : 0, first ? read - skip : read, chars, 0, last);
+                if (last) return false;
+            }
+        }
+        catch (DecoderFallbackException) { return true; }
+    }
+
     /// <summary>Whether the file on the disk was written to since, but only at its end: all that was gone over is still there as it was (a log written on).</summary>
     public bool OnlyGrew()
     {

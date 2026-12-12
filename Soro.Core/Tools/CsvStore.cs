@@ -530,6 +530,7 @@ public sealed partial class CsvStore
     /// </summary>
     public SheetChange SetCell(int row, int column, string value)
     {
+        if (Unwritable(value) is { } refused) return refused;
         if (row >= 0 && row < ShownCount) return Change(Actual(row), 1, s => s.SetCell(0, column, value));
         if (row != ShownCount || _view != null) return SheetChange.Refuse("The cell is not in the file any more.");
         if (RecordCount == 0) return SheetChange.Refuse("The file has no header yet: there is nothing to put rows under.");
@@ -542,6 +543,7 @@ public sealed partial class CsvStore
     public SheetChange Paste(int row, int column, string clipboard, int selectedRows = 1, int selectedColumns = 1)
     {
         if (row < 0 || row > ShownCount) return SheetChange.Refuse("The place to paste at is not in the file any more.");
+        if (Unwritable(clipboard) is { } refused) return refused;
         var block = GridEditor.ParseClipboard(clipboard);
         bool one = block.Count == 1 && block[0].Length == 1;
         int rows = one ? Math.Max(selectedRows, 1) : block.Count;

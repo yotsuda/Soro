@@ -119,6 +119,42 @@ public class CsvStoreTests
     }
 
     [Fact]
+    public void A_character_the_files_encoding_cannot_write_is_refused_not_saved_as_a_question_mark()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var sjis = Encoding.GetEncoding(932);
+        var pair = new Pair("品目,数量\r\nりんご,3\r\n", sjis).Open();
+        foreach (var refused in new[] { pair.Store.SetCell(0, 0, "すし🍣"), pair.Store.Paste(0, 0, "𠮷野家\t1"), pair.Store.RenameColumn(1, "個数😀"), pair.Store.InsertColumn(2, "🍙") })
+        {
+            Assert.False(refused.Ok);
+            Assert.Contains("cannot be written in this file's encoding", refused.Message);
+        }
+        Assert.False(pair.Store.IsChanged);
+        Assert.True(pair.Store.SetCell(0, 0, "みかん").Ok);           // what Shift_JIS writes, is written
+        pair.Store.Save();
+        Assert.Equal("品目,数量\r\nみかん,3\r\n", sjis.GetString(File.ReadAllBytes(pair.Path)));
+    }
+
+    [Fact]
+    public void A_column_is_not_put_in_or_taken_out_of_a_file_whose_bytes_are_not_all_characters()
+    {
+        // A log read as UTF-8 though a byte of it is none: written anew, that byte would be lost.
+        var path = Path.Combine(TestDirs.New(), "log.csv");
+        File.WriteAllBytes(path, [.. "時刻,内容\n1,起動しました\n2,設定を読みました\n3,"u8, 0xFF, .. "\n"u8]);
+        var store = CsvStore.Open(path);
+        var refused = store.InsertColumn(2, "メモ");
+        Assert.False(refused.Ok);
+        Assert.Contains("no character", refused.Message);
+        Assert.False(store.DeleteColumns(1, 1).Ok);
+        Assert.True(store.SetCell(0, 1, "fine").Ok);                // a cell is written as it was, the rest as bytes
+
+        var clean = Path.Combine(TestDirs.New(), "clean.csv");
+        File.WriteAllText(clean, "時刻,内容\n1,ok\n");
+        Assert.True(CsvStore.Open(clean).InsertColumn(2, "メモ").Ok);
+    }
+
+
+    [Fact]
     public void A_file_written_by_another_program_meanwhile_is_not_saved_over_with_pieces_of_the_two()
     {
         var pair = new Pair(Data, new UTF8Encoding(false)).Open();
