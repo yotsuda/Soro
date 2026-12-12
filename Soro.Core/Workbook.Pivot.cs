@@ -311,6 +311,22 @@ public sealed partial class Workbook
             return cell >= 0 && _g.Cells != null ? _g.Cells[group][cell] : _g.Rows![group];
         }
 
+        // The rows behind each row of the pivot, as what the source is narrowed to in an aggregate of that row: made when
+        // first asked for.
+        RowSet?[]? _narrowed;
+
+        /// <summary>
+        /// The rows behind a row of the pivot, as what its source is narrowed to in an aggregate of that row (DESIGN.md
+        /// §11.124): one for the row, so that what is worked out of them (the order of a window, what they come to) is
+        /// there for every cell and every column of the row.
+        /// </summary>
+        public RowSet Narrowed(int group, TableData source)
+        {
+            var rows = Rows(group);
+            var all = LazyInitializer.EnsureInitialized(ref _narrowed, () => new RowSet?[RowCount]);
+            return all[group] ?? Interlocked.CompareExchange(ref all[group], new RowSet(source, rows), null) ?? all[group]!;
+        }
+
         void Materialize()
         {
             lock (_g)

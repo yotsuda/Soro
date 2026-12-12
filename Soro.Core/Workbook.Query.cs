@@ -139,7 +139,7 @@ public sealed partial class Workbook
             if (!Showing(t, show, made, out var listed, out var badShow)) return badShow;
             only = listed;
             // (What adds up the rows, alone: said once, of the rows about the moments. DESIGN.md §11.124.)
-            if (Together(t, only, made)) { if ((once = Once(new RowSet(t, InOrder(about), text), made, out badShow)) == null) return badShow; }
+            if (Together(t, only, made)) { if ((once = Once(new RowSet(t, InOrder(about)), made, out badShow)) == null) return badShow; }
             else
             {
                 if (Narrowing(t, condition, made, text, out var among) is { } badWhere) return badWhere;
@@ -432,11 +432,11 @@ public sealed partial class Workbook
         // What `show` calculates is of the rows the condition keeps: a window (`prev`, `runs`…) and an aggregate without a
         // table's name, as a table of the book made of those rows would say them (DESIGN.md §11.113, §11.124). Without a
         // condition, of the table whole.
-        var among = condition == null ? null : new RowSet(t, InOrder(rows), whole);
+        var among = condition == null ? null : new RowSet(t, InOrder(rows));
         // (Nothing but what adds them up: said once, as SQL answers a SELECT of aggregates without a GROUP BY. Every row
         // said the same, of every row of the table whatever `where` kept: a count of 33,690 on each of 6,761 rows.)
         if (Together(t, only, made))
-            return Once(among ?? new RowSet(t, t.Groups == null ? new AllRows(t.RowCount) : InOrder(rows), whole), made, out said) is { } values ? (t, rows, only, (made, values)) : null;
+            return Once(among ?? new RowSet(t, t.Groups == null ? new AllRows(t.RowCount) : InOrder(rows)), made, out said) is { } values ? (t, rows, only, (made, values)) : null;
         if (sort != null)
         {
             var keys = new List<(Column Column, bool Descending)>();
@@ -470,7 +470,7 @@ public sealed partial class Workbook
         among = null;
         if (condition == null || !made.Any(m => Aggregate(m.Formula.Root) != null)) return null;
         if (Kept(t, condition, Listed(t), out var bad) is not { } kept) return bad;
-        among = new RowSet(t, InOrder(kept), text);
+        among = new RowSet(t, InOrder(kept));
         return null;
     }
 
@@ -956,7 +956,7 @@ public sealed partial class Workbook
             var (values, rows) = groups[key];
             // (Of the rows of the group: what is added up of them, and what a window reads on each of them, as a pivot of
             // the group alone would say it. DESIGN.md §11.124.)
-            var group = new RowSet(table, InOrder(rows), $"{text}\u001e{key}");
+            var group = new RowSet(table, InOrder(rows));
             var asking = columns.Select(c => Eval(c.Formula.Root, new Ctx(null, 0, null, c.Formula, null) { Group = group })).ToArray();
             results.Add((values, asking));
         }

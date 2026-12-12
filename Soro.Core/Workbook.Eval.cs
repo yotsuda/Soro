@@ -41,8 +41,36 @@ public sealed partial class Workbook
         public Ctx Amid(RowSet? rows) => ReferenceEquals(rows, Among) ? this : new Ctx(table, row, outer, formula, trace, cell, grouped) { Group = Group, Among = rows };
     }
 
-    /// <summary>Some rows of a table, in its order, and which they are (`Name`: told apart from any other the book is asked of, as what is worked out of them is kept by it).</summary>
-    sealed record RowSet(TableData Source, IReadOnlyList<int> Rows, string Name);
+    /// <summary>
+    /// Some rows of a table, in its order: what the table is narrowed to somewhere (Ctx.Among). What is worked out of them
+    /// (the order of a window over them, what a group of them comes to, the sums of a cumsum) is kept with them, by the call
+    /// that asks and the group of it (`by`): there for the next of them that asks, and gone with them. (Kept by a name of
+    /// the rows in the book's own tables, a question of 20,000 groups left 20,000 windows behind it, and made a text of
+    /// each to look by on every row.)
+    /// </summary>
+    internal sealed class RowSet(TableData source, IReadOnlyList<int> rows)
+    {
+        public TableData Source => source;
+        public IReadOnlyList<int> Rows => rows;
+
+        readonly Dictionary<(CallExpr Call, string Group, char What), object> _kept = new();
+
+        public T? Kept<T>(CallExpr call, string group, char what) where T : class
+        {
+            lock (_kept) return _kept.TryGetValue((call, group, what), out var kept) ? (T)kept : null;
+        }
+
+        /// <summary>Keeps it, unless another came first: the one kept is returned.</summary>
+        public T Keep<T>(CallExpr call, string group, char what, T made) where T : class
+        {
+            lock (_kept)
+            {
+                if (_kept.TryGetValue((call, group, what), out var kept)) return (T)kept;
+                _kept[(call, group, what)] = made;
+                return made;
+            }
+        }
+    }
 
     // A formula on a row of a table. In a pivot, a column's formula sees the rows behind its row,
     // and a cell's formula only those that also belong to its column.
@@ -1076,7 +1104,8 @@ public sealed partial class Workbook
             rows = pivot.Rows(ctx.Row, ctx.Cell);
             // (What it reads on each of them, a window or an aggregate, is of the rows behind the pivot's row: of a cell,
             // those of its row too, as the columns spread out share the rows of one group between them.)
-            ctx = ctx.Amid(new RowSet(source, pivot.Rows(ctx.Row), $"{ctx.Table!.Name}\u001e{ctx.Row}"));
+            // (One for the row of the pivot: what is worked out of its rows is there for every cell and column of it.)
+            ctx = ctx.Amid(pivot.Narrowed(ctx.Row, source));
         }
 
         // The rows, step by step: those of the same values as this row (`by`), those a condition keeps (`where`), and of a
@@ -1087,7 +1116,9 @@ public sealed partial class Workbook
             // (Of a whole table, or of the rows it is narrowed to: what a group of them comes to is the same on each row that asks.)
             bool all = rows is AllRows || among != null;
             if (MatchedBy(call, ctx, source, ref rows, out var here) is { } unmatched) return unmatched;
-            if (all && (here.Length > 0 || among != null) && rows.Count > FewRows && OfItsGroup(call, source, ctx)) return OfGroup(call, ctx, source, rows, here, direct, among);
+            // (All the rows a table is narrowed to: kept with them however few, once for the rows of a group that ask it,
+            // `count(where 金額 > avg(金額))` in a pivot of many small groups.)
+            if (all && (here.Length > 0 ? rows.Count > FewRows : among != null) && OfItsGroup(call, source, ctx)) return OfGroup(call, ctx, source, rows, here, direct, among);
             if (KeptWhere(call, ctx, source, ref rows) is { } told) return told;
         }
 
@@ -1236,9 +1267,10 @@ public sealed partial class Workbook
     // (`among`: of the rows the table is narrowed to, which they are.)
     Value OfGroup(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Value[] here, Column? direct, RowSet? among = null)
     {
-        var at = (call, source, GroupText(here) + among?.Name);
+        var at = (call, source, GroupText(here));
         Calc? known;
-        lock (_ofGroups) _ofGroups.TryGetValue(at, out known);
+        if (among != null) known = among.Kept<Calc>(call, at.Item3, 'g');
+        else lock (_ofGroups) _ofGroups.TryGetValue(at, out known);
         if (known == null)
         {
             known = Remember(() =>
@@ -1246,7 +1278,8 @@ public sealed partial class Workbook
                 var kept = rows;
                 return KeptWhere(call, ctx, source, ref kept) ?? OverRows(call, ctx, source, kept, direct);
             });
-            lock (_ofGroups) _ofGroups[at] = known;
+            if (among != null) among.Keep(call, at.Item3, 'g', known);
+            else lock (_ofGroups) _ofGroups[at] = known;
         }
         else Recall(known);
         return (Value)known.Made!;
@@ -1315,7 +1348,7 @@ public sealed partial class Workbook
     Value? InWindow(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, Column? direct, RowSet? among)
     {
         if (ByHere(call, ctx, source, out var here) is { } bad) return bad;
-        string group = GroupText(here) + among?.Name;
+        string group = GroupText(here);
         var (w, wrong) = Window(call, ctx, source, here, group, among);
         if (w == null) return wrong!;
         int at = w.At(ctx.Row);
@@ -1328,7 +1361,7 @@ public sealed partial class Workbook
         // the next answer after a request).
         if (call.Name == "next") return after >= w.Counting.Length ? EmptyValue.NoRow : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]]));
         int upTo = found >= 0 ? found + 1 : ~found;
-        if (Cumsum(call, ctx, source, w, group, direct, upTo) is { } summed) return summed;
+        if (Cumsum(call, ctx, source, w, group, direct, upTo, among) is { } summed) return summed;
         rows = [.. w.Counting.Take(upTo).Select(p => w.Order[p])];
         return null;
     }
@@ -1363,7 +1396,8 @@ public sealed partial class Workbook
     (WindowRows? Rows, ErrorValue? Wrong) Window(CallExpr call, Ctx ctx, TableData source, Value[] here, string group, RowSet? among)
     {
         Calc? known;
-        lock (_windows) _windows.TryGetValue((call, source, group), out known);
+        if (among != null) known = among.Kept<Calc>(call, group, 'w');
+        else lock (_windows) _windows.TryGetValue((call, source, group), out known);
         if (known == null)
         {
             known = Remember(() =>
@@ -1375,7 +1409,8 @@ public sealed partial class Workbook
                     if (MatchedOn(call.By[b], here[b], source, ref rows) is { } unmatched) return unmatched;
                 return WindowOf(call, ctx, source, rows);
             });
-            lock (_windows) _windows[(call, source, group)] = known;
+            if (among != null) among.Keep(call, group, 'w', known);
+            else lock (_windows) _windows[(call, source, group)] = known;
         }
         else Recall(known);
         return known.Made is WindowRows made ? (made, null) : (null, (ErrorValue)known.Made!);
@@ -1436,11 +1471,12 @@ public sealed partial class Workbook
 
     // The sum of the first upTo rows that count; null when it is to be added up as before (asked again while it is being
     // worked out, or too large a number).
-    Value? Cumsum(CallExpr call, Ctx ctx, TableData source, WindowRows w, string group, Column? direct, int upTo)
+    Value? Cumsum(CallExpr call, Ctx ctx, TableData source, WindowRows w, string group, Column? direct, int upTo, RowSet? among)
     {
         if (t_beside != null) Alone("adding up the rows before this one");
         CumsumRows? s;
-        lock (_cumsums)
+        if (among != null) s = among.Kept<CumsumRows>(call, group, 'c') ?? among.Keep(call, group, 'c', new CumsumRows());
+        else lock (_cumsums)
             if (!_cumsums.TryGetValue((call, source, group), out s)) _cumsums[(call, source, group)] = s = new CumsumRows();
         lock (s)
         {
