@@ -930,6 +930,33 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('soro.openPreview');
     });
 
+    await step('what a book masks is not shown by its preview, in the rows or in what a filter chooses from; and the sign is not typed into the file', async () => {
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-mask-'));
+        const csvText = 'id,note\na,password=hunter2hunter2\nb,plain\n';
+        fs.writeFileSync(path.join(place, 'items.csv'), csvText);
+        fs.writeFileSync(path.join(place, 'items.soro'), 'mask secrets\ntable items from items.csv\n  key id\n');
+        const maskDoc = await vscode.workspace.openTextDocument(path.join(place, 'items.soro'));
+        await vscode.window.showTextDocument(maskDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+        const shown = await until('the preview of the book', () => api.preview(maskDoc.uri.toString()));
+        const cells = async () => (await shown.rows(0, 50, 'items')).rows.map(r => r.cells.join('|'));
+        await until('the rows of the table', async () => JSON.stringify(await cells()) === JSON.stringify(['a|password= ‹secret›', 'b|plain']));
+        assert.ok(!JSON.stringify(api.shown(maskDoc.uri.toString())).includes('hunter2'), 'the book the page was given shows the secret');
+        const values = (await shown.values(1, 'items')).values;
+        assert.deepStrictEqual(values.map(v => v.shown || v.value).sort(), ['password= ‹secret›', 'plain']);
+        // Chosen, the value itself is what is asked for.
+        const secret = values.find(v => v.shown).value;
+        assert.strictEqual(await shown.filter([{ column: 1, text: '', values: [secret] }], 'items'), undefined);
+        assert.deepStrictEqual(await cells(), ['a|password= ‹secret›']);
+        await shown.filter([], 'items');
+        const refused = await shown.set(0, 1, 'password= ‹secret›', 'items');
+        assert.ok(refused && refused.bad, `the sign was written: ${JSON.stringify(refused)}`);
+        assert.strictEqual(fs.readFileSync(path.join(place, 'items.csv'), 'utf8'), csvText);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        await vscode.window.showTextDocument(bookDoc, vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview');
+    });
+
     await step('a pivot is put together otherwise from its preview: the lines of the book are written anew, as a step Undo takes back', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-fields-'));
         const sample = path.join(__dirname, '..', '..', '..', '..', 'samples', 'outline');
