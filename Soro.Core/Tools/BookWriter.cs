@@ -54,6 +54,25 @@ public static partial class BookWriter
         return (written, message);
     }
 
+    /// <summary>
+    /// Writes a book's text: its line ends as the book on the disk has them (CRLF stays CRLF: what is written is not a
+    /// diff of every line, nor a book of both kinds), and beside it first, then in its place.
+    /// </summary>
+    internal static void WriteBook(string path, string text)
+    {
+        var full = Path.GetFullPath(path);
+        text = text.Replace("\r\n", "\n");
+        if (File.Exists(full) && File.ReadAllText(full).Contains("\r\n")) text = text.Replace("\n", "\r\n");
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        var temp = full + ".soro-saving";
+        try
+        {
+            File.WriteAllText(temp, text, new System.Text.UTF8Encoding(false));
+            File.Move(temp, full, overwrite: true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
     static (bool Written, string Message) Proposed(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows)
     {
         if (!path.EndsWith(".soro", StringComparison.OrdinalIgnoreCase)) return (false, "A book's file name ends with .soro.");
@@ -118,8 +137,7 @@ public static partial class BookWriter
                 + (File.Exists(full) ? " (the book on the disk is as it was)" : ": there is no file yet, so give the whole `text` again (`edits` change a book that is on the disk)")
                 + $".\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}");
 
-        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        File.WriteAllText(full, result);
+        WriteBook(full, result);
         var trial = wb.Sampled.Count == 0 ? ""
             : $"\n\nChecked on part of the files, and written: {string.Join("; ", wb.Sampled)}. The numbers below are of those files only. "
               + "The whole is read when the book is asked (soro_readBook, soro_query), which may take a while; try a pattern on one folder first.";

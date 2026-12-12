@@ -114,6 +114,20 @@ public class ToolTests
     }
 
 
+    [Fact]
+    public void A_book_written_with_CRLF_stays_CRLF_when_it_is_edited_or_proposed_again()
+    {
+        var dir = TestDirs.New();
+        var path = Path.Combine(dir, "book.soro");
+        File.WriteAllText(path, "value a = 1\r\nvalue b = 2\r\n");
+        Assert.True(BookWriter.Propose(path, null, [new TextEdit("value b = 2", "value b = 3\nvalue c = 4")]).Written);
+        Assert.Equal("value a = 1\r\nvalue b = 3\r\nvalue c = 4\r\n", File.ReadAllText(path));
+        Assert.True(BookWriter.Propose(path, "value a = 5\nvalue b = 6\n", null).Written);
+        Assert.Equal("value a = 5\r\nvalue b = 6\r\n", File.ReadAllText(path));
+        Assert.Equal(["book.soro"], Directory.GetFiles(dir).Select(Path.GetFileName));
+    }
+
+
     // ---- changing rows ----
 
     [Fact]

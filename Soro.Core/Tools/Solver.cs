@@ -191,7 +191,7 @@ public static class Solver
         bool written = false;
         if (result.Solved && result.Text != null && write)
         {
-            File.WriteAllText(path, text.Contains("\r\n") ? result.Text.Replace("\n", "\r\n") : result.Text, new System.Text.UTF8Encoding(false));
+            BookWriter.WriteBook(path, result.Text);
             written = true;
         }
         return (result, Report(result, written));
