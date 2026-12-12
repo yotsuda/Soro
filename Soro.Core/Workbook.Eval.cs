@@ -310,6 +310,7 @@ public sealed partial class Workbook
         }
         else if (_tables.TryGetValue(head, out var table))
         {
+            if (!table.Built) return Unmade(table);
             if (p.Segs.Count < 2)
                 return Err("SR206", $"'{head}' is a table: write {head}[key].column for one cell, or an aggregate like sum({head}.column)");
 
@@ -906,6 +907,11 @@ public sealed partial class Workbook
         return files.Count == 0 ? EmptyValue.Instance : new DateTimeValue(files.Max(File.GetLastWriteTime));
     }
 
+    // A table read while the tables are made, before it is: each that can be is made after those it reads, so this one
+    // reads one that reads it (Build). It is said, not read as having no rows.
+    static Value Unmade(TableData t) =>
+        Err("SR215", $"'{t.Name}' is read while the tables are made, before it is made: it reads, in turn, what reads it here (a `where`, or a column a `where` or a pivot reads)");
+
     // `first(全体 where 内容 has "UserHost.dll")`, `last(…)`: the first or the last row of a table, in its order, that the
     // condition holds for (empty: none). Its columns after a point, and `.at`, where it is written: what a finding says of
     // one row (its time, its place, how long after another) is read from the book, not written by hand (DESIGN.md §11.107).
@@ -913,6 +919,7 @@ public sealed partial class Workbook
     {
         if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out var t) || c.By.Count > 0 || c.Sort != null)
             return Err("SR216", $"{c.Name}(TABLE where CONDITION) is the {c.Name} row of a table, in its order, that the condition holds for: {c.Name}(全体 where 内容 has \"timeout\").時刻, {c.Name}(…).at");
+        if (!t.Built) return Unmade(t);
         // The same row on whatever row asks, when the condition reads only the table's own rows: found once, not once a
         // row of a column that says it (each of which would go through the table).
         Calc? known;
@@ -985,6 +992,7 @@ public sealed partial class Workbook
         // The rows are only read here, never changed: a pivot's rows are used as they are, and "all of them" is not written out.
         IReadOnlyList<int> rows;
         PivotGroups? pivot = null;
+        if (source is { Built: false }) return Unmade(source);
         if (source != null) rows = new AllRows(source.RowCount);
         else if (!window && ctx.Pivot != null) { source = ctx.Table!.Source!; pivot = ctx.Pivot; rows = []; }
         else if (!window && ctx.Group is { } asked) { source = asked.Source; rows = asked.Rows; }

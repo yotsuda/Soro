@@ -327,6 +327,79 @@ public sealed partial class Workbook
         return $"{whole.Count} paths begin with \"{folder}\": write `folder \"{folder}\"` once at the margin, and each path from there (`from \"{string.Join("/", whole[0].Parts.Skip(common))}\"`)";
     }
 
+    // `where`, `sort`, `top` under a table that reads a file (or holds its own rows): two tables, one seen (DESIGN.md §11.47).
+    static bool Chooses(TableData t) =>
+        t.Decl.SourceTable == null && t.Decl.Parts.Count == 0 && (t.Decl.Where != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null);
+
+    // Makes a table that waits to be made, if what it is made of is made (with `waits`, the tables it reads too). False:
+    // it waits still.
+    bool Make(TableData t, bool waits)
+    {
+        if (waits && ReadWhileMade(t).Any(r => !r.Built)) return false;
+        if (Chooses(t))
+        {
+            // The rows of the file (or the book), with every column calculated in their order, are a table without a
+            // name; this one is made from it, as one made from another is: some of those rows, in another order, the
+            // columns those of the table under it.
+            var reads = Reading(t);
+            t.Reads = reads;
+            t.Source = reads;
+            t.Origin = reads.Origin;
+            t.Files = reads.Files;
+            Choose(t, reads);
+            foreach (var c in t.Columns) c.Decl = c.LinkedTo!.Decl;
+            t.Keys.AddRange(reads.Keys.Select(k => t.Find(k.Name)!));
+            Allocate(t);
+            t.Built = true;
+            return true;
+        }
+        // Several sources, one under another: those that are tables are made first.
+        if (t.Decl.Parts.Count > 0)
+        {
+            if (t.Decl.Parts.Any(p => !p.IsFile && _tables.TryGetValue(p.Source, out var part) && !part.Built && part != t)) return false;
+            Derive(t, Union(t));
+            t.Origin = string.Join(", ", t.Decl.Parts.Select(p => p.Source == p.Alias ? p.Source : $"{p.Source} as {p.Alias}"));
+            ApplyDeclarations(t);
+            // The columns in the order the table says them (those it says for each source, and those it
+            // calculates for every row), then those the sources have by one name.
+            var said = t.Decl.Cols.Select(c => c.Name).Distinct().ToList();
+            var ordered = t.Columns.OrderBy(c => said.IndexOf(c.Name) is >= 0 and var at ? at : int.MaxValue).ToList();
+            t.Columns.Clear();
+            t.Columns.AddRange(ordered);
+            t.Built = true;
+            return true;
+        }
+        if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source))
+            Error("SR201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab, for rows of JSON with .jsonl, .ndjson, .json or .log, for columns at fixed places with .txt, .dat or .prn)", t.Decl.At, t.Name);
+        else if (!source.Built) return false;
+        // (A table joined is read while this one is made: it is made first.)
+        else if (t.Decl.Joins.Any(j => _tables.TryGetValue(j.Table, out var joined) && !joined.Built && joined != t)) return false;
+        else Derive(t, source);
+        ApplyDeclarations(t);
+        t.Built = true;
+        return true;
+    }
+
+    // The tables a table may read while it is made, besides those it is made of and joins: named in its `where`, and in
+    // the columns it and the tables under it calculate (a `where`, a `sort`, a pivot's rows read those).
+    List<TableData> ReadWhileMade(TableData t)
+    {
+        var under = new HashSet<TableDecl>();
+        var named = new HashSet<string>();
+        for (var d = t.Decl; d != null && under.Add(d); d = d.SourceTable is { } s && _tables.TryGetValue(s, out var from) ? from.Decl : null)
+        {
+            if (d.Where != null) named.UnionWith(Names(d.Where.Root));
+            foreach (var c in d.Cols)
+            {
+                if (c.Formula != null) named.UnionWith(Names(c.Formula.Root));
+                foreach (var f in c.ByPart ?? []) named.UnionWith(Names(f.Root));
+            }
+            foreach (var p in d.Parts.Where(p => !p.IsFile)) if (_tables.TryGetValue(p.Source, out var part)) under.Add(part.Decl);
+            foreach (var j in d.Joins) if (_tables.TryGetValue(j.Table, out var joined)) under.Add(joined.Decl);
+        }
+        return [.. named.Select(n => _tables.GetValueOrDefault(n)).OfType<TableData>().Where(r => !under.Contains(r.Decl)).Distinct()];
+    }
+
     void Build()
     {
         foreach (var v in Decl.Values)
@@ -352,24 +425,9 @@ public sealed partial class Workbook
         foreach (var t in Tables.Where(t => t.Decl.SourceTable == null && t.Decl.Parts.Count == 0))
         {
             if (t.Decl.Joins.Count > 0)
-                Error("SR240", $"a `join` is written in a table made from another: write `table NAME from {t.Name}`, and the `join` under it", t.Decl.Joins[0].At, t.Name);
-            // `where`, `sort`, `top` under it: two tables, one seen (DESIGN.md §11.47). The rows of the file (or the book), with
-            // every column calculated in their order, are a table without a name; this one is made from it, as one made
-            // from another is: some of those rows, in another order, the columns those of the table under it.
-            if (t.Decl.Where != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null)
-            {
-                var reads = Reading(t);
-                t.Reads = reads;
-                t.Source = reads;
-                t.Origin = reads.Origin;
-                t.Files = reads.Files;
-                Choose(t, reads);
-                foreach (var c in t.Columns) c.Decl = c.LinkedTo!.Decl;
-                t.Keys.AddRange(reads.Keys.Select(k => t.Find(k.Name)!));
-                Allocate(t);
-                t.Built = true;
-                continue;
-            }
+                Error("SR240", $"a `join` is written in a table made from another: write `table NAME from {t.Name}`, and the `join` under it", t.Decl.At, t.Name);
+            // (Some rows of the file, `where`: made below, with those made from another table, as it may read one.)
+            if (Chooses(t)) continue;
             if (t.Decl.SourceFile != null) LoadCsv(t); else LoadInline(t);
             // (Rows written in the book are said all by the statements; a file that is not there, by the table's.)
             t.Rows ??= Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), []);
@@ -378,42 +436,17 @@ public sealed partial class Workbook
             t.Built = true;
         }
 
-        for (bool progress = true; progress;)
+        // Each once what it is made from is made, and the tables it reads while it is made (its `where`, a pivot's rows):
+        // otherwise a table read before it is made is read as having no rows. When nothing more can be made so (each
+        // reads one that waits for it), the first that waits only for what it reads is made all the same, in the book's
+        // order: what it reads of one not made yet is an error that says so (SR215), not a value.
+        while (true)
         {
-            progress = false;
-            foreach (var t in Tables.Where(t => !t.Built))
-            {
-                // Several sources, one under another: those that are tables are made first.
-                if (t.Decl.Parts.Count > 0)
-                {
-                    if (t.Decl.Parts.Any(p => !p.IsFile && _tables.TryGetValue(p.Source, out var part) && !part.Built && part != t)) continue;
-                    Derive(t, Union(t));
-                    t.Origin = string.Join(", ", t.Decl.Parts.Select(p => p.Source == p.Alias ? p.Source : $"{p.Source} as {p.Alias}"));
-                    ApplyDeclarations(t);
-                    // The columns in the order the table says them (those it says for each source, and those it
-                    // calculates for every row), then those the sources have by one name.
-                    var said = t.Decl.Cols.Select(c => c.Name).Distinct().ToList();
-                    var ordered = t.Columns.OrderBy(c => said.IndexOf(c.Name) is >= 0 and var at ? at : int.MaxValue).ToList();
-                    t.Columns.Clear();
-                    t.Columns.AddRange(ordered);
-                    t.Built = true;
-                    progress = true;
-                    continue;
-                }
-                else if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source))
-                {
-                    Error("SR201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab, for rows of JSON with .jsonl, .ndjson, .json or .log, for columns at fixed places with .txt, .dat or .prn)", t.Decl.At, t.Name);
-                }
-                else if (!source.Built) continue;
-                // (A table joined is read while this one is made: it is made first.)
-                else if (t.Decl.Joins.Any(j => _tables.TryGetValue(j.Table, out var joined) && !joined.Built && joined != t)) continue;
-                else Derive(t, source);
-
-                ApplyDeclarations(t);
-                t.Built = true;
-                progress = true;
-            }
+            bool progress = false;
+            foreach (var t in Tables.Where(t => !t.Built)) progress |= Make(t, waits: true);
+            if (!progress && !Tables.Where(t => !t.Built).Any(t => Make(t, waits: false))) break;
         }
+
         foreach (var t in Tables.Where(t => !t.Built))
         {
             Error("SR215", t.Decl.Parts.Count > 0 ? $"table '{t.Name}' is made from a table that is made from '{t.Name}'"
