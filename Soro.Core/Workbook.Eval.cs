@@ -1053,9 +1053,16 @@ public sealed partial class Workbook
             if (here is ErrorValue) return here;
             // (An empty cell is not the empty text, as the index matches them: its window is another, DESIGN.md §11.52.)
             group?.Append(here is EmptyValue ? "\u0000" : KeyText(here)).Append('\u001f');
-            // Over a whole table, the rows that match are looked up, not searched for: each row of
-            // this table asks the same question of the other one.
-            if (rows is AllRows && Matching(source, col, here) is { } found) { rows = found; continue; }
+            // Over a whole table, the rows that match are looked up, not searched for: each row of this table asks the
+            // same question of the other one. Where the search would stop (a cell failed, a kind that cannot be compared),
+            // that row says what it would; should it not, the search is made.
+            if (rows is AllRows && Matching(source, col, here) is { } found)
+            {
+                if (found.Rows != null) { rows = found.Rows; continue; }
+                var stopped = Read(source, found.Stop, col);
+                if (stopped is ErrorValue) return stopped;
+                if (Equal(stopped, here) == null) return Err("SR303", $"cannot match by '{name}': it is {Kind(stopped)} in '{source.Name}' and {Kind(here)} here");
+            }
             var kept = new List<int>();
             foreach (int r in rows)
             {
@@ -1288,41 +1295,44 @@ public sealed partial class Workbook
 
     // ---- matching `by` ----
 
-    // The rows of a column by what they hold, made once for a table and a column.
+    // The rows of a column by what they hold, made once for a table and a column: as far as the search row by row goes
+    // (to the first cell that failed), with where it would stop for each kind of value that may not be compared.
     sealed class MatchIndex
     {
         public readonly Dictionary<Value, List<int>> Rows = new();
-        public readonly HashSet<string> Kinds = [];              // what kinds of value the column holds, empty cells aside
-        public readonly HashSet<string> Tables = [];          // the tables its cells point into, when they are rows
-        public bool Failed;                                      // a cell of it failed, or cannot be put in an index
+        public readonly Dictionary<string, int> Kinds = [];       // what kinds of value the column holds (empty cells aside), each with its first row
+        public readonly Dictionary<string, int> Tables = [];      // the tables its cells point into, when they are rows, each with its first row
+        public int Failed = -1;                                   // the first cell that failed (the search stops there), or -1
     }
 
     readonly Dictionary<(TableData, Column), Calc> _matchIndexes = new();
     static readonly List<int> NoRows = [];
 
-    // What two values are matched by: a row stands for its key (as Equal has it), a number for its
-    // amount (its unit is checked apart, as a kind). Null: a row of a table with a key of several columns.
-    Value? MatchKey(Value v) => v switch
+    // What two values are matched by, as Equal has them the same: a row stands for its key (a row of a table keyed by
+    // several columns, for itself), a number for its amount (its unit is checked apart, as a kind), a day for its start
+    // (a day and a time at its midnight are the same).
+    Value MatchKey(Value v) => v switch
     {
-        RowValue r => Of(r) is { Keys.Count: 1 } of ? MatchKey(Read(of, r.Row, of.Keys[0])) : null,
+        RowValue r => Of(r) is { Keys.Count: 1 } of ? MatchKey(Read(of, r.Row, of.Keys[0])) : r,
         NumberValue n => new NumberValue(n.N, Unit.None),
+        DateValue d => new DateTimeValue(d.D.ToDateTime(TimeOnly.MinValue)),
         _ => v,
     };
 
     static string MatchKind(Value key, Value original) => original switch
     {
         NumberValue n => n.Unit.IsAny ? "number" : $"number in {n.Unit}",
-        RowValue => "row",
+        RowValue r => $"row of {r.Table}",
         _ => key.GetType().Name,
     };
 
     /// <summary>
-    /// The rows of a table whose column equals a value, in order, from an index: the same rows the
-    /// search row by row finds. Null when the index cannot say so for sure (a failed cell in the
-    /// column, or kinds of value that cannot be compared): then the search is made, and reports
-    /// what is wrong as it always did.
+    /// The rows of a table whose column equals a value, in order, from an index: the same rows the search row by row
+    /// finds. Or the row that search would stop at, with what is wrong there (`Stop`): the first cell that failed, or the
+    /// first of a kind the value cannot be compared with. (Before, the search was made for every row that asked, when a
+    /// cell failed or the kinds were mixed: the rows times the rows.) Null when the value's own key cannot be told.
     /// </summary>
-    List<int>? Matching(TableData table, Column column, Value here)
+    (List<int>? Rows, int Stop)? Matching(TableData table, Column column, Value here)
     {
         Calc? known;
         lock (_matchIndexes) _matchIndexes.TryGetValue((table, column), out known);
@@ -1334,9 +1344,10 @@ public sealed partial class Workbook
                 for (int r = 0; r < table.RowCount; r++)
                 {
                     var v = Read(table, r, column);
-                    if (v is ErrorValue || MatchKey(v) is not { } key || key is ErrorValue) { made.Failed = true; break; }
-                    if (v is RowValue row) made.Tables.Add(row.Table);
-                    if (v is not EmptyValue) made.Kinds.Add(v is RowValue ? MatchKind(key, key) : MatchKind(key, v));
+                    var key = v is ErrorValue ? v : MatchKey(v);
+                    if (key is ErrorValue) { made.Failed = r; break; }
+                    if (v is RowValue row) made.Tables.TryAdd(row.Table, r);
+                    if (v is not EmptyValue) made.Kinds.TryAdd(v is RowValue ? MatchKind(key, key) : MatchKind(key, v), r);
                     if (!made.Rows.TryGetValue(key, out var list)) made.Rows[key] = list = [];
                     list.Add(r);
                 }
@@ -1346,20 +1357,25 @@ public sealed partial class Workbook
         }
         else Recall(known);
         var index = (MatchIndex)known.Made!;
-        if (index.Failed || MatchKey(here) is not { } wanted || wanted is ErrorValue) return null;
+        var wanted = MatchKey(here);
+        if (wanted is ErrorValue) return null;
 
+        int stop = index.Failed >= 0 ? index.Failed : int.MaxValue;
         if (here is not EmptyValue)
         {
             // Two rows are the same only in the same table; anything else is compared by kind.
-            if (here is RowValue hr && index.Tables.Any(t => t != hr.Table)) return null;
+            if (here is RowValue hr)
+                foreach (var (other, first) in index.Tables) if (other != hr.Table) stop = Math.Min(stop, first);
             var kind = here is RowValue ? MatchKind(wanted, wanted) : MatchKind(wanted, here);
-            foreach (var other in index.Kinds)
+            foreach (var (other, first) in index.Kinds)
             {
                 bool numbers = kind.StartsWith("number", StringComparison.Ordinal) && other.StartsWith("number", StringComparison.Ordinal);
-                if (other != kind && !(numbers && (kind == "number" || other == "number"))) return null;
+                if (other != kind && !(numbers && (kind == "number" || other == "number"))) stop = Math.Min(stop, first);
             }
         }
-        return index.Rows.GetValueOrDefault(wanted, NoRows);
+        if (stop != int.MaxValue) return (null, stop);
+        // (An empty cell is not the text "" here, as a window by the column has it: DESIGN.md §11.52.)
+        return (index.Rows.GetValueOrDefault(wanted, NoRows), -1);
     }
 
     Value AggregateOver(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)

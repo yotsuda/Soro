@@ -151,6 +151,34 @@ public class FormulaEdgeTests
     }
 
 
+    [Fact]
+    public void A_sum_by_a_column_of_days_and_times_mixed_or_with_a_failed_cell_is_looked_up_not_searched_for_on_every_row()
+    {
+        const int Rows = 6000;
+        var dir = TestDirs.New();
+        // 日: a day on even rows, the same day at midnight as a time on odd ones (Equal has them the same).
+        File.WriteAllText(Path.Combine(dir, "log.csv"), "日,量\n" + string.Concat(Enumerable.Range(0, Rows).Select(i => $"{(i % 2 == 0 ? $"2027-01-{i % 3 + 1:00}" : $"2027-01-{i % 3 + 1:00} 00:00:00")},1\n")));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var wb = new Workbook("""
+            table ログ from log.csv
+              col 日 : text
+              col 時 = if(日 has ":", datetime(日), date(日))
+              col 同じ日 = sum(ログ.量 by 時)
+              col 壊れ = if(量 = 1 and 日 = "2027-01-02", 1 / 0, 量)
+              col 壊れた日 = sum(ログ.量 by 壊れ)
+            """, dir);
+        var t = wb.FindTable("ログ")!;
+        // Each day's rows, a day or a time at its midnight: a third of them.
+        Assert.Equal(new NumberValue(Rows / 3, Unit.None), wb.GetCell(t, 0, t.Find("同じ日")!));
+        Assert.Equal(new NumberValue(Rows / 3, Unit.None), wb.GetCell(t, Rows - 1, t.Find("同じ日")!));
+        // A cell of the column matched by failed: every row says so, as the search row by row says it.
+        Assert.Equal("SR304", Assert.IsType<ErrorValue>(wb.GetCell(t, 0, t.Find("壊れた日")!)).Code);
+        for (int r = 0; r < Rows; r++) { wb.GetCell(t, r, t.Find("同じ日")!); wb.GetCell(t, r, t.Find("壊れた日")!); }
+        // (Looked up: the rows times the rows, searched, took minutes.)
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 20);
+    }
+
+
     [Theory]
     [InlineData("1,200", true, 1200)]
     [InlineData("1,200,000.5", true, 1200000.5)]
