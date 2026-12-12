@@ -1044,7 +1044,23 @@ public sealed partial class Workbook
             rows = pivot.Rows(ctx.Row, ctx.Cell);
         }
 
+        // The rows, step by step: those of the same values as this row (`by`), those a condition keeps (`where`), and of a
+        // window (cumsum, prev, next) those before this row in the order. Each step answers itself when it can.
         var group = window ? new System.Text.StringBuilder() : null;
+        if (MatchedBy(call, ctx, source, ref rows, group) is { } unmatched) return unmatched;
+        if (!window && KeptWhere(call, ctx, source, ref rows) is { } told) return told;
+        if (window && InWindow(call, ctx, source, ref rows, group!.ToString(), direct) is { } windowed) return windowed;
+
+        if (call.Name == "count" && call.Arg == null) return new NumberValue(rows.Count, Unit.None);
+
+        // A whole column of a table comes to the same on whatever row asks: `price / sum(price)` adds the column up once, not once a row.
+        bool whole = direct != null && rows is AllRows && call.By.Count == 0 && call.Where == null && !window;
+        return whole ? OfWholeColumn(call, ctx, source, rows, direct) : AggregateOver(call, ctx, source, rows, direct);
+    }
+
+    // The rows whose `by` columns hold what this row's do (the window's group, written as it goes). An error: what was wrong.
+    Value? MatchedBy(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, System.Text.StringBuilder? group)
+    {
         foreach (var name in call.By)
         {
             var col = source.Find(name);
@@ -1074,51 +1090,58 @@ public sealed partial class Workbook
             }
             rows = kept;
         }
+        return null;
+    }
 
-        // (Of cumsum, prev and next, `where` says which rows count: the row asking need not be one of them. See Window.)
-        if (call.Where != null && !window && rows is AllRows && ctx.Table == null && KeptByChunks(call.Where, ctx.Formula, source) is { } chunks)
+    // The rows a `where` keeps (chunk by chunk, when it can be told so). An answer: a count of them, or what was wrong.
+    // (Of cumsum, prev and next, `where` says which rows count: the row asking need not be one of them. See Window.)
+    Value? KeptWhere(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows)
+    {
+        if (call.Where == null) return null;
+        if (rows is AllRows && ctx.Table == null && KeptByChunks(call.Where, ctx.Formula, source) is { } chunks)
         {
             if (call.Name == "count" && call.Arg == null) return new NumberValue(chunks.Sum(c => c.Of.Rows.Length), Unit.None);
             var kept = new List<int>();
             foreach (var (first, of) in chunks) foreach (int r in of.Rows) kept.Add(first + r);
             rows = kept;
+            return null;
         }
-        else if (call.Where != null && !window)
+        var chosen = new List<int>();
+        foreach (int r in rows)
         {
-            var kept = new List<int>();
-            foreach (int r in rows)
-            {
-                var w = Chooses(Eval(call.Where, ctx.Inner(source, r)));
-                if (w is ErrorValue) return w;
-                if (w is not BoolValue wb) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
-                if (wb.B) kept.Add(r);
-            }
-            rows = kept;
+            var w = Chooses(Eval(call.Where, ctx.Inner(source, r)));
+            if (w is ErrorValue) return w;
+            if (w is not BoolValue wb) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
+            if (wb.B) chosen.Add(r);
         }
+        rows = chosen;
+        return null;
+    }
 
-        if (window)
-        {
-            var (w, wrong) = Window(call, ctx, source, rows, group!.ToString());
-            if (w == null) return wrong!;
-            int at = w.At(ctx.Row);
-            if (at < 0) return EmptyValue.Instance;
-            // The rows that count (`where`), by their place in the order: the last before this row, the first after it.
-            int found = Array.BinarySearch(w.Counting, at);
-            int before = found >= 0 ? found - 1 : ~found - 1, after = found >= 0 ? found + 1 : ~found;
-            if (call.Name == "prev") return before < 0 ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[before]]));
-            // The row after it: what comes next (the time until the next line, of the line before a silence; with `where`,
-            // the next answer after a request).
-            if (call.Name == "next") return after >= w.Counting.Length ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]]));
-            int upTo = found >= 0 ? found + 1 : ~found;
-            if (Cumsum(call, ctx, source, w, group!.ToString(), direct, upTo) is { } summed) return summed;
-            rows = [.. w.Counting.Take(upTo).Select(p => w.Order[p])];
-        }
+    // A window over the rows in their order: prev and next answer with the row before or after this one; cumsum, with
+    // what the rows up to it add up to, or leaves those rows to be added up. Null: the rows are those.
+    Value? InWindow(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, string group, Column? direct)
+    {
+        var (w, wrong) = Window(call, ctx, source, rows, group);
+        if (w == null) return wrong!;
+        int at = w.At(ctx.Row);
+        if (at < 0) return EmptyValue.Instance;
+        // The rows that count (`where`), by their place in the order: the last before this row, the first after it.
+        int found = Array.BinarySearch(w.Counting, at);
+        int before = found >= 0 ? found - 1 : ~found - 1, after = found >= 0 ? found + 1 : ~found;
+        if (call.Name == "prev") return before < 0 ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[before]]));
+        // The row after it: what comes next (the time until the next line, of the line before a silence; with `where`,
+        // the next answer after a request).
+        if (call.Name == "next") return after >= w.Counting.Length ? EmptyValue.Instance : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]]));
+        int upTo = found >= 0 ? found + 1 : ~found;
+        if (Cumsum(call, ctx, source, w, group, direct, upTo) is { } summed) return summed;
+        rows = [.. w.Counting.Take(upTo).Select(p => w.Order[p])];
+        return null;
+    }
 
-        if (call.Name == "count" && call.Arg == null) return new NumberValue(rows.Count, Unit.None);
-
-        // A whole column of a table comes to the same on whatever row asks: `price / sum(price)` adds the column up once, not once a row.
-        bool whole = direct != null && rows is AllRows && call.By.Count == 0 && call.Where == null && !window;
-        if (!whole) return AggregateOver(call, ctx, source, rows, direct);
+    // What a whole column comes to, worked out once for whatever row asks.
+    Value OfWholeColumn(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
+    {
         Calc? known;
         lock (_wholeColumns) _wholeColumns.TryGetValue((call, source), out known);
         if (known != null)
