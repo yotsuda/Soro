@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO.Compression;
-using System.Security;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -49,7 +48,7 @@ public static partial class XlsxExport
         foreach (var t in wb.Tables)
         {
             if (t.Columns.Count == 0) { notes.Add($"'{t.Name}' has no columns (its file was not read): it is left out."); continue; }
-            var sheet = new Sheet();
+            var sheet = new Sheet(notes, t.Name);
             var formats = t.Columns.Select(c => styles.For(Format(wb, t, c))).ToList();
 
             // What each column's cells are: a formula for every row, or values.
@@ -78,7 +77,11 @@ public static partial class XlsxExport
             }
 
             sheet.Row(t.Columns.Select(c => Cell.Text(c.Name, Styles.Header)));
-            for (int r = 0; r < t.RowCount; r++)
+            bool totals = t.Totals.Count > 0;
+            // (A sheet holds 1,048,576 rows, the header and the total among them: the rows past that are not written.)
+            int fits = Math.Min(t.RowCount, Sheet.MaxRows - 1 - (totals ? 1 : 0));
+            if (fits < t.RowCount) notes.Add($"'{t.Name}' has {t.RowCount:N0} rows, more than a sheet holds: the first {fits:N0} are written.");
+            for (int r = 0; r < fits; r++)
             {
                 sheet.Row(t.Columns.Select((column, c) =>
                 {
@@ -90,7 +93,6 @@ public static partial class XlsxExport
             // An Excel table has at least one row of data.
             if (t.RowCount == 0) sheet.Row(t.Columns.Select(_ => Cell.Blank));
 
-            bool totals = t.Totals.Count > 0;
             if (totals)
             {
                 sheet.Row(t.Columns.Select((column, c) =>
@@ -104,7 +106,7 @@ public static partial class XlsxExport
                 }));
             }
 
-            int dataRows = Math.Max(t.RowCount, 1);
+            int dataRows = Math.Max(fits, 1);
             var widths = t.Columns.Select((column, c) => Math.Clamp(
                 Enumerable.Range(0, Math.Min(t.RowCount, 100)).Select(r => TextReport.Width(wb.Format(wb.GetCell(t, r, column)))).Append(TextReport.Width(column.Name) + 2).Max() + 3, 8, 60)).ToList();
             var tableXml = TableXml(++tableId, tableNames[t], t, dataRows, totals);
@@ -117,14 +119,15 @@ public static partial class XlsxExport
         // Each a sheet, so that the workbook has every tab the preview has (DESIGN.md §11.116). What they show is
         // written as values: they are read off tables, whose sheets carry the formulas.
 
-        // (A cell as a spreadsheet takes it: a number as a number, else text.)
-        static Cell Plain(string text) => decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+        // (A cell as a spreadsheet takes it: a number as a number, else text. A number written with a 0 before its digits,
+        // 00123, is a code or a postcode, not 123: text, as it is written.)
+        static Cell Plain(string text) => !LeadingZero().IsMatch(text) && decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
             ? new Cell(null, n.ToString(CultureInfo.InvariantCulture), 0, null) : Cell.Text(text);
         static List<int> Widths(IEnumerable<IReadOnlyList<string>> rows, int columns) =>
             [.. Enumerable.Range(0, columns).Select(c => Math.Clamp(rows.Take(100).Select(r => c < r.Count ? TextReport.Width(r[c]) : 0).DefaultIfEmpty(0).Max() + 3, 8, 60))];
         foreach (var view in Variants.Views(wb))
         {
-            var sheet = new Sheet();
+            var sheet = new Sheet(notes, view.Name);
             var rows = view.Plain.Count == view.Rows.Count ? view.Plain : view.Rows;
             sheet.Row(view.Columns.Select(c => Cell.Text(c, Styles.Header)));
             foreach (var row in rows) sheet.Row(row.Select(Plain));
@@ -133,7 +136,7 @@ public static partial class XlsxExport
         foreach (var chart in wb.Charts)
         {
             // (The numbers it draws, a column for each line or set of bars: Excel draws the chart from them.)
-            var sheet = new Sheet();
+            var sheet = new Sheet(notes, chart.Name);
             var head = new List<string> { chart.X };
             head.AddRange(chart.Series.Select(s => chart.Unit.Length > 0 ? $"{s.Name} ({chart.Unit})" : s.Name));
             sheet.Row(head.Select(h => Cell.Text(h, Styles.Header)));
@@ -147,7 +150,7 @@ public static partial class XlsxExport
         {
             // (Its text, what it quotes put in, a line to a row, as rich text: see Markdown. A table in it, `| a | b |`,
             // a cell to a column.)
-            var sheet = new Sheet();
+            var sheet = new Sheet(notes, page.Name);
             var cells = new List<IReadOnlyList<string>>();
             foreach (var (row, texts) in Markdown.Rows(CsvExport.Page(wb, page)))
             {
@@ -165,7 +168,7 @@ public static partial class XlsxExport
         var defined = new List<(string Name, string Refers)>();
         if (wb.Decl.Values.Count > 0)
         {
-            var sheet = new Sheet();
+            var sheet = new Sheet(notes, "values");
             var sheetName = names.Sheet("values");
             sheet.Row([Cell.Text("value", Styles.Header), Cell.Text("", Styles.Header), Cell.Text("as written in the book", Styles.Header)]);
             var seen = new HashSet<string>();
@@ -185,7 +188,7 @@ public static partial class XlsxExport
 
         if (wb.Checks.Count > 0)
         {
-            var sheet = new Sheet();
+            var sheet = new Sheet(notes, "checks");
             sheet.Row([Cell.Text("check", Styles.Header), Cell.Text("on", Styles.Header), Cell.Text("holds", Styles.Header), Cell.Text("", Styles.Header)]);
             foreach (var check in wb.Checks)
             {
@@ -240,6 +243,9 @@ public static partial class XlsxExport
 
     [GeneratedRegex(@"^([A-Za-z]{1,3}[0-9]+|[Rr][0-9]*[Cc][0-9]*|[RrCc])$")]
     private static partial Regex LooksLikeACell();
+
+    [GeneratedRegex(@"^\s*[+-]?0[0-9]")]
+    private static partial Regex LeadingZero();
 
     // Names Excel accepts, each used once: for tables and named cells (letters, digits, _ and .; not
     // a cell's address), and for sheets (31 characters, none of : \ / ? * [ ]).
@@ -309,14 +315,22 @@ public static partial class XlsxExport
         }
     }
 
-    sealed class Sheet
+    sealed class Sheet(List<string> notes, string name)
     {
+        /// <summary>What a sheet of Excel holds: so many rows, so many characters in a cell.</summary>
+        public const int MaxRows = 1_048_576, MaxText = 32_767;
+
         readonly StringBuilder _rows = new();
         int _columns;
         public int Count { get; private set; }
 
+        /// <summary>Rows not written, past the last a sheet holds; cells whose text was cut to what a cell holds.</summary>
+        public int Dropped { get; private set; }
+        public int Cut { get; private set; }
+
         public void Row(IEnumerable<Cell> cells)
         {
+            if (Count == MaxRows) { Dropped++; return; }
             Count++;
             _rows.Append($"<row r=\"{Count}\">");
             int c = 0;
@@ -337,12 +351,20 @@ public static partial class XlsxExport
                 {
                     // An array formula says so, and which cells it fills: its own.
                     bool array = formula.StartsWith(ArrayMark);
-                    _rows.Append(array ? $"<f t=\"array\" ref=\"{ColumnName(c)}{Count}\">" : "<f>").Append(SecurityElement.Escape(array ? formula[1..] : formula)).Append("</f>");
+                    _rows.Append(array ? $"<f t=\"array\" ref=\"{ColumnName(c)}{Count}\">" : "<f>").Append(Escaped(array ? formula[1..] : formula)).Append("</f>");
                 }
-                if (cell.Value != null)
+                if (cell.Value is { } value)
+                {
+                    // (Text longer than a cell holds is cut there, not on half a character.)
+                    if (cell.Type is "inlineStr" or "str" && value.Length > MaxText)
+                    {
+                        value = value[..(char.IsHighSurrogate(value[MaxText - 1]) ? MaxText - 1 : MaxText)];
+                        Cut++;
+                    }
                     _rows.Append(cell.Type == "inlineStr"
-                        ? $"<is><t xml:space=\"preserve\">{SecurityElement.Escape(cell.Value)}</t></is>"
-                        : $"<v>{SecurityElement.Escape(cell.Value)}</v>");
+                        ? $"<is><t xml:space=\"preserve\">{Escaped(value)}</t></is>"
+                        : $"<v>{Escaped(value)}</v>");
+                }
                 _rows.Append("</c>");
             }
             _columns = Math.Max(_columns, c);
@@ -351,6 +373,8 @@ public static partial class XlsxExport
 
         public string Xml(IReadOnlyList<int> widths, bool tablePart, bool freeze, IReadOnlySet<int>? hidden = null)
         {
+            if (Dropped > 0) notes.Add($"'{name}' has {Count + Dropped:N0} rows, more than a sheet holds: the first {Count:N0} are written.");
+            if (Cut > 0) notes.Add($"'{name}': {Cut:N0} cell(s) held more text than a cell of Excel holds ({MaxText:N0} characters): each is cut there.");
             var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
             sb.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
             if (freeze) sb.Append("<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews>");
@@ -459,7 +483,7 @@ public static partial class XlsxExport
             if (look.Color != null) sb.Append($"<color rgb=\"{look.Color}\"/>");
             sb.Append($"<sz val=\"{look.Size.ToString(CultureInfo.InvariantCulture)}\"/>");
             if (look.Link) sb.Append("<u/>");
-            return sb.Append($"</rPr><t xml:space=\"preserve\">{SecurityElement.Escape(text)}</t></r>").ToString();
+            return sb.Append($"</rPr><t xml:space=\"preserve\">{Escaped(text)}</t></r>").ToString();
         }
 
         // A mark of Markdown in a line: what it holds is `bold`, `italic`, …; `lit` a character a backslash keeps as it is.
@@ -487,6 +511,31 @@ public static partial class XlsxExport
     }
 
     /// <summary>A1, B1, … Z1, AA1: the letters of a column counted from 1.</summary>
+    // Text as XML holds it. A character XML cannot hold (the ESC of a log's colours, NUL, other controls) is written as
+    // Excel writes it, _xHHHH_, which Excel reads back as the character; text that says _xHHHH_ itself has its _ so
+    // written (_x005F_), so that it is read as it was. (Escaped as before, they made the XML wrong, and Excel "repaired"
+    // the file by dropping what it could not read.)
+    internal static string Escaped(string s)
+    {
+        if (s.Length == 0) return s;
+        var sb = new StringBuilder(s.Length + 16);
+        for (int i = 0; i < s.Length; i++)
+        {
+            char ch = s[i];
+            if (ch == '_' && i + 6 < s.Length && s[i + 1] == 'x' && s[i + 6] == '_' && s.AsSpan(i + 2, 4).ContainsAnyExcept(HexDigits) == false)
+                sb.Append("_x005F_");
+            else if (ch is '\t' or '\n' or '\r' || ch >= 0x20 && ch is not ('￾' or '￿')) sb.Append(ch switch
+            {
+                '&' => "&amp;", '<' => "&lt;", '>' => "&gt;", '"' => "&quot;", '\'' => "&apos;",
+                _ => ch.ToString(),
+            });
+            else sb.Append($"_x{(int)ch:X4}_");
+        }
+        return sb.ToString();
+    }
+
+    static readonly System.Buffers.SearchValues<char> HexDigits = System.Buffers.SearchValues.Create("0123456789ABCDEFabcdef");
+
     internal static string ColumnName(int column)
     {
         var name = "";
@@ -499,13 +548,13 @@ public static partial class XlsxExport
         string last = ColumnName(t.Columns.Count);
         int end = 1 + dataRows + (totals ? 1 : 0);
         var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
-        sb.Append($"<table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" id=\"{id}\" name=\"{SecurityElement.Escape(name)}\" displayName=\"{SecurityElement.Escape(name)}\" ref=\"A1:{last}{end}\"");
+        sb.Append($"<table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" id=\"{id}\" name=\"{Escaped(name)}\" displayName=\"{Escaped(name)}\" ref=\"A1:{last}{end}\"");
         sb.Append(totals ? " totalsRowCount=\"1\">" : " totalsRowShown=\"0\">");
         sb.Append($"<autoFilter ref=\"A1:{last}{1 + dataRows}\"/><tableColumns count=\"{t.Columns.Count}\">");
         for (int c = 0; c < t.Columns.Count; c++)
         {
             var column = t.Columns[c];
-            sb.Append($"<tableColumn id=\"{c + 1}\" name=\"{SecurityElement.Escape(column.Name)}\"");
+            sb.Append($"<tableColumn id=\"{c + 1}\" name=\"{Escaped(column.Name)}\"");
             if (totals && t.Totals.ContainsKey(column.Name)) sb.Append(" totalsRowFunction=\"sum\"");
             else if (totals && c == 0) sb.Append(" totalsRowLabel=\"total\"");
             sb.Append("/>");
@@ -539,7 +588,7 @@ public static partial class XlsxExport
             if (custom.Count > 0)
             {
                 sb.Append($"<numFmts count=\"{custom.Count}\">");
-                for (int i = 0; i < custom.Count; i++) sb.Append($"<numFmt numFmtId=\"{164 + i}\" formatCode=\"{SecurityElement.Escape(custom[i])}\"/>");
+                for (int i = 0; i < custom.Count; i++) sb.Append($"<numFmt numFmtId=\"{164 + i}\" formatCode=\"{Escaped(custom[i])}\"/>");
                 sb.Append("</numFmts>");
             }
             sb.Append("<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Yu Gothic\"/></font><font><b/><sz val=\"11\"/><name val=\"Yu Gothic\"/></font></fonts>");
@@ -588,7 +637,7 @@ public static partial class XlsxExport
             int n = i + 1;
             Part($"xl/worksheets/sheet{n}.xml", xml);
             types.Append($"<Override PartName=\"/xl/worksheets/sheet{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
-            book.Append($"<sheet name=\"{SecurityElement.Escape(name)}\" sheetId=\"{n}\" r:id=\"rId{n}\"/>");
+            book.Append($"<sheet name=\"{Escaped(name)}\" sheetId=\"{n}\" r:id=\"rId{n}\"/>");
             rels.Append($"<Relationship Id=\"rId{n}\" Type=\"{rel}/worksheet\" Target=\"worksheets/sheet{n}.xml\"/>");
             if (tableXml == null) continue;
 
@@ -602,7 +651,7 @@ public static partial class XlsxExport
         if (defined.Count > 0)
         {
             book.Append("<definedNames>");
-            foreach (var (name, refers) in defined) book.Append($"<definedName name=\"{SecurityElement.Escape(name)}\">{SecurityElement.Escape(refers)}</definedName>");
+            foreach (var (name, refers) in defined) book.Append($"<definedName name=\"{Escaped(name)}\">{Escaped(refers)}</definedName>");
             book.Append("</definedNames>");
         }
         // Excel calculates every formula when it opens the file: what the book calculated is only what a viewer shows.

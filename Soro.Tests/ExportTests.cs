@@ -38,6 +38,53 @@ public class ExportTests
     }
 
     [Fact]
+    public void Text_XML_cannot_hold_is_written_as_Excel_writes_it_and_text_is_cut_where_a_cell_ends()
+    {
+        var dir = TestDirs.New();
+        var log = "\u001b[31mERROR\u001b[0m disk full";
+        var longText = new string('あ', 40_000);
+        File.WriteAllText(Path.Combine(dir, "log.csv"), $"id,message\n1,{log}\n2,_x0041_ as written\n3,{longText}\n", new System.Text.UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "book.soro"), """
+            table ログ from log.csv
+            """);
+        var target = Path.Combine(dir, "book.xlsx");
+        var result = XlsxExport.Write(Workbook.Load(Path.Combine(dir, "book.soro")), target);
+        using var zip = ZipFile.OpenRead(target);
+        var parts = zip.Entries.ToDictionary(e => e.FullName, e => { using var s = e.Open(); return XDocument.Load(s); });     // well formed
+
+        var texts = Sheet(parts, "ログ").Descendants(Main + "t").Select(t => t.Value).ToList();
+        Assert.Contains("_x001B_[31mERROR_x001B_[0m disk full", texts);       // Excel reads it back as ESC
+        Assert.Contains("_x005F_x0041_ as written", texts);                    // and this back as _x0041_, as written
+        Assert.Contains(texts, t => t.Length == 32_767 && t.All(ch => ch == 'あ'));
+        Assert.Contains(result.Notes, n => n.Contains("'ログ'") && n.Contains("32,767"));
+    }
+
+    [Fact]
+    public void A_code_written_with_a_0_before_its_digits_stays_text_on_the_sheet_of_a_view()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "book.soro"), """
+            table 郵便
+              key 番号, 月
+              col 件数
+              - "00123", 1月, 4
+            view 一覧 from 郵便
+              across 月
+              show 件数
+            """);
+        var target = Path.Combine(dir, "book.xlsx");
+        XlsxExport.Write(Workbook.Load(Path.Combine(dir, "book.soro")), target);
+        using var zip = ZipFile.OpenRead(target);
+        var parts = zip.Entries.ToDictionary(e => e.FullName, e => { using var s = e.Open(); return XDocument.Load(s); });
+        var cells = Sheet(parts, "一覧").Descendants(Main + "c").Where(c => c.Attribute("r")!.Value.EndsWith('2')).ToList();
+        Assert.Equal("00123", cells[0].Value);
+        Assert.Equal("inlineStr", cells[0].Attribute("t")!.Value);
+        Assert.Equal("4", cells[1].Value);
+    }
+
+
+
+    [Fact]
     public void Each_table_is_a_sheet_with_an_Excel_table_and_formulas_by_column_name()
     {
         var (result, parts) = Export("estimate/estimate.soro");
