@@ -67,6 +67,7 @@ public class CompletionAuditTests
     [InlineData("value x = su", "!x")]                                                  // not the value the line itself says
     [InlineData("table t from items\n  col price ", ":")]                               // a column the file has: its type, not a formula
     [InlineData("table t from items\n  col x ", "= :")]
+    [InlineData("table u from items, kinds\n  col ", "kind id? price? bought? twice? label? name = …")]         // of several sources, what only some have
     [InlineData("table t from items\n  total ", "price twice")]                         // what is added up is a number
     [InlineData("pivot p from items\n  rows kind\n  col all = sum(price)\n  total ", "all")]        // not the columns the rows are made of
     [InlineData("pivot p from items\n  rows kind\n  across id\n  cell sum(price)\n  total ", "cell")]

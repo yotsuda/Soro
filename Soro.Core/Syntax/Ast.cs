@@ -106,6 +106,12 @@ public sealed class ColDecl(string name, Statement at)
     /// </summary>
     public List<Formula>? ByPart { get; init; }
     public string? Note { get; init; }
+    /// <summary>Of a column calculated beside a source's own (<see cref="PartsBeside"/>), the name the book writes it by.</summary>
+    public string? Beside { get; init; }
+    /// <summary>`col 版?` in a table of several sources: empty in those that have no column of that name (DESIGN.md §11.122).</summary>
+    public bool Maybe { get; init; }
+    /// <summary>For each source (as <see cref="ByPart"/>), whether no line under the column says what it is there: it is the source's column of its name.</summary>
+    public bool[]? OfItself { get; init; }
 
     ColDecl[]? _parts;
 
@@ -134,8 +140,34 @@ public sealed class ColDecl(string name, Statement at)
         get
         {
             if (ByPart == null) return null;
-            if (_partsBeside == null) Interlocked.CompareExchange(ref _partsBeside, [.. ByPart.Select((f, i) => new ColDecl($"{name} (source {i + 1})", at) { Formula = f, TypeText = TypeText })], null);
+            if (_partsBeside == null) Interlocked.CompareExchange(ref _partsBeside, [.. ByPart.Select((f, i) => new ColDecl($"{name} (source {i + 1})", at) { Formula = f, TypeText = TypeText, Beside = name })], null);
             return _partsBeside;
+        }
+    }
+
+    ColDecl[]? _partsTyped;
+
+    /// <summary>The same, with the type alone: for a source whose own column it is (`col 額 : 円`, DESIGN.md §11.122).</summary>
+    public IReadOnlyList<ColDecl>? PartsTyped
+    {
+        get
+        {
+            if (ByPart == null) return null;
+            if (_partsTyped == null) Interlocked.CompareExchange(ref _partsTyped, [.. ByPart.Select(_ => new ColDecl(name, at) { TypeText = TypeText })], null);
+            return _partsTyped;
+        }
+    }
+
+    ColDecl[]? _absent;
+
+    /// <summary>The same, empty: for a source that has no column of the name of one said with `?` (<see cref="Maybe"/>).</summary>
+    public IReadOnlyList<ColDecl>? Absent
+    {
+        get
+        {
+            if (ByPart == null) return null;
+            if (_absent == null) Interlocked.CompareExchange(ref _absent, [.. ByPart.Select(_ => new ColDecl(name, at) { Formula = ExprParser.Parse("empty"), TypeText = TypeText })], null);
+            return _absent;
         }
     }
 }

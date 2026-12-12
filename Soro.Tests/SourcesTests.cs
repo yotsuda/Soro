@@ -98,7 +98,7 @@ public class SourcesTests
     [InlineData("table t from a.csv as a, b.csv\n", "'b.csv' has no name")]
     [InlineData("table t from a.csv as a, b.csv as a\n", "'a' names two sources")]
     [InlineData("table t from a.csv as a, b.csv as b\n  col y\n    a = when\n    a = when\n", "what 'y' is in 'a' is said once")]
-    [InlineData("table t from a.csv as a, b.csv as b\n  col y\n    a = when\n", "'b' has no column 'y': say what 'y' is in it, on a line under `col y`: b = FORMULA")]
+    [InlineData("table t from a.csv as a, b.csv as b\n  col y\n    a = when\n", "'b' has no column 'y': write `col y?` to have it empty there, or say what 'y' is there, on a line under `col y`: b = FORMULA")]
     public void What_is_not_written_so_is_said(string book, string says)
     {
         var dir = TestDirs.New();
@@ -119,10 +119,83 @@ public class SourcesTests
         const string book = "table 全 from a.csv as a, b.csv as b, c.csv as c\n  col 版\n";
         var said = Assert.Single(new Workbook(book, dir).Diagnostics);
         Assert.Equal(("SR205", 2), (said.Code, said.Line));
-        Assert.Equal("'全' has no column '版', as not each of its sources has one: a has it, b, c have not. Say what it is there, on a line under `col 版`: b, c = empty (or a formula of their columns)", said.Message);
+        Assert.Equal("'全' has no column '版', as not each of its sources has one: a has it, b, c have not. Write `col 版?`: empty in those (or say what it is there, on a line under it: b, c = a formula of their columns)", said.Message);
         Assert.Empty(new Workbook(book + "    b, c = empty\n", dir).Diagnostics);
+        Assert.Empty(new Workbook(book.Replace("col 版", "col 版?"), dir).Diagnostics);
         // One that none has is a new column's, as it was.
         Assert.Contains(new Workbook("table 全 from a.csv as a, b.csv as b\n  col 新\n", dir).Diagnostics, d => d.Message.Contains("'全' has no column '新' (columns: when); a new column needs a formula"));
+    }
+
+    // `col NAME?`: the sources' own column, empty in those that have none (DESIGN.md §11.122).
+    [Fact]
+    public void A_column_said_with_a_question_mark_is_empty_in_the_sources_that_lack_it()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "when,版,額\n1,x,10\n");
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "when,題\n2,t\n");
+        File.WriteAllText(Path.Combine(dir, "c.csv"), "when,版,額\n3,y,20\n");
+        string[] Of(string under, string from = "b.csv as b, a.csv as a, c.csv as c")
+        {
+            var wb = new Workbook($"table 全 from {from}\n  col when\n{under}", dir);
+            Assert.Empty(wb.Diagnostics);
+            return [.. Rows(wb, "全")];
+        }
+        Assert.Equal(["2|", "1|x", "3|y"], Of("  col 版?\n"));
+        // A source added later needs no line; a line under it is for one that says it another way.
+        Assert.Equal(["1|x|10", "3|y|20"], Of("  col 版?\n", "a.csv as a, c.csv as c"));
+        Assert.Equal(["2|t", "1|x", "3|y"], Of("  col 版?\n    b = 題\n"));
+        Assert.Equal(["2|", "1|x", "3|Y"], Of("  col 版?\n    note 版の番号\n    c = upper(版)\n"));
+        // With a type, and with a formula of the column: of the sources that have it.
+        Assert.Equal(["2|", "1|10円", "3|20円"], Of("  col 額? : 円\n").Select(r => r.Replace(" ", "")));
+        Assert.Equal(["2|", "1|X", "3|Y"], Of("  col 版? = upper(版)\n"));
+        Assert.Equal(["2|", "1|X", "3|Y"], Of("  col 版? = upper(版) : text\n"));
+        // It is a column of the table: added up, asked for, passed on to a table made from it.
+        var made = new Workbook("table 全 from b.csv as b, a.csv as a, c.csv as c\n  col 額? : 円\n  sort when\ntable 大 from 全\n  where 額 > 15円\nvalue 計 = sum(全.額 where 全.額 != empty)\n", dir);
+        Assert.Empty(made.Diagnostics);
+        Assert.Contains("30 円", made.Query("計"));
+        Assert.Equal(["20 円|3"], Rows(made, "大"));
+        Assert.Equal(["版", "題"], made.InSomeSources(made.FindTable("全")!).Select(c => c.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("b", made.InSomeSources(made.FindTable("全")!).Single(c => c.Name == "題").Having);
+    }
+
+    [Theory]
+    [InlineData("table 全 from a.csv as a, b.csv as b\n  col 版本?\n", "none of the sources of '全' has a column '版本'")]
+    [InlineData("table 全 from a.csv as a, b.csv as b\n  col 版?\n    b = 版\n", "'b' has no column '版'")]
+    [InlineData("table 全 from a.csv as a, b.csv as b\n  col 新? = upper(when)\n", "does not read it: write col 新 = upper(when)")]
+    [InlineData("table t from a.csv\n  col 版?\n", "`col 版?` is of a table of several sources")]
+    [InlineData("table t from a.csv\npivot p from t\n  rows 組? = upper(版)\n", "`col 組?` is of a table of several sources")]
+    public void A_question_mark_after_a_column_is_for_what_some_sources_have(string book, string says)
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "when,版\n1,x\n");
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "when\n2\n");
+        Assert.Contains(new Workbook(book, dir).Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains(says));
+    }
+
+    // A type on the column's line is that of each source's column (it was passed over without a word, DESIGN.md §11.122).
+    [Fact]
+    public void A_type_said_of_a_column_of_several_sources_is_that_of_each_sources_column()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "id,額\n001,10\n");
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "id,料\n002,20\n");
+        // (A table of the book has its types by its own lines: what is not of the type there is said, not made so.)
+        const string named = "table a from a.csv\n  col id : text\n  col 額 : 円\ntable b from b.csv\n  col id : text\n";
+        foreach (var (tables, from) in new[] { ("", "a.csv as a, b.csv as b"), (named, "a, b") })
+        {
+            var wb = new Workbook($"{tables}table 全 from {from}\n  col id : text\n  col 額 : 円\n    b = 料 * 1円\n  total 額\n", dir);
+            Assert.Empty(wb.Diagnostics);
+            Assert.Equal(["001|10 円", "002|20 円"], Rows(wb, "全"));
+        }
+        Assert.Contains(new Workbook("table a from a.csv\ntable b from a.csv\n  col 額 : 円\ntable 全 from a, b\n  col 額 : 円\n", dir).Diagnostics, d => d.Code == "SR302" && d.Message.Contains("'額' is declared 円"));
+        // What is not of the type is said, where it is.
+        File.WriteAllText(Path.Combine(dir, "c.csv"), "id,額\n003,two\n");
+        Assert.Contains(new Workbook("table 全 from a.csv as a, c.csv as c\n  col id\n  col 額 : 円\n", dir).Diagnostics, d => d.Severity == Severity.Error);
+        // None of them, some of them: said once, not for each source.
+        var none = Assert.Single(new Workbook("table 全 from a.csv as a, b.csv as b\n  col 新 : text\n", dir).Diagnostics);
+        Assert.Equal("none of the sources of '全' has a column '新' (a: id, 額; b: id, 料)", none.Message);
+        var some = Assert.Single(new Workbook("table 全 from a.csv as a, b.csv as b, b.csv as c\n  col 額 : 円\n", dir).Diagnostics);
+        Assert.Equal("'b', 'c' have no column '額': write `col 額?` to have it empty there, or say what '額' is there, on a line under `col 額`: b, c = FORMULA", some.Message);
     }
 
     // Each word a finding lists is one that is read there (DESIGN.md §11.120).

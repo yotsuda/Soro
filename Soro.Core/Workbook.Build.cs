@@ -842,6 +842,9 @@ public sealed partial class Workbook
         var mapped = t.Decl.Cols.Where(c => c.ByPart != null).ToList();
         // For each source, the name a column of the table has in it, where that is not the column's own (see PartsBeside).
         var beside = new List<Dictionary<string, string>>();
+        // The sources that have no column of a name the table takes of them (with `?`, empty there; else said).
+        var lacking = new Dictionary<ColDecl, List<string>>();
+        void Lacks(ColDecl column, string source) { if (!lacking.TryGetValue(column, out var those)) lacking[column] = those = []; those.Add(source); }
         for (int i = 0; i < t.Decl.Parts.Count; i++)
         {
             var p = t.Decl.Parts[i];
@@ -877,17 +880,35 @@ public sealed partial class Workbook
             // Its columns are read under the table by its name too (web.timestamp), as those of a joined table are.
             foreach (var c in part.Columns) (c.Alias, c.OfName) = (p.Alias, c.Name);
             var renamed = new Dictionary<string, string>();
+            // The source's own column with the type the table's line gives it (`col 額 : 円`; it was passed over without a
+            // word, DESIGN.md §11.122): read so from the source's file; of a table of the book, calculated beside its own.
+            void Typed(ColDecl column)
+            {
+                if (column.TypeText == null) return;
+                if (p.IsFile) { part.Decl.Cols.Add(column.PartsTyped![i]); return; }
+                var typed = column.PartsBeside![i];
+                part.Decl.Cols.Add(typed);
+                renamed[column.Name] = typed.Name;
+            }
             foreach (var column in mapped)
             {
+                // (`col 版?`: empty in a source that has none, whatever the column's line makes of it in the others.)
+                if (column.Maybe && column.OfItself![i] && part.Find(column.Name) == null)
+                {
+                    if (part.Columns.Count == 0) continue;      // (a source that could not be read: said where it was read)
+                    part.Decl.Cols.Add(column.Absent![i]);
+                    Lacks(column, p.Alias);
+                    continue;
+                }
                 // (The source's own column of that name, said as it is or not said: `web = 時刻` under `col 時刻`. It is the column.)
                 if (column.ByPart![i].Root is PathExpr { Segs: [NameSeg one] } && one.Name == column.Name)
                 {
+                    if (part.Find(column.Name) != null) Typed(column);
                     // (A source that could not be read has no columns: said once, where it was read, DESIGN.md §11.102.)
-                    if (part.Find(column.Name) == null && part.Columns.Count > 0)
-                        Error("SR205", $"'{p.Alias}' has no column '{column.Name}': say what '{column.Name}' is in it, on a line under `col {column.Name}`: {p.Alias} = FORMULA", column.At, t.Name);
+                    else if (part.Columns.Count > 0) Lacks(column, p.Alias);
                     continue;
                 }
-                if (column.ByPart[i].Root is PathExpr { Segs: [NameSeg by, NameSeg own] } && by.Name == p.Alias && own.Name == column.Name && part.Find(column.Name) != null) continue;
+                if (column.ByPart[i].Root is PathExpr { Segs: [NameSeg by, NameSeg own] } && by.Name == p.Alias && own.Name == column.Name && part.Find(column.Name) != null) { Typed(column); continue; }
                 // (The source has a column of that name, which the formula reads: the column calculated beside it.)
                 if (part.Find(column.Name) != null)
                 {
@@ -904,6 +925,18 @@ public sealed partial class Workbook
             part.PartAlias = p.Alias;
             part.Built = true;
             parts.Add(part);
+        }
+        foreach (var (column, those) in lacking)
+        {
+            var name = column.Name;
+            // (`?` is for what some lack: of a column none has, the name is written wrong.)
+            if (those.Count == parts.Count)
+                Error("SR205", $"none of the sources of '{t.Name}' has a column '{name}' ({string.Join("; ", parts.Select(p => $"{p.PartAlias}: {string.Join(", ", p.Columns.Where(c => c.Kind != ColumnKind.Computed).Select(c => c.Name))}"))})", column.At, t.Name, name);
+            else if (!column.Maybe)
+                Error("SR205", $"{string.Join(", ", those.Select(a => $"'{a}'"))} {(those.Count == 1 ? "has" : "have")} no column '{name}': write `col {name}?` to have it empty there, or say what '{name}' is there, on a line under `col {name}`: {string.Join(", ", those)} = FORMULA", column.At, t.Name, name);
+            // (A line under `col 版?` that says the source's own, which it has not: the line is wrong, not only empty.)
+            else if (t.Decl.Parts.Where((p, i) => those.Contains(p.Alias) && !column.OfItself![i]).Select(p => p.Alias).ToList() is { Count: > 0 } said)
+                Error("SR205", $"{string.Join(", ", said.Select(a => $"'{a}'"))} {(said.Count == 1 ? "has" : "have")} no column '{name}', which its line under `col {name}?` reads: without that line it is empty there", column.At, t.Name, name);
         }
 
         // The rows: those of the first source, then those of the next. For each source, which of its rows a row is (-1: none).
@@ -1944,7 +1977,7 @@ public sealed partial class Workbook
     string OfSources(TableData t, string name)
     {
         var having = t.Decl.Parts.Where(p => _keyed.TryGetValue($"{t.Key}/part {p.Alias}", out var part) && part.Find(name) != null).Select(p => p.Alias).ToList();
-        return having.Count == 0 ? "" : $"; '{name}' is a column of {string.Join(", ", having)}: `{having[0]}.{name}` here (empty in the rows of the others), or `col {name}` with what it is in each";
+        return having.Count == 0 ? "" : $"; '{name}' is a column of {string.Join(", ", having)}: `{having[0]}.{name}` here (empty in the rows of the others), or `col {name}?`, a column here too";
     }
 
     // `col 版` of a table of several sources, some of which have one: which have it and which have not, and the line that
@@ -1955,7 +1988,16 @@ public sealed partial class Workbook
         var having = parts.Where(p => p.Of!.Find(name) != null).Select(p => p.Alias).ToList();
         var lacking = parts.Where(p => p.Of!.Find(name) == null).Select(p => p.Alias).ToList();
         return having.Count == 0 || lacking.Count == 0 ? null
-            : $", as not each of its sources has one: {string.Join(", ", having)} {(having.Count == 1 ? "has" : "have")} it, {string.Join(", ", lacking)} {(lacking.Count == 1 ? "has" : "have")} not. Say what it is there, on a line under `col {name}`: {string.Join(", ", lacking)} = empty (or a formula of their columns)";
+            : $", as not each of its sources has one: {string.Join(", ", having)} {(having.Count == 1 ? "has" : "have")} it, {string.Join(", ", lacking)} {(lacking.Count == 1 ? "has" : "have")} not. Write `col {name}?`: empty in those (or say what it is there, on a line under it: {string.Join(", ", lacking)} = a formula of their columns)";
+    }
+
+    /// <summary>Of a table of several sources, the columns only some of them have, which it has not: what `col NAME?` may say.</summary>
+    public IReadOnlyList<(string Name, string Having)> InSomeSources(TableData t)
+    {
+        if (t.Decl.Parts.Count < 2) return [];
+        var parts = t.Decl.Parts.Select(p => (p.Alias, Of: _keyed.GetValueOrDefault($"{t.Key}/part {p.Alias}"))).Where(p => p.Of != null).ToList();
+        return [.. parts.SelectMany(p => p.Of!.Columns).Where(c => c.Kind != ColumnKind.Computed && Lexer.IsName(c.Name) && t.Find(c.Name) == null).Select(c => c.Name).Distinct()
+            .Select(n => (n, string.Join(", ", parts.Where(p => p.Of!.Find(n) != null).Select(p => p.Alias))))];
     }
 
     ColType ResolveType(ColDecl d, TableData t)

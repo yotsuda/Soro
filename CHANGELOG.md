@@ -52,7 +52,7 @@ The first release, as a preview.
   in the preview saves the files of the table in front; a tab with unsaved changes has a dot.
 - `[book]` **Several files as one table**: `from A.csv, B.csv` and `from runs/*.csv` put their rows one under another;
   `from web.log as web, db.csv as db` with `col 時刻 = web.timestamp, db.日時` makes one table of logs written in
-  different ways, sorted by time. `file()`, `stem()`, `ext()`, `path()`, `folder(n)`, `folderPath(n)`, `line()` and
+  different ways, sorted by time (`col 版?`: a column only some of them have, empty in the others). `file()`, `stem()`, `ext()`, `path()`, `folder(n)`, `folderPath(n)`, `line()` and
   `source()` say where a row is from.
 - `[book]` **Logs written as text** are read with `pattern "REGEX"` (its named groups are the columns; a line it does not
   find, such as a stack trace, stays with the row above). Text functions: `match`, `text`, `number`, `span`, `date`,

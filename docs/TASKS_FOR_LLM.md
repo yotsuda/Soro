@@ -107,7 +107,7 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    ```
    A column says on its own line what it is in most sources (`col 時刻`: each source's own `時刻`),
    and on the lines under it only the sources it differs in: a source
-   added later needs no line. `robot, oidc = …`: one formula for several sources. A row `rest` puts no line under has `本文`
+   added later needs no line. A column only some have: `col 版?`, empty in the others. `robot, oidc = …`: one formula for several sources. A row `rest` puts no line under has `本文`
    empty (not ""), so `本文 ?? 内容` is its own line then.
    A text log named straight in `from` is said (SR223): it is no rows of JSON. The levels of the text
    logs are read as `[{重さ:level}]` (INF, Information and INFO one Info), and those of the JSON log

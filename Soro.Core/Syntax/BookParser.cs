@@ -101,12 +101,14 @@ public static partial class BookParser
         // name. Made once for the same lines (as a column with a note is).
         ColDecl BySource(TableDecl table, ColDecl over)
         {
-            var key = $"col by source\u0001{over.TypeText}\u0001{over.Note}\u0001{over.Formula?.Text}\u0001" + string.Join("\u0002", _bySource.Select(b => $"{b.Source}={b.Formula.Text}"));
+            var key = $"col by source\u0001{over.Maybe}\u0001{over.TypeText}\u0001{over.Note}\u0001{over.Formula?.Text}\u0001" + string.Join("\u0002", _bySource.Select(b => $"{b.Source}={b.Formula.Text}"));
             var said = _bySource.ToList();
             return over.At.Read(key, () => new ColDecl(over.Name, over.At)
             {
                 TypeText = over.TypeText,
                 Note = over.Note,
+                Maybe = over.Maybe,
+                OfItself = [.. table.Parts.Select(p => !said.Any(b => b.Source == p.Alias))],
                 ByPart = [.. table.Parts.Select(p => said.FirstOrDefault(b => b.Source == p.Alias).Formula ?? over.Formula ?? ExprParser.Parse(over.Name))],
             });
         }
@@ -116,7 +118,13 @@ public static partial class BookParser
         // as one said under it for every source is (DESIGN.md §11.101).
         ColDecl Sourced(TableDecl table, ColDecl col)
         {
-            if (table.Parts.Count < 2 || col.Formula is not { } formula || !Workbook.Names(formula.Root).Contains(col.Name)) return col;
+            if (col.Maybe && table.Parts.Count < 2)
+                throw new SyntaxException($"`col {col.Name}?` is of a table of several sources (`table NAME from A, B`): empty in those that have no column '{col.Name}'");
+            bool itself = col.Formula is { } formula && Workbook.Names(formula.Root).Contains(col.Name);
+            if (col.Maybe && col.Formula != null && !itself)
+                throw new SyntaxException($"`col {col.Name}?` is the sources' own column '{col.Name}', empty where there is none, and {col.Formula.Text} does not read it: write col {col.Name} = {col.Formula.Text}");
+            // (With a type alone, the type of each source's column: DESIGN.md §11.122.)
+            if (table.Parts.Count < 2 || !itself && !col.Maybe && (col.Formula != null || col.TypeText == null)) return col;
             _bySourceAt = col.At;
             _bySource.Clear();
             return BySource(table, col);
@@ -573,7 +581,7 @@ public static partial class BookParser
                         if (every.Success) table.PivotEvery[one.Split('=')[0].Trim()] = every.Groups[1].Value;
                         if (one.Contains('=') && !one.Contains("==") && !one.Contains("!="))
                         {
-                            var made = s.Read("rows " + one, () => Col(one, s));
+                            var made = s.Read("rows " + one, () => Sourced(table, Col(one, s)));
                             table.PivotRows.Add(made.Name);
                             table.PivotRowsMade.Add(made);
                         }
@@ -585,7 +593,7 @@ public static partial class BookParser
                     if (table.PivotCols != null) throw new SyntaxException("a pivot spreads one column: write `across` once, with one name");
                     if (rest.Contains('=') && !rest.Contains("==") && !rest.Contains("!="))
                     {
-                        var made = s.Read("across " + rest, () => Col(rest, s));
+                        var made = s.Read("across " + rest, () => Sourced(table, Col(rest, s)));
                         table.PivotCols = made.Name;
                         table.PivotRowsMade.Add(made);
                     }
@@ -625,8 +633,12 @@ public static partial class BookParser
 
                 case "col":
                 {
-                    ColDecl col;
-                    try { col = s.Read("col", () => Col(rest, s)); }
+                    ColDecl col, placed;
+                    try
+                    {
+                        col = s.Read("col", () => Col(rest, s));
+                        placed = Sourced(table, col);
+                    }
                     catch (SyntaxException)
                     {
                         int k = 0;
@@ -634,7 +646,7 @@ public static partial class BookParser
                         if (k > 0) Book.UnreadColumns.Add((table.Name, rest[..k]));
                         throw;
                     }
-                    table.Cols.Add(Sourced(table, col));
+                    table.Cols.Add(placed);
                     return col;
                 }
 
@@ -1028,13 +1040,16 @@ public static partial class BookParser
     }
 
     // col NAME | col NAME : TYPE | col NAME = EXPRESSION | col NAME = EXPRESSION : TYPE
-    // In a table of several sources, what it is in each is said on lines under it (see BySource).
+    // In a table of several sources, what it is in each is said on lines under it (see BySource), and `col NAME?` is
+    // empty in those that have no column of that name (DESIGN.md §11.122).
     static ColDecl Col(string rest, Statement s, string? note = null)
     {
         int k = 0;
         while (k < rest.Length && Lexer.IsNameChar(rest[k])) k++;
         var name = RequireName(rest[..k]);
         var tail = rest[k..].Trim();
+        bool maybe = tail.StartsWith('?');
+        if (maybe) tail = tail[1..].TrimStart();
         string? type = null;
         Formula? formula = null;
 
@@ -1057,7 +1072,7 @@ public static partial class BookParser
         {
             throw new SyntaxException("write: col NAME : TYPE, or col NAME = EXPRESSION");
         }
-        return new ColDecl(name, s) { TypeText = type, Formula = formula, Note = note };
+        return new ColDecl(name, s) { TypeText = type, Formula = formula, Note = note, Maybe = maybe };
     }
 
     // Where the type of a calculated column begins (`= 単価 * 数量 : 円`): a colon outside quotes and brackets that is not

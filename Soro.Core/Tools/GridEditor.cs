@@ -603,6 +603,9 @@ public static partial class GridEditor
         bool said = t.Decl.Parts.Count > 0 && t.Decl.Cols.Any(c => c.Name == column.Name);
         if (t.Decl.Parts.Count > 0 && !said && column.Kind == ColumnKind.Linked)
             return GridChange.Refuse($"'{column.Name}' is the column of that name of each source of '{t.Name}': rename it in each, or say it with a `col` line and a line for each source.");
+        // (`col 版?` is the column of that name of the sources that have one.)
+        if (t.Decl.Cols.Any(c => c.Name == column.Name && c.Maybe))
+            return GridChange.Refuse($"'{column.Name}' is the column of that name of the sources of '{t.Name}' that have one: rename it in those.");
         // (A pivot's own columns are its `col` lines; the others are of the table it is made from.)
         if (t.Decl.IsPivot && !t.Decl.Cols.Any(c => c.Name == column.Name) || column.Kind == ColumnKind.Linked && !said)
             return GridChange.Refuse($"'{column.Name}' is a column of '{(t.Source ?? t).Name}': rename it there.");

@@ -169,19 +169,20 @@ public sealed partial class Workbook
         {
             return v;
         }
+        string name = c.Decl?.Beside ?? c.Name;
         switch (c.Type.Kind)
         {
             case TypeKind.Percent:
                 return n.Unit.IsNone || n.Unit.IsAny ? n with { Percent = true }
-                    : Err("SR302", $"'{c.Name}' is declared %, but its formula gives {Kind(n)}");
+                    : Err("SR302", $"'{name}' is declared %, but its formula gives {Kind(n)}");
             case TypeKind.Unit:
                 return Unit.Compatible(n.Unit, c.Type.Unit!) ? n with { Unit = c.Type.Unit! }
-                    : Err("SR302", $"'{c.Name}' is declared {c.Type.Unit}, but its formula gives {Kind(n)}");
+                    : Err("SR302", $"'{name}' is declared {c.Type.Unit}, but its formula gives {Kind(n)}");
             case TypeKind.Int or TypeKind.Number:
-                if (!(n.Unit.IsNone || n.Unit.IsAny)) return Err("SR302", $"'{c.Name}' is declared {c.Type}, but its formula gives {Kind(n)}");
+                if (!(n.Unit.IsNone || n.Unit.IsAny)) return Err("SR302", $"'{name}' is declared {c.Type}, but its formula gives {Kind(n)}");
                 // (`: int` says a whole number, of a formula as of a column a file holds: 合計 / 3 is no count of people.)
                 if (c.Type.Kind == TypeKind.Int && n.N != decimal.Truncate(n.N))
-                    return Err("SR320", $"'{c.Name}' is declared int, but its formula gives {n.N.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}, which is not a whole number: write round(…), floor(…) or ceiling(…), or declare it a number");
+                    return Err("SR320", $"'{name}' is declared int, but its formula gives {n.N.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}, which is not a whole number: write round(…), floor(…) or ceiling(…), or declare it a number");
                 return n with { Unit = Unit.None };
             default:
                 return n;

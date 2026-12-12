@@ -640,7 +640,9 @@ public sealed partial class Server
         {
             // A column of a table that has no line of its own yet: `col` gives it a type. (A new one, with a formula, is typed.)
             // And a new one, calculated: its name is typed, then its formula.
+            // (Of a table of several sources, what only some of them have: `版?`, empty in the others, DESIGN.md §11.122.)
             ("table", "col") => Columns(table, table?.Decl.Cols.Select(c => c.Name) ?? [], c => c.Kind != ColumnKind.Computed)
+                .Concat((table == null ? [] : book!.InSomeSources(table)).Select((c, i) => Item(c.Name + "?", 5 /* field */, $"a column of {c.Having}, empty in the other sources", order: 500 + i)))
                 .Concat(rest.Length == 0 ? [Item("name = …", 15 /* a line to fill in */, "a new column, calculated for each row", "${1:name} = $0", place: '~', pattern: true)] : []),
             // (Its own calculated columns too: a table is sorted by what it calculates for each row.)
             ("table", "sort") => Columns(table, listed),
