@@ -803,12 +803,13 @@ public static partial class GridEditor
         if (named.Decl.IsPivot) return GridChange.Refuse($"'{named.Name}' is a pivot: its rows stand for many. Mark rows of the table it is made from.");
         if (!Lexer.IsName(name)) return GridChange.Refuse($"'{name}' cannot be the name of a mark: letters and digits, no blanks (a text quotes it: {{{{ {name}.COLUMN }}}}).");
         var d = wb.Decl;
-        if (wb.FindTable(name) != null || d.Views.Any(v => v.Name == name) || d.Charts.Any(c => c.Name == name) || d.Pages.Any(p => p.Name == name) || d.Values.Any(v => v.Name == name))
+        if (wb.FindTable(name) != null || d.Views.Any(v => v.Name == name) || d.Charts.Any(c => c.Name == name) || d.Pages.Any(p => p.Name == name) || d.Values.Any(v => v.Name == name) || d.Marks.Any(m => m.Row == name))
             return GridChange.Refuse($"The book has a '{name}' already.");
         if (row < 0 || row >= looked.RowCount || wb.PlaceName(looked, row) is not { } place)
             return GridChange.Refuse($"This row is of no file: give it a name in the book, mark {name} = first({named.Name} where …).");
+        // Named already: renamed (DESIGN.md §3.48).
         if (wb.NamedMarksAt(place) is [var already, ..])
-            return GridChange.Refuse($"This row is marked by the name '{already.Row}' already (line {wb.LineOf(already.At)} of the book).");
+            return already.Row == name ? GridChange.Refuse("") : RenamedMark(wb, bookPath, bookText, already, name);
         string says = $"mark {name} = {named.Name}[\"{place.Replace('\\', '/').Replace("\"", "\"\"")}\"]";
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         // Named by a `mark at` at the margin already: in place of that name, on that line (under the others it names).
@@ -828,6 +829,60 @@ public static partial class GridEditor
         if (last == 0) return new GridChange(true, "", [new LineEdit(bookPath, 0, 0, lines[0].Length, says)]);
         return new GridChange(true, "", [new LineEdit(bookPath, last - 1, lines[last - 1].Length, lines[last - 1].Length, "\n\n" + says)]);
     }
+
+    /// <summary>
+    /// A named mark renamed from the preview (DESIGN.md §3.48): its `mark` line, and every place the book says the name, in
+    /// a formula (not in a comment, nor in a text in quotes) and in the `{{ … }}` of a text, so that what quoted it quotes it
+    /// still. Refused when a column of a table has the old name too: which of the two a place means is not guessed.
+    /// </summary>
+    static GridChange RenamedMark(Workbook wb, string bookPath, string bookText, MarkDecl mark, string name)
+    {
+        string old = mark.Row!;
+        if (wb.Tables.FirstOrDefault(t => t.Find(old) != null) is { } with)
+            return GridChange.Refuse($"'{with.Name}' has a column '{old}' too: rename the bookmark in the book (line {wb.LineOf(mark.At)}).");
+        var lines = bookText.Replace("\r\n", "\n").Split('\n');
+        var edits = new List<LineEdit>();
+        int markAt = wb.LineOf(mark.At) - 1;
+        bool fenced = false;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i];
+            if (line.TrimStart().StartsWith("```", StringComparison.Ordinal)) { fenced = !fenced; continue; }
+            // (The parts of the line that can say the name: in a text, what is between `{{` and `}}`; else the line up to
+            // its comment, outside quotes.)
+            var parts = new List<(int From, int To)>();
+            if (fenced)
+                for (int open = line.IndexOf("{{", StringComparison.Ordinal); open >= 0; open = line.IndexOf("{{", open + 2, StringComparison.Ordinal))
+                {
+                    int close = line.IndexOf("}}", open + 2, StringComparison.Ordinal);
+                    if (close < 0) break;
+                    parts.Add((open + 2, close));
+                }
+            else
+            {
+                int comment = Syntax.BookParser.IndexOutsideQuotes(line, "//");
+                parts.Add((0, comment < 0 ? line.Length : comment));
+            }
+            foreach (var (from, to) in parts)
+            {
+                bool quoted = false;
+                for (int k = from; k < to; k++)
+                {
+                    if (line[k] == '"') { quoted = !quoted; continue; }
+                    if (quoted || string.CompareOrdinal(line, k, old, 0, old.Length) != 0 || k + old.Length > to) continue;
+                    if (k > 0 && IsWord(line[k - 1]) || k + old.Length < line.Length && IsWord(line[k + old.Length])) continue;
+                    // (On the mark's own line, the name after `mark`; a name that the row it marks is written by is no other.)
+                    edits.Add(new LineEdit(bookPath, i, k, k + old.Length, name));
+                    k += old.Length - 1;
+                }
+            }
+        }
+        if (!edits.Any(e => e.Line == markAt))
+            return GridChange.Refuse($"The bookmark '{old}' could not be found on its line ({markAt + 1}): rename it in the book.");
+        int elsewhere = edits.Count - edits.Count(e => e.Line == markAt);
+        return new GridChange(true, elsewhere == 0 ? $"Renamed '{old}' to '{name}'." : $"Renamed '{old}' to '{name}', and where the book says it ({elsewhere}).", edits);
+    }
+    static bool IsWord(char c) => char.IsLetterOrDigit(c) || c == '_';
 
     // Whether a name in a `mark at` line names this row (a place as `at` says it, or a key in quotes).
     static bool SameName(string written, string name) => string.Equals(written.Replace('\\', '/'), name.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
@@ -916,7 +971,7 @@ public static partial class GridEditor
         if (name.Length == 0) return (GridChange.Refuse(""), null);
         if (!Lexer.IsName(name)) return (GridChange.Refuse($"'{name}' cannot be the name of a table: letters and digits, no blanks (it is written in formulas)."), null);
         var d = wb.Decl;
-        if (wb.FindTable(name) != null || d.Views.Any(v => v.Name == name) || d.Charts.Any(c => c.Name == name) || d.Pages.Any(p => p.Name == name) || d.Values.Any(v => v.Name == name))
+        if (wb.FindTable(name) != null || d.Views.Any(v => v.Name == name) || d.Charts.Any(c => c.Name == name) || d.Pages.Any(p => p.Name == name) || d.Values.Any(v => v.Name == name) || d.Marks.Any(m => m.Row == name))
             return (GridChange.Refuse($"The book has a '{name}' already."), null);
         string file = Path.Combine(wb.FilesDir, name + ".csv");
         var lines = bookText.Replace("\r\n", "\n").Split('\n');

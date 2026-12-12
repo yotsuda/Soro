@@ -68,6 +68,7 @@
   "condition: {0}": "条件: {0}",
   "How many rows before and after each marked row are shown with it":"ブックマークの行と一緒に表示する、前後の行数",
   "Bookmark the row": "行にブックマークを付ける",
+  "Rename the bookmark...": "ブックマークの名前を変更...",
   "The book the bookmarks of {0} are written into": "{0} のブックマークを書き込む本",
   "Remove the bookmark": "ブックマークを外す",
   "Bookmark the row with a name...": "名前を付けてブックマーク...",

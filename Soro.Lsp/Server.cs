@@ -1454,7 +1454,7 @@ public sealed partial class Server(JsonRpc rpc)
             bool marked = marks && book.IsMarked(source, r);
             object? markBy = null;
             if (marked && book.WhyMarked(source, r) is var (byName, by))
-                markBy = new { named = byName, by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
+                markBy = new { named = byName, names = byName ? book.MarkNames(source, r) : [], by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
             rows.Add(new { row = r, line = book.RowPlace(source, r) is { } place ? place.Line + 1 : r + 1, number = rows.Count + 1, place = book.PlaceName(source, r), cells, mark = marked, markBy });
         }
         // (`columns`: which of the columns the table shows each is, for a cell to be gone to where it is written.)

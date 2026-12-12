@@ -539,6 +539,7 @@ export function words(): Record<string, string> {
         markRow: t('Bookmark the row'),
         unmarkRow: t('Remove the bookmark'),
         markNamed: t('Bookmark the row with a name...'),
+        markRenamed: t('Rename the bookmark...'),
         markNamedAbout: t('A text quotes the row by its name: {{ NAME.COLUMN }}'),
         markedBy: t('Marked by: mark {0} (go to it in the book)'),
         newTable: t('New table'),

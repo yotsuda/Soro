@@ -3534,8 +3534,14 @@
     // Over a table of a book: its column renamed, given a type or hidden (written into the book, and for a name
     // into the file), its rows deleted. What a pivot or a view shows is calculated: a column of it is hidden, no more.
     // The name a row is bookmarked with, asked for; `done` is given it (nothing when none is typed).
-    function askMarkName(done) {
-        askText(say('markNamed').replace(/\.\.\.$|…$/, ''), say('markNamedAbout'), '', name => { if (name.trim()) done(name.trim()); });
+    // A row named already (`mark NAME = ROW`): its name given anew, the one it has in the box (DESIGN.md §3.48).
+    function askMarkName(done, now = '') {
+        askText(say(now ? 'markRenamed' : 'markNamed').replace(/\.\.\.$|…$/, ''), say('markNamedAbout'), now, name => { if (name.trim() && name.trim() !== now) done(name.trim()); });
+    }
+    // The item of a row's menu that names it, or renames it when it has a name.
+    function nameItem(why, done) {
+        const now = why && why.names && why.names[0] || '';
+        return [say(now ? 'markRenamed' : 'markNamed'), () => askMarkName(done, now)];
     }
 
     function bookMenu(e) {
@@ -3552,7 +3558,7 @@
             const mark = name => vscode.postMessage(Object.assign({ type: 'mark', table: d.source, row: source.row, whole: true }, name === undefined ? {} : { name }));
             const why = source.mark ? source.markBy : null;
             const items = [];
-            items.push([say(why && why.named ? 'unmarkRow' : 'markRow'), () => mark()], [say('markNamed'), () => askMarkName(mark)]);
+            items.push([say(why && why.named ? 'unmarkRow' : 'markRow'), () => mark()], nameItem(why, mark));
             for (const condition of (why && why.by) || []) items.push([say('markedBy', condition.text), () => reveal(condition.line)]);
             showContext(items, e);
             return;
@@ -3587,7 +3593,7 @@
             const why = pressed && pressed.mark ? pressed.markBy : null;
             items.push([say(why && why.named ? 'unmarkRow' : 'markRow'), () => send('mark', { row: at.r })]);
             // With a name (`mark NAME = TABLE["FILE:LINE"]` at the margin): a text quotes the row by it. DESIGN.md §11.115.
-            items.push([say('markNamed'), () => askMarkName(name => send('mark', { row: at.r, name }))]);
+            items.push(nameItem(why, name => send('mark', { row: at.r, name })));
             for (const condition of (why && why.by) || []) items.push([say('markedBy', condition.text), () => reveal(condition.line)]);
             const now = bounds(selection), last = Math.min(now.r1, tableRows - 1);
             if (shown.typed && last >= now.r0) items.push(null, [say('deleteRows', (last - now.r0 + 1).toLocaleString()), () => send('deleteRows', { firstRow: now.r0, lastRow: last })]);

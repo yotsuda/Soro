@@ -230,7 +230,19 @@ public class SourcesTests
         // Not taken: what is no name, a name the book has, a row that has a name.
         Assert.Contains("cannot be the name", GridEditor.MarkNamed(wb, path, Marked, t, t, 0, "two words").Message);
         Assert.Contains("has a '全体' already", GridEditor.MarkNamed(wb, path, Marked, t, t, 0, "全体").Message);
-        Assert.Contains("'始まり' already", GridEditor.MarkNamed(nb, path, named, nt, nt, 0, "別名").Message);
+        // A row that has a name: renamed, and where the book says the name too (a formula, a text's `{{ }}`), not in a
+        // comment nor in quotes (DESIGN.md §3.48). Its own name again: nothing.
+        string quoting = named + "\nvalue 始時 = 始まり.at // 始まり: the first\nvalue 句 = \"始まり\"\n\n```md\n始まり: {{ 始まり.at }}\n```\n";
+        var qb = new Workbook(quoting, dir);
+        Assert.Empty(qb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        var change = GridEditor.MarkNamed(qb, path, quoting, qb.FindTable("全体")!, qb.FindTable("全体")!, 0, "開始");
+        Assert.Contains("Renamed '始まり' to '開始', and where the book says it (2)", change.Message);
+        string renamedAgain = Applied(quoting, change);
+        Assert.Contains("\nmark 開始 = 全体[\"web.log:1\"]\n", renamedAgain);
+        Assert.Contains("\nvalue 始時 = 開始.at // 始まり: the first\nvalue 句 = \"始まり\"\n", renamedAgain);
+        Assert.Contains("\n始まり: {{ 開始.at }}\n", renamedAgain);
+        Assert.Empty(new Workbook(renamedAgain, dir).Diagnostics.Where(d => d.Severity == Severity.Error));
+        Assert.False(GridEditor.MarkNamed(qb, path, quoting, qb.FindTable("全体")!, qb.FindTable("全体")!, 0, "始まり").Ok);
         // Its bookmark taken away: the row is not marked; the name stays, a value, for what quotes it. (It was named
         // again by a `mark at`, and stayed marked.)
         var gone = GridEditor.Mark(nb, path, named, nt, nt, 0);
