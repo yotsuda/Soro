@@ -189,6 +189,10 @@ public sealed partial class Workbook
 
     Value Eval(Expr expr, Ctx ctx)
     {
+        // (A formula is nested only so deep (ExprParser), but a cell may read one that reads another…: said, where the
+        // stack would run out and end the process.)
+        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            return Err("SR303", $"'{ctx.Formula.Slice(expr)}' reads too deep a chain of formulas to be calculated");
         switch (expr)
         {
             case NumberLit n: return new NumberValue(n.Value, n.Unit, n.Percent);
@@ -482,7 +486,14 @@ public sealed partial class Workbook
 
         var r = Eval(b.Right, ctx);
         if (r is ErrorValue) return r;
+        return Operate(b, l, r, ctx);
+    }
 
+    // What an operator comes to of the two values. (Apart from what evaluates them, which calls itself as deep as the
+    // formula is: this one's frame is large, and is on the stack once, not once for each operator of a long formula.)
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    Value Operate(BinaryExpr b, Value l, Value r, Ctx ctx)
+    {
         if (b.Op is "=" or "!=")
         {
             // (One level written two ways, `重さ != "Info"` of a log that writes INFO: never equal, and every row was taken
@@ -580,18 +591,22 @@ public sealed partial class Workbook
         if (l is not NumberValue x || r is not NumberValue y)
             return Err("SR303", $"'{b.Op}' needs numbers, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)} and the right is {Kind(r)}");
 
-        switch (b.Op)
+        try
         {
-            case "+" or "-":
-                if (!Unit.Compatible(x.Unit, y.Unit))
-                    return Err("SR302", $"cannot {(b.Op == "+" ? "add" : "subtract")} {Kind(x)} and {Kind(y)} in '{ctx.Formula.Slice(b)}'");
-                return new NumberValue(b.Op == "+" ? x.N + y.N : x.N - y.N, Unit.Pick(x.Unit, y.Unit), x.Percent && y.Percent, x.Plain || y.Plain);   // 日付.year + 1 is a year too
-            case "*":
-                return new NumberValue(x.N * y.N, x.Unit.Multiply(y.Unit));
-            default:
-                if (y.N == 0) return Err("SR304", $"'{ctx.Formula.Slice(b.Right)}' is zero, and nothing divides by zero");
-                return new NumberValue(x.N / y.N, x.Unit.Divide(y.Unit));
+            switch (b.Op)
+            {
+                case "+" or "-":
+                    if (!Unit.Compatible(x.Unit, y.Unit))
+                        return Err("SR302", $"cannot {(b.Op == "+" ? "add" : "subtract")} {Kind(x)} and {Kind(y)} in '{ctx.Formula.Slice(b)}'");
+                    return new NumberValue(b.Op == "+" ? x.N + y.N : x.N - y.N, Unit.Pick(x.Unit, y.Unit), x.Percent && y.Percent, x.Plain || y.Plain);   // 日付.year + 1 is a year too
+                case "*":
+                    return new NumberValue(x.N * y.N, x.Unit.Multiply(y.Unit));
+                default:
+                    if (y.N == 0) return Err("SR304", $"'{ctx.Formula.Slice(b.Right)}' is zero, and nothing divides by zero");
+                    return new NumberValue(x.N / y.N, x.Unit.Divide(y.Unit));
+            }
         }
+        catch (OverflowException) { return Err("SR303", $"'{ctx.Formula.Slice(b)}' is too large a number"); }
     }
 
     /// <summary>Whether two values are the same; null when they are of kinds that cannot be compared.</summary>
@@ -1445,7 +1460,7 @@ public sealed partial class Workbook
             if (!sub.Clean || !Unit.Compatible(unit, sub.Unit)) return null;
             if (sub.Count == 0) continue;
             (min, max) = count == 0 ? (sub.Min, sub.Max) : (Math.Min(min, sub.Min), Math.Max(max, sub.Max));
-            sum += sub.Sum;
+            try { sum += sub.Sum; } catch (OverflowException) { return null; }     // (said row by row)
             count += sub.Count;
             unit = Unit.Pick(unit, sub.Unit);
             percent &= sub.Percent;
@@ -1472,7 +1487,7 @@ public sealed partial class Workbook
             At(source, s.FirstRow + i);
             if (Read(source, s.FirstRow + i, column) is not NumberValue n || !Unit.Compatible(unit, n.Unit)) return new Subtotal(false, 0, 0, 0, 0, Unit.Any, false);
             (min, max) = count == 0 ? (n.N, n.N) : (Math.Min(min, n.N), Math.Max(max, n.N));
-            sum += n.N;
+            try { sum += n.N; } catch (OverflowException) { return new Subtotal(false, 0, 0, 0, 0, Unit.Any, false); }
             count++;
             unit = Unit.Pick(unit, n.Unit);
             percent &= n.Percent;
@@ -1539,7 +1554,9 @@ public sealed partial class Workbook
 
         var unit = numbers.Select(n => n.Unit).FirstOrDefault(u => !u.IsAny) ?? Unit.Any;
         bool percent = numbers.All(n => n.Percent);
-        decimal total = numbers.Sum(n => n.N);
+        decimal total;
+        try { total = numbers.Sum(n => n.N); }
+        catch (OverflowException) { return Err("SR303", $"the {name} of '{text}' is too large a number"); }
         switch (name)
         {
             case "sum" or "cumsum":

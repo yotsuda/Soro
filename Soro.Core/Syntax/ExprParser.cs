@@ -18,6 +18,24 @@ public sealed class ExprParser
     readonly List<Token> _tokens;
     int _pos;
 
+    // How deep the formula is nested, and how many operators it has: each a step deeper for whatever goes through it (the
+    // parser, the calculation), and too many of them would use up the stack and end the server, not say what is wrong.
+    // No formula written by hand comes near either.
+    const int Deepest = 100, MostOperators = 500;
+    int _depth, _operators;
+
+    T Deeper<T>(Func<T> read)
+    {
+        if (++_depth > Deepest) throw new SyntaxException($"the formula is nested too deeply (more than {Deepest} parentheses, `not` or `-` inside one another)");
+        try { return read(); } finally { _depth--; }
+    }
+
+    BinaryExpr Binary(string op, Expr left, Expr right)
+    {
+        if (++_operators > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
+        return new BinaryExpr(op, left, right, left.Start, right.End);
+    }
+
     ExprParser(List<Token> tokens) => _tokens = tokens;
 
     public static Formula Parse(string text)
@@ -25,10 +43,14 @@ public sealed class ExprParser
         if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing");
         try
         {
-            var parser = new ExprParser(Lexer.Tokenize(text));
-            var root = parser.Coalesce();
-            if (parser.Cur.Kind != Tok.End) throw new SyntaxException($"unexpected '{parser.Cur.Text}'");
-            return new Formula(root, text);
+            try
+            {
+                var parser = new ExprParser(Lexer.Tokenize(text));
+                var root = parser.Coalesce();
+                if (parser.Cur.Kind != Tok.End) throw new SyntaxException($"unexpected '{parser.Cur.Text}'");
+                return new Formula(root, text);
+            }
+            catch (OverflowException) { throw new SyntaxException(Lexer.TooLarge); }
         }
         // What another language writes otherwise, told how Soro writes it: only when the formula cannot be read, so a column
         // named `like` is no matter (DESIGN.md §11.95).
@@ -83,24 +105,26 @@ public sealed class ExprParser
         return Take().Text;
     }
 
-    Expr Coalesce()
+    Expr Coalesce() => Deeper(CoalesceIn);
+
+    Expr CoalesceIn()
     {
         var left = Or();
-        while (IsSym("??")) { _pos++; var right = Or(); left = new BinaryExpr("??", left, right, left.Start, right.End); }
+        while (IsSym("??")) { _pos++; var right = Or(); left = Binary("??", left, right); }
         return left;
     }
 
     Expr Or()
     {
         var left = And();
-        while (IsWord("or")) { _pos++; var right = And(); left = new BinaryExpr("or", left, right, left.Start, right.End); }
+        while (IsWord("or")) { _pos++; var right = And(); left = Binary("or", left, right); }
         return left;
     }
 
     Expr And()
     {
         var left = Not();
-        while (IsWord("and")) { _pos++; var right = Not(); left = new BinaryExpr("and", left, right, left.Start, right.End); }
+        while (IsWord("and")) { _pos++; var right = Not(); left = Binary("and", left, right); }
         return left;
     }
 
@@ -108,7 +132,7 @@ public sealed class ExprParser
     {
         if (!IsWord("not")) return Compare();
         int start = Take().Start;
-        var operand = Not();
+        var operand = Deeper(Not);
         return new UnaryExpr("not", operand, start, operand.End);
     }
 
@@ -119,7 +143,7 @@ public sealed class ExprParser
         {
             var op = Take().Text;
             var right = Add();
-            left = new BinaryExpr(op, left, right, left.Start, right.End);
+            left = Binary(op, left, right);
         }
         // `内容 has "timeout"`: the text holds that text somewhere; `starts`, `ends`: at its start, at its end. `not has`: it
         // does not (as `not in`, `not (… has …)`, DESIGN.md §11.106). A list in parentheses is any of them, `内容 has ("A",
@@ -141,8 +165,8 @@ public sealed class ExprParser
                 Expect(")");
             }
             else { parts.Add(Add()); end = parts[0].End; }
-            var any = parts.Select(p => (Expr)new BinaryExpr(textOp, left, p, left.Start, p.End))
-                .Aggregate((a, b) => new BinaryExpr("or", a, b, left.Start, b.End));
+            var any = parts.Select(p => (Expr)Binary(textOp, left, p))
+                .Aggregate((a, b) => Binary("or", a, b));
             if (any is BinaryExpr { Op: "or" } or) any = or with { End = end };
             left = not ? new UnaryExpr("not", any, left.Start, end) : any;
         }
@@ -157,8 +181,8 @@ public sealed class ExprParser
             while (IsSym(",")) { _pos++; values.Add(Add()); }
             int end = Cur.End;
             Expect(")");
-            var any = values.Select(v => (Expr)new BinaryExpr("=", left, v, left.Start, v.End))
-                .Aggregate((a, b) => new BinaryExpr("or", a, b, left.Start, b.End));
+            var any = values.Select(v => (Expr)Binary("=", left, v))
+                .Aggregate((a, b) => Binary("or", a, b));
             left = not ? new UnaryExpr("not", any, left.Start, end) : any is BinaryExpr or ? or with { End = end } : any;
         }
         return left;
@@ -187,14 +211,14 @@ public sealed class ExprParser
     Expr Add()
     {
         var left = Mul();
-        while (IsSym("+") || IsSym("-")) { var op = Take().Text; var right = Mul(); left = new BinaryExpr(op, left, right, left.Start, right.End); }
+        while (IsSym("+") || IsSym("-")) { var op = Take().Text; var right = Mul(); left = Binary(op, left, right); }
         return left;
     }
 
     Expr Mul()
     {
         var left = Unary();
-        while (IsSym("*") || IsSym("/")) { var op = Take().Text; var right = Unary(); left = new BinaryExpr(op, left, right, left.Start, right.End); }
+        while (IsSym("*") || IsSym("/")) { var op = Take().Text; var right = Unary(); left = Binary(op, left, right); }
         return left;
     }
 
@@ -202,7 +226,7 @@ public sealed class ExprParser
     {
         if (!IsSym("-")) return Primary();
         int start = Take().Start;
-        var operand = Unary();
+        var operand = Deeper(Unary);
         return new UnaryExpr("-", operand, start, operand.End);
     }
 
@@ -233,8 +257,9 @@ public sealed class ExprParser
             {
                 _pos++;
                 var inner = Coalesce();
+                int end = Cur.End;
                 Expect(")");
-                return Members(inner, t.Start);
+                return Members(inner with { Start = t.Start, End = end, Grouped = true }, t.Start);
             }
             case Tok.Name when !Reserved.Contains(t.Text):
                 _pos++;

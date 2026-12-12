@@ -1,7 +1,14 @@
 namespace Soro.Syntax;
 
-/// <summary>An expression. Start and End index into the text of its <see cref="Formula"/>.</summary>
-public abstract record Expr(int Start, int End);
+/// <summary>
+/// An expression. Start and End index into the text of its <see cref="Formula"/>: of one written in parentheses, with
+/// them (<see cref="Grouped"/>), so that what it is cut from its formula is said as it is written.
+/// </summary>
+public abstract record Expr(int Start, int End)
+{
+    /// <summary>Written in parentheses of its own: `(a + b)`.</summary>
+    public bool Grouped { get; init; }
+}
 
 public sealed record NumberLit(decimal Value, Unit Unit, bool Percent, int Start, int End) : Expr(Start, End);
 public sealed record TextLit(string Value, int Start, int End) : Expr(Start, End);

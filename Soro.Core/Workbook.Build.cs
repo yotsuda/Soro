@@ -1978,7 +1978,16 @@ public sealed partial class Workbook
     static readonly string[] DateFormats = ["yyyy-MM-dd", "yyyy/M/d", "yyyy/MM/dd"];
     const NumberStyles Numeric = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands;
 
-    internal static bool TryNumber(string s, out decimal n) => decimal.TryParse(s, Numeric, CultureInfo.InvariantCulture, out n);
+    // A comma in a number puts its digits in threes (1,200,000), and nothing else: .NET takes one anywhere, and "1,5" (a
+    // half written as Europe writes it) would be 15.
+    [GeneratedRegex(@"^[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]*)?$")]
+    private static partial Regex InThrees();
+
+    internal static bool TryNumber(string s, out decimal n)
+    {
+        n = 0;
+        return (!s.Contains(',') || InThrees().IsMatch(s)) && decimal.TryParse(s, Numeric, CultureInfo.InvariantCulture, out n);
+    }
     internal static bool TryDate(string s, out DateOnly d) => DateOnly.TryParseExact(s, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
 
     // A day and a time as logs and systems write them (ISO 8601): 2027-01-31T10:24:19.0937+09:00, 2027-01-31 10:24,

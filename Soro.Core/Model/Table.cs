@@ -127,7 +127,7 @@ internal struct GroupTotal
         (Min, Max) = Count == 0 ? (n.N, n.N) : (Math.Min(Min, n.N), Math.Max(Max, n.N));
         Percent = Count == 0 ? n.Percent : Percent && n.Percent;
         Unit = Count == 0 ? n.Unit : Soro.Unit.Pick(Unit!, n.Unit);
-        Sum += n.N;
+        try { Sum += n.N; } catch (OverflowException) { Dirty = true; return; }     // (said row by row)
         Count++;
     }
 
@@ -145,7 +145,7 @@ internal struct GroupTotal
         (Min, Max) = Count == 0 ? (other.Min, other.Max) : (Math.Min(Min, other.Min), Math.Max(Max, other.Max));
         Percent = Count == 0 ? other.Percent : Percent && other.Percent;
         Unit = Count == 0 ? other.Unit : Soro.Unit.Pick(Unit!, other.Unit!);
-        Sum += other.Sum;
+        try { Sum += other.Sum; } catch (OverflowException) { Dirty = true; return; }
         Count += other.Count;
     }
 }

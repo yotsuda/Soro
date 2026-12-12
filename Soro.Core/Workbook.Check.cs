@@ -336,13 +336,7 @@ public sealed partial class Workbook
     internal static (string Read, IReadOnlyList<Fix> Fixes)? MixedLogicFixes(Formula f)
     {
         // (An `and` written in parentheses stands alone; one the parser put under an `or` was not.)
-        bool Bare(Expr e)
-        {
-            int i = e.Start - 1, j = e.End;
-            while (i >= 0 && char.IsWhiteSpace(f.Text[i])) i--;
-            while (j < f.Text.Length && char.IsWhiteSpace(f.Text[j])) j++;
-            return !(i >= 0 && f.Text[i] == '(' && j < f.Text.Length && f.Text[j] == ')');
-        }
+        static bool Bare(Expr e) => !e.Grouped;
         bool BareAnd(Expr e) => e is BinaryExpr { Op: "and" } && Bare(e);
         BinaryExpr? Find(Expr e) => e switch
         {

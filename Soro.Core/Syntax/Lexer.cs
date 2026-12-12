@@ -20,16 +20,19 @@ public static partial class Lexer
     public static bool IsNameChar(char c) => char.IsLetterOrDigit(c) || c == '_';
     public static bool IsName(string s) => s.Length > 0 && IsNameStart(s[0]) && s.All(IsNameChar);
 
-    [GeneratedRegex(@"\G(\d{4})-(\d{2})-(\d{2})(?!\d)")]
+    [GeneratedRegex(@"\G([0-9]{4})-([0-9]{2})-([0-9]{2})(?![0-9])")]
     private static partial Regex DateRx();
 
     // A day and a time: 2027-01-31T10:24, 2027-01-31T10:24:19, and as a log writes it, with a blank: 2027-01-31 10:24:19.
     // (A date followed by a blank and a time can be nothing else in a formula: a time alone is no word of it.)
-    [GeneratedRegex(@"\G\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,7})?)?(?![\d:.])")]
+    [GeneratedRegex(@"\G[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,7})?)?(?![0-9:.])")]
     private static partial Regex DateTimeRx();
 
-    [GeneratedRegex(@"\G(\d{4})-(\d{2})(?![\d-])")]
+    [GeneratedRegex(@"\G([0-9]{4})-([0-9]{2})(?![0-9-])")]
     private static partial Regex MonthRx();
+
+    /// <summary>Said of a number of more digits than a number holds, a length of time of more years than a time holds.</summary>
+    public const string TooLarge = "a number in the formula is too large: a number holds 28 digits, a length of time some 29,000 years";
 
     static readonly string[] TwoChar = ["??", "!=", "<=", ">="];
     const string OneChar = "()[],.+-*/=<>";
@@ -43,7 +46,12 @@ public static partial class Lexer
             char c = s[i];
             if (char.IsWhiteSpace(c)) { i++; continue; }
 
-            if (char.IsAsciiDigit(c)) { i = Number(s, i, tokens); continue; }
+            if (char.IsAsciiDigit(c))
+            {
+                try { i = Number(s, i, tokens); }
+                catch (OverflowException) { throw new SyntaxException(TooLarge); }
+                continue;
+            }
 
             if (c == '"')
             {
@@ -97,8 +105,11 @@ public static partial class Lexer
         }
 
         var m = DateRx().Match(s, i);
-        if (m.Success && DateOnly.TryParseExact(m.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+        if (m.Success)
         {
+            // (Written as a day, it is one: 2027-02-30 is not 2027 - 2 - 30.)
+            if (!DateOnly.TryParseExact(m.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                throw new SyntaxException($"'{m.Value}' is no day of the calendar");
             tokens.Add(new Token(Tok.Date, m.Value, i, i + m.Length));
             return i + m.Length;
         }
