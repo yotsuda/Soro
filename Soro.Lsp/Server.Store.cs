@@ -217,7 +217,7 @@ public sealed partial class Server
         {
             from, total = store.ShownCount,
             rows = store.Shown(from, count).Select(r => marked != null && marked.TryGetValue(r.Line, out var m)
-                ? (object)new { line = r.Line - shift, cells = r.Cells, mark = m.Who, named = m.Named, byCondition = m.ByCondition }
+                ? (object)new { line = r.Line - shift, cells = r.Cells, mark = m.Who, named = m.Named, byCondition = m.ByCondition, names = m.Names }
                 : new { line = r.Line - shift, cells = r.Cells }).ToArray(),
         };
     }, whileRead: true);

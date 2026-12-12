@@ -319,7 +319,7 @@ public class SourcesTests
         string fromGrid = Applied(Marked, GridEditor.MarkFile(wb, path, Marked, file, 3));
         Assert.Contains("\nmark at db.csv:2, db.csv:3\n", fromGrid);
         var marked = new Workbook(fromGrid, dir);
-        Assert.Equal([(file, 2), (file, 3)], marked.MarkedAtMargin());
+        Assert.Equal([(file, 2), (file, 3)], marked.MarkedAtMargin().Select(m => (m.File, m.Line)));
         Assert.Contains("\nmark at db.csv:2\n", Applied(fromGrid, GridEditor.MarkFile(marked, path, fromGrid, file, 3)));
         // The line put at the top of a book goes with the empty line under it: the book is as it was.
         var top = new Workbook(none, dir);

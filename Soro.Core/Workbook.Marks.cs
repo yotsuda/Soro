@@ -84,6 +84,13 @@ public sealed partial class Workbook
     public List<MarkDecl> NamedMarksAt(string place) =>
         [.. BookMarks.Where(m => m.Row != null && NamedMarkPlace(m) is { } at && string.Equals(at, place.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase))];
 
+    /// <summary>
+    /// The names a row of a table is bookmarked by (`mark 最後の心拍 = 全体["Robot0.log:37245"]` at the margin), in the order of
+    /// their lines: for the grid to show by its number, and say when it is gone to. Empty: no named mark is that row.
+    /// </summary>
+    public IReadOnlyList<string> MarkNames(TableData t, int row) =>
+        BookMarks.Any(m => m.Row != null) && PlaceName(t, row) is { } place ? [.. NamedMarksAt(place).Select(m => m.Row!)] : [];
+
     /// <summary>Whether a table marks rows at all (it has a `mark` line).</summary>
     public bool HasMarks(TableData t) => Named(t, 0).Table is { Decl.IsPivot: false } named && (MarksUnder(named).Count > 0 || BookMarks.Count > 0 && named.RowCount > 0 && Under(named, 0).Table != null);
 
@@ -206,18 +213,20 @@ public sealed partial class Workbook
 
     /// <summary>
     /// The rows of files that the book marks at its margin (`mark at FILE:LINE`): each file by its path, and the line
-    /// as the file's own grid counts it (from 1; for rows of JSON, one more than the line of the file).
+    /// as the file's own grid counts it (from 1; for rows of JSON, one more than the line of the file), and the name of
+    /// a named mark (`mark NAME = ROW`; null of a `mark at`).
     /// </summary>
-    public IEnumerable<(string File, int Line)> MarkedAtMargin()
+    public IEnumerable<(string File, int Line, string? Name)> MarkedAtMargin()
     {
-        foreach (var place in BookMarks.SelectMany(m => NamedMarkPlace(m) is { } row ? [.. m.Named, row] : m.Named))
+        foreach (var (place, name) in BookMarks.SelectMany(m => m.Named.Select(p => (p, (string?)null))
+                     .Concat(NamedMarkPlace(m) is { } row ? [(row, m.Row)] : [])))
         {
             int colon = place.LastIndexOf(':');
             if (colon <= 0 || !int.TryParse(place[(colon + 1)..], out int n)) continue;
             string said = place[..colon].Replace('\\', '/');
             foreach (var file in DataFiles)
                 if (Names(said, file))
-                    yield return (file, JsonRows.Is(file) ? n + 1 : n);
+                    yield return (file, JsonRows.Is(file) ? n + 1 : n, name);
         }
     }
 

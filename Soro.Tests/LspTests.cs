@@ -951,6 +951,27 @@ public class LspTests
     }
 
     [Fact]
+    public async Task A_named_bookmark_is_said_by_its_name_on_its_row_when_gone_to_and_on_the_ruler()
+    {
+        // (DESIGN.md §3.47: `mark NAME = ROW` named the row, and the grid could not say the name.)
+        var (rpc, _, uri, _) = await Open(Book + "\n  mark price > 150円\nmark 高い = first(items where price > 150円)\n");
+        var rows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "items", from = 0, count = 2 })).GetProperty("rows");
+        Assert.True(rows[1].TryGetProperty("markBy", out var markBy) && markBy.ValueKind == JsonValueKind.Object, rows.ToString());
+        Assert.Equal(["高い"], markBy.GetProperty("names").EnumerateArray().Select(n => n.GetString()));
+        Assert.Equal(["price > 150円"], markBy.GetProperty("by").EnumerateArray().Select(b => b.GetProperty("text").GetString()));
+
+        var at = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/nextMark", new { uri, table = "items", row = -1, back = false, named = true });
+        Assert.Equal(1, at.GetProperty("row").GetInt32());
+        Assert.Equal(["高い"], at.GetProperty("names").EnumerateArray().Select(n => n.GetString()));
+        Assert.Equal("items.csv:3", at.GetProperty("place").GetString());
+        Assert.Equal(["price > 150円"], at.GetProperty("by").EnumerateArray().Select(b => b.GetString()));
+
+        var ruler = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/markedRows", new { uri, table = "items" });
+        Assert.Equal("高い", ruler.GetProperty("names")[0][0].GetString());
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task The_next_marked_row_is_said_with_which_of_how_many_it_is()
     {
         const string book = """
@@ -2354,7 +2375,9 @@ public class LspTests
                 return string.Join(" | ", rows.EnumerateArray().Select(r => $"{r.GetProperty("line").GetInt32()}:{(r.TryGetProperty("mark", out var who) && who.ValueKind == JsonValueKind.String ? who.GetString() + Kinds(r) : "")}"));
             }
             // (Which kinds mark it: N, a `mark at` names it; C, a condition marks it. DESIGN.md §11.71.)
-            static string Kinds(JsonElement r) => " " + (r.GetProperty("named").GetBoolean() ? "N" : "") + (r.GetProperty("byCondition").GetBoolean() ? "C" : "");
+            // (And the names it is bookmarked by, `mark NAME = ROW`, after `=`: DESIGN.md §3.47.)
+            static string Kinds(JsonElement r) => " " + (r.GetProperty("named").GetBoolean() ? "N" : "") + (r.GetProperty("byCondition").GetBoolean() ? "C" : "")
+                + (r.TryGetProperty("names", out var names) && names.ValueKind == JsonValueKind.Array ? "=" + string.Join(",", names.EnumerateArray().Select(n => n.GetString())) : "");
             async Task Until(string wanted)
             {
                 string seen = "";
@@ -2367,6 +2390,9 @@ public class LspTests
             await Until("2: | 3:one.soro: sorted; two.soro NC | 4:");
             await rpc.NotifyWithParameterObjectAsync("textDocument/didClose", new { textDocument = new { uri = first } });
             await Until("2: | 3:two.soro N | 4:");
+            // A row named by a name: the grid of the file says the name.
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri = second, version = 3 }, contentChanges = new[] { new { text = "mark 遅い = again[\"log.csv:3\"]\n\ntable again from log.csv\n" } } });
+            await Until("2: | 3:two.soro N=遅い | 4:");
         }
         finally { Server.MarkStretch = 20_000; }
     }

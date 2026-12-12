@@ -139,6 +139,10 @@
     let words = {};
     let book = null;                  // the calculated book, when the page shows one
     let table = null;                 // the name of the table shown, for a book
+    // How much wider the numbers are for the names of the bookmarks by them (`mark NAME = ROW`): as wide as the longest
+    // shown, up to about ten wide letters. And the row the status bar last said the marks of (see paint).
+    const NAME_ROOM = 164;
+    let nameRoom = 0, toldRow = -1;
     // What is shown: its size, and for each column its name, width, and what it is.
     let rows = 0, columns = 0, header = [], widths = [], numbers = [], kinds = [], types = [], lines = [], formulas = [], totals = null, totalLines = [];
     let gutter = 48;
@@ -480,12 +484,34 @@
         const named = !!(d.markBy && d.markBy.named);
         return { named, condition: !!(d.markBy && d.markBy.by && d.markBy.by.length) || !named };
     }
+    // What is said of a marked row (DESIGN.md §3.47): the names it is bookmarked by (`mark NAME = ROW`), where it is written
+    // (of a file's grid: the book and the table that mark it), and the conditions that mark it. The color and the ★ tell
+    // the kinds apart: the words of the grammar for them are not said.
+    function markInfo(d, where) {
+        const names = (d.markBy ? d.markBy.names : d.names) || [];
+        const by = d.markBy && d.markBy.by ? d.markBy.by.map(b => b.text) : [];
+        return { names, where: where || '', by };
+    }
+    function markLines(info) {
+        return [info.names.join(', '), info.where, ...info.by.map(text => say('markCondition', text))].filter(Boolean);
+    }
     function markLook(row, number, d, where) {
         const kinds = markKinds(d);
+        const info = markInfo(d, where);
         if (kinds.condition) row.classList.add('marked');
-        if (kinds.named) { row.classList.add('named'); number.prepend(el('span', 'named-star', '★')); }
-        const said = [kinds.named ? say('markNamedKind') : null, kinds.condition ? say('markConditionKind') : null].filter(Boolean).join('; ');
-        number.title = '★ ' + (where ? where + ' — ' : '') + said;
+        if (kinds.named) {
+            row.classList.add('named');
+            // The name by the number, where the eye is when the grid is scrolled across (the numbers stay at the left).
+            if (info.names.length > 0) {
+                const name = info.names.join(', ');
+                number.prepend(el('span', 'mark-name', name));
+                const room = Math.min(lettersOf(name) * 7 + 24, NAME_ROOM);
+                if (room > nameRoom) { nameRoom = room; queueMicrotask(() => { resize(); draw(); }); }
+            }
+            number.prepend(el('span', 'named-star', '★'));
+        }
+        number.title = markLines(info).join('\n');
+        row.markInfo = info;
     }
 
     function el(tag, className, text) {
@@ -679,7 +705,7 @@
         } else if (m.type === 'markedRows') {
             // (An answer to an older question, or of another table, is dropped.)
             if (m.asked !== markRulerAsked || m.table !== table) return;
-            markRulerShown = { rows: m.rows, count: m.count, named: m.named || [] };
+            markRulerShown = { rows: m.rows, count: m.count, named: m.named || [], names: m.names || [] };
             drawMarkRuler();
         } else if (m.type === 'markedDone') {
             // (Asked again before the first answer came: the bar runs on until the last is answered.)
@@ -691,6 +717,10 @@
             if (m.row < 0) { if (!m.named) markCount.textContent = m.count ? '– / ' + m.count.toLocaleString() : ''; showMessage(say(m.named ? (m.back ? 'noNamedBefore' : 'noNamedAfter') : m.back ? 'noMarkBefore' : 'noMarkAfter', (m.count ?? 0).toLocaleString()), false); return; }
             markCount.textContent = m.count ? (m.named ? '★ ' : '') + m.index.toLocaleString() + ' / ' + m.count.toLocaleString() : '';
             const c = selection ? selection.c1 : 0;
+            // The status bar says what the row is bookmarked as, and which of how many: `★ 最後の心拍 · Robot0.log:37245 · 2 / 5`.
+            // (Said here, not when the row is selected: the row may come only after it is drawn, and the count is known here.)
+            toldRow = m.row;
+            showMessage(['★', ...markLines({ names: m.names || [], where: m.place || '', by: m.by || [] }), m.index.toLocaleString() + ' / ' + m.count.toLocaleString()].join(' · ').replace('★ · ', '★ '), false);
             select(m.row, c, m.row, c);
             // (With the rows round it: what comes before a marked row is often what tells why it is.)
             bringIntoView(m.row, c, MARK_MARGIN);
@@ -749,6 +779,8 @@
     // Something else is shown now: nothing kept from before applies.
     function fresh() {
         cache.clear();
+        nameRoom = 0;
+        toldRow = -1;
         asked.clear();
         selection = null;
         cursorRow = -1;
@@ -2123,7 +2155,7 @@
     function resize() {
         // Wide enough for the last line's number: with a filter, or only the marked rows, the rows shown still carry the
         // numbers of the whole table.
-        gutter = Math.max(String(Math.max(rows, fileRows) + 1).length * 8 + 20, 44);
+        gutter = Math.max(String(Math.max(rows, fileRows) + 1).length * 8 + 20, 44) + nameRoom;
         // The corner, the filter's first box and the totals' label stand over the row numbers: as wide as they are.
         for (const first of [head.firstChild, filterBar.firstChild, foot.firstChild]) if (first) first.style.width = gutter + 'px';
         const width = gutter + widths.slice(0, columns).reduce((a, b) => a + b, 0);
@@ -2510,6 +2542,13 @@
     // not the cell that was clicked first: there is then no double click (so none reached the editor).
     function paint() {
         const rect = selection && bounds(selection);
+        // One row selected that is bookmarked: the status bar says what it is bookmarked as (DESIGN.md §3.47), once for the row.
+        const one = selection && selection.r0 === selection.r1 ? selection.r1 : -1;
+        if (one !== toldRow) {
+            const info = one >= 0 ? body.querySelector(`.row[data-r="${one}"]:not(.detail)`)?.markInfo : null;
+            if (info) { toldRow = one; showMessage('★ ' + markLines(info).join(' · '), false); }
+            else if (one < 0 || body.querySelector(`.row[data-r="${one}"]`)) toldRow = one;
+        }
         // (While the frame grows over what is newly marked, the cells wait unmarked: else they stood marked before the
         // frame got there. The names of the columns are lit at once, where the press was.)
         const marked = growing ? null : rect;
@@ -3780,6 +3819,9 @@
         for (const row of [...m.rows.filter(r => !named.has(r)), ...m.named]) {
             const at = shownOf(row);
             const tick = el('div', named.has(row) ? 'tick named' : 'tick');
+            // (A named one says its name when pointed at: the line of the ruler says the rest.)
+            const names = m.names[m.named.indexOf(row)];
+            if (names && names.length > 0) tick.title = '★ ' + names.join(', ');
             tick.style.top = Math.min(at / Math.max(rows, 1) * height, height - 2) + 'px';
             tick.addEventListener('mousedown', e => {
                 e.preventDefault();

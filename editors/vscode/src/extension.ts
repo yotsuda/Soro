@@ -4,7 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { load as loadWords, t } from './l10n';
 import { LanguageClient, LanguageClientOptions, ServerOptions } from 'vscode-languageclient/node';
-import { GridHandlers, GridPanel, Said, STRIPES, stripes, words } from './grid';
+import { GridHandlers, GridPanel, MarkGoneTo, Said, STRIPES, stripes, words } from './grid';
 import { SheetEditor } from './sheetEditor';
 import { addMcpToClaudeCode, offerMcpToChat, offerMcpToClaudeCode, removeMcpFromClaudeCode } from './mcp';
 import { addPivot, openBookOf } from './pivot';
@@ -1205,8 +1205,8 @@ function resolvePreview(context: vscode.ExtensionContext, uri: string, webviewPa
             return answer?.message ? { message: answer.message, bad: !answer.ok } : undefined;
         },
         mark: (row, table, _line, whole, name) => change('soro/table/mark', { uri: of(), table, row, whole: whole === true, ...(name === undefined ? {} : { name }) }, beside()),
-        markedRows: async table => (await client!.sendRequest<{ rows: number[]; count: number; total: number; named?: number[] } | null>('soro/table/markedRows', { uri: of(), table })) ?? { rows: [], count: 0, total: 0 },
-        nextMark: async (row, back, table, named) => (await client!.sendRequest<{ row: number; index: number; count: number } | null>('soro/table/nextMark', { uri: of(), table, row, back, named: !!named })) ?? { row: -1, index: 0, count: 0 },
+        markedRows: async table => (await client!.sendRequest<{ rows: number[]; count: number; total: number; named?: number[]; names?: string[][] } | null>('soro/table/markedRows', { uri: of(), table })) ?? { rows: [], count: 0, total: 0 },
+        nextMark: async (row, back, table, named) => (await client!.sendRequest<MarkGoneTo | null>('soro/table/nextMark', { uri: of(), table, row, back, named: !!named })) ?? { row: -1, index: 0, count: 0 },
         jump: async (row, column, table) => {
             const place = await client!.sendRequest<{ uri: string; line: number; start: number; end: number } | null>('soro/locate', { uri: of(), table, row, column });
             if (place) await show(place.uri, new vscode.Range(place.line, place.start, place.line, place.end));

@@ -1090,9 +1090,11 @@ public sealed partial class Server(JsonRpc rpc)
     /// A row of a file that a book marks: which book and which tables (`who`), whether a `mark at` names it, and whether
     /// a condition marks it (DESIGN.md §11.71: the two are told apart, and a row may be both).
     /// </summary>
-    readonly record struct FileMark(string Who, bool Named, bool ByCondition)
+    readonly record struct FileMark(string Who, bool Named, bool ByCondition, IReadOnlyList<string>? Names = null)
     {
-        public FileMark With(FileMark other) => new(Who.Split("; ").Contains(other.Who) ? Who : Who + "; " + other.Who, Named || other.Named, ByCondition || other.ByCondition);
+        // (`Names`: the names it is bookmarked by, `mark NAME = ROW`, for the grid to show by its number.)
+        public FileMark With(FileMark other) => new(Who.Split("; ").Contains(other.Who) ? Who : Who + "; " + other.Who, Named || other.Named, ByCondition || other.ByCondition,
+            Names == null ? other.Names : other.Names == null ? Names : [.. Names.Concat(other.Names).Distinct()]);
     }
 
     /// <summary>How many rows are asked about at a stretch (for the tests: a small number makes many stretches).</summary>
@@ -1147,16 +1149,17 @@ public sealed partial class Server(JsonRpc rpc)
                         // (Named, or not: then a condition marks it. Named, whether a condition marks it too is asked: the
                         // rows named are few, each written by hand.)
                         bool named = book.IsNamed(t, marked[i]);
-                        var mark = new FileMark(who, named, !named || book.WhyMarked(t, marked[i]).Conditions.Count > 0);
+                        var mark = new FileMark(who, named, !named || book.WhyMarked(t, marked[i]).Conditions.Count > 0,
+                            named && book.MarkNames(t, marked[i]) is { Count: > 0 } names ? names : null);
                         lines[line + 1] = lines.TryGetValue(line + 1, out var had) ? had.With(mark) : mark;
                     }
                 }
             // What the book marks at its margin: rows of files by their place, of no table. (Said by the book alone.)
-            foreach (var (file, line) in book.MarkedAtMargin())
+            foreach (var (file, line, name) in book.MarkedAtMargin())
             {
                 if (!open.Contains(file)) continue;
                 if (!found.TryGetValue(file, out var lines)) found[file] = lines = [];
-                var mark = new FileMark(Path.GetFileName(doc.Path), true, false);
+                var mark = new FileMark(Path.GetFileName(doc.Path), true, false, name == null ? null : [name]);
                 lines[line] = lines.TryGetValue(line, out var had) ? had.With(mark) : mark;
             }
             if (found.Count == 0) _fileMarks.TryRemove(doc.Uri, out _); else _fileMarks[doc.Uri] = found;
@@ -1373,7 +1376,7 @@ public sealed partial class Server(JsonRpc rpc)
             bool marked = marks && book.IsMarked(t, r);
             object? markBy = null;
             if (marked && book.WhyMarked(t, r) is var (named, by))
-                markBy = new { named, by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
+                markBy = new { named, names = named ? book.MarkNames(t, r) : [], by = by.Select(m => new { text = m.Condition!.Text, line = book.LineOf(m.At) }).ToArray() };
             rows.Add(new { line = book.RowPlace(t, r) is { } place ? place.Line + 1 : r + 1, number = (looked ? t.SourceRow(r) : r) + 1, place = book.PlaceName(t, r), cells, errors, state = states.GetValueOrDefault(r), mark = marked, markBy, at = At(r) });
         }
         return new { from, total = t.RowCount, table = t.Name, rows, files = files.Select(f => new { path = f.Path, read = ReadIn(f.Path, f.Tree) }).ToArray() };
@@ -1721,9 +1724,15 @@ public sealed partial class Server(JsonRpc rpc)
         int[] marked = named ? NamedAsLooked(book, t) : MarkedAsLooked(book, t);
         int at = Array.BinarySearch(marked, from);
         int next = at >= 0 ? at + (back ? -1 : 1) : back ? ~at - 1 : ~at;
-        return next >= 0 && next < marked.Length
-            ? new { row = marked[next], index = next + 1, count = marked.Length }
-            : new { row = -1, index = 0, count = marked.Length };
+        // (And of the row gone to, what the status bar says of it: its names, where it is written, the conditions that mark it.)
+        if (next < 0 || next >= marked.Length) return new { row = -1, index = 0, count = marked.Length };
+        int row = marked[next];
+        var (isNamed, by) = book.WhyMarked(t, row);
+        return new
+        {
+            row, index = next + 1, count = marked.Length,
+            names = isNamed ? book.MarkNames(t, row) : [], place = book.PlaceName(t, row), by = by.Select(m => m.Condition!.Text).ToArray(),
+        };
     }
 
     // The marked rows as the reader looks at the table, in its order: of the table itself, those found once and kept;
@@ -1750,7 +1759,9 @@ public sealed partial class Server(JsonRpc rpc)
         // (`named`: those of them a `mark at` names, drawn in their own color. Few, as they are each written by hand.)
         int[] named = NamedAsLooked(book, t);
         if (named.Length > most) named = named[..most];
-        if (marked.Length <= most) return new { rows = marked, count = marked.Length, total = t.RowCount, named };
+        // (`names`: of each of those, the names it is bookmarked by, for the line of it to say.)
+        var names = named.Select(r => book.MarkNames(t, r)).ToArray();
+        if (marked.Length <= most) return new { rows = marked, count = marked.Length, total = t.RowCount, named, names };
         var some = new List<int>(most);
         long last = -1;
         foreach (int r in marked)
@@ -1758,7 +1769,7 @@ public sealed partial class Server(JsonRpc rpc)
             long stretch = (long)r * most / Math.Max(t.RowCount, 1);
             if (stretch != last) { some.Add(r); last = stretch; }
         }
-        return new { rows = some, count = marked.Length, total = t.RowCount, named };
+        return new { rows = some, count = marked.Length, total = t.RowCount, named, names };
     }
 
     /// <summary>The lines taken out for rows of a table deleted in its preview (as the reader looks at it). See GridEditor.DeleteRows.</summary>

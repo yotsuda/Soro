@@ -1274,6 +1274,9 @@ public class LogReadingTests
         var t = wb.FindTable("t")!;
         Assert.True(wb.IsNamed(t, 7));
         Assert.Equal(1, Enumerable.Range(0, t.RowCount).Count(r => wb.IsNamed(t, r)));
+        // Its name, for the grid to show by the row's number (DESIGN.md §3.47); no other row has one.
+        Assert.Equal(["落ちた"], wb.MarkNames(t, 7));
+        Assert.Empty(wb.MarkNames(t, 6));
         var said = wb.Diagnostics.Where(d => d.Code == "SR254").Select(d => d.Message).ToList();
         Assert.Contains(said, m => m.Contains("'無い' finds no row"));
         Assert.Contains(said, m => m.Contains("'数' is a plain number, not a row"));

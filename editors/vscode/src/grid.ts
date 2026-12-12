@@ -71,9 +71,9 @@ export interface GridHandlers {
     /** `whole`: the row is of the table itself, not of it as the reader looks at it (a row under an opened row of a pivot). `name`: bookmarked with that name. */
     mark?(row: number, table: string, line?: number, whole?: boolean, name?: string): Promise<Said | undefined>;
     /** The marked row after (or before) a row: which it is of how many (row -1: none further that way). */
-    nextMark?(row: number, back: boolean, table: string, named?: boolean): Promise<{ row: number; index: number; count: number }>;
+    nextMark?(row: number, back: boolean, table: string, named?: boolean): Promise<MarkGoneTo>;
     /** Where the marked rows of a table are, to be drawn beside its scroll bar (of very many, some of each stretch). */
-    markedRows?(table: string): Promise<{ rows: number[]; count: number; total: number; named?: number[] }>;
+    markedRows?(table: string): Promise<{ rows: number[]; count: number; total: number; named?: number[]; names?: string[][] }>;
     /** A column of a book's table renamed, given a type or hidden from the preview; rows of it deleted. */
     column?(what: string, column: number, text: string, table: string): Promise<Said | undefined>;
     deleteRows?(firstRow: number, lastRow: number, table: string): Promise<Said | undefined>;
@@ -91,6 +91,15 @@ export interface GridHandlers {
     /** The page now shows this table of the book. */
     tab(table: string): void;
     closed(): void;
+}
+
+/**
+ * A marked row gone to: which it is of how many (row -1: none further that way), and of it, for the status bar, the
+ * names it is bookmarked by, where it is written and the conditions that mark it.
+ */
+export interface MarkGoneTo {
+    row: number; index: number; count: number;
+    names?: string[]; place?: string | null; by?: string[];
 }
 
 /** What a column must hold for a row to be shown: a condition as typed, and values chosen from the list (none: any). */
@@ -381,7 +390,7 @@ export class GridPanel {
             // (The grid runs a bar until it is told the answer came: told whatever became of the question.)
             case 'marked': try { say(await this.handlers.marked?.(m.around, m.table)); } finally { this.post({ type: 'markedDone' }); } break;
             case 'mark': say(await this.handlers.mark?.(m.row, m.table, m.line, m.whole === true, m.name)); break;
-            case 'nextMark': { const at = await this.handlers.nextMark?.(m.row, m.back, m.table, m.named); if (at) this.post({ type: 'markAt', row: at.row, index: at.index, count: at.count, back: m.back, named: !!m.named }); break; }
+            case 'nextMark': { const at = await this.handlers.nextMark?.(m.row, m.back, m.table, m.named); if (at) this.post({ type: 'markAt', ...at, back: m.back, named: !!m.named }); break; }
             case 'markedRows': { const where = await this.handlers.markedRows?.(m.table); if (where) this.post({ type: 'markedRows', table: m.table, asked: m.asked, ...where }); break; }
             case 'column': say(await this.handlers.column?.(m.what, m.column, m.text ?? '', m.table)); break;
             case 'deleteRows': say(await this.handlers.deleteRows?.(m.firstRow, m.lastRow, m.table)); break;
@@ -525,8 +534,7 @@ export function words(): Record<string, string> {
         noMarkBefore: t('No marked row before this one ({0} marked)'),
         noNamedAfter: t('No row bookmarked by its line after this one ({0} in all)'),
         noNamedBefore: t('No row bookmarked by its line before this one ({0} in all)'),
-        markNamedKind: t('bookmarked by its line (`mark at`)'),
-        markConditionKind: t('marked by a condition (`mark CONDITION`)'),
+        markCondition: t('condition: {0}'),
         aroundWhy: t('How many rows before and after each marked row are shown with it'),
         markRow: t('Bookmark the row'),
         unmarkRow: t('Remove the bookmark'),
