@@ -119,6 +119,22 @@ public class FormulaEdgeTests
     }
 
 
+    [Fact]
+    public void A_formula_of_a_column_declared_int_that_gives_no_whole_number_is_an_error()
+    {
+        var wb = Book("""
+            table 班
+              col 合計
+              col 人数 = 合計 / 3 : int
+              - 10
+              - 9
+            """);
+        var t = wb.FindTable("班")!;
+        Assert.Equal("SR320", Assert.IsType<ErrorValue>(wb.GetCell(t, 0, t.Find("人数")!)).Code);
+        Assert.Equal(new NumberValue(3, Unit.None), wb.GetCell(t, 1, t.Find("人数")!));
+    }
+
+
     [Theory]
     [InlineData("1,200", true, 1200)]
     [InlineData("1,200,000.5", true, 1200000.5)]
