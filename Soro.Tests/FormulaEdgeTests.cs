@@ -102,6 +102,23 @@ public class FormulaEdgeTests
         Assert.Equal(new NumberValue(500, Unit.None), got);
     }
 
+    [Fact]
+    public void Two_times_a_ten_thousandth_of_a_second_apart_are_two_keys()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "log.csv"), "時刻,内容\n2027-01-31 10:24:19.0931,a\n2027-01-31 10:24:19.0937,b\n");
+        var wb = new Workbook("""
+            table ログ from log.csv
+              key 時刻
+            value 何通り = countDistinct(ログ.時刻)
+            """, dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR210");
+        Assert.Equal(new NumberValue(2, Unit.None), wb.Evaluate("何通り"));
+        var t = wb.FindTable("ログ")!;
+        Assert.Equal("2027-01-31 10:24:19.093", wb.Format(wb.GetCell(t, 1, t.Find("時刻")!)));     // shown to the thousandth
+    }
+
+
     [Theory]
     [InlineData("1,200", true, 1200)]
     [InlineData("1,200,000.5", true, 1200000.5)]

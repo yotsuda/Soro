@@ -2184,13 +2184,18 @@ public sealed partial class Workbook
         return t.Index = Kept(key, green) ?? Make(key, green, Index);
     }
 
-    /// <summary>How a value is written when it is a key.</summary>
+    /// <summary>
+    /// How a value is written when it is a key: one text for each value there is (a day and a time to the tick, which
+    /// is shown to the thousandth: countDistinct counted two times of a log a ten-thousandth apart as one, and a table
+    /// keyed by them said its key was repeated).
+    /// </summary>
     public string KeyText(Value v) => v switch
     {
         TextValue t => t.S,
         NumberValue n => n.N.ToString("0.############################", CultureInfo.InvariantCulture),
         DateValue d => d.D.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        DateTimeValue t => DateTimeText(t.T),
+        // (To the tick: shown to the thousandth, two times of a log a ten-thousandth apart are two keys all the same.)
+        DateTimeValue t => t.T.Ticks % TimeSpan.TicksPerMillisecond == 0 ? DateTimeText(t.T) : t.T.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
         SpanValue s => SpanText(s.S),
         MonthValue m => $"{m.Year:0000}-{m.Month:00}",
         BoolValue b => b.B ? "true" : "false",
@@ -2215,6 +2220,7 @@ public sealed partial class Workbook
         NumberValue n => n.N.ToString("#,##0.####", CultureInfo.InvariantCulture) + " " + n.Unit,
         ErrorValue e => "#" + e.Code,
         EmptyValue => "",
+        DateTimeValue t => DateTimeText(t.T),       // (to the thousandth: a key has it to the tick)
         _ => KeyText(v),
     };
 }
