@@ -116,7 +116,7 @@ public static class TextReport
     }
 
     // A grid of cells that are text already (a view, a chart's numbers), lined up as a table's is.
-    static void Plain(StringBuilder sb, List<string> names, List<bool> right, List<string[]> rows, int total)
+    internal static void Plain(StringBuilder sb, List<string> names, List<bool> right, List<string[]> rows, int total)
     {
         var widths = names.Select((n, i) => Math.Max(Width(n), rows.Select(r => Width(r[i])).DefaultIfEmpty(0).Max())).ToList();
         string Cell(string text, int i) => right[i] ? new string(' ', widths[i] - Width(text)) + text : text + new string(' ', widths[i] - Width(text));
@@ -192,7 +192,7 @@ public static class TextReport
         var lines = new List<string[]>();
         lines.Add([.. columns.Select(c => c.Name), .. Extra("at")]);
         foreach (int r in rows)
-            lines.Add([.. columns.Select(c => OneLine(wb.Shown(t, r, c))), .. Extra(wb.PlaceName(t, r) ?? "")]);
+            lines.Add([.. columns.Select(c => OneLine(wb.Shown(t, r, c), MostWidth(t, c))), .. Extra(wb.PlaceName(t, r) ?? "")]);
 
         string? more = of > rows.Count ? $"  … {of - rows.Count} more rows" : null;
         totals = totals && t.Totals.Count > 0;
@@ -242,7 +242,8 @@ public static class TextReport
     /// error is tens of lines), and at most <see cref="MostCellWidth"/> places of it. The whole is asked of the cell
     /// (soro_explain, soro_query). DESIGN.md §11.101: five rows of a log came to tens of thousands of letters.
     /// </summary>
-    public static string OneLine(string cell)
+    /// <param name="most">The most places it takes (more than the usual, for a column that says how long its cells are).</param>
+    public static string OneLine(string cell, int most = MostCellWidth)
     {
         string more = "";
         if (cell.Contains('\n'))
@@ -254,11 +255,11 @@ public static class TextReport
             if (lines.Count > 1 && System.Text.RegularExpressions.Regex.IsMatch(cell, @"^(?:\s*\[[^\]]*\])+\s*$")) { cell += " ⏎ " + lines[1].Trim(); shown = 2; }
             if (lines.Count > shown) more = $" (+{lines.Count - shown} lines)";
         }
-        if (Width(cell) > MostCellWidth)
+        if (Width(cell) > most)
         {
             var sb = new StringBuilder();
             int width = 0;
-            foreach (var ch in cell) { width += Width(ch.ToString()); if (width >= MostCellWidth) break; sb.Append(ch); }
+            foreach (var ch in cell) { width += Width(ch.ToString()); if (width >= most) break; sb.Append(ch); }
             cell = sb.Append('…').ToString();
         }
         return cell + more;
@@ -266,6 +267,22 @@ public static class TextReport
 
     /// <summary>The most places a cell takes in a grid of text.</summary>
     public const int MostCellWidth = 120;
+
+    /// <summary>The most letters a formula may say its text is long, for all of them to be shown.</summary>
+    const int MostSaidLength = 2000;
+
+    /// <summary>
+    /// The most places the cells of a column take in a grid of text: more than the usual when its formula says how long
+    /// they are, `left(内容, 300)`: what was asked for is shown, not cut at 120 with nothing said (DESIGN.md §11.124). (A
+    /// letter may take two places.)
+    /// </summary>
+    internal static int MostWidth(Syntax.Formula? formula) =>
+        formula?.Root is Syntax.CallExpr { Name: "left" or "right" or "mid", Args: [_, .., Syntax.NumberLit { Value: > 0 and <= MostSaidLength and var letters }] }
+            ? Math.Max(MostCellWidth, (int)letters * 2 + 1) : MostCellWidth;
+
+    /// <summary>That, of a column of a table: by the formula the book or a question gives it, or the pivot whose key it is.</summary>
+    internal static int MostWidth(TableData t, Column c) =>
+        MostWidth(c.Decl?.Formula ?? c.Shows ?? t.Decl.PivotRowsMade.FirstOrDefault(made => made.Name == c.Name)?.Formula);
 
     /// <summary>Columns a string takes in a terminal: kana, kanji and full-width forms take two.</summary>
     // The texts written with the book or a table (Markdown), as they are written: what the tables are about, in words.

@@ -137,15 +137,19 @@ public static partial class BookWriter
                 + (File.Exists(full) ? " (the book on the disk is as it was)" : ": there is no file yet, so give the whole `text` again (`edits` change a book that is on the disk)")
                 + $".\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}");
 
+        // (A whole text over a book that is there changes what it changes of it, as edits do: a second version that added a
+        // finding to a page gave the rows of every table again. DESIGN.md §11.124.)
+        if (!hasEdits && File.Exists(full)) before = File.ReadAllText(full).Replace("\r\n", "\n");
         WriteBook(full, result);
         var trial = wb.Sampled.Count == 0 ? ""
             : $"\n\nChecked on part of the files, and written: {string.Join("; ", wb.Sampled)}. The numbers below are of those files only. "
               + "The whole is read when the book is asked (soro_readBook, soro_query), which may take a while; try a pattern on one folder first.";
-        // (Of edits: the tables they changed with their rows, and those made from them; the others by their columns. A book
-        // of a table of 22 columns gave all of it again at every edit of a page. DESIGN.md §11.106.)
-        var (changed, same) = hasEdits ? Changed(before ?? "", result, wb) : (null, null);
-        var shown = changed == null ? "" : changed.Count == 0 ? "\n\nNo table changed: each is given by its columns (soro_readBook gives their rows)."
-            : $"\n\nThe tables the edits changed, and those made from them, are given with their rows ({string.Join(", ", changed)}); the others by their columns (soro_readBook gives their rows).";
+        // (Of a book changed: the tables changed with their rows, and those made from them; the others by their columns. A
+        // book of a table of 22 columns gave all of it again at every edit of a page. DESIGN.md §11.106.)
+        var (changed, same) = before != null ? Changed(before, result, wb) : (null, null);
+        string by = hasEdits ? "the edits" : "this text";
+        var shown = changed == null ? "" : changed.Count == 0 ? $"\n\nNo table changed{(hasEdits ? "" : " from the book as it was")}: each is given by its columns (soro_readBook gives their rows)."
+            : $"\n\nThe tables {by} changed, and those made from them, are given with their rows ({string.Join(", ", changed)}); the others by their columns (soro_readBook gives their rows).";
         // (A word on how the book is written, once, as it is written: not a finding each reading of it repeats.)
         var advice = wb.OneFolder() is { } folder ? $"\n\nOne folder: {folder}." : "";
         return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}{shown}{advice}\n\n{TextReport.Render(wb, rows, changed, same)}");

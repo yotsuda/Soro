@@ -20,12 +20,29 @@ public sealed partial class Workbook
         public PivotGroups? Pivot => grouped ? table?.Groups : null;
 
         /// <summary>In a question that groups (`T show count() by k`): an aggregate without a table name runs over these rows.</summary>
-        public (TableData Source, IReadOnlyList<int> Rows)? Group { get; init; }
+        public RowSet? Group { get; init; }
+
+        /// <summary>
+        /// The rows a table is, where it is narrowed: on a row an aggregate of a group goes over (a row of a pivot, a group
+        /// of a question), the rows of the group; on a row a question lists, those its `where` keeps. A window there (prev,
+        /// next, cumsum, runs) and an aggregate without a table's name are of these rows, not of every row of the table:
+        /// what a pivot of the group alone would say (DESIGN.md §11.124). Null: the table whole.
+        /// </summary>
+        public RowSet? Among { get; init; }
         public int Cell => cell;
 
-        public Ctx Quiet() => trace == null ? this : new Ctx(table, row, outer, formula, null, cell, grouped);
-        public Ctx Inner(TableData t, int r) => new(t, r, this, formula, null);
+        /// <summary>The rows the table of this row is narrowed to; null when it is whole here.</summary>
+        public RowSet? Narrowed => Among is { } among && ReferenceEquals(among.Source, table) ? among : null;
+
+        public Ctx Quiet() => trace == null ? this : new Ctx(table, row, outer, formula, null, cell, grouped) { Group = Group, Among = Among };
+        // (On a row of the table narrowed, it stays so: what a window there reads of another row is read among the same rows.)
+        public Ctx Inner(TableData t, int r) => new(t, r, this, formula, null) { Among = Among is { } among && ReferenceEquals(among.Source, t) ? among : null };
+        /// <summary>The same place, the table narrowed to these rows (null: whole again, as an aggregate of a table named goes over it).</summary>
+        public Ctx Amid(RowSet? rows) => ReferenceEquals(rows, Among) ? this : new Ctx(table, row, outer, formula, trace, cell, grouped) { Group = Group, Among = rows };
     }
+
+    /// <summary>Some rows of a table, in its order, and which they are (`Name`: told apart from any other the book is asked of, as what is worked out of them is kept by it).</summary>
+    sealed record RowSet(TableData Source, IReadOnlyList<int> Rows, string Name);
 
     // A formula on a row of a table. In a pivot, a column's formula sees the rows behind its row,
     // and a cell's formula only those that also belong to its column.
@@ -989,6 +1006,8 @@ public sealed partial class Workbook
     {
         Note(t.Rows);
         var rows = Listed(t);
+        // (Of the table whole, whatever it is narrowed to where this is asked: `first` names its table.)
+        ctx = ctx.Amid(null);
         for (int i = 0; i < rows.Count; i++)
         {
             int r = rows[c.Name == "first" ? i : rows.Count - 1 - i];
@@ -1009,6 +1028,8 @@ public sealed partial class Workbook
     //   sum(金額)          elsewhere: every row of this table
     // `by a, b` keeps the rows whose a and b equal this row's; `where` keeps the rows it is true for.
     // cumsum and prev run over this table in order (`sort`), up to this row.
+    // Where the table is narrowed (Ctx.Among: on a row an aggregate of a group goes over, on a row a question lists),
+    // "this table" is those rows, for the windows and for an aggregate without a table's name: DESIGN.md §11.124.
     Value Aggregate(CallExpr call, Ctx ctx)
     {
         bool window = call.Name is "cumsum" or "prev" or "next";
@@ -1019,15 +1040,17 @@ public sealed partial class Workbook
         // The rows are only read here, never changed: a pivot's rows are used as they are, and "all of them" is not written out.
         IReadOnlyList<int> rows;
         PivotGroups? pivot = null;
+        var among = ctx.Narrowed;
         if (source is { Built: false }) return Unmade(source);
-        if (source != null) rows = new AllRows(source.RowCount);
+        // (A table named is the whole of it, and what is read on its rows is read of the whole.)
+        if (source != null) { rows = new AllRows(source.RowCount); ctx = ctx.Amid(among = null); }
         else if (!window && ctx.Pivot != null) { source = ctx.Table!.Source!; pivot = ctx.Pivot; rows = []; }
-        else if (!window && ctx.Group is { } asked) { source = asked.Source; rows = asked.Rows; }
-        else if (ctx.Table != null) { source = ctx.Table; rows = new AllRows(source.RowCount); }
+        else if (!window && ctx.Group is { } asked) { source = asked.Source; rows = asked.Rows; ctx = ctx.Amid(asked); }
+        else if (ctx.Table != null) { source = ctx.Table; rows = among?.Rows ?? new AllRows(source.RowCount); }
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)");
 
         // (prev and next on a row of a file's table: of its chunk, and what came from outside it, DESIGN.md §11.49.)
-        if (window && WindowByChunks(call, ctx) is { } chunked) return chunked;
+        if (window && among == null && WindowByChunks(call, ctx) is { } chunked) return chunked;
 
         // (Which rows the table has is read: an aggregate over them is of them all, not of the row asking.)
         Note(source.Rows);
@@ -1051,16 +1074,20 @@ public sealed partial class Workbook
             // and has to be named.
             if (call.By.Count == 0 && (call.Arg == null || direct != null) && pivot.Quick(call.Name, direct, ctx.Row, ctx.Cell, ctx.Formula, call.Where) is { } quick) return quick;
             rows = pivot.Rows(ctx.Row, ctx.Cell);
+            // (What it reads on each of them, a window or an aggregate, is of the rows behind the pivot's row: of a cell,
+            // those of its row too, as the columns spread out share the rows of one group between them.)
+            ctx = ctx.Amid(new RowSet(source, pivot.Rows(ctx.Row), $"{ctx.Table!.Name}\u001e{ctx.Row}"));
         }
 
         // The rows, step by step: those of the same values as this row (`by`), those a condition keeps (`where`), and of a
         // window (cumsum, prev, next) those before this row in the order. Each step answers itself when it can.
-        if (window) { if (InWindow(call, ctx, source, ref rows, direct) is { } windowed) return windowed; }
+        if (window) { if (InWindow(call, ctx, source, ref rows, direct, among) is { } windowed) return windowed; }
         else
         {
-            bool all = rows is AllRows;
+            // (Of a whole table, or of the rows it is narrowed to: what a group of them comes to is the same on each row that asks.)
+            bool all = rows is AllRows || among != null;
             if (MatchedBy(call, ctx, source, ref rows, out var here) is { } unmatched) return unmatched;
-            if (all && here.Length > 0 && rows.Count > FewRows && OfItsGroup(call, source, ctx)) return OfGroup(call, ctx, source, rows, here, direct);
+            if (all && (here.Length > 0 || among != null) && rows.Count > FewRows && OfItsGroup(call, source, ctx)) return OfGroup(call, ctx, source, rows, here, direct, among);
             if (KeptWhere(call, ctx, source, ref rows) is { } told) return told;
         }
 
@@ -1206,9 +1233,10 @@ public sealed partial class Workbook
 
     // What an aggregate by columns comes to over a group, worked out once a group: added up again on every row, it was the
     // rows times the rows of a group (`sum(量 by 発信)` of 16,000 rows of two 発信 took half a minute, DESIGN.md §11.118).
-    Value OfGroup(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Value[] here, Column? direct)
+    // (`among`: of the rows the table is narrowed to, which they are.)
+    Value OfGroup(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Value[] here, Column? direct, RowSet? among = null)
     {
-        var at = (call, source, GroupText(here));
+        var at = (call, source, GroupText(here) + among?.Name);
         Calc? known;
         lock (_ofGroups) _ofGroups.TryGetValue(at, out known);
         if (known == null)
@@ -1283,11 +1311,12 @@ public sealed partial class Workbook
 
     // A window over the rows in their order: prev and next answer with the row before or after this one; cumsum, with
     // what the rows up to it add up to, or leaves those rows to be added up. Null: the rows are those.
-    Value? InWindow(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, Column? direct)
+    // (`among`: the rows the table is narrowed to here, DESIGN.md §11.124: the window is over them, in their order.)
+    Value? InWindow(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, Column? direct, RowSet? among)
     {
         if (ByHere(call, ctx, source, out var here) is { } bad) return bad;
-        string group = GroupText(here);
-        var (w, wrong) = Window(call, ctx, source, here, group);
+        string group = GroupText(here) + among?.Name;
+        var (w, wrong) = Window(call, ctx, source, here, group, among);
         if (w == null) return wrong!;
         int at = w.At(ctx.Row);
         if (at < 0) return EmptyValue.Instance;
@@ -1331,7 +1360,7 @@ public sealed partial class Workbook
     readonly Dictionary<(CallExpr Call, TableData Table, string Group), Calc> _windows = new();
 
     // (What is wrong instead, when the rows cannot be put in order.)
-    (WindowRows? Rows, ErrorValue? Wrong) Window(CallExpr call, Ctx ctx, TableData source, Value[] here, string group)
+    (WindowRows? Rows, ErrorValue? Wrong) Window(CallExpr call, Ctx ctx, TableData source, Value[] here, string group, RowSet? among)
     {
         Calc? known;
         lock (_windows) _windows.TryGetValue((call, source, group), out known);
@@ -1339,8 +1368,12 @@ public sealed partial class Workbook
         {
             known = Remember(() =>
             {
-                IReadOnlyList<int> rows = new AllRows(source.RowCount);
-                return GroupRows(call, source, here, ref rows) ?? WindowOf(call, ctx, source, rows);
+                IReadOnlyList<int> rows = among?.Rows ?? new AllRows(source.RowCount);
+                if (among == null) return GroupRows(call, source, here, ref rows) ?? WindowOf(call, ctx, source, rows);
+                // (Of the rows the table is narrowed to, those of this row's `by`: looked for among them, once a group.)
+                for (int b = 0; b < here.Length; b++)
+                    if (MatchedOn(call.By[b], here[b], source, ref rows) is { } unmatched) return unmatched;
+                return WindowOf(call, ctx, source, rows);
             });
             lock (_windows) _windows[(call, source, group)] = known;
         }

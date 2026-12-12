@@ -33,6 +33,11 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    `.json`, `.log`) are read as tables. Find in each the time column and the message column.
    Text in columns at fixed places: a `table … from x.txt` with `widths` (section 3 of `write`);
    `soro_inspectFile` gives the widths it would cut by.
+   **The Windows event log** is no file of text: write it out as CSV first (PowerShell), `Get-WinEvent
+   -LogName Application -MaxEvents 5000 | Select-Object TimeCreated, LevelDisplayName, ProviderName,
+   Id, Message | Export-Csv app.csv -Encoding utf8BOM`, and it is a table as any CSV is:
+   `TimeCreated` is read as a time, `level(LevelDisplayName)` is its level, and `Message` holds
+   several lines (`shape(firstLine(Message))`).
    **A log written as text** (`2027-01-05 10:00:01 [ERROR] …`): `soro_inspectFile` says so, shows
    its first lines and gives a `format` to start from: the line as it is written, its columns in
    braces. Check it against those lines:
@@ -170,11 +175,18 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    - where something is concentrated, without a pivot in the book: `全体 where 重さ = "Error" by
      file() top 5` (`count()`, the number of rows, when nothing is shown); more than one thing: `全体 show count(), 最長 = max(所要) by 元, 内容 top 10`
      (what to show first, then `where`, then `by`, then `sort` and `top`, as SQL writes it: `… by 元, 内容 sort 最長 desc top 10`; without `sort`, the largest of the first thing shown first);
-     the same message but for its ids, times and counts: `by 型 = shape(内容)` (digits made 9, GUIDs `<guid>`);
+     the same message but for its ids, times and counts: `by 型 = shape(内容)` (digits made 9, GUIDs `<guid>`; a code such as `NU1801` or `CS0246` stays as it is);
      by a formula of a row: `by 日 = 日時.date`, `by text(日時, "yyyy-MM-dd HH")` (no column needed)
    - `match` gives an empty cell where it finds nothing, without a word: check what it left out,
      `全体 where 内容 has "RES Status:" and 状態 = empty` (a status of `ERROR` that `(\d+)` did not take)
-   - `全体 show 時刻, 元, 内容 where 内容 has "timeout"` (`has`: the text anywhere, case ignored)
+   - `全体 show 時刻, 元, 内容 where 内容 has "timeout"` (`has`: the text anywhere, case ignored; a long
+     cell is cut at 120 places: `left(内容, 300)` shows 300)
+   - the first, the last and how many of the rows a condition keeps, said once: `全体 show 最初 =
+     min(時刻), 最後 = max(時刻), 数 = count() where 発信 = "Svc"` (one row, of those rows together;
+     beside a column of the row, `show 時刻, …`, the rows are listed)
+   - each writer's longest silence: `全体 show 最長 = max(next(時刻) - 時刻) by 発信` (in what `by`
+     adds up, `next` is the next row of the same group, as in a table of that writer alone; the same
+     in a pivot's `col`)
    - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05 10:00:00` (a time in a formula, as logs write it)
    - `count(全体 where 重さ = "Error")`: the rows (a table named alone; `count(終わらないジョブ)`)
    - a start with no end (a job that never finished): count the two by the id, those with no end first
@@ -217,7 +229,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    keep only the errors, with `where` before it: `全体 where 元 != "uia" marked within 30s`, `全体 where
    重さ in ("Error", "Fatal") around 終わらないジョブ.最初 within 30s` (`where` narrows the table looked in;
    written after the window, it is not read; the columns to see first, `全体 show 時刻, 元, 内容 where …
-   around …`). Of several moments or marks, the rows of each come under it. A span of time
+   around …`). Of several moments or marks, the rows of each come under it. How many of each
+   source there are about a moment: `全体 show count() by 元 around 2026-11-13 10:55:37 before 2s
+   after 5min`. A span of time
    with a condition: `全体 where 内容 has "Connect" around 2026-11-25 19:01 after 7d`. A row a finding
    quotes, in a formula: `全体["Robot.log:75177"].内容`, by its place as `at` gives it; kept as a
    value, it is a row with its columns: `value 停止 = 全体["internal/Robot0.log:37245"]`, then

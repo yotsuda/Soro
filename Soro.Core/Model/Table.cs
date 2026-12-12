@@ -52,6 +52,9 @@ public sealed class Column(string name, ColumnKind kind)
     public string? Alias { get; set; }
     public string? OfName { get; set; }
 
+    /// <summary>For a column a question shows by a formula (`T show n = len(内容)`): the formula.</summary>
+    internal Formula? Shows { get; set; }
+
     /// <summary>For a pivot's cell column: which of the spread values it is (from 0); -1 for any other column.</summary>
     public int CellIndex { get; set; } = -1;
 

@@ -127,7 +127,7 @@ public static class BookTools
     });
 
     [McpServerTool(Name = "soro_proposeBook", Destructive = true)]
-    [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix. Otherwise it is written, and you get every table with its first rows, the totals, the checks and the findings. A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
+    [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix. Otherwise it is written, and you get every table (with its first rows; of a book that was there, the tables that changed), the totals, the checks and the findings. A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
     public static async Task<string> ProposeBook(McpServer server,
         [Description("The book's absolute path (.soro). Its CSV files are found from its folder.")] string path,
         [Description("The whole text of the book. Leave out when giving `edits`.")] string? text = null,

@@ -312,6 +312,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 conditions.Add($"({Whole(source, key)}={Ref(s, pivot.Find(key)!)})");
             if (s.Cell != null) conditions.Add($"({Whole(source, pivot.Decl.PivotCols!)}={Literal(pivot.Groups!.Across!.Value.Values[s.Cell.CellIndex])})");
         }
+        // (Within an aggregate of a pivot's row, one without a table's name is of the rows behind that row, as the first is
+        // (DESIGN.md §11.124): `count(where 金額 > avg(金額))`. Over the whole column it would be of every row.)
+        if (source == null && s is { Array: true, Table: { } on, Outer.Table: { Decl.IsPivot: true, Source: { } behindRow } } && ReferenceEquals(on, behindRow))
+            throw No("an aggregate of the rows behind a pivot's row, within another");
         source ??= s.Table ?? throw No($"'{c.Name}' has no table here");
 
         var inner = new Scope(source, true, s);

@@ -33,7 +33,11 @@ public sealed partial class Workbook
     // (Not a short run straight after a letter: a part of a name, Win32, x64, O365, v1, Robot0, which every line of its kind
     // writes the same. A longer one is an id, Client27858262. DESIGN.md §11.104. Nor one before a colon: the hour of a time
     // written after its day, 2026-12-03T14:05, which kept a group of its own for each hour, §11.106.)
-    [GeneratedRegex(@"(?<![A-Za-z]\d{0,2})(?<![A-Za-z])\d+|(?<=[A-Za-z])\d{4,}|(?<=[A-Za-z])\d{1,3}(?=:)", RegexOptions.CultureInvariant)]
+    // (Nor the digits of a code: a word of capitals alone and at most five digits, NU1801, CS0246, SR255. `NU1801: Unable
+    // to load…` came to `NU9: …`, and the code could not be read, nor searched for. A longer run is an id all the same,
+    // KB5031455. DESIGN.md §11.124.)
+    // (A run is taken from its first digit, or left whole.)
+    [GeneratedRegex(@"(?<![A-Za-z\d])\d+|(?<=[A-Za-z])(?:(?<!(?<![A-Za-z0-9_])[A-Z]+)\d{4,}|\d{6,}|\d{4,5}(?=[A-Za-z_]))|(?<=[A-Za-z])(?<!(?<![A-Za-z0-9_])[A-Z]+)\d{1,3}(?=:)", RegexOptions.CultureInvariant)]
     private static partial Regex DigitRun();
     // (Also a number in hex, 0x80004005, which digits alone made 9x9D9; a long run of hex, a trace's id; and what a URL
     // asks after its `?`, which differs at every request: DESIGN.md §11.102.)
