@@ -93,6 +93,20 @@ public class CsvStoreTests
     }
 
     [Fact]
+    public void Changes_made_as_one_that_are_refused_part_way_change_nothing()
+    {
+        var pair = new Pair(Data, new UTF8Encoding(false)).Open();
+        var before = pair.Store.Shown(0, 1).Single().Cells[1];
+        var refused = pair.Store.Table([new TableOp(pair.Path, TableOp.Set) { Row = 0, Field = 1, Value = "set first" }, new TableOp(pair.Path, "bogus")]);
+        Assert.False(refused.Ok);
+        Assert.Equal(before, pair.Store.Shown(0, 1).Single().Cells[1]);
+        Assert.False(pair.Store.IsChanged);
+        Assert.False(pair.Store.CanUndo);
+        Assert.False(pair.Store.CanRedo);
+    }
+
+
+    [Fact]
     public void A_refused_paste_changes_nothing()
     {
         var pair = new Pair(Data, new UTF8Encoding(false)).Open();

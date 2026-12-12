@@ -503,7 +503,16 @@ public sealed partial class CsvStore
         try
         {
             var result = changes();
-            if (_group.Count > 0) Done(_group);
+            if (_group.Count == 0) return result;
+            if (result.Ok) { Done(_group); return result; }
+            // Refused part way: what was made before the refusal is taken back too, so that nothing is changed, as the
+            // refusal says; and what could be made again, and where the file was saved, are as they were.
+            var (savedAt, redo) = (_savedAt, _redo.Reverse().ToList());
+            Done(_group);
+            Back(_undo, _redo);
+            _redo.Clear();
+            foreach (var steps in redo) _redo.Push(steps);
+            _savedAt = savedAt;
             return result;
         }
         finally { _group = null; }
