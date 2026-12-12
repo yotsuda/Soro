@@ -7,6 +7,9 @@ on:
     branches: [ main ]
   workflow_dispatch:   # run it by hand: gh workflow run ci.yml
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ${{ matrix.os }}
@@ -16,8 +19,10 @@ jobs:
         # macOS and Linux too: the extension and the CLI ship for them, and no one has tried them by hand.
         os: [ windows-latest, ubuntu-latest, macos-latest ]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1   # v5
         with:
           dotnet-version: '10.0.x'
       - run: dotnet test -c Release
@@ -25,8 +30,10 @@ jobs:
   extension:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444   # v5
         with:
           node-version: '22'
       - working-directory: editors/vscode
