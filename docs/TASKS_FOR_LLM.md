@@ -69,7 +69,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    a time. The others go on the row above (a stack trace, a message under its time): keep them.
    Only when they are no part of any row (the bodies of answers between requests, HTML), leave them
    out before the pattern with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). What goes on a row is cut at
-   500 characters, and the rest is said (memory: a log's bodies would be held whole). A row whole, as
+   500 characters (memory: a log's bodies would be held whole): the cell ends `… cut at 500 characters`,
+   the finding SR255 says how many rows are, and a question that searches such a column says `(Not looked
+   through: …)` before its answer. **A 0 under that line is no proof of absence.** A row whole, as
    the file has it (a stack trace deeper than that): `soro_query` `全体 at Robot.log:69864` (the line
    the column `at` gives). A day that is only in the name of the file or its folder
    (`2025-11-30_Orch1.log`): `day fileDate()` under the table, beside a `format` that reads the time

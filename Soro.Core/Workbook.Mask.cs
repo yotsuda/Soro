@@ -34,6 +34,30 @@ public sealed partial class Workbook
         return text;
     }
 
+    /// <summary>
+    /// Where to cut a text that is to be cut at <paramref name="cut"/>: there, or before the secret the cut would fall in
+    /// (what is left of one has no shape of a secret any more, and would be shown).
+    /// </summary>
+    internal static int BeforeSecret(ReadOnlySpan<char> text, int cut)
+    {
+        // (A secret whose word begins before the cut alone can show anything of itself.)
+        bool some = false;
+        foreach (var w in SecretWords) some |= text[..cut].Contains(w, StringComparison.OrdinalIgnoreCase);
+        // (What a secret is, after its word, is one run of letters: none goes on past the first of these after the cut. The
+        // whole of a long line looked at took 5 seconds of 100,000 rows.)
+        if (text[cut..].IndexOfAny(" \t\"',;&") is >= 0 and var run) text = text[..(cut + run)];
+        // (Again from the new place: one secret may stand in another, `secret="Bearer …"`.)
+        // (`cut` only goes back, so the text looked at still reaches past it.)
+        for (int from = -1; some && cut > 0 && cut != from;)
+        {
+            from = cut;
+            foreach (var (_, rx) in SecretShapes)
+                foreach (var m in rx.EnumerateMatches(text))
+                    if (m.Index < cut && m.Index + m.Length > cut) cut = m.Index;
+        }
+        return cut;
+    }
+
     // Words one of the shapes of a secret has in it: a cell without any of them is not looked at further.
     static readonly string[] SecretWords = ["eyJ", "bearer", "password", "passwd", "pwd", "secret", "key", "token", "AKIA", "PRIVATE"];
 

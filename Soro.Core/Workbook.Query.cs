@@ -22,7 +22,9 @@ public sealed partial class Workbook
         var answer = Asked(text, maxRows, places);
         // (`and` and `or` side by side without parentheses: how it was read, before the answer, where it is read before the
         // rows are (after a table of 60 rows it was passed over). DESIGN.md §11.105, §11.108.)
-        return MixedIn(text) is { } read ? $"(`and` and `or` without parentheses: read as {read}. Write the parentheses as it is meant.)\n{answer}" : answer;
+        if (MixedIn(text) is { } read) answer = $"(`and` and `or` without parentheses: read as {read}. Write the parentheses as it is meant.)\n{answer}";
+        // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
+        return CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer;
     }
 
     // The column a table's rows are in time by: the first it is sorted by, when that holds times; else the first that does.

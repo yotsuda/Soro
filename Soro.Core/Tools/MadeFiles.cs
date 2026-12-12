@@ -21,7 +21,7 @@ public static class MadeFiles
     /// What is made, as it is written. Made of the same file, another version of a maker must not be read as this one:
     /// one more, whenever what a maker writes changes.
     /// </summary>
-    const int Version = 1;
+    const int Version = 2;
 
     /// <summary>The folder they are kept in. (The tests keep theirs apart.)</summary>
     internal static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Soro", "made");

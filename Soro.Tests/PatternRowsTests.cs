@@ -113,6 +113,73 @@ public class PatternRowsTests
         }
     }
 
+    // ---- what goes on a row is cut (DESIGN.md §11.117) ----
+
+    static string Body(Workbook wb, int row) => wb.Format(wb.GetCell(wb.FindTable("t")!, row, wb.FindTable("t")!.Find("内容")!));
+
+    static Workbook Read(string log, string under = "")
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.log"), log, new UTF8Encoding(false));
+        return new Workbook($"table t from \"a.log\"\n  format \"{{時刻:time}} [{{重さ}}] {{内容}}\"\n  col 行 = line()\n{under}", dir);
+    }
+
+    // (A robot's log wrote the answer of a server as one line of JSON under its time: left out whole, `has` found nothing
+    // of it, and said 0.)
+    [Fact]
+    public void A_line_too_long_for_a_row_is_cut_not_left_out_and_nothing_goes_on_after_it()
+    {
+        var wb = Read($"10:00:00 [INFO]\nGetResourceUrl Available {new string('x', 600)} far away\nshort\n\n10:00:01 [INFO]\n{new string('y', 400)}\n{new string('z', 400)}\n10:00:02 [INFO] whole\n  under\n10:00:03 [INFO]\n{new string('w', 700)}\n");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Contains("=> 1", wb.Query("count(t where 内容 has \"GetResourceUrl Available\")"));
+        // As much as there is room for; after the cut, no line more, though it would have had room.
+        Assert.StartsWith("GetResourceUrl Available xxx", Body(wb, 0));
+        Assert.EndsWith("x… cut at 500 characters, 1 more line left out", Body(wb, 0));
+        Assert.EndsWith("z… cut at 500 characters", Body(wb, 1));
+        Assert.Equal("whole\n  under", Body(wb, 2));
+        Assert.Equal(new string('w', 500) + "… cut at 500 characters", Body(wb, 3));
+        // The rows after a cut keep their lines.
+        Assert.Equal(["1", "5", "8", "10"], Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(wb.FindTable("t")!, r, wb.FindTable("t")!.Find("行")!))));
+    }
+
+    [Fact]
+    public void What_was_cut_is_a_finding_and_is_said_by_a_question_that_looks_through_it()
+    {
+        var wb = Read($"10:00:00 [INFO] a\n10:00:01 [INFO]\nstart {new string('x', 600)} far away\n10:00:02 [INFO]\n{new string('y', 600)}\n",
+            "table u from t\n  where 重さ = \"INFO\"\n  col 始まり = firstLine(内容)\ntable v from t, t as w\n  col 内容\n  col 重さ\n");
+        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR255");
+        Assert.Equal(Severity.Info, said.Severity);
+        Assert.StartsWith("'内容' is cut in 2 rows of 't' (the first at a.log:2)", said.Message);
+        Assert.EndsWith("t at a.log:2", said.Message);
+        // The text stands in the file: the 0 is not the whole answer, and it says so. Of the table, of one made from it,
+        // of a formula over the column.
+        foreach (var asked in new[] { "count(t where 内容 has \"far away\")", "t where 内容 has \"far away\"", "t show count() where 内容 has \"far away\" by 重さ",
+            "count(u where 内容 has \"far away\")", "count(u where 始まり has \"far away\")", "t show match(内容, \"away\")", "count(v where v.内容 has \"far away\")" })
+            Assert.StartsWith("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of t (t at a.log:2 gives the first whole).)\n", wb.Query(asked));
+        Assert.Contains("far away", wb.Query("t at a.log:2"));
+        // Not of a question that looks through another column, or through none; nor of a word in quotes.
+        foreach (var asked in new[] { "count(t)", "count(t where 重さ has \"INFO\")", "t where 重さ = \"内容 has\"", "t show 時刻, 内容" })
+            Assert.DoesNotContain("Not looked through", wb.Query(asked));
+        // Nothing cut, nothing said.
+        Assert.DoesNotContain(Read("10:00:00 [INFO] a\n  under\n").Diagnostics, d => d.Code == "SR255");
+    }
+
+    // (The first half of a JWT has no shape of one: cut there, `mask secrets` would show it.)
+    [Fact]
+    public void A_cut_that_falls_in_a_secret_is_made_before_it()
+    {
+        var jwt = "eyJhbGciOiJSUzI1NiJ9." + new string('A', 300) + "." + new string('B', 100);
+        var wb = Read($"10:00:00 [INFO]\n{new string('x', 400)} token {jwt} after\n10:00:01 [INFO]\n{new string('x', 400)} \"password\": \"Bearer {jwt}\"\n10:00:02 [INFO]\n{jwt} {new string('x', 500)}\n", "  mask secrets\n");
+        Assert.Equal(new string('x', 400) + " token … cut at 500 characters", Body(wb, 0));
+        Assert.DoesNotContain("eyJ", Body(wb, 1));
+        // (A secret that is whole before the cut stays: it is known for one, and masked.)
+        Assert.StartsWith(jwt, Body(wb, 2));
+        Assert.StartsWith("‹secret› xxx", wb.Shown(wb.FindTable("t")!, 2, wb.FindTable("t")!.Find("内容")!));
+        // Nor is half of a character left.
+        var kanji = Read($"10:00:00 [INFO]\n{new string('x', 499)}𠮷𠮷\n");
+        Assert.Equal(new string('x', 499) + "… cut at 500 characters", Body(kanji, 0));
+    }
+
     [Fact]
     public void A_group_the_pattern_finds_more_than_once_is_what_it_found_put_together()
     {
