@@ -659,7 +659,7 @@
             }
             look.good = { texts: look.texts.slice(), values: look.values.slice(), sorted: look.sorted };
             const mine = keptWidths[DETAIL + d.source] || {};
-            d.widths = d.header.map((name, c) => mine[name] || pixels(Math.max(nameLetters(name), ...d.rows.slice(0, 50).map(r => lettersOf(r.cells[c])))));
+            d.widths = d.header.map((name, c) => mine[name] || detailFit(d, c));
             opened.set(m.row, d);
             reshow();
         } else if (m.type === 'cursor') {
@@ -2279,9 +2279,14 @@
             e.stopPropagation();
             const d = opened.get(g);
             if (!d) return;
+            // Double-clicked: as wide as it was shown at first (a column made narrow is given its width back). With all of
+            // the grid selected from the corner, every column of these rows, as the grid's own names do (DESIGN.md §3.46).
             if (e.detail === 2) {
-                widenDetail(d, c, pixels(Math.max(nameLetters(d.header[c]), ...d.rows.map(r => lettersOf(r.cells[c])))) );
-                keepDetail(d, c);
+                const b = selection && bounds(selection);
+                const all = b && b.r0 === 0 && b.r1 >= rows - 1 && b.c0 === 0 && b.c1 >= columns - 1;
+                const cs = all ? d.header.map((_, k) => k) : [c];
+                for (const k of cs) widenDetail(d, k, detailFit(d, k));
+                keepDetail(d, ...cs);
                 return;
             }
             const from = e.clientX, before = d.widths[c];
@@ -2308,11 +2313,16 @@
         }
         resize();
     }
-    function keepDetail(d, c) {
+    function keepDetail(d, ...cs) {
         const key = DETAIL + d.source;
         const mine = keptWidths[key] = keptWidths[key] || {};
-        mine[d.header[c]] = d.widths[c];
+        for (const c of cs) mine[d.header[c]] = d.widths[c];
         vscode.postMessage({ type: 'widths', table: key, widths: mine });
+    }
+    // The width a column of the rows opened under a pivot's row is shown at, unless the reader gave it one: as wide as
+    // its name and the rows that came need. A double click gives it back.
+    function detailFit(d, c) {
+        return pixels(Math.max(nameLetters(d.header[c]), ...d.rows.map(r => lettersOf(r.cells[c]))));
     }
 
     // The widths the reader has given to columns, by table ('' for a file) and by the column's name: they are
