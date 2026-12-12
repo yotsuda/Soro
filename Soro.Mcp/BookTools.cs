@@ -148,12 +148,14 @@ public static class BookTools
     [Description("Writes a book as an Excel workbook (.xlsx) that calculates the same things itself: each table is a sheet with an Excel table, calculated columns and pivots are formulas over the columns by name, each `value` is a named cell, each `check` a cell that is TRUE when it holds. Returns the path, and names any column that had to be written as values because its formula has no plain Excel form.")]
     public static string Export(
         [Description("The book's absolute path (.soro).")] string path,
-        [Description("Where to write the workbook. Default: beside the book, with the extension .xlsx.")] string? output = null)
+        [Description("Where to write the workbook. Default: beside the book, with the extension .xlsx.")] string? output = null,
+        [Description("Write over a file there that Soro did not write as it is (made otherwise, or changed since in Excel). Only when the user said so: by default such a file is left alone, and the answer says so.")] bool overwrite = false)
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         // (What is written is a workbook, and only a workbook is written over: not a file of another kind by mistake.)
         var target = Path.GetFullPath(output ?? Path.ChangeExtension(path, ".xlsx"));
         if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) return $"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)}.";
+        if (!overwrite && !Exported.MayWrite(target)) return $"Not exported: {Exported.NotOurs(target)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.";
         var book = Workbook.Load(path);
         var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
         if (blocking.Count > 0) return $"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}";

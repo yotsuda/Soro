@@ -30,5 +30,6 @@
   "config.serverGc": "How the language server collects its memory. server: a large book (a folder of logs) is calculated in about two thirds of the time, using more memory while it is. workstation: less memory, slower on large books. Takes effect when the window is reloaded.",
   "config.serverGc.server": "Faster on large books; more memory (the heaps grow only under load).",
   "config.serverGc.workstation": "Less memory; large books take longer.",
-  "config.previewOpenOnOpen": "Open the preview beside a book (`.soro`) when it is opened. Not when its tab comes to the front again, not in a diff, and not again while the book stays open after its preview was closed."
+  "config.previewOpenOnOpen": "Open the preview beside a book (`.soro`) when it is opened. Not when its tab comes to the front again, not in a diff, and not again while the book stays open after its preview was closed.",
+  "config.exportCsvGuardFormulas": "When a tab is exported as a CSV file: write a text that starts with `=`, `+`, `-` or `@` (and is no number) with a `'` before it, so that Excel shows it as text and does not run it as a formula (`=HYPERLINK(…)` from a log). Off: the file holds what the table holds."
 }

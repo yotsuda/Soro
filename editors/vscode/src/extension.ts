@@ -1300,14 +1300,29 @@ async function showBook(preview: Preview): Promise<void> {
  * Writes an Excel workbook beside what is in front: a book with its formulas, or a CSV file (the one in the grid,
  * or the one handed over) as one sheet. Says where it is, with a button to open it and one to show it in its folder.
  */
+/**
+ * Asks the server to write an export; when a file is there that Soro did not write as it is (made by hand, or changed
+ * since in Excel), asks the reader whether to write over it, and asks the server again if so. Undefined: not written.
+ */
+async function exporting<T extends { exists?: string }>(ask: (overwrite: boolean) => Thenable<T>): Promise<T | undefined> {
+    const answer = await ask(false);
+    if (!answer.exists) return answer;
+    const over = t('Overwrite');
+    const picked = await vscode.window.showWarningMessage(
+        t('{0} is there already, and is not as Soro wrote it (made otherwise, or changed since). Overwrite it?', path.basename(answer.exists)),
+        { modal: true }, over);
+    return picked === over ? ask(true) : undefined;
+}
+
 async function exportXlsx(given?: unknown): Promise<string | undefined> {
     const editor = vscode.window.activeTextEditor;
     const csv = given instanceof vscode.Uri && /\.(csv|tsv|tab)$/i.test(given.path) ? given.toString()
         : editor?.document.languageId === 'soro' ? undefined : sheetEditor?.activeDocument()?.uri;
     const shown = bookInFront();
     if (!csv && !shown) return undefined;
-    const answer = await client!.sendRequest<{ path?: string; formulas?: number; notes?: string[]; error?: string }>(
-        csv ? 'soro/exportCsv' : 'soro/export', { uri: csv ?? shown!.uri });
+    const answer = await exporting(overwrite => client!.sendRequest<{ path?: string; formulas?: number; notes?: string[]; error?: string; exists?: string }>(
+        csv ? 'soro/exportCsv' : 'soro/export', { uri: csv ?? shown!.uri, overwrite }));
+    if (!answer) return undefined;
     if (!answer.path) {
         void vscode.window.showErrorMessage(t('Soro: the workbook was not written. {0}', answer.error ?? ''));
         return undefined;
@@ -1339,13 +1354,11 @@ async function writePicture(panel: GridPanel, uri: string, chart: string, as: 'p
     const book = vscode.Uri.parse(uri).fsPath;
     // (What cannot be in a file's name is left out of the chart's.)
     const target = book.replace(/\.[^.\\/]+$/, '') + '.' + chart.replace(/[\\/:*?"<>|\s]+/g, '-') + '.' + as;
-    try {
-        fs.writeFileSync(target, as === 'png' ? Buffer.from(data, 'base64') : data);
-    } catch (e) {
-        void vscode.window.showErrorMessage(t('Soro: the file was not written. {0}', String(e)));
-        return undefined;
-    }
-    return target;
+    // (Written by the server, as the other exports are: beside itself, then in its place; asked before a file not Soro's.)
+    const answer = await exporting(overwrite => client!.sendRequest<{ path?: string; error?: string; exists?: string }>('soro/writePicture', { path: target, data, overwrite }));
+    if (!answer) return undefined;
+    if (!answer.path) { void vscode.window.showErrorMessage(t('Soro: the file was not written. {0}', answer.error ?? '')); return undefined; }
+    return answer.path;
 }
 
 /**
@@ -1414,7 +1427,9 @@ async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'png' | 's
             name = (answer.tabs?.length ?? 0) <= 1 ? answer.tabs?.[0] : await vscode.window.showQuickPick(answer.tabs!, { placeHolder: t('Soro: which tab?') });
             if (!name) return undefined;
         }
-        const answer = await client!.sendRequest<{ path?: string; rows?: number; error?: string }>('soro/exportTab', { uri: shown.uri, tab: name });
+        const guardFormulas = vscode.workspace.getConfiguration('soro').get<boolean>('export.csvGuardFormulas', false);
+        const answer = await exporting(overwrite => client!.sendRequest<{ path?: string; rows?: number; error?: string; exists?: string }>('soro/exportTab', { uri: shown.uri, tab: name, overwrite, guardFormulas }));
+        if (!answer) return undefined;
         if (!answer.path) { void vscode.window.showErrorMessage(t('Soro: the file was not written. {0}', answer.error ?? '')); return undefined; }
         return said(answer.path, answer.rows);
     }

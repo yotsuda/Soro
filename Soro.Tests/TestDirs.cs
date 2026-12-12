@@ -18,7 +18,12 @@ static class TestDirs
 
     // What the tests make of their files is kept apart from what a server keeps (see MadeFiles), and cleared with them.
     [System.Runtime.CompilerServices.ModuleInitializer]
-    internal static void KeepMadeFilesApart() => MadeFiles.Root = New();
+    internal static void KeepMadeFilesApart()
+    {
+        MadeFiles.Root = New();
+        // (And the note of what was exported: not the user's own, Exported.Record.)
+        Exported.Record = Path.Combine(New(), "exported.tsv");
+    }
 
     /// <summary>A new empty folder.</summary>
     public static string New()

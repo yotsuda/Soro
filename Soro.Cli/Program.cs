@@ -11,6 +11,7 @@ const string usage = """
                                         query with --places: each row with where it is written, db.csv:3)
     soro inspect FILE.csv              what each column of a CSV file holds
     soro export BOOK.soro [OUT.xlsx]    an Excel workbook that calculates the same: formulas, not results
+                                        (--force: write over a file there that Soro did not write as it is)
     soro solve BOOK.soro [NAME] [--dry]  solve a `solve` block: the values found are written into the book (--dry: shown only)
     """;
 
@@ -43,7 +44,8 @@ var book = Workbook.Load(args[1]);
 
 if (args[0] == "export")
 {
-    var target = args.Length > 2 ? args[2] : Path.ChangeExtension(args[1], ".xlsx");
+    var target = args.Skip(2).FirstOrDefault(a => a != "--force") ?? Path.ChangeExtension(args[1], ".xlsx");
+    if (!args.Contains("--force") && !Exported.MayWrite(target)) { Console.Error.WriteLine(Exported.NotOurs(target) + " Give --force to write over it."); return 1; }
     var result = XlsxExport.Write(book, target);
     Console.WriteLine($"{result.Path}: {result.Sheets} sheets, {result.Formulas} formulas");
     foreach (var note in result.Notes) Console.WriteLine("note: " + note);

@@ -11,37 +11,49 @@ namespace Soro;
 /// </summary>
 public static class CsvExport
 {
-    /// <summary>Writes the table (UTF-8 with its mark, so that Excel reads it; CRLF). Answers with how many rows were written.</summary>
-    public static int Write(Workbook wb, TableData t, string path)
+    /// <summary>
+    /// Writes the table (UTF-8 with its mark, so that Excel reads it; CRLF). Answers with how many rows were written.
+    /// <paramref name="guardFormulas"/>: a text that is no number and starts with = + - @ (which Excel would run as a
+    /// formula, `=HYPERLINK(…)` from a log) is written with a ' before it, which Excel shows as the text and does not
+    /// run. Off by default: the file holds what the table holds (the reader's choice, `soro.export.csvGuardFormulas`).
+    /// </summary>
+    public static int Write(Workbook wb, TableData t, string path, bool guardFormulas = false)
     {
         var columns = t.Shown;
-        return Written(path, columns.Select(c => c.Name), Enumerable.Range(0, t.RowCount).Select(r => columns.Select(c => Text(wb, wb.GetCell(t, r, c)))));
+        return Written(path, columns.Select(c => c.Name), Enumerable.Range(0, t.RowCount).Select(r => columns.Select(c => Text(wb, wb.GetCell(t, r, c)))), guardFormulas);
     }
 
     /// <summary>Writes a view as a CSV file: its cells as they are copied to a spreadsheet (numbers without units and commas).</summary>
-    public static int Write(ViewTable view, string path) =>
-        Written(path, view.Columns, view.Plain.Count == view.Rows.Count ? view.Plain : view.Rows);
+    public static int Write(ViewTable view, string path, bool guardFormulas = false) =>
+        Written(path, view.Columns, view.Plain.Count == view.Rows.Count ? view.Plain : view.Rows, guardFormulas);
 
-    static int Written(string path, IEnumerable<string> names, IEnumerable<IEnumerable<string>> rows)
+    /// <summary>Writes a page as Markdown (see <see cref="Page"/>).</summary>
+    public static void WritePage(Workbook wb, Syntax.PageDecl page, string path) =>
+        Exported.Write(path, stream => { using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true); writer.Write(Page(wb, page)); });
+
+    static int Written(string path, IEnumerable<string> names, IEnumerable<IEnumerable<string>> rows, bool guardFormulas)
     {
-        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 20);
-        using var writer = new StreamWriter(stream, new UTF8Encoding(true), 1 << 16) { NewLine = "\r\n" };
-        void Line(IEnumerable<string> cells)
-        {
-            bool first = true;
-            foreach (var text in cells)
-            {
-                if (!first) writer.Write(',');
-                first = false;
-                if (text.Length == 0) continue;
-                if (text.AsSpan().IndexOfAny(",\"\r\n") < 0 && text[0] != ' ' && text[^1] != ' ') writer.Write(text);
-                else { writer.Write('"'); writer.Write(text.Replace("\"", "\"\"")); writer.Write('"'); }
-            }
-            writer.Write("\r\n");
-        }
-        Line(names);
         int count = 0;
-        foreach (var row in rows) { Line(row); count++; }
+        Exported.Write(path, stream =>
+        {
+            using var writer = new StreamWriter(stream, new UTF8Encoding(true), 1 << 16, leaveOpen: true) { NewLine = "\r\n" };
+            void Line(IEnumerable<string> cells)
+            {
+                bool first = true;
+                foreach (var cell in cells)
+                {
+                    if (!first) writer.Write(',');
+                    first = false;
+                    if (cell.Length == 0) continue;
+                    var text = guardFormulas && cell[0] is '=' or '+' or '-' or '@' && !decimal.TryParse(cell, NumberStyles.Float, CultureInfo.InvariantCulture, out _) ? "'" + cell : cell;
+                    if (text.AsSpan().IndexOfAny(",\"\r\n") < 0 && text[0] != ' ' && text[^1] != ' ') writer.Write(text);
+                    else { writer.Write('"'); writer.Write(text.Replace("\"", "\"\"")); writer.Write('"'); }
+                }
+                writer.Write("\r\n");
+            }
+            Line(names);
+            foreach (var row in rows) { Line(row); count++; }
+        });
         return count;
     }
 

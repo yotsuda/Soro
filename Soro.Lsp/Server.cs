@@ -967,6 +967,7 @@ public sealed partial class Server(JsonRpc rpc)
     {
         if (Find(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
         var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : Path.ChangeExtension(doc.Path, ".xlsx");
+        if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
         try
         {
             var result = XlsxExport.Write(book, path);
@@ -1003,12 +1004,14 @@ public sealed partial class Server(JsonRpc rpc)
             // Never over a file the book reads: that would be its data written over with what was made of it.
             if (book.DataFiles.Any(f => string.Equals(Path.GetFullPath(f), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)))
                 return new { error = $"{Path.GetFileName(path)} is a file the book reads: it is not written over. Choose another name." };
+            if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
             if (page != null)
             {
-                File.WriteAllText(path, CsvExport.Page(book, page), new System.Text.UTF8Encoding(false));
+                CsvExport.WritePage(book, page, path);
                 return new { path };
             }
-            int rows = table != null ? CsvExport.Write(book, table, path) : CsvExport.Write(view!, path);
+            bool guard = p.TryGetProperty("guardFormulas", out var g) && g.ValueKind == JsonValueKind.True;
+            int rows = table != null ? CsvExport.Write(book, table, path, guard) : CsvExport.Write(view!, path, guard);
             return new { path, rows };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
@@ -1039,10 +1042,38 @@ public sealed partial class Server(JsonRpc rpc)
             if (book.Tables.Count == 0 || book.Tables[0].RowCount > most)
                 return new { error = $"The file has more rows than a sheet holds ({most:N0})." };
             var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : Path.ChangeExtension(file, ".xlsx");
+            if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
             var result = XlsxExport.Write(book, path);
             return new { path = result.Path, sheets = result.Sheets, formulas = result.Formulas, notes = result.Notes };
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or UriFormatException or ArgumentException)
+        {
+            return new { error = e.Message };
+        }
+    }
+
+    // Whether the reader said to write over a file there that Soro did not write as it is (asked when the answer was `exists`).
+    static bool Overwrite(JsonElement p) => p.TryGetProperty("overwrite", out var o) && o.ValueKind == JsonValueKind.True;
+
+    /// <summary>
+    /// Writes a picture of a chart the preview made (`data`: base64 of a PNG, or the text of an SVG) at `path`, as the
+    /// other exports are written (Exported): `exists` when a file is there that Soro did not write as it is.
+    /// </summary>
+    [JsonRpcMethod("soro/writePicture")]
+    public object WritePicture(JsonElement p)
+    {
+        var path = p.GetProperty("path").GetString() ?? "";
+        var data = p.GetProperty("data").GetString() ?? "";
+        bool png = path.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
+        if (!png && !path.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) return new { error = "A picture is written as .png or .svg." };
+        if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
+        try
+        {
+            var bytes = png ? Convert.FromBase64String(data) : new System.Text.UTF8Encoding(false).GetBytes(data);
+            Exported.Write(path, stream => stream.Write(bytes));
+            return new { path = Path.GetFullPath(path) };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
         {
             return new { error = e.Message };
         }

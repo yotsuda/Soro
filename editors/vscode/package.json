@@ -464,6 +464,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "%config.previewOpenOnOpen%"
+        },
+        "soro.export.csvGuardFormulas": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%config.exportCsvGuardFormulas%"
         }
       }
     }

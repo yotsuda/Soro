@@ -206,7 +206,7 @@ public static partial class XlsxExport
         }
 
         if (sheets.Count == 0) throw new InvalidOperationException("The book has nothing to export: no table was read.");
-        Package(path, sheets, defined, styles);
+        Exported.Write(path, file => Package(file, sheets, defined, styles));
         return new ExportResult(System.IO.Path.GetFullPath(path), sheets.Count, formulaCount, notes);
     }
 
@@ -607,15 +607,13 @@ public static partial class XlsxExport
 
     // ---- the file ----
 
-    static void Package(string path, List<(string Name, string Xml, string? TableXml)> sheets, List<(string Name, string Refers)> defined, Styles styles)
+    // (Into the stream Exported.Write gives it: written beside the file, then put in its place.)
+    static void Package(Stream file, List<(string Name, string Xml, string? TableXml)> sheets, List<(string Name, string Refers)> defined, Styles styles)
     {
         const string head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
         const string rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-        var directory = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path));
-        if (directory != null) Directory.CreateDirectory(directory);
 
-        using var file = new FileStream(path, FileMode.Create);
-        using var zip = new ZipArchive(file, ZipArchiveMode.Create);
+        using var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true);
         void Part(string name, string xml)
         {
             using var writer = new StreamWriter(zip.CreateEntry(name, CompressionLevel.Optimal).Open(), new UTF8Encoding(false));
