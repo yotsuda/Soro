@@ -22,7 +22,7 @@ public static class TextReport
             // (A row, as the book names it: its table and where it is written, `row 20305 of 全体, Robot0.log:37245`, not its
             // number alone. DESIGN.md §11.115.)
             foreach (var (name, value) in values)
-                sb.AppendLine($"value {name} = {wb.Format(value)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place ? ", " + place : "")}" : ""));
+                sb.AppendLine($"value {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place ? ", " + place : "")}" : ""));
         }
 
         foreach (var t in wb.Tables)
@@ -200,7 +200,7 @@ public static class TextReport
         if (totals)
         {
             totalLine = lines.Count;
-            lines.Add([.. columns.Select((c, i) => t.Totals.TryGetValue(c.Name, out var v) ? wb.Format(v) : i == 0 ? "total" : ""), .. Extra("")]);
+            lines.Add([.. columns.Select((c, i) => t.Totals.TryGetValue(c.Name, out var v) ? wb.Shown(t, v, c) : i == 0 ? "total" : ""), .. Extra("")]);
         }
 
         // Numbers line up on the right, everything else on the left.

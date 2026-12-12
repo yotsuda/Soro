@@ -24,7 +24,9 @@ public sealed partial class Workbook
         // rows are (after a table of 60 rows it was passed over). DESIGN.md §11.105, §11.108.)
         if (MixedIn(text) is { } read) answer = $"(`and` and `or` without parentheses: read as {read}. Write the parentheses as it is meant.)\n{answer}";
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
-        return CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer;
+        // (Whatever it says besides cells, as the row a mistake was met at: without what looks like a secret, when the book
+        // masks secrets.)
+        return Hidden(CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer);
     }
 
     // The column a table's rows are in time by: the first it is sorted by, when that holds times; else the first that does.
@@ -214,6 +216,9 @@ public sealed partial class Workbook
         }
         if (last < line || line < 1) return $"{FileName(file)} has no line {line}";
         while (lines.Count > 1 && lines[^1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
+        // (A column the table masks whole is somewhere in the line: where, only the pattern tells. It is not shown.)
+        if (Tables.Concat(_keyed.Values).FirstOrDefault(t => t.Files.Contains(file, StringComparer.OrdinalIgnoreCase) && MaskOf(t).Columns.Count > 0) is { } masking)
+            return $"the row whole would show what '{masking.Name}' masks ({string.Join(", ", MaskOf(masking).Columns)}): ask for its columns, {asked.Groups[1].Value} show COLUMN, COLUMN where …";
         var within = start < line ? $"; line {line} is within the row that begins at line {start}" : "";
         return $"{FileName(file)}:{start}, the row whole ({lines.Count} lines{(more ? $", the first {MostWholeLines}" : "")}{within}):\n" + string.Join("\n", lines.Select(l => "  " + l.TrimEnd()));
     }
@@ -322,8 +327,8 @@ public sealed partial class Workbook
         var answer = new StringBuilder();
         answer.AppendLine(formula.Text);
         foreach (var (name, value) in trace)
-            if (name != formula.Text) answer.AppendLine($"  {name} = {Shown(value)}");
-        answer.Append($"  => {Result(result)}");
+            if (name != formula.Text) answer.AppendLine($"  {name} = {Seen(value, name, null)}");
+        answer.Append($"  => {Result(result, formula.Text, null)}");
         return answer.ToString();
     }
 
@@ -589,6 +594,7 @@ public sealed partial class Workbook
         // (What cannot be answered may be answered once the book names what it asks for: it is not taken again.)
         string Failed(string why)
         {
+            why = Hidden(why);
             if (_making is { } making) making.Loose = true;
             return code ? $"⚠ {{{{ {question.Replace('`', '\'')} }}}}: {Plain(why)}" : $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
         }
@@ -617,7 +623,7 @@ public sealed partial class Workbook
         try { formula = ExprParser.Parse(question); }
         catch (SyntaxException ex) { return Failed(ex.Message); }
         var value = Eval(formula.Root, new Ctx(null, 0, null, formula, null));
-        return value is ErrorValue error ? Failed($"error {error.Code}: {error.Message}") : Plain(Format(value));
+        return value is ErrorValue error ? Failed($"error {error.Code}: {error.Message}") : Plain(Shown(value, question));
     }
 
     // ---- a question that groups: `TABLE show count(), max(ms) where … by COLUMN, COLUMN top 5` ----
@@ -825,7 +831,7 @@ public sealed partial class Workbook
         string Cell(Value v) => v is ErrorValue e ? "#" + e.Code : secrets ? WithoutSecrets(Format(v)) : Format(v);
         var grid = new List<string[]>();
         grid.Add([.. keyed.Select(k => k.Name), .. columns.Select(c => c.Name)]);
-        foreach (var (k, v) in results.Take(shown)) grid.Add([.. k.Select((x, i) => masked.Contains(keyed[i].Formula.Text) ? "‹masked›" : Cell(x)), .. v.Select(Cell)]);
+        foreach (var (k, v) in results.Take(shown)) grid.Add([.. k.Select((x, i) => masked.Contains(keyed[i].Formula.Text) ? Masked : Cell(x)), .. v.Select((x, i) => ReadsMasked(columns[i].Formula.Text, x, table) ? Masked : Cell(x))]);
         var right = Enumerable.Range(0, grid[0].Length).Select(c => results.Take(shown).Select(r => c < keyed.Count ? r.Keys[c] : r.Values[c - keyed.Count]).FirstOrDefault(x => x is not EmptyValue) is NumberValue or SpanValue).ToArray();
         var widths = Enumerable.Range(0, grid[0].Length).Select(c => grid.Max(row => TextReport.Width(TextReport.OneLine(row[c])))).ToArray();
         var sb = new StringBuilder();

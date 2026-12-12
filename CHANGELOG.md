@@ -82,7 +82,8 @@ The first release, as a preview.
   `widths`.
 - `[ai]` **`soro_inspectFile` on a log** counts its kinds of lines, offers a `lines` and a pattern (a time without a day
   too), and says what looks like a secret (a JWT, a Bearer token, a password written out) by kind and line, never the
-  value. `mask secrets` and `mask COLUMN` keep them out of what is shown.
+  value. `mask secrets` (at the margin for the whole book, or under a table) and `mask COLUMN` keep them out of
+  whatever shows the book: tables, values, answers, findings, the preview.
 - `[book]` **A request and its answer on two lines**: in `next`, `prev` and `cumsum`, `where` says which rows count, and
   the row asking need not be one: `next(時刻 where 種別 = "RES" by スレッド)` is the first answer after a request. They are
   worked out once for a table, not once a row: a log of hundreds of thousands of lines takes seconds.

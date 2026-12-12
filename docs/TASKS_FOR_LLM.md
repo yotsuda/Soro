@@ -79,7 +79,7 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    one before is of the next day (a log over midnight). Many logs in folders:
    `from Logs/**/*.log`, and `folder()` says which.
    It says, by kind and line, what **looks like a secret** (a token, a password written out), never
-   the value: write `mask secrets` under the table and tell the user (it is a finding of its own). To put such
+   the value: write `mask secrets` at the margin, once for the book, and tell the user (it is a finding of its own). To put such
    a log with others, name the table as a source: `from app, db` (a table is named by its own name; a
    file named among them takes `as`: `from app, db.csv as db`). Several logs written as text: a table
    each, with its own `format` (each is its own grid in the preview, and says its own rows), then

@@ -229,7 +229,9 @@ public sealed partial class Server
     {
         if (await Asked(p) is not { Book: { } book } doc || book.FindTable(p.GetProperty("table").GetString() ?? "") is not { } table) return null;
         var (values, complete) = book.ValuesOf(table, p.GetProperty("column").GetInt32(), doc.Views.TryGetValue(table.Name, out var view) ? view.Filters : []);
-        return new { values = values.Select(v => new { value = v.Value, count = v.Count }), complete };
+        // (`shown`: what stands in the list for a value the table masks. The value itself is what the filter asks for.)
+        var of = p.GetProperty("column").GetInt32() is var at && at >= 0 && at < table.Shown.Count ? table.Shown[at] : null;
+        return new { values = values.Select(v => new { value = v.Value, count = v.Count, shown = of == null ? null : book.ListedAs(table, v.Value, of) }), complete };
     }
 
     /// <summary>
@@ -288,12 +290,13 @@ public sealed partial class Server
                 {
                     if (same[c] == null) { cells[c] = ""; continue; }
                     // (The names of the row are its own; what it comes to is of the rows shown, when it is filtered.)
+                    // (Both are as the pivot says of its column: what it masks is hidden in them alike.)
                     Value v;
                     if (filtered == null || c < level) v = book.GetCell(over, r, same[c]!);
                     else if (seen is var (part, at) && part.Find(same[c]!.Name) is { } there) v = book.GetCell(part, at, there);
                     else { cells[c] = ""; continue; }
-                    cells[c] = book.Format(v);
-                    if (v is ErrorValue e) (errors ??= [])[c] = $"{e.Code}: {e.Message}";
+                    cells[c] = book.Shown(t, v, t.Shown[c]);
+                    if (v is ErrorValue e) (errors ??= [])[c] = $"{e.Code}: {book.Hidden(e.Message)}";
                 }
                 nodes.Add(new { line = 0, cells, errors, state = (string?)null });
             }
@@ -326,8 +329,8 @@ public sealed partial class Server
             for (int c = 0; c < cells.Length; c++)
             {
                 var v = book.GetCell(t, r, t.Shown[c]);
-                cells[c] = book.Format(v);
-                if (v is ErrorValue e) (errors ??= [])[c] = $"{e.Code}: {e.Message}";
+                cells[c] = book.Shown(t, v, t.Shown[c]);
+                if (v is ErrorValue e) (errors ??= [])[c] = $"{e.Code}: {book.Hidden(e.Message)}";
             }
             // (`mark`: the row is bookmarked. Asked for the rows in view alone: nothing goes over the table for it.)
             // (`number`: the row's place in the table, as the grid counts it down the left. `line` is where it is written in
@@ -409,7 +412,7 @@ public sealed partial class Server
             for (int c = 0; c < cells.Length; c++)
             {
                 var v = book.GetCell(source, r, source.Shown[columns[c]]);
-                cells[c] = book.Format(v);
+                cells[c] = book.Shown(source, v, source.Shown[columns[c]]);
                 // Numbers line up on the right: told by the first cell of the column that holds something.
                 if (!seen[c] && v is not EmptyValue) { seen[c] = true; right[c] = v is NumberValue; }
             }
@@ -436,13 +439,13 @@ public sealed partial class Server
         try
         {
             var (values, complete) = book.ValuesAmong(source, behind, columns[column], DetailFilters(p, columns));
-            return new { values = values.Select(v => new { value = v.Value, count = v.Count }), complete };
+            return new { values = values.Select(v => new { value = v.Value, count = v.Count, shown = book.ListedAs(source, v.Value, source.Shown[columns[column]]) }), complete };
         }
         // (Another column's condition that cannot be read: the values of every row are listed.)
         catch (ArgumentException)
         {
             var (values, complete) = book.ValuesAmong(source, behind, columns[column], []);
-            return new { values = values.Select(v => new { value = v.Value, count = v.Count }), complete };
+            return new { values = values.Select(v => new { value = v.Value, count = v.Count, shown = book.ListedAs(source, v.Value, source.Shown[columns[column]]) }), complete };
         }
     }
 

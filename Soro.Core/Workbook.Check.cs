@@ -224,7 +224,7 @@ public sealed partial class Workbook
                     foreach (var code in cells.Failed.GroupBy(r => cells.Values.FailedAt(r)!.Code))
                     {
                         int first = code.First(), count = code.Count();
-                        var label = RowLabel(part, first);
+                        var label = LabelShown(part, first);
                         var rows = count == 1 ? $"of {p.Alias}, row {Quote(label)}" : $"{count} rows of {p.Alias}, first {Quote(label)}";
                         Error(code.Key, $"{p.Alias} = {c.Decl.Formula?.Text}: {cells.Values.FailedAt(first)!.Message} [{rows}]", c.Decl.At, t.Name, name);
                     }
@@ -238,7 +238,7 @@ public sealed partial class Workbook
             foreach (var code in failed.GroupBy(r => cells.Values.FailedAt(r)!.Code))
             {
                 int first = code.First(), count = code.Count();
-                var label = RowLabel(t, first);
+                var label = LabelShown(t, first);
                 var rows = count == 1 ? $"row {Quote(label)}" : $"{count} rows, first {Quote(label)}";
                 Error(code.Key, $"{cells.Values.FailedAt(first)!.Message} [{rows}]", c.Decl?.At ?? t.Decl.At, t.Name, c.Name);
             }
@@ -282,7 +282,7 @@ public sealed partial class Workbook
 
                 var most = odd.OrderByDescending(o => o.Value.Count).ToList();
                 var first = most[0].Value.First;
-                var where = PlaceName(table, first) ?? RowLabel(table, first);
+                var where = PlaceName(table, first) ?? LabelShown(table, first);
                 Say(new Diagnostic("SR236", Severity.Warning,
                     $"{(source == null ? "" : source + " = ")}{formula.Text} made no level of {most.Sum(o => o.Value.Count):#,0} rows ({string.Join(", ", most.Take(3).Select(o => $"'{o.Key}' {o.Value.Count:#,0}"))}{(most.Count > 3 ? ", …" : "")}; the first at {where}): "
                     + "a line read a column off (see the line), or a level of its own (Trace, Debug, Info, Warn, Error, Fatal are what it makes)", 0, t.Name, name), c.Decl.At);
@@ -433,7 +433,7 @@ public sealed partial class Workbook
 
     // A `check`: a unit, which reads what its condition reads, and the rows of its table.
     void RunCheck(CheckDecl check, TableData? t) =>
-        Checks.Add(Made(new LeafKey("check", check, t?.Key), check, () =>
+        Checks.Add(Made(new LeafKey("check", check, t?.Key), new Green(check, Hiding), () =>
         {
             if (t != null) Note(t.Rows);
             return Check(check, t);
@@ -488,7 +488,7 @@ public sealed partial class Workbook
         {
             foreach (int r in of.Failed) failedRows.Add(first + r);
             notEvaluated += of.Undecided;
-            if (error == null && of.Error != null) (error, errorRow) = (of.Error, t == null || of.ErrorRow < 0 ? "" : RowLabel(t, first + of.ErrorRow));
+            if (error == null && of.Error != null) (error, errorRow) = (of.Error, t == null || of.ErrorRow < 0 ? "" : LabelShown(t, first + of.ErrorRow));
         }
         int failed = failedRows.Count;
         // What it saw at the first rows it did not hold for.
@@ -533,16 +533,17 @@ public sealed partial class Workbook
         foreach (var entry in trace)
             if (!parts.Any(p => p.Text == entry.Text)) parts.Add(entry);
 
-        var seen = string.Join(", ", parts.Select(p => $"{p.Text} = {Shown(p.Value)}"));
-        return t == null ? seen : $"{RowLabel(t, row)} ({seen})";
+        var seen = string.Join(", ", parts.Select(p => $"{p.Text} = {Seen(p.Value, p.Text, t)}"));
+        return t == null ? seen : $"{LabelShown(t, row)} ({seen})";
     }
 
-    string Shown(Value v) => v switch
+    // (`of`, `t`: the formula it comes of, and the table it is of a row of. What is masked is hidden: see Shown.)
+    string Seen(Value v, string of, TableData? t) => v switch
     {
         EmptyValue => "empty",
-        TextValue t => $"\"{t.S.Replace("\"", "\"\"")}\"",
         ErrorValue e => $"error {e.Code}",
-        _ => Format(v),
+        TextValue when Shown(v, of, t) is var text => text == Masked ? text : $"\"{text.Replace("\"", "\"\"")}\"",
+        _ => Shown(v, of, t),
     };
 
     // ---- explaining one cell ----
@@ -567,8 +568,8 @@ public sealed partial class Workbook
             var trace = new List<(string Text, Value Value)>();
             var v = Eval(slot.Decl.Formula.Root, new Ctx(null, 0, null, slot.Decl.Formula, trace));
             sb.AppendLine($"{head} = {slot.Decl.Formula.Text}   (line {LineOf(slot.Decl.At)})");
-            foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Shown(value)}");
-            sb.Append($"  => {Result(v)}");
+            foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Seen(value, text, null)}");
+            sb.Append($"  => {Result(v, head, null)}");
             return sb.ToString();
         }
 
@@ -590,7 +591,7 @@ public sealed partial class Workbook
 
         // Written the way a formula names the cell, so it can be pasted back.
         var label = table.Keys.Count == 0 ? $"{head} row {row + 1}, {column.Name}"
-            : $"{head}[{string.Join(", ", table.Keys.Select(k => Shown(Read(table, row, k))))}].{column.Name}";
+            : $"{head}[{string.Join(", ", table.Keys.Select(k => Seen(Read(table, row, k), k.Name, table)))}].{column.Name}";
         var result = GetCell(table, row, column);
         switch (column.Kind)
         {
@@ -602,12 +603,12 @@ public sealed partial class Workbook
                 sb.AppendLine($"{label} = {f.Text}   (line {LineOf(column.Decl.At)})");
                 if (column.CellIndex >= 0 && table.Groups != null)
                     sb.AppendLine($"  over the {table.Groups.Rows(row, column.CellIndex).Count} rows of '{table.Source!.Name}' where {table.Decl.PivotCols} is {column.Name}");
-                foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Shown(value)}");
+                foreach (var (text, value) in trace) sb.AppendLine($"  {text} = {Seen(value, text, table)}");
                 break;
             }
             case ColumnKind.Linked:
                 sb.AppendLine(Home(table, row, column) is var (home, homeRow, homeColumn)
-                    ? $"{label} is '{homeColumn.Name}' of '{home.Name}'{(home.Keys.Count > 0 ? $" [{string.Join(", ", home.Keys.Select(k => Shown(Read(home, homeRow, k))))}]" : $", row {homeRow + 1}")}"
+                    ? $"{label} is '{homeColumn.Name}' of '{home.Name}'{(home.Keys.Count > 0 ? $" [{string.Join(", ", home.Keys.Select(k => Seen(Read(home, homeRow, k), k.Name, home)))}]" : $", row {homeRow + 1}")}"
                     : $"{label} is empty: no row of the joined table goes with this row");
                 break;
             default:
@@ -616,11 +617,11 @@ public sealed partial class Workbook
                     : $"{label} is data from {table.Origin}, data row {row + 1}");
                 break;
         }
-        sb.Append($"  => {Result(result)}");
+        sb.Append($"  => {Result(result, column.Name, table)}");
         return sb.ToString();
     }
 
-    string Result(Value v) => v is ErrorValue e ? $"error {e.Code}: {e.Message}" : Shown(v);
+    string Result(Value v, string of, TableData? t) => v is ErrorValue e ? $"error {e.Code}: {Hidden(e.Message)}" : Seen(v, of, t);
 
     // ---- for a grid ----
 

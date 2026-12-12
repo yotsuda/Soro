@@ -67,7 +67,7 @@ public sealed partial class Server
         foreach (var v in book.Decl.Values)
         {
             var value = book.Values.FirstOrDefault(x => x.Name == v.Name).Value;
-            if (value != null) Lens(book.LineOf(v.At), value is ErrorValue e ? $"✗ {e.Code}" : "= " + book.Format(value));
+            if (value != null) Lens(book.LineOf(v.At), value is ErrorValue e ? $"✗ {e.Code}" : "= " + book.Shown(value, v.Name));
         }
         foreach (var t in book.Tables)
         {

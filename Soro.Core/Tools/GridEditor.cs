@@ -135,6 +135,7 @@ public static partial class GridEditor
         int first = t.Columns.FindIndex(c => c.Name == columnName);
         if (first < 0 || row < 0) return GridChange.Refuse("The place to paste at is not in the table any more.");
 
+        if (wb.Hides(clipboard) is { } masked) return GridChange.Refuse(masked);
         var block = ParseClipboard(clipboard);
         if (block.Count == 0) return GridChange.Refuse("There is no text to paste.");
         if (block.Count == 1 && block[0].Length == 1 && (selectedRows > 1 || selectedColumns > 1))
@@ -178,7 +179,7 @@ public static partial class GridEditor
                 if (column == null || r >= table.RowCount) continue;
                 var value = after.GetCell(table, r, column);
                 if (Agrees(after, text, value)) agree++;
-                else differ.Add($"{after.RowLabel(table, r)}: pasted {text.Trim()}, calculated {(value is ErrorValue e ? $"error {e.Code}" : after.Format(value))}");
+                else differ.Add($"{after.LabelShown(table, r)}: pasted {text.Trim()}, calculated {(value is ErrorValue e ? $"error {e.Code}" : after.Shown(table, value, column))}");
             }
             message.Append($"\n'{group.Key}' is calculated, so it was not written: {agree} of {agree + differ.Count} pasted values agree with the book.");
             if (differ.Count > 0) message.Append($" Different: {string.Join("; ", differ.Take(5))}{(differ.Count > 5 ? $"; and {differ.Count - 5} more" : "")}.");
@@ -263,6 +264,7 @@ public static partial class GridEditor
         if (t.Find(columnName) is not { } column || row < 0 || row > t.RowCount) return GridChange.Refuse("The cell is not in the table any more.");
         if (!IsData(column)) return GridChange.Refuse($"'{column.Name}' is calculated: its formula is in the book.");
         if (MadeFrom(wb, t) is { } made) return GridChange.Refuse(made);
+        if (wb.Hides(value) is { } masked) return GridChange.Refuse(masked);
         string written = value;
         // The row under the last: a new row, with this one cell. Of a table written in the book, a new `- ` line.
         if (row == t.RowCount && t.Decl.SourceFile == null && t.Source == null)
@@ -316,6 +318,7 @@ public static partial class GridEditor
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The cell is not in the table any more.");
         if (!IsData(column)) return GridChange.Refuse($"'{column.Name}' is calculated: its formula is in the book.");
         if (ReadOnly(wb, t) is { } held) return GridChange.Refuse(held);
+        if (wb.Hides(value) is { } masked) return GridChange.Refuse(masked);
         int field = t.Columns.Where(c => c.Raw != null).ToList().IndexOf(column);
         if (field < 0 || !t.Files.Contains(file, StringComparer.OrdinalIgnoreCase)) return GridChange.Refuse("The cell is not in the table any more.");
         string written = value;

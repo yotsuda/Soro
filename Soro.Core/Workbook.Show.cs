@@ -48,11 +48,11 @@ public sealed partial class Workbook
         // asked for as they are, which notes nothing: every column of the table is noted, the few of a pivot.)
         foreach (var d in Decl.Views)
             if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t
-                && Made(new LeafKey("view", d.Name, t.Key), new Green(d.At, d.Across, string.Join("\u001f", d.Show), d.Note, d.Stripes), () => { Note(t.Rows); foreach (var c in t.Columns) Note(t, c); return View(d, t); }) is { } view)
+                && Made(new LeafKey("view", d.Name, t.Key), new Green(d.At, d.Across, string.Join("\u001f", d.Show), d.Note, d.Stripes, Hiding), () => { Note(t.Rows); foreach (var c in t.Columns) Note(t, c); return View(d, t); }) is { } view)
                 Views.Add(view);
         foreach (var d in Decl.Charts)
             if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t
-                && Made(new LeafKey("chart", d.Name, t.Key), new Green(d.At, d.Kind, d.Colors ?? Decl.Colors, d.Style ?? Decl.Style, string.Join("\u001f", d.Values), d.By, d.X, d.Note),
+                && Made(new LeafKey("chart", d.Name, t.Key), new Green(d.At, d.Kind, d.Colors ?? Decl.Colors, d.Style ?? Decl.Style, string.Join("\u001f", d.Values), d.By, d.X, d.Note, Hiding),
                     () => { Note(t.Rows); foreach (var c in t.Columns) Note(t, c); return Draw(d, t); }) is { } chart)
                 Charts.Add(chart);
     }
@@ -126,7 +126,7 @@ public sealed partial class Workbook
                 rowOf[id] = both = (new string[width], new string[width]);
                 Array.Fill(both.Shown, "");
                 Array.Fill(both.Plain, "");
-                for (int k = 0; k < keys.Count; k++) (both.Shown[k], both.Plain[k]) = (Format(keys[k]), Plain(keys[k]));
+                for (int k = 0; k < keys.Count; k++) (both.Shown[k], both.Plain[k]) = (Shown(t, keys[k], rowKeys[k]), Plain(keys[k]));
                 rows.Add(both.Shown);
                 plain.Add(both.Plain);
             }
@@ -135,7 +135,7 @@ public sealed partial class Workbook
             for (int s = 0; s < shown.Count; s++)
             {
                 var cell = GetCell(t, r, shown[s]!);
-                (row[at + s], both.Plain[at + s]) = (Format(cell), Plain(cell));
+                (row[at + s], both.Plain[at + s]) = (Shown(t, cell, shown[s]!), Plain(cell));
             }
         }
 
@@ -145,7 +145,7 @@ public sealed partial class Workbook
         foreach (var (_, value) in over)
             foreach (var column in shown)
             {
-                names.Add(shown.Count == 1 ? Format(value) : $"{Format(value)} {column!.Name}");
+                names.Add(shown.Count == 1 ? Shown(t, value, across) : $"{Shown(t, value, across)} {column!.Name}");
                 // Numbers line up on the right: told by what the column holds (a calculated column has no declared type).
                 right.Add(Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, column!)).FirstOrDefault(v => v is not EmptyValue) is NumberValue);
             }
@@ -192,6 +192,8 @@ public sealed partial class Workbook
             return null;
         }
         string Label(int row) => string.Join(" / ", along.Select(c => Format(GetCell(t, row, c))));
+        // (As it is drawn: what is masked is hidden, and two places of one name there stay two.)
+        string LabelDrawn(int row) => string.Join(" / ", along.Select(c => Shown(t, row, c)));
 
         // The rows as the table lists them: a pivot's `sort` and `top` (its bars stood in the order of its groups while its
         // grid listed them by its sort), and none of the combinations no row stands behind.
@@ -201,7 +203,7 @@ public sealed partial class Workbook
         if (by == null)
         {
             var drawn = rows.Take(MostCategories).ToList();
-            foreach (int r in drawn) categories.Add(Label(r));
+            foreach (int r in drawn) categories.Add(LabelDrawn(r));
             foreach (var c in values) series.Add(new ChartSeries(c!.Name, [.. drawn.Select(r => Number(GetCell(t, r, c)))]));
             if (rows.Count > drawn.Count) TooMany(d, rows.Count);
         }
@@ -210,9 +212,10 @@ public sealed partial class Workbook
             // One place along the bottom for each label, in the order they come (a table is in the order its rows are);
             // one series for each value of the column the chart is split by.
             var place = new Dictionary<string, int>();
-            foreach (int r in rows) place.TryAdd(Label(r), place.Count);
+            var names = new List<string>();
+            foreach (int r in rows) if (place.TryAdd(Label(r), place.Count)) names.Add(LabelDrawn(r));
             if (place.Count > MostCategories) TooMany(d, place.Count);
-            categories.AddRange(place.Keys.Take(MostCategories));
+            categories.AddRange(names.Take(MostCategories));
             var each = Distinct(t, by);
             var lines = each.ToDictionary(e => e.Key, _ => new double?[categories.Count]);
             foreach (int r in rows)
@@ -220,7 +223,7 @@ public sealed partial class Workbook
                 int at = place[Label(r)];
                 if (at < categories.Count) lines[KeyText(GetCell(t, r, by))][at] = Number(GetCell(t, r, values[0]!));
             }
-            foreach (var (key, value) in each) series.Add(new ChartSeries(Format(value), lines[key]));
+            foreach (var (key, value) in each) series.Add(new ChartSeries(Shown(t, value, by), lines[key]));
         }
 
         // The unit of the numbers drawn: that of the first of them (a calculated column has no declared type to ask).

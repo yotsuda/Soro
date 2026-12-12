@@ -3269,7 +3269,7 @@
         // The first box ticks or unticks all that are in view.
         const everything = item(say('selectAll'), null, !has);
         everything.label.classList.add('all');
-        menuItems = values.map(v => Object.assign({ value: v.value, count: v.count }, item(v.value === '' ? say('emptyValue') : v.value, v.count, !has || has.has(v.value.toLowerCase()))));
+        menuItems = values.map(v => Object.assign({ value: v.value, count: v.count }, item(v.value === '' ? say('emptyValue') : v.shown ?? v.value, v.count, !has || has.has(v.value.toLowerCase()))));
         everything.box.addEventListener('change', () => { for (const one of menuItems) if (!one.label.hidden) one.box.checked = everything.box.checked; });
         list.addEventListener('change', () => { everything.box.checked = menuItems.every(one => one.label.hidden || one.box.checked); });
         note.hidden = complete;

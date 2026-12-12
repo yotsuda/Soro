@@ -136,8 +136,8 @@ public static class Variants
         if (scenarios.Count == 0) return null;
         var names = new List<string> { "value", "as written" };
         names.AddRange(scenarios.Select(s => s.Decl.Name));
-        var written = wb.Values.ToDictionary(v => v.Name, v => Shown(wb, v.Value));
-        var others = scenarios.Select(s => s.Book?.Values.ToDictionary(v => v.Name, v => Shown(s.Book, v.Value))).ToList();
+        var written = wb.Values.ToDictionary(v => v.Name, v => Shown(wb, v.Name, v.Value));
+        var others = scenarios.Select(s => s.Book?.Values.ToDictionary(v => v.Name, v => Shown(s.Book, v.Name, v.Value))).ToList();
         var rows = new List<string[]>();
         foreach (var value in wb.Decl.Values)
         {
@@ -153,7 +153,7 @@ public static class Variants
     /// <summary>Every table of text a book shows: its views, and its scenarios side by side when it has some.</summary>
     public static IEnumerable<ViewTable> Views(Workbook wb) => Compared(wb) is { } compared ? wb.Views.Append(compared) : wb.Views;
 
-    static string Shown(Workbook wb, Value v) => v is ErrorValue e ? "#" + e.Code : wb.Format(v);
+    static string Shown(Workbook wb, string name, Value v) => v is ErrorValue e ? "#" + e.Code : wb.Shown(v, name);
 
     /// <summary>
     /// What the scenarios and the tests have to say, as the book's own findings are said: a scenario or a test that

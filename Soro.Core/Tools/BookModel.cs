@@ -19,12 +19,12 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
     public static BookModel Build(Workbook wb, int maxRows = 500, Func<TableData, (TableData Shown, TableFilter Filter)?>? viewed = null,
         Func<TableData, (Workbook.OutlineLook Look, TableFilter Filter)?>? outlined = null)
     {
-        string? Failure(Value v) => v is ErrorValue e ? $"{e.Code}: {e.Message}" : null;
+        string? Failure(Value v) => v is ErrorValue e ? $"{e.Code}: {wb.Hidden(e.Message)}" : null;
 
         var values = wb.Decl.Values.Select(d =>
         {
             var v = wb.Values.First(x => x.Name == d.Name).Value;
-            return new ValueModel(d.Name, wb.Format(v), d.Formula.Text, wb.LineOf(d.At), Failure(v));
+            return new ValueModel(d.Name, wb.Shown(v, d.Name), d.Formula.Text, wb.LineOf(d.At), Failure(v));
         }).ToList();
 
         var tables = new List<TableModel>();
@@ -40,7 +40,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             int sample = Math.Min(t.RowCount, 50);
             var widths = t.Shown.Select(c => Math.Max(
                 TextReport.Width(c.Name) + (c.Type.Kind is TypeKind.Infer or TypeKind.Text or TypeKind.Number ? 0 : TextReport.Width(c.Type.ToString()) + 1),
-                Enumerable.Range(0, sample).Select(r => TextReport.Width(wb.Format(wb.GetCell(t, r, c)))).Append(t.Totals.TryGetValue(c.Name, out var total) ? TextReport.Width(wb.Format(total)) : 0).Max())).ToList();
+                Enumerable.Range(0, sample).Select(r => TextReport.Width(wb.Shown(t, r, c))).Append(t.Totals.TryGetValue(c.Name, out var total) ? TextReport.Width(wb.Format(total)) : 0).Max())).ToList();
             // A column a table takes from another is what it is there: data stays data.
             static Column Origin(Column c) => c.Kind == ColumnKind.Linked && c.LinkedTo != null ? Origin(c.LinkedTo) : c;
 
@@ -68,7 +68,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
                     (file, line) = (files.IndexOf(place.File), place.Line);
                 }
                 return new RowModel(
-                    t.Keys.Count > 0 ? wb.RowLabel(t, r) : $"#{r + 1}",
+                    t.Keys.Count > 0 ? wb.LabelShown(t, r) : $"#{r + 1}",
                     [.. t.Shown.Select(c =>
                     {
                         var v = wb.GetCell(t, r, c);
@@ -79,7 +79,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
 
             var outline = looked == null ? outlined?.Invoke(table) : null;
             IReadOnlyDictionary<string, Value> summed = outline?.Look.Totals ?? t.Totals;
-            var totals = summed.Count == 0 ? null : t.Shown.Select(c => summed.TryGetValue(c.Name, out var v) ? wb.Format(v) : null).ToList();
+            var totals = summed.Count == 0 ? null : t.Shown.Select(c => summed.TryGetValue(c.Name, out var v) ? wb.Shown(t, v, c) : null).ToList();
             tables.Add(new TableModel(t.Name, table.Decl.IsPivot, table.Origin, wb.LineOf(table.Decl.At), table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: outline?.Look.Hidden ?? wb.Hollow(t), Filter: looked?.Filter ?? outline?.Filter, Stripes: table.Decl.Stripes, Typed: outline == null && GridEditor.Typed(wb, table), Marks: wb.HasMarks(table), Hidden: GridEditor.Hidden(table) is { Count: > 0 } hidden ? hidden : null,
                 // The line of the `total` that names each column shown (the first of them for a column it does not name: the row's own line).
                 TotalLines: totals == null ? null : [.. t.Shown.Select(c => wb.LineOf(table.Decl.TotalAt.GetValueOrDefault(c.Name))

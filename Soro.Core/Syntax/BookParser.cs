@@ -79,7 +79,7 @@ public static partial class BookParser
 
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "readonly", "colors", "style"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "readonly", "mask", "colors", "style"];
     internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
 
@@ -383,6 +383,11 @@ public static partial class BookParser
                 case "readonly":
                     if (rest.Length > 0) throw new SyntaxException("`readonly` stands alone: at the margin for every table of the book, under a table for that one");
                     book.ReadOnly = true;
+                    return null;
+                case "mask":
+                    // `mask secrets`, of the whole book. (A column is one of a table's: it is masked there. DESIGN.md §11.121.)
+                    if (rest != "secrets") throw new SyntaxException("at the margin only `mask secrets` is written (what looks like a secret is hidden in the whole book); a column is masked under its table: mask COLUMN");
+                    book.MaskSecrets = true;
                     return null;
                 case "mark":
                     // A row by a name (`mark 最後の心拍 = 全体["internal/Robot0.log:37245"]`, `mark 起動失敗 = first(全体 where

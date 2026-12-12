@@ -480,6 +480,8 @@ public sealed class BookDecl
     public string? Folder { get; set; }
     /// <summary>`zone +09:00` at the margin: the zone of the times of the book that are written without one (each table may say its own). DESIGN.md §11.102.</summary>
     public string? Zone { get; set; }
+    /// <summary>`mask secrets` at the margin: what looks like a secret is hidden wherever the book is shown, its tables, values, texts and findings. DESIGN.md §11.121.</summary>
+    public bool MaskSecrets { get; set; }
     public string? Title { get; set; }
     public string? Note { get; set; }
     /// <summary>`colors NAME` and `style NAME` at the margin: for every chart of the book that does not say its own.</summary>

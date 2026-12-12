@@ -88,6 +88,48 @@ public class LspTests
         return (await Row(rpc, uri, row)).GetProperty("cells")[column].GetString();
     }
 
+    // What the preview and the editor show of a book that masks: its rows, the rows behind a pivot's, the values a filter
+    // is chosen from, the lines over the book, a name under the mouse, the values offered (DESIGN.md §11.121).
+    [Fact]
+    public async Task What_a_book_masks_is_not_shown_by_its_preview_or_its_editor()
+    {
+        const string book = "mask secrets\nvalue head = first(items).note\ntable items from items.csv\n  key id\n  mask price\n  check note = \"\"\n  check note = \"\npivot p from items\n  rows note\n  col n = count()\n";
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), "id,price,note\na,secretprice,password=hunter2hunter2\nb,secretprice,plain\n");
+        var uri = UriOf(Path.Combine(dir, "book.soro"));
+        var (rpc, client) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+        var preview = Take(client.Previews);
+
+        // (As the page reads it: the letters written as ‹ are the letters.)
+        static string Read(JsonElement e) => JsonSerializer.Serialize(e, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+        async Task<string> Ask(string method, object p) => Read(await rpc.InvokeWithParameterObjectAsync<JsonElement>(method, p));
+        var document = new { uri };
+        var said = new Dictionary<string, string>
+        {
+            ["preview"] = Read(preview),
+            ["rows"] = await Ask("soro/table/rows", new { uri, table = "items", from = 0, count = 10 }),
+            ["pivot"] = await Ask("soro/table/rows", new { uri, table = "p", from = 0, count = 10 }),
+            ["behind"] = await Ask("soro/table/detail", new { uri, table = "p", row = 0 }),
+            ["lenses"] = await Lenses(rpc, uri),
+            ["hover value"] = await Ask("textDocument/hover", new { textDocument = document, position = new { line = 1, character = 8 } }),
+            ["explain"] = await Ask("soro/explain", new { uri, table = "items", row = 0, column = 1 }),
+            ["offered"] = await Ask("textDocument/completion", new { textDocument = document, position = new { line = 6, character = 16 } }),
+            ["columns"] = await Ask("textDocument/completion", new { textDocument = document, position = new { line = 3, character = 6 } }),
+        };
+        Assert.Contains("‹secret›", said["rows"]);
+        Assert.Contains("‹masked›", said["rows"]);
+        Assert.Contains("‹secret›", said["pivot"]);
+        Assert.Contains("plain", said["offered"]);
+        foreach (var (what, text) in said) Assert.False(text.Contains("hunter2") || text.Contains("secretprice"), $"{what}: {text}");
+        // The list a filter chooses from: the value is what is asked for, the sign what is shown.
+        var values = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/values", new { uri, table = "items", column = 2 })).GetProperty("values").EnumerateArray().ToList();
+        Assert.Equal(["password= ‹secret›", null], values.OrderBy(v => v.GetProperty("value").GetString() == "plain").Select(v => v.TryGetProperty("shown", out var sign) ? sign.GetString() : null));
+        // Copied, it is the data, as what is exported is: pasted back, the file is what it was.
+        Assert.Contains("hunter2hunter2", await Ask("soro/table/copy", new { uri, table = "items", firstRow = 0, firstColumn = 2, lastRow = 0, lastColumn = 2 }));
+    }
+
     [Fact]
     public async Task Versions_typed_while_one_is_calculated_are_not_each_calculated()
     {
@@ -1418,7 +1460,7 @@ public class LspTests
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
-        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "folder", "zone", "mark", "```md"], (await At("ta")).Labels);
+        Assert.Equal(["table", "pivot", "view", "chart", "value", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "folder", "zone", "mask", "mark", "```md"], (await At("ta")).Labels);
         // A backtick at the start of a line, at the margin or under a table: the fence of a text alone, to stand in place
         // of what was typed. (The backtick itself asks for the list: the reader need not.)
         foreach (var (typed, start) in new[] { ("`", 0), ("```", 0), ("  ``", 2) })

@@ -51,6 +51,9 @@ public static class RowEditor
             var op = ops[i];
             string Refuse(string why) => $"Nothing was written. Change {i + 1} ({op.Op}): {why}";
 
+            // (Written back from an answer, which shows the sign where the cell holds a secret.)
+            if ((op.Values?.Values.AsEnumerable() ?? []).Append(op.Value ?? "").Select(wb.Hides).FirstOrDefault(no => no != null) is { } masked) return (false, Refuse(masked));
+
             switch (op.Op)
             {
                 case "set" or "delete":

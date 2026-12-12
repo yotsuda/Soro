@@ -44,7 +44,7 @@ export interface GridHandlers {
     /** Writes the order a table of the book is sorted in here into its sort line, first (the filters are not written). */
     sortToBook?(table?: string): Promise<Said | undefined>;
     /** What a column holds, each value with how many rows have it, for the list of the column's menu. */
-    values?(column: number, table?: string): Promise<{ values: { value: string; count: number }[]; complete: boolean } | null>;
+    values?(column: number, table?: string): Promise<{ values: { value: string; count: number; shown?: string | null }[]; complete: boolean } | null>;
     /** Goes to the next cell that holds a text, after a cell or before it. */
     find?(text: string, row: number, column: number, backward: boolean, regex: boolean): Promise<Said | undefined>;
     /** Puts a text in place of another: in the cell at a place (then on to the next that holds it), or, with all, in every cell shown. */
@@ -82,7 +82,7 @@ export interface GridHandlers {
     /** The rows of the source that stand behind a row of a pivot, to show under it: filtered and sorted as the reader did there. */
     detail?(row: number, table: string | undefined, look: DetailLook): Promise<unknown>;
     /** What a column under an opened row of a pivot holds among the rows behind it, for the list its filter chooses from. */
-    detailValues?(row: number, column: number, filters: ColumnFilter[], table?: string): Promise<{ values: { value: string; count: number }[]; complete: boolean } | undefined>;
+    detailValues?(row: number, column: number, filters: ColumnFilter[], table?: string): Promise<{ values: { value: string; count: number; shown?: string | null }[]; complete: boolean } | undefined>;
     /** Opens the CSV files the book reads, in another pane than the preview. */
     /** Opens the CSV files of a book (`file`: that one alone, chosen from what `dataFiles` lists). */
     openData?(file?: string): Promise<Said | undefined>;

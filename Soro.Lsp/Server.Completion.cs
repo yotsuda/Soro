@@ -87,6 +87,7 @@ public sealed partial class Server
         ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
         ("folder", "folder \"C:/logs\": the folder the files a table names (from …) are found in, when their path is not whole"),
         ("zone", "zone +09:00: the zone of the book's times that are written without one (each table may say its own)"),
+        ("mask", "mask secrets: what looks like a token or a password is hidden wherever the book is shown, its tables, values, texts and findings (a column is masked under its table)"),
         ("mark", "mark at FILE:LINE: rows of files that are bookmarked, in every table that reads them (a mark by a condition stands under its table)"),
     ];
     // What a formula calls: each with what it is given, and what it gives.
@@ -292,7 +293,7 @@ public sealed partial class Server
         {
             string? type = c.Type.Kind == TypeKind.Infer ? null : c.Type.ToString();
             if (Sample(of, c) is not { } v) return type;
-            var shown = book!.Format(v);
+            var shown = book!.Shown(of!, v, c);
             if (shown.Length > 24) shown = shown[..24] + "…";
             return type == null ? $"e.g. {shown}" : $"{type}, e.g. {shown}";
         }
@@ -435,7 +436,8 @@ public sealed partial class Server
                     foreach (var v in Enumerable.Range(0, Math.Min(holder!.RowCount, 5000)).Select(r => book!.GetCell(holder, r, column)))
                     {
                         string? said = v switch { TextValue t when !t.S.Contains('"') && t.S.Length <= 60 => t.S, MonthValue when !quoted => book!.Format(v), _ => null };
-                        if (said == null || !distinct.Add(said) || distinct.Count > 40) continue;
+                        // (What the table masks is not offered: the sign that stands for it is no value.)
+                        if (said == null || book!.Shown(holder, v, column) != book.Format(v) || !distinct.Add(said) || distinct.Count > 40) continue;
                         // (Inside the quotes already: the rest of the text, and the quote that closes it.)
                         held.Add(v is MonthValue ? Item(said, 12 /* value */, order: distinct.Count, place: ' ')
                             : quoted ? Item(said, 12, insert: said + "\"", order: distinct.Count, place: ' ')

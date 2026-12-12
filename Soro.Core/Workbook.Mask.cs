@@ -1,11 +1,14 @@
 using System.Text.RegularExpressions;
+using Soro.Syntax;
 
 namespace Soro;
 
 // What a book keeps out of what it shows: `mask secrets` (the parts of any cell that look like a secret: a JWT, a
 // Bearer token, password=…, an AWS key) and `mask COLUMN` (those columns whole). The data is as it was: what is
-// calculated, filtered and exported reads it. What is hidden is what is shown: the report, the answers of the tools,
-// the texts that quote a table, the preview. A table made from one that masks masks the same.
+// calculated, filtered, copied and exported reads it. What is hidden is what is shown: the report, the answers of the
+// tools, the findings, the texts that quote the book, the preview. A table made from one that masks masks the same, and
+// `mask secrets` at the margin is said of the whole book (DESIGN.md §11.121). Whatever shows a value goes through one of
+// the Shown here, not through Format.
 public sealed partial class Workbook
 {
     /// <summary>What looks like a secret in a text, and what kind it is.</summary>
@@ -29,7 +32,7 @@ public sealed partial class Workbook
     /// <summary>The text with what looks like a secret in it hidden.</summary>
     public static string WithoutSecrets(string text)
     {
-        if (text.Length < 16) return text;
+        if (text.Length < 16 || !HasSecretWord(text)) return text;
         foreach (var (_, rx) in SecretShapes) text = rx.Replace(text, m => (m.Value.Length > 6 && char.IsLetter(m.Value[0]) && m.Value.IndexOfAny([' ', '=', ':']) is > 0 and var cut ? m.Value[..(cut + 1)].TrimEnd() + " " : "") + "‹secret›");
         return text;
     }
@@ -66,7 +69,7 @@ public sealed partial class Workbook
     // (A unit for each table: what it reads is the table's rows.)
     void CountSecrets()
     {
-        foreach (var t in Tables.Where(t => t.Decl.MaskSecrets && t.FilesRead.Count > 0))
+        foreach (var t in Tables.Where(t => (Decl.MaskSecrets || t.Decl.MaskSecrets) && t.FilesRead.Count > 0))
             Made<object?>(new LeafKey("secrets", t.Key!), new Green(t.Decl.At), () =>
             {
                 // (The first row is named by its file, by its path when another table reads a file of that name.)
@@ -111,7 +114,7 @@ public sealed partial class Workbook
                 if (RowPlace(t, r) is { } place) files.Add(place.File);
             }
         if (rows > 0)
-            Say(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? RowLabel(t, first)}); they are masked where the table is shown, but they are in the files: tell whoever keeps them", 0, t.Name), t.Decl.At);
+            Say(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? LabelShown(t, first)}); they are masked where the table is shown, but they are in the files: tell whoever keeps them", 0, t.Name), t.Decl.At);
     }
 
     ChunkSecrets SecretsIn(List<Column> raw, int from, int count)
@@ -149,34 +152,111 @@ public sealed partial class Workbook
 
     readonly Dictionary<TableData, (bool Secrets, HashSet<string> Columns)> _masks = [];
 
-    // What every table masks, as a green: of what is shown of the tables (what a text quotes of them).
+    // What every table masks, as a green: of what is shown of the tables (what a text quotes of them, what a check saw).
     Green? _hiding;
-    Green Hiding => _hiding ??= new Green([.. Tables.Select(t => (object?)$"{t.Name}: {t.Decl.MaskSecrets} {string.Join(", ", t.Decl.Masked)}")]);
+    Green Hiding => _hiding ??= new Green([(object?)Decl.MaskSecrets, .. Decl.Tables.Select(t => (object?)$"{t.Name}: {t.MaskSecrets} {string.Join(", ", t.Masked)}")]);
 
-    // What a table masks: what it says, and what the tables it is made from say.
+    // Whether anything of the book is masked for its secrets: the book says it, or one of its tables. What is shown of no
+    // one table (a value, an answer, a finding) may have been read from the table that says it, so it is hidden there too.
+    bool HidesSecrets => Decl.MaskSecrets || Decl.Tables.Any(t => t.MaskSecrets);
+
+    // The columns some table of the book masks whole.
+    HashSet<string>? _maskedColumns;
+    HashSet<string> MaskedColumns => _maskedColumns ??= [.. Decl.Tables.SelectMany(t => t.Masked)];
+
+    // What a table masks: what it says, what the tables it is made from say, and what the book says.
     (bool Secrets, HashSet<string> Columns) MaskOf(TableData t)
     {
         lock (_masks)
         {
             if (_masks.TryGetValue(t, out var known)) return known;
-            bool secrets = false;
+            bool secrets = Decl.MaskSecrets;
             var columns = new HashSet<string>();
-            for (var at = t; at != null; at = at.Source)
+            var seen = new HashSet<TableData>();
+            var under = new Stack<TableData>([t]);
+            while (under.TryPop(out var at))
             {
+                if (!seen.Add(at)) continue;
                 secrets |= at.Decl.MaskSecrets;
                 columns.UnionWith(at.Decl.Masked);
-                foreach (var part in at.Decl.Parts) if (FindTable(part.Source) is { } source && source != at) { var (s, c) = MaskOf(source); secrets |= s; columns.UnionWith(c); }
+                if (at.Source != null) under.Push(at.Source);
+                foreach (var name in at.Decl.Parts.Select(p => p.Source).Concat(at.Decl.Joins.Select(j => j.Table))) if (FindTable(name) is { } source) under.Push(source);
             }
             return _masks[t] = (secrets, columns);
         }
     }
 
+    bool Masks(TableData t, Column c) => MaskOf(t).Columns is { Count: > 0 } columns && (columns.Contains(c.Name) || c.OfName != null && columns.Contains(c.OfName));
+
     /// <summary>A cell as it is shown: as <see cref="Format"/> writes it, with what the table masks hidden.</summary>
-    public string Shown(TableData t, int row, Column c)
+    public string Shown(TableData t, int row, Column c) => Shown(t, GetCell(t, row, c), c);
+
+    /// <summary>The same of a value of a column of a table (a cell of one laid out otherwise: a view, a pivot's outline).</summary>
+    public string Shown(TableData t, Value v, Column c)
     {
-        var text = Format(GetCell(t, row, c));
-        var (secrets, columns) = MaskOf(t);
-        if (columns.Count > 0 && columns.Contains(c.Name) && text.Length > 0) return "‹masked›";
-        return secrets ? WithoutSecrets(text) : text;
+        var text = Format(v);
+        if (text.Length > 0 && v is not ErrorValue && Masks(t, c)) return Masked;
+        return MaskOf(t).Secrets ? WithoutSecrets(text) : text;
     }
+
+    /// <summary>What a value of a column's list (what its filter chooses from) is shown as, when that is not the value itself: null, the value.</summary>
+    public string? ListedAs(TableData t, string value, Column c)
+    {
+        if (value.Length == 0) return null;
+        if (Masks(t, c)) return Masked;
+        return MaskOf(t).Secrets && WithoutSecrets(value) is var shown && shown != value ? shown : null;
+    }
+
+    /// <summary>
+    /// A value as it is shown where it is no cell of a table (a `value`, an answer, what a text quotes):
+    /// <paramref name="of"/> is the formula it comes of. What looks like a secret is hidden when the book or any table of
+    /// it masks secrets, and the whole of it when the formula reads a column that is masked (DESIGN.md §11.121).
+    /// </summary>
+    public string Shown(Value v, string? of = null, TableData? t = null)
+    {
+        var text = Format(v);
+        return text.Length > 0 && v is not ErrorValue && of != null && ReadsMasked(of, v, t) ? Masked : Hidden(text);
+    }
+
+    /// <summary>A text said of the book, without what looks like a secret in it when the book masks secrets.</summary>
+    public string Hidden(string text) => HidesSecrets ? WithoutSecrets(text) : text;
+
+    const string Masked = "‹masked›", Secret = "‹secret›";
+
+    /// <summary>
+    /// Why a text is not written into a cell: it holds what stands for something masked (`‹secret›`), so it was made of
+    /// what was shown and not of what the cell holds, and would put the sign in place of the data. Null: it may be.
+    /// </summary>
+    internal string? Hides(string text) =>
+        (HidesSecrets || MaskedColumns.Count > 0) && (text.Contains(Masked, StringComparison.Ordinal) || text.Contains(Secret, StringComparison.Ordinal))
+            ? $"The text holds {(text.Contains(Masked, StringComparison.Ordinal) ? Masked : Secret)}, which stands for what the book masks: written, it would take the place of the data. Write the whole of the cell anew, or change it in the file itself."
+            : null;
+
+    // A row's name as it is shown: its key, with what the table masks hidden.
+    internal string LabelShown(TableData t, int row) =>
+        t.Keys.Count == 0 ? RowLabel(t, row) : string.Join(", ", t.Keys.Select(k => Masks(t, k) ? Masked : MaskOf(t).Secrets ? WithoutSecrets(KeyText(Read(t, row, k))) : KeyText(Read(t, row, k))));
+
+    // Whether a formula gives what a masked column holds: the column itself, read of a row or by its name, and of a text
+    // also what is made of it (its largest, its first letters). A number made of one (how many, their sum) is not it.
+    bool ReadsMasked(string formula, Value v, TableData? t)
+    {
+        if (MaskedColumns.Count == 0) return false;
+        try { return Gives(ExprParser.Parse(formula).Root, v is TextValue, t, 0); }
+        catch (SyntaxException) { return false; }
+    }
+
+    bool Gives(Expr e, bool text, TableData? t, int depth) => e switch
+    {
+        PathExpr { Segs: [NameSeg alone] } when t?.Find(alone.Name) is { } own => Masks(t, own),
+        PathExpr { Segs: [NameSeg alone] } when depth < 16 && Decl.Values.FirstOrDefault(d => d.Name == alone.Name) is { } value => Gives(value.Formula.Root, text, null, depth + 1),
+        PathExpr path => path.Segs.Skip(path.Segs.Count > 1 ? 1 : 0).Any(s => s is NameSeg n && MaskedColumns.Contains(n.Name)),
+        MemberExpr member => member.Names.Any(MaskedColumns.Contains) || Gives(member.Of, text, t, depth),
+        CallExpr { Name: "min" or "max" or "first" or "last" or "prev" or "next", Arg: { } arg } => Gives(arg, text, t, depth),
+        CallExpr call when text => call.Arg is { } of && Gives(of, text, t, depth)
+            // (Of `if`, what it gives, not what it asks.)
+            || call.Args.Where((_, i) => call.Name != "if" || i % 2 == 1 || i == call.Args.Count - 1).Any(a => Gives(a, text, t, depth)),
+        BinaryExpr { Op: "+" or "??" } both => Gives(both.Left, text, t, depth) || Gives(both.Right, text, t, depth),
+        _ => false,
+    };
 }
+
