@@ -454,6 +454,9 @@ public sealed partial class Workbook
         for (int i = 0; i < unread.Length; i++)
             if (unread[i] is InvalidDataException && !text.Contains(i)) Error("SR223", unread[i]!.Message, t.Decl.At, t.Name);
             else if (unread[i] is { } e && e is not InvalidDataException) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
+            // (A file read as one line, its header alone, may be one whose lines end in CR alone: said, not read so without a
+            // word. Only such a file is looked at again.)
+            else if (trees[i] is { RecordCount: <= 1 } && CsvFile.EndsLinesWithCrAlone(files[i])) Error("SR223", CsvFile.CrAlone(files[i]), t.Decl.At, t.Name);
 
         // The rows: those of the version before, when the table says the same of them and its files are the same trees.
         var green = new Green([.. t.Decl.Shape, .. files, .. trees]);

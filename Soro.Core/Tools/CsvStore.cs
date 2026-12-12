@@ -166,7 +166,13 @@ public sealed partial class CsvStore
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         // Rows of JSON: read from the CSV made of them, and only read.
         if (JsonRows.Is(path)) return new CsvStore(CsvFile.Open(JsonRows.Csv(path), progress: read), System.IO.Path.GetFullPath(path)) { ReadOnly = true, OfJson = true };
-        if (backup == null) return new CsvStore(CsvFile.Open(path, progress: read), System.IO.Path.GetFullPath(path));
+        if (backup == null)
+        {
+            var opened = new CsvStore(CsvFile.Open(path, progress: read), System.IO.Path.GetFullPath(path));
+            // (Lines ended by CR alone: the file is one line here, and the reader is told why.)
+            if (opened.RecordCount <= 1 && CsvFile.EndsLinesWithCrAlone(path)) opened.Notice = CsvFile.CrAlone(null);
+            return opened;
+        }
         // A backup that holds only what was changed (see SaveChanges): the file is read where it lies, and the changes are put on it.
         if (IsChanges(backup)) return OpenChanges(path, backup);
         // The backup is the editor's to delete when it likes; what is read from must stay, so it is a copy of our own.

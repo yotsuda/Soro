@@ -202,6 +202,27 @@ public sealed partial class CsvFile
     /// <paramref name="head"/>: only the start of the file is gone over, this many bytes of it (see <see cref="Partial"/>).
     /// <paramref name="progress"/> is told how far the going over has come, in bytes, now and then.
     /// </para>
+    /// <summary>Said of a file whose lines end in CR alone (<see cref="EndsLinesWithCrAlone"/>).</summary>
+    public static string CrAlone(string? path) =>
+        $"{(path == null ? "The file" : System.IO.Path.GetFileName(path))} ends its lines with CR alone (as Excel for Mac's \"CSV (Macintosh)\" writes them): Soro reads lines ended by LF or CRLF, and reads this file as one line. Save it as \"CSV UTF-8\" (or with LF or CRLF), and it is read.";
+
+    /// <summary>
+    /// Whether a file ends its lines with CR alone, as old Macs wrote: CR in its start, and no LF. Such a file is read as
+    /// one line (a line ends at LF): said, not read so without a word.
+    /// </summary>
+    public static bool EndsLinesWithCrAlone(string path)
+    {
+        try
+        {
+            using var stream = Read(path, 1);
+            Span<byte> head = stackalloc byte[1 << 16];
+            int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+            var span = head[..read];
+            return span.Contains((byte)'\r') && !span.Contains((byte)'\n');
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     public static CsvFile Open(string path, Encoding? encoding = null, char? separator = null, CsvFile? before = null, long head = long.MaxValue, Action<long>? progress = null)
     {
         bool cut = false;

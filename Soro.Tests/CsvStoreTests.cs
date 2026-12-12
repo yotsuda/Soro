@@ -195,6 +195,23 @@ public class CsvStoreTests
 
 
     [Fact]
+    public void A_file_whose_lines_end_with_CR_alone_is_said_so_in_its_grid_and_by_a_book_not_read_as_one_line_without_a_word()
+    {
+        var dir = TestDirs.New();
+        var path = Path.Combine(dir, "mac.csv");
+        File.WriteAllText(path, "id,name\r1,a\r2,b\r");
+        Assert.Contains("ends its lines with CR alone", CsvStore.Open(path).Notice);
+        var wb = new Workbook("table t from mac.csv\n", dir);
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR223" && d.Message.StartsWith("mac.csv ends its lines with CR alone"));
+
+        // Lines of CRLF or LF are no such file, nor a CR inside a quoted field.
+        File.WriteAllText(path, "id,name\r\n1,\"a\rb\"\r\n");
+        Assert.Null(CsvStore.Open(path).Notice);
+        Assert.DoesNotContain(new Workbook("table t from mac.csv\n", dir).Diagnostics, d => d.Code == "SR223");
+    }
+
+
+    [Fact]
     public void A_file_written_by_another_program_meanwhile_is_not_saved_over_with_pieces_of_the_two()
     {
         var pair = new Pair(Data, new UTF8Encoding(false)).Open();
