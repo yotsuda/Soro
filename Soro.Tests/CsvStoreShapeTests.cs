@@ -250,6 +250,31 @@ public class CsvStoreShapeTests
         Assert.Null(store.File_.Differs(CsvFile.Open(path)));
     }
     [Fact]
+    public void A_backup_of_changes_that_is_broken_is_not_put_back_and_the_file_opens_as_it_is()
+    {
+        var path = Path.Combine(TestDirs.New(), "data.csv");
+        File.WriteAllText(path, "id,name\r\n1,a\r\n2,b\r\n");
+        var store = CsvStore.Open(path);
+        Assert.True(store.SetCell(0, 1, "typed").Ok);
+        var backup = path + ".backup";
+        store.SaveChanges(backup);
+        store.Close();
+        // The count of pieces, past the mark and the file's length, time, records and columns: written over with -1, and
+        // with more than the backup could hold.
+        foreach (var count in new[] { -1, int.MaxValue })
+        {
+            var bytes = File.ReadAllBytes(backup);
+            BitConverter.GetBytes(count).CopyTo(bytes, "SORO-CHANGES-1\n".Length + 8 + 8 + 4 + 4 + 4);
+            var broken = path + $".broken{count}";
+            File.WriteAllBytes(broken, bytes);
+            var again = CsvStore.Open(path, broken);
+            Assert.Contains("could not be put back", again.Notice);
+            Assert.Equal("a", again.Shown(0, 1).Single().Cells[1]);
+        }
+    }
+
+
+    [Fact]
     public void What_is_not_saved_is_kept_as_the_changes_alone_and_put_back_onto_the_file()
     {
         var dir = TestDirs.New();

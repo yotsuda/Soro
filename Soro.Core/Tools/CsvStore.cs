@@ -755,12 +755,17 @@ public sealed partial class CsvStore
             long length = r.ReadInt64(), written = r.ReadInt64();
             int records = r.ReadInt32(), columns = r.ReadInt32(), addedColumns = r.ReadInt32(), count = r.ReadInt32();
             if (length != file.Length || written != file.Written.Ticks || records != file.RecordCount) throw new InvalidDataException();
+            // (A backup cut off or written over by something else says counts that are none: it is not read past them.)
+            long left = stream.Length - stream.Position;
+            if (count < 0 || count > left) throw new InvalidDataException();
             var pieces = new List<Piece>(count);
             for (int i = 0; i < count; i++)
             {
                 if (r.ReadBoolean())
                 {
-                    var added = new string[r.ReadInt32()];
+                    int many = r.ReadInt32();
+                    if (many < 0 || many > stream.Length - stream.Position) throw new InvalidDataException();
+                    var added = new string[many];
                     for (int k = 0; k < added.Length; k++) added[k] = r.ReadString();
                     pieces.Add(Written(added));
                 }
@@ -779,7 +784,7 @@ public sealed partial class CsvStore
             store.Version = NextVersion();
             store.Forgot();         // (and the disk's version is one no row is followed from: it holds other rows)
         }
-        catch (Exception e) when (e is InvalidDataException or EndOfStreamException or FormatException)
+        catch (Exception e) when (e is InvalidDataException or EndOfStreamException or FormatException or OverflowException or ArgumentOutOfRangeException or System.Text.DecoderFallbackException)
         {
             store.Notice = "The file was written by something else after it was last open here with changes that were not saved: those changes could not be put back onto it. If it was this editor that was saving it, the file holds them; if not, they are lost. The file is shown as it now is.";
         }
