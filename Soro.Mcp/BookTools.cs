@@ -95,6 +95,22 @@ public static class BookTools
     static void Tell(IProgress<ProgressNotificationValue>? progress) =>
         Workbook.Progress.Value = progress == null ? null : (done, of, what) => progress.Report(new ProgressNotificationValue { Progress = done, Total = of, Message = what });
 
+    // What a book answers, and how long it took. A book answers one question at a time: what was waited for another to be
+    // done is said apart, or a question of a moment, asked behind one of three minutes, said it took three minutes
+    // itself, and the wrong one was looked into (DESIGN.md §11.118).
+    static string Asked(string path, Func<Workbook, string> ask)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var (book, since) = BookCache.Get(path);
+        var got = clock.Elapsed;
+        lock (book)
+        {
+            var waited = clock.Elapsed - got;
+            var answer = ask(book);
+            return answer + "\n" + TextReport.Took(book, clock.Elapsed - waited, since, waited);
+        }
+    }
+
     // (The attributes stand right over the tool: put over `Tell`, they made it the tool, and soro_readBook answered nothing.)
     [McpServerTool(Name = "soro_readBook", ReadOnly = true, Idempotent = true)]
     [Description("Calculates a book and returns it: every value, each table and pivot with its first rows and totals, how the checks came out, every finding with its line, and the source text to copy `old` from for soro_proposeBook.")]
@@ -107,12 +123,7 @@ public static class BookTools
         if (!File.Exists(path)) return $"No book at {path}.";
         Tell(progress);
         var text = File.ReadAllText(path);
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var (loaded, since) = BookCache.Get(path);
-        var took = clock.Elapsed;
-        string report;
-        lock (loaded) report = TextReport.Render(loaded, Math.Max(rows, 0)) + "\n" + TextReport.Took(loaded, took, since);
-        return report + "\n\n## Source\n\n```soro\n" + text + (text.EndsWith('\n') ? "" : "\n") + "```\n";
+        return Asked(path, book => TextReport.Render(book, Math.Max(rows, 0))) + "\n\n## Source\n\n```soro\n" + text + (text.EndsWith('\n') ? "" : "\n") + "```\n";
     });
 
     [McpServerTool(Name = "soro_proposeBook", Destructive = true)]
@@ -143,13 +154,12 @@ public static class BookTools
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         Tell(progress);
-        var (book, _) = BookCache.Get(path);
-        lock (book)
+        return Asked(path, book =>
         {
             if (@in is null) return book.Explain(cell);
             var (other, wrong) = Variants.BookOf(book, @in);
             return other == null ? wrong! : other.Explain(cell);
-        }
+        });
     });
 
     [McpServerTool(Name = "soro_query", ReadOnly = true, Idempotent = true)]
@@ -167,14 +177,12 @@ public static class BookTools
         // (How the question is written, and the names it uses where the book alone says them: before any file is read.)
         if ((Workbook.Unreadable(query) ?? Workbook.UnknownNames(File.ReadAllText(path), query)) is { } early) return early;
         Tell(progress);
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var (book, since) = BookCache.Get(path);
-        lock (book)
+        return Asked(path, book =>
         {
-            if (@in is null) { var answer = book.Query(query, Math.Max(rows, 1), places); return answer + "\n" + TextReport.Took(book, clock.Elapsed, since); }
+            if (@in is null) return book.Query(query, Math.Max(rows, 1), places);
             var (other, wrong) = Variants.BookOf(book, @in);
             return other == null ? wrong! : other.Query(query, Math.Max(rows, 1), places);
-        }
+        });
     });
 
     [McpServerTool(Name = "soro_solve", Destructive = true)]

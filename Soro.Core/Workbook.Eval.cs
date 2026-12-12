@@ -1046,50 +1046,204 @@ public sealed partial class Workbook
 
         // The rows, step by step: those of the same values as this row (`by`), those a condition keeps (`where`), and of a
         // window (cumsum, prev, next) those before this row in the order. Each step answers itself when it can.
-        var group = window ? new System.Text.StringBuilder() : null;
-        if (MatchedBy(call, ctx, source, ref rows, group) is { } unmatched) return unmatched;
-        if (!window && KeptWhere(call, ctx, source, ref rows) is { } told) return told;
-        if (window && InWindow(call, ctx, source, ref rows, group!.ToString(), direct) is { } windowed) return windowed;
-
-        if (call.Name == "count" && call.Arg == null) return new NumberValue(rows.Count, Unit.None);
+        if (window) { if (InWindow(call, ctx, source, ref rows, direct) is { } windowed) return windowed; }
+        else
+        {
+            bool all = rows is AllRows;
+            if (MatchedBy(call, ctx, source, ref rows, out var here) is { } unmatched) return unmatched;
+            if (all && here.Length > 0 && rows.Count > FewRows && OfItsGroup(call, source, ctx)) return OfGroup(call, ctx, source, rows, here, direct);
+            if (KeptWhere(call, ctx, source, ref rows) is { } told) return told;
+        }
 
         // A whole column of a table comes to the same on whatever row asks: `price / sum(price)` adds the column up once, not once a row.
         bool whole = direct != null && rows is AllRows && call.By.Count == 0 && call.Where == null && !window;
-        return whole ? OfWholeColumn(call, ctx, source, rows, direct) : AggregateOver(call, ctx, source, rows, direct);
+        return whole ? OfWholeColumn(call, ctx, source, rows, direct) : OverRows(call, ctx, source, rows, direct);
     }
 
-    // The rows whose `by` columns hold what this row's do (the window's group, written as it goes). An error: what was wrong.
-    Value? MatchedBy(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, System.Text.StringBuilder? group)
+    // The rows whose `by` columns hold what this row's do (`here`). An error: what was wrong.
+    Value? MatchedBy(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, out Value[] here)
     {
-        foreach (var name in call.By)
+        if (ByHere(call, ctx, source, out here) is { } wrong) return wrong;
+        if (rows is AllRows) return GroupRows(call, source, here, ref rows);
+        for (int b = 0; b < here.Length; b++)
+            if (MatchedOn(call.By[b], here[b], source, ref rows) is { } unmatched) return unmatched;
+        return null;
+    }
+
+    // What this row holds in each column of `by`. An error: the table has no such column, or the cell failed.
+    Value? ByHere(CallExpr call, Ctx ctx, TableData source, out Value[] here)
+    {
+        here = call.By.Count == 0 ? [] : new Value[call.By.Count];
+        for (int b = 0; b < here.Length; b++)
         {
-            var col = source.Find(name);
-            if (col == null) return Err("SR213", $"'{source.Name}' has no column '{name}' to match by (columns: {ColumnNames(source)})");
-            var here = Eval(new PathExpr([new NameSeg(name)], 0, 0), ctx.Quiet());
-            if (here is ErrorValue) return here;
-            // (An empty cell is not the empty text, as the index matches them: its window is another, DESIGN.md §11.52.)
-            group?.Append(here is EmptyValue ? "\u0000" : KeyText(here)).Append('\u001f');
-            // Over a whole table, the rows that match are looked up, not searched for: each row of this table asks the
-            // same question of the other one. Where the search would stop (a cell failed, a kind that cannot be compared),
-            // that row says what it would; should it not, the search is made.
-            if (rows is AllRows && Matching(source, col, here) is { } found)
-            {
-                if (found.Rows != null) { rows = found.Rows; continue; }
-                var stopped = Read(source, found.Stop, col);
-                if (stopped is ErrorValue) return stopped;
-                if (Equal(stopped, here) == null) return Err("SR303", $"cannot match by '{name}': it is {Kind(stopped)} in '{source.Name}' and {Kind(here)} here");
-            }
-            var kept = new List<int>();
-            foreach (int r in rows)
-            {
-                var there = Read(source, r, col);
-                if (there is ErrorValue) return there;
-                var eq = Equal(there, here);
-                if (eq == null) return Err("SR303", $"cannot match by '{name}': it is {Kind(there)} in '{source.Name}' and {Kind(here)} here");
-                if (eq.Value) kept.Add(r);
-            }
-            rows = kept;
+            var name = call.By[b];
+            if (source.Find(name) == null) return Err("SR213", $"'{source.Name}' has no column '{name}' to match by (columns: {ColumnNames(source)})");
+            here[b] = Eval(new PathExpr([new NameSeg(name)], 0, 0), ctx.Quiet());
+            if (here[b] is ErrorValue) return here[b];
         }
+        return null;
+    }
+
+    // The group those name, as a text to keep what it came to by. (An empty cell is not the empty text, as the index
+    // matches them: its group is another, DESIGN.md §11.52. Of what kind each is, too: 1 and "1" are not matched alike. A
+    // length of time to its tick, and a row by its place: what is shown of them may be the same of two.)
+    string GroupText(Value[] here)
+    {
+        string group = "";
+        foreach (var v in here)
+            group += v switch
+            {
+                EmptyValue => "\u0000",
+                SpanValue s => $"a length of time\u001d{s.S.Ticks}",
+                RowValue r => $"{Kind(r)}\u001d{r.Row}",
+                _ => Kind(v) + "\u001d" + KeyText(v),
+            } + "\u001f";
+        return group;
+    }
+
+    // Of a whole table, the rows of a group: looked up, of several columns in an index of them together. (Each column after
+    // the first was searched for among the rows the ones before it matched, on every row that asked: the rows times the
+    // rows, and `by 発信, 版` of a log of 33,690 lines took four minutes. DESIGN.md §11.118.) An error: what was wrong.
+    Value? GroupRows(CallExpr call, TableData source, Value[] here, ref IReadOnlyList<int> rows)
+    {
+        if (here.Length == 0) return null;
+        if (here.Length == 1) return MatchedOn(call.By[0], here[0], source, ref rows);
+        bool told = true;      // (no column in which the search would stop)
+        for (int b = 0; b < here.Length && told; b++) told = Matching(source, source.Find(call.By[b])!, here[b]) is { Rows: not null };
+        if (told)
+        {
+            rows = IndexOfGroups(call, source).GetValueOrDefault(GroupKey(here), NoRows);
+            return null;
+        }
+        // Where the search would stop in one of the columns (a cell failed), it is made, once a group: the cell it stops at
+        // may be of another one.
+        var at = (source, string.Join('\u001f', call.By), GroupText(here));
+        Calc? known;
+        lock (_groupsSearched) _groupsSearched.TryGetValue(at, out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                IReadOnlyList<int> matched = new AllRows(source.RowCount);
+                for (int b = 0; b < here.Length; b++)
+                    if (MatchedOn(call.By[b], here[b], source, ref matched) is { } unmatched) return unmatched;
+                return matched;
+            });
+            lock (_groupsSearched) _groupsSearched[at] = known;
+        }
+        else Recall(known);
+        if (known.Made is ErrorValue wrong) return wrong;
+        rows = (IReadOnlyList<int>)known.Made!;
+        return null;
+    }
+
+    readonly Dictionary<(TableData Table, string By, string Group), Calc> _groupsSearched = new();
+
+    // The rows of a table by what they hold in several columns, made once for those columns. (Asked only where no cell of
+    // them failed: Matching says so first.)
+    Dictionary<Value[], List<int>> IndexOfGroups(CallExpr call, TableData source)
+    {
+        var at = (source, string.Join('\u001f', call.By));
+        Calc? known;
+        lock (_groupIndexes) _groupIndexes.TryGetValue(at, out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                var columns = call.By.Select(name => source.Find(name)!).ToArray();
+                var made = new Dictionary<Value[], List<int>>(new SameValues());
+                for (int r = 0; r < source.RowCount; r++)
+                {
+                    var key = new Value[columns.Length];
+                    for (int b = 0; b < key.Length; b++) key[b] = Read(source, r, columns[b]);
+                    key = GroupKey(key);
+                    if (!made.TryGetValue(key, out var list)) made[key] = list = [];
+                    list.Add(r);
+                }
+                return made;
+            });
+            lock (_groupIndexes) _groupIndexes[at] = known;
+        }
+        else Recall(known);
+        return (Dictionary<Value[], List<int>>)known.Made!;
+    }
+
+    // What a row's values are matched by, together. (After the first column an empty cell is the empty text, as a search row
+    // by row has it and the windows over the chunks do: GroupOf.)
+    Value[] GroupKey(Value[] values) =>
+        [.. values.Select((v, b) => b > 0 && v is EmptyValue ? new TextValue("") : MatchKey(v))];
+
+    readonly Dictionary<(TableData Table, string By), Calc> _groupIndexes = new();
+
+    sealed class SameValues : IEqualityComparer<Value[]>
+    {
+        public bool Equals(Value[]? a, Value[]? b) => a.AsSpan().SequenceEqual(b);
+        public int GetHashCode(Value[] values)
+        {
+            var hash = new HashCode();
+            foreach (var v in values) hash.Add(v);
+            return hash.ToHashCode();
+        }
+    }
+
+    // A group of at most this many rows is added up for each row that asks: no more than keeping what it came to.
+    const int FewRows = 64;
+
+    // Whether an aggregate comes to the same on every row of a group: what it works on and its `where` read nothing but
+    // the rows it goes over.
+    bool OfItsGroup(CallExpr call, TableData source, Ctx ctx) =>
+        (call.Arg == null || OfItsRows(source, call.Arg, ctx)) && (call.Where == null || OfItsRows(source, call.Where, ctx))
+        && call.Args.All(a => a is NumberLit);
+
+    // What an aggregate by columns comes to over a group, worked out once a group: added up again on every row, it was the
+    // rows times the rows of a group (`sum(量 by 発信)` of 16,000 rows of two 発信 took half a minute, DESIGN.md §11.118).
+    Value OfGroup(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Value[] here, Column? direct)
+    {
+        var at = (call, source, GroupText(here));
+        Calc? known;
+        lock (_ofGroups) _ofGroups.TryGetValue(at, out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                var kept = rows;
+                return KeptWhere(call, ctx, source, ref kept) ?? OverRows(call, ctx, source, kept, direct);
+            });
+            lock (_ofGroups) _ofGroups[at] = known;
+        }
+        else Recall(known);
+        return (Value)known.Made!;
+    }
+
+    readonly Dictionary<(CallExpr Call, TableData Table, string Group), Calc> _ofGroups = new();
+
+    Value OverRows(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct) =>
+        call.Name == "count" && call.Arg == null ? new NumberValue(rows.Count, Unit.None) : AggregateOver(call, ctx, source, rows, direct);
+
+    // Of these rows, those whose column holds a value. An error: what was wrong.
+    Value? MatchedOn(string name, Value here, TableData source, ref IReadOnlyList<int> rows)
+    {
+        var col = source.Find(name)!;
+        // Over a whole table, the rows that match are looked up, not searched for: each row of this table asks the
+        // same question of the other one. Where the search would stop (a cell failed, a kind that cannot be compared),
+        // that row says what it would; should it not, the search is made.
+        if (rows is AllRows && Matching(source, col, here) is { } found)
+        {
+            if (found.Rows != null) { rows = found.Rows; return null; }
+            var stopped = Read(source, found.Stop, col);
+            if (stopped is ErrorValue) return stopped;
+            if (Equal(stopped, here) == null) return Err("SR303", $"cannot match by '{name}': it is {Kind(stopped)} in '{source.Name}' and {Kind(here)} here");
+        }
+        var kept = new List<int>();
+        foreach (int r in rows)
+        {
+            var there = Read(source, r, col);
+            if (there is ErrorValue) return there;
+            var eq = Equal(there, here);
+            if (eq == null) return Err("SR303", $"cannot match by '{name}': it is {Kind(there)} in '{source.Name}' and {Kind(here)} here");
+            if (eq.Value) kept.Add(r);
+        }
+        rows = kept;
         return null;
     }
 
@@ -1120,9 +1274,11 @@ public sealed partial class Workbook
 
     // A window over the rows in their order: prev and next answer with the row before or after this one; cumsum, with
     // what the rows up to it add up to, or leaves those rows to be added up. Null: the rows are those.
-    Value? InWindow(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, string group, Column? direct)
+    Value? InWindow(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, Column? direct)
     {
-        var (w, wrong) = Window(call, ctx, source, rows, group);
+        if (ByHere(call, ctx, source, out var here) is { } bad) return bad;
+        string group = GroupText(here);
+        var (w, wrong) = Window(call, ctx, source, here, group);
         if (w == null) return wrong!;
         int at = w.At(ctx.Row);
         if (at < 0) return EmptyValue.Instance;
@@ -1166,13 +1322,17 @@ public sealed partial class Workbook
     readonly Dictionary<(CallExpr Call, TableData Table, string Group), Calc> _windows = new();
 
     // (What is wrong instead, when the rows cannot be put in order.)
-    (WindowRows? Rows, ErrorValue? Wrong) Window(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, string group)
+    (WindowRows? Rows, ErrorValue? Wrong) Window(CallExpr call, Ctx ctx, TableData source, Value[] here, string group)
     {
         Calc? known;
         lock (_windows) _windows.TryGetValue((call, source, group), out known);
         if (known == null)
         {
-            known = Remember(() => WindowOf(call, ctx, source, rows));
+            known = Remember(() =>
+            {
+                IReadOnlyList<int> rows = new AllRows(source.RowCount);
+                return GroupRows(call, source, here, ref rows) ?? WindowOf(call, ctx, source, rows);
+            });
             lock (_windows) _windows[(call, source, group)] = known;
         }
         else Recall(known);

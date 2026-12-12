@@ -93,8 +93,8 @@
 
 ## 2. 2026-12-06 の現在地と、次にすること
 
-テストは 874 個（`dotnet test`、5〜7 分。2026-12-12）。全部を一度に走らせると、速さを見る 2 件（`FormulaEdgeTests.A_sum_by_a_column_of_days…`、
-`CsvStoreViewTests.Rows_here_and_there…`）が 2 回とも落ちた。絞って走らせると通る（原因は調べていない）。e2e は `tools/Test-Extension.ps1 -TimeoutSeconds 150`（大きなファイルの手順を足したので 110 秒では足りないことがある）。
+テストは 877 個（`dotnet test`、5〜7 分。2026-12-12）。`CsvStoreViewTests.Rows_here_and_there…`（20 秒までのはずの速さのテスト）が落ちる。
+単独で走らせても 45〜51 秒かかった（同じ日に、絞って走らせて通ったこともある）。原因は調べていない。e2e は `tools/Test-Extension.ps1 -TimeoutSeconds 150`（大きなファイルの手順を足したので 110 秒では足りないことがある）。
 
 ### この日に入れたもの（細部は DESIGN の該当の節）
 
@@ -178,7 +178,8 @@
 フィードバックは `~\Documents\Soro\UiPathLogs-20261212\soro-feedback.md`、本は同じ場所の `uipath-logs.soro`。
 
 - **済み: A（長い 1 行の本文が消える）**: DESIGN §11.117。
-- **まだ**: B（`runs` にほかのキーを 2 つ並べると遅い）、C（待ち時間と計算時間を分けて言う）、D（SR110 の候補の抜け）、SR205 の文面
+- **済み: B（`runs` にほかのキーを 2 つ並べると遅い）と C（待ち時間と計算時間を分けて言う）**: DESIGN §11.118。`sum(… by …)` の同じ遅さも直した。
+- **まだ**: D（SR110 の候補の抜け）、SR205 の文面
   （どの元に無いか）、文法の 1（端の行の `gap`。§11.111 の見送りの理由が崩れている）・3（`col 版?`）・4（左端の `mask secrets`）。
   2 と 5 は §11.112・§11.110 で一度決めている。
 

@@ -1239,6 +1239,73 @@ public class LogReadingTests
     }
 
     [Fact]
+    public void A_window_beside_two_keys_looks_for_the_rows_of_a_group_once_not_on_every_row()
+    {
+        // (DESIGN.md §11.118: the rows of the first key were gone through again for each row, to match the second.)
+        const int Rows = 16_000;
+        var dir = TestDirs.New();
+        // A silence of an hour in the middle. A cell of 版 that is empty, and one of 割 that failed, in the rows of Svc only.
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "時刻,発信,版,量\n" + string.Concat(Enumerable.Range(0, Rows).Select(i =>
+            $"{new DateTime(2026, 12, 1).AddSeconds(i + (i < Rows / 2 ? 0 : 3600)):yyyy-MM-dd HH:mm:ss},{(i % 8 == 0 ? "Svc" : "Js")},{(i == 8 ? "" : i % 4 < 2 ? "1" : "2")},1\n")));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var wb = new Workbook("table t from a.csv\n  col 版 : text\n  col 割 = if(版 = empty, 1 / 0, 1)\n  col 同じ = sum(t.量 by 発信, 版)\n  col 同じ割 = sum(t.量 by 発信, 割)\n", dir);
+        var asked = wb.Query("t show 件数 = count(), 終わり = max(時刻) by 発信, 版, 区間 = runs(時刻 gap 10min) sort 発信").Replace("\r\n", "\n");
+        Assert.Matches(@"Js\s+1\s+1\s+3,000\s", asked);
+        Assert.Matches(@"Js\s+1\s+2\s+3,000\s", asked);
+        Assert.Matches(@"Js\s+2\s+1\s+4,000\s", asked);
+        Assert.Matches(@"Js\s+2\s+2\s+4,000\s", asked);
+        Assert.Matches(@"Svc\s+1\s+1\s+999\s", asked);
+        var t = wb.FindTable("t")!;
+        for (int r = 0; r < Rows; r++) wb.GetCell(t, r, t.Find("同じ")!);
+        Assert.Equal("6,000", wb.Format(wb.GetCell(t, 1, t.Find("同じ")!)).Trim());
+        Assert.Equal("8,000", wb.Format(wb.GetCell(t, 2, t.Find("同じ")!)).Trim());
+        Assert.Equal("1,999", wb.Format(wb.GetCell(t, 0, t.Find("同じ")!)).Trim());
+        // (The cell that failed is none of the rows of Js: it stops those of Svc only.)
+        Assert.Equal("14,000", wb.Format(wb.GetCell(t, 1, t.Find("同じ割")!)).Trim());
+        Assert.IsType<ErrorValue>(wb.GetCell(t, 0, t.Find("同じ割")!));
+        // (A second by itself, twenty among all the tests at once; the rows times the rows took three minutes by itself.)
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 90);
+    }
+
+    [Fact]
+    public void What_a_group_comes_to_is_kept_only_where_no_row_that_asks_changes_it()
+    {
+        // (DESIGN.md §11.118: 100 rows of each 組, 量 from 1 to 100; more than are added up again on every row.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "組,区,量\n" + string.Concat(Enumerable.Range(0, 200).Select(i => $"{(i % 2 == 0 ? "甲" : "乙")},x,{i / 2 + 1}\n")));
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "番,組,区,上限\n1,甲,x,10\n2,甲,x,20\n3,乙,x,10\n4,丙,x,10\n");
+        var wb = new Workbook("table t from a.csv\ntable u from b.csv\n  key 番\n  col 全 = sum(t.量 by 組, 区)\n  col 大 = count(t.量 where 量 > 90 by 組)\n  col 下 = sum(t.量 where 量 <= 上限 by 組, 区)\n  col 率 = percentile(t.量, 50% by 組)\n", dir);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error && d.Code is not ("SR303" or "SR304")));
+        var u = wb.FindTable("u")!;
+        string[] Cells(string column) => [.. Enumerable.Range(0, 3).Select(r => wb.Format(wb.GetCell(u, r, u.Find(column)!)).Trim())];
+        Assert.Equal(["5,050", "5,050", "5,050"], Cells("全"));
+        Assert.Equal(["10", "10", "10"], Cells("大"));
+        Assert.Equal(["55", "210", "55"], Cells("下"));
+        Assert.Equal("0", wb.Format(wb.GetCell(u, 3, u.Find("全")!)).Trim());
+    }
+
+    [Fact]
+    public void What_a_question_waited_for_another_is_said_apart_from_what_it_took()
+    {
+        var dir = TwoWriters();
+        var path = Path.Combine(dir, "a.soro");
+        File.WriteAllText(path, TwoWritersBook);
+        Assert.DoesNotContain("waited", Soro.Mcp.BookTools.Query(path, "count(t)"));
+        var (book, _) = BookCache.Get(path);
+        using var held = new ManualResetEventSlim();
+        var other = new Thread(() => { lock (book) { held.Set(); Thread.Sleep(1500); } });
+        other.Start();
+        held.Wait();
+        var answer = Soro.Mcp.BookTools.Query(path, "count(t)");
+        other.Join();
+        var said = System.Text.RegularExpressions.Regex.Match(answer, @"\(answered in ([\d.]+) s from .*\) \(and waited ([\d.]+) s before that");
+        Assert.True(said.Success, answer);
+        double Seconds(int g) => double.Parse(said.Groups[g].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(Seconds(2), 0.5, 60);
+        Assert.True(Seconds(1) < Seconds(2), answer);
+    }
+
+    [Fact]
     public void A_level_is_read_as_level_writes_it_and_one_level_written_two_ways_is_said()
     {
         var dir = TestDirs.New();
