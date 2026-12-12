@@ -478,6 +478,7 @@
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "4.1.1",
     "esbuild": "^0.25.0",
     "svg2ttf": "^6.1.0",
     "svgicons2svgfont": "^12.0.0",

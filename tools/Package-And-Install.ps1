@@ -25,7 +25,7 @@ try {
     dotnet publish ..\..\Soro.Mcp\Soro.Mcp.csproj -c Release -r $rid --no-self-contained -o server --nologo -v q
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed (mcp)' }
 
-    if (-not (Test-Path node_modules)) {
+    if (-not (Test-Path node_modules/@vscode/vsce)) {
         npm install --no-fund --no-audit
         if ($LASTEXITCODE -ne 0) { throw 'npm install failed' }
     }
@@ -36,7 +36,7 @@ try {
     foreach ($name in 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.md', 'CHANGELOG.md') { Copy-Item (Join-Path $PSScriptRoot "..\$name") (Join-Path $extension $name) -Force }
 
     $vsix = Join-Path $extension 'soro.vsix'
-    npx --yes @vscode/vsce package -o $vsix
+    npx --no vsce package -o $vsix
     if ($LASTEXITCODE -ne 0) { throw 'vsce package failed' }
 
     if (-not $NoInstall) {
