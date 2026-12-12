@@ -29,6 +29,53 @@ public class CsvStoreViewTests
         Assert.Equal(expected, CsvFile.DelimiterOf(text, extension));
 
     [Fact]
+    public void Rows_here_and_there_under_a_filter_are_cleared_taken_out_and_put_back_as_one_and_quickly()
+    {
+        // Every other row shown: 15,000 runs of one row, each a change of its own.
+        const int Count = 30_000;
+        var path = Path.Combine(TestDirs.New(), "data.csv");
+        File.WriteAllText(path, "id,kind,note\n" + string.Concat(Enumerable.Range(0, Count).Select(i => $"{i},{(i % 2 == 0 ? "even" : "odd")},n{i}\n")));
+        var store = CsvStore.Open(path);
+        // The whole file, whatever is shown.
+        string All()
+        {
+            var filters = store.Filters.ToList();
+            store.Filter([]);
+            var all = string.Join(";", store.Shown(0, store.RowCount).Select(r => string.Join("|", r.Cells)));
+            store.Filter(filters);
+            return all;
+        }
+        var original = All();
+        store.Filter([new ColumnFilter(1, "even")]);
+        Assert.Equal(Count / 2, store.ShownCount);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        // A block cleared: the rows shown only, the others as they were.
+        Assert.True(store.Clear(0, 2, store.ShownCount - 1, 2).Ok);
+        var cleared = All();
+        Assert.Equal(string.Join(";", Enumerable.Range(0, Count).Select(i => i % 2 == 0 ? $"{i}|even|" : $"{i}|odd|n{i}")), cleared);
+        Assert.True(store.Undo());
+        Assert.Equal(original, All());
+        Assert.True(store.Redo());
+        Assert.Equal(cleared, All());
+        Assert.True(store.Undo());
+
+        // The rows shown taken out: the others stay, in their order; taken back and made again as one.
+        Assert.True(store.DeleteRows(0, store.ShownCount - 1).Ok);
+        var left = All();
+        Assert.Equal(string.Join(";", Enumerable.Range(0, Count).Where(i => i % 2 == 1).Select(i => $"{i}|odd|n{i}")), left);
+        Assert.True(store.Undo());
+        Assert.Equal(original, All());
+        Assert.True(store.Redo());
+        Assert.Equal(left, All());
+
+        // (One pass each: these took minutes one run at a time.)
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 20);
+    }
+
+
+
+    [Fact]
     public void The_rows_shown_are_put_in_the_order_of_a_column_and_the_file_stays_as_it_is()
     {
         var (store, path) = Open("id,name,amount\n1,pear,30\n2,Apple,5\n3,,100\n4,fig,\n5,apple,5\n6,12,x\n7,3,-2\n");

@@ -406,6 +406,40 @@ public sealed partial class CsvStore
         return removed;         // (pieces of their own: joining makes new ones and leaves these as they are)
     }
 
+    // Several changes at once, of records that do not overlap (ascending by start, in the records as they are now): one
+    // pass over the pieces, not one for each, which for rows here and there under a filter (a hundred thousand of them)
+    // was a hundred thousand passes, each over pieces that grew with every one. Answers with what each took out.
+    List<List<Piece>> SpliceAll(IReadOnlyList<(int Start, int Remove, List<Piece> Insert)> cuts)
+    {
+        var pieces = new List<Piece>(_pieces.Count + cuts.Count * 2);
+        var removed = new List<List<Piece>>(cuts.Count);
+        int p = 0, at = 0;      // the piece the next record is in, and that record
+        void Take(int to, List<Piece> into)
+        {
+            while (at < to && p < _pieces.Count)
+            {
+                var piece = _pieces[p];
+                int off = at - _recordsBefore[p], n = Math.Min(piece.Count - off, to - at);
+                into.Add(off == 0 && n == piece.Count ? piece
+                    : piece.Added == null ? Run(piece.From + off, n) : Written(piece.Added[off..(off + n)]));
+                at += n;
+                if (off + n == piece.Count) p++;
+            }
+        }
+        foreach (var (start, remove, insert) in cuts)
+        {
+            Take(start, pieces);
+            var gone = new List<Piece>();
+            Take(start + remove, gone);
+            removed.Add(gone);
+            pieces.AddRange(insert);
+        }
+        Take(RecordCount, pieces);
+        _pieces = pieces;
+        Count();
+        return removed;
+    }
+
     // ---- reading ----
 
     string LineBreak => _file.RecordCount > 0 && _file.Text(0, 1).EndsWith("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
@@ -479,7 +513,10 @@ public sealed partial class CsvStore
         var after = sheet.Apply(change.Edits);
         var records = after.From(1).Select(r => r.Text).ToArray();
         _addedColumns = Math.Max(_addedColumns, after.MaxFieldCount);
-        var step = new Step(from + 1, records.Length, Splice(from + 1, count, records.Length > 0 ? [Written(records)] : []));
+        List<Piece> made = records.Length > 0 ? [Written(records)] : [];
+        // (Made with others in one pass, at the end: see Batched.)
+        if (_deferred != null) { _deferred.Add((from + 1, count, made)); return new SheetChange(true, change.Message, []); }
+        var step = new Step(from + 1, records.Length, Splice(from + 1, count, made));
         if (_group != null) _group.Add(step); else Done([step]);
         // Rows came or went: which rows the filter shows is found again.
         if (records.Length != count && _view != null) _view = View(_filters);
@@ -494,6 +531,30 @@ public sealed partial class CsvStore
         if (_savedAt > _undo.Count) _savedAt = -1;
         _redo.Clear();
         _undo.Push(steps);
+    }
+
+    List<(int Start, int Remove, List<Piece> Insert)>? _deferred;
+
+    // Changes of rows here and there that do not overlap and keep their counts (a block cleared or a value pasted under a
+    // filter), made as one: each worked out from the rows as they are, all made at the end in one pass (SpliceAll), and
+    // taken back as one. Refused part way: none is made.
+    SheetChange Batched(Func<SheetChange> changes)
+    {
+        _deferred = [];
+        try
+        {
+            var result = changes();
+            if (!result.Ok || _deferred.Count == 0) return result;
+            var cuts = _deferred.OrderBy(c => c.Start).ToList();
+            var removed = SpliceAll(cuts);
+            // (The steps from the end of the file to its start, as they would be made one by one.)
+            var steps = new List<Step>(cuts.Count);
+            for (int i = cuts.Count - 1; i >= 0; i--) steps.Add(new Step(cuts[i].Start, Records(cuts[i].Insert), removed[i]));
+            Done(steps);
+            if (_view != null && cuts.Any(c => c.Remove != Records(c.Insert))) _view = View(_filters);
+            return result;
+        }
+        finally { _deferred = null; }
     }
 
     // Several changes that the reader made as one: taken back as one.
@@ -567,7 +628,7 @@ public sealed partial class CsvStore
         }
         // With a filter: one value fills the cells shown; a block needs rows that follow one another in the file.
         if (one)
-            return Together(() =>
+            return Batched(() =>
             {
                 var result = new SheetChange(true, "", []);
                 foreach (var (at, count) in Runs(row, rows).ToList())
@@ -584,7 +645,7 @@ public sealed partial class CsvStore
     }
 
     /// <summary>Empties a block of cells.</summary>
-    public SheetChange Clear(int firstRow, int firstColumn, int lastRow, int lastColumn) => Together(() =>
+    public SheetChange Clear(int firstRow, int firstColumn, int lastRow, int lastColumn) => Batched(() =>
     {
         firstRow = Math.Max(firstRow, 0);
         foreach (var (at, count) in Runs(firstRow, lastRow - firstRow + 1).ToList())
@@ -614,6 +675,12 @@ public sealed partial class CsvStore
     {
         if (!from.TryPop(out var steps)) return false;
         Version = NextVersion();
+        if (BackAll(steps) is { } all)
+        {
+            to.Push(all.Opposite);
+            if (all.Resized && _view != null) _view = View(_filters);
+            return true;
+        }
         var opposite = new List<Step>();
         bool resized = false;
         // The last step first; the opposite steps are kept in the order they were made, to be taken back the same way.
@@ -635,6 +702,41 @@ public sealed partial class CsvStore
         to.Push(opposite);
         if (resized && _view != null) _view = View(_filters);
         return true;
+    }
+
+    // A change of many steps (rows taken out here and there, cells cleared under a filter) taken back in one pass
+    // (SpliceAll), when its steps can be: none of columns, and taken back in an order whose starts only go up or only go
+    // down. Each step's start holds where the steps taken back before it are back and those after it are not: here, where
+    // all of them still are, a step stands further on by what those taken back before it and before it in the file
+    // changed. Null: taken back one by one (Back).
+    (List<Step> Opposite, bool Resized)? BackAll(List<Step> steps)
+    {
+        if (steps.Count < 2 || steps.Any(s => s.Columns != null)) return null;
+        var order = Enumerable.Range(0, steps.Count).Select(i => steps[steps.Count - 1 - i]).ToList();     // the last step first
+        bool up = order[1].Start > order[0].Start;
+        for (int i = 1; i < order.Count; i++)
+            if (up ? order[i].Start < order[i - 1].Start + Records(order[i - 1].Removed) : order[i].Start + order[i].Inserted > order[i - 1].Start)
+                return null;
+        var cuts = new List<(int Start, int Remove, List<Piece> Insert)>(order.Count);
+        int shift = 0;
+        foreach (var step in order)
+        {
+            cuts.Add((step.Start + (up ? shift : 0), step.Inserted, step.Removed));
+            shift += step.Inserted - Records(step.Removed);
+        }
+        var removed = SpliceAll(up ? cuts : [.. Enumerable.Reverse(cuts)]);
+        if (!up) removed.Reverse();
+        var opposite = new List<Step>(order.Count);
+        bool resized = false;
+        for (int i = 0; i < order.Count; i++)
+        {
+            var step = order[i];
+            int back = Records(step.Removed);
+            resized |= back != step.Inserted;
+            opposite.Add(new Step(step.Start, back, removed[i]));
+            Moved(step.Start, step.Inserted, back);
+        }
+        return (opposite, resized);
     }
 
 

@@ -32,10 +32,12 @@ public sealed partial class CsvStore
     {
         firstRow = Math.Max(firstRow, 0);
         // From the end of the file to its start, so that taking one run out does not move the others.
-        var runs = Runs(firstRow, lastRow - firstRow + 1).OrderByDescending(r => r.Row).ToList();
+        var runs = Runs(firstRow, lastRow - firstRow + 1).OrderBy(r => r.Row).ToList();
         if (runs.Count == 0) return SheetChange.Refuse("There is no row there to take out.");
-        var steps = new List<Step>();
-        foreach (var (at, count) in runs) steps.Add(new Step(at + 1, 0, Splice(at + 1, count, [])));
+        // All at once (SpliceAll); the steps from the end of the file to its start, as taking them out one by one would be.
+        var removed = SpliceAll([.. runs.Select(r => (r.Row + 1, r.Count, new List<Piece>()))]);
+        var steps = new List<Step>(runs.Count);
+        for (int i = runs.Count - 1; i >= 0; i--) steps.Add(new Step(runs[i].Row + 1, 0, removed[i]));
         Done(steps);
         if (_view != null) _view = View(_filters);
         return new SheetChange(true, $"{runs.Sum(r => r.Count):N0} rows taken out.", []);
