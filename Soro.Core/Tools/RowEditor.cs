@@ -130,7 +130,7 @@ public static class RowEditor
         {
             var aside = file + ".soro-saving";
             File.WriteAllBytes(aside, bytes);
-            File.Move(aside, file, overwrite: true);
+            PutInPlace.Of(aside, file);
         }
     }
 

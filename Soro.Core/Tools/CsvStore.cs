@@ -868,7 +868,7 @@ public sealed partial class CsvStore
                 w.Flush();
                 stream.Flush(true);
             }
-            File.Move(temp, target, overwrite: true);
+            PutInPlace.Of(temp, target);
         }
         finally
         {
@@ -988,21 +988,7 @@ public sealed partial class CsvStore
                 output.Flush();
                 file.Flush(true);
             }
-            // The new file takes the old one's place. Windows may refuse for a moment when something
-            // else has the old file open (a virus scanner looking at what was just written, an
-            // indexer): that passes, so it is tried again for a second before it is given up.
-            for (int attempt = 0; ; attempt++)
-            {
-                try
-                {
-                    File.Move(temp, target, overwrite: true);
-                    break;
-                }
-                catch (Exception e) when (attempt < 20 && e is IOException or UnauthorizedAccessException)
-                {
-                    Thread.Sleep(50);
-                }
-            }
+            PutInPlace.Of(temp, target);
             return lineBreak.Length;
         }
         finally

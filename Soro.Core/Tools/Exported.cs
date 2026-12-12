@@ -40,7 +40,7 @@ public static class Exported
         try
         {
             using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20)) write(stream);
-            File.Move(temp, full, overwrite: true);
+            PutInPlace.Of(temp, full);
         }
         catch
         {

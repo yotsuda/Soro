@@ -68,7 +68,7 @@ public static partial class BookWriter
         try
         {
             File.WriteAllText(temp, text, new System.Text.UTF8Encoding(false));
-            File.Move(temp, full, overwrite: true);
+            PutInPlace.Of(temp, full);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
