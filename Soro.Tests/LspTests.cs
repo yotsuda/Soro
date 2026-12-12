@@ -1391,6 +1391,11 @@ public class LspTests
         // and then asks for the list again: the columns come without another key.
         var (words, items) = await At("  co");
         Assert.Equal(["col", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "mark", "top", "mask", "lines", "rest", "zone", "day", "format", "pattern", "widths", "names", "note", "```md"], words);
+        // (What a finding about a word that is none lists is the same: here, under a pivot, and at the margin.)
+        static void AsTheFindingSays(string[] listed, List<string> offered) => Assert.Equal(listed.Append("```md").Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
+        AsTheFindingSays(BookParser.TableWords, words);
+        AsTheFindingSays(BookParser.PivotWords, (await At("  ro")).Labels);
+        AsTheFindingSays(BookParser.MarginWords, (await At("ta")).Labels);
         var col = items.EnumerateArray().Single(i => i.GetProperty("label").GetString() == "col");
         Assert.Equal("col ", col.GetProperty("insertText").GetString());
         Assert.Equal("editor.action.triggerSuggest", col.GetProperty("command").GetProperty("command").GetString());

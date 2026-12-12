@@ -107,6 +107,37 @@ public class SourcesTests
         Assert.Contains(new Workbook(book, dir).Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains(says));
     }
 
+    // `col 版` where only some sources have one: which have it and which have not, and the line to write, which then does.
+    // (It said that the table has none, and listed the table's columns. DESIGN.md §11.120.)
+    [Fact]
+    public void A_column_only_some_sources_have_is_said_with_the_sources_that_lack_it()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "when,版\n1,x\n");
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "when\n2\n");
+        File.WriteAllText(Path.Combine(dir, "c.csv"), "when\n3\n");
+        const string book = "table 全 from a.csv as a, b.csv as b, c.csv as c\n  col 版\n";
+        var said = Assert.Single(new Workbook(book, dir).Diagnostics);
+        Assert.Equal(("SR205", 2), (said.Code, said.Line));
+        Assert.Equal("'全' has no column '版', as not each of its sources has one: a has it, b, c have not. Say what it is there, on a line under `col 版`: b, c = empty (or a formula of their columns)", said.Message);
+        Assert.Empty(new Workbook(book + "    b, c = empty\n", dir).Diagnostics);
+        // One that none has is a new column's, as it was.
+        Assert.Contains(new Workbook("table 全 from a.csv as a, b.csv as b\n  col 新\n", dir).Diagnostics, d => d.Message.Contains("'全' has no column '新' (columns: when); a new column needs a formula"));
+    }
+
+    // Each word a finding lists is one that is read there (DESIGN.md §11.120).
+    [Fact]
+    public void The_words_a_finding_lists_are_those_that_are_read()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "when\n1\n");
+        string[] Unknown(string book) => [.. new Workbook(book, dir).Diagnostics.Select(d => d.Message).Where(m => m.Contains("unknown keyword"))];
+        foreach (var word in Soro.Syntax.BookParser.MarginWords) Assert.Empty(Unknown(word + "\n"));
+        foreach (var word in Soro.Syntax.BookParser.TableWords) Assert.Empty(Unknown($"table t from a.csv\n  {word}\n"));
+        foreach (var word in Soro.Syntax.BookParser.PivotWords) Assert.Empty(Unknown($"table t from a.csv\n\npivot p from t\n  {word}\n"));
+        Assert.Contains("folder, zone, readonly", Assert.Single(Unknown("fodler \"C:/logs\"\n")));
+    }
+
     [Fact]
     public void A_source_that_is_not_there_and_a_column_it_has_not_are_said_at_their_lines()
     {

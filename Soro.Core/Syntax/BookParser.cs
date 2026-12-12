@@ -77,6 +77,12 @@ public static partial class BookParser
         return close;
     }
 
+    // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
+    // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "readonly", "colors", "style"];
+    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone"];
+    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
+
     // What the statements are put together into, one after another, and what cannot be read of them.
     sealed class Reader
     {
@@ -500,14 +506,14 @@ public static partial class BookParser
                 }
 
                 default:
-                    throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: book, value, table, pivot, check, view, chart, page, solve, scenario, test, colors, style)");
+                    throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: {string.Join(", ", MarginWords)})");
             }
         }
 
         ColDecl? Child(TableDecl table, Statement s, string keyword, string rest, int indent)
         {
-            const string pivotWords = "rows, across, cell, col, total, check, note";
-            const string tableWords = "key, col, total, check, note, names, widths, format, pattern, lines, rest, zone, readonly, mark, or a row starting with '- '";
+            string pivotWords = string.Join(", ", PivotWords);
+            string tableWords = string.Join(", ", TableWords) + ", or a row starting with '- '";
             if (table.IsPivot && keyword is "key" or "-")
                 throw new SyntaxException($"a pivot takes its rows and its key from `rows` (under pivot: {pivotWords})");
             if (!table.IsPivot && keyword is "rows" or "across" or "cell")

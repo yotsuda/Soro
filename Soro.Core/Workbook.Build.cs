@@ -1913,7 +1913,7 @@ public sealed partial class Workbook
             else if (existing == null)
             {
                 // (Sources none of which could be read leave no columns: that was said where they were read, DESIGN.md §11.102.)
-                if (!(t.Decl.Parts.Count > 0 && t.Columns.Count == 0)) Error("SR205", $"'{t.Name}' has no column '{d.Name}' (columns: {ColumnNames(t)}); a new column needs a formula: col {d.Name} = …", d.At, t.Name, d.Name);
+                if (!(t.Decl.Parts.Count > 0 && t.Columns.Count == 0)) Error("SR205", $"'{t.Name}' has no column '{d.Name}'{NotInEach(t, d.Name) ?? $" (columns: {ColumnNames(t)}); a new column needs a formula: col {d.Name} = …"}", d.At, t.Name, d.Name);
             }
             else if (existing.Kind != ColumnKind.Data || existing.Raw == null)
             {
@@ -1944,6 +1944,17 @@ public sealed partial class Workbook
     {
         var having = t.Decl.Parts.Where(p => _keyed.TryGetValue($"{t.Key}/part {p.Alias}", out var part) && part.Find(name) != null).Select(p => p.Alias).ToList();
         return having.Count == 0 ? "" : $"; '{name}' is a column of {string.Join(", ", having)}: `{having[0]}.{name}` here (empty in the rows of the others), or `col {name}` with what it is in each";
+    }
+
+    // `col 版` of a table of several sources, some of which have one: which have it and which have not, and the line that
+    // says what it is in those (DESIGN.md §11.120). Null: none has it (or all do).
+    string? NotInEach(TableData t, string name)
+    {
+        var parts = t.Decl.Parts.Select(p => (p.Alias, Of: _keyed.GetValueOrDefault($"{t.Key}/part {p.Alias}"))).Where(p => p.Of?.Columns.Count > 0).ToList();
+        var having = parts.Where(p => p.Of!.Find(name) != null).Select(p => p.Alias).ToList();
+        var lacking = parts.Where(p => p.Of!.Find(name) == null).Select(p => p.Alias).ToList();
+        return having.Count == 0 || lacking.Count == 0 ? null
+            : $", as not each of its sources has one: {string.Join(", ", having)} {(having.Count == 1 ? "has" : "have")} it, {string.Join(", ", lacking)} {(lacking.Count == 1 ? "has" : "have")} not. Say what it is there, on a line under `col {name}`: {string.Join(", ", lacking)} = empty (or a formula of their columns)";
     }
 
     ColType ResolveType(ColDecl d, TableData t)
