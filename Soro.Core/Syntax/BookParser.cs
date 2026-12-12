@@ -275,7 +275,7 @@ public static partial class BookParser
                 }
                 else if (_current is ScenarioDecl scenario)
                 {
-                    Given(s, body, scenario.Sets, scenario.Rows);
+                    Given(s, body, scenario.Sets, scenario.Rows, "scenario");
                 }
                 else if (_current is TestDecl test)
                 {
@@ -283,9 +283,9 @@ public static partial class BookParser
                     if (keyword is "given" or "expect" && indent <= 2)
                     {
                         test.Part = keyword;
-                        if (rest.Length > 0) { if (keyword == "given") Given(s, rest, test.Given, test.Rows); else test.Expect.Add(s.Read("expect", () => SolveCondition.Read(rest, s))); }
+                        if (rest.Length > 0) { if (keyword == "given") Given(s, rest, test.Given, test.Rows, "given"); else test.Expect.Add(s.Read("expect", () => SolveCondition.Read(rest, s))); }
                     }
-                    else if (indent > 2 && test.Part == "given") Given(s, body, test.Given, test.Rows);
+                    else if (indent > 2 && test.Part == "given") Given(s, body, test.Given, test.Rows, "given");
                     else if (indent > 2 && test.Part == "expect") test.Expect.Add(s.Read("condition", () => SolveCondition.Read(body, s)));
                     else throw new SyntaxException("under a test: `given` (values, one a line under it: NAME = NUMBER) and `expect` (what must hold then, one a line under it: A = B)");
                 }
@@ -336,16 +336,17 @@ public static partial class BookParser
         }
 
         // A line of what a scenario or a test is given: a value (`NAME = NUMBER`), the rows of a table (`TABLE show COLUMN, …`),
-        // or one of those rows (`- a, b`, under such a line).
-        static void Given(Statement s, string body, List<ValueSet> values, List<RowsSet> rows)
+        // or one of those rows (`- a, b`, under such a line). `of`: whose (a scenario reads the whole line, a test what
+        // follows `given` on it): read and kept apart, or a line read under one was taken as read so under the other.
+        static void Given(Statement s, string body, List<ValueSet> values, List<RowsSet> rows, string of)
         {
             if (body == "-" || body.StartsWith("- ", StringComparison.Ordinal))
             {
                 if (rows.Count == 0) throw new SyntaxException("a row (`- a, b`) stands under the table it is of: write `TABLE show COLUMN, COLUMN` first");
-                rows[^1].Rows.Add(s.Read("row", () => Row(body.Length > 1 ? body[2..] : "", s)));
+                rows[^1].Rows.Add(s.Read($"{of} row", () => Row(body.Length > 1 ? body[2..] : "", s)));
             }
             else if (RowsSet.Read(body, s) is { } table) rows.Add(table);
-            else values.Add(s.Read("value", () => ValueSet.Read(body, s)));
+            else values.Add(s.Read($"{of} value", () => ValueSet.Read(body, s)));
         }
 
         object? Top(Statement s, string keyword, string rest)

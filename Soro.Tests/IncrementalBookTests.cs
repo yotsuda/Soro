@@ -88,6 +88,26 @@ public class IncrementalBookTests
     }
 
     [Fact]
+    public void A_line_under_a_scenario_and_the_same_line_under_a_test_are_read_each_as_its_own_says()
+    {
+        // `  given x = 2` is a value named "given x" under a scenario (wrong), and x = 2 under a test (right): the book
+        // calculated after the one is changed into the other says what the book read anew says.
+        string[] versions =
+        [
+            "value x = 1\nscenario s\n  x = 2\n",
+            "value x = 1\ntest \"t\"\n  given x = 2\n  expect x = 2\n",
+            "value x = 1\nscenario s\n  given x = 2\n",
+            "value x = 1\ntest \"t\"\n  given\n    x = 2\n  expect\n    x = 2\n",
+        ];
+        var dir = TestDirs.New();
+        static string Said(Workbook wb) => string.Join(" | ", wb.Diagnostics.Select(d => d.Code + " " + d.Message));
+        foreach (var before in versions)
+            foreach (var now in versions)
+                Assert.Equal(Said(new Workbook(now, dir)), Said(new Workbook(now, dir, previous: new Workbook(before, dir))));
+    }
+
+
+    [Fact]
     public void After_a_cell_is_typed_the_rows_far_from_it_are_the_cells_calculated_before()
     {
         var desk = new Desk(Csv(5000));
