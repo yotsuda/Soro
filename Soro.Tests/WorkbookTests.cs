@@ -97,6 +97,14 @@ public class WorkbookTests
     }
 
     [Fact]
+    public void Csv_ends_a_line_at_a_CR_alone_as_old_Macs_wrote_but_keeps_one_in_quotes()
+    {
+        var rows = Csv.ParseLines("a,b\rc,d\r\"e\rf\",g\r");
+        Assert.Equal([["a", "b"], ["c", "d"], ["e\rf", "g"]], rows.Select(r => r.Fields));
+        Assert.Equal([0, 1, 2], rows.Select(r => r.Line));
+    }
+
+    [Fact]
     public void A_line_that_cannot_be_read_is_reported_and_the_rest_still_calculates()
     {
         var wb = Book("""

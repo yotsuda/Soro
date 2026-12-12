@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Soro.Syntax;
 
-/// <summary>Plain CSV: commas, double quotes with "" inside, either line ending, an optional BOM.</summary>
+/// <summary>Plain CSV: commas, double quotes with "" inside, any line ending (CRLF, LF, or CR alone, as old Macs wrote), an optional BOM.</summary>
 public static class Csv
 {
     public static List<string[]> Parse(string text) => [.. ParseLines(text).Select(r => r.Fields)];
@@ -42,7 +42,9 @@ public static class Csv
             else if (c == '"') { quoted = true; any = true; }
             else if (c == ',') { row.Add(field.ToString()); field.Clear(); any = true; }
             else if (c == '\n') { EndRow(); start = line; }
-            else if (c != '\r') field.Append(c);
+            // (A CR alone ends a line too: dropped, `a,b\rc,d` was one row, `a`, `bc`, `d`.)
+            else if (c == '\r') { if (i + 1 >= text.Length || text[i + 1] != '\n') { line++; EndRow(); start = line; } }
+            else field.Append(c);
         }
         EndRow();
         return rows;
