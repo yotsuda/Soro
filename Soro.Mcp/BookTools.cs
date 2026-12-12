@@ -52,6 +52,10 @@ public static class BookTools
     // Where the client works (its roots: folders, as file URIs), when it says: a file written outside them is refused, so
     // that a path an AI was talked into (a prompt injected in what it read) writes nowhere the user did not open. A client
     // that names no roots is not asked; it is the user's own, which runs this server where they chose.
+    // (Roots are deprecated as of the specification of 2026-07-28 (SEP-2577), which names nothing in their place: MCP9005.
+    // They are asked for as long as a client says it has them, as the guard has nothing else to go by: the warning is
+    // put out here, and here alone. When the SDK takes them away this no longer compiles, and the guard is decided anew.)
+#pragma warning disable MCP9005
     static async Task<string?> OutsideRoots(McpServer server, string path, CancellationToken cancel)
     {
         if (server.ClientCapabilities?.Roots == null) return null;
@@ -64,6 +68,7 @@ public static class BookTools
         catch (Exception e) when (e is not OperationCanceledException) { return null; }      // (no answer: as a client without roots)
         return Outside(path, folders);
     }
+#pragma warning restore MCP9005
 
     /// <summary>Refused, when the path is in none of the folders (none: anywhere); else null.</summary>
     public static string? Outside(string path, IReadOnlyList<string> folders)
