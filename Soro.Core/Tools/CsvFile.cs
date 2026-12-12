@@ -524,6 +524,10 @@ public sealed partial class CsvFile
         }
     }
 
+    /// <summary>How many bytes some records take in the file (records from 0, the header among them).</summary>
+    internal long RecordBytes(int from, int count) =>
+        _starts[Math.Clamp(from + count, 0, RecordCount)] - _starts[Math.Clamp(from, 0, RecordCount)];
+
     /// <summary>How many bytes some rows take in the file.</summary>
     public long Bytes(int from, int count)
     {

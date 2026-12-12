@@ -650,8 +650,14 @@ public sealed partial class CsvStore
     public void Save(string? path = null, Action<long, long>? progress = null)
     {
         StillThere(System.IO.Path.GetFullPath(path ?? Path));
-        var undo = _undo.Reverse().Select(g => g.Select(Kept).ToList()).ToList();
-        var redo = _redo.Reverse().Select(g => g.Select(Kept).ToList()).ToList();
+        // What can be taken back and made again outlasts the file it was made on only as text, read from it now: the
+        // nearest changes, as many as come to so much of the file; those before them cannot be taken back after the save.
+        // (All of them, after every row of a large file was taken out, were more text than memory holds, and the file
+        // could not be saved.)
+        var undo = Outlasting(_undo, out int undoLost);
+        var redo = Outlasting(_redo, out int redoLost);
+        SaveNote = undoLost + redoLost == 0 ? null
+            : $"Saved. {undoLost + redoLost} change(s) before the last ones cannot be taken back or made again any more: what they would put back is more of the file than is kept ({KeepAtMost >> 20} MB).";
         var target = System.IO.Path.GetFullPath(path ?? Path);
         long size = 0;
         long about = _file.Length;       // the file as it was: about as much is written
@@ -912,10 +918,40 @@ public sealed partial class CsvStore
         public override void SetLength(long value) => throw new NotSupportedException();
     }
 
-    // A step as it must be to outlast the file it was made on: the records it would put back are
-    // read from that file now, while it is there to read. (They are the rows a change went over: few.)
-    Step Kept(Step step) => step with
+    /// <summary>Said after a save when changes before the last ones could not be kept to be taken back (see Save); else null.</summary>
+    public string? SaveNote { get; private set; }
+
+    /// <summary>How much of the file (bytes) is kept, at a save, for the changes before it to be taken back. (Settable: the tests.)</summary>
+    internal long KeepAtMost { get; set; } = 64L << 20;
+
+    // The changes of a stack, oldest first, kept to outlast the file (Kept), the nearest first as long as what they put
+    // back comes to no more than KeepAtMost bytes of the file; and how many are let go.
+    List<List<Step>> Outlasting(Stack<List<Step>> stack, out int lost)
     {
-        Removed = [.. step.Removed.Select(p => p.Added != null ? p : Written([.. Enumerable.Range(p.From, p.Count).Select(r => _file.Text(r, r + 1))]))],
-    };
+        var kept = new List<List<Step>>();
+        long bytes = 0;
+        lost = 0;
+        foreach (var steps in stack)       // (the nearest first)
+        {
+            foreach (var step in steps)
+                foreach (var p in step.Removed)
+                    if (p.Added == null) bytes += _file.RecordBytes(p.From, p.Count);
+            if (bytes > KeepAtMost) { lost = stack.Count - kept.Count; break; }
+            kept.Add([.. steps.Select(Kept)]);
+        }
+        kept.Reverse();
+        return kept;
+    }
+
+    // A step as it must be to outlast the file it was made on: the records it would put back are read from that file
+    // now, while it is there to read: each run at once, not a record at a time.
+    Step Kept(Step step) => step with { Removed = [.. step.Removed.Select(Kept)] };
+
+    Piece Kept(Piece p)
+    {
+        if (p.Added != null || p.Count == 0) return p;
+        var records = CsvTree.Parse(_file.Text(p.From, p.From + p.Count), Delimiter).From(0).Select(r => r.Text).ToArray();
+        // (Parsed as the file was gone over, they are as many; should they not be, read one by one as before.)
+        return Written(records.Length == p.Count ? records : [.. Enumerable.Range(p.From, p.Count).Select(r => _file.Text(r, r + 1))]);
+    }
 }

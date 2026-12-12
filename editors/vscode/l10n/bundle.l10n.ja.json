@@ -1,5 +1,6 @@
 {
   "Soro: the language server (soro-lsp) was not found. Build Soro.Lsp, or set soro.server.path.": "Soro: 言語サーバー（soro-lsp）が見つかりません。Soro.Lsp をビルドするか、soro.server.path を設定してください。",
+  "Saved. Changes before the last ones cannot be taken back any more: what they would put back is more of the file than is kept.": "保存しました。最後のいくつかより前の変更は、もう元に戻せません。元に戻すのに要る量が、保存の後も取っておける量を超えました。",
   "Soro: the MCP server is in {0}, whose path has a character a shell reads: it was not run. Look at this command, and run it to register the server:": "Soro: MCP サーバーを {0} に置きましたが、このパスにはシェルが特別に読む文字があるので、登録のコマンドは自動では実行しませんでした。次のコマンドを確かめてから実行してください:",
   "{0} is there already, and is not as Soro wrote it (made otherwise, or changed since). Overwrite it?": "{0} はすでにあり、Soro が書き出したままのファイルではありません（別に作られたか、書き出した後に変わっています）。上書きしますか？",
   "Overwrite": "上書き",

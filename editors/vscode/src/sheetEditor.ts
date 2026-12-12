@@ -350,6 +350,11 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         try {
             const answer = await save;
             if (!answer.ok) throw new Error(answer.message);
+            // (Saved after a change of much of the file: what came before the last changes cannot be taken back any more.)
+            if (answer.message) {
+                const message = t('Saved. Changes before the last ones cannot be taken back any more: what they would put back is more of the file than is kept.');
+                for (const panel of document.panels) panel.post({ type: 'say', bad: false, message });
+            }
         } finally {
             clearTimeout(notice);
             this.saving.delete(document.key);

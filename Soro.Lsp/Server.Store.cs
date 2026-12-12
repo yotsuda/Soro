@@ -420,7 +420,8 @@ public sealed partial class Server
         foreach (var doc in _documents.Values) doc.Sources.Changed([path ?? store.Path]);
         // (Saved: the tab of a table that reads it, in a book's preview, loses its mark of unsaved changes.)
         _ = PreviewsAgain();
-        return Changed(store, true, "");
+        // (Said when changes before the last ones can no longer be taken back: see CsvStore.Save.)
+        return Changed(store, true, store.SaveNote ?? "");
     });
 
     [JsonRpcMethod("soro/store/revert")]

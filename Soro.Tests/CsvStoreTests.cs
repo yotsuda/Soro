@@ -169,6 +169,32 @@ public class CsvStoreTests
 
 
     [Fact]
+    public void A_save_after_much_of_the_file_was_taken_out_keeps_the_last_changes_to_take_back_and_lets_the_rest_go()
+    {
+        var text = new StringBuilder("id,name\n");
+        for (int i = 0; i < 2000; i++) text.Append($"{i},name {i}\n");
+        var pair = new Pair(text.ToString(), new UTF8Encoding(false)).Open();
+        pair.Store.KeepAtMost = 4_000;                              // (bytes: a few rows' worth)
+        Assert.True(pair.Store.DeleteRows(0, 1499).Ok);           // much of the file: more than is kept
+        Assert.True(pair.Store.SetCell(0, 1, "typed").Ok);         // the last change: little
+        pair.Store.Save();
+        Assert.Contains("cannot be taken back", pair.Store.SaveNote);
+        Assert.Equal(1, pair.Store.Changes);                       // the last change, still to be taken back
+        Assert.True(pair.Store.Undo());
+        Assert.Equal("name 1500", pair.Store.Shown(0, 1).Single().Cells[1]);
+        Assert.False(pair.Store.Undo());                          // the rows taken out are not put back
+
+        // Within what is kept, every change outlasts the save, as before.
+        var small = new Pair(text.ToString(), new UTF8Encoding(false)).Open();
+        Assert.True(small.Store.DeleteRows(0, 9).Ok);
+        small.Store.Save();
+        Assert.Null(small.Store.SaveNote);
+        Assert.True(small.Store.Undo());
+        Assert.Equal(2000, small.Store.RowCount);
+    }
+
+
+    [Fact]
     public void A_file_written_by_another_program_meanwhile_is_not_saved_over_with_pieces_of_the_two()
     {
         var pair = new Pair(Data, new UTF8Encoding(false)).Open();
