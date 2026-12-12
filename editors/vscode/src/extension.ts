@@ -157,7 +157,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     // F2 on a column's name is asked as a change of the preview is (`soro/rename`): a CSV file open in its own grid is
     // changed there, as from the preview (see change); the book and the other files by the edit answered.
     const clientOptions: LanguageClientOptions = {
-        documentSelector: [{ language: 'soro' }, { pattern: '**/*.csv' }], initializationOptions: { tellsFileChanges: true },
+        // (Of files on the disk, and books not saved yet: not the old versions a diff shows, `git:`, whose CSV files the server
+        // would read as books and whose books it would calculate over the files as they are now.)
+        documentSelector: [{ scheme: 'file', language: 'soro' }, { scheme: 'untitled', language: 'soro' }, { scheme: 'file', pattern: '**/*.csv' }], initializationOptions: { tellsFileChanges: true },
         middleware: { provideRenameEdits: (document, position, newName) => renameColumn(document, position, newName) },
     };
     client = new LanguageClient('soro', 'Soro', serverOptions, clientOptions);

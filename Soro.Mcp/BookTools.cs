@@ -74,7 +74,7 @@ public static class BookTools
         return report + "\n\n## Source\n\n```soro\n" + text + (text.EndsWith('\n') ? "" : "\n") + "```\n";
     }
 
-    [McpServerTool(Name = "soro_proposeBook", Destructive = false)]
+    [McpServerTool(Name = "soro_proposeBook", Destructive = true)]
     [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix. Otherwise it is written, and you get every table with its first rows, the totals, the checks and the findings. A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
     public static string ProposeBook(
         [Description("The book's absolute path (.soro). Its CSV files are found from its folder.")] string path,
@@ -132,7 +132,7 @@ public static class BookTools
         }
     }
 
-    [McpServerTool(Name = "soro_solve", Destructive = false)]
+    [McpServerTool(Name = "soro_solve", Destructive = true)]
     [Description("Solves a `solve` block of a book: finds numbers for the values it varies so that its conditions hold and, when it says `maximize` or `minimize`, that is as large or as small as it can be; then writes them into the book (the lines `value NAME = NUMBER`). Write the block first with soro_proposeBook: `solve NAME`, under it `vary VALUE, …` (values that are numbers written in the book), optionally `maximize FORMULA` or `minimize FORMULA`, and `subject to` with one condition a line under it (`A <= B`, `A >= B`, `A = B`, with units as anywhere). Answers with its standing: `optimal` (nothing better there is: for what is linear in the values), `found` (the conditions are met; nothing was to be made large or small, or one value makes one equation hold that is not linear), `as it was`, `infeasible` (no values meet the conditions), `unbounded` (a condition that holds it is missing), `not linear` (Soro cannot solve it: change the model or try values yourself with soro_proposeBook), `wrong` (what to fix). With it: each value found and what it was, the objective, and every condition with both its sides. Use it instead of trying values yourself.")]
     public static string Solve(
         [Description("The book's absolute path (.soro).")] string path,
@@ -144,19 +144,22 @@ public static class BookTools
         return Solver.SolveFile(path, name, write).Report;
     }
 
-    [McpServerTool(Name = "soro_export", Destructive = false)]
+    [McpServerTool(Name = "soro_export", Destructive = true)]
     [Description("Writes a book as an Excel workbook (.xlsx) that calculates the same things itself: each table is a sheet with an Excel table, calculated columns and pivots are formulas over the columns by name, each `value` is a named cell, each `check` a cell that is TRUE when it holds. Returns the path, and names any column that had to be written as values because its formula has no plain Excel form.")]
     public static string Export(
         [Description("The book's absolute path (.soro).")] string path,
         [Description("Where to write the workbook. Default: beside the book, with the extension .xlsx.")] string? output = null)
     {
         if (!File.Exists(path)) return $"No book at {path}.";
+        // (What is written is a workbook, and only a workbook is written over: not a file of another kind by mistake.)
+        var target = Path.GetFullPath(output ?? Path.ChangeExtension(path, ".xlsx"));
+        if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) return $"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)}.";
         var book = Workbook.Load(path);
         var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
         if (blocking.Count > 0) return $"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}";
         try
         {
-            var result = XlsxExport.Write(book, output ?? Path.ChangeExtension(path, ".xlsx"));
+            var result = XlsxExport.Write(book, target);
             return $"Written: {result.Path} ({result.Sheets} sheets, {result.Formulas} formulas)" + string.Concat(result.Notes.Select(n => "\n- " + n));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)

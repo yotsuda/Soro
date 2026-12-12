@@ -444,6 +444,7 @@
         "soro.server.path": {
           "type": "string",
           "default": "",
+          "scope": "machine",
           "description": "%config.serverPath%"
         },
         "soro.server.gc": {
