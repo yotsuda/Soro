@@ -505,13 +505,29 @@
             if (info.names.length > 0) {
                 const name = info.names.join(', ');
                 number.prepend(el('span', 'mark-name', name));
-                const room = Math.min(lettersOf(name) * 7 + 24, NAME_ROOM);
+                // (Measured as it is drawn, with the ★ and the room after the name. Reckoned from the letters, the room was
+                // wider than the name, and a blank stood at the left of the ★.)
+                const room = Math.min(Math.ceil(nameWidth(name, number) + 2), NAME_ROOM);
                 if (room > nameRoom) { nameRoom = room; queueMicrotask(() => { resize(); draw(); }); }
             }
             number.prepend(el('span', 'named-star', '★'));
         }
         number.title = markLines(info).join('\n');
         row.markInfo = info;
+    }
+    // How wide the ★ and a name by a row's number are drawn: in the font of the numbers, the name a little smaller and
+    // bold, the ★ smaller still, each with the room after it (grid.css: .named-star, .mark-name).
+    let nameMeasure = null;
+    function nameWidth(name, number) {
+        if (!nameMeasure) {
+            const style = getComputedStyle(number.isConnected ? number : body);
+            nameMeasure = { context: document.createElement('canvas').getContext('2d'), size: parseFloat(style.fontSize) || 13, family: style.fontFamily };
+        }
+        const { context, size, family } = nameMeasure;
+        context.font = `600 ${size * 0.9}px ${family}`;
+        const text = Math.min(context.measureText(name).width, 140);
+        context.font = `600 ${size * 0.8}px ${family}`;
+        return context.measureText('★').width + 3 + text + 6;
     }
 
     function el(tag, className, text) {
@@ -2155,7 +2171,10 @@
     function resize() {
         // Wide enough for the last line's number: with a filter, or only the marked rows, the rows shown still carry the
         // numbers of the whole table.
-        gutter = Math.max(String(Math.max(rows, fileRows) + 1).length * 8 + 20, 44) + nameRoom;
+        // (With the names of bookmarks by the numbers: the numbers as wide as their digits, the names the room beside them.
+        // The least width of the numbers alone stood as a blank at the left of a name.)
+        const digits = String(Math.max(rows, fileRows) + 1).length * 8;
+        gutter = nameRoom > 0 ? digits + 14 + nameRoom : Math.max(digits + 20, 44);
         // The corner, the filter's first box and the totals' label stand over the row numbers: as wide as they are.
         for (const first of [head.firstChild, filterBar.firstChild, foot.firstChild]) if (first) first.style.width = gutter + 'px';
         const width = gutter + widths.slice(0, columns).reduce((a, b) => a + b, 0);
