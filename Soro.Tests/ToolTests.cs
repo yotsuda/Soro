@@ -102,9 +102,11 @@ public class ToolTests
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var dir = TestDirs.New();
         var sjis = Path.Combine(dir, "売上.tsv");
-        File.WriteAllBytes(sjis, Encoding.GetEncoding(932).GetBytes("店舗\t金額\n本店\t1200\n支店\t800\n"));
+        // (Long enough to be told by its look: a short one is read in the system's own encoding, which is Japanese on a
+        // Japanese machine alone.)
+        File.WriteAllBytes(sjis, Encoding.GetEncoding(932).GetBytes("店舗\t金額\t説明\n東京都\t1200\t日本の首都であり、政治と経済の中心となっている都市です\n大阪府\t800\t西日本で最も大きな都市で、商業の町として知られています\n北海道\t500\t日本の北にある広い島で、冬は雪がたくさん降ります\n"));
         var said = Inspector.Describe(sjis);
-        Assert.StartsWith("売上.tsv: 2 rows, 2 columns", said);
+        Assert.StartsWith("売上.tsv: 3 rows, 3 columns", said);
         Assert.Contains("店舗: text", said);
         Assert.Contains("金額: number", said);
 
