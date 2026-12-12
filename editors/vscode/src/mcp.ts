@@ -85,16 +85,22 @@ export async function addMcpToClaudeCode(context: vscode.ExtensionContext): Prom
         return;
     }
     const add = `claude mcp add --scope user ${NAME} -- "${exe}"`;
+    // The command goes through a shell (claude may be claude.cmd, which runs in none other), and the path of the program
+    // is all in it that is not ours: one with a character a shell reads ($, %, `, !, a quote…) is not run but shown,
+    // for the reader to look at and run.
+    const plain = !/["%$`!^&|<>\r\n]/.test(exe);
     // Registered before (another place): taken off first, so the add does not fail on the name.
-    await run(`claude mcp remove --scope user ${NAME}`);
-    if (await succeeds(add)) {
+    if (plain) await run(`claude mcp remove --scope user ${NAME}`);
+    if (plain && await succeeds(add)) {
         await context.globalState.update(REGISTERED, true);
         void vscode.window.showInformationMessage(t('Soro: the MCP server is in {0} and registered with Claude Code. A Claude Code started from now on uses it. Start one that is already open again.', target));
         return;
     }
     const copy = t('Copy the command');
     const picked = await vscode.window.showWarningMessage(
-        t('Soro: the MCP server is in {0}, but the claude command was not found. Register it by running this:', target) + `\n${add}`, copy);
+        (plain ? t('Soro: the MCP server is in {0}, but the claude command was not found. Register it by running this:', target)
+            : t('Soro: the MCP server is in {0}, whose path has a character a shell reads: it was not run. Look at this command, and run it to register the server:', target))
+        + `\n${add}`, copy);
     if (picked === copy) await vscode.env.clipboard.writeText(add);
 }
 
