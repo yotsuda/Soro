@@ -118,6 +118,36 @@ public class CsvStoreTests
         Assert.False(pair.Store.CanRedo);
     }
 
+    [Fact]
+    public void A_file_written_by_another_program_meanwhile_is_not_saved_over_with_pieces_of_the_two()
+    {
+        var pair = new Pair(Data, new UTF8Encoding(false)).Open();
+        pair.Store.SetCell(0, 1, "A");
+        File.WriteAllText(pair.Path, "x,y\r\n1,2\r\n");
+        File.SetLastWriteTimeUtc(pair.Path, DateTime.UtcNow.AddMinutes(1));
+        Assert.True(pair.Store.Stale);
+        Assert.False(pair.Store.Reload());     // what was changed here stays
+        var refused = Assert.Throws<IOException>(() => pair.Store.Save());
+        Assert.Equal(CsvStore.Changed, refused.Message);
+        Assert.Throws<IOException>(() => pair.Store.SaveCopy(pair.Path + ".copy.csv"));
+        Assert.Equal("x,y\r\n1,2\r\n", File.ReadAllText(pair.Path));
+    }
+
+    [Fact]
+    public void A_log_written_on_at_its_end_meanwhile_is_saved_under_another_name_but_not_over_itself()
+    {
+        var text = new StringBuilder("time,level,message\n");
+        for (int i = 0; text.Length < 5 << 20; i++) text.Append($"2027-01-01 00:00:{i % 60:00},INFO,line {i}\n");
+        var pair = new Pair(text.ToString(), new UTF8Encoding(false)).Open();
+        pair.Store.SetCell(0, 1, "WARN");
+        File.AppendAllText(pair.Path, "2027-01-02 00:00:00,INFO,written on\n");
+        Assert.Throws<IOException>(() => pair.Store.Save());
+        pair.Store.SaveCopy(pair.Path + ".copy.csv");
+        var copy = File.ReadAllText(pair.Path + ".copy.csv");
+        Assert.StartsWith("time,level,message\n2027-01-01 00:00:00,WARN,line 0\n2027-01-01 00:00:01,INFO,line 1\n", copy);
+        Assert.EndsWith(",INFO,line " + (copy.Split('\n').Length - 3) + "\n", copy);
+    }
+
     [Theory]
     [InlineData("utf-8")]
     [InlineData("utf-8-mark")]

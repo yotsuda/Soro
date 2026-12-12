@@ -451,6 +451,18 @@ public sealed partial class CsvFile
         return info.Exists && info.Length == _length && info.LastWriteTimeUtc == _written;
     }
 
+    /// <summary>Whether the file on the disk was written to since, but only at its end: all that was gone over is still there as it was (a log written on).</summary>
+    public bool OnlyGrew()
+    {
+        if (_print == null) return false;
+        try
+        {
+            using var stream = Read(Path, 1);
+            return stream.Length > _length && Print(stream, _length).AsSpan().SequenceEqual(_print);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>The row written on a line of the file (from 0), or -1 for the header and for a line past the end.</summary>
     public int RowAtLine(int line)
     {

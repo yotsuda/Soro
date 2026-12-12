@@ -451,9 +451,13 @@ public sealed partial class Server
         }
     }, busy: (_, wait) => new { ok = false, message = wait, layout = (object?)null }, writes: true);
 
-    /// <summary>Reads the file again when it changed on the disk and nothing is changed here; `ok` says whether it was read again.</summary>
+    /// <summary>
+    /// Reads the file again when it changed on the disk and nothing is changed here; `ok` says whether it was read again.
+    /// With changes here, `stale`: they cannot be saved over what the other wrote (CsvStore.Changed), and the reader is told.
+    /// </summary>
     [JsonRpcMethod("soro/store/reload")]
-    public object? StoreReload(JsonElement p) => WithStore(p, store => Changed(store, store.Reload(), ""));
+    public object? StoreReload(JsonElement p) => WithStore(p, store =>
+        store.Reload() ? Changed(store, true, "") : store.IsChanged && store.Stale ? new { ok = false, stale = true } : Changed(store, false, ""));
 
     /// <summary>The row written on a line of the file (from 0), -1 when the line has none.</summary>
     [JsonRpcMethod("soro/store/rowAt")]

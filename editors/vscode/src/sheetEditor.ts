@@ -86,8 +86,14 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         const written = (): void => {
             if (timer) clearTimeout(timer);
             timer = setTimeout(async () => {
-                const answer = await this.ask<Answer | null>('reload', document);
-                if (answer?.ok) this.tell(document, answer);
+                const answer = await this.ask<(Answer & { stale?: undefined }) | { ok: false; stale: true } | null>('reload', document);
+                if (answer?.stale) {
+                    // Changed here too: a save would write pieces of the two files, and is refused; the reader decides.
+                    const message = t('{0} was changed on the disk by another program. What you changed here cannot be saved over it: save it under another name, or revert the file to read it as it now is.', path.basename(uri.fsPath));
+                    for (const panel of document.panels) panel.post({ type: 'say', bad: true, message });
+                    void vscode.window.showWarningMessage(message);
+                }
+                else if (answer?.ok) this.tell(document, answer);
             }, 400);
         };
         document.watch = vscode.Disposable.from(watcher, watcher.onDidChange(written), watcher.onDidCreate(written), { dispose: () => { if (timer) clearTimeout(timer); } });

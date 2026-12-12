@@ -286,8 +286,8 @@ public sealed partial class CsvStore
 
     /// <summary>
     /// When the file was changed on the disk by something else and nothing is changed here: the
-    /// file as it now is. True when it was read again. (With changes here, they stay: a save will
-    /// write over what the other wrote, as it does in any editor that was not told.)
+    /// file as it now is. True when it was read again. (With changes here, they stay, and a save is
+    /// refused: see <see cref="Changed"/>.)
     /// </summary>
     public bool Reload()
     {
@@ -305,6 +305,9 @@ public sealed partial class CsvStore
         Forget();
         return true;
     }
+
+    /// <summary>Whether the file on the disk was written by something else after it was read here (see <see cref="Changed"/>).</summary>
+    public bool Stale => !ReadOnly && !_file.IsCurrent();
 
     /// <summary>Done with: nothing of it is kept on the disk.</summary>
     public void Close() => Forget();
@@ -635,6 +638,7 @@ public sealed partial class CsvStore
     /// <para><paramref name="progress"/> is told, now and then, how many bytes of the work are done and how many there are (the file is written, then gone over again where it now lies).</para>
     public void Save(string? path = null, Action<long, long>? progress = null)
     {
+        StillThere(System.IO.Path.GetFullPath(path ?? Path));
         var undo = _undo.Reverse().Select(g => g.Select(Kept).ToList()).ToList();
         var redo = _redo.Reverse().Select(g => g.Select(Kept).ToList()).ToList();
         var target = System.IO.Path.GetFullPath(path ?? Path);
@@ -785,7 +789,20 @@ public sealed partial class CsvStore
     {
         var target = System.IO.Path.GetFullPath(path);
         if (string.Equals(target, _file.Path, StringComparison.OrdinalIgnoreCase)) throw new IOException("A copy cannot be written over the file that is being read.");
+        StillThere(target);
         Write(target);
+    }
+
+    /// <summary>Said when the file was written by something else after it was read here, and so it is not saved.</summary>
+    public const string Changed = "The file was changed on the disk by another program after it was opened here: nothing was written, as what is written would be pieces of the two. Save it under another name if you can, or revert it to see what the other wrote.";
+
+    // The records nobody changed are copied from the file where they were when it was read: written over meanwhile by
+    // something else, it no longer holds them there, and what would be written is pieces of the two. Written on only at
+    // its end (a log), they are still there; but saved over itself, what was written on would be lost.
+    void StillThere(string target)
+    {
+        if (!_file.IsCurrent() && (string.Equals(target, Path, StringComparison.OrdinalIgnoreCase) || !_file.OnlyGrew()))
+            throw new IOException(Changed);
     }
 
     // Answers with how many bytes a line break takes in the file. side: a file the records written here are written to as well, as they are written.

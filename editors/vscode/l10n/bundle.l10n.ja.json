@@ -1,5 +1,6 @@
 {
   "Soro: the language server (soro-lsp) was not found. Build Soro.Lsp, or set soro.server.path.": "Soro: 言語サーバー（soro-lsp）が見つかりません。Soro.Lsp をビルドするか、soro.server.path を設定してください。",
+  "{0} was changed on the disk by another program. What you changed here cannot be saved over it: save it under another name, or revert the file to read it as it now is.": "{0} は、ほかのプログラムがディスク上で書き換えました。ここでの変更はそれに上書き保存できません。別の名前で保存するか、ファイルを元に戻して今の内容を読み直してください。",
   "Reload Window": "ウィンドウの再読み込み",
   "Soro: the language server collects its memory as set once the window is reloaded.": "Soro: 言語サーバーのメモリの回収のしかたは、ウィンドウを再読み込みすると変わります。",
   "Open a book (.soro) to see its grid.":"本（.soro）を開くと、ここにグリッドが出ます。",
