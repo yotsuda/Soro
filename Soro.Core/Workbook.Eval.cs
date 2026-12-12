@@ -1456,7 +1456,7 @@ public sealed partial class Workbook
         decimal sum = 0, min = 0, max = 0;
         int count = 0;
         Unit unit = Unit.Any;
-        bool percent = true;
+        bool percent = true, plain = true;
         foreach (var s in source.Segments)
         {
             var sub = OfChunk(source, s, ("subtotal", column.Name), () => Subtotal(source, s, column));
@@ -1467,6 +1467,7 @@ public sealed partial class Workbook
             count += sub.Count;
             unit = Unit.Pick(unit, sub.Unit);
             percent &= sub.Percent;
+            plain &= sub.Plain;
         }
 
         if (name == "count") return new NumberValue(count, Unit.None);
@@ -1476,7 +1477,8 @@ public sealed partial class Workbook
             // A sum of no rows is zero in the unit of the column it would have added.
             return new NumberValue(0, column.Type is { Kind: TypeKind.Unit, Unit: { } declared } ? declared : Unit.Any);
         }
-        return new NumberValue(name switch { "sum" => sum, "avg" => sum / count, "min" => min, _ => max }, unit, percent);
+        // (The least or the most of plain numbers, years, is one of them, plain as row by row it is: 2027, not 2,027.)
+        return new NumberValue(name switch { "sum" => sum, "avg" => sum / count, "min" => min, _ => max }, unit, percent, Plain: plain && name is "min" or "max");
     }
 
     Subtotal Subtotal(TableData source, Segment s, Column column)
@@ -1484,7 +1486,7 @@ public sealed partial class Workbook
         decimal sum = 0, min = 0, max = 0;
         int count = 0;
         Unit unit = Unit.Any;
-        bool percent = true;
+        bool percent = true, plain = true;
         for (int i = 0; i < s.Cells.Rows.Length; i++)
         {
             At(source, s.FirstRow + i);
@@ -1494,8 +1496,9 @@ public sealed partial class Workbook
             count++;
             unit = Unit.Pick(unit, n.Unit);
             percent &= n.Percent;
+            plain &= n.Plain;
         }
-        return new Subtotal(true, sum, count, min, max, unit, percent);
+        return new Subtotal(true, sum, count, min, max, unit, percent, plain);
     }
 
     /// <summary>Every row of a table, in order, without a list of them.</summary>

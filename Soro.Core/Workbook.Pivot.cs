@@ -399,7 +399,7 @@ public sealed partial class Workbook
                     : totals.FirstOrDefault(other => other.Count > 0 && other.Unit is { IsAny: false }).Unit ?? Unit.Any;
                 return new NumberValue(0, unit);
             }
-            return new NumberValue(name switch { "sum" => t.Sum, "avg" => t.Sum / t.Count, "min" => t.Min, _ => t.Max }, t.Unit!, t.Percent);
+            return new NumberValue(name switch { "sum" => t.Sum, "avg" => t.Sum / t.Count, "min" => t.Min, _ => t.Max }, t.Unit!, t.Percent, Plain: t.Plain && name is "min" or "max");
         }
 
         // Whether a condition of an aggregate over the pivot's rows means on a row of the file's table what it means on the

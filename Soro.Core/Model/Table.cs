@@ -109,7 +109,7 @@ internal sealed record ChunkKeys(object[] Distinct, int[] FirstRow, int[] Local)
 /// </summary>
 internal struct GroupTotal
 {
-    public bool Dirty, Percent;
+    public bool Dirty, Percent, Plain;   // (Plain: every number a plain one, a year: what min and max of them are)
     public decimal Sum, Min, Max;
     public int Count, Rows, Times;
     public DateTime First, Last;
@@ -126,6 +126,7 @@ internal struct GroupTotal
         if (Count > 0 && !Soro.Unit.Compatible(Unit!, n.Unit)) { Dirty = true; return; }
         (Min, Max) = Count == 0 ? (n.N, n.N) : (Math.Min(Min, n.N), Math.Max(Max, n.N));
         Percent = Count == 0 ? n.Percent : Percent && n.Percent;
+        Plain = Count == 0 ? n.Plain : Plain && n.Plain;
         Unit = Count == 0 ? n.Unit : Soro.Unit.Pick(Unit!, n.Unit);
         try { Sum += n.N; } catch (OverflowException) { Dirty = true; return; }     // (said row by row)
         Count++;
@@ -144,6 +145,7 @@ internal struct GroupTotal
         if (Count > 0 && !Soro.Unit.Compatible(Unit!, other.Unit!)) { Dirty = true; return; }
         (Min, Max) = Count == 0 ? (other.Min, other.Max) : (Math.Min(Min, other.Min), Math.Max(Max, other.Max));
         Percent = Count == 0 ? other.Percent : Percent && other.Percent;
+        Plain = Count == 0 ? other.Plain : Plain && other.Plain;
         Unit = Count == 0 ? other.Unit : Soro.Unit.Pick(Unit!, other.Unit!);
         try { Sum += other.Sum; } catch (OverflowException) { Dirty = true; return; }
         Count += other.Count;
@@ -154,7 +156,7 @@ internal struct GroupTotal
 /// The numbers of one column in one chunk. <paramref name="Clean"/>: every cell is a number, all of
 /// one unit; when it is not, nothing here is used and the cells are gone through one by one.
 /// </summary>
-internal sealed record Subtotal(bool Clean, decimal Sum, int Count, decimal Min, decimal Max, Unit Unit, bool Percent);
+internal sealed record Subtotal(bool Clean, decimal Sum, int Count, decimal Min, decimal Max, Unit Unit, bool Percent, bool Plain = false);
 
 public sealed class TableData(TableDecl decl)
 {

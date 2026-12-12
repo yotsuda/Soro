@@ -135,6 +135,22 @@ public class FormulaEdgeTests
     }
 
 
+    [Fact]
+    public void The_most_of_years_is_a_year_whether_the_chunks_of_a_file_or_its_rows_are_gone_through()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "s.csv"), "日付,金額\n2026-03-01,100\n2027-05-01,200\n");
+        var wb = new Workbook("""
+            table 売上 from s.csv
+              col 年 = 日付.year
+            value 最大 = max(売上.年)
+            value 行ごと = max(売上.年 where 金額 > 0)
+            """, dir);
+        Assert.Equal("2027", wb.Format(wb.Evaluate("最大")));       // added up by the file's chunks
+        Assert.Equal("2027", wb.Format(wb.Evaluate("行ごと")));     // row by row
+    }
+
+
     [Theory]
     [InlineData("1,200", true, 1200)]
     [InlineData("1,200,000.5", true, 1200000.5)]
