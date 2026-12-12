@@ -18,7 +18,9 @@ namespace Soro.Lsp;
 /// beside it, as they stand in the editor when they are open there, then sends the findings and
 /// the calculated book.
 ///
-/// The server writes no file: every change is made in an editor, where it can be undone.
+/// A change to a book is made in its editor, where it can be undone. The server writes files when it is asked to: a CSV
+/// file of the grid saved (soro/store/save, a copy, a backup of what is not saved), and what is exported (soro/export,
+/// exportTab, exportCsv).
 /// </summary>
 public sealed partial class Server(JsonRpc rpc)
 {
