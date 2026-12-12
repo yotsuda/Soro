@@ -138,8 +138,15 @@ public sealed partial class Workbook
     /// rows is calculated gave up all it had made, and the next began again where that one had.
     /// </para>
     public Workbook(string text, string baseDir, BookSources? sources = null, CancellationToken stop = default, Workbook? previous = null,
-        Action<Workbook>? begun = null)
+        Action<Workbook>? begun = null) : this(text, baseDir, sources, stop, previous, begun, null) { }
+
+    // The columns of files read in outline that a question named, which the book does not: read as those the book speaks
+    // of are (see Wider). Null: none.
+    readonly HashSet<string>? _spoken;
+
+    Workbook(string text, string baseDir, BookSources? sources, CancellationToken stop, Workbook? previous, Action<Workbook>? begun, HashSet<string>? spoken)
     {
+        _spoken = spoken;
         _sources = sources ?? new BookSources();
         BaseDir = baseDir;
         _stop = stop;

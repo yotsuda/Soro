@@ -49,6 +49,7 @@ public sealed partial class Workbook
     /// <para><paramref name="places"/>: rows are listed with where each is written (`db.csv:3`, as `mark at` names it). A list of marked rows always is. Null: so for the rows of a table that reads files (a row of a pivot, or of a table written in the book, is in none).</para>
     public string Query(string text, int maxRows = 50, bool? places = null)
     {
+        if (Wider(text) is { } wider) return wider.Query(text, maxRows, places);
         text = ShowFirst(text);
         var answer = Asked(text, maxRows, places);
         // (`and` and `or` side by side without parentheses: how it was read, before the answer, where it is read before the
@@ -59,6 +60,40 @@ public sealed partial class Workbook
         // masks secrets.)
         return Hidden(CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer);
     }
+
+    // The book as one that speaks of the columns a question names, when it left some of them aside (a column of a file
+    // read in outline that the book does not name: not read whole, and text whatever it holds; DESIGN.md 10.8, §11.125):
+    // the version after this one, the same text, those columns read as the ones the book names are, whole and once, and
+    // of the kind their rows say. Null: the question names none of them, and this book answers.
+    // (Asked of the book as it was, `max(t.時刻) - min(t.時刻)` said the times were text, of a file soro_inspectFile had
+    // said held times; and `t show max(len(文)) by 番` read a cell at a time from the disk, wherever the rows of each group
+    // were in the file: 135 seconds of 200,000 rows.)
+    // A name is spoken of as the book speaks of one: it stands in the text asked, be it part of another word (too many
+    // columns read is slow, too few would be wrong). Kept, and made wider by the next question that names another.
+    Workbook? Wider(string asked)
+    {
+        // (A book calculated on part of its files is asked as it is: read again, it would read them all.)
+        if (Sampled.Count > 0) return null;
+        HashSet<string>? named = null;
+        // (Of the tables the book makes of its own too: a file of a table of several sources.)
+        foreach (var t in _keyed.Values)
+        {
+            if (t.Aside.Count == 0) continue;
+            foreach (var c in t.Columns)
+                if (IsAside(t, c) && asked.Contains(c.Name, StringComparison.Ordinal)) (named ??= []).Add(c.Name);
+        }
+        if (named == null) return null;
+        lock (_widening)
+        {
+            if (_wider is { _spoken: { } spoken } known && named.IsSubsetOf(spoken)) return known;
+            if (_wider?._spoken is { } before) named.UnionWith(before);
+            if (_spoken != null) named.UnionWith(_spoken);
+            return _wider = new Workbook(Text, BaseDir, _sources, default, _wider ?? this, null, named);
+        }
+    }
+
+    Workbook? _wider;
+    readonly object _widening = new();
 
     // The column a table's rows are in time by: the first it is sorted by, when that holds times; else the first that does.
     Column? TimeColumn(TableData t)

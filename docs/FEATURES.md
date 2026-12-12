@@ -114,7 +114,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   with the row; a name means one thing. A check that fails shows both sides and every value in it.
 - **A large file costs what the book uses of it.** A book that adds up one column of a 590 MB
   file of forty calculates in about a second and 270 MB: the file is read in outline, and a
-  column whole only when a formula, a key or a pivot names it.
+  column whole only when a formula, a key or a pivot names it, or a question asked of the book does.
 - **Over the lines of a book it is said what they come to** (CodeLens): over a table and a pivot how many rows and
   columns (a press shows it in the preview), over a value and a total the result, over a check whether it holds
   and for how many rows, over `widths` a way to say the columns again.

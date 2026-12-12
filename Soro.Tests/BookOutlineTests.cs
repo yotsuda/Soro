@@ -115,6 +115,47 @@ public class BookOutlineTests
     }
 
     [Fact]
+    public void A_column_a_question_names_is_read_as_one_the_book_names()
+    {
+        // The book names id and kind; いつ, 量 and メモ are left aside.
+        var dir = TestDirs.New();
+        var sb = new StringBuilder("id,kind,いつ,量,メモ\n");
+        for (int i = 0; i < 3000; i++) sb.Append($"{i},{(i % 3 == 0 ? "a" : "b")},2027-01-05 {i / 3600:00}:{i / 60 % 60:00}:{i % 60:00},{i % 7},memo {i}\n");
+        File.WriteAllText(Path.Combine(dir, "big.csv"), sb.ToString(), new UTF8Encoding(false));
+        const string book = "table t from big.csv\n  key id\npivot p from t\n  rows kind\n  col n = count()\n";
+        var whole = new Workbook(book, dir, new BookSources { OutlineOver = long.MaxValue });
+        var outlined = new Workbook(book, dir, new BookSources { OutlineOver = 0 });
+        var t = outlined.FindTable("t")!;
+        var file = t.Segments[0].Outlined!;
+        Assert.Equal([2, 3, 4], t.Aside.Order());
+
+        // (The times were text, `'-' needs numbers`, of a file soro_inspectFile says holds times; and each cell was read
+        // from the disk by itself, wherever the rows of a group were in the file.)
+        foreach (var question in new[]
+        {
+            "max(t.いつ) - min(t.いつ)",
+            "sum(t.量)",
+            "t show 最長 = max(next(いつ) - いつ), 計 = sum(量) by kind",
+            "t show いつ, 時 = いつ.hour, 倍 = 量 * 2 where 量 >= 6 sort いつ desc top 3",
+            "t show 長 = max(len(メモ)), 数 = count() where いつ >= 2027-01-05 00:30:00",
+        })
+            Assert.Equal(whole.Query(question), outlined.Query(question));
+        Assert.Equal("=> 0:49:59", outlined.Query("max(t.いつ) - min(t.いつ)").Split('\n')[^1].Trim());
+        Assert.Equal(whole.Explain("t[\"7\"].量"), outlined.Explain("t[\"7\"].量"));
+        // Read whole, once, as a column the book names is.
+        Assert.Equal([true, true, true, true, true], Enumerable.Range(0, 5).Select(file.HasColumn));
+
+        // The book itself is as it was: the columns it does not name are aside, and text, for what shows its tables.
+        Assert.Equal([2, 3, 4], t.Aside.Order());
+        Assert.Equal(TypeKind.Text, t.Columns.First(c => c.Name == "量").Type.Kind);
+        // A question that names none of them reads none.
+        var other = new Workbook(book, dir, new BookSources { OutlineOver = 0 });
+        Assert.Equal(whole.Query("p"), other.Query("p"));
+        Assert.Equal(whole.Query("count(t where kind = \"a\")"), other.Query("count(t where kind = \"a\")"));
+        Assert.Equal([true, true, false, false, false], Enumerable.Range(0, 5).Select(other.FindTable("t")!.Segments[0].Outlined!.HasColumn));
+    }
+
+    [Fact]
     public void Where_a_row_is_in_the_file_is_known_from_the_outline()
     {
         var (whole, outlined) = Both();

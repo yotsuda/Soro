@@ -474,7 +474,8 @@ public sealed partial class Workbook
             // A column of a large file that the book does not speak of is left aside: not read whole, not checked
             // cell by cell, and what kind of value it holds is told by its first rows. (A name that is part of
             // another word in the book counts as spoken of: too many columns read is slow, too few would be wrong.)
-            if (t.Outlined && !Text.Contains(rows.Header[k], StringComparison.Ordinal)) t.Aside.Add(k);
+            // (One a question named is spoken of as well: see Wider.)
+            if (t.Outlined && !Text.Contains(rows.Header[k], StringComparison.Ordinal) && _spoken?.Contains(rows.Header[k]) != true) t.Aside.Add(k);
         }
     }
 

@@ -554,6 +554,7 @@ public sealed partial class Workbook
     /// </summary>
     public string Explain(string cell)
     {
+        if (Wider(cell) is { } wider) return wider.Explain(cell);
         Formula formula;
         try { formula = ExprParser.Parse(cell); }
         catch (SyntaxException ex) { return $"cannot read '{cell}': {ex.Message}"; }
