@@ -66,14 +66,21 @@ public sealed partial class Server(JsonRpc rpc)
         public Calculation? Calculating { get; set; }
 
         /// <summary>How the reader looks at the book's tables in the preview: filtered and sorted, by table. Nothing of the book.</summary>
-        public Dictionary<string, TableFilter> Views { get; } = [];
+        public System.Collections.Concurrent.ConcurrentDictionary<string, TableFilter> Views { get; } = [];
 
         // The tables as looked at, of the book as it was last calculated.
         Workbook? _viewedOf;
         readonly Dictionary<string, TableData> _viewed = [];
 
+        // What the reader's look holds of the book (Views, Held and the tables made of them) is asked of and changed from
+        // more than one thread: a calculation that settles goes on to the preview on the pool while a sort or the rows
+        // asked for meanwhile go on too (StreamJsonRpc lets a request on after its first await). One at a time.
+        readonly object _gate = new();
+
         /// <summary>A table as the reader looks at it (itself, without a filter or a sort). A filter that no longer fits the table is let go.</summary>
-        public TableData Looked(Workbook book, TableData table)
+        public TableData Looked(Workbook book, TableData table) { lock (_gate) return LookedIn(book, table); }
+
+        TableData LookedIn(Workbook book, TableData table)
         {
             if (!Views.TryGetValue(table.Name, out var view))
             {
@@ -90,13 +97,13 @@ public sealed partial class Server(JsonRpc rpc)
             if (Held.TryGetValue(table.Name, out var held))
             {
                 if (table.Own.RowCount == held.Count) return _viewed[table.Name] = book.Viewed(table, Order(table, held.Rows));
-                Held.Remove(table.Name);
+                Held.TryRemove(table.Name, out _);
             }
             try { return _viewed[table.Name] = book.Viewed(table, view.Filters, view.SortColumn, view.Descending, view.Around); }
-            catch (ArgumentException) { Views.Remove(table.Name); return table; }
+            catch (ArgumentException) { Views.TryRemove(table.Name, out _); return table; }
         }
 
-        public void Forget(string table) { _viewed.Remove(table); _outlined.Remove(table); }
+        public void Forget(string table) { lock (_gate) { _viewed.Remove(table); _outlined.Remove(table); } }
 
         /// <summary>
         /// The book calculated anew: a table whose own order or rows were written otherwise (its `sort`, `where` or `top`)
@@ -106,13 +113,16 @@ public sealed partial class Server(JsonRpc rpc)
         public void Rewritten(Workbook? before, Workbook book)
         {
             if (before == null) return;
-            foreach (var name in Views.Keys.ToList())
-                if (before.FindTable(name)?.Decl is { } was && book.FindTable(name)?.Decl is { } now && Ordering(was) != Ordering(now))
-                {
-                    Views.Remove(name);
-                    Held.Remove(name);
-                    Forget(name);
-                }
+            lock (_gate)
+            {
+                foreach (var name in Views.Keys.ToList())
+                    if (before.FindTable(name)?.Decl is { } was && book.FindTable(name)?.Decl is { } now && Ordering(was) != Ordering(now))
+                    {
+                        Views.TryRemove(name, out _);
+                        Held.TryRemove(name, out _);
+                        Forget(name);
+                    }
+            }
         }
 
         static string Ordering(TableDecl d) => $"{d.SortAt?.Text}\n{string.Join("\n", d.WhereLines.Select(w => w.Text))}\n{d.TopAt?.Text}";
@@ -124,10 +134,12 @@ public sealed partial class Server(JsonRpc rpc)
         /// said by its place among the rows of the file the table reads (its own rows: the same row after a `sort` of the
         /// book's has put it elsewhere).
         /// </summary>
-        public Dictionary<string, (int[] Rows, int Count)> Held { get; } = [];
+        public System.Collections.Concurrent.ConcurrentDictionary<string, (int[] Rows, int Count)> Held { get; } = [];
 
         /// <summary>Holds the rows a table shows, as it is shown filtered or sorted, when a cell of it is typed. See <see cref="Held"/>.</summary>
-        public void Hold(Workbook book, TableData shown)
+        public void Hold(Workbook book, TableData shown) { lock (_gate) HoldIn(book, shown); }
+
+        void HoldIn(Workbook book, TableData shown)
         {
             if (!Views.ContainsKey(shown.Name) || Held.ContainsKey(shown.Name) || book.FindTable(shown.Name) is not { } table || ReferenceEquals(shown, table)) return;
             var own = new int[shown.RowCount];
@@ -150,7 +162,9 @@ public sealed partial class Server(JsonRpc rpc)
         /// A pivot laid out as an outline, as the reader has filtered it (not sorted: sorted, its rows are no outline
         /// any more, and it is shown flat): what is left out of it, and what the rows shown come to. Null for any other table.
         /// </summary>
-        public Workbook.OutlineLook? Outlined(Workbook book, TableData table)
+        public Workbook.OutlineLook? Outlined(Workbook book, TableData table) { lock (_gate) return OutlinedIn(book, table); }
+
+        Workbook.OutlineLook? OutlinedIn(Workbook book, TableData table)
         {
             if (!table.Decl.IsPivot || !Views.TryGetValue(table.Name, out var view) || view.SortColumn != null || book.Levels(table) == null) return null;
             if (!ReferenceEquals(_viewedOf, book)) { _viewed.Clear(); _outlined.Clear(); _viewedOf = book; }
@@ -1290,8 +1304,8 @@ public sealed partial class Server(JsonRpc rpc)
     static void Look(Document doc, TableData table, TableFilter view)
     {
         doc.Forget(table.Name);
-        doc.Held.Remove(table.Name);
-        if (view.Filters.Count == 0 && view.SortColumn == null && view.Around == null) doc.Views.Remove(table.Name); else doc.Views[table.Name] = view;
+        doc.Held.TryRemove(table.Name, out _);
+        if (view.Filters.Count == 0 && view.SortColumn == null && view.Around == null) doc.Views.TryRemove(table.Name, out _); else doc.Views[table.Name] = view;
     }
 
     /// <summary>What a column of a table of the book holds, for the list its filter chooses from: of the rows the other columns' filters let through.</summary>
