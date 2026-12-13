@@ -783,9 +783,18 @@ public sealed partial class Workbook
     {
         // Each line is made apart (`result`), and taken, line by line, with the line it is made of (`of`).
         var shown = new List<(string Line, int Of)>();
-        var failed = new List<(int Line, string Said)>();
+        var failed = new List<(int Line, string Code, Severity Severity, string Said)>();
         var result = new StringBuilder();
         int of = -1;
+        // What a quote comes to; and what is to be said of it with its line: that it was not answered, or that it searched
+        // a text that is cut (as a question says before its answer: a page said `0` of a search, and nothing more).
+        string Put(string question, bool code)
+        {
+            var answer = Quoted(question, code);
+            if (answer.Unanswered is { } why) failed.Add((of, "SR257", Severity.Warning, $"a text asks what is not answered: {{{{ {question} }}}}: {why}"));
+            else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, $"what {{{{ {question} }}}} comes to may miss rows: {cut.TrimStart('(').TrimEnd(')')}"));
+            return answer.Text;
+        }
         void Take()
         {
             if (of >= 0) foreach (var part in result.ToString().Split('\n')) shown.Add((part, of));
@@ -818,7 +827,7 @@ public sealed partial class Workbook
                         if (line[j] == '\\' && string.CompareOrdinal(line, j + 1, "{{", 0, 2) == 0 && j + 3 <= close) { result.Append("{{"); j += 3; }
                         else if (line[j] == '{' && j + 1 < close && line[j + 1] == '{' && line.IndexOf("}}", j + 2, close - j - 2, StringComparison.Ordinal) is >= 0 and var shut)
                         {
-                            result.Append(Unanswered(Quoted(line[(j + 2)..shut].Trim(), code: true), of, failed));
+                            result.Append(Put(line[(j + 2)..shut].Trim(), code: true));
                             quoted = true;
                             j = shut + 2;
                         }
@@ -829,7 +838,7 @@ public sealed partial class Workbook
                 }
                 else if (line[i] == '{' && i + 1 < line.Length && line[i + 1] == '{' && line.IndexOf("}}", i + 2, StringComparison.Ordinal) is >= 0 and var closing)
                 {
-                    var said = Unanswered(Quoted(line[(i + 2)..closing].Trim()), of, failed);
+                    var said = Put(line[(i + 2)..closing].Trim(), code: false);
                     // (A value of part of the files: marked where it stands, as the line above the text says.)
                     result.Append(Sampled.Count > 0 && !said.Contains('\n') ? "≈" + said : said);
                     quoted = true;
@@ -851,15 +860,9 @@ public sealed partial class Workbook
         return (string.Join("\n", kept.Select(s => s.Line)), [.. kept.Select(s => s.Of)]);
     }
 
-    // What a text asked in `{{ }}` and was not answered, by the line of the text it is written on (from 0), as it stands
-    // in the text (`⚠ {{ … }}: why`): kept with the text, for the findings to say it with its line of the book.
-    readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<(int Line, string Said)>> _unanswered = new(StringComparer.Ordinal);
-
-    static string Unanswered(string said, int line, List<(int Line, string Said)> failed)
-    {
-        if (said.StartsWith("⚠ ", StringComparison.Ordinal) && said.Contains("}}", StringComparison.Ordinal)) failed.Add((line, said[2..]));
-        return said;
-    }
+    // What is to be said of the quotes of a text, by the line of the text each is written on (from 0): kept with the
+    // text, for the findings to say it with its line of the book.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<(int Line, string Code, Severity Severity, string Said)>> _unanswered = new(StringComparer.Ordinal);
 
     /// <summary>
     /// What the texts of the book ask in `{{ }}` that could not be answered (a column that is not there, a formula that
@@ -875,8 +878,8 @@ public sealed partial class Workbook
         {
             foreach (var text in texts)
                 if (_unanswered.TryGetValue(text.Text, out var failed))
-                    foreach (var (line, said) in failed)
-                        found.Add(new Diagnostic("SR257", Severity.Warning, $"a text asks what is not answered: {said.Replace("\\", "")}", LineOf(text.At) + 1 + line, table));
+                    foreach (var (line, code, severity, said) in failed)
+                        found.Add(new Diagnostic(code, severity, said, LineOf(text.At) + 1 + line, table));
         }
         Of(Decl.Texts, null);
         foreach (var t in Decl.Tables) Of(t.Texts, t.Name);
@@ -888,13 +891,21 @@ public sealed partial class Workbook
     // changed, of a book whose tables it quotes were not, is not worked out again: DESIGN.md §11.3). What it is made of
     // is the question, and what the tables hide.
     // (`code`: between backticks. The value as it is, on one line, and a table is no value there.)
-    string Quoted(string question, bool code = false)
+    Answer Quoted(string question, bool code = false)
     {
         lock (_units) { _asked = true; return Made(new LeafKey(code ? "quote as code" : "quote", question), new Green(question, Hiding), () => QuotedNow(question, code)); }
     }
 
+    // What a quote comes to in its text; and, when it could not be answered, why (as it is said, not as Markdown writes it).
+    sealed record Answer(string Text, string? Unanswered);
 
-    string QuotedNow(string question, bool code)
+    Answer QuotedNow(string question, bool code)
+    {
+        string?[] unanswered = [null];
+        return new Answer(QuotedText(question, code, unanswered), unanswered[0]);
+    }
+
+    string QuotedText(string question, bool code, string?[] unanswered)
     {
         question = ShowFirst(question);
         string Plain(string text) => code ? text.Replace('\n', ' ').Replace("\r", "").Replace('`', '\'')
@@ -903,10 +914,26 @@ public sealed partial class Workbook
         string Failed(string why)
         {
             why = Hidden(why);
+            unanswered[0] = why;
             if (_making is { } making) making.Loose = true;
             return code ? $"⚠ {{{{ {question.Replace('`', '\'')} }}}}: {Plain(why)}" : $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
         }
         if (question.Length == 0) return Failed("nothing is asked: write a table, a table with its columns (`TABLE show A, B`) or with `where`, or an expression");
+        // A question that groups, `{{ robot show 件数 = count() by 発信 having 件数 > 1000 }}`: its groups as a table, the
+        // names first. (It was read as a list of rows, and its `by` as part of what `show` names. DESIGN.md §11.128.)
+        var groups = new GroupsShown();
+        if (Grouped(question, MaxQuotedRows, groups) is { } grouped)
+        {
+            if (groups.Rows is not { } grid) return Failed(grouped);
+            if (code) return Failed($"groups are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
+            var table = new StringBuilder("\n\n");
+            table.Append("| ").AppendJoin(" | ", grid[0].Select(Plain)).Append(" |\n");
+            table.Append('|').AppendJoin('|', groups.Right!.Select(r => r ? "---:" : "---")).Append("|\n");
+            foreach (var row in grid.Skip(1)) table.Append("| ").AppendJoin(" | ", row.Select((cell, c) => Plain(TextReport.OneLine(cell, groups.Wide![c])))).Append(" |\n");
+            if (grid.Count == 1) table.Append("\n*no groups*\n");
+            if (groups.More > 0) table.Append($"\n*… {groups.More:N0} more groups*\n");
+            return table.Append('\n').ToString();
+        }
         if (RowsOf(question, MaxQuotedRows, out var said) is var (t, rows, only, once))
         {
             if (code) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
@@ -940,6 +967,15 @@ public sealed partial class Workbook
     }
 
     // ---- a question that groups: `TABLE show count(), max(ms) where … by COLUMN, COLUMN top 5` ----
+
+    /// <summary>What a question that groups came to, as a table: the names, then a row for each group shown; which columns stand at the right; how wide each may be; how many groups more there are.</summary>
+    internal sealed class GroupsShown
+    {
+        public List<string[]>? Rows;
+        public bool[]? Right;
+        public int[]? Wide;
+        public int More;
+    }
 
     // `TABLE where COND show A, B …` as `TABLE show A, B where COND …`: before `by` (and `around`, `marked`, `sort`, `top`)
     // the columns and the condition are either way round, each read one way alone (DESIGN.md §11.113). A `where` after
@@ -1048,7 +1084,8 @@ public sealed partial class Workbook
     /// written after `show` (`count()` when nothing is), the largest of the first first; `top N`: so many groups. It is a
     /// pivot made for the question and thrown away: the book is not changed. Null for a question that is not one.
     /// </summary>
-    string? Grouped(string text, int maxRows)
+    /// <para><paramref name="into"/>: what it came to as a table, for a text that quotes it (given only when it is answered).</para>
+    string? Grouped(string text, int maxRows, GroupsShown? into = null)
     {
         if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong, sort, around, having)) return null;
         if (FindTable(tableName) is not { } table) return null;
@@ -1219,6 +1256,7 @@ public sealed partial class Workbook
         // (A column that says how long its cells are, `型 = left(shape(内容), 160)`, is shown so long.)
         var wide = keyed.Select(k => TextReport.MostWidth(k.Formula)).Concat(columns.Select(c => TextReport.MostWidth(c.Formula))).ToArray();
         var widths = Enumerable.Range(0, grid[0].Length).Select(c => grid.Max(row => TextReport.Width(TextReport.OneLine(row[c], wide[c])))).ToArray();
+        if (into != null) (into.Rows, into.Right, into.Wide, into.More) = (grid, right, wide, results.Count - shown);
         var sb = new StringBuilder();
         // (The question said back as it is written, then what it came to.)
         sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")}{aboutSaid} by {string.Join(", ", keys)}{(having != null ? $" having {having}" : "")}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")} — {results.Count:#,0} groups{(having != null ? $" of {all:#,0}" : "")}"

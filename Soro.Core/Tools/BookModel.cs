@@ -90,8 +90,6 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
         }
 
         var checks = wb.Checks.Select(c => new CheckModel(wb.LineOf(c.Decl.At), c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated, c.Decl.Label)).ToList();
-        var findings = Variants.All(wb).Select(d => new FindingModel(
-            d.Severity switch { Severity.Error => "error", Severity.Warning => "warning", _ => "info" }, d.Code, d.Message, d.Line, d.Table, d.Column)).ToList();
         // A view is a table to the screen: its cells are text, and nothing in it is typed or calculated there.
         // (The scenarios side by side are shown as one more: a tab of the preview.)
         foreach (var v in Variants.Views(wb))
@@ -102,8 +100,13 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             tables.Add(new TableModel(v.Name, false, v.Source, wb.LineOf(v.At), v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true, Stripes: v.Stripes, Texts: TextsOf(wb, wb.Decl.Views.FirstOrDefault(d => d.Name == v.Name)?.Texts)));
         }
         var charts = wb.Charts.Select(c => new ChartModel(c.Name, wb.LineOf(c.At), c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts)) { Colors = c.Colors, Style = c.Style }).ToList();
-        return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts, TextsOf(wb, wb.Decl.Texts),
-            wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, wb.LineOf(p.At), p.Note, TextsOf(wb, p.Texts) ?? []))])
+        var texts = TextsOf(wb, wb.Decl.Texts);
+        List<PageModel>? pages = wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, wb.LineOf(p.At), p.Note, TextsOf(wb, p.Texts) ?? []))];
+        // (The findings last: what the texts quote is worked out as they are put together, and what is to be said of it,
+        // a quote not answered, is among them.)
+        var findings = Variants.All(wb).Select(d => new FindingModel(
+            d.Severity switch { Severity.Error => "error", Severity.Warning => "warning", _ => "info" }, d.Code, d.Message, d.Line, d.Table, d.Column)).ToList();
+        return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts, texts, pages)
         {
             // The solves, as the book stands: whether each one's conditions hold with the values written, and what its objective comes to.
             Solves = wb.Decl.Solves.Count == 0 ? null : [.. Solver.States(wb).Select(s => new SolveModel(s.Decl.Name, wb.LineOf(s.Decl.At), s.Wrong == null && s.Holds, s.Wrong,

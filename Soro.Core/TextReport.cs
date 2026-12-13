@@ -154,7 +154,6 @@ public static class TextReport
         }
         // (And what the texts given above asked in `{{ }}` and were not answered: with its line, among the findings.)
         var all = Variants.All(wb);
-        if (wb.QuoteFindings() is { Count: > 0 } unanswered) all = [.. all.Concat(unanswered).OrderBy(d => d.Line)];
         if (all.Count > 0)
         {
             sb.AppendLine();

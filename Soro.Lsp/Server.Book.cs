@@ -109,19 +109,26 @@ public sealed partial class Server
             mine.Settle();
 
             var lines = text.Replace("\r\n", "\n").Split('\n');
-            var diagnostics = Variants.All(book).Select(d => new
+            Task Findings()
             {
-                range = LineRange(lines, d.Line),
-                severity = d.Severity switch { Severity.Error => 1, Severity.Warning => 2, _ => 3 },
-                code = d.Code,
-                source = "Soro",
-                message = d.Table == null ? d.Message : $"{d.Message} ({(d.Column == null ? d.Table : $"{d.Table}.{d.Column}")})",
-            }).ToArray();
-            await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri = doc.Uri, version = doc.Version, diagnostics });
+                var diagnostics = Variants.All(book).Select(d => new
+                {
+                    range = LineRange(lines, d.Line),
+                    severity = d.Severity switch { Severity.Error => 1, Severity.Warning => 2, _ => 3 },
+                    code = d.Code,
+                    source = "Soro",
+                    message = d.Table == null ? d.Message : $"{d.Message} ({(d.Column == null ? d.Table : $"{d.Table}.{d.Column}")})",
+                }).ToArray();
+                return rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri = doc.Uri, version = doc.Version, diagnostics });
+            }
+            await Findings();
             // The preview, at once. (Typed fast, the versions in between are not shown one by one: each letter gives the
             // calculation of the one before up, DESIGN.md §11.33, §11.35. A pause after each preview only kept the last
             // letter waiting, §11.36.)
             await SendPreview(doc, book);
+            // (What a text quotes is worked out when the preview puts the text together: what is to be said of a quote, one
+            // not answered, is known only now, and is told with the rest again. DESIGN.md §11.128.)
+            if (book.QuoteFindings().Count > 0) await Findings();
             foreach (var sheet in _sheets.Values) await PublishSheet(sheet);
             _ = FileMarks(doc, book);
         }

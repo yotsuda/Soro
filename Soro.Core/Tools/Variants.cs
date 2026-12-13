@@ -183,6 +183,14 @@ public static class Variants
     }
 
     /// <summary>Every finding of a book: its own, then what its scenarios and tests have to say, in the order of their lines.</summary>
-    public static IReadOnlyList<Diagnostic> All(Workbook wb) =>
-        wb.Decl.Scenarios.Count == 0 && wb.Decl.Tests.Count == 0 ? wb.Diagnostics : [.. wb.Diagnostics.Concat(Findings(wb)).OrderBy(d => d.Line)];
+    /// <para>And what is to be said of what its texts quote (<see cref="Workbook.QuoteFindings"/>), of the texts put together so far.</para>
+    public static IReadOnlyList<Diagnostic> All(Workbook wb)
+    {
+        bool variants = wb.Decl.Scenarios.Count + wb.Decl.Tests.Count > 0;
+        var quotes = wb.QuoteFindings();
+        if (!variants && quotes.Count == 0) return wb.Diagnostics;
+        IEnumerable<Diagnostic> all = wb.Diagnostics;
+        if (variants) all = all.Concat(Findings(wb));
+        return [.. all.Concat(quotes).OrderBy(d => d.Line)];
+    }
 }

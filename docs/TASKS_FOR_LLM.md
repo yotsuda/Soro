@@ -142,7 +142,10 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    some lines write, empty in the others. Do not copy a format of other logs: soro_inspectFile gives
    the format of these lines, its `[{タグN}]?` counted over them, and a column no line fills is said
    (SR239: a `[{x}]?` copied from an example was empty on every row). A format that reads no line at
-   all is refused, with the first line to hold against it (SR256); there is no `[{タグ}]*`.
+   all is refused, with the first line to hold against it (SR256); there is no `[{タグ}]*`. **Read
+   SR259**: rows with a line under them that begins with a day and a time. Such a line is most likely
+   a row the format did not read (written with a tag more, or without the `=>`), and it is counted
+   nowhere: look at the row it names (`TABLE at FILE:LINE`) and widen the format.
    **How much of a log a kind of row takes**: `col 行数 = lineCount()` (the row's own line and those
    under it), then `sum(行数)` of the rows against `sum(robot.行数)`: "97% of the log is one exception".
    **Summing up the errors of several sources**: group by the source too, `by 元, 型`, or a pivot of
@@ -275,7 +278,8 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    **A day nothing happened** is no row of a question grouped `by`: a pivot of `rows 日 = 時刻.date
    every day` has it, with 0. The first line of a log written in turn (`Robot1.log` beside
    `Robot.log`) is where the file begins, not where what it says began. So a 0 of a day before it is
-   "no row left", not "nothing happened": in a pivot over several logs, leave such days empty,
+   "no row left", not "nothing happened": in a pivot over several logs, leave such days empty (the
+   value at the margin, not `min(robot.時刻)` in the pivot, which there is of each day's own rows),
    `value 記録の初日 = min(robot.時刻).date` at the margin and `col 心拍 = if(日 < 記録の初日, empty, count(where 内容 has "HeartbeatV2"))`.
 7. **Large files** (millions of rows): a query with `where` and a mark by a condition go over every
    row once (seconds); `mark at` is instant. Query first, then mark the few rows found by `at`.

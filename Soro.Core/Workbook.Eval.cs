@@ -319,11 +319,27 @@ public sealed partial class Workbook
         return (Of(l) || Of(r)) && (l is not EmptyValue || Of(l)) && (r is not EmptyValue || Of(r));
     }
 
-    static ErrorValue EmptyOperand(Expr e, Ctx ctx)
+    ErrorValue EmptyOperand(Expr e, Ctx ctx)
     {
         var text = ctx.Formula.Slice(e);
-        return Err("SR301", $"'{text}' is empty, and an empty cell is not zero: write '{text} ?? <value>' to say what it counts as");
+        // (What is added up of a source by its name, on a row of a table of several sources or of a pivot of one: of the
+        // rows of that source among this row's own, DESIGN.md §11.107, where the table whole was meant: `if(日 <
+        // min(robot.時刻).date, …)` in a pivot by day is empty on a day robot wrote nothing. Said with where to write it.)
+        string more = OfPartHere(e, ctx) is var (call, part) ? $". Here `{call}` is of the rows of '{part}' among this row's own (empty where it has none of them); of every row of '{part}', say it as a value at the margin: value NAME = {call}" : "";
+        return Err("SR301", $"'{text}' is empty, and an empty cell is not zero: write '{text} ?? <value>' to say what it counts as{more}");
     }
+
+    // An aggregate over a column of a source named as a table is (`min(robot.時刻)`), where that name is a source of the
+    // row's table: the call as written, and the source.
+    (string Call, string Part)? OfPartHere(Expr e, Ctx ctx) => e switch
+    {
+        CallExpr { IsAggregate: true, Arg: PathExpr { Segs: [NameSeg part, NameSeg, ..] } } c when _tables.ContainsKey(part.Name) && IsPartHere(part.Name, ctx) => (ctx.Formula.Slice(c), part.Name),
+        CallExpr c => c.Args.Select(a => OfPartHere(a, ctx)).FirstOrDefault(found => found != null) ?? (c.Arg != null ? OfPartHere(c.Arg, ctx) : null),
+        MemberExpr m => OfPartHere(m.Of, ctx),
+        UnaryExpr u => OfPartHere(u.Operand, ctx),
+        BinaryExpr b => OfPartHere(b.Left, ctx) ?? OfPartHere(b.Right, ctx),
+        _ => null,
+    };
 
     Value EvalPath(PathExpr p, Ctx ctx)
     {
@@ -849,7 +865,11 @@ public sealed partial class Workbook
         // (How many lines of the file the row is: its own and those under it, up to the next row; a stack trace under an
         // error. What `next(line() by file()) - line()` came to in three columns, and not for the last row of each file.
         // The line breaks of its record: the lines under a row are kept in it as such, read or left out. DESIGN.md §11.127.)
-        if (c.Name == "lineCount") return table.Segments.Count > 0 ? new NumberValue(Math.Max(1, table.RecordAt(row).Newlines), Unit.None) : EmptyValue.Instance;
+        // (The last record of a file that does not end with a line break has one more line than breaks.)
+        if (c.Name == "lineCount")
+            return table.Segments.Count == 0 ? EmptyValue.Instance
+                : table.RecordAt(row) is var record && record.Text is [.., not ('\n' or '\r')] ? new NumberValue(record.Newlines + 1, Unit.None)
+                : new NumberValue(Math.Max(1, record.Newlines), Unit.None);
         // (The line as the file has it: of rows of JSON, and of a text whose columns the book names, the first row is the
         // first line; of a CSV file, the line under its names.)
         // (A number that names a line, as a year does: written without a separator, 28889, as `mark at` takes it.)

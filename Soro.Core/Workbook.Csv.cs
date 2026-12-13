@@ -683,12 +683,12 @@ public sealed partial class Workbook
         // column before it is empty on every row. Said once, as what it is, with a line to hold against the format, and
         // the book is not one that can be read (75,242 lines came so, the book was written, and four findings said one
         // column each was empty. DESIGN.md §11.127). Told by the columns before the last: a pattern of one column has none.
-        if (t.Decl.Pattern != null && t.RowCount > 0 && PatternRows.Names(t.Decl.Pattern) is var groups
-            && (t.Decl.Rest != null ? groups : groups[..^1]) is { Length: > 0 } lead && lead.All(name => empty.Any(c => c.Name == name))
-            && t.Find(PatternRows.Names(t.Decl.Pattern, t.Decl.Rest)[^1]) is { } whole)
+        // (Told of the records, not of the columns found empty: a column the book gives a type is not among those.)
+        if (ReadsNone(t) is { } unread)
         {
-            string line = TextReport.OneLine(whole.Raw is { Count: > 0 } raw ? raw[0] : "", 200);
-            Say(new Diagnostic("SR256", Severity.Error, $"the format (or pattern) of '{t.Name}' reads none of its {t.RowCount:#,0} lines: each stands as a row of its own, whole in '{whole.Name}'. The first: `{line}`. Every line is read the same way, from its start: what is written between the columns is on the line as it is written, a blank where the line has one. soro_inspectFile gives a format that reads the file", 0, t.Name), t.Decl.At);
+            string line = TextReport.OneLine(unread, 200);
+            string whole = PatternRows.Names(t.Decl.Pattern!, t.Decl.Rest)[^1];
+            Say(new Diagnostic("SR256", Severity.Error, $"the format (or pattern) of '{t.Name}' reads none of its {t.RowCount:#,0} lines: each stands as a row of its own, whole in '{whole}'. The first: `{line}`. Every line is read the same way, from its start: what is written between the columns is on the line as it is written, a blank where the line has one. soro_inspectFile gives a format that reads the file", 0, t.Name), t.Decl.At);
             return;
         }
         foreach (var c in empty)
