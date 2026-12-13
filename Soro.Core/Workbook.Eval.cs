@@ -478,7 +478,7 @@ public sealed partial class Workbook
                     if (wrong != null) return Err("SR310", wrong);
                     v = new RowValue(table.Name, at);
                 }
-                else if (table.Keys.Count == 0) return Err("SR211", $"'{head}' has no key, so its rows cannot be named, nor counted to (the second today is another tomorrow): take a row by what it is, first({head}), last({head}), first({head} where …); or add `key` under table {head}; or name a row of a file by its place, {head}[\"Robot.log:120\"]");
+                else if (table.Keys.Count == 0) return Err("SR211", $"'{head}' has no key, so its rows cannot be named, nor counted to (the second today is another tomorrow): take a row by what it is, first({head}), last({head}), first({head} where …); {(PairOf(table) != null ? "" : $"or add `key` under table {head}; ")}or name a row of a file by its place, {head}[\"{(table.RowCount > 0 ? PlaceName(table, 0) : null) ?? "Robot.log:120"}\"] (the column `at` shows it: {head} show at)");
                 else
                 {
                     if (index.Keys.Count != table.Keys.Count)
@@ -1202,6 +1202,78 @@ public sealed partial class Workbook
         return BoolValue.Of(c.Name == "after" ? at > moment && (within == null || at <= moment + within) : at < moment && (within == null || at >= moment - within));
     }
 
+    // `last(uia where 内容 has "x" during 未完)`: the rows of the time a row of a pair stands for. From when it began
+    // to when it ended, both among them; of one that did not end, until the next of the pair began, whatever its `by`
+    // (what is told by time alone runs one at a time), and with none after it, with no end. What `after X before Y`
+    // cannot say: `before` nothing is before nothing, no row, as a mark not found has to be; so the last of a pair
+    // found nothing, and the length of time was guessed (`within 4min`). Asked for three times. DESIGN.md §11.167.
+    // (`during ジョブ` in a column of the pair `ジョブ`, or of a table made from it: this row of it.)
+    Value During(CallExpr c, Ctx ctx)
+    {
+        var on = ctx;
+        while (on != null && on.Table == null) on = on.Outer;
+        if (on?.Table is not { } t) return Err("SR216", "`during` is said of the rows of a table: count(TABLE where … during ROW), ROW a row of a pair");
+        if (TimeOf(t) is not { } time) return Err("SR216", $"'{t.Name}' has no column of times to tell `during` by");
+        var outer = on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null);
+        var standing = outer;
+        while (standing != null && standing.Table == null) standing = standing.Outer;
+        Value than = c.Args[0] is PathExpr { Segs: [NameSeg named] } && standing?.Table is { } here && here.Find(named.Name) == null
+                && _tables.TryGetValue(named.Name, out var meant) && PairOf(meant) is { } theirs && ReferenceEquals(PairOf(here), theirs)
+            ? new RowValue(here.Name, standing.Row)
+            : Eval(c.Args[0], outer);
+        if (than is ErrorValue) return than;
+        if (than is EmptyValue) return BoolValue.False;
+        string said = ctx.Formula.Slice(c.Args[0]);
+        if (than is not RowValue row || PairOf(Of(row)) is not { } pair)
+            return Err("SR303", $"`during` takes a row of a pair (what began and ended: `during first(ジョブ where 終了 = empty)`), but '{said}' is {(than is RowValue other ? $"a row of '{other.Table}', which is no pair" : Kind(than))}: of a time, `after … before …`");
+        var of = Of(row);
+        var (startName, endName) = (pair.Decl.PairStart!.Value.Name, pair.Decl.PairEnd!.Value.Name);
+        if (of.Find(startName) is not { } startAt || of.Find(endName) is not { } endAt) return Err("SR303", $"'{of.Name}' has not the columns '{startName}' and '{endName}' of the pair '{pair.Name}'");
+        if (Moment(Read(of, row.Row, startAt)) is not { } start) return BoolValue.False;
+        if (Moment(Read(t, on.Row, time)) is not { } at) return BoolValue.False;
+        if (at < start) return BoolValue.False;
+        if (Moment(Read(of, row.Row, endAt)) is { } end) return BoolValue.Of(at <= end);
+        var starts = Starts(pair);
+        int next = Array.BinarySearch(starts, start.AddTicks(1));
+        if (next < 0) next = ~next;
+        return BoolValue.Of(next >= starts.Length || at < starts[next]);
+    }
+
+    // The pair a table is, or is made from (`table 未完 from ジョブ`): its rows are rows of the pair.
+    TableData? PairOf(TableData? of)
+    {
+        for (int depth = 0; of != null && depth < 32; depth++, of = of.Decl.SourceTable is { } from && from != of.Name && _tables.TryGetValue(from, out var under) ? under : null)
+            if (of.Decl is { IsPair: true, PairStart: not null, PairEnd: not null }) return of;
+        return null;
+    }
+
+    // When the rows of a pair began, every one of them (whatever the pair's `where` keeps), in the order of time.
+    DateTime[] Starts(TableData pair)
+    {
+        lock (_starts)
+        {
+            if (_starts.TryGetValue(pair, out var known)) return known;
+            var (from, column) = (pair, pair.Find(pair.Decl.PairStart!.Value.Name));
+            if (_tables.TryGetValue(pair.Decl.SourceTable ?? "", out var source)
+                && source.Columns.FirstOrDefault(c => c.Decl?.Name == pair.Decl.PairStart!.Value.Name && source.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl) && p.Pivot == pair.Name)) is { } made)
+                (from, column) = (source, made);
+            var times = new List<DateTime>();
+            if (column != null)
+            {
+                Note(from.Rows);
+                AllCellsOf(from, column);
+                for (int r = 0; r < from.RowCount; r++)
+                    if (Moment(GetCell(from, r, column)) is { } began) times.Add(began);
+            }
+            times.Sort();
+            var starts = times.ToArray();
+            _starts.Add(pair, starts);
+            return starts;
+        }
+    }
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, DateTime[]> _starts = new();
+
     // The column of times of a table, as `around` and `marked within` tell its rows by: asked once for a table.
     Column? TimeOf(TableData t) => _timeOf.GetValue(t, _ => new Tuple<Column?>(TimeColumn(t))).Item1;
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, Tuple<Column?>> _timeOf = new();
@@ -1213,6 +1285,7 @@ public sealed partial class Workbook
 
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2) return AfterOrBefore(c, ctx);
+        if (c.Name == "during" && c.Args.Count == 1) return During(c, ctx);
         if (c.Name == "rowOf") return RowAround(c, ctx);
         if (c.Name == "above") return LineAbove(c, ctx);
         // (`内容 line has all ("a", "b")`: see the parser.)
@@ -1399,6 +1472,7 @@ public sealed partial class Workbook
         // (`after 開始`: what it is after is read where the formula stands, of the row asking, be its name a column of
         // these rows too. Found once for all, every row was told the first row after the first of them.)
         CallExpr { Name: "after" or "before", IsAggregate: false, Args: [var than, ..] } => than is DateLit or DateTimeLit,
+        CallExpr { Name: "during", IsAggregate: false } => false,
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
         _ => false,
     };

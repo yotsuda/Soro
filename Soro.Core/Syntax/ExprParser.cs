@@ -395,11 +395,14 @@ public sealed class ExprParser
             // the `where` after `after` was refused in words that did not name `after`. DESIGN.md §11.153.)
             // (Of any aggregate: `count(節 where … after 印 before 印.終了)`, `sum(ms after 開始 within 5s)`. What `first`
             // took, `count` refused, and the same rows were written again as `時刻 >= 印.時刻 and …`. DESIGN.md §11.157.)
-            while (IsWord("after") || IsWord("before") || IsWord("where"))
+            // (`during ROW`: of the time a row of a pair stands for, to its end, or of one that did not end, until the
+            // next began. No `within`: it has its length. DESIGN.md §11.167.)
+            while (IsWord("after") || IsWord("before") || IsWord("during") || IsWord("where"))
             {
                 if (IsWord("where")) { _pos++; var also = Coalesce(); where = where == null ? also : Binary("and", where, also); continue; }
                 var word = Take();
                 var of = Coalesce();
+                if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW within 2min`)");
                 // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
                 // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)
                 Expr? within = null;

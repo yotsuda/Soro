@@ -34,11 +34,14 @@ went wrong for others", after the two sections on logs.
    the levels, the commonest kinds of row. Do not start from the levels.
 4. Then what the overview points at, by questions of your own: `全体 show count() by 元, 型 =
    shape(firstLine(内容))`, `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`.
-5. When it ran and when it stopped: a pivot of `rows 発信, 区間 = runs(時刻 gap 10min)`. What was begun and
+5. When it ran and when it stopped: a pivot of `rows 発信, 区間 = runs(時刻 gap 10min)` (`hide 区間`
+   under it where the number of the run says nothing: the rows stay apart). What was begun and
    not ended (a job, a request): a `pair` (`soro_inspectFile` writes it for a log whose columns say so: "Its rows begin and end something").
 6. Read about what you found: `全体 around TIME within 30s`, `全体 at FILE:LINE` for a row whole.
 7. Mark the rows that carry the finding (`mark NAME = first(全体 where …)`), and write a `page` whose
-   numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand. Where
+   numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand. How
+   they are said, once at the margin of the book: `times "yyyy-MM-dd HH:mm:ss"` for a time, `spans
+   "d日h時間m分s秒"` for a length of time (19秒, 6日14時間: in the language of the page). Where
    the finding is when, or where things gather, one chart of the pivot that shows it; where it is a
    row, none.
 8. Read the findings of the book after each change: SR259 (lines not read), SR261 (rows not in the order of
@@ -370,9 +373,12 @@ pair ジョブ from 実行
 ```
 
 - Not ended: `ジョブ where 終了 = empty`. The rest is in "Logs: lines that took long", 2.
-- The next error of each, not one of what began after it: `col 次の開始 = next(開始)` under the pair,
-  then `first(全体 where 重さ >= "Error" after 開始 before 次の開始)` (`before` with nothing: no end). A
-  length of time (`within 1min`) is a guess.
+- **What was written while one ran: `during ROW`**, a row of the pair (or of a table made from it).
+  `last(uia where 内容 has "GetAttachableWindows" during 未完B)`, `count(全体 where 重さ >= "Error" during
+  first(ジョブ where 終了 = empty))`; in a column of the pair, of each of its rows: `col エラー =
+  count(全体 where 重さ >= "Error" during ジョブ)`. From its start to its end; of one that did not end,
+  until the next of the pair begins, and of the last, to the end of the log. A length of time
+  (`within 4min`) is a guess, and `before` a row not found finds nothing.
 - `after` and `before` take a row (`after 印`, a mark; `after first(ジョブ)`), a time (`after 開始`, a
   column of this row; `after max(終わらない.開始)`), or a time written out.
 - Say what begins and ends by a column only those rows fill (`soro_inspectFile` says which), a
@@ -577,7 +583,9 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A share was written by hand** beside counts that were quoted: "93%". It was 74%.
 - **A row was found by eye and named by its line**, and a time typed: when the data changed, the
   page did not. `mark NAME = first(…)`, then `{{ NAME.時刻 }}`. (How a quoted time is written is said
-  once for the book, `times "yyyy-MM-dd HH:mm:ss"` at the margin: no `text(…, "…")` around each.)
+  once for the book, `times "yyyy-MM-dd HH:mm:ss"` at the margin, and a length of time with `spans
+  "d日h時間m分s秒"` beside it: `{{ B.時刻 - A.時刻 }}` is then 19秒, 5分24秒, 6日14時間 (its two largest
+  parts). No `text(…, "…")` around each.)
 - **A day was written by hand for "from the day after"**: `時刻 >= 2026-09-12 00:00:00`. By the row
   it is after, it holds when the data grows: `時刻.date > 最初の失敗.時刻.date`; and "the largest", by
   `first(TABLE where … sort COLUMN desc)`, not by the day it happened to be on.

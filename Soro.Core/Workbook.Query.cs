@@ -292,13 +292,21 @@ public sealed partial class Workbook
             int each = Math.Max(MinRowsAMoment, maxRows / moments.Count);
             // (How many rows of each are given: `rows` is of them all, shared out. A question of four moments and 506
             // rows did not say whether its 80 were of each or of all. DESIGN.md §11.144.)
-            if (about.Count > each) told.AppendLine($"(Of each moment, its first {each} rows: `rows` is shared among the moments. More of one: ask about that moment alone.)");
+            if (about.Count > each) told.AppendLine($"(Of each moment, its first {each} rows, rows alike one after another as one: `rows` is shared among the moments. More of one: ask about that moment alone.)");
             foreach (var m in moments)
             {
                 var its = about.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList();
                 told.AppendLine();
                 told.AppendLine($"― {Format(new DateTimeValue(m))}: {its.Count} rows");
-                if (its.Count > 0) TextReport.Grid(told, this, t, [.. its.Take(each)], its.Count, totals: false, only, places: true);
+                if (its.Count == 0) continue;
+                // (More than are given: rows alike that stand one after another are given by their first, and how many
+                // each stands for is said. The twenty rows of a moment were one warning written twenty times, a DLL's
+                // name apart, and the question was asked again with a `where` to see past them. DESIGN.md §11.167.)
+                var runs = its.Count > each ? Alike(t, its, only ?? t.Shown, time) : null;
+                var given = runs == null ? its : [.. runs.Select(run => run.Row)];
+                TextReport.Grid(told, this, t, [.. given.Take(each)], its.Count, totals: false, only, places: true);
+                if (runs?.Take(each).Where(run => run.Count > 1).ToList() is { Count: > 0 } folded)
+                    told.AppendLine($"  (rows alike, one after another, are given by their first: {string.Join(", ", folded.Take(8).Select(run => $"{PlaceName(t, run.Row) ?? RowLabel(t, run.Row)} ×{run.Count}"))}{(folded.Count > 8 ? ", …" : "")})");
             }
             return told.ToString().TrimEnd();
         }
@@ -308,6 +316,28 @@ public sealed partial class Workbook
         return told.ToString().TrimEnd();
     }
     const int MostMomentsApart = 12, MinRowsAMoment = 10;
+
+    // Rows in runs of rows alike: the same in every column shown but the time, a text by its shape (`shape()`: numbers,
+    // ids, paths and names in quotes apart) of its first line. The first row of each run, and how many rows it is of.
+    List<(int Row, int Count)> Alike(TableData t, List<int> rows, IReadOnlyList<Column> columns, Column time)
+    {
+        string Kind(int r) => string.Join('\u0001', columns.Where(c => !ReferenceEquals(c, time) && c.Name != "at").Select(c => GetCell(t, r, c) switch
+        {
+            DateTimeValue => "",
+            TextValue { S: var s } => Shape(s.AsSpan().IndexOfAny('\r', '\n') is >= 0 and var end ? s[..end] : s),
+            var v => Format(v),
+        }));
+        var runs = new List<(int Row, int Count)>();
+        string? last = null;
+        foreach (var r in rows)
+        {
+            var kind = Kind(r);
+            if (kind == last) runs[^1] = (runs[^1].Row, runs[^1].Count + 1);
+            else runs.Add((r, 1));
+            last = kind;
+        }
+        return runs;
+    }
 
     // The rows of a table about some moments, as `around MOMENTS WINDOW` says them (times as a formula writes them, or a
     // column of times of another table, each of its rows a moment), with the column of times they are told by, the

@@ -223,7 +223,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   many lines of its file a row is, with those under it: how much of a log one exception takes.
 - **What begins and ends is a row**: `pair ジョブ from 実行` with `start 開始 = …`, `end 終了 = …` and `by jobId`
   under it is a row for each job begun, with when it ended and how long it took; what never ended has
-  no end, and an end with nothing begun before it is counted.
+  no end, and an end with nothing begun before it is counted. What other tables wrote while one ran:
+  `count(全体 where 重さ >= "Error" during ROW)` (to its end; of one that did not end, until the next begins).
 - **A long row of a log is searched whole**: a row shows 500 characters of the lines under it (a stack
   trace), and what searches the column or reads it to its end (`has`, `ends`, `match`, `exception`,
   `firstLine`) reads the row from its file, all of it. What a page asks in `{{ }}` and is not answered
