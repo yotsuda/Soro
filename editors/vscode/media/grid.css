@@ -783,7 +783,9 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
     color: var(--vscode-editor-foreground); background: color-mix(in srgb, var(--vscode-button-background, #888) 30%, var(--head)); box-shadow: -8px 0 0 var(--head), 4px 0 0 var(--head);
     font: inherit; font-weight: 600; text-align: center; white-space: nowrap; cursor: pointer; }
 .tab-list[hidden] { display: none; }
-.tab-list:hover { background: color-mix(in srgb, var(--vscode-button-background, #888) 50%, var(--head)); }
+.tab-list:hover { background: color-mix(in srgb, var(--vscode-button-background, #888) 42%, var(--head)); }
+/* (Pressed, while its list is open: darker, and let into the bar, as a key that is held down.) */
+.tab-list.on { background: color-mix(in srgb, var(--vscode-button-background, #888) 62%, var(--head)); box-shadow: -8px 0 0 var(--head), 4px 0 0 var(--head), inset 0 2px 4px rgba(0, 0, 0, 0.35); padding-top: 2px; }
 .tab-list:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -2px; }
 #tabsMenu .item { display: flex; gap: 10px; justify-content: space-between; }
 #tabsMenu .item .rows { color: var(--soft); font-size: 0.85em; }

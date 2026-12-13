@@ -1468,13 +1468,17 @@
     tabsList.type = 'button';
     tabsList.hidden = true;
     tabsBar.prepend(tabsList);
-    tabsList.addEventListener('click', e => { e.stopPropagation(); if (tabsMenu.hidden) showTabs(); else tabsMenu.hidden = true; });
-    document.addEventListener('mousedown', e => { if (!tabsMenu.hidden && !tabsMenu.contains(e.target) && e.target !== tabsList) tabsMenu.hidden = true; }, true);
+    // (A button that stays pressed while its list is open, and is let up when it closes: pressed again, it closes it.)
+    const closeTabs = () => { tabsMenu.hidden = true; tabsList.classList.remove('on'); tabsList.setAttribute('aria-expanded', 'false'); };
+    tabsList.setAttribute('aria-haspopup', 'listbox');
+    tabsList.setAttribute('aria-expanded', 'false');
+    tabsList.addEventListener('click', e => { e.stopPropagation(); if (tabsMenu.hidden) showTabs(); else closeTabs(); });
+    document.addEventListener('mousedown', e => { if (!tabsMenu.hidden && !tabsMenu.contains(e.target) && e.target !== tabsList) closeTabs(); }, true);
     function showTabs() {
         const all = tabsOf();
         const kinds = [['tabsPages', one => one.page], ['tabsTables', one => one.table && !one.table.pivot], ['tabsPivots', one => one.table && one.table.pivot], ['tabsCharts', one => one.chart]];
         const open = one => {
-            tabsMenu.hidden = true;
+            closeTabs();
             if (one.table) { if (one.table.name !== table) useTable(one.table, false); else drawTabs(); }
             else if (one.chart) { if (one.chart.name !== table) useChart(one.chart); else drawTabs(); }
             else if (one.page.name !== table) usePage(one.page); else drawTabs();
@@ -1527,10 +1531,12 @@
                 if (next) mark(items.indexOf(next));
                 e.preventDefault();
             } else if (e.key === 'Enter') { if (at >= 0 && !items[at].item.hidden) open(items[at].one); e.preventDefault(); }
-            else if (e.key === 'Escape') { tabsMenu.hidden = true; tabsList.focus(); e.preventDefault(); }
+            else if (e.key === 'Escape') { closeTabs(); tabsList.focus(); e.preventDefault(); }
             e.stopPropagation();
         };
         tabsMenu.hidden = false;
+        tabsList.classList.add('on');
+        tabsList.setAttribute('aria-expanded', 'true');
         const box = tabsList.getBoundingClientRect();
         tabsMenu.style.top = box.bottom + 2 + 'px';
         tabsMenu.style.left = Math.max(4, Math.min(box.left, document.documentElement.clientWidth - tabsMenu.offsetWidth - 4)) + 'px';
