@@ -63,7 +63,7 @@ public sealed partial class Workbook
         // (A row that was cut and could not be read from its file, which is gone or was written anew: searched as it is
         // kept, and said. DESIGN.md §11.134.)
         if (Interlocked.Read(ref counted[0]) is > 0 and var unread)
-            answer = $"(Not looked through: {(unread == 1 ? "a row that was cut" : $"{unread:#,0} rows that were cut")} could not be read whole from {(unread == 1 ? "its file" : "their files")}, gone or written anew since the book was read; searched as far as a row keeps, {PatternRows.MostCarried} characters of the lines under it. Read the book again (soro_readBook).)\n{answer}";
+            answer = $"(Not looked through: {(unread == 1 ? "a row that was cut" : $"{unread:#,0} rows that were cut")} could not be read whole from {(unread == 1 ? "its file" : "their files")} (a file gone or written anew since the book was read: read the book again, soro_readBook; or one written in UTF-16, which SR265 of the book says); searched as far as a row keeps, {PatternRows.MostCarried} characters of the lines under it.)\n{answer}";
         // (`and` and `or` side by side without parentheses: how it was read, before the answer, where it is read before the
         // rows are (after a table of 60 rows it was passed over). DESIGN.md §11.105, §11.108.)
         if (MixedIn(text) is { } read) answer = $"(`and` and `or` without parentheses: read as {read}. Write the parentheses as it is meant.)\n{answer}";
@@ -1711,7 +1711,8 @@ public sealed partial class Workbook
             return names;
         }
         if (Known(table, 0) is not { } columns) return null;
-        var other = new HashSet<string>(decl.Values.Select(v => v.Name).Concat(decl.Tables.Select(t => t.Name))) { "empty", "true", "false" };
+        // (`at`: where a row is written, in a condition as `show at` shows it.)
+        var other = new HashSet<string>(decl.Values.Select(v => v.Name).Concat(decl.Tables.Select(t => t.Name))) { "empty", "true", "false", "at" };
 
         // The formulas of the question: the condition, the keys and what is asked of a question that groups.
         var formulas = new List<string>();

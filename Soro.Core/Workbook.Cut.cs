@@ -139,14 +139,14 @@ public sealed partial class Workbook
     // (Kept with the text, not with the book: a book made of the one before takes its cells as they were, without
     // reading them anew. Where its lines are is as it was when the cell was read; were the file written anew since, what
     // is read there would not go on from what the cell holds, and the cell stays as it is kept.)
-    sealed record CutRow(string File, int Line, int Lines, string? Only);
+    sealed record CutRow(string File, int Line, int Lines, string? Only, string? End = null);
     static readonly ConditionalWeakTable<string, CutRow> _cutAt = new();
 
     Value CutAt(Value v, TableData t, int row)
     {
         if (v is TextValue { S: var s } && t.Decl.Pattern != null && t.Segments.Count > 0 && IsCut(s) && !_cutAt.TryGetValue(s, out _)
             && Place(t, row) is var (file, _, line) && file.Length > 0)
-            _cutAt.AddOrUpdate(s, new CutRow(file, line - 1, Math.Max(1, t.RecordAt(row).Newlines), t.Decl.Lines));
+            _cutAt.AddOrUpdate(s, new CutRow(file, line - 1, Math.Max(1, t.RecordAt(row).Newlines), t.Decl.Lines, t.Decl.Sections.FirstOrDefault(x => x.StartsWith("\tend\t", StringComparison.Ordinal))?[5..]));
         return v;
     }
 
@@ -171,7 +171,14 @@ public sealed partial class Workbook
             // comes after it in the file put in the mark's place.
             var only = at.Only is { } wanted ? PatternRows.Reading(wanted) : null;
             var under = new System.Text.StringBuilder();
-            for (int i = 1; i < lines.Length; i++) under.Append('\n').Append(only == null || only.IsMatch(lines[i]) ? lines[i] : "");
+            // (Of a section, to the line it ends with: what follows is of no section, and is not in the cell.)
+            var ends = at.End is { } closing ? PatternRows.Reading(closing) : null;
+            bool ended = false;
+            for (int i = 1; i < lines.Length; i++)
+            {
+                under.Append('\n').Append(!ended && (only == null || only.IsMatch(lines[i])) ? lines[i] : "");
+                if (ends != null && !ended) ended = ends.IsMatch(lines[i]);
+            }
             string carried = under.ToString(), kept = s[..mark];
             if (kept.Length == 0) whole = carried.Trim();
             // (As much of them as the cell may hold: its 500 characters, and the line breaks between, which are not counted.)
@@ -194,7 +201,7 @@ public sealed partial class Workbook
 
     // What a question looks through: the column before `has` or `ends` (`内容 has "x"`, `firstLine(内容) has "x"`), and the one
     // in a function that reads a text to its end.
-    [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)*\s+(?:not\s+)?(?:has|ends)\b|\b(?:match|exception|body|len|right)\s*\(\s*(?:[A-Za-z]+\s*\(\s*)*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)")]
+    [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)*\s+(?:not\s+)?(?:has|ends)\b|\b(?:match|matchAll|matchCount|rightOf|exception|body|len|right)\s*\(\s*(?:[A-Za-z]+\s*\(\s*)*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)")]
     private static partial Regex LooksThrough();
 
     // A column looked through in its first line alone: `firstLine(内容) has "x"`, `firstLine(robot.内容) ends "x"`.
@@ -269,7 +276,7 @@ public sealed partial class Workbook
 
     // What searches a column itself, and so reads a cell that was cut whole: the column straight before `has` or `ends`
     // (`内容 has "x"`, `robot.内容 not has "x"`), and the one a function that reads to the end is given (`match(内容, …)`).
-    [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s+(?:not\s+)?(?:has|ends)\b|\b(?:match|exception|len|right)\s*\(\s*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*[,)]")]
+    [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s+(?:not\s+)?(?:has|ends)\b|\b(?:match|matchAll|matchCount|rightOf|exception|len|right)\s*\(\s*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*[,)]")]
     private static partial Regex SearchesItself();
 
     // `firstLine(内容)`, `firstLine(robot.内容)`, wherever it stands in a formula: the first line of a column.
@@ -318,8 +325,63 @@ public sealed partial class Workbook
             string where = string.Join(", ", lines.Take(MostLinesSaid).Select(f => $"{LineOf(f.At)} ({f.What})")) + (lines.Count > MostLinesSaid ? $" and {lines.Count - MostLinesSaid} more" : "");
             Say(new Diagnostic("SR258", Severity.Info, $"{(lines.Count == 1 ? "A line" : $"{lines.Count} lines")} of the book {(lines.Count == 1 ? "searches" : "search")} a text that is cut, and what {(lines.Count == 1 ? "it comes" : "they come")} to may miss rows: {(lines.Count == 1 ? "line" : "lines")} {where}. {same.Key}", 0), lines[0].At);
         }
+        SayNotReadWhole();
     }
     const int MostLinesSaid = 12;
+
+    // A column a table calculates that is empty on every row of one of its files and filled on most rows of the others:
+    // a file written otherwise than the formula reads, or read otherwise than the others. Said, for nothing else
+    // shows it: the column is a column, and its empty cells are counted as the rest are. (`状態 = match(本文, …)` was
+    // empty on all 151 rows of one file and all 192 of another, and 25 failures of 55 were not counted: it was seen by
+    // chance. DESIGN.md §11.154.) Of tables of no more than a hundred thousand rows: every cell of the column is read.
+    void SayEmptyInAFile()
+    {
+        const int MostRows = 100_000, FewestOfAFile = 10;
+        foreach (var t in Tables)
+        {
+            if (t.Decl.SourceFile == null || t.Groups != null || t.Files.Count < 2 || t.RowCount > MostRows || t.RowCount < 2 * FewestOfAFile) continue;
+            var made = t.Columns.Where(c => c.Decl?.Formula != null && c.Raw == null).Take(16).ToList();
+            if (made.Count == 0) continue;
+            var fileOf = new string[t.RowCount];
+            for (int row = 0; row < t.RowCount; row++) fileOf[row] = Place(t, row).File;
+            var rowsOf = fileOf.GroupBy(f => f).ToDictionary(g => g.Key, g => g.Count());
+            if (rowsOf.Count(f => f.Value >= FewestOfAFile) < 2) continue;
+            foreach (var c in made)
+            {
+                var filled = new Dictionary<string, int>();
+                for (int row = 0; row < t.RowCount; row++)
+                    if (Read(t, row, c) is not (EmptyValue or ErrorValue or TextValue { S.Length: 0 })) filled[fileOf[row]] = filled.GetValueOrDefault(fileOf[row]) + 1;
+                var none = rowsOf.Where(f => f.Value >= FewestOfAFile && !filled.ContainsKey(f.Key)).OrderByDescending(f => f.Value).ToList();
+                if (none.Count == 0 || none.Count * 2 > rowsOf.Count) continue;
+                int others = rowsOf.Where(f => filled.ContainsKey(f.Key)).Sum(f => f.Value), theirs = filled.Values.Sum();
+                if (theirs * 2 < others) continue;
+                Say(new Diagnostic("SR266", Severity.Info, $"'{c.Name}' is empty on every row of {(none.Count == 1 ? $"{Path.GetFileName(none[0].Key)} ({none[0].Value:#,0} rows)" : $"{none.Count} files ({string.Join(", ", none.Take(3).Select(f => $"{Path.GetFileName(f.Key)}: {f.Value:#,0} rows"))}{(none.Count > 3 ? ", …" : "")})")}, and filled on {theirs:#,0} of the {others:#,0} rows of the other files of '{t.Name}': {(none.Count == 1 ? "that file" : "those files")} may be written otherwise than `{c.Decl!.Formula!.Text}` reads (look at a row: `{t.Name} where {c.Name} = empty top 3`), or it is as it should be", 0, t.Name, c.Name), c.Decl!.At);
+            }
+        }
+    }
+
+    // The tables that keep rows cut, of files whose lines cannot be read again where a row is searched (UTF-16; a file
+    // gone): what searches such a row searches what is kept of it, and says so here, once, for the book. (Of Shift_JIS
+    // it was so too, and nothing was said: a column of `match(本文, …)` was empty on every long row of two files, and
+    // 25 failures of 55 were not counted. DESIGN.md §11.154.)
+    void SayNotReadWhole()
+    {
+        foreach (var t in Tables)
+        {
+            if (t.Decl.Pattern == null || t.Files.Count == 0 || CutOf(t) is not var (column, rows, first) || rows == 0) continue;
+            var not = t.Files.Where(f => !WholeLines.Readable(f)).ToList();
+            if (not.Count == 0)
+            {
+                // (And tried, on the first of them: a row that is not found again in its file, whatever the reason, is
+                // said and not passed over.)
+                if (Read(t, first, column) is TextValue { S: var kept } && IsCut(kept) && ReferenceEquals(Whole(kept), kept) && Place(t, first) is var (file, _, line))
+                    Say(new Diagnostic("SR265", Severity.Warning, $"{rows:#,0} {(rows == 1 ? "row" : "rows")} of '{t.Name}' {(rows == 1 ? "holds" : "hold")} more in '{column.Name}' than a row keeps ({PatternRows.MostCarried} characters of the lines under it), and the first of them was not found again in its file ({Path.GetFileName(file)}:{line}): what `has`, `match`, `len` and the like say of such rows is of what is kept, and may miss what stands after it. Its lines are not where they were read (the file written anew meanwhile: read the book again; or lines that end otherwise than the file is read by)", 0, t.Name), t.Decl.At);
+                continue;
+            }
+            string why = not.Any(File.Exists) ? "written in UTF-16 or UTF-32, where a line is not found by its bytes" : "gone";
+            Say(new Diagnostic("SR265", Severity.Warning, $"{rows:#,0} {(rows == 1 ? "row" : "rows")} of '{t.Name}' {(rows == 1 ? "holds" : "hold")} more in '{column.Name}' than a row keeps ({PatternRows.MostCarried} characters of the lines under it), and {(not.Count == 1 ? "its file" : $"{not.Count} of its files")} cannot be read again where a row is searched ({Path.GetFileName(not[0])}{(not.Count > 1 ? ", …" : "")}: {why}). What `has`, `match`, `len` and the like say of those rows is of what is kept, and may miss what stands after it: {(why == "gone" ? "put the file back" : "save the file as UTF-8, and read that")}", 0, t.Name), t.Decl.At);
+        }
+    }
 
     // ---- rows of files that are not in the order of their times (DESIGN.md §11.133) ----
     //

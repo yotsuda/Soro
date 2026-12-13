@@ -24,7 +24,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "shape", "level", "exception", "firstLine", "body"];
+    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "shape", "level", "exception", "firstLine", "body"];
 
     // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
@@ -206,7 +206,7 @@ public sealed partial class Workbook
         {
             s = "";
             // (What reads a text to its end, or searches it, reads a cell that was cut whole, from its file: §11.134.)
-            if (args[i] is TextValue t) { s = i == 0 && c.Name is "match" or "exception" or "len" or "right" ? Whole(t.S) : t.S; return null; }
+            if (args[i] is TextValue t) { s = i == 0 && c.Name is "match" or "matchAll" or "matchCount" or "rightOf" or "exception" or "len" or "right" ? Whole(t.S) : t.S; return null; }
             return Err("SR303", $"{c.Name} needs a text, but '{Written(i)}' is {Kind(args[i])}" + (args[i] is NumberValue or DateValue or DateTimeValue ? $": text({Written(i)}) makes one" : ""));
         }
         Value? WholeOf(int i, out int n)
@@ -357,9 +357,23 @@ public sealed partial class Workbook
                 if (args[2] is not (TextValue or EmptyValue)) return Err("SR303", $"replace puts a text in, but '{Written(2)}' is {Kind(args[2])}");
                 return old.Length == 0 ? new TextValue(s) : new TextValue(s.Replace(old, (args[2] as TextValue)?.S ?? ""));
             }
-            case "match":
+            case "leftOf" or "rightOf":
+            {
+                // What stands before, or after, the first place a text is written in another: leftOf("Install - C:\x.inf",
+                // " - ") is Install. Where it is not written: all of the text before it, nothing after it. (A title
+                // of `KIND - WHAT` was cut by replace(題, match(題, " - (.*)$") ?? "", ""). DESIGN.md §11.154.)
+                if (count != 2) return Usage($"{c.Name}(TEXT, \"MARK\"): what stands {(c.Name == "leftOf" ? "before" : "after")} the first MARK in the text ({c.Name}(題, \" - \"))");
+                if (TextOf(0, out var whole) is { } badText) return badText;
+                if (TextOf(1, out var sign) is { } badSign) return badSign;
+                int found = sign.Length == 0 ? -1 : whole.IndexOf(sign, StringComparison.Ordinal);
+                return c.Name == "leftOf" ? new TextValue(found < 0 ? whole : whole[..found]) : found < 0 ? EmptyValue.Instance : new TextValue(whole[(found + sign.Length)..]);
+            }
+            case "match" or "matchAll" or "matchCount":
             {
                 // The part of a text a pattern finds: what its first group holds when it has one, else all it found.
+                // matchAll: of every place it finds, a line each; matchCount: how many places. (The errors of a section
+                // of a log, `^!!!`, are seven lines, and match gave the first. DESIGN.md §11.154.)
+                if (count != 2 && c.Name != "match") return Usage($"{c.Name}(TEXT, \"PATTERN\"): {(c.Name == "matchAll" ? "every part of the text the pattern finds, a line each" : "how many parts of the text the pattern finds")} ({c.Name}(本文, \"^!!!.*\"))");
                 if (count != 2) return Usage("match(TEXT, \"PATTERN\"): a regular expression; with a group, what the group holds (match(内容, \"code=(\\d+)\"))");
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (TextOf(1, out var pattern) is { } badPattern) return badPattern;
@@ -377,7 +391,14 @@ public sealed partial class Workbook
                 {
                     // (A line ends at \n: `$` would not see the end of a line ended by \r\n.)
                     var m = rx.Match(!s.Contains('\r') ? s : s.Replace("\r\n", "\n"));
+                    if (c.Name == "matchCount") return new NumberValue(m.Success ? rx.Count(!s.Contains('\r') ? s : s.Replace("\r\n", "\n")) : 0, Unit.None);
                     if (!m.Success) return EmptyValue.Instance;
+                    if (c.Name == "matchAll")
+                    {
+                        var each = new List<string>();
+                        for (var one = m; one.Success; one = one.NextMatch()) each.Add((one.Groups.Count > 1 ? one.Groups[1].Value : one.Value).TrimEnd());
+                        return new TextValue(string.Join("\n", each));
+                    }
                     return new TextValue(m.Groups.Count > 1 ? m.Groups[1].Value : m.Value);
                 }
                 catch (RegexMatchTimeoutException) { return Err("SR303", $"the pattern '{pattern}' took too long on '{(s.Length > 40 ? s[..40] + "…" : s)}'"); }

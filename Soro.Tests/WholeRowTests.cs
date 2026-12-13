@@ -100,7 +100,7 @@ public class WholeRowTests
         WholeLines.CloseAll();
         File.Delete(Path.Combine(dir, "Other.log"));
         var gone = Asked(wb, "count(other where 内容 has \"far needle\")");
-        Assert.StartsWith("(Not looked through: a row that was cut could not be read whole from its file, gone or written anew since the book was read", gone);
+        Assert.StartsWith("(Not looked through: a row that was cut could not be read whole from its file (a file gone or written anew since the book was read", gone);
         Assert.Contains("=> 0", gone);
     }
 }

@@ -167,6 +167,30 @@ Under `table`:
 | `day fileDate()`, `day 2026-12-01` | the day of the times read as `{NAME:time}`; a time an hour or more earlier than the line before is of the next day |
 | `rest 本文` | the lines under a row go into a column of that name, not the last column |
 | `lines "REGEX"` | only the lines this finds are read; the others are left out first |
+| `begin ">>>  [{題}]"`, `find "…{時刻:datetime …}"`, `end "<<<  [Exit"` | a log written in sections of many lines, a section a row (below) |
+
+**A log written in sections** (each begins with a line of one mark and ends with a line of another,
+its time on a line inside it: Windows' device install log). `soro_inspectFile` gives it:
+
+```
+table 節 from "setupapi*.log"
+  begin ">>>  [{題}]"
+  find ">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"
+  find "<<<  [Exit status: {状態:word}"
+  find "<<<  [Exit status: {_}({終了コード})"
+  end "<<<  [Exit status"
+  col 誤り数 = matchCount(本文, "^!!!")
+  sort 時刻
+```
+
+- `begin`: the line a section begins with, written as a `format`. The lines before the first are no rows.
+- `find`: a column of what the first line of the section written so holds; the line may begin with
+  blanks and go on after what is written. A type as in a format (`datetime FORMAT`, `int`, `level`).
+  A `find` for each thing wanted: there is no `(…)?` in it.
+- `end`: how the line a section ends with begins. What follows, to the next `begin`, is of no section.
+- The lines of a section are in `本文` (or the column `rest` names): `本文 has "…"`,
+  `matchAll(本文, "^!!!.*")`. They are read whole from the file where they are searched, however many.
+- How a file is written (UTF-8, Shift_JIS) is told from the file; nothing is written for it.
 
 **In a `format`**:
 - `{NAME}` runs to the next blank, or to what is written straight after it (`{pid}:{tid}:` to each
@@ -216,6 +240,8 @@ that is not the order of time, SR261 says so, and what to write.
 | SR256 | the format reads none of the lines: refused, with the first line to hold against it |
 | SR259 | lines left unread that begin with a day and a time, as rows do: they stand under the row above, and are no rows |
 | SR261 | the rows are not in the order of their times: files named one by one that were written over the same hours, or one file that is not in order |
+| SR265 | rows longer than a row keeps, of a file that cannot be read again where they are searched (UTF-16): `has`, `match`, `len` see what is kept |
+| SR266 | a calculated column empty on every row of one file and filled in the others: that file is written otherwise than the formula reads |
 
 ### 3.3 A table of several sources
 
@@ -319,7 +345,7 @@ number, a time or a length copied from a table.
 | groups | `{{ 全体 show 件数 = count() by 発信 having 件数 > 1000 }}` |
 | the rows about a moment | `{{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}` (of a few moments, the rows of each under its time) |
 | the marked rows, with those about them | `{{ robot show 時刻, 内容 marked 2 }}` (a ★ before the marked ones) |
-| where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Robot.log:75177`) |
+| where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Robot.log:75177`); in a condition too, `where at = "Robot.log:75177"` |
 | what a sentence claims, held against the data | `{{ check count(robot where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264); a check of the book by its label, `{{ check "始まったものは終わる" }}` |
 | a value as code | between backticks: `` `{{ first(全体).at }}` `` (a value, not rows) |
 | the braces themselves | `\{{`; in a `~~~` block they are as written |
@@ -405,7 +431,9 @@ Of a few marks or moments, the rows of each come under it.
 | `text(v)`, `text(v, "FORMAT")` | a value as a text |
 | `number(t)`, `date(t, "FORMAT")`, `datetime(t, "FORMAT")` | a text read: a time written in a way of its own, `datetime(when, "dd/MM/yyyy HH:mm:ss")` |
 | `len`, `trim`, `lower`, `upper`, `left(t, n)`, `right(t, n)`, `mid(t, from, n)`, `replace(t, old, new)` | a text taken apart. Texts are put together with `+` (`level + ": " + message`) |
-| `match(t, "REGEX")` | what the pattern finds (with a group: what it holds; nothing found: empty) |
+| `match(t, "REGEX")` | what the pattern finds (with a group: what it holds; nothing found: empty). `^` and `$` are the start and end of each line of the text: no `(?m)` |
+| `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(本文, "^!!!")`) |
+| `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty) |
 | `shape(t)` | a message without what differs from one to the next: `by shape(内容)` |
 | `level(t)` | a log's level however it is written: Trace, Debug, Info, Warn, Error, Fatal (`INF`, `Information` and `I` are Info; another text stays) |
 | `exception(t)` | the first exception a text names, with what it says on its line: `System.TimeoutException: Connect timed out` |

@@ -50,16 +50,31 @@ static class WholeLines
         try
         {
             var (encoding, mark) = PatternRows.EncodingOf(path);
-            if (encoding is UTF8Encoding || encoding.IsSingleByte)
+            // (Any way of writing in which the byte of a line feed is a line feed and nothing else: UTF-8, the single
+            // bytes, and Shift_JIS and its like, whose second bytes are never that one. Not UTF-16 or UTF-32. Shift_JIS
+            // was left out with them, and a row of a Japanese Windows' log was searched as far as it is kept, 500
+            // characters, without a word: 25 failures of 55 were not counted. DESIGN.md §11.154.)
+            if (encoding.CodePage is not (1200 or 1201 or 12000 or 12001))
             {
                 var starts = new List<long> { mark };
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
                 stream.Position = mark;
                 var buffer = new byte[1 << 20];
                 long at = mark, line = 0;
+                int two = TwoBytes(encoding);
+                bool taken = false;   // (the first byte of the next buffer is the second of two)
                 for (int n; (n = stream.Read(buffer)) > 0; at += n)
-                    for (int i = 0; (i = Array.IndexOf(buffer, (byte)'\n', i, n - i)) >= 0; i++)
-                        if (++line % Step == 0) starts.Add(at + i + 1);
+                {
+                    int i = taken ? 1 : 0;
+                    taken = false;
+                    while (i < n)
+                    {
+                        int feed = Feed(buffer, i, n, two, out bool open);
+                        if (feed < 0) { taken = open; break; }
+                        if (++line % Step == 0) starts.Add(at + feed + 1);
+                        i = feed + 1;
+                    }
+                }
                 made = new Index(info.Length, info.LastWriteTimeUtc, [.. starts], encoding);
             }
         }
@@ -67,6 +82,30 @@ static class WholeLines
         Indexes[path] = made;
         return made;
     }
+
+    // An encoding of two bytes a character (Shift_JIS: 1; the others, a first byte of 0x81 to 0xFE: 2), else 0. In
+    // these a first byte takes the byte after it, whatever it is: a character cut short at the end of a line takes
+    // the line feed, and the two lines are one, as the file is read through (see PatternRows.Cuts). The lines are
+    // counted here as they are there. DESIGN.md §11.154.
+    static int TwoBytes(Encoding encoding) => encoding.CodePage switch { 932 => 1, 936 or 949 or 950 or 54936 or 51949 or 51936 or 20936 => 2, _ => 0 };
+
+    static bool First(byte b, int two) => two == 1 ? b is >= 0x81 and <= 0x9F or >= 0xE0 and <= 0xFC : two == 2 && b is >= 0x81 and <= 0xFE;
+
+    // The next line feed in bytes[from..to] that is one; -1 when there is none (`open`: the last byte is a first of two).
+    static int Feed(byte[] bytes, int from, int to, int two, out bool open)
+    {
+        open = false;
+        if (two == 0) return Array.IndexOf(bytes, (byte)'\n', from, to - from);
+        for (int i = from; i < to; i++)
+        {
+            if (bytes[i] == (byte)'\n') return i;
+            if (First(bytes[i], two)) { if (++i >= to) open = true; }
+        }
+        return -1;
+    }
+
+    /// <summary>Whether the lines of a file can be read so: not when it is gone, or written in UTF-16 or UTF-32.</summary>
+    public static bool Readable(string path) => IndexOf(path) != null;
 
     static Open Borrow(string path)
     {
@@ -124,11 +163,12 @@ static class WholeLines
             int skip = (int)(first % Step);
             var lines = new List<string>(count);
             var buffer = new byte[Math.Min(MostBytes, Math.Max(1 << 14, count * 256))];
-            int held = 0, seen = 0, lineStart = 0;
+            int held = 0, seen = 0, lineStart = 0, two = TwoBytes(index.Encoding);
             bool end = false;
             while (lines.Count < count)
             {
-                int feed = held > seen ? Array.IndexOf(buffer, (byte)'\n', seen, held - seen) : -1;
+                // (Of two bytes a character: looked for from the start of the line, where no character is half read.)
+                int feed = held > seen ? Feed(buffer, two == 0 ? seen : lineStart, held, two, out _) : -1;
                 if (feed < 0)
                 {
                     if (end)

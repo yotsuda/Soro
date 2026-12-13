@@ -527,6 +527,9 @@ public sealed partial class Workbook
             var source = ctx.Table?.Source;
             if (ctx.Table?.Groups != null && source?.Find(head) != null)
                 return Err("SR208", $"'{head}' is a column of '{source.Name}', and each row of '{ctx.Table.Name}' stands for several of its rows: use an aggregate like sum({head})");
+            // (`where at = "Robot.log:120"`: where a row is written, as `show at` shows it and `TABLE at FILE:LINE` takes
+            // it, in a condition too, when no column is called so. DESIGN.md §11.154.)
+            if (head == "at" && p.Segs.Count == 1 && ctx.Table != null) return PlaceName(ctx.Table, ctx.Row) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
             var known = new List<string>();
             if (ctx.Table != null) known.Add($"columns of '{ctx.Table.Name}': {ColumnNames(ctx.Table)}");
             if (_values.Count > 0) known.Add($"values: {string.Join(", ", _values.Keys)}");
@@ -1015,12 +1018,12 @@ public sealed partial class Workbook
     internal static readonly string[] FunctionNames =
     [
         "if", "round", "abs", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
-        "replace", "match", "shape", "level", "exception", "firstLine", "body", "file", "stem", "ext", "path", "folder", "folderPath",
+        "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "shape", "level", "exception", "firstLine", "body", "file", "stem", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "lineCount", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next",
     ];
 
-    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, leftOf, rightOf, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same

@@ -89,6 +89,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | parts with marks between (`[37608:26292:1213/145234.444:WARNING:file.cc(748)] …`, a browser's) | `format "[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}"`: a column runs to what is written after it |
 | many files of a folder written alike, a few otherwise | `from "*.txt" except "cef_log*", "gameoverlay_*"` with the one `format`; `col 元 = stem()` |
 | no time, a level first (`3 info using npm`) | `format "{番号:int} {重さ:level} {内容}"`: rows in the order written; nothing is asked of them by time |
+| sections of many lines, the time inside (`>>>  [title]` … `<<<  [Exit status: …]`, Windows' setupapi) | `begin ">>>  [{題}]"`, a `find "…{時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"` for each thing a line inside holds, `end "<<<  [Exit status"`: a section a row, its lines in `本文` |
 | columns at fixed places | `widths 8, 12, 20` (`soro_inspectFile` gives them) |
 | the Windows event log | written out as CSV first (below) |
 | a line no format says | `pattern "REGEX"`, its named groups the columns |
@@ -480,6 +481,9 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **Files written over the same hours were read one after another**: `first(studio where 時刻 >= …)`
   gave a row of 14:15:20 where one of 14:13:41 was. (The files of a pattern are now put together by
   time; files named one by one are not, and SR261 says so.)
+- **A column was empty in all of one file**, and no one saw: a formula that read the other files
+  did not read that one (25 failures of 55 were not counted). SR266 says such a column now; SR265
+  a file whose long rows cannot be read again. Read both before a count is believed.
 - **A start and an end were matched by the words of the message**: `開始されました` on one machine,
   `started` on another. The column only those rows fill is the same in any language.
 - **A 0 of a day before the log's first line** was read as "nothing happened": it was "no row left".

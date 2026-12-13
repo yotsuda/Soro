@@ -235,6 +235,36 @@ public static partial class PatternRows
     static (string Type, int Width)? WidthOf(string text) =>
         Regex.Match(text, @"^(?:(?!datetime\b)([A-Za-z]+)\s+)?(\d{1,4})$") is { Success: true } m && int.Parse(m.Groups[2].Value) > 0 ? (m.Groups[1].Value, int.Parse(m.Groups[2].Value)) : null;
 
+    /// <summary>
+    /// What a `find` takes from the lines of a section: of each column it names, the pattern that finds it (its one
+    /// group; the line may begin with blanks, and go on after what is written) and its type as the format says it.
+    /// `find "Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"`. DESIGN.md §11.154.
+    /// </summary>
+    public static List<(string Name, string Pattern, string Type)> Found(string format)
+    {
+        var columns = Regex.Matches(format.Replace("{{", "\u0001\u0001").Replace("}}", "\u0002\u0002"), @"\{\s*([^{}:]+?)\s*(?::\s*([^{}]*?)\s*)?\}")
+            .Select(m => (Name: m.Groups[1].Value, Type: m.Groups[2].Value)).Where(c => c.Name != Unkept).ToList();
+        if (columns.Count == 0) throw new Syntax.SyntaxException("a `find` names what it finds, a column in braces: find \"Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"");
+        string whole = LineBegins(format, keep: true);
+        return [.. columns.Select(c => (c.Name,
+            Regex.Replace(whole, @"\(\?<([^<>!=]+)>", m => m.Groups[1].Value == c.Name ? "(" : "(?:"),
+            WidthOf(c.Type) is var (of, _) ? of : c.Type))];
+    }
+
+    /// <summary>
+    /// The pattern of a line that begins as a format says, after any blanks, whatever follows: the line a section ends
+    /// with, `end "&lt;&lt;&lt;  [Exit status"`. (`keep`: with its columns as the groups they are.)
+    /// </summary>
+    public static string LineBegins(string format, bool keep = false)
+    {
+        string rx;
+        if (!format.Replace("{{", "").Contains('{'))
+            rx = "^" + string.Concat(Regex.Split(format.Replace("{{", "{").Replace("}}", "}").Trim(), @"(\s+)").Where(r => r.Length > 0).Select(r => char.IsWhiteSpace(r[0]) ? @"\s+" : Regex.Escape(r))) + ".*$";
+        else rx = FromFormat(format.TrimEnd() + " {" + Unkept + "}") is var read && read.EndsWith(@"\s+(?:.*)$", StringComparison.Ordinal) ? read[..^@"\s+(?:.*)$".Length] + ".*$" : read;
+        rx = @"^[ \t]*" + rx[1..];
+        return keep ? rx : Regex.Replace(rx, @"\(\?<([^<>!=]+)>", "(?:");
+    }
+
     /// <summary>The name of what a format reads and does not keep: `[{_}]`. No column has it.</summary>
     public const string Unkept = "_";
 
@@ -676,6 +706,11 @@ public static partial class PatternRows
         // than once on a line (a name written twice, or a group inside a repeat): asked once, not of every row.
         readonly int[] _groups = [.. names.Select(rx.GroupNumberFromName)];
         readonly bool[] _twice = [.. names.Select(n => MayRepeat(rx.ToString(), n))];
+        // (A log written in sections, `begin` and `end`: the lines before the first section are no rows, and those after
+        // the line a section ends with are not of it. DESIGN.md §11.154.)
+        readonly bool _sections = levels?.Contains("\tbegin") == true;
+        readonly Regex? _end = levels?.FirstOrDefault(l => l.StartsWith("\tend\t", StringComparison.Ordinal)) is { } ends ? Compiled(ends[5..]) : null;
+        bool _ended;
         string[]? _row;
         readonly StringBuilder _carried = new();   // what goes on the row's last column, from the lines under it
         int _cutAt = -1;                            // where in it the cell was cut (past MostCarried); -1: it holds every line
@@ -727,12 +762,14 @@ public static partial class PatternRows
                 if (_level != null) for (int c = 0; c < row.Length; c++) if (_level[c]) row[c] = Workbook.Level(row[c]);
             if (_stamp != null) for (int c = 0; c < row.Length; c++) if (_stamp[c] is { } how) row[c] = Stamped(row[c], how, asOf);
                 _row = row;
+                _ended = false;
                 clock?.Date(_row);
             }
             else if (_row != null)
             {
-                Put(line);
+                Under(line);
             }
+            else if (_sections) writer.Write('\n');
             else
             {
                 // (Before the first row: a row of its own, the line in its last column.)
@@ -747,6 +784,17 @@ public static partial class PatternRows
         // and nothing after it. (A line too long was left out whole, and the shorter ones after it still went on: a body
         // of one line of JSON came to nothing, and a text with its middle gone read as if it were whole. DESIGN.md §11.117.)
         // (The line breaks go on all the same, so that the rows after it keep their lines.)
+        // A line under the row: on it, but for those after the line its section ends with, which are as empty lines.
+        void Under(ReadOnlySpan<char> line)
+        {
+            if (_ended) { _blanks++; return; }
+            Put(line);
+            if (_end != null)
+            {
+                try { _ended = _end.IsMatch(line.ToString()); } catch (RegexMatchTimeoutException) { }
+            }
+        }
+
         void Put(ReadOnlySpan<char> line)
         {
             int room = _cutAt >= 0 ? 0 : MostCarried - _carried.Length;
@@ -771,6 +819,7 @@ public static partial class PatternRows
             _cutAt = other._cutAt;
             _left = other._left;
             _blanks = other._blanks;
+            _ended = other._ended;
         }
 
         // The head of the next piece, on the row open here: each of its first lines as it would be taken, then the rest
@@ -779,7 +828,7 @@ public static partial class PatternRows
         {
             foreach (var (kind, text, count) in head.First)
                 if (kind == Line.Empty) _blanks += count;
-                else Put(text);
+                else Under(text);
             if (head.Others > 0)
             {
                 _carried.Append('\n', checked((int)(_blanks + head.Breaks)));

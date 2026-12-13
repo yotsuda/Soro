@@ -19,7 +19,7 @@ public static class Inspector
         var (lines, pattern, format, tags) = PatternRows.Guessed(path);
         if (pattern == null) return null;
         var sb = new StringBuilder();
-        sb.AppendLine($"{name} is a text, not rows: its lines begin with a time{(format != null && !format.Contains(":datetime") && !format.Contains(":time}") ? ", or with a level" : "")} (a log written as text). A table reads each line by a regular expression whose named groups are the columns; a line it does not find goes on the row above (a stack trace under its error).");
+        sb.AppendLine($"{name} is a text, not rows: its lines begin with a time{(format != null && !format.Contains(":datetime") && !format.Contains(":time}") ? ", or with a level" : "")} (a log written as text). A table reads each line by a regular expression whose named groups are the columns; a line it does not find goes on the row above (a stack trace under its error).{Written(path)}");
         sb.AppendLine();
         sb.AppendLine("Its first lines:");
         foreach (var line in lines.Select(Workbook.WithoutSecrets)) sb.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
@@ -84,10 +84,94 @@ public static class Inspector
     // A text that is neither rows of JSON nor lines that begin with a time Soro knows (a log whose first lines are a
     // header, or whose time is written in a way of its own): its first lines and the kinds of its lines, so the pattern
     // can be written from them. (DESIGN.md §11.100: a `.log` was said to hold no rows of JSON, and nothing more.)
+    // A log written in sections: lines that begin with a mark of three signs or more (`>>>`), each followed in time by
+    // lines that begin with another (`<<<`), and a time on some of them. The start of a table that reads a section as
+    // a row: `begin`, a `find` for each time, `end`. Null: it is not written so. (Windows' device install log,
+    // setupapi: "no time at the start of its lines" was all that was said of it. DESIGN.md §11.154.)
+    // How a file is written, when it is not UTF-8: said, so that what was told of it is seen (and a file read wrongly is
+    // known for one). DESIGN.md §11.154.
+    static string Written(string path)
+    {
+        try { return PatternRows.EncodingOf(path).Encoding is var e && e is not UTF8Encoding ? $" It is read as {e.WebName} (told from its bytes: no UTF-8)." : ""; }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    internal static List<string>? Sections(string path)
+    {
+        var lines = PatternRows.AllLines(path).Select(l => l.TrimEnd()).Where(l => l.Length > 0).Take(6000).ToList();
+        static string Sign(string l) => Regex.Match(l, @"^([^\p{L}\p{Nd}\s\[\]()""'])\1{2,}(?=\s)") is { Success: true } m ? m.Value : "";
+        var signed = lines.Select(l => (Line: l, Sign: Sign(l))).Where(x => x.Sign.Length > 0).ToList();
+        var signs = signed.GroupBy(x => x.Sign).Where(g => g.Count() >= 4).OrderByDescending(g => g.Count()).Take(4).Select(g => g.Key).ToList();
+        if (signs.Count < 2) return null;
+        // Which opens: the one the first of them begins with. Which closes: the one that stands straight before the
+        // next that opens, most often. (Another sign inside a section, `!!!` on the lines of its errors, is neither.)
+        var marked = signed.Where(x => signs.Contains(x.Sign)).ToList();
+        string open = marked[0].Sign;
+        var before = Enumerable.Range(1, marked.Count - 1).Where(i => marked[i].Sign == open && marked[i - 1].Sign != open).Select(i => marked[i - 1].Sign).ToList();
+        if (before.Count < 2) return null;
+        string close = before.GroupBy(s => s).OrderByDescending(g => g.Count()).First().Key;
+        if (before.Count(s => s == close) * 10 < before.Count * 9) return null;
+        var of = marked.Where(x => x.Sign == open || x.Sign == close).ToList();
+        // The line a section begins with: the first of its sign after one of the other; the line it ends with: the last
+        // of the other before the next that begins.
+        var begins = new List<string>();
+        var ends = new List<string>();
+        for (int i = 0; i < of.Count; i++)
+        {
+            if (of[i].Sign == open && (i == 0 || of[i - 1].Sign == close)) begins.Add(of[i].Line);
+            if (of[i].Sign == close && (i + 1 == of.Count || of[i + 1].Sign == open)) ends.Add(of[i].Line);
+        }
+        if (begins.Count < 3 || ends.Count < 3 || Math.Abs(begins.Count - ends.Count) > Math.Max(2, begins.Count / 5)) return null;
+        static string Said(string text) => text.Replace("{", "{{").Replace("}", "}}");
+        var draft = new List<string>();
+        var bracket = Regex.Match(begins[0], @"^(\S+\s+)\[.*\]$");
+        bool titled = bracket.Success && begins.Count(b => Regex.IsMatch(b, @"^\S+\s+\[.*\]$")) * 10 >= begins.Count * 9;
+        draft.Add(titled ? $"  begin \"{Said(bracket.Groups[1].Value)}[{{題}}]\"" : $"  begin \"{Said(Regex.Match(begins[0], @"^\S+\s+").Value)}{{題:text}}\"");
+        // A time on a line of each sign: what stands before it, and how it is written.
+        var stamp = new Regex(@"(\d{4})([-/.])\d{2}\2\d{2}([ T])\d{2}:\d{2}:\d{2}(?:([.,])(\d{1,7}))?");
+        foreach (var (sign, name) in new[] { (open, "時刻"), (close, "終了") })
+        {
+            if (of.Where(x => x.Sign == sign).Select(x => (x.Line, At: stamp.Match(x.Line))).FirstOrDefault(x => x.At.Success) is not { Line: { } line, At: { } at }) continue;
+            string how = at.Groups[2].Value == "-" && at.Groups[4].Value != ":" ? "datetime"
+                : $"datetime yyyy{at.Groups[2].Value}MM{at.Groups[2].Value}dd{(at.Groups[3].Value == "T" ? "'T'" : " ")}HH:mm:ss{(at.Groups[4].Success ? at.Groups[4].Value + new string('f', Math.Min(3, at.Groups[5].Length)) : "")}";
+            draft.Add($"  find \"{Said(line[..at.Index])}{{{name}:{how}}}\"");
+        }
+        if (!draft.Any(d => d.Contains("{時刻:"))) return null;
+        // What the lines that end a section have alike at their start; and the word after it, how it ended.
+        string alike = ends[0];
+        foreach (var e in ends) { int n = 0; while (n < Math.Min(alike.Length, e.Length) && alike[n] == e[n]) n++; alike = alike[..n]; }
+        // (Up to its first `: `, when it has one: after it stands how the section ended, a word, which is a column.
+        // All of one file may have ended alike, and the lines be the same to their end.)
+        int colon = alike.IndexOf(": ", StringComparison.Ordinal);
+        if (colon > close.Length)
+        {
+            alike = alike[..colon];
+            if (ends.All(e => e.Length > colon + 2 && char.IsLetter(e[colon + 2]))) draft.Add($"  find \"{Said(alike)}: {{状態:word}}\"");
+        }
+        draft.Add($"  end \"{Said(alike.TrimEnd())}\"");
+        draft.Add("  sort 時刻");
+        return draft;
+    }
+
     static string AsLines(string path, string name)
     {
+        if (Sections(path) is { } sections)
+        {
+            var written = new StringBuilder();
+            written.AppendLine($"{name} is a text written in sections: each begins with a line of one mark and ends with a line of another, with many lines between, and its time is on a line inside it. A table reads a section as a row: `begin` the line it begins with, `find` what a line inside it holds (a column each), `end` the line it ends with. The lines of a section are in the column 本文.{Written(path)}");
+            written.AppendLine();
+            written.AppendLine("Its first lines:");
+            foreach (var line in PatternRows.AllLines(path).Take(14).Select(Workbook.WithoutSecrets)) written.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
+            written.AppendLine();
+            written.AppendLine("A start for the book (check it against the lines above, and change the names):");
+            written.AppendLine($"table <name> from {name}");
+            foreach (var l in sections) written.AppendLine(l);
+            written.AppendLine();
+            written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(本文, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `col 種類 = leftOf(題, \" - \")`.");
+            return written.ToString().TrimEnd();
+        }
         var sb = new StringBuilder();
-        sb.AppendLine($"{name} is a text: no rows of JSON, and no time Soro knows at the start of its lines. A table reads each line by a regular expression whose named groups are the columns (`pattern`); a line it does not find goes on the row above.");
+        sb.AppendLine($"{name} is a text: no rows of JSON, and no time Soro knows at the start of its lines. A table reads each line by a regular expression whose named groups are the columns (`pattern`); a line it does not find goes on the row above.{Written(path)}");
         sb.AppendLine();
         sb.AppendLine("Its first lines:");
         foreach (var line in PatternRows.AllLines(path).Take(12).Select(Workbook.WithoutSecrets)) sb.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
@@ -282,7 +366,7 @@ public static class Inspector
             int at = Array.FindIndex(lines, l => l.StartsWith("table <name> from ", StringComparison.Ordinal));
             if (at < 0) { apart.Add(g.Dir.Length > 0 ? $"{g.Dir}/{g.Name}" : g.Name); continue; }
             // (Without what is to be filled in, and what only says how it was read.)
-            string start = string.Join("\n", lines.Skip(at + 1).TakeWhile(l => l.Trim().Length > 0).Where(l => !l.Contains('<') && !l.TrimStart().StartsWith("// read so", StringComparison.Ordinal) && !l.TrimStart().StartsWith("// no key", StringComparison.Ordinal)));
+            string start = string.Join("\n", lines.Skip(at + 1).TakeWhile(l => l.Trim().Length > 0).Where(l => !Regex.IsMatch(l, @"<[^<>]+>") && !l.TrimStart().StartsWith("// read so", StringComparison.Ordinal) && !l.TrimStart().StartsWith("// no key", StringComparison.Ordinal)));
             // (A text no way to read was found for: no table of the book, which would be one that reads nothing. Named,
             // to be asked of and given a `pattern`. Logs of lines that begin with no time Soro knows were given as tables
             // of a first line alone, and the book as one to start from. DESIGN.md §11.147.)
@@ -417,6 +501,9 @@ public static class Inspector
                     Regex.Match(f, @"\{([^{}:]+):level(?:\s+\d+)?\}") is { Success: true } l ? l.Groups[1].Value : typed ? null : "重さ",
                     Regex.IsMatch(start, @"^\s*rest (\S+)", RegexOptions.Multiline) ? null : last?.Groups[1].Value, typed);
             }
+            // (Of sections: by the first time a `find` takes, and what they say is their lines.)
+            if (Regex.IsMatch(start, "^\\s*begin \"", RegexOptions.Multiline))
+                return (Regex.Match(start, @"^\s*find "".*\{([^{}:]+):datetime[^{}]*\}", RegexOptions.Multiline) is { Success: true } found ? found.Groups[1].Value : null, null, "本文", false);
             var columns = Regex.Matches(said, @"^([\p{L}_][\p{L}\p{Nd}_]*): (\w+)", RegexOptions.Multiline).Select(m => (Name: m.Groups[1].Value, Kind: m.Groups[2].Value)).ToList();
             return (columns.FirstOrDefault(c => c.Kind == "datetime").Name,
                 columns.FirstOrDefault(c => c.Kind == "text" && c.Name.ToLowerInvariant() is "level" or "severity" or "loglevel" or "lvl").Name,
@@ -506,7 +593,7 @@ public static class Inspector
         if (kinds.Count == 0) return sb.ToString().TrimEnd();
         sb.AppendLine();
         sb.AppendLine("A book to start from (soro_proposeBook with it as `text`; change the names). " + checkedSaid);
-        sb.AppendLine("Then `全体 overview`. What a file's own description says more (its first lines, the kinds of its lines, what looks like a secret): soro_inspectFile on the file or its pattern.");
+        sb.AppendLine($"Then `{(timed.Count > 1 ? "全体" : names.Count > 0 ? names[0] : "TABLE")} overview`. What a file's own description says more (its first lines, the kinds of its lines, what looks like a secret): soro_inspectFile on the file or its pattern.");
         sb.AppendLine();
         sb.AppendLine("```soro");
         sb.Append(draft);

@@ -292,6 +292,10 @@ public sealed class TableDecl(string name, Statement at)
     public string[] Clocks { get; set; } = [];
     public string[] Levels { get; set; } = [];        // the columns a `format` reads as levels, `{重さ:level}`
     public string[] Times { get; set; } = [];         // those it reads as a day and a time, `{時刻:datetime}`
+    // (A log written in sections, `begin`: `<tab>begin`, and `<tab>end<tab>REGEX` for the line a section ends with. With the
+    // levels and the stamps, what the lines are read by. `find`: what is found in the lines of a section, a column each.)
+    public string[] Sections { get; set; } = [];
+    public List<(string Format, Statement At)> Finds { get; } = [];
     public string[] Stamps { get; set; } = [];        // of those, the ones written their own way, `{時刻:datetime MM/dd/yyyy HH:mm:ss}`: `NAME<tab>FORMAT`
     /// <summary>
     /// `zone +09:00` under a table: the zone its times are of when they are written without one (a log of the clock of

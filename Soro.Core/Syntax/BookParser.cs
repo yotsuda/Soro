@@ -80,7 +80,7 @@ public static partial class BookParser
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "spans", "readonly", "mask", "colors", "style"];
-    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around"];
+    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
 
     internal static readonly string[] PairWords = ["by", "start", "end", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
@@ -136,6 +136,35 @@ public static partial class BookParser
         public void Finish()
         {
             foreach (var pair in Book.Tables.Where(t => t.IsPair)) Pair(pair);
+            // A table of sections: its lines in `本文` when `rest` names no column; each `find` a column of what the
+            // first line written so holds, read from that column as `match` reads (whole, past what a row keeps),
+            // and made what its type says. Before the columns the book writes, which may read them.
+            foreach (var t in Book.Tables.Where(t => t.Sections.Length > 0 || t.Finds.Count > 0))
+            {
+                bool sections = t.Sections.Contains("\tbegin");
+                if (!sections && t.Sections.Length > 0) { Say(t.At, "SR110", "`end` says where a section ends: it goes with `begin`, the line a section begins with"); continue; }
+                if (t.Pattern == null) { Say(t.Finds[0].At, "SR110", "`find` takes columns from the lines under a row of a text: it goes with `begin` (or `format` or `pattern`)"); continue; }
+                if (sections) t.Rest ??= "本文";
+                string under = t.Rest ?? PatternRows.Names(t.Pattern)[^1];
+                int at = 0;
+                foreach (var (format, said) in t.Finds)
+                    foreach (var (name, pattern, type) in PatternRows.Found(format))
+                    {
+                        if (t.Cols.Any(c => c.Name == name) || PatternRows.Names(t.Pattern, t.Rest).Contains(name))
+                        { Say(said, "SR110", $"'{name}' is a column of '{t.Name}' already: a `find` names a column of its own"); continue; }
+                        string found = $"match({under}, \"{pattern.Replace("\"", "\"\"")}\")";
+                        string formula = type switch
+                        {
+                            "level" => $"level({found})",
+                            "int" or "number" => $"number({found})",
+                            "date" => $"date({found})",
+                            "datetime" => $"datetime({found})",
+                            _ when type.StartsWith("datetime ", StringComparison.Ordinal) => $"datetime({found}, \"{type["datetime ".Length..].Trim().Replace("\"", "\"\"")}\")",
+                            _ => found,
+                        };
+                        t.Cols.Insert(at++, said.Read($"find {name} = {formula}", () => new ColDecl(name, said) { Formula = ExprParser.Parse(formula) }));
+                    }
+            }
             foreach (var pivot in Book.Tables.Where(t => t.IsPivot))
                 foreach (var c in pivot.Cols.Where(c => c.OfSource != null))
                 {
@@ -730,7 +759,8 @@ public static partial class BookParser
                 table.PairTime = RequireColumn(rest);
                 return null;
             }
-            else if (keyword is "start" or "end" or "time" or "by")
+            // (`end "…"` under a table that reads a file: the line a section ends with, see `begin`.)
+            else if (keyword is "start" or "end" or "time" or "by" && !(keyword == "end" && table.SourceFile != null && !table.IsPivot))
                 throw new SyntaxException($"'{keyword}' belongs under pair: `pair NAME from TABLE` is a row for each row that begins something, with the time of the row that ends it (under {(table.IsPivot ? "pivot: " + pivotWords : "table: " + tableWords)})");
 
             switch (keyword)
@@ -977,6 +1007,47 @@ public static partial class BookParser
                     table.DayAt = s;
                     return null;
                 }
+                // A log written in sections, each of many lines: `begin "FORMAT"` the line a section begins with (its columns
+                // as a format's), `find "FORMAT"` what is found in the lines of a section (a column each, of the first line
+                // written so), `end "FORMAT"` the line it ends with (what follows, to the next that begins, is of no
+                // section). The lines of a section are in `本文`, or the column `rest` names. DESIGN.md §11.154.
+                case "begin":
+                {
+                    if (table.SourceFile == null) throw new SyntaxException("`begin` says the line a section of a text file begins with: it stands under `table NAME from FILE.log`");
+                    if (table.Pattern != null) throw new SyntaxException("a text is read by one `format`, `pattern` or `begin`");
+                    if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `begin`, not both");
+                    var text = rest.Trim();
+                    if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the line a section begins with in quotes, as a format: begin \">>>  [{題}]\"");
+                    table.Pattern = PatternRows.Check(PatternRows.FromFormat(text[1..^1]));
+                    table.Clocks = PatternRows.Clocks(text[1..^1]);
+                    table.Levels = PatternRows.Levels(text[1..^1]);
+                    table.Times = PatternRows.Times(text[1..^1]);
+                    table.Stamps = PatternRows.Stamps(text[1..^1]);
+                    table.Sections = ["\tbegin", .. table.Sections];
+                    return null;
+                }
+                case "end":
+                {
+                    if (table.SourceFile == null) throw new SyntaxException("`end` says the line a section of a text file ends with: it stands under `table NAME from FILE.log`, with `begin`");
+                    if (table.Sections.Any(x => x.StartsWith("\tend\t", StringComparison.Ordinal))) throw new SyntaxException("`end` is said once for a table: the line a section ends with");
+                    var text = rest.Trim();
+                    if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write how the line a section ends with begins, in quotes: end \"<<<  [Exit status\"");
+                    table.Sections = [.. table.Sections, "\tend\t" + PatternRows.LineBegins(text[1..^1])];
+                    return null;
+                }
+                case "find":
+                {
+                    if (table.SourceFile == null) throw new SyntaxException("`find` takes columns from the lines of a section: it stands under `table NAME from FILE.log`, with `begin` (or `format` or `pattern`)");
+                    var text = rest.Trim();
+                    if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the line to find in quotes, as a format, its columns in braces: find \"Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"");
+                    // (Read here, so that what is wrong with it is said at its line.)
+                    _ = PatternRows.Found(text[1..^1]);
+                    table.Finds.Add((text[1..^1], s));
+                    return null;
+                }
+                // (Nothing says how a file is written: Soro tells it. Said, so that no copy of the file is made for it.)
+                case "encoding" or "charset" or "codepage":
+                    throw new SyntaxException($"`{keyword}` is not written: how a file is written is told from the file (UTF-8, UTF-16 by its mark, else Shift_JIS or the like), and soro_inspectFile says what it was told to be. A file read wrongly all the same is to be saved as UTF-8");
                 case "rest":
                 {
                     // `rest 本文`: the lines under a row go into a column of their own, not into the last group.

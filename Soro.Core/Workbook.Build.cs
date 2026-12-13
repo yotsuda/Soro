@@ -657,6 +657,7 @@ public sealed partial class Workbook
         CountSecrets();
         CountCut();
         SayCutSearches();
+        SayEmptyInAFile();
         SayTypedTimes();
         SayOutOfOrder(); SayPairs();
 
@@ -991,7 +992,7 @@ public sealed partial class Workbook
             MaskSecrets = d.MaskSecrets, ReadOnly = d.ReadOnly,
             // (How its lines are read, all of it: without these a table with a `sort` under it read its times of a day
             // without their day, its levels as written, and the lines under a row not into the column `rest` names.)
-            Rest = d.Rest, Day = d.Day, DayAt = d.DayAt, Clocks = d.Clocks, Levels = d.Levels, Stamps = d.Stamps, Times = d.Times, Zone = d.Zone,
+            Rest = d.Rest, Day = d.Day, DayAt = d.DayAt, Clocks = d.Clocks, Levels = d.Levels, Stamps = d.Stamps, Sections = d.Sections, Times = d.Times, Zone = d.Zone,
         };
         decl.Except.AddRange(d.Except);
         decl.Shape.AddRange(d.Shape.Where(s => !d.WhereLines.Contains(s) && s != d.SortAt && s != d.TopAt));

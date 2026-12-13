@@ -1452,7 +1452,7 @@ public class LspTests
         // At the start of a line under a table: the words a line starts with there. `col` is put in with a blank after it,
         // and then asks for the list again: the columns come without another key.
         var (words, items) = await At("  co");
-        Assert.Equal(["col", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "mark", "top", "mask", "lines", "rest", "around", "time", "zone", "day", "format", "pattern", "widths", "names", "note", "```md"], words);
+        Assert.Equal(["col", "key", "check", "warn", "total", "show", "hide", "where", "sort", "join", "left join", "full join", "stripes", "readonly", "mark", "top", "mask", "lines", "rest", "begin", "find", "end", "around", "time", "zone", "day", "format", "pattern", "widths", "names", "note", "```md"], words);
         // (What a finding about a word that is none lists is the same: here, under a pivot, and at the margin.)
         static void AsTheFindingSays(string[] listed, List<string> offered) => Assert.Equal(listed.Append("```md").Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
         AsTheFindingSays(BookParser.TableWords, words);
@@ -1601,7 +1601,7 @@ public class LspTests
 
         // After `=` in a table: its columns first (a formula is of the row), then what is called, the values, the other tables.
         var table = await At("  col more = ");
-        Assert.StartsWith("id price note twice if round abs text number timespan date datetime len trim lower upper left right mid replace match shape level exception firstLine body sum count avg", Labels(table));
+        Assert.StartsWith("id price note twice if round abs text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount leftOf rightOf shape level exception firstLine body sum count avg", Labels(table));
         Assert.EndsWith("limit byNote", Labels(table));
         // What is called is put in with its bracket, and the list opens again inside it; a table with its point.
         Assert.Contains(("round", "round(", true), table);
@@ -1624,7 +1624,7 @@ public class LspTests
         Assert.StartsWith("円 int number % date datetime timespan yearMonth text bool", Labels(await At("  col more = price : ")));
 
         // At the margin: a check and a value are formulas too (of no table: what is called, the values, the tables).
-        Assert.StartsWith("if round abs text number timespan date datetime len trim lower upper left right mid replace match shape level exception firstLine body sum", Labels(await At("check ")));
+        Assert.StartsWith("if round abs text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount leftOf rightOf shape level exception firstLine body sum", Labels(await At("check ")));
         Assert.EndsWith("limit items byNote", Labels(await At("check ")));
         Assert.Equal(Labels(await At("check ")), Labels(await At("warn ")));
         Assert.StartsWith("if round", Labels(await At("value x = ")));
