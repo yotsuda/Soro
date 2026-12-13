@@ -383,7 +383,8 @@ public sealed partial class Workbook
     string Asked(string text, int maxRows, bool? places)
     {
         // (Before the rows about moments: `… by 元 around …` counts those rows by a column.)
-        if (Grouped(text, maxRows) is { } grouped) return grouped;
+        if (Grouped(text, maxRows) is { } grouped)
+            return WhereAfterBy(text) && !grouped.StartsWith("cannot", StringComparison.Ordinal) ? "(`where` after `by` is read as a condition of the rows, as before it; a condition of the groups is `having`.)\n" + grouped : grouped;
         if (Around(text, maxRows) is { } nearby) return nearby;
         if (WholeRow(text) is { } whole) return whole;
 
@@ -913,6 +914,37 @@ public sealed partial class Workbook
         return found;
     }
 
+    // A time of day written to its second in a page, outside what it quotes (`10:56:00`, where `{{ 印.時刻 }}` would say
+    // it): typed by hand, it does not follow the data, and each of three sessions left some so, for the trouble of the
+    // quote (DESIGN.md §11.131). Said once for a page, with the lines. Not a day, nor a number of seconds: a heading says
+    // those too. Not in code, between backticks or in a block.
+    [GeneratedRegex(@"(?<![\d:.])\d{1,2}:\d{2}:\d{2}(?![\d:])")]
+    private static partial Regex TimeTyped();
+
+    void SayTypedTimes()
+    {
+        foreach (var page in Decl.Pages)
+        {
+            var typed = new List<(TextDecl Text, int Line, int Count)>();
+            foreach (var text in page.Texts)
+            {
+                bool block = false;
+                var lines = text.Text.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (lines[i].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; continue; }
+                    if (block) continue;
+                    string plain = Regex.Replace(Regex.Replace(lines[i], @"\{\{.*?\}\}", ""), "`[^`]*`", "");
+                    if (TimeTyped().Count(plain) is > 0 and var count) typed.Add((text, i, count));
+                }
+            }
+            if (typed.Count == 0) continue;
+            int times = typed.Sum(t => t.Count);
+            var said = new Diagnostic("SR260", Severity.Info, $"{(times == 1 ? "A time of day is" : $"{times} times of day are")} typed in the page '{page.Name}' ({(typed.Count == 1 ? "line" : "lines")} {string.Join(", ", typed.Take(MostLinesSaid).Select(t => LineOf(t.Text.At) + 1 + t.Line))}{(typed.Count > MostLinesSaid ? $" and {typed.Count - MostLinesSaid} more" : "")}): typed, a time does not follow the data. Quote it: a mark for the row (`mark 印 = first(TABLE where …)`) and {{{{ 印.時刻 }}}}; how long after another, {{{{ first(TABLE where … after 印).時刻 - 印.時刻 }}}}", 0);
+            lock (_said) _said.Add((typed[0].Text.At, 1 + typed[0].Line, said));
+        }
+    }
+
     // What stands in a text for `{{ question }}`: a unit of the book, made when a text is shown (a text that was not
     // changed, of a book whose tables it quotes were not, is not worked out again: DESIGN.md §11.3). What it is made of
     // is the question, and what the tables hide.
@@ -992,8 +1024,11 @@ public sealed partial class Workbook
         if (value is ErrorValue error) return Failed($"error {error.Code}: {error.Message}");
         // (A length of time of less than a second, in a sentence: `41ms`, as it is written in a formula, not `0:00:00.041`.
         // In a table it stands among others, all written alike. DESIGN.md §11.130.)
-        if (value is SpanValue { S: var span } && span != TimeSpan.Zero && span.Duration() < TimeSpan.FromSeconds(1) && span.Ticks % TimeSpan.TicksPerMillisecond == 0 && !ReadsMasked(question, value, null))
-            return Plain($"{span.Ticks / TimeSpan.TicksPerMillisecond}ms");
+        // (And a longer one by its two largest parts, the smaller rounded: `5min 24s`, `6d 14h`, for `0:05:24.075` and
+        // `6d 13:56:10`; a time as the book says times are written, `times "MM-dd HH:mm:ss"`. A page of twenty quotes was
+        // left with milliseconds in every sentence, or with numbers typed by hand instead. `text(…, "…")` says it exactly.)
+        if (value is SpanValue { S: var span } && span != TimeSpan.Zero && !ReadsMasked(question, value, null)) return Plain(SpanSaid(span));
+        if (value is DateTimeValue { T: var time } && Decl.Times is { } times && !ReadsMasked(question, value, null)) return Plain(time.ToString(times, System.Globalization.CultureInfo.InvariantCulture));
         return Plain(Shown(value, question));
     }
 
@@ -1081,8 +1116,14 @@ public sealed partial class Workbook
         if (TopLevel(tail, " sort ") is >= 0 and var sortAt) { sort = tail[(sortAt + 6)..].Trim(); tail = tail[..sortAt].Trim(); }
         string? having = null;
         if (TopLevel(tail + " ", " having ") is >= 0 and var havingAt) { having = tail[Math.Min(tail.Length, havingAt + 8)..].Trim(); tail = tail[..havingAt].Trim(); }
+        // A `where` after the keys (before `having`): of the rows, as one before `by` is. It could have been of the
+        // groups, and was not read (DESIGN.md §11.113); now the groups have a word of their own, `having`, it is the
+        // rows' alone, and the answer says how it was read (§11.131).
+        string? after = null;
+        if (TopLevel(" " + tail + " ", " where ") is >= 0 and var afterAt) { after = (" " + tail + " ")[(afterAt + 7)..].Trim(); tail = (" " + tail)[..afterAt].Trim(); }
         int where = TopLevel(head, " where ");
         string front = (where < 0 ? head : head[..where]).Trim(), condition = where < 0 ? "" : head[(where + 7)..].Trim();
+        if (after is { Length: > 0 }) condition = condition.Length > 0 ? $"({condition}) and ({after})" : after;
         int show = TopLevel(front, " show ");
         string table = (show < 0 ? front : front[..show]).Trim();
         var shown = show < 0 ? [] : TopLevelParts(front[(show + 6)..]).Where(a => a.Length > 0).ToList();
@@ -1098,8 +1139,12 @@ public sealed partial class Workbook
         }
         // (After `by`, a condition could be of the groups (SQL's HAVING, KQL's `where` after `summarize`) or of the rows:
         // not guessed. DESIGN.md §11.113.)
-        else if (TopLevel(" " + tail + " ", " where ") >= 0 || having != null && TopLevel(" " + having + " ", " where ") >= 0)
-            wrong = $"a `where` after `by` could be of the rows or of the groups, and is not read: of the rows, before `by` ({table} show count() where … by …); of the groups, `having` after the keys, by the names of what is shown ({table} show n = count() by … having n > 10)";
+        // (But one that adds up rows, or names what is shown of a group, is SQL's HAVING written from habit: read as a
+        // condition of the rows, `count() > 1` holds of every row, and the answer is of all of them without a word.)
+        else if (after is { Length: > 0 } && OfGroups(after, shown) is { } how)
+            wrong = $"`{after}` {how} is of the groups, and a `where` is of the rows: of the groups it is `having`, {table} show {(shown.Count > 0 ? string.Join(", ", shown) : "n = count()")} by {tail} having {(shown.Count > 0 ? after : "n > 1")}";
+        else if (after is { Length: 0 } || having != null && TopLevel(" " + having + " ", " where ") >= 0)
+            wrong = $"a `where` is of the rows, and stands before `having`, which is of the groups: {table} show n = count() where … by … having n > 10";
         else if (sort != null && TopLevel(" " + sort + " ", " having ") >= 0)
             wrong = $"`having` comes before `sort`, as the groups are chosen before they are put in order: {table} show n = count() by … having n > 10 sort n desc";
         else if (having is { Length: 0 })
@@ -1108,6 +1153,22 @@ public sealed partial class Workbook
             wrong = $"write the columns to group by after `by`: `{table} show count() by COLUMN`";
         return (table, shown, condition, keys, top, wrong ?? unread, sort, around, having);
     }
+
+    // Why a condition written after `by` is of the groups, not of the rows: it adds up rows without naming a table
+    // (`count() > 1`), or names what is shown of a group (`n > 2`, of `show n = count()`). Null: of the rows.
+    static string? OfGroups(string condition, List<string> shown)
+    {
+        Formula said;
+        try { said = ExprParser.Parse(condition); }
+        catch (SyntaxException) { return null; }
+        if (Aggregate(said.Root) != null) return "adds up rows, so it";
+        var names = shown.Select(s => Regex.Match(s, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)")).Where(m => m.Success).Select(m => m.Groups[1].Value).ToHashSet();
+        return Names(said.Root).FirstOrDefault(names.Contains) is { } name ? $"names '{name}', which is shown of each group, so it" : null;
+    }
+
+    // Whether a question that groups says a `where` after its `by` (and before a `having`).
+    static bool WhereAfterBy(string text) =>
+        TopLevel(text, " by ") is >= 0 and var by && TopLevel(text, " where ", by) is >= 0 and var where && (TopLevel(text, " having ", by) is var having && (having < 0 || where < having));
 
     /// <summary>
     /// A question that counts by some columns, without a pivot in the book: `errors show count() where status = 401 by

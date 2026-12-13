@@ -19,6 +19,9 @@ public static partial class BookWriter
     /// <summary>How many files of a table a proposed book is checked on (see <see cref="Workbook.SampleFiles"/>).</summary>
     public const int TrialFiles = 5;
 
+    /// <summary>The most rows a written book is answered with of a table that is the rows of files (see <see cref="TextReport.Render"/>).</summary>
+    public const int FileRows = 3;
+
     // Where a block stands: its first line, at the margin, starts with the words given (and a blank or its end after them),
     // and it runs over the lines under it, further in or empty, but not the empty ones it ends with. Null: none, or more than one.
     static (int At, int Length)? BlockAt(string book, string head)
@@ -167,7 +170,7 @@ public static partial class BookWriter
             : $"\n\nThe tables {by} changed, and those made from them, are given with their rows ({string.Join(", ", changed)}); the others by their columns (soro_readBook gives their rows).";
         // (A word on how the book is written, once, as it is written: not a finding each reading of it repeats.)
         var advice = wb.OneFolder() is { } folder ? $"\n\nOne folder: {folder}." : "";
-        string report = TextReport.Render(wb, rows, changed, same, edited, known);
+        string report = TextReport.Render(wb, rows, changed, same, edited, known, mostOfFiles: FileRows);
         // (Kept after the texts were put together: what they quote is said of the texts given, each time, and is not of these.)
         var quoted = wb.QuoteFindings().Select(TextReport.KeyOf).ToHashSet();
         Told[full] = (result, [.. Variants.All(wb).Select(TextReport.KeyOf).Where(k => !quoted.Contains(k))]);

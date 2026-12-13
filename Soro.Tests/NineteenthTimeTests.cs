@@ -338,7 +338,7 @@ public class NineteenthTimeTests
         Assert.Contains("'重さ' is a column of the rows: a condition of the rows is `where`, before `by`", Asked(wb, "robot show n = count() by 発信 having 重さ = \"Info\""));
         Assert.Contains("adds up rows itself: name it in `show`", Asked(wb, "robot by 発信 having count() > 2"));
         Assert.Contains("`having` comes before `sort`", Asked(wb, "robot show n = count() by 発信 sort n having n > 2"));
-        Assert.Contains("of the groups, `having` after the keys", Asked(wb, "robot show n = count() by 発信 where n > 2"));
+        Assert.Contains("`n > 2` names 'n', which is shown of each group, so it is of the groups, and a `where` is of the rows: of the groups it is `having`, robot show n = count() by 発信 having n > 2", Asked(wb, "robot show n = count() by 発信 where n > 2"));
         Assert.Contains("write the condition of the groups after `having`", Asked(wb, "robot show n = count() by 発信 having"));
         // Checked before the book is read.
         Assert.Null(Workbook.Unreadable("robot show n = count() by 発信 having n > 2 sort n desc top 3"));

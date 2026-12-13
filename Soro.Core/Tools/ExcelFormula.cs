@@ -42,7 +42,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     /// <summary>The formula of a calculated column, or of a pivot's cell column, for each of its rows.</summary>
     public string ForColumn(TableData t, Column c) =>
-        Start(c.Decl!.Formula!.Root, new Scope(t, false, null, c.CellIndex >= 0 ? c : null));
+        // (The cells of a pivot of `every day` are empty before the first row of their column and after its last, where a
+        // formula of Excel says 0: written as values.)
+        c.CellIndex >= 0 && t.Decl.PivotEvery.Count > 0 ? throw No("the cells of a pivot of `every` are empty outside the days their column has rows of, which a formula does not say")
+        : Start(c.Decl!.Formula!.Root, new Scope(t, false, null, c.CellIndex >= 0 ? c : null));
 
     public string ForValue(Formula f) => Start(f.Root, new Scope(null, false));
 

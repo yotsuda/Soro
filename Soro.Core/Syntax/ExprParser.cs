@@ -329,6 +329,17 @@ public sealed class ExprParser
             // percentile(ms, 95%): which percentile, right after the column, as Excel's PERCENTILE(array, k) says it.
             if (name.Text == "percentile" && IsSym(",")) { _pos++; args.Add(Coalesce()); }
             if (IsWord("where")) { _pos++; where = Coalesce(); }
+            // `first(全体 where 内容 has "timed out" after 印)`, `last(実行 before 開始)`: of the rows after (before) a row or a
+            // time, by the table's time: what came next, what came last before. One more condition of the rows, with
+            // `and` (DESIGN.md §11.131: written as `… and 時刻 > 印.時刻`, it was long enough to be left for a line
+            // number copied by hand).
+            while (name.Text is "first" or "last" && (IsWord("after") || IsWord("before")))
+            {
+                var word = Take();
+                var of = Coalesce();
+                Expr than = new CallExpr(word.Text, false, [of], null, null, [], null, word.Start, of.End);
+                where = where == null ? than : new BinaryExpr("and", where, than, where.Start, than.End);
+            }
             if (IsWord("by"))
             {
                 _pos++;

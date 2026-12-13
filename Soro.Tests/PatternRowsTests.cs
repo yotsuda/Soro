@@ -155,7 +155,7 @@ public class PatternRowsTests
         // of a formula over the column.
         foreach (var asked in new[] { "count(t where 内容 has \"far away\")", "t where 内容 has \"far away\"", "t show count() where 内容 has \"far away\" by 重さ",
             "count(u where 内容 has \"far away\")", "t show match(内容, \"away\")", "count(v where v.内容 has \"far away\")" })
-            Assert.StartsWith("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of t (t at a.log:2 gives the first whole).)\n", wb.Query(asked));
+            Assert.StartsWith("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of t (t at a.log:2 gives the first whole). The first line of a row is all there: firstLine(内容) has … misses none.)\n", wb.Query(asked));
         // Through a column of the first line: of the rows whose first line is itself the long one (here, both).
         Assert.StartsWith("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of t whose first line is itself cut (t at a.log:2 gives the first whole).)\n", wb.Query("count(u where 始まり has \"far away\")"));
         Assert.Contains("far away", wb.Query("t at a.log:2"));

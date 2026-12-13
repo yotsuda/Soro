@@ -1268,7 +1268,7 @@ public class LogReadingTests
         var wb = new Workbook($"folder \"%SORO_TEST_LOGS_{Path.GetFileName(dir)}%/My Logs\"\ntable t from a.log\n  format \"{{時刻:datetime}} {{重さ}} {{発信}} {{内容}}\"\npivot 組 from t\n  rows 発信, 重さ\n  col 件数 = count()\n  sort 発信\n", Path.Combine(dir, "elsewhere"));
         Assert.Equal(9, wb.FindTable("t")!.RowCount);
         var report = TextReport.Render(wb, 5);
-        Assert.Contains("combinations no row stands behind are left out)", report);
+        Assert.DoesNotContain("combinations", report);
         Assert.DoesNotContain("as `sort` and `top` say", report);
         Assert.Null(wb.OneFolder());
     }
@@ -1282,7 +1282,7 @@ public class LogReadingTests
         Assert.Equal(Same("t show 時刻 where 発信 = \"Js\" around 2026-12-01 10:02:00 within 1min"), Same("t where 発信 = \"Js\" show 時刻 around 2026-12-01 10:02:00 within 1min"));
         // (A text with the words in it is not moved: they are in quotes.)
         Assert.Contains("0 of 9 rows", Same("t show 時刻 where 内容 = \"a where b show c\""));
-        Assert.Contains("could be of the rows or of the groups", Same("t show count() by 発信 where count() > 1"));
+        Assert.Contains("of the groups it is `having`", Same("t show count() by 発信 where count() > 1"));
     }
     [Fact]
     public void A_window_beside_other_keys_counts_the_rows_of_each_of_their_groups()

@@ -208,7 +208,7 @@ public class SourcesTests
         foreach (var word in Soro.Syntax.BookParser.MarginWords) Assert.Empty(Unknown(word + "\n"));
         foreach (var word in Soro.Syntax.BookParser.TableWords) Assert.Empty(Unknown($"table t from a.csv\n  {word}\n"));
         foreach (var word in Soro.Syntax.BookParser.PivotWords) Assert.Empty(Unknown($"table t from a.csv\n\npivot p from t\n  {word}\n"));
-        Assert.Contains("folder, zone, readonly", Assert.Single(Unknown("fodler \"C:/logs\"\n")));
+        Assert.Contains("folder, zone, times, readonly", Assert.Single(Unknown("fodler \"C:/logs\"\n")));
     }
 
     [Fact]
@@ -659,7 +659,7 @@ public class SourcesTests
         File.WriteAllText(Path.Combine(dir, "r.csv"), "kind,status\nREQ,200\nRES,200\nRES,401\nREQ,200\n");
         var wb = new Workbook("table r from r.csv\n\npivot pv from r\n  rows kind, status\n  col n = count()\n\nvalue all = count(pv.n)\n", dir);
         var report = TextReport.Render(wb, 10);
-        Assert.Contains("pivot pv: 3 rows from r, key kind, status (1 combinations no row stands behind are left out)", report);
+        Assert.Contains("pivot pv: 3 rows from r, key kind, status\n", report.Replace("\r\n", "\n"));
         Assert.DoesNotContain("REQ   401", report);
         Assert.Contains("pv: 3 of 3 rows", wb.Query("pv"));
         Assert.Contains("pv: 1 of 3 rows", wb.Query("pv where n > 1"));
@@ -701,7 +701,7 @@ public class SourcesTests
         var wb = new Workbook("table o from o.csv\n\npivot byRep from o\n  rows rep, product\n  col n = count()\n  col units = sum(qty)\n  total units\n  sort units desc\n  top 2\n\ntable big from o\n  sort qty desc\n  top 2\n\nvalue all = count(byRep.n)\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         var report = TextReport.Render(wb, 10);
-        Assert.Contains("pivot byRep: 2 rows from o, key rep, product (4 combinations no row stands behind are left out; the first 2 of 5, as `top` says)", report);
+        Assert.Contains("pivot byRep: 2 rows from o, key rep, product (the first 2 of 5, as `top` says)", report);
         // The two with the most units, and the total of those two (as a filtered preview has it).
         Assert.Matches(@"a\s+pen\s+1\s+100\s*\n\s*c\s+pen\s+1\s+50\s*\n\s*total\s+150", report);
         Assert.Contains("byRep: 2 of 2 rows", wb.Query("byRep"));
@@ -767,7 +767,7 @@ public class SourcesTests
         // after `by`, of the rows or of the groups, is said. A key named again among what is shown (as SQL names it in its
         // SELECT) is taken, and stands first once.
         Assert.Contains("o show count() where qty > 2 by product — ", wb.Query("o where qty > 2 show count() by product"));
-        Assert.Contains("a `where` after `by` could be of the rows or of the groups", wb.Query("o show count() by product where count() > 1"));
+        Assert.Contains("is of the groups, and a `where` is of the rows: of the groups it is `having`", wb.Query("o show count() by product where count() > 1"));
         var again = wb.Query("o show product, count() by product");
         Assert.Matches(@"product\s+count\s*\n", again);
         Assert.DoesNotMatch(@"product\s+product", again);

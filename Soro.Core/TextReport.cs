@@ -14,7 +14,7 @@ public static class TextReport
     /// <param name="known">The findings the book had before the edit (<see cref="KeyOf"/>): those are counted, not said
     /// again; the new ones are said, and those that are gone.</param>
     public static string Render(Workbook wb, int maxRows = 20, IReadOnlySet<string>? whole = null, IReadOnlySet<string>? same = null,
-        IReadOnlyDictionary<string, HashSet<string>>? edited = null, IReadOnlySet<string>? known = null)
+        IReadOnlyDictionary<string, HashSet<string>>? edited = null, IReadOnlySet<string>? known = null, int? mostOfFiles = null)
     {
         var sb = new StringBuilder();
         if (wb.Decl.Title != null) sb.AppendLine($"book {wb.Decl.Title}");
@@ -40,9 +40,8 @@ public static class TextReport
             // whose days and sources had no row. DESIGN.md §11.113.)
             int standing = t.Groups is { Sets.Length: >= 2 } groups ? Enumerable.Range(0, t.RowCount).Count(r => groups.Rows(r).Count > 0) : t.RowCount;
             var left = new List<string>();
-            // (Said of a table given with its rows: of one given by its columns, at every edit of a page, it was a number
-            // nobody asked for.)
-            if (t.RowCount > standing && !(maxRows == 0 || whole != null && !whole.Contains(t.Name))) left.Add($"{t.RowCount - standing:#,0} combinations no row stands behind are left out");
+            // (The combinations no row stands behind are not counted here: "2,128 combinations no row stands behind are
+            // left out" was a number nobody asked for, and not understood. The rows listed are those there are. §11.131.)
             if (standing > listed.Count) left.Add($"the first {listed.Count:#,0} of {standing:#,0}, as `top` says");
             sb.AppendLine($"{(t.Decl.IsPivot ? "pivot" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}"
                 + (left.Count > 0 ? $" ({string.Join("; ", left)})" : ""));
@@ -72,7 +71,9 @@ public static class TextReport
             if (t.Columns.Count > 0)
             {
                 if (wb.Listing(t) is { } listing) Grid(sb, wb, listing, [.. Enumerable.Range(0, Math.Min(listing.RowCount, maxRows))], listing.RowCount, totals: true);
-                else Grid(sb, wb, t, [.. listed.Take(maxRows)], listed.Count, totals: true);
+                // (The rows of files, and those a condition keeps of them, a few: a pivot asked to twelve rows came with
+                // twelve lines of each log under it, the same exception twenty-four times. DESIGN.md §11.131.)
+                else Grid(sb, wb, t, [.. listed.Take(mostOfFiles is { } few && !t.Decl.IsPivot && wb.OverFile(t) != null ? Math.Min(maxRows, few) : maxRows)], listed.Count, totals: true);
             }
         }
 

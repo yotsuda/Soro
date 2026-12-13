@@ -127,6 +127,8 @@ public sealed partial class Workbook
                 // (empty where that table has no row for this one).
                 ColumnKind.Linked => Linked(t, row, c),
                 ColumnKind.Data => ParseData(c.Raw![row], c),
+                // (A day before the first row of what the column is of, or after its last: nothing is known of it there.)
+                ColumnKind.Cell when Beyond(t, row, c.CellIndex) => EmptyValue.Instance,
                 _ => ApplyType(Eval(c.Decl!.Formula!.Root, RowCtx(t, row, c.Decl.Formula, null, c)), c),
             };
         }
@@ -145,6 +147,38 @@ public sealed partial class Workbook
         if (ReferenceEquals(c.Calc, Settling)) cells.Abandon(row);
         else cells.Set(row, v);
         return v;
+    }
+
+    // `rows 日 = 時刻.date every day` with `across 元`: every day from the first to the last is a row, a day nothing
+    // happened a 0. Of each column spread across, the same holds from the first day it has a row to the last: outside
+    // them its cell is empty, not 0. (A log that keeps fewer days than the others stood at 0 on the days it had no file
+    // left of: "nothing happened", where nothing is known. Asked for three times. DESIGN.md §11.131.)
+    // For each spread value of such a pivot: the first and the last place, among the days (or months), it has a row at.
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, Tuple<int, int, int[], int[]>?> _reach = new();
+
+    bool Beyond(TableData t, int row, int cell)
+    {
+        if (cell < 0 || t.Groups is not { Across: { } across } groups || t.Decl.PivotEvery.Count == 0) return false;
+        var reach = _reach.GetValue(t, _ =>
+        {
+            int key = t.Decl.PivotRows.FindIndex(t.Decl.PivotEvery.ContainsKey);
+            if (key < 0 || key >= groups.Sets.Length) return null;
+            int after = 1;
+            for (int k = key + 1; k < groups.Sets.Length; k++) after *= groups.Sets[k].Values.Count;
+            int count = groups.Sets[key].Values.Count;
+            var first = Enumerable.Repeat(int.MaxValue, across.Values.Count).ToArray();
+            var last = Enumerable.Repeat(-1, across.Values.Count).ToArray();
+            for (int g = 0; g < t.RowCount; g++)
+            {
+                int at = g / after % count;
+                for (int j = 0; j < first.Length; j++)
+                    if ((at < first[j] || at > last[j]) && groups.Rows(g, j).Count > 0) (first[j], last[j]) = (Math.Min(first[j], at), Math.Max(last[j], at));
+            }
+            return Tuple.Create(after, count, first, last);
+        });
+        if (reach == null) return false;
+        int place = row / reach.Item1 % reach.Item2;
+        return place < reach.Item3[cell] || place > reach.Item4[cell];
     }
 
     /// <summary>
@@ -933,12 +967,36 @@ public sealed partial class Workbook
 
     internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
+    // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
+    // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
+    // time: the row itself is not after itself.
+    Value AfterOrBefore(CallExpr c, Ctx ctx)
+    {
+        var on = ctx;
+        while (on != null && on.Table == null) on = on.Outer;
+        if (on?.Table is not { } t) return Err("SR216", $"`{c.Name}` is said of the rows of a table: first(TABLE where … {c.Name} ROW)");
+        if (TimeOf(t) is not { } time) return Err("SR216", $"'{t.Name}' has no column of times to tell `{c.Name}` by: write the condition of its rows (first({t.Name} where … and COLUMN > …))");
+        // (What it is after: not a column of the rows asked of, but of where the formula stands, a value or a mark.)
+        var than = Eval(c.Args[0], on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null));
+        if (than is ErrorValue) return than;
+        if (than is EmptyValue) return BoolValue.False;
+        DateTime? moment = than is RowValue row && Of(row) is var of ? TimeOf(of) is { } theirs ? Moment(Read(of, row.Row, theirs)) : null : Moment(than);
+        if (moment == null) return Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{ctx.Formula.Slice(c.Args[0])}' is {Kind(than)}");
+        if (Moment(Read(t, on.Row, time)) is not { } at) return BoolValue.False;
+        return BoolValue.Of(c.Name == "after" ? at > moment : at < moment);
+    }
+
+    // The column of times of a table, as `around` and `marked within` tell its rows by: asked once for a table.
+    Column? TimeOf(TableData t) => _timeOf.GetValue(t, _ => new Tuple<Column?>(TimeColumn(t))).Item1;
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, Tuple<Column?>> _timeOf = new();
+
     Value Scalar(CallExpr c, Ctx ctx)
     {
         string Text(int i) => ctx.Formula.Slice(c.Args[i]);
         ErrorValue Count(string usage) => Err("SR216", $"write {usage}");
 
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
+        if (c.Name is "after" or "before" && c.Args.Count == 1) return AfterOrBefore(c, ctx);
         if (TextFunctions.Contains(c.Name)) return TextFunction(c, ctx);
         switch (c.Name)
         {

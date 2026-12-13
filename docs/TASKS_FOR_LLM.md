@@ -214,10 +214,11 @@ few and writes the book (it says so); the whole is read when the book is asked, 
      groups, by the names of what is shown; `where`, before `by`, is of the rows)
    - the rows with the longest of something worked out: `robot show 時刻, 所要 = timespan(match(内容,
      "Duration:([\d:.]+)")) sort 所要 desc top 3`
-   - what came next after a row, and how long after: a condition on the time, `first(全体 where 内容 has
-     "timed out" and 時刻 > 印.時刻).時刻 - 印.時刻` (`印` a mark); in a pivot, of each of its rows,
-     `col 次まで = first(全体 where 内容 has "timed out" and 時刻 > 開始).時刻 - 開始` (`開始` a column of the
-     pivot). `last(… and 時刻 < …)` is what came before. So "19 seconds after" in a page is a quote, not a number typed.
+   - what came next after a row, and how long after: `first(全体 where 内容 has "timed out" after 印).時刻 -
+     印.時刻` (`印` a mark; `after`, `before`: a row or a time, by the table's time); in a pivot, of each
+     of its rows, `col 次まで = first(全体 where 内容 has "timed out" after 開始).時刻 - 開始` (`開始` a column
+     of the pivot). `last(… before 印)` is what came before. So "19 seconds after" in a page is a quote
+     (`{{ … }}` writes it `19s`), not a number typed, and not a row found by eye and named by its line.
    - each writer's longest silence: `全体 show 最長 = max(next(時刻) - 時刻) by 発信` (in what `by`
      adds up, `next` is the next row of the same group, as in a table of that writer alone; the same
      in a pivot's `col`)
@@ -295,7 +296,8 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    **A day nothing happened** is no row of a question grouped `by`: a pivot of `rows 日 = 時刻.date
    every day` has it, with 0. The first line of a log written in turn (`Robot1.log` beside
    `Robot.log`) is where the file begins, not where what it says began. So a 0 of a day before it is
-   "no row left", not "nothing happened": in a pivot over several logs, leave such days empty (the
+   "no row left", not "nothing happened": spread across the sources (`across 元`, `cell count()`), each
+   column is empty outside its own first and last day; in a `col` over several logs, leave such days empty (the
    value at the margin, not `min(robot.時刻)` in the pivot, which there is of each day's own rows),
    `value 記録の初日 = min(robot.時刻).date` at the margin and `col 心拍 = if(日 < 記録の初日, empty, count(where 内容 has "HeartbeatV2"))`.
 7. **Large files** (millions of rows): a query with `where` and a mark by a condition go over every

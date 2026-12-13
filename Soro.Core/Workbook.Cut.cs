@@ -191,9 +191,15 @@ public sealed partial class Workbook
         if (!firstLines) inFirst.Clear();
         if (through.Count == 0 && inFirst.Count == 0) return null;
         var said = new List<string>();
+        // (Of several tables: where a row is to be read whole is said of the first, and the others by their rows alone.
+        // Four lines before nine answers of thirteen were read past by the second. DESIGN.md §11.131.)
+        string? firstLine = null;
         foreach (var t in through)
             if (CutOf(t) is ({ } column, var rows and > 0, var first))
-                said.Add($"{(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of {t.Name} ({t.Name} at {PlaceName(t, first)} gives {(rows == 1 ? "it" : "the first")} whole)");
+            {
+                said.Add($"{(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of {t.Name}" + (said.Count == 0 ? $" ({t.Name} at {PlaceName(t, first)} gives {(rows == 1 ? "it" : "the first")} whole)" : ""));
+                firstLine ??= column.Name;
+            }
         foreach (var t in inFirst)
         {
             if (CutOf(t) is not ({ } column, > 0, _)) continue;
@@ -203,8 +209,11 @@ public sealed partial class Workbook
                 if (GetCell(t, r, column) is TextValue { S: var text } && IsCut(text) && IsCut(FirstLine(text)) && rows++ == 0) first = r;
             if (rows > 0) said.Add($"{(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of {t.Name} whose first line is itself cut ({t.Name} at {PlaceName(t, first)} gives {(rows == 1 ? "it" : "the first")} whole)");
         }
+        // (What is looked for stands in the first line of a row more often than not, and that search misses nothing: said,
+        // as it was found late, from another answer.)
         return said.Count == 0 ? null
-            : $"(Not looked through: what stands past the {PatternRows.MostCarried} characters a row keeps of the lines under it, in {string.Join(", ", said)}.)";
+            : $"(Not looked through: what stands past the {PatternRows.MostCarried} characters a row keeps of the lines under it, in {string.Join(", ", said)}."
+              + (firstLine != null ? $" The first line of a row is all there: firstLine({firstLine}) has … misses none.)" : ")");
     }
 
     // `firstLine(内容)`, `firstLine(robot.内容)`, wherever it stands in a formula: the first line of a column.

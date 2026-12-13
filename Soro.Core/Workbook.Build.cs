@@ -509,6 +509,7 @@ public sealed partial class Workbook
         CountSecrets();
         CountCut();
         SayCutSearches();
+        SayTypedTimes();
 
         // A column of the name of a value: only a formula of the table that says the name alone could mean either, and is
         // said; one that says neither is no matter (DESIGN.md §11.102). Of the name of a table (a pivot ジョブ by a column
@@ -2130,6 +2131,26 @@ public sealed partial class Workbook
         var s = span.Duration();
         string parts = s.Milliseconds == 0 ? $"{s.Minutes:00}:{s.Seconds:00}" : $"{s.Minutes:00}:{s.Seconds:00}.{s.Milliseconds:000}";
         return (span < TimeSpan.Zero ? "-" : "") + (s.Days > 0 ? $"{s.Days}d {s.Hours:00}:{parts}" : $"{s.Hours}:{parts}");
+    }
+
+    /// <summary>
+    /// A length of time as a sentence says it: by its two largest parts, the smaller rounded, in the units a formula
+    /// writes (`41ms`, `31s`, `5min 24s`, `2h 5min`, `6d 14h`). What is less than a part shown is not said: `text(…)`
+    /// says a length exactly.
+    /// </summary>
+    public static string SpanSaid(TimeSpan span)
+    {
+        string sign = span < TimeSpan.Zero ? "-" : "";
+        var s = span.Duration();
+        if (s < TimeSpan.FromSeconds(1)) return s.Ticks % TimeSpan.TicksPerMillisecond == 0 ? $"{sign}{s.Ticks / TimeSpan.TicksPerMillisecond}ms" : SpanText(span);
+        static string Two(long large, string a, long small, string b) => small == 0 ? $"{large}{a}" : $"{large}{a} {small}{b}";
+        long seconds = (long)Math.Round(s.TotalSeconds, MidpointRounding.AwayFromZero);
+        if (seconds < 60) return $"{sign}{seconds}s";
+        if (seconds < 3600) return sign + Two(seconds / 60, "min", seconds % 60, "s");
+        long minutes = (long)Math.Round(s.TotalMinutes, MidpointRounding.AwayFromZero);
+        if (minutes < 24 * 60) return sign + Two(minutes / 60, "h", minutes % 60, "min");
+        long hours = (long)Math.Round(s.TotalHours, MidpointRounding.AwayFromZero);
+        return sign + Two(hours / 24, "d", hours % 24, "h");
     }
 
     internal static bool TryMonth(string s, out MonthValue month)

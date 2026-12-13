@@ -79,7 +79,7 @@ public static partial class BookParser
 
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "readonly", "mask", "colors", "style"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "readonly", "mask", "colors", "style"];
     internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
 
@@ -388,6 +388,18 @@ public static partial class BookParser
                     if (book.Zone != null) throw new SyntaxException("`zone` is said once for a book");
                     book.Zone = Zone(rest);
                     return null;
+                case "times":
+                {
+                    // `times "MM-dd HH:mm:ss"`: how a time is written where a text quotes one alone (DESIGN.md §11.131).
+                    if (book.Times != null) throw new SyntaxException("`times` is said once for a book");
+                    var format = rest.Length > 1 && rest[0] == '"' && rest[^1] == '"' ? rest[1..^1] : "";
+                    const string how = "write how a time is written where a text quotes one, as text() takes it: times \"MM-dd HH:mm:ss\"";
+                    if (format.Trim().Length == 0) throw new SyntaxException(how);
+                    try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(format, System.Globalization.CultureInfo.InvariantCulture); }
+                    catch (FormatException) { throw new SyntaxException($"'{format}' is no way to write a time: {how}"); }
+                    book.Times = format;
+                    return null;
+                }
                 case "readonly":
                     if (rest.Length > 0) throw new SyntaxException("`readonly` stands alone: at the margin for every table of the book, under a table for that one");
                     book.ReadOnly = true;

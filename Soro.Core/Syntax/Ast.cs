@@ -503,6 +503,8 @@ public sealed class BookDecl
     /// them (a row of a file is the same row whichever table shows it). A mark by a condition stands under its table.
     /// </summary>
     public List<MarkDecl> Marks { get; } = [];
+    /// <summary>`times "MM-dd HH:mm:ss"` at the margin: how a time is written where a text quotes one alone. Null: as everywhere.</summary>
+    public string? Times { get; set; }
     /// <summary>`readonly` at the margin: no table of the book is changed from its preview.</summary>
     public bool ReadOnly { get; set; }
     /// <summary>
