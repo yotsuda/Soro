@@ -344,7 +344,7 @@ version's last row is and the next's first is not; an update is where a version 
 
 ```
 pivot 日別 from 全体
-  rows 日 = 時刻.date every day
+  rows 日
   across 元
   cell count()
   col 心拍 = count(where 内容 has "HeartbeatV2") of robot
@@ -384,7 +384,7 @@ pivot 接続別エラー from 全体
   cell count()
 
 pivot 日別 from 全体
-  rows 日 = 時刻.date every day
+  rows 日
   col 件数 = count()
   col エラー = count(where (状態 ?? 0) >= 400)
 
