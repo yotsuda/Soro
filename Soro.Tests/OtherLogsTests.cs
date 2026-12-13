@@ -80,4 +80,41 @@ public class OtherLogsTests
         // A text that is no log is none still.
         Assert.DoesNotContain("  format ", Inspector.Describe(File_("notes.txt", "Shopping list\nmilk and eggs\nbread\nCall the bank about the card\n")));
     }
+
+    [Fact]
+    public void A_year_of_two_figures_and_tags_in_brackets_straight_after_the_time()
+    {
+        // (As a browser's updater writes: the time in brackets, then who and which thread, then what it says, all in brackets.)
+        var path = File_("Updater.log", "[12/03/26 06:52:01.849][Updater:core][21624:18164][Config::Load][not managed]\n[12/03/26 06:52:01.851][Updater:core][21624:18164][Policy::set][Group Policy]\n[12/03/26 06:52:02.001][Updater:ps][300:4][done]\n");
+        var (format, wb) = Read(path);
+        Assert.Equal("format \"[{時刻:datetime MM/dd/yy HH:mm:ss.fff}][{タグ2}][{タグ3}]{内容}\"", format);
+        Assert.Equal(("2026-12-03 06:52:01.851", "Updater:core", "21624:18164", "[Policy::set][Group Policy]"), (Cell(wb, 1, "時刻"), Cell(wb, 1, "タグ2"), Cell(wb, 1, "タグ3"), Cell(wb, 1, "内容")));
+        // The same file under the name it is kept by when a new one is begun: a log, not rows of fields.
+        File.Copy(path, path + ".bak");
+        Assert.Contains("  format \"[{時刻:datetime MM/dd/yy HH:mm:ss.fff}]", Inspector.Describe(path + ".bak"));
+        // A file of fields that begins with a time is a file of fields.
+        Assert.DoesNotContain("  format ", Inspector.Describe(File_("rows.csv", "when,what,n\n2026-12-01 10:00:00, a, 1\n2026-12-01 10:00:01, b, 2\n")));
+    }
+
+    [Fact]
+    public void A_folder_is_looked_at_for_its_data_and_its_logs_not_for_what_stands_beside_them()
+    {
+        // (A folder of 1,598 files, eight of them logs, came back as 736 kinds of table: every `.inf` one.)
+        var dir = TestDirs.New();
+        for (int i = 0; i < 30; i++) File.WriteAllText(Path.Combine(dir, $"driver{i}x.inf"), "[Version]\nSignature=\"$WINDOWS NT$\"\nClass=System\n");
+        File.WriteAllText(Path.Combine(dir, "settings.ini"), "[a]\nb=1\n");
+        File.WriteAllText(Path.Combine(dir, "app.log"), "[12/03/26 06:52:01.849][Updater:core][1:2][a]\n[12/03/26 06:52:02.849][Updater:core][1:2][b]\n");
+        File.WriteAllText(Path.Combine(dir, "app.log.bak"), "[12/02/26 06:52:01.849][Updater:core][1:2][c]\n[12/02/26 06:52:02.849][Updater:core][1:2][d]\n");
+        // A log whose lines begin with no time: named, and no table of the book.
+        File.WriteAllText(Path.Combine(dir, "setup.log"), "[Device Install Log]\n     OS Version = 10.0\n>>>  Section start 2026/11/17 02:29:59.937\n     sto: Image State = Specialized\n     sto: done\n");
+        var said = Inspector.Describe(dir).Replace("\r\n", "\n");
+        Assert.Contains("34 files", said.Split('\n')[0]);
+        Assert.Contains("1 kind(s) a table reads", said.Split('\n')[0]);
+        Assert.Contains("  app: 2 files", said);
+        Assert.Contains("(app.log*)", said);
+        Assert.Contains("Not looked at (31), by their endings no data and no log: .inf ×30, .ini ×1.", said);
+        Assert.Contains("left out of the book (1): setup.log.", said);
+        Assert.Contains("with no error", said);
+        Assert.Contains("table app from \"app.log*\"\n  format \"[{時刻:datetime MM/dd/yy HH:mm:ss.fff}][{タグ2}][{タグ3}]{内容}\"\n", said);
+    }
 }

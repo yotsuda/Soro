@@ -246,7 +246,13 @@ public static class Inspector
         string Dir(FileInfo f) => string.Join("/", Path.GetDirectoryName(Rel(f))!.Replace('\\', '/').Split('/').Select(part => part.Any(char.IsDigit) ? Shaped(part) : part));
         // What is no text is named and left out.
         var unread = all.Where(f => f.Length == 0 || Workbook.Database(f) != null || Binary(f.FullName)).ToList();
-        var files = all.Except(unread).ToList();
+        // (And what is named as no data and no log: the settings and sources beside them, `.inf`, `.xml`, `.ini`. A
+        // folder of 1,598 files, eight of them logs, was 736 kinds of table. By the ending: a table's, a log's
+        // (`.log`, and what is written after it, `.log.1`, `.log.bak`; `.out`, `.err`, `.trace`), or none.)
+        static bool Looked(FileInfo f) => f.Extension.ToLowerInvariant() is "" or ".csv" or ".tsv" or ".tab" or ".txt" or ".dat" or ".prn" or ".log" or ".out" or ".err" or ".trace" or ".json" or ".jsonl" or ".ndjson"
+            || f.Name.Contains(".log.", StringComparison.OrdinalIgnoreCase) || f.Name.Contains(".log-", StringComparison.OrdinalIgnoreCase);
+        var others = all.Except(unread).Where(f => !Looked(f)).ToList();
+        var files = all.Except(unread).Except(others).ToList();
 
         // The files of one name but for its digits (a day, a number), in one folder; then those of them a table reads
         // alike, by one pattern, when the pattern finds no file of another kind there.
@@ -395,6 +401,8 @@ public static class Inspector
             sb.AppendLine($"  {names[i]}: {kinds[i].Files.Count:#,0} {(kinds[i].Files.Count == 1 ? "file" : "files")}, {kinds[i].Files.Sum(f => f.Length) / 1048576.0:#,0.##} MB ({(kinds[i].Dir.Length > 0 ? kinds[i].Dir + "/" : "")}{kinds[i].Pattern})");
         if (unread.Count > 0)
             sb.AppendLine($"Not read ({unread.Count:#,0}): {string.Join(", ", unread.Take(6).Select(f => $"{Rel(f)} ({(f.Length == 0 ? "empty" : Workbook.Database(f) is { } db ? db + " database" : "no text")})"))}{(unread.Count > 6 ? ", …" : "")}.");
+        if (others.Count > 0)
+            sb.AppendLine($"Not looked at ({others.Count:#,0}), by their endings no data and no log: {string.Join(", ", others.GroupBy(f => f.Extension.ToLowerInvariant()).OrderByDescending(g => g.Count()).Take(6).Select(g => $"{g.Key} ×{g.Count():#,0}"))}. soro_inspectFile on one of them looks at it all the same.");
         if (apart.Count > 0)
             sb.AppendLine($"Files of one name read in more ways than one, or in none this tells: ask of each ({string.Join(", ", apart.Take(6))}).");
         if (unknown.Count > 0)
@@ -424,7 +432,10 @@ public static class Inspector
         // A log whose lines mostly start with a time, with something after the time that is not an object of JSON
         // (`10:00:01.100 #0001 GET …`, the headers and bodies of answers between): a text, though some lines hold JSON.
         // Not the log of a robot, where a time and a level stand before each object.
-        if (PatternRows.LooksLikeTextLog(path) && AsText(path, name) is { } log) return log;
+        // (Not of a file named as a table of fields, where a time and a comma begin a row of them. And of a file of any
+        // other name, a log too when its lines begin as one written another way does: `app.log.bak` was read as fields.)
+        bool fields = Path.GetExtension(path).ToLowerInvariant() is ".csv" or ".tsv" or ".tab";
+        if (!fields && (PatternRows.LooksLikeTextLog(path) || !JsonRows.Is(path) && PatternRows.Guessed(path).Format != null) && AsText(path, name) is { } log) return log;
         List<string[]> rows;
         int total;
         try { (rows, total) = Sample(JsonRows.Data(path)); }

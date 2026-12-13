@@ -874,6 +874,14 @@ public static partial class PatternRows
             var part = ms.FirstOrDefault(m => m.Groups[4].Success);
             return (dayFirst ? "dd/MM/yyyy" : "MM/dd/yyyy") + " HH:mm:ss" + (part != null ? part.Groups[4].Value + new string('f', part.Groups[5].Length) : "");
         }),
+        // (A year of two figures: the month first, unless a first number over 12 says a day, or over 31 a year.)
+        (new(@"^\[?(\d{2})/(\d{2})/(\d{2}) \d{2}:\d{2}:\d{2}(?:[.,]\d{1,7})?"), found =>
+        {
+            var ms = found.Select(l => Regex.Match(l, @"^\[?(\d{2})/(\d{2})/(\d{2}) [\d:]+(?:([.,])(\d+))?")).ToList();
+            string day = ms.Any(m => int.Parse(m.Groups[1].Value) > 31) ? "yy/MM/dd" : ms.Any(m => int.Parse(m.Groups[1].Value) > 12) && ms.All(m => int.Parse(m.Groups[2].Value) <= 12) ? "dd/MM/yy" : "MM/dd/yy";
+            var part = ms.FirstOrDefault(m => m.Groups[4].Success);
+            return day + " HH:mm:ss" + (part != null ? part.Groups[4].Value + new string('f', part.Groups[5].Length) : "");
+        }),
         (new(@"^\[?\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}(?:[.,]\d{1,7})?"), found => "yyyy/MM/dd HH:mm:ss" + (Regex.Match(found[0], @"^\[?[\d/]+ [\d:]+([.,])(\d+)") is { Success: true } m ? m.Groups[1].Value + new string('f', m.Groups[2].Length) : "")),
         (new(@"^\[?\d{1,2}-\p{L}{3}-\d{4} \d{2}:\d{2}:\d{2}(?:[.,]\d{1,7})?"), found => "dd-MMM-yyyy HH:mm:ss" + (Regex.Match(found[0], @"^\[?\S+ [\d:]+([.,])(\d+)") is { Success: true } m ? m.Groups[1].Value + new string('f', m.Groups[2].Length) : "")),
         // (A syslog's: no year, the day of one figure after two blanks.)
@@ -903,7 +911,14 @@ public static partial class PatternRows
             var after = found.Select(l => begins.Replace(l, "").TrimStart(']')).ToList();
             bool levelBracket = after.Count(l => Regex.IsMatch(l, @"^\s*\[(?:" + LevelWords + @")\]", RegexOptions.IgnoreCase)) * 2 >= after.Count;
             bool level = levelBracket || after.Count(l => Regex.IsMatch(l, @"^\s*(?:" + LevelWords + @")\b", RegexOptions.IgnoreCase)) * 2 >= after.Count;
-            foreach (var format in new[] { time + " " + (level ? (levelBracket ? "[{重さ:level}] " : "{重さ:level} ") : "") + "{内容}", time + " {内容}" })
+            // (Tags in brackets straight after the time, `[12/03/26 06:52:01.849][Updater:core][21624:18164][…`: as many
+            // as every line writes, two at most, a column each; what follows them is what the line says.)
+            var tagged = after.Select(l => Regex.Match(l, @"^(?:(\s*)\[[^\]]*\]){0,2}")).ToList();
+            int tags = level ? 0 : tagged.Min(m => m.Groups[1].Captures.Count);
+            bool apart = tags > 0 && tagged.Count(m => m.Groups[1].Captures[0].Length > 0) * 2 >= tagged.Count;
+            string tagColumns = string.Concat(Enumerable.Range(2, tags).Select(n => (apart ? " " : "") + "[{タグ" + n + "}]"));
+            foreach (var format in new[] { tags > 0 ? time + tagColumns + (after.Count(l => Regex.IsMatch(l, @"^(?:\s*\[[^\]]*\]){" + tags + @"}\s")) * 2 >= after.Count ? " " : "") + "{内容}" : "",
+                time + " " + (level ? (levelBracket ? "[{重さ:level}] " : "{重さ:level} ") : "") + "{内容}", time + " {内容}" }.Where(f => f.Length > 0))
                 if (Reads(format) is { } read) return (lines.Count(l => begins.IsMatch(l)) * 2 < lines.Length ? [.. found.Take(8)] : lines, FromFormat(read), read, null);
         }
         // A level first. The words of levels differ from one writer to the next (`silly`, `http`): a word in that place
