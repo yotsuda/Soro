@@ -30,7 +30,14 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 6. Read about what you found: `全体 around TIME within 30s`, `全体 at FILE:LINE` for a row whole.
 7. Mark the rows that carry the finding (`mark NAME = first(全体 where …)`), and write a `page` whose
    numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand.
-8. Read the findings of the book after each change: SR259 (lines not read), SR258 (searches of cut text), SR257 (quotes not answered).
+8. Read the findings of the book after each change: SR259 (lines not read), SR261 (files not in the order of
+   time: `sort 時刻`), SR258 (searches of cut text), SR257 (quotes not answered).
+
+**Three traps** (each was fallen into by one who had read of it further down):
+- A number looked for with `has "429"` is found inside `14290ms` and ids too: `has word "429"`, of several
+  `has word ("429", "503")`.
+- "The first error after" takes one of an hour later as readily: `first(… after 時刻 within 2min)`.
+- A `.db` beside the logs is a database (SQLite): `soro_inspectFile` on it says how to export its tables.
 
 The MCP server keeps the last two books calculated for ten minutes: the first question about a large
 book reads it all (minutes), the next ones are answered from it at once, as long as the book and its

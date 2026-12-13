@@ -64,7 +64,7 @@ public class TwentiethTimeTests
         var wb = Calc("value 短い = max(robot.時刻) - 2026-12-01 12:00:30\nvalue 長い = max(robot.時刻) - 2026-12-01 12:00:20\n");
         Assert.Equal("took 41ms", wb.Embed("took {{ 短い }}"));
         Assert.Equal("took 10s", wb.Embed("took {{ 長い }}"));
-        // In a table, as the others are written.
-        Assert.Contains("0:00:00.041", wb.Embed("{{ robot show d = 時刻 - 2026-12-01 12:00:30 where 内容 = \"stop\" }}"));
+        // In a table a text quotes, the same (DESIGN.md §11.133).
+        Assert.Contains("| 41ms |", wb.Embed("{{ robot show d = 時刻 - 2026-12-01 12:00:30 where 内容 = \"stop\" }}"));
     }
 }

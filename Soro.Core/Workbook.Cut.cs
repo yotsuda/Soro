@@ -265,6 +265,80 @@ public sealed partial class Workbook
     }
     const int MostLinesSaid = 12;
 
+    // ---- rows of files that are not in the order of their times (DESIGN.md §11.133) ----
+    //
+    // `first(T where …)`, `last`, `after`, `before`, `prev`, `next` go by the order of the rows, and the rows of files are
+    // in the order they are read. Files written one after another are read in the order of their first times (§11.110),
+    // but two written over the same hours (`…Studio.log` and `…Studio.Project.log` of one day) are in no order of time
+    // however they are put: `first(studio where 時刻 >= 2026-12-10)` gave a row of 14:15:20 where one of 14:13:41 was.
+    // Said, with the `sort` to write. Not put in order without a word: the windows and the lines of a book that is
+    // there would come to other answers, and a large log would be sorted at every reading.
+
+    // Of a chunk's rows, by the text of a field that holds times written alike (a day and a time): how many are earlier
+    // than the row before them, the first such, and the first and last of them. Null: a row whose field is no such time.
+    sealed record TimeOrder(int Earlier, int FirstEarlier, string First, string Last);
+    static readonly ConditionalWeakTable<ChunkCells, Dictionary<int, TimeOrder?>> _timeOrder = new();
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}")]
+    private static partial Regex TimeWritten();
+
+    static TimeOrder? OrderIn(ChunkCells cells, int field)
+    {
+        var known = _timeOrder.GetOrCreateValue(cells);
+        lock (known)
+        {
+            if (known.TryGetValue(field, out var order)) return order;
+            int earlier = 0, firstEarlier = -1;
+            string? first = null, last = null;
+            var rows = cells.Rows;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                string at = rows[i].Field(field).Trim();
+                if (at.Length == 0) continue;
+                if (at.Length < 19 || !char.IsAsciiDigit(at[0]) || at[4] != '-' || at[13] != ':') return known[field] = null;
+                if (at[10] == 'T') at = string.Concat(at.AsSpan(0, 10), " ", at.AsSpan(11));
+                if (last != null && string.CompareOrdinal(at, last) < 0 && earlier++ == 0) firstEarlier = i;
+                first ??= at;
+                last = at;
+            }
+            return known[field] = first == null ? new TimeOrder(0, -1, "", "") : new TimeOrder(earlier, firstEarlier, first, last!);
+        }
+    }
+
+    void SayOutOfOrder()
+    {
+        foreach (var t in Tables)
+        {
+            var own = t.Own;
+            if (t.Decl.Sort.Count > 0 || t.Decl.IsPivot || own.Segments.Count == 0 || own.RowCount < 2 || own.Segments.Any(s => s.Outlined != null)) continue;
+            // The column of times: the first of the file's columns whose first row is a day and a time.
+            var time = own.Columns.FirstOrDefault(c => c.Raw is FieldColumn && c.Type.Kind is TypeKind.DateTime or TypeKind.Infer && TimeWritten().IsMatch(c.Raw[0]));
+            if (time?.Raw is not FieldColumn { Field: var field }) continue;
+            int earlier = 0, firstAt = -1;
+            string? last = null, lastFile = null;
+            bool told = true, files = false;
+            foreach (var s in own.Segments)
+            {
+                if (OrderIn(s.Cells, field) is not { } order) { told = false; break; }
+                if (order.First.Length == 0) continue;
+                if (last != null && string.CompareOrdinal(order.First, last) < 0)
+                {
+                    if (earlier++ == 0) firstAt = s.FirstRow;
+                    // (Where a file begins: it was written over the hours of the one before.)
+                    files |= lastFile != null && !string.Equals(lastFile, s.File, StringComparison.OrdinalIgnoreCase);
+                }
+                lastFile = s.File;
+                if (order.Earlier > 0 && firstAt < 0) firstAt = s.FirstRow + order.FirstEarlier;
+                earlier += order.Earlier;
+                last = order.Last;
+            }
+            // (Only where a file begins before the one read before it ended. Within a file, the order is the one its writer
+            // wrote in: two threads a thousandth apart are no reason for a warning on every log.)
+            if (!told || !files) continue;
+            Say(new Diagnostic("SR261", Severity.Warning, $"the rows of '{t.Name}' are not in the order of their times: {(earlier == 1 ? "1 row is" : $"{earlier:#,0} rows are")} earlier than the row before {(earlier == 1 ? "it" : "them")} ({(earlier == 1 ? "" : "the first ")}at {PlaceName(own, firstAt)}, after {PlaceName(own, firstAt - 1)}){(files ? $": its {own.Files.Count} files are read one after another, and some were written over the same hours" : "")}. `first`, `last`, `after`, `before`, `prev` and `next` go by the order of the rows, not by '{time.Name}': write `sort {time.Name}` under the table for the order of time", 0, t.Name), t.Decl.At);
+        }
+    }
+
     // The tables read by a pattern whose cells with the lines under a row a column is made of: itself such a column, one
     // taken from a source, or a formula over one. `firstOnly`: of its first line alone, as a formula on the way takes
     // it (`型 = shape(firstLine(内容))`, then `型 has "x"`): what is cut of the lines under a row is not in it.

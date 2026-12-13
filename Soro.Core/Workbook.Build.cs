@@ -510,6 +510,7 @@ public sealed partial class Workbook
         CountCut();
         SayCutSearches();
         SayTypedTimes();
+        SayOutOfOrder();
 
         // A column of the name of a value: only a formula of the table that says the name alone could mean either, and is
         // said; one that says neither is no matter (DESIGN.md §11.102). Of the name of a table (a pivot ジョブ by a column
@@ -2296,7 +2297,9 @@ public sealed partial class Workbook
         SpanValue s => SpanText(s.S),
         MonthValue m => $"{m.Year:0000}-{m.Month:00}",
         BoolValue b => b.B ? "true" : "false",
-        RowValue r => RowLabel(Of(r), r.Row),
+        // (A row of a file, of a table without a key: where it is written, `Robot.log:75177`, as `.at` gives it and `mark at`
+        // takes it. "row 4" named nothing a reader could go to. DESIGN.md §11.133.)
+        RowValue r => Of(r) is { Keys.Count: 0 } of && PlaceName(of, r.Row) is { } place ? place : RowLabel(Of(r), r.Row),
         ErrorValue => "#error",
         _ => "",
     };

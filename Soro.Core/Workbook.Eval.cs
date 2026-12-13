@@ -498,6 +498,8 @@ public sealed partial class Workbook
         {
             if (v is ErrorValue) return v;
             if (p.Segs[next] is not NameSeg seg) return Err("SR209", "[ ] follows the name of a table");
+            // (Of a row a formula looked for and did not find, held by a column or a value: of no row.)
+            if (next == first && first == 1 && (found != null || _values.ContainsKey(head))) v = NoRowOf(v, found != null ? column : null);
             var before = v;
             v = Member(v, seg.Name);
             // (A column of the name of a table, and the table was meant: `sum(量.量 where 量.量 >= 2)` of a table 量 with a
@@ -520,6 +522,9 @@ public sealed partial class Workbook
     // names. Empty stays empty.
     Value Member(Value v, string name)
     {
+        // (A column of a row that is not there, `first(全体 where … after 開始 within 2min).時刻` where nothing came: there is
+        // no such row, as there is none after the last (`next`), and how long until it, `… - 開始`, is empty, not a
+        // mistake: "nothing near" is the finding. A part of a date that is empty is an empty cell, as ever. §11.123, §11.133.)
         if (v is EmptyValue) return v;
         // A part of a date: 日付.year, 日付.month (1 to 12), 日付.day, and 日付.yearMonth (the date cut at its month:
         // 2027-01). Of a month: its year and its month.
@@ -983,7 +988,15 @@ public sealed partial class Workbook
         DateTime? moment = than is RowValue row && Of(row) is var of ? TimeOf(of) is { } theirs ? Moment(Read(of, row.Row, theirs)) : null : Moment(than);
         if (moment == null) return Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{ctx.Formula.Slice(c.Args[0])}' is {Kind(than)}");
         if (Moment(Read(t, on.Row, time)) is not { } at) return BoolValue.False;
-        return BoolValue.Of(c.Name == "after" ? at > moment : at < moment);
+        // (`within 2min`: no further from it than that.)
+        TimeSpan? within = null;
+        if (c.Args.Count == 2)
+        {
+            if (Eval(c.Args[1], on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null)) is not SpanValue { S: var span } || span < TimeSpan.Zero)
+                return Err("SR303", $"`within` takes a length of time (`{c.Name} … within 2min`), but '{ctx.Formula.Slice(c.Args[1])}' is none");
+            within = span;
+        }
+        return BoolValue.Of(c.Name == "after" ? at > moment && (within == null || at <= moment + within) : at < moment && (within == null || at >= moment - within));
     }
 
     // The column of times of a table, as `around` and `marked within` tell its rows by: asked once for a table.
@@ -996,7 +1009,7 @@ public sealed partial class Workbook
         ErrorValue Count(string usage) => Err("SR216", $"write {usage}");
 
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
-        if (c.Name is "after" or "before" && c.Args.Count == 1) return AfterOrBefore(c, ctx);
+        if (c.Name is "after" or "before" && c.Args.Count is 1 or 2) return AfterOrBefore(c, ctx);
         if (TextFunctions.Contains(c.Name)) return TextFunction(c, ctx);
         switch (c.Name)
         {
@@ -1131,7 +1144,7 @@ public sealed partial class Workbook
             && !IsColumnHere(table.Name, ctx) && !IsPartHere(table.Name, ctx),
         // (`after 開始`: what it is after is read where the formula stands, of the row asking, be its name a column of
         // these rows too. Found once for all, every row was told the first row after the first of them.)
-        CallExpr { Name: "after" or "before", IsAggregate: false, Args: [var than] } => than is DateLit or DateTimeLit,
+        CallExpr { Name: "after" or "before", IsAggregate: false, Args: [var than, ..] } => than is DateLit or DateTimeLit,
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
         _ => false,
     };
@@ -1151,7 +1164,19 @@ public sealed partial class Workbook
             if (w is not BoolValue holds) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(c.Where)}' is {Kind(w)}");
             if (holds.B) return new RowValue(t.Name, r);
         }
-        return EmptyValue.Instance;
+        // (No such row: what is read of it is of no row, as of the row after the last. See NoRowOf.)
+        return EmptyValue.NoRow;
+    }
+
+    // A column of a row that is not there, `first(全体 where … after 開始 within 2min).時刻` where nothing came, or `次.時刻`
+    // of a column or a value that holds such a row: there is no such row, as there is none after the last (`next`), so
+    // how long until it, `… - 開始`, is empty and no mistake ("nothing near" is the finding). Told of what a formula
+    // found: a cell of the data that names a row and is empty is an empty cell, and is said as ever. §11.123, §11.133.
+    static Value NoRowOf(Value v, Column? column)
+    {
+        if (!ReferenceEquals(v, EmptyValue.Instance)) return v;
+        while (column is { LinkedTo: { } to }) column = to;
+        return column is null or { Kind: ColumnKind.Computed } ? EmptyValue.NoRow : v;
     }
 
     // ---- aggregates ----

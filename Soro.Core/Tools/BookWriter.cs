@@ -166,8 +166,8 @@ public static partial class BookWriter
         // (The findings the book had as this server last wrote it: counted, and only what is other now is said.)
         var known = before != null && Told.TryGetValue(full, out var told) && told.Text == before ? told.Findings : null;
         string by = hasEdits ? "the edits" : "this text";
-        var shown = changed == null ? "" : changed.Count == 0 ? $"\n\nNo table changed{(hasEdits ? "" : " from the book as it was")}: each is given by its columns (soro_readBook gives their rows)."
-            : $"\n\nThe tables {by} changed, and those made from them, are given with their rows ({string.Join(", ", changed)}); the others by their columns (soro_readBook gives their rows).";
+        var shown = changed == null ? "" : changed.Count == 0 ? $"\n\nNo table changed{(hasEdits ? "" : " from the book as it was")}: they are named, not given again (soro_readBook gives them)."
+            : $"\n\nThe tables {by} changed, and those made from them, are given with their rows ({string.Join(", ", changed)}); the others are named (soro_readBook gives them).";
         // (A word on how the book is written, once, as it is written: not a finding each reading of it repeats.)
         var advice = wb.OneFolder() is { } folder ? $"\n\nOne folder: {folder}." : "";
         string report = TextReport.Render(wb, rows, changed, same, edited, known, mostOfFiles: FileRows);

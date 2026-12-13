@@ -59,7 +59,20 @@ public sealed partial class Workbook
         // (Rows whose text was cut, and the question looks through it: before the answer alike. DESIGN.md §11.117.)
         // (Whatever it says besides cells, as the row a mistake was met at: without what looks like a secret, when the book
         // masks secrets.)
+        // (A few digits looked for anywhere in a text: found within longer numbers too. Said, as it was done by one who
+        // had read that `has word` is the way: 182 rows for 5, most of them a 429 inside an id or a time. §11.133.)
+        if (DigitsAnywhere(text) is { } digits) answer = $"(`has \"{digits}\"` also finds {digits} within a longer number, an id or a time (1{digits}0ms): as a number of its own it is `has word \"{digits}\"`, of several `has word (\"{digits}\", …)`.)\n{answer}";
         return Hidden(CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer);
+    }
+
+    // `has "429"`, `has ("429", "x")`, `not has "503"`: digits alone, two to four of them, looked for anywhere in a text
+    // (not `has word`): the first such.
+    static string? DigitsAnywhere(string text)
+    {
+        foreach (Match has in Regex.Matches(text, @"\bhas\s+(?!word\b)(?:\((?<list>[^)]*)\)|(?<list>""[^""]*""))"))
+            foreach (Match said in Regex.Matches(has.Groups["list"].Value, @"""(\d{2,4})"""))
+                return said.Groups[1].Value;
+        return null;
     }
 
     // The book as one that speaks of the columns a question names, when it left some of them aside (a column of a file
@@ -945,6 +958,16 @@ public sealed partial class Workbook
         }
     }
 
+    // A time or a length of time as a text of the book says it, in a sentence and in a table it quotes alike: a time as
+    // `times "…"` at the margin says, a length by its two largest parts. Null: as anywhere. (A sentence said `19s` and
+    // `12-11 10:58:14`, and the table under it `0:00:18.867` and `2026-12-11 10:58:14.211`. DESIGN.md §11.133.)
+    string? Saying(Value v) => v switch
+    {
+        DateTimeValue { T: var at } when Decl.Times is { } times => at.ToString(times, System.Globalization.CultureInfo.InvariantCulture),
+        SpanValue { S: var span } when span != TimeSpan.Zero => SpanSaid(span),
+        _ => null,
+    };
+
     // What stands in a text for `{{ question }}`: a unit of the book, made when a text is shown (a text that was not
     // changed, of a book whose tables it quotes were not, is not worked out again: DESIGN.md §11.3). What it is made of
     // is the question, and what the tables hide.
@@ -999,7 +1022,7 @@ public sealed partial class Workbook
             if (once is var (asked, values))
                 return new StringBuilder("\n\n").Append("| ").AppendJoin(" | ", asked.Select(m => Plain(m.Column.Name))).Append(" |\n")
                     .Append('|').AppendJoin('|', values.Select(v => v is NumberValue or SpanValue ? "---:" : "---")).Append("|\n")
-                    .Append("| ").AppendJoin(" | ", values.Select((v, i) => Plain(TextReport.OneLine(Told(t, asked[i].Formula.Text, v), TextReport.MostWidth(asked[i].Formula))))).Append(" |\n\n").ToString();
+                    .Append("| ").AppendJoin(" | ", values.Select((v, i) => Plain(TextReport.OneLine(Told(t, asked[i].Formula.Text, v) is var told && told != Masked && Saying(v) is { } said ? said : told, TextReport.MostWidth(asked[i].Formula))))).Append(" |\n\n").ToString();
             if (rows.Count == 0) return $"\n\n*{Plain(t.Name)}: no rows*\n\n";
             var columns = only ?? t.Shown;
             foreach (var c in columns) Note(t, c);
@@ -1011,7 +1034,7 @@ public sealed partial class Workbook
             foreach (int r in rows.Take(MaxQuotedRows))
                 // (A cell of many lines as the grid shows it, its first line and how many more: a stack trace whole broke
                 // the table of a page. DESIGN.md §11.110.)
-                table.Append("| ").AppendJoin(" | ", columns.Select(c => GetCell(t, r, c) is var v && v is ErrorValue e ? $"#{e.Code}" : Plain(TextReport.OneLine(Shown(t, r, c), TextReport.MostWidth(t, c))))).Append(" |\n");
+                table.Append("| ").AppendJoin(" | ", columns.Select(c => GetCell(t, r, c) is var v && v is ErrorValue e ? $"#{e.Code}" : Plain(TextReport.OneLine(Shown(t, r, c) is var shown && shown != Masked && Saying(v) is { } said ? said : shown, TextReport.MostWidth(t, c))))).Append(" |\n");
             if (rows.Count > MaxQuotedRows) table.Append($"\n*… {rows.Count - MaxQuotedRows:N0} more rows of {rows.Count:N0}*\n");
             return table.Append('\n').ToString();
         }
@@ -1027,8 +1050,7 @@ public sealed partial class Workbook
         // (And a longer one by its two largest parts, the smaller rounded: `5min 24s`, `6d 14h`, for `0:05:24.075` and
         // `6d 13:56:10`; a time as the book says times are written, `times "MM-dd HH:mm:ss"`. A page of twenty quotes was
         // left with milliseconds in every sentence, or with numbers typed by hand instead. `text(…, "…")` says it exactly.)
-        if (value is SpanValue { S: var span } && span != TimeSpan.Zero && !ReadsMasked(question, value, null)) return Plain(SpanSaid(span));
-        if (value is DateTimeValue { T: var time } && Decl.Times is { } times && !ReadsMasked(question, value, null)) return Plain(time.ToString(times, System.Globalization.CultureInfo.InvariantCulture));
+        if (Saying(value) is { } saying && !ReadsMasked(question, value, null)) return Plain(saying);
         return Plain(Shown(value, question));
     }
 
@@ -1314,6 +1336,8 @@ public sealed partial class Workbook
             results = kept;
         }
         var by = new List<(int At, bool Desc)>();
+        bool inOrder = sort == null && top == null && keyed.Count > 0
+            && (BookParser.HasWindow(keyed[0].Formula.Text) || results.Select(r => r.Keys[0]).FirstOrDefault(k => k is not (EmptyValue or ErrorValue)) is DateValue or DateTimeValue or MonthValue);
         if (sort != null)
             foreach (var part in TopLevelParts(sort).Where(p => p.Length > 0))
             {
@@ -1322,6 +1346,10 @@ public sealed partial class Workbook
                 if (at < 0) return $"cannot sort by `{part}`: sort names what is shown ({string.Join(", ", names)}), with desc for the largest first";
                 by.Add((at, m.Groups[2].Value == "desc"));
             }
+        // (Groups by a day, a time, a month or a run of rows, without a `sort` or a `top`: in the order of those, as a pivot
+        // of `rows 日 = 時刻.date` lists them. By how many rows each had, the days of a page stood 11-10, 11-13, 11-11:
+        // nobody wants the days of a log so. With `top`, the largest are asked for. DESIGN.md §11.133.)
+        else if (inOrder) by.Add((0, false));
         else by.Add((keyed.Count + largest, true));
         Value Of((Value[] Keys, Value[] Values) r, int at) => at < keyed.Count ? r.Keys[at] : r.Values[at - keyed.Count];
         int Compare((Value[] Keys, Value[] Values) a, (Value[] Keys, Value[] Values) b)
@@ -1340,7 +1368,8 @@ public sealed partial class Workbook
 
         int shown = Math.Min(results.Count, top ?? maxRows);
         var (secrets, masked) = MaskOf(table);
-        string Cell(Value v) => v is ErrorValue e ? "#" + e.Code : secrets ? WithoutSecrets(Format(v)) : Format(v);
+        // (For a text that quotes it: a time and a length of time as the text says them. See Saying.)
+        string Cell(Value v) => v is ErrorValue e ? "#" + e.Code : into != null && Saying(v) is { } said ? said : secrets ? WithoutSecrets(Format(v)) : Format(v);
         var grid = new List<string[]>();
         grid.Add([.. keyed.Select(k => k.Name), .. columns.Select(c => c.Name)]);
         foreach (var (k, v) in results.Take(shown)) grid.Add([.. k.Select((x, i) => masked.Contains(keyed[i].Formula.Text) ? Masked : Cell(x)), .. v.Select((x, i) => ReadsMasked(columns[i].Formula.Text, x, table) ? Masked : Cell(x))]);
@@ -1352,7 +1381,9 @@ public sealed partial class Workbook
         var sb = new StringBuilder();
         // (The question said back as it is written, then what it came to.)
         sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")}{aboutSaid} by {string.Join(", ", keys)}{(having != null ? $" having {having}" : "")}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")} — {results.Count:#,0} groups{(having != null ? $" of {all:#,0}" : "")}"
-            + (sort != null ? (shown < results.Count ? $", the first {shown:#,0} in this order" : "") : shown < results.Count ? $", the {shown:#,0} with the largest {columns[largest].Name}" : $", the largest {columns[largest].Name} first"));
+            + (sort != null ? (shown < results.Count ? $", the first {shown:#,0} in this order" : "")
+                : inOrder ? (shown < results.Count ? $", the first {shown:#,0} in the order of {keyed[0].Name}" : $", in the order of {keyed[0].Name}")
+                : shown < results.Count ? $", the {shown:#,0} with the largest {columns[largest].Name}" : $", the largest {columns[largest].Name} first"));
         if (shown == 0) return sb.ToString().TrimEnd();
         foreach (var row in grid)
             sb.AppendLine("  " + string.Join("  ", row.Select((cell, c) =>
@@ -1378,7 +1409,7 @@ public sealed partial class Workbook
             sb.AppendLine($"  table {table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))}_having from {table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))}");
             sb.AppendLine($"    where {having}");
         }
-        sb.AppendLine($"    sort {sort ?? columns[largest].Name + " desc"}");
+        sb.AppendLine($"    sort {sort ?? (inOrder ? keyed[0].Name : columns[largest].Name + " desc")}");
         if (top is { } most) sb.AppendLine($"    top {most}");
         return sb.ToString().TrimEnd();
     }

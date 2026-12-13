@@ -118,7 +118,7 @@ public class TwentyFirstTimeTests
         var timed = Calc("times \"MM-dd HH:mm:ss\"\nmark 警告 = first(robot where 重さ = \"Warn\")\n");
         NoErrors(timed);
         Assert.Equal("at 12-01 12:00:10 (12:00)", timed.Embed("at {{ 警告.時刻 }} ({{ text(警告.時刻, \"HH:mm\") }})"));
-        Assert.Contains("| 2026-12-01 12:00:10 |", timed.Embed("{{ robot show 時刻 where 重さ = \"Warn\" }}"));
+        Assert.Contains("| 12-01 12:00:10 |", timed.Embed("{{ robot show 時刻 where 重さ = \"Warn\" }}"));
         Assert.Contains(Calc("times \"MM-dd\"\ntimes \"HH\"\n").Diagnostics, d => d.Message.Contains("`times` is said once"));
         Assert.Contains(Calc("times MM-dd\n").Diagnostics, d => d.Message.Contains("times \"MM-dd HH:mm:ss\""));
     }

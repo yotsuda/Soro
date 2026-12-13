@@ -337,7 +337,11 @@ public sealed class ExprParser
             {
                 var word = Take();
                 var of = Coalesce();
-                Expr than = new CallExpr(word.Text, false, [of], null, null, [], null, word.Start, of.End);
+                // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
+                // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)
+                Expr? within = null;
+                if (IsWord("within")) { _pos++; within = Coalesce(); }
+                Expr than = new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End);
                 where = where == null ? than : new BinaryExpr("and", where, than, where.Start, than.End);
             }
             if (IsWord("by"))

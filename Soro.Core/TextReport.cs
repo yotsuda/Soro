@@ -27,11 +27,20 @@ public static class TextReport
             // (A row, as the book names it: its table and where it is written, `row 20305 of 全体, Robot0.log:37245`, not its
             // number alone. DESIGN.md §11.115.)
             foreach (var (name, value) in values)
-                sb.AppendLine($"value {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place ? ", " + place : "")}" : ""));
+                sb.AppendLine($"value {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : ""));
         }
 
+        // (Of a book changed: the tables that are as they were are named on one line, not each given by its columns. A word
+        // changed in a page came back with sixty lines of them. DESIGN.md §11.133.)
+        var asBefore = whole == null ? [] : wb.Tables.Where(t => !whole.Contains(t.Name)).Select(t => t.Name).ToList();
+        if (asBefore.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"{(asBefore.Count == 1 ? "1 table" : $"{asBefore.Count} tables")} as before (soro_readBook gives them): {string.Join(", ", asBefore)}");
+        }
         foreach (var t in wb.Tables)
         {
+            if (asBefore.Contains(t.Name)) continue;
             sb.AppendLine();
             var key = t.Keys.Count > 0 ? $", key {string.Join(", ", t.Keys.Select(k => k.Name))}" : "";
             var listed = wb.Listed(t);
@@ -65,7 +74,8 @@ public static class TextReport
             var forPivots = t.Columns.Except(t.Shown).Where(c => t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl))).ToList();
             var hidden = t.Columns.Except(t.Shown).Except(forPivots).Select(c => c.Name)
                 .Concat(forPivots.GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Name))} (for pivot {g.Key})")).ToList();
-            if ((maxRows == 0 || whole != null && !whole.Contains(t.Name)) && t.Columns.Count > 0) { sb.AppendLine("  columns: " + string.Join(", ", t.Shown.Select(c => c.Name)) + (hidden.Count > 0 ? $" (not shown: {string.Join(", ", hidden)})" : "")); continue; }
+            // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
+            if ((maxRows == 0 || mostOfFiles != null && t.Shown.Count > MostColumnsShown && !t.Decl.IsPivot && wb.OverFile(t) != null) && t.Columns.Count > 0) { sb.AppendLine("  columns: " + string.Join(", ", t.Shown.Select(c => c.Name)) + (hidden.Count > 0 ? $" (not shown: {string.Join(", ", hidden)})" : "")); continue; }
             if (hidden.Count > 0 && t.Columns.Count > 0) sb.AppendLine($"  not shown: {string.Join(", ", hidden)}");
             // (A pivot with `sort` or `top`: as it is listed, with the totals of those rows.)
             if (t.Columns.Count > 0)
@@ -320,6 +330,9 @@ public static class TextReport
         }
         return cell + more;
     }
+
+    /// <summary>The most columns of a table of files that a written book is answered with the rows of: of more, their names.</summary>
+    public const int MostColumnsShown = 12;
 
     /// <summary>The most places a cell takes in a grid of text.</summary>
     public const int MostCellWidth = 120;

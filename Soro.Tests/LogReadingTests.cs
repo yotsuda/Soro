@@ -621,7 +621,9 @@ public class LogReadingTests
         Assert.True(BookWriter.Propose(path, HelmAndStudio + "\npage 所見\n  ```md\n  {{ count(u) }} rows\n  ```\n", null).Written);
         var (written, message) = BookWriter.Propose(path, null, [new TextEdit("  {{ count(u) }} rows", "  {{ count(u) }} lines")]);
         Assert.True(written);
-        Assert.Contains("No table changed: each is given by its columns", message);
+        Assert.Contains("No table changed: they are named, not given again", message);
+        Assert.Contains("3 tables as before (soro_readBook gives them): h, s, u", message);
+        Assert.DoesNotContain("columns:", message);
         Assert.DoesNotContain("Startup", message);
         Assert.Contains("6 lines", message);
         var (_, changed) = BookWriter.Propose(path, null, [new TextEdit("  col 内容\n", "  col 内容\n  col 長さ = len(内容)\n")]);
@@ -1414,7 +1416,7 @@ public class LogReadingTests
         var said = wb.Diagnostics.Where(d => d.Code == "SR254").Select(d => d.Message).ToList();
         Assert.Contains(said, m => m.Contains("'無い' finds no row"));
         Assert.Contains(said, m => m.Contains("'数' is a plain number, not a row"));
-        Assert.Contains("value 落ちた = row 8 of t, a.log:8", TextReport.Render(wb, 0));
+        Assert.Contains("value 落ちた = a.log:8 of t", TextReport.Render(wb, 0));
     }
 
     [Fact]
