@@ -40,6 +40,27 @@ public sealed partial class Workbook
     /// <summary>The most marks along the bottom of a chart: more cannot be told apart, and are not drawn.</summary>
     public const int MostCategories = 500;
 
+        /// <summary>
+        /// The places of a chart given to one who reads it as numbers, and what is said of the rest. Of no more than
+        /// `most`, all of them. Of more: the `most` of the largest numbers, in the chart's own order, for a chart is
+        /// read for its shape, where it is high; with from where to where it runs and how many of the rest are nothing.
+        /// (The first twenty of five hundred days were twenty days of nothing, and the one high day was not among
+        /// them. DESIGN.md §11.162.)
+        /// </summary>
+        public static (List<int> Places, string? Said) ChartRead(Chart c, int most)
+        {
+            int count = c.Categories.Count;
+            if (count <= most) return ([.. Enumerable.Range(0, count)], null);
+            double Largest(int i) => c.Series.Max(s => Math.Abs(s.Values[i] ?? 0));
+            var shown = Enumerable.Range(0, count).OrderByDescending(Largest).ThenBy(i => i).Take(most).Order().ToList();
+            var kept = shown.ToHashSet();
+            int nothing = Enumerable.Range(0, count).Count(i => !kept.Contains(i) && Largest(i) == 0);
+            double next = Enumerable.Range(0, count).Where(i => !kept.Contains(i)).Max(Largest);
+            string rest = nothing == count - most ? $"the other {count - most:N0} are 0"
+                : $"{(nothing == 0 ? $"none of the other {count - most:N0}" : $"of the other {count - most:N0}, {nothing:N0} are 0 and none")} is over {next.ToString("#,##0.####", System.Globalization.CultureInfo.InvariantCulture)}";
+            return (shown, $"the {most} largest of {count:N0} {c.X}, in their order ({c.Categories[0]} to {c.Categories[^1]}); {rest}");
+        }
+
     void Show()
     {
         var taken = new HashSet<string>(_tables.Keys);

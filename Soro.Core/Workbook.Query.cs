@@ -1232,11 +1232,11 @@ public sealed partial class Workbook
             numbers.Append($"**{ChartCaption}{Plain(drawn.Name)}** ({drawn.Kind}{(drawn.Unit.Length > 0 ? ", " + Plain(drawn.Unit) : "")})\n\n");
             numbers.Append("| ").Append(Plain(drawn.X)).Append(" | ").AppendJoin(" | ", drawn.Series.Select(s => Plain(s.Name))).Append(" |\n");
             numbers.Append("|---|").AppendJoin('|', drawn.Series.Select(_ => "---:")).Append("|\n");
-            int listed = Math.Min(drawn.Categories.Count, MaxQuotedRows);
-            for (int i = 0; i < listed; i++)
+            var (read, ofRest) = ChartRead(drawn, MaxQuotedRows);
+            foreach (int i in read)
                 numbers.Append("| ").Append(Plain(drawn.Categories[i])).Append(" | ")
                     .AppendJoin(" | ", drawn.Series.Select(s => s.Values[i] is { } v ? Plain(Format(new NumberValue((decimal)v, Unit.None)).Trim()) : "")).Append(" |\n");
-            if (drawn.Categories.Count > listed) numbers.Append($"\n*… {drawn.Categories.Count - listed:N0} more of {Plain(drawn.X)}*\n");
+            if (ofRest != null) numbers.Append($"\n*… {Plain(ofRest)}*\n");
             return numbers.Append('\n').ToString();
         }
         // A question that groups, `{{ robot show 件数 = count() by 発信 having 件数 > 1000 }}`: its groups as a table, the

@@ -63,9 +63,39 @@ public class ThirtyFourthTimeTests
         // as of a table quoted, and how many more there are.
         Assert.Contains($"\n\n**{Workbook.ChartCaption}日別の失敗** (bar)\n\n| 日 | 件数 | 失敗数 |\n|---|---:|---:|\n| 2026-04-01 | 1 | 0 |\n", shown);
         Assert.Contains("| 2026-04-05 | 1 | 1 |\n", shown);
-        Assert.Contains("\n*… 5 more of 日*", shown);
-        Assert.DoesNotContain("2026-04-21", shown);
+        // (Of more places than are shown: those of the largest numbers, in their order, and what the rest are. The first twenty
+        // of five hundred days were twenty days of nothing, and the one high day was not among them.)
+        Assert.Contains("\n*… the 20 largest of 25 日, in their order (2026-04-01 to 2026-04-25); none of the other 5 is over 1*", shown);
+        Assert.DoesNotContain("| 2026-04-21 |", shown);
         // Not between backticks: said, as of a table.
         Assert.Contains("a chart does not go between backticks", wb.Embed("`{{ 日別の失敗 }}`"));
+    }
+
+    [Fact]
+    public void A_chart_of_many_places_is_read_by_its_largest()
+    {
+        // (Fifty-one days, two of them high: the first twenty would be twenty days of nothing.)
+        var days = Enumerable.Range(0, 60).Select(i => new DateTime(2026, 4, 1).AddDays(i)).ToList();
+        string rows = string.Concat(days.SelectMany((d, i) => Enumerable.Repeat($"{d:yyyy-MM-dd} 07:00:00,{(i == 45 ? "FAILURE" : "SUCCESS")}\n", i == 45 ? 30 : i == 50 ? 7 : i % 10 == 0 ? 1 : 0)));
+        const string book = "pivot 日別 from t\n  rows 日 = 時刻.date every day\n  col 件数 = count()\n\nchart 日別の件数 from 日別\n  kind bar\n  y 件数\n\n" + Book;
+        var wb = new Workbook(book, Dir(rows));
+        var c = Assert.Single(wb.Charts);
+        Assert.Equal(51, c.Categories.Count);
+        var (places, said) = Workbook.ChartRead(c, 20);
+        Assert.Equal(20, places.Count);
+        Assert.Contains(45, places);
+        Assert.Contains(50, places);
+        Assert.Equal(places.Order(), places);
+        Assert.Equal("the 20 largest of 51 日, in their order (2026-04-01 to 2026-05-21); the other 31 are 0", said);
+        // In a text, and where the book is read.
+        var shown = wb.Embed("{{ 日別の件数 }}").Replace("\r\n", "\n");
+        Assert.Contains("| 2026-05-16 | 30 |\n", shown);
+        Assert.Contains("| 2026-05-21 | 7 |\n", shown);
+        Assert.Contains("*… the 20 largest of 51 日, in their order (2026-04-01 to 2026-05-21); the other 31 are 0*", shown);
+        var read = TextReport.Render(wb, 20).Replace("\r\n", "\n");
+        Assert.Matches(@"2026-05-16\s+30\n", read);
+        Assert.Contains("\n  … the 20 largest of 51 日, in their order (2026-04-01 to 2026-05-21); the other 31 are 0\n", read);
+        // Of few, all of them and nothing more.
+        Assert.Null(Workbook.ChartRead(c, 51).Said);
     }
 }

@@ -147,9 +147,12 @@ public static class TextReport
             rest.AppendLine($"chart {c.Name}: {c.Kind}, {c.Series.Count} series over {c.Categories.Count} {c.X} from {c.Source}{(c.Unit.Length > 0 ? $" ({c.Unit})" : "")}");
             var names = new List<string> { c.X };
             names.AddRange(c.Series.Select(s => s.Name));
-            var rows = Enumerable.Range(0, Math.Min(c.Categories.Count, maxRows))
+            var (read, said) = Workbook.ChartRead(c, maxRows);
+            var rows = read
                 .Select(i => new[] { c.Categories[i] }.Concat(c.Series.Select(s => s.Values[i] is { } n ? n.ToString("#,##0.####", System.Globalization.CultureInfo.InvariantCulture) : "")).ToArray()).ToList();
-            Plain(rest, names, [.. names.Select((_, i) => i > 0)], rows, c.Categories.Count);
+            // (Of a chart of more than are shown: its largest, said so, not "… N more rows" after the first of them.)
+            Plain(rest, names, [.. names.Select((_, i) => i > 0)], rows, said == null ? c.Categories.Count : rows.Count);
+            if (said != null) rest.AppendLine($"  … {said}");
         }
 
         // The solves, as the book stands: what each asks for, and whether its conditions hold with the values written.

@@ -660,7 +660,8 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
   set's ground, five series at most). Styles: `standard`, `soft`, `sharp`, `fine`. Leave both out
   unless the user asks for a look.
 - In what you read back (`soro_readBook`, `soro check`), a chart is its numbers as a small table:
-  check them as you check any other.
+  check them as you check any other. Of a chart of more places than are shown, those of the
+  largest numbers, in the chart's order, with what the rest are ("the other 480 are 0").
 - A text quotes a chart by its name, `{{ 累計の推移 }}` on a line of its own (a page under the sentence
   the chart shows): the preview draws it there. Read back, and written out as Markdown, it is a
   line `chart: NAME` and the numbers under it.
