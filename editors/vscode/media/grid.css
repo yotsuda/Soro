@@ -291,19 +291,19 @@ body:not([data-stripes="gray"]):not([data-stripes="off"]) #view:not(.pivot) #hea
 #submenu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 
 /* The list of the files a book reads, under the button that opens one (DESIGN.md §11.80). */
-#files {
+:is(#files, #tabsMenu) {
     position: fixed; z-index: 11; min-width: 220px; max-width: min(36em, calc(100vw - 8px)); padding: 4px 0;
     border: 1px solid var(--line); border-radius: 4px; background: var(--vscode-editorWidget-background, var(--head));
     box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3); outline: none;
 }
-#files .find { display: block; box-sizing: border-box; width: calc(100% - 12px); margin: 2px 6px 4px; padding: 3px 6px; font: inherit;
+:is(#files, #tabsMenu) .find { display: block; box-sizing: border-box; width: calc(100% - 12px); margin: 2px 6px 4px; padding: 3px 6px; font: inherit;
     color: var(--vscode-input-foreground, inherit); background: var(--vscode-input-background, transparent); border: 1px solid var(--vscode-input-border, var(--line)); border-radius: 2px; }
-#files .find:focus { outline: 1px solid var(--accent); }
-#files .list { max-height: 60vh; overflow-y: auto; }
-#files .group { padding: 4px 12px 2px; color: var(--soft); font-size: 0.9em; }
-#files .item { padding: 3px 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-#files .item.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
-#files .none { padding: 3px 22px; color: var(--soft); }
+:is(#files, #tabsMenu) .find:focus { outline: 1px solid var(--accent); }
+:is(#files, #tabsMenu) .list { max-height: 60vh; overflow-y: auto; }
+:is(#files, #tabsMenu) .group { padding: 4px 12px 2px; color: var(--soft); font-size: 0.9em; }
+:is(#files, #tabsMenu) .item { padding: 3px 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+:is(#files, #tabsMenu) .item.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+:is(#files, #tabsMenu) .none { padding: 3px 22px; color: var(--soft); }
 
 /* The small window a filter asks its values in. */
 #dialog {
@@ -768,6 +768,12 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 .texts .lys-fence-note { font-style: italic; color: var(--vscode-descriptionForeground); }
 
 /* A table begun in the preview: the + after the tabs, the + beside the columns, the row under the last. */
+.tab-list { flex: none; position: sticky; left: 0; z-index: 1; align-self: center; margin: 3px 4px 0 0; padding: 1px 8px 2px; border: 1px solid var(--line); border-radius: 4px; color: var(--soft); background: var(--head); font: inherit; font-size: 0.92em; white-space: nowrap; cursor: pointer; }
+.tab-list:hover { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+.tab-list:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+#tabsMenu .item { display: flex; gap: 10px; justify-content: space-between; }
+#tabsMenu .item .rows { color: var(--soft); font-size: 0.85em; }
+#tabsMenu .item.here { font-weight: 600; }
 .tab-add { flex: none; align-self: center; margin-left: 4px; padding: 0 8px 2px; border: 1px solid transparent; border-radius: 4px; color: var(--soft); background: none; font: inherit; font-size: 1.15em; line-height: 1.2; cursor: pointer; }
 .tab-add:hover { color: var(--vscode-editor-foreground); border-color: var(--line); }
 #head .cell.add { width: 34px; text-align: center; color: var(--soft); cursor: pointer; font-size: 1.1em; }

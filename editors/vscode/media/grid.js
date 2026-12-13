@@ -1387,6 +1387,13 @@
         const all = tabsOf();
         tabs.hidden = all.length === 0 && !book;
         tabs.replaceChildren();
+        // Before the first tab, where there are many: a button for the list of them all (a book of fifty tables showed
+        // eight of their tabs, and the page of what was found, written after them, stood where nobody scrolled to).
+        if (all.length > MOST_TABS_SEEN) {
+            tabsList.textContent = '≡ ' + all.length;
+            tabsList.title = say('tabsAll', all.length);
+            tabs.append(tabsList);
+        }
         for (const one of all) {
             if (one.table) {
                 const t = one.table;
@@ -1432,6 +1439,91 @@
             tabs.append(add);
         }
         tabs.append(headFold);
+        // (The tab shown is in sight: chosen from the list, or of a book opened at one far along.)
+        const on = tabs.querySelector('.tab.on');
+        if (on && all.length > MOST_TABS_SEEN) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
+    // ---- every tab of the book, to go to one ----
+
+    // The list under the button before the tabs: the pages first (what was found), then the tables, the pivots and the
+    // charts, each in the order of the book; a box over it to find one by its name. One chosen is shown, and its tab
+    // brought into sight. (As the list of the files a book reads: DESIGN.md §11.80, §11.150.)
+    const MOST_TABS_SEEN = 8;
+    const tabsMenu = el0('div', 'tabsMenu');
+    tabsMenu.hidden = true;
+    tabsMenu.tabIndex = -1;
+    document.body.append(tabsMenu);
+    const tabsList = el('button', 'tab-list');
+    tabsList.type = 'button';
+    tabsList.addEventListener('click', e => { e.stopPropagation(); if (tabsMenu.hidden) showTabs(); else tabsMenu.hidden = true; });
+    document.addEventListener('mousedown', e => { if (!tabsMenu.hidden && !tabsMenu.contains(e.target) && e.target !== tabsList) tabsMenu.hidden = true; }, true);
+    function showTabs() {
+        const all = tabsOf();
+        const kinds = [['tabsPages', one => one.page], ['tabsTables', one => one.table && !one.table.pivot], ['tabsPivots', one => one.table && one.table.pivot], ['tabsCharts', one => one.chart]];
+        const open = one => {
+            tabsMenu.hidden = true;
+            if (one.table) { if (one.table.name !== table) useTable(one.table, false); else drawTabs(); }
+            else if (one.chart) { if (one.chart.name !== table) useChart(one.chart); else drawTabs(); }
+            else if (one.page.name !== table) usePage(one.page); else drawTabs();
+        };
+        tabsMenu.replaceChildren();
+        const find = el('input', 'find');
+        find.placeholder = say('tabsFilter');
+        find.spellcheck = false;
+        const list = el('div', 'list'), none = el('div', 'none', say('tabsNone'));
+        none.hidden = true;
+        const items = [];
+        for (const [word, of] of kinds) {
+            const those = all.filter(of);
+            if (those.length === 0) continue;
+            const head = el('div', 'group', say(word) + ' (' + those.length + ')');
+            list.append(head);
+            for (const one of those) {
+                const name = (one.table || one.chart || one.page).name;
+                const item = el('div', 'item' + (name === table ? ' here' : ''), name);
+                if (one.table) item.append(el('span', 'rows', one.table.rowCount.toLocaleString()));
+                item.title = name;
+                item.addEventListener('click', () => open(one));
+                item.addEventListener('mousemove', () => mark(items.findIndex(it => it.item === item)));
+                list.append(item);
+                items.push({ item, head, name: name.toLowerCase(), one });
+            }
+        }
+        tabsMenu.append(find, list, none);
+        let at = -1;
+        const shown = () => items.filter(it => !it.item.hidden);
+        function mark(i) {
+            at = i;
+            items.forEach((it, k) => it.item.classList.toggle('on', k === i));
+            if (i >= 0) items[i].item.scrollIntoView({ block: 'nearest' });
+        }
+        const narrow = () => {
+            const q = find.value.trim().toLowerCase();
+            for (const it of items) it.item.hidden = q !== '' && !it.name.includes(q);
+            list.querySelectorAll('.group').forEach(head => { head.hidden = !items.some(it => it.head === head && !it.item.hidden); });
+            none.hidden = shown().length > 0;
+            // (The tab shown first, where it is among them: the list opens at where the reader is.)
+            const first = (q === '' && shown().find(it => it.item.classList.contains('here'))) || shown()[0];
+            mark(first ? items.indexOf(first) : -1);
+        };
+        find.addEventListener('input', narrow);
+        tabsMenu.onkeydown = e => {
+            const seen = shown(), now = seen.indexOf(items[at]);
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                const next = seen[Math.max(0, Math.min(seen.length - 1, now + (e.key === 'ArrowDown' ? 1 : -1)))];
+                if (next) mark(items.indexOf(next));
+                e.preventDefault();
+            } else if (e.key === 'Enter') { if (at >= 0 && !items[at].item.hidden) open(items[at].one); e.preventDefault(); }
+            else if (e.key === 'Escape') { tabsMenu.hidden = true; tabsList.focus(); e.preventDefault(); }
+            e.stopPropagation();
+        };
+        tabsMenu.hidden = false;
+        const box = tabsList.getBoundingClientRect();
+        tabsMenu.style.top = box.bottom + 2 + 'px';
+        tabsMenu.style.left = Math.max(4, Math.min(box.left, document.documentElement.clientWidth - tabsMenu.offsetWidth - 4)) + 'px';
+        narrow();
+        find.focus();
     }
 
     // ---- a chart ----
