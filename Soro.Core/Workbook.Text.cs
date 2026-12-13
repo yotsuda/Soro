@@ -24,7 +24,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "shape", "level", "exception", "firstLine", "body"];
+    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "hex", "shape", "level", "exception", "firstLine", "body"];
 
     // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
@@ -261,6 +261,20 @@ public sealed partial class Workbook
                 if (TextOf(0, out var s) is { } bad) return bad;
                 var plain = s.Trim().Replace(",", "");
                 return TryNumber(plain, out var n) ? new NumberValue(n, Unit.None) : Err("SR303", $"'{s}' is not a number");
+            }
+            case "hex":
+            {
+                // The number a text writes in hex: 0x00000103, 0x103 and 103h are 259. A code of a log stays as it is
+                // written (a text, `0x00000103`: what is looked for in the log), and is a number where it is compared:
+                // `hex(コード) = 0x103`, `hex(コード) >= 0xe0000000`. An empty cell is empty. DESIGN.md §11.158.
+                if (count != 1) return Usage("hex(TEXT): the number a text writes in hex (hex(コード) = 0x103)");
+                if (args[0] is EmptyValue or NumberValue) return args[0];
+                if (TextOf(0, out var written) is { } badHex) return badHex;
+                var digits = written.AsSpan().Trim();
+                if (digits.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) digits = digits[2..];
+                else if (digits.EndsWith("h", StringComparison.OrdinalIgnoreCase)) digits = digits[..^1];
+                if (digits.Length == 0) return EmptyValue.Instance;
+                return digits.Length <= 16 && ulong.TryParse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code) ? new NumberValue(code, Unit.None) : EmptyValue.Instance;   // (what is no number in hex, `REBOOT_REQUIRED` among the codes: no number, as an empty cell)
             }
             case "timespan":
             {

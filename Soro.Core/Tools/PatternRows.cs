@@ -110,13 +110,15 @@ public static partial class PatternRows
             "int" => @"[+-]?\d+",
             "number" => @"[+-]?\d+(?:[.,]\d+)?",
             "word" => @"\w+",
+            // (A code in hex, as it is written: `0x00000103`, `103h`. A text; hex() makes the number of it.)
+            "hex" => @"(?:0[xX][0-9A-Fa-f]+|[0-9A-Fa-f]+[hH]?)",
             "text" => ".*?",
             // (A log's level, read as level() writes it: INFO, Information and I are Info. DESIGN.md §11.114.)
             "level" => @"[A-Za-z]+",
             // (A time written another way than Soro reads one, by how it is written: `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`,
             // `{時刻:datetime MMM d HH:mm:ss}`. Read by that, and kept as a time is written. DESIGN.md §11.148.)
             _ when type.StartsWith("datetime ", StringComparison.Ordinal) => "(?>" + StampShape(type["datetime ".Length..].Trim()) + ")",
-            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, text, zone, level (a time written its own way: datetime MM/dd/yyyy HH:mm:ss; a column of a width: {{NAME:6}}, {{NAME:level 21}})"),
+            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, hex, text, zone, level (a time written its own way: datetime MM/dd/yyyy HH:mm:ss; a column of a width: {{NAME:6}}, {{NAME:level 21}})"),
         };
         static char Closing(char open) => open switch { '[' => ']', '(' => ')', '<' => '>', '{' => '}', '"' => '"', '\'' => '\'', _ => '\0' };
         var parts = new List<(string? Name, string Text)>();   // a column, or what is written
@@ -223,6 +225,10 @@ public static partial class PatternRows
             string type = text.Length > 0 ? Of(text) : k == last && parts.Count == last + 1 ? ".*"
                 : k + 1 < parts.Count && parts[k + 1] is { Name: null, Text: [var mark, ..] } && !char.IsWhiteSpace(mark)
                     ? "[^" + Regex.Escape(mark.ToString()).Replace("]", @"\]") + "]" + (k > 0 && parts[k - 1] is { Name: null, Text: [.., var open] } && Closing(open) == mark ? "*" : "+")
+                // (Before a mark that stands free between blanks, ` - `, ` | `: to that mark, blanks and all. `[{種類} - {対象}]`
+                // of `Delete Device - usb\1`: read to the next blank, 種類 was `Delete`, the line was no row, and 126
+                // sections of 130 were gone. DESIGN.md §11.158.)
+                : k + 1 < parts.Count && parts[k + 1] is { Name: null, Text: [var lead, .., var trail] free } && char.IsWhiteSpace(lead) && char.IsWhiteSpace(trail) && free.Trim().Length > 0 ? ".+?"
                 : @"\S+";
             if (k == last && parts.Count == last + 1 && type == ".*?") type = ".*";
             rx.Append($"{group}{type})");
@@ -422,7 +428,7 @@ public static partial class PatternRows
                     told = of.Read;
                 }
                 using var own = new TextLines(path, encoding, cuts[k], to);
-                var count = counted[k] = new Counted();
+                var count = counted[k] = new Counted(levels?.FirstOrDefault(l => l.StartsWith("\tmark\t", StringComparison.Ordinal)) is { } marked ? Compiled(marked[6..]) : null);
                 for (int n = 1; own.Next(out var line); n++)
                 {
                     if ((n & 0x3FFF) == 0) Along(own);
@@ -588,20 +594,28 @@ public static partial class PatternRows
     // What is counted of one piece of a file as its lines are read: its lines, those that began a row, the others, and
     // of those how many begin each way, with the first of each (its line in the piece, from 1); and how its first row
     // begins (-1: it has none).
-    sealed class Counted
+    // (`mark`: of a log of sections, how the line a section begins with begins, `>>>  [`. A line that begins so and is
+    // no row is one the `begin` does not read: counted as the lines that begin with a time are. DESIGN.md §11.158.)
+    sealed class Counted(Regex? mark = null)
     {
         public long Lines, Rows, Others;
         public int RowBegins = -1;
-        public readonly long[] Like = new long[3], First = new long[3];
+        public readonly long[] Like = new long[4], First = new long[4];
+
+        int How(ReadOnlySpan<char> line)
+        {
+            if (mark == null) return Begins(line);
+            try { return mark.IsMatch(line) ? 3 : 0; } catch (RegexMatchTimeoutException) { return 0; }
+        }
 
         public void Take(Line kind, ReadOnlySpan<char> line, long n)
         {
             Lines = n;
-            if (kind == Line.Row) { Rows++; if (RowBegins < 0) RowBegins = Begins(line); }
+            if (kind == Line.Row) { Rows++; if (RowBegins < 0) RowBegins = How(line); }
             else if (kind == Line.Other)
             {
                 Others++;
-                if (Begins(line) is > 0 and var how && Like[how]++ == 0) First[how] = n;
+                if (How(line) is > 0 and var how && Like[how]++ == 0) First[how] = n;
             }
         }
 
@@ -609,7 +623,8 @@ public static partial class PatternRows
         // begin so are those counted.
         public static LinesRead Together(Counted[] pieces)
         {
-            int how = pieces.FirstOrDefault(p => p.RowBegins >= 0)?.RowBegins ?? 0;
+            // (Of sections with no row at all, every line that begins as one would: a `begin` that reads none of them.)
+            int how = pieces.FirstOrDefault(p => p.RowBegins >= 0)?.RowBegins ?? (pieces.Any(p => p.Like[3] > 0) ? 3 : 0);
             long unread = how == 0 ? 0 : pieces.Sum(p => p.Like[how]), first = 0, before = 0;
             foreach (var p in pieces)
             {

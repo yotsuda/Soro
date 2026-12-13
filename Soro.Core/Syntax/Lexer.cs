@@ -120,6 +120,15 @@ public static partial class Lexer
             return i + m.Length;
         }
 
+        // `0x103`, `0xe0000201`: a number written in hex, as a log writes its codes (`hex(コード) = 0x103`). §11.158.
+        if (s[i] == '0' && i + 2 < n + 0 && s[i + 1] is 'x' or 'X' && Uri.IsHexDigit(s[i + 2]))
+        {
+            int h = i + 2;
+            while (h < n && Uri.IsHexDigit(s[h])) h++;
+            if (h - i - 2 > 16 || h < n && IsNameChar(s[h])) throw new SyntaxException($"'{s[i..Math.Min(n, h + 1)]}' is no number in hex: 0x and up to sixteen of 0-9 and a-f");
+            tokens.Add(new Token(Tok.Number, s[i..h], i, h, (decimal)ulong.Parse(s[(i + 2)..h], NumberStyles.HexNumber, CultureInfo.InvariantCulture), Unit.None, false));
+            return h;
+        }
         int j = i;
         while (j < n && (char.IsAsciiDigit(s[j]) || s[j] == '_')) j++;
         if (j + 1 < n && s[j] == '.' && char.IsAsciiDigit(s[j + 1]))

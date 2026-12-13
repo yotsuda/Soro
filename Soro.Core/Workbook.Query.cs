@@ -1136,6 +1136,7 @@ public sealed partial class Workbook
         {
             string claimed = claim.Groups[1].Value.Trim();
             bool holds;
+            string fell = "";
             if (Regex.Match(claimed, "^\"([^\"]*)\"$") is { Success: true } labelled)
             {
                 var named = Checks.Where(c => c.Decl.Label == labelled.Groups[1].Value).ToList();
@@ -1151,9 +1152,14 @@ public sealed partial class Workbook
                 if (came is ErrorValue wrong) return Failed($"error {wrong.Code}: {wrong.Message}");
                 if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check count(TABLE where …) = 0 }}}}");
                 holds = so;
+                // (What it came to, where it does not hold: `✗ (count(…) is 3)`. A ✗ alone said that a claim failed,
+                // and not by how much. DESIGN.md §11.158.)
+                if (!so && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } compared
+                    && Eval(compared.Left, new Ctx(null, 0, null, holding, null)) is var was and not ErrorValue)
+                    fell = $" ({holding.Slice(compared.Left).Trim()} is {Format(was).Trim()})";
             }
             if (!holds) unanswered[0] = NotSo;
-            return holds ? "✓" : "✗";
+            return holds ? "✓" : "✗" + fell;
         }
         // A question that groups, `{{ robot show 件数 = count() by 発信 having 件数 > 1000 }}`: its groups as a table, the
         // names first. (It was read as a list of rows, and its `by` as part of what `show` names. DESIGN.md §11.128.)

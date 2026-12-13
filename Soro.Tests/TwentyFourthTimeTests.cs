@@ -132,7 +132,8 @@ public class TwentyFourthTimeTests
     {
         // (The numbers of a page were quoted, and its sentences were not: DESIGN.md §11.146.)
         var wb = Calc("check \"始まったものは終わる\" count(ジョブ where 終了 = empty) = 0\ncheck \"行がある\" count(app) > 0\n");
-        Assert.Equal("No job c: ✓. Every job ended: ✗.", wb.Embed("No job c: {{ check count(app where 名 = \"c\") = 0 }}. Every job ended: {{ check count(ジョブ where 終了 = empty) = 0 }}.").Trim());
+        // (Where it does not hold, with what it came to: §11.158.)
+        Assert.Matches(@"^No job c: ✓\. Every job ended: ✗ \(count\(ジョブ where 終了 = empty\) is \d+\)\.$", wb.Embed("No job c: {{ check count(app where 名 = \"c\") = 0 }}. Every job ended: {{ check count(ジョブ where 終了 = empty) = 0 }}.").Trim());
         // A check of the book, by its label.
         Assert.Equal("✗ and ✓", wb.Embed("{{ check \"始まったものは終わる\" }} and {{ check \"行がある\" }}").Trim());
         // What is no claim, and a label no check has: said.
@@ -141,7 +142,7 @@ public class TwentyFourthTimeTests
         // A claim that does not hold is a finding of the book, with its line; one that holds is none.
         var page = Calc("page 所見\n  ```md\n  Ended: {{ check count(ジョブ where 終了 = empty) = 0 }}\n  Rows: {{ check count(app) > 0 }}\n  ```\n");
         var report = TextReport.Render(page).Replace("\r\n", "\n");
-        Assert.Contains("| Ended: ✗\n  | Rows: ✓", report);
+        Assert.Matches(@"\| Ended: ✗ \(count\(ジョブ where 終了 = empty\) is \d+\)\n  \| Rows: ✓", report);
         Assert.Contains("warning SR264 line 11: a text claims what does not hold: {{ check count(ジョブ where 終了 = empty) = 0 }}", report);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(report, "SR264"));
         Assert.DoesNotContain("SR257", report);

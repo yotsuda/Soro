@@ -187,6 +187,8 @@ table 節 from "setupapi*.log"
 ```
 
 - `begin`: the line a section begins with, written as a `format`. The lines before the first are no rows.
+  Say in it no more than every such line writes: a section it does not read is no row (SR259 says
+  how many). The title whole, `[{題}]`, and its parts in columns of their own (`leftOf(題, " - ")`).
 - `find`: a column of what the first line of the section written so holds; the line may begin with
   blanks and go on after what is written. A type as in a format (`datetime FORMAT`, `int`, `level`).
   What some lines write in brackets after it, and others do not: `({コード})?`, as `[{x}]?`
@@ -224,13 +226,15 @@ table 節 from "setupapi*.log"
   colon, `[{発信}]` to the bracket); the last to the end of the line. A blank is any blanks; the
   rest is as written. So a line of parts with marks between needs no `pattern`:
   `[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}`.
+  Before a mark that stands free between blanks, to that mark, blanks and all: `[{種類} - {対象}]`
+  reads `Delete Device` and what follows the ` - `.
 - A time written without its year (`MMdd/HHmmss.fff`, `MMM d HH:mm:ss`) is of the year its file
   was written in.
 - A time written another way than `2026-12-13 10:00:00` or `…T10:00:00+09:00`: how it is written,
   after `datetime`, as `text()` takes it: `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`,
   `{時刻:datetime MMM d HH:mm:ss}` (a syslog's: of the year its file was written in),
   `[{時刻:datetime dd/MMM/yyyy:HH:mm:ss zzz}]`. `soro_inspectFile` gives it for the ways it knows.
-- `{NAME:TYPE}`: `datetime`, `date`, `time`, `int`, `number`, `word`, `text` (to what follows it),
+- `{NAME:TYPE}`: `datetime`, `date`, `time`, `int`, `number`, `word`, `hex` (a code, kept as written), `text` (to what follows it),
   `level` (a log's level as `level()` writes it: INFO, Information and I are Info, so logs of
   several writers compare alike).
 - A column before a mark runs to it: `[{重さ}]` to the `]`; `[]` is an empty one.
@@ -267,7 +271,7 @@ that is not the order of time, SR261 says so, and what to write.
 | finding | what it says |
 |---|---|
 | SR256 | the format reads none of the lines: refused, with the first line to hold against it |
-| SR259 | lines left unread that begin with a day and a time, as rows do: they stand under the row above, and are no rows |
+| SR259 | lines left unread that begin with a day and a time, as rows do: they stand under the row above, and are no rows. Of sections: lines that begin as a section does and its `begin` does not read |
 | SR261 | the rows are not in the order of their times: files named one by one that were written over the same hours, or one file that is not in order |
 | SR265 | rows longer than a row keeps, of a file that cannot be read again where they are searched (UTF-16): `has`, `match`, `len` see what is kept |
 | SR266 | a calculated column empty on every row of one file and filled in the others: that file is written otherwise than the formula reads |
@@ -469,6 +473,7 @@ Of a few marks or moments, the rows of each come under it.
 | `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(内容, "^!!!")`) |
 | `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty) |
 | `leftOfLast(t, "\")`, `rightOfLast(t, "\")` | the same by the last of them: the folder of a path, and the name at its end |
+| `hex(t)` | the number a text writes in hex: `0x00000103` and `103h` are 259. A code stays a text, as the log writes it, and is compared as a number: `hex(コード) = 0x103`, `hex(コード) >= 0xe0000000` (a number is written in hex so) |
 | `shape(t)` | a message without what differs from one to the next (digits, ids; a run of blanks is one): `by shape(内容)` |
 | `level(t)` | a log's level however it is written: Trace, Debug, Info, Warn, Error, Fatal (`INF`, `Information` and `I` are Info; another text stays) |
 | `exception(t)` | the first exception a text names, with what it says on its line: `System.TimeoutException: Connect timed out` |

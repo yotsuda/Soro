@@ -217,6 +217,10 @@ table 全体 from studio, robot, oidc, 実行
 
 - The order of a question: the table, `col` (a formula several parts read, written once), `show`,
   `where`, `by`, `having`, `sort`, `top`. Without `sort`, the groups of the most rows first.
+- **A condition asked again and again is a column**: `col 失敗 = 状態 = "FAILURE"` is true or false,
+  and `count(節 where 失敗 and コード = …)`, `where not 失敗` read it. (A table of its rows, when the
+  rows themselves are looked at.)
+- A day of a time, without `text()`: `min(節.時刻).date`, `時刻.date > 印.時刻.date`.
 - `shape(内容)`: the same message but for its ids, times and counts (digits made 9, GUIDs `<guid>`;
   a code such as `NU1801` or `CS0246` stays).
 - `has`: the text anywhere, case ignored. `has word "429"`: a number or a word of its own. `starts`,
@@ -542,7 +546,8 @@ are and where to look.
    checked and what was not (a guess is called a guess). A few rows from `soro_query` as a small
    table, never a dump. Units always (`5.03 s`, `1,640 USD`); say when empty cells were left out.
 2. **The book**: a `page` with what happened and what to do, its numbers quoted from the book so
-   they follow the data, and the rows that show it:
+   they follow the data (a number a pivot of the book has is read from it, by its keys:
+   `{{ 失敗の内訳["setupapi.dev", "0x00000103"].件数 }}`, not counted again), and the rows that show it:
    ````
    page Findings
      ```md

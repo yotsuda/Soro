@@ -130,6 +130,7 @@ public sealed partial class Server
         ("leftOfLast", "leftOfLast(text, \"mark\"): what stands before the last mark in the text (the folder of a path: leftOfLast(道, \"\\\"))"),
         ("rightOfLast", "rightOfLast(text, \"mark\"): what stands after the last mark in the text (the name at the end of a path: rightOfLast(道, \"\\\")); empty where the mark is not"),
         ("rowOf", "rowOf(TABLE): the row of another table that reads the same file, which the line of this row is in (of a table of the lines of a section, the section: rowOf(節).題, rowOf(節).時刻)"),
+        ("hex", "hex(text): the number a text writes in hex, 0x00000103 and 103h are 259 (hex(コード) = 0x103, hex(コード) >= 0xe0000000); a number is written so too, 0x103"),
         ("shape", "shape(text): the text with each run of digits 9, each GUID <guid>, a number in hex <hex> and what a URL asks ?…, so lines that differ only by an id, a time or a count come to one (by shape(内容)); shape(text, \"pattern\"): what the pattern finds is kept as it is"),
         ("level", "level(text): a level of a log, however it is written, as one of Trace, Debug, Info, Warn, Error, Fatal (INF, Information and I are Info); another text as it is"),
         ("exception", "exception(text): the first exception a text names, with what it says (System.TimeoutException: Connect timed out); empty when it names none"),

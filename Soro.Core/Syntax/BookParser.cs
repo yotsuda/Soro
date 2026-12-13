@@ -1036,7 +1036,9 @@ public static partial class BookParser
                     table.Levels = PatternRows.Levels(text[1..^1]);
                     table.Times = PatternRows.Times(text[1..^1]);
                     table.Stamps = PatternRows.Stamps(text[1..^1]);
-                    table.Sections = ["\tbegin", .. table.Sections];
+                    // (How such a line begins, before its first column: a line that begins so and is not read is said.)
+                    string before = text[1..^1].Split('{')[0].TrimEnd();
+                    table.Sections = before.Length >= 2 ? ["\tbegin", "\tmark\t" + PatternRows.LineBegins(before), .. table.Sections] : ["\tbegin", .. table.Sections];
                     return null;
                 }
                 case "end":
