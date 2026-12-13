@@ -571,12 +571,13 @@ body:not([data-stripes="off"]) .row.alt.warn .cell { background: color-mix(in sr
 #summary .title > .name { font-size: 1.25em; font-weight: 600; }
 #summary .checks { font-weight: 600; }
 #summary .open-data { margin-left: auto; padding: 1px 10px; border: 1px solid var(--line); border-radius: 3px; font: inherit; color: inherit; background: transparent; cursor: pointer; }
-/* The button that folds what stands over the tabs, and unfolds it: at the right end of the tabs, where it stays when they are scrolled sideways. */
-#tabs .fold { flex: none; position: sticky; right: 0; margin: 3px 0 0 auto; /* (3px under it, to the eye: the tabs are turned over, see #tabs) */ align-self: center; display: flex; align-items: center; justify-content: center; width: 34px; height: 24px; padding: 0;
+/* The button that folds what stands over the tabs, and unfolds it: at the right of the tabs, beside what scrolls (not in it: it stood on the last tab). */
+.tabs-bar .fold { flex: none; margin: 0 6px 4px 4px; align-self: center; display: flex; align-items: center; justify-content: center; width: 34px; height: 24px; padding: 0;
     border: 1px solid var(--vscode-button-border, var(--line)); border-radius: 4px; color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground)); background: var(--vscode-button-secondaryBackground, var(--head)); cursor: pointer; }
-#tabs .fold svg { width: 16px; height: 16px; }
-#tabs .fold:hover { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
-#tabs .fold:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.tabs-bar .fold[hidden] { display: none; }
+.tabs-bar .fold svg { width: 16px; height: 16px; }
+.tabs-bar .fold:hover { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+.tabs-bar .fold:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 #summary .open-data:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 #summary .checks.ok { color: var(--ok); }
 #summary .checks.bad { color: var(--bad); }

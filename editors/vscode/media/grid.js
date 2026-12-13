@@ -1446,7 +1446,9 @@
             add.addEventListener('click', () => askText(say('newTable'), say('newTableAbout'), '', name => { if (name.trim()) vscode.postMessage({ type: 'newTable', name }); }));
             tabs.append(add);
         }
-        tabs.append(headFold);
+        // (Beside the tabs, at their right, not over them: held at the right of what scrolls, it stood on the last tab,
+        // which could not be scrolled out from under it.)
+        if (headFold.parentNode !== tabsBar) tabsBar.append(headFold);
         // (The tab shown is in sight: chosen from the list, or of a book opened at one far along.)
         const on = tabs.querySelector('.tab.on');
         if (on && all.length > MOST_TABS_SEEN) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
