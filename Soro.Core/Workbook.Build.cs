@@ -335,6 +335,104 @@ public sealed partial class Workbook
         return $"{whole.Count} paths begin with \"{folder}\": write `folder \"{folder}\"` once at the margin, and each path from there (`from \"{string.Join("/", whole[0].Parts.Skip(common))}\"`)";
     }
 
+    /// <summary>
+    /// Whether a table that reads several files written over the same hours has its rows in the order of their times
+    /// (each file's own order kept), and what it calculates over them in that order. Off: one file after another, and
+    /// SR261 says so. For what is being built here, and what it starts. DESIGN.md §11.139.
+    /// </summary>
+    public static readonly AsyncLocal<bool> InTime = new();
+
+    // (To try it where a book is not built by a test: the CLI, the MCP server, the preview. `SORO_IN_TIME=1`.)
+    static readonly bool s_inTime = Environment.GetEnvironmentVariable("SORO_IN_TIME") == "1";
+    static bool InTimeNow => InTime.Value || s_inTime;
+
+    // (Of files a pattern finds: files named one by one are read in the order they are written in, as the book says.)
+    bool InTimeOf(TableData reads, out Column time)
+    {
+        time = null!;
+        if (!InTimeNow || reads.Decl.SourceFile is not { } named || named.IndexOfAny(['*', '?']) < 0 || OutOfOrder(reads) is not var (column, _, _)) return false;
+        time = column;
+        return true;
+    }
+
+    // The tables whose rows were put in the order of time so, and of those read before that was known, the table read.
+    readonly HashSet<TableData> _inTime = [];
+    readonly Dictionary<TableData, TableData> _loaded = [];
+
+    // The rows of a table that reads several files, in the order of time: a table between the one that reads and the
+    // one of the name. Each file's rows stay in their order (a row is as late as the latest before it in its file),
+    // the files are put together by time. What goes by the row before and after (`prev`, `next`, `cumsum`, `runs`),
+    // and what is calculated of that, is calculated here, in this order; the rest where the file is read, chunk by chunk.
+    TableData InTimeOf(TableData t, TableData reads, Column time)
+    {
+        var over = t.Decl.Cols.Where(c => c.Formula is { } f && Syntax.BookParser.HasWindow(f.Text)).ToHashSet();
+        for (bool more = true; more;)
+        {
+            more = false;
+            var names = over.Select(c => c.Name).ToHashSet();
+            foreach (var c in t.Decl.Cols.Where(c => c.Formula != null && !over.Contains(c)))
+                if (Names(c.Formula!.Root).Any(names.Contains)) more |= over.Add(c);
+        }
+        var decl = new TableDecl(t.Name, t.Decl.At) { SourceTable = t.Name };
+        decl.Cols.AddRange(t.Decl.Cols.Where(over.Contains));
+        decl.Sort.Add((time.Name, false));
+        var mid = new TableData(decl) { Source = reads, Origin = reads.Origin, Files = reads.Files };
+        Keyed(mid, $"{t.Key}/merged");
+        var key = new RowsKey(mid.Key!);
+        var green = new Green([.. reads.Decl.Shape, "in time", time.Name]);
+        mid.Rows = Kept(key, green) ?? Make(key, green, () => { Note(reads.Rows); return MergedByTime(reads, time); });
+        mid.RowMap = (int[])mid.Rows.Made!;
+        mid.RowCount = mid.RowMap.Length;
+        var order = new List<ColDecl?>();
+        foreach (var c in reads.Columns)
+        {
+            order.Add(c.Decl);
+            if (c.Decl != null && over.Contains(c.Decl)) continue;
+            mid.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName, Decl = c.Decl });
+        }
+        // (What is wrong with a column was said where the file is read.)
+        int before = _said.Count;
+        ApplyDeclarations(mid);
+        lock (_said) if (_said.Count > before) _said.RemoveRange(before, _said.Count - before);
+        var placed = mid.Columns.OrderBy(c => order.IndexOf(c.Decl) is >= 0 and var at ? at : int.MaxValue).ToList();
+        mid.Columns.Clear();
+        mid.Columns.AddRange(placed);
+        mid.Keys.AddRange(reads.Keys.Select(k => mid.Find(k.Name)!));
+        Allocate(mid);
+        mid.Built = true;
+        return mid;
+    }
+
+    int[] MergedByTime(TableData reads, Column time)
+    {
+        AllCellsOf(reads, time);
+        var keys = new long[reads.RowCount];
+        string? file = null;
+        long running = long.MinValue;
+        var unset = new List<int>();
+        foreach (var s in reads.Segments)
+        {
+            if (!string.Equals(file, s.File, StringComparison.OrdinalIgnoreCase)) { foreach (int u in unset) keys[u] = running; unset.Clear(); file = s.File; running = long.MinValue; }
+            for (int i = 0; i < s.Cells.Rows.Length; i++)
+            {
+                int r = s.FirstRow + i;
+                if (GetCell(reads, r, time) is DateTimeValue { T: var at } && at.Ticks > running)
+                {
+                    running = at.Ticks;
+                    // (Rows before the first time of a file: with it.)
+                    foreach (int u in unset) keys[u] = running;
+                    unset.Clear();
+                }
+                if (running == long.MinValue) unset.Add(r); else keys[r] = running;
+            }
+        }
+        foreach (int u in unset) keys[u] = running;
+        var rows = new int[keys.Length];
+        for (int r = 0; r < rows.Length; r++) rows[r] = r;
+        Array.Sort(rows, (a, b) => keys[a] != keys[b] ? keys[a].CompareTo(keys[b]) : a.CompareTo(b));
+        return rows;
+    }
+
     // `where`, `sort`, `top` under a table that reads a file (or holds its own rows): two tables, one seen (DESIGN.md §11.47).
     static bool Chooses(TableData t) =>
         t.Decl.SourceTable == null && t.Decl.Parts.Count == 0 && (t.Decl.Where != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null);
@@ -344,16 +442,24 @@ public sealed partial class Workbook
     bool Make(TableData t, bool waits)
     {
         if (waits && ReadWhileMade(t).Any(r => !r.Built)) return false;
-        if (Chooses(t))
+        if (Chooses(t) || _loaded.ContainsKey(t))
         {
             // The rows of the file (or the book), with every column calculated in their order, are a table without a
             // name; this one is made from it, as one made from another is: some of those rows, in another order, the
             // columns those of the table under it.
-            var reads = Reading(t);
+            var reads = _loaded.TryGetValue(t, out var loaded) ? loaded : Reading(t);
+            // (Files written over the same hours: the rows of them all in the order of time, a table between the two.)
+            var under = reads;
+            if (InTimeOf(reads, out var time))
+            {
+                under = InTimeOf(t, reads, time);
+                _inTime.Add(t);
+            }
             t.Reads = reads;
-            t.Source = reads;
+            t.Source = under;
             t.Origin = reads.Origin;
             t.Files = reads.Files;
+            reads = under;
             Choose(t, reads);
             foreach (var c in t.Columns) c.Decl = c.LinkedTo!.Decl;
             t.Keys.AddRange(reads.Keys.Select(k => t.Find(k.Name)!));
@@ -429,6 +535,7 @@ public sealed partial class Workbook
                 || Decl.Views.Any(v => v.Name == p.Name) || Decl.Charts.Any(c => c.Name == p.Name))
                 Error("SR202", $"'{p.Name}' is defined twice: a page needs a name no table, view, chart, value or other page has", p.At);
 
+        var inTime = new List<TableData>();
         // Tables that read a file or hold their own rows first, then the ones made from another table.
         foreach (var t in Tables.Where(t => t.Decl.SourceTable == null && t.Decl.Parts.Count == 0))
         {
@@ -437,11 +544,23 @@ public sealed partial class Workbook
             // (Some rows of the file, `where`: made below, with those made from another table, as it may read one.)
             if (Chooses(t)) continue;
             if (t.Decl.SourceFile != null) LoadCsv(t); else LoadInline(t);
+            if (t.Decl.SourceFile != null && InTimeNow) inTime.Add(t);
             // (Rows written in the book are said all by the statements; a file that is not there, by the table's.)
             t.Rows ??= Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), []);
             ApplyDeclarations(t);
             PrepareCsv(t);
             t.Built = true;
+        }
+
+        // (A table read whose files were written over the same hours: it is the table that reads them, without a name
+        // now, and the table of that name is made from it below, its rows in the order of time. DESIGN.md §11.139.)
+        foreach (var read in inTime.Where(t => InTimeOf(t, out _)))
+        {
+            var named = new TableData(read.Decl);
+            Keyed(named, read.Name + "/in time");
+            _tables[read.Name] = named;
+            Tables[Tables.IndexOf(read)] = named;
+            _loaded[named] = read;
         }
 
         // Each once what it is made from is made, and the tables it reads while it is made (its `where`, a pivot's rows):

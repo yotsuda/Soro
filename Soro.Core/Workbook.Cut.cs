@@ -375,6 +375,36 @@ public sealed partial class Workbook
         }
     }
 
+    // Whether the files of a table that reads several were written over the same hours, so that its rows, one file
+    // after another, are not in the order of their times: the column of times (the first of the file's columns whose
+    // first row is a day and a time), how many rows are earlier than the row before them, and the first. Null: in
+    // order, or only out of it within a file (the order its writer wrote in: two threads a thousandth apart).
+    (Column Time, int Earlier, int FirstAt)? OutOfOrder(TableData own)
+    {
+        if (own.Segments.Count == 0 || own.RowCount < 2 || own.Segments.Any(s => s.Outlined != null)) return null;
+        var time = own.Columns.FirstOrDefault(c => c.Raw is FieldColumn && c.Type.Kind is TypeKind.DateTime or TypeKind.Infer && TimeWritten().IsMatch(c.Raw[0]));
+        if (time?.Raw is not FieldColumn { Field: var field }) return null;
+        int earlier = 0, firstAt = -1;
+        string? last = null, lastFile = null;
+        bool files = false;
+        foreach (var s in own.Segments)
+        {
+            if (OrderIn(s.Cells, field) is not { } order) return null;
+            if (order.First.Length == 0) continue;
+            if (last != null && string.CompareOrdinal(order.First, last) < 0)
+            {
+                if (earlier++ == 0) firstAt = s.FirstRow;
+                // (Where a file begins: it was written over the hours of the one before.)
+                files |= lastFile != null && !string.Equals(lastFile, s.File, StringComparison.OrdinalIgnoreCase);
+            }
+            lastFile = s.File;
+            if (order.Earlier > 0 && firstAt < 0) firstAt = s.FirstRow + order.FirstEarlier;
+            earlier += order.Earlier;
+            last = order.Last;
+        }
+        return files ? (time, earlier, firstAt) : null;
+    }
+
     void SayOutOfOrder()
     {
         foreach (var t in Tables)
@@ -385,30 +415,8 @@ public sealed partial class Workbook
             // after it in its file, beside rows shown in another order, and nothing said so.)
             var windows = t.Decl.Sort.Count > 0 ? t.Decl.Cols.Where(c => c.Formula is { } f && Syntax.BookParser.HasWindow(f.Text)).Select(c => c.Name).ToList() : [];
             if (t.Decl.Sort.Count > 0 && windows.Count == 0 || t.Decl.IsPivot || own.Segments.Count == 0 || own.RowCount < 2 || own.Segments.Any(s => s.Outlined != null)) continue;
-            // The column of times: the first of the file's columns whose first row is a day and a time.
-            var time = own.Columns.FirstOrDefault(c => c.Raw is FieldColumn && c.Type.Kind is TypeKind.DateTime or TypeKind.Infer && TimeWritten().IsMatch(c.Raw[0]));
-            if (time?.Raw is not FieldColumn { Field: var field }) continue;
-            int earlier = 0, firstAt = -1;
-            string? last = null, lastFile = null;
-            bool told = true, files = false;
-            foreach (var s in own.Segments)
-            {
-                if (OrderIn(s.Cells, field) is not { } order) { told = false; break; }
-                if (order.First.Length == 0) continue;
-                if (last != null && string.CompareOrdinal(order.First, last) < 0)
-                {
-                    if (earlier++ == 0) firstAt = s.FirstRow;
-                    // (Where a file begins: it was written over the hours of the one before.)
-                    files |= lastFile != null && !string.Equals(lastFile, s.File, StringComparison.OrdinalIgnoreCase);
-                }
-                lastFile = s.File;
-                if (order.Earlier > 0 && firstAt < 0) firstAt = s.FirstRow + order.FirstEarlier;
-                earlier += order.Earlier;
-                last = order.Last;
-            }
-            // (Only where a file begins before the one read before it ended. Within a file, the order is the one its writer
-            // wrote in: two threads a thousandth apart are no reason for a warning on every log.)
-            if (!told || !files) continue;
+            if (_inTime.Contains(t) || OutOfOrder(own) is not var (time, earlier, firstAt)) continue;
+            const bool files = true;
             Say(new Diagnostic("SR261", Severity.Warning, $"the rows of '{t.Name}' are not in the order of their times: {(earlier == 1 ? "1 row is" : $"{earlier:#,0} rows are")} earlier than the row before {(earlier == 1 ? "it" : "them")} ({(earlier == 1 ? "" : "the first ")}at {PlaceName(own, firstAt)}, after {PlaceName(own, firstAt - 1)}){(files ? $": its {own.Files.Count} files are read one after another, and some were written over the same hours" : "")}. {(windows.Count > 0
                 ? $"The table is sorted, but {(windows.Count == 1 ? $"its column '{windows[0]}' is" : $"its columns {string.Join(", ", windows.Select(w => $"'{w}'"))} are")} calculated in the order of the files, as every column of a table that reads files is (`prev`, `next`, `cumsum`, `runs` go by the row before and after in the file, not by the rows as they are shown): write {(windows.Count == 1 ? "it" : "them")} in a table made from this one, `table NAME from {t.Name}`, where they go by its order"
                 : $"`first`, `last`, `after`, `before`, `prev` and `next` go by the order of the rows, not by '{time.Name}': write `sort {time.Name}` under the table for the order of time, and columns of `prev`, `next`, `cumsum` in a table made from it (`table NAME from {t.Name}`: those of a table that reads files are calculated in the order of the files)")}", 0, t.Name), t.Decl.At);
