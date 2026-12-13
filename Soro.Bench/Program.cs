@@ -28,6 +28,7 @@ foreach (int rows in sizes)
     Tree(text, rows);
     await Server(text, rows);
     Book(text, rows);
+    Names(text, rows);
     Log(rows);
 }
 
@@ -202,6 +203,78 @@ static void Book(string text, int rows)
     Again("  of which: and the pivot, without the check", book[..book.IndexOf("check", StringComparison.Ordinal)]);
     if (wb!.HasErrors) Console.WriteLine("  ! the book has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error));
     Report("book: the model for its preview (500 rows of each table)", Time(5, () => BookModel.Build(wb, 500).ToJson()));
+    Directory.Delete(dir, true);
+}
+
+// The book layer, where a formula reads beyond its own row: a value, a table by its key, a table added up. Which name a
+// formula reads is looked for at every cell (the row's columns, then the values, then the tables), and what was found
+// there, or not found, is part of what the column read (DESIGN.md §11.172): this is where that costs. The first line
+// reads its own row alone, to hold the others against. Every cell is asked for (a column nobody asks for is not worked out).
+static void Names(string text, int rows)
+{
+    var dir = Directory.CreateTempSubdirectory("soro-bench").FullName;   // removed at the end of this method
+    File.WriteAllText(Path.Combine(dir, "data.csv"), text);
+    const string head = """
+        value 税率 = 10%
+        value 下限 = 5000円
+        value 上限 = 80000円
+
+        table 科目表
+          key 科目
+          col 区分
+          col 係数 : int
+          - サーバー, 固定, 1
+          - ツール, 固定, 2
+          - 外注, 変動, 3
+          - 通信費, 固定, 4
+          - 消耗品, 変動, 5
+
+        table 経費 from data.csv
+          col 金額 : 円
+
+        """;
+    const string own = "  col 税込 = 金額 * 110%\n  col 倍 = 金額 * 2\n",
+        value = "  col 税込 = 金額 * (1 + 税率)\n",
+        values = "  col 税率込 = 金額 * (1 + 税率) + 金額 * 税率\n  col 大口 = 金額 >= 下限 and 金額 <= 上限\n  col 帯 = if(金額 < 下限, \"小\", if(金額 > 上限, \"大\", \"中\"))\n",
+        keyed = "  col 区分 = 科目表[科目].区分\n  col 重み = 金額 * 科目表[科目].係数\n",
+        added = "  col 比 = 金額 / sum(経費.金額)\n  col 科目計 = sum(経費.金額 by 科目)\n";
+    static void Cells(Workbook wb)
+    {
+        foreach (var t in wb.Tables)
+            foreach (var c in t.Columns)
+                for (int r = 0; r < t.RowCount; r++) wb.GetCell(t, r, c);
+    }
+
+    var tree = CsvTree.Parse(text);
+    int runs = rows > 50_000 ? 3 : 7;
+    Workbook? wb = null;
+    foreach (var (what, columns) in new[] { ("its own row alone (to hold the others against)", own), ("a value", value), ("three values", values),
+        ("a table by its key", keyed), ("a table added up", added), ("all of them", values + keyed + added) })
+    {
+        Report("names: " + what, Time(runs, () => { wb = new Workbook(head + columns, dir, new BookSources(_ => tree)); Cells(wb); }));
+        if (wb!.HasErrors) Console.WriteLine("  ! the book has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error));
+    }
+
+    // From the version before: after a keystroke in the file, and after a value of the book is changed.
+    string book = head + values + keyed + added;
+    var sources = new BookSources(_ => tree);
+    var amount = new CsvSheet(tree).Locate(rows / 2, 3)!;
+    bool typed = false, other = false;
+    wb = new Workbook(book, dir, sources);
+    Cells(wb);
+    Report("names: all of them, after a keystroke", Time(21, () =>
+    {
+        tree = tree.WithChange(amount.StartLine, amount.StartCharacter, amount.StartLine, amount.StartCharacter + 1, typed ? "7" : "8");
+        typed = !typed;
+        wb = new Workbook(book, dir, sources, previous: wb);
+        Cells(wb);
+    }));
+    Report("names: all of them, after a value is changed", Time(11, () =>
+    {
+        other = !other;
+        wb = new Workbook(other ? book.Replace("税率 = 10%", "税率 = 8%") : book, dir, sources, previous: wb);
+        Cells(wb);
+    }));
     Directory.Delete(dir, true);
 }
 
