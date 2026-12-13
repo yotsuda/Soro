@@ -148,8 +148,8 @@ public sealed partial class Workbook
     Workbook(string text, string baseDir, BookSources? sources, CancellationToken stop, Workbook? previous, Action<Workbook>? begun, HashSet<string>? spoken)
     {
         _spoken = spoken;
-        _tables = new(this, TablesScope);
-        _values = new(this, ValuesScope);
+        _tables = new(this, TablesScope, found: true);
+        _values = new(this, ValuesScope, found: false);
         _sources = sources ?? new BookSources();
         BaseDir = baseDir;
         _stop = stop;
@@ -1266,7 +1266,11 @@ public sealed partial class Workbook
 
         // The rows: a unit, which reads the rows of the tables and the cells they are matched by.
         var key = new RowsKey($"{t.Key}/join");
-        var green = new Green([.. t.Decl.Shape]);
+        // (And what its joins came to, found above from the tables of the book as they stand: which table each joins, by
+        // which columns. A join of a table that was not there made rows of the table alone; with the same lines, once the
+        // table was written, they were taken as they were.)
+        string found = string.Join(";", joins.Select(j => $"{j.Right?.Key ?? "\u0000"}\u001f{j.Bad}\u001f{string.Join(",", j.On.Select(o => $"{string.Join("+", o.Left.Select(p => $"{p.Slot}.{p.Column.Name}"))}={o.Right.Name}"))}"));
+        var green = new Green([.. t.Decl.Shape, found]);
         var unit = Kept(key, green) ?? Make(key, green, () => Joined(t, tables, joins));
         var rows = (int[][])unit.Made!;
         var between = new TableData(new TableDecl(t.Name, t.Decl.At) { SourceTable = left.Name })

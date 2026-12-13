@@ -457,7 +457,8 @@ public sealed partial class Workbook
     /// <summary>A name looked for among the columns of a table and not found there (<see cref="TableData.Find"/>): noted to the unit being made, by whichever book is making one on this thread.</summary>
     internal static void NoColumn(TableData t, string name)
     {
-        if (t_unit is not { } making || t_book is not { } book || making.Found(t, name)) return;
+        // (Asked for every cell of a column that reads a value or a table: whether it was noted already is asked first.)
+        if (t_unit is not { } making || making.Found(t, name) || t_book is not { } book) return;
         making.Find(t, name);
         // (Of a table made to look at another: that the table under it has none either. When that one has it, the name
         // was left out by whoever made the look, which is a part of what the unit is made from.)
@@ -473,7 +474,7 @@ public sealed partial class Workbook
     /// </summary>
     internal static void HasColumn(TableData t, string name)
     {
-        if (t_unit is not { } making || t_book is not { } book || making.Found(t, name)) return;
+        if (t_unit is not { } making || making.Found(t, name) || t_book is not { } book) return;
         making.Find(t, name);
         if (book.KnownTable(t) is { } known && known.Lookup(name) != null)
             making.Read(book.Fact(FactKey.HasColumn, known.Key!, name), false);
@@ -485,30 +486,33 @@ public sealed partial class Workbook
     // too: what says only that a name is a table's, and reads none of its rows, is made again when the table is gone.)
     void LookedUp(object scope, string name, bool found)
     {
-        if (_making is not { } making || making.Found(scope, name)) return;
+        if (t_unit is not { } making || making.Found(scope, name) || !ReferenceEquals(t_book, this)) return;
         making.Find(scope, name);
         bool tables = ReferenceEquals(scope, TablesScope);
         making.Read(Fact(found ? tables ? FactKey.HasTable : FactKey.HasValue : tables ? FactKey.NoTable : FactKey.NoValue, "", name), false);
     }
 
     /// <summary>
-    /// The tables of a book, or its values, by their names: whether a name looked for was found is noted to the unit
-    /// being made (a table or a value written later, or taken out, makes the unit again).
+    /// The tables of a book, or its values, by their names: a name looked for and not found is noted to the unit being
+    /// made (a table or a value written later makes the unit again); and one only asked whether it is there, or
+    /// (<paramref name="found"/>) any that is found, found too: taken out, it makes the unit again.
     /// </summary>
-    sealed class ByName<T>(Workbook book, object scope) : Dictionary<string, T>
+    sealed class ByName<T>(Workbook book, object scope, bool found) : Dictionary<string, T>
     {
         public new bool TryGetValue(string name, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T value)
         {
-            bool found = base.TryGetValue(name, out value);
-            book.LookedUp(scope, name, found);
-            return found;
+            // (A value found is read there and then: its unit is noted by what reads it, and is gone when the name is. A
+            // table found may not be read at all, where a key it is asked by fails first: that it was found is noted.)
+            bool there = base.TryGetValue(name, out value);
+            if (!there || found) book.LookedUp(scope, name, there);
+            return there;
         }
 
         public new bool ContainsKey(string name)
         {
-            bool found = base.ContainsKey(name);
-            book.LookedUp(scope, name, found);
-            return found;
+            bool there = base.ContainsKey(name);
+            book.LookedUp(scope, name, there);
+            return there;
         }
 
         public T? GetValueOrDefault(string name) => TryGetValue(name, out var value) ? value : default;

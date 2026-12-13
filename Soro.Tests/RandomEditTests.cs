@@ -627,7 +627,7 @@ public class RandomEditTests
             // (The tables of the book as it was last calculated, with the names of their columns: what the new lines speak of.)
             var tables = wb?.Tables.Where(t => t.Columns.Count > 0 && Regex.IsMatch(t.Name, @"^[\p{L}_][\p{L}\p{N}_]*$")).ToList() ?? [];
             string Name(string of) => of + "_" + ++_made;
-            string Col(TableData t) => t.Columns[rng.Next(t.Columns.Count)].Name;
+            string Col(TableData t) => t.Columns.Count == 0 ? "nothing" : t.Columns[rng.Next(t.Columns.Count)].Name;
 
             for (int tries = 0; ; tries++)
             {

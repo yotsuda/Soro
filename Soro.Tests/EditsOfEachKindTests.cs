@@ -374,7 +374,12 @@ public class EditsOfEachKindTests
             .File("orders.csv", "3,c9,1", "3,c2,1")
             .Book("  left join customers on customer\n", "  join customers on customer = town\n")   // pairs nothing
             .Book("  rows town\n", "  rows no\n")
-            .Book("  join customers on customer = town\n", "")
+            .Book("table customers from customers.csv", "table clients from customers.csv").Says("SR201")     // the table joined is not there
+            .Book("table clients from customers.csv", "table customers from customers.csv").Clean()        // and is there again
+            .Book("  join customers on customer = town\n", "  join customers on customer = nothing\n")       // nor the column joined on
+            .File("customers.csv", "town", "nothing")
+            .File("customers.csv", "nothing", "town")
+            .Book("  join customers on customer = nothing\n", "")
             .Back();
 
     [Theory, MemberData(nameof(Hows))]

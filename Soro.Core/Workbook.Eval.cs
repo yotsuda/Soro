@@ -471,7 +471,7 @@ public sealed partial class Workbook
             {
                 // `全体["Robot.log:75177"]`: of a table without a key, the row written there, by its place as `at` says it
                 // (a finding quotes a row it has found so: written by hand, it is checked. DESIGN.md §11.109).
-                if (KeysOf(table).Count == 0 && index.Keys.Count == 1 && Eval(index.Keys[0], ctx.Quiet()) is TextValue { S: var place } && PlaceSaid().IsMatch(place))
+                if (table.Keys.Count == 0 && KeysOf(table).Count == 0 && index.Keys.Count == 1 && Eval(index.Keys[0], ctx.Quiet()) is TextValue { S: var place } && PlaceSaid().IsMatch(place))
                 {
                     Note(table.Rows);
                     var (at, wrong) = RowAt(table, place);
@@ -481,7 +481,8 @@ public sealed partial class Workbook
                 else if (table.Keys.Count == 0) return Err("SR211", $"'{head}' has no key, so its rows cannot be named, nor counted to (the second today is another tomorrow): take a row by what it is, first({head}), last({head}), first({head} where …); {(PairOf(table) != null ? "" : $"or add `key` under table {head}; ")}or name a row of a file by its place, {head}[\"{(table.RowCount > 0 ? PlaceName(table, 0) : null) ?? "Robot.log:120"}\"] (the column `at` shows it: {head} show at)");
                 else
                 {
-                    if (index.Keys.Count != table.Keys.Count)
+                    // (How many key columns it has is noted only where it is said: a row found by its key reads the index.)
+                    if (index.Keys.Count != table.Keys.Count && KeysOf(table) is not null)
                         return Err("SR211", $"'{head}' has {table.Keys.Count} key column(s) ({string.Join(", ", table.Keys.Select(k => k.Name))}), but {index.Keys.Count} were given");
                     var parts = new List<string>();
                     foreach (var k in index.Keys)
@@ -539,7 +540,8 @@ public sealed partial class Workbook
             if (head == "at" && p.Segs.Count == 1 && ctx.Table != null) return PlaceName(ctx.Table, ctx.Row) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
             var known = new List<string>();
             if (ctx.Table != null) known.Add($"columns of '{ctx.Table.Name}': {ColumnNames(ctx.Table)}");
-            if (_values.Count > 0) known.Add($"values: {ValueNames()}");
+            // (Asked whether there are any or not: the first value written is one the finding lists from then on.)
+            if (ValueNames() is { Length: > 0 } values) known.Add($"values: {values}");
             known.Add($"tables: {TableNames()}");
             // (What other languages call nothing is `empty` here: DESIGN.md §11.95.)
             if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"an empty cell is `empty` in Soro: A = empty, A != empty, A ?? 0");
