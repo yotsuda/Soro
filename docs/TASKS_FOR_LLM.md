@@ -40,7 +40,7 @@ went wrong for others", after the two sections on logs.
 - A number looked for with `has "429"` is found inside `14290ms` and ids too: `has word "429"`, of several
   `has word ("429", "503")`.
 - "The first error after" takes one of an hour later as readily: `first(… after 時刻 within 2min)`.
-- A `.db` beside the logs is a database (SQLite): `soro_inspectFile` on it says how to export its tables.
+- A `.db` beside the logs is a database (SQLite, LiteDB), not a text: `soro_inspectFile` on it says which, and how to export its tables.
 - The levels lie: look at the whole first (step 3), then narrow down.
 - `lines` leaves lines out before they are read: never the lines under a row of a log that writes its
   message there.
