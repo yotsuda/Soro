@@ -120,7 +120,14 @@ public static partial class BookWriter
             int from = 0;
             foreach (var (at, length, replacement, _) in places) { written.Append(before, from, at - from).Append(replacement); from = at + length; }
             result = written.Append(before, from, before.Length - from).ToString();
-            foreach (var more in added) result = result.TrimEnd('\n') + "\n\n" + more.Trim('\n') + "\n";
+            // (A page added goes where pages stand, before the tables: at the end it was under them all, and a page of
+            // many lines was written again whole to put it at the head. DESIGN.md §11.155.)
+            foreach (var more in added)
+            {
+                if (System.Text.RegularExpressions.Regex.IsMatch(more.TrimStart('\n'), @"^page\s") && System.Text.RegularExpressions.Regex.Match(result, @"^(?:pivot|table|pair|chart|view)\s", System.Text.RegularExpressions.RegexOptions.Multiline) is { Success: true } first)
+                    result = result[..first.Index].TrimEnd('\n') + (first.Index == 0 ? "" : "\n\n") + more.Trim('\n') + "\n\n" + result[first.Index..];
+                else result = result.TrimEnd('\n') + "\n\n" + more.Trim('\n') + "\n";
+            }
         }
         if (!result.EndsWith('\n')) result += "\n";
 

@@ -146,7 +146,9 @@ public static class Inspector
         if (colon > close.Length)
         {
             alike = alike[..colon];
-            if (ends.All(e => e.Length > colon + 2 && char.IsLetter(e[colon + 2]))) draft.Add($"  find \"{Said(alike)}: {{状態:word}}\"");
+            // (And the code some of them write after it in brackets, `FAILURE(0x00000103)`: what a failure is told by.)
+            bool coded = ends.Any(e => e.Length > colon + 2 && Regex.IsMatch(e[(colon + 2)..], @"^\p{L}\w*\([^()]+\)"));
+            if (ends.All(e => e.Length > colon + 2 && char.IsLetter(e[colon + 2]))) draft.Add($"  find \"{Said(alike)}: {{状態:word}}{(coded ? "({コード})?" : "")}\"");
         }
         draft.Add($"  end \"{Said(alike.TrimEnd())}\"");
         draft.Add("  sort 時刻");

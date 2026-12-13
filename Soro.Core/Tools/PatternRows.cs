@@ -157,6 +157,7 @@ public static partial class PatternRows
         // (`[{操作}]?`: a tag that some lines write and others do not, with the blanks before it: empty where it is not.
         // DESIGN.md §11.108.)
         var optional = new string?[parts.Count];   // of such a column, the blanks before its bracket
+        var bracket = new char[parts.Count];       // and the bracket: `[`, or `(` (`{状態:word}({コード})?`: a code some lines write after a word)
         // (`[{タグ}]*`, for tags no one counted: no repeat is read so, and the `*` was a letter no line writes there, so the
         // format read no line at all. As many tags as lines may write, each its own `[{…}]?`: a tag is then not taken
         // from a message that begins with a bracket. DESIGN.md §11.110, §11.127.)
@@ -164,9 +165,10 @@ public static partial class PatternRows
             if (parts[k].Name is { } tag && parts[k - 1] is { Name: null, Text: [.., '['] } && parts[k + 1] is { Name: null, Text: [']', '*' or '+', ..] } repeat)
                 throw new Syntax.SyntaxException($"`[{{{tag}}}]{repeat.Text[1]}` reads no run of tags: a format has `?` alone, for a tag that some lines write and others do not, one for each such tag (`[{{{tag}}}]? [{{{tag}2}}]?`, or `[{{{Unkept}}}]?` for one not kept; soro_inspectFile says how many the lines write). A `{repeat.Text[1]}` the lines themselves write there is read by a `pattern`");
         for (int k = 1; k + 1 < parts.Count; k++)
-            if (parts[k].Name != null && k != last && parts[k - 1] is { Name: null, Text: var before } && before.EndsWith('[')
-                && parts[k + 1] is { Name: null, Text: var after } && after.StartsWith("]?"))
+            if (parts[k].Name != null && k != last && parts[k - 1] is { Name: null, Text: var before } && (before.EndsWith('[') || before.EndsWith('('))
+                && parts[k + 1] is { Name: null, Text: var after } && after.StartsWith(before[^1] == '[' ? "]?" : ")?"))
             {
+                bracket[k] = before[^1];
                 var kept = before[..^1].TrimEnd();
                 optional[k] = kept.Length < before.Length - 1 ? @"\s+" : "";
                 parts[k - 1] = (null, kept);
@@ -176,7 +178,7 @@ public static partial class PatternRows
         // read no line at all, which was all that was said. DESIGN.md §11.153.)
         for (int k = 0; k + 1 < parts.Count; k++)
             if (parts[k].Name is { } maybe && optional[k] == null && parts[k + 1] is { Name: null, Text: ['?', ..] } then && (then.Text.Length == 1 || char.IsWhiteSpace(then.Text[1])))
-                throw new Syntax.SyntaxException($"`{{{maybe}}}?` reads no column that some lines leave out: a `?` goes after a bracket, `[{{{maybe}}}]?`. A column that stands at its place on every line and is blank on some has its width instead, `{{{maybe}:6}}` (six characters, empty where they are blanks)");
+                throw new Syntax.SyntaxException($"`{{{maybe}}}?` reads no column that some lines leave out: a `?` goes after a bracket, `[{{{maybe}}}]?` or `({{{maybe}}})?`. A column that stands at its place on every line and is blank on some has its width instead, `{{{maybe}:6}}` (six characters, empty where they are blanks)");
         var rx = new StringBuilder("^");
         // A column of a width, `{発信:6}`, `{重さ:level 21}`: so many characters of the line, whatever they are, without
         // the blanks around what they hold; empty where they are blanks. A log written in columns (Windows' setup and
@@ -202,7 +204,7 @@ public static partial class PatternRows
             }
             if (optional[k] is { } blanks)
             {
-                rx.Append($@"(?:{blanks}\[{group}{(text.Length > 0 ? Of(text) : @"[^\]]*")})\])?");
+                rx.Append(bracket[k] == '(' ? $@"(?:{blanks}\({group}{(text.Length > 0 ? Of(text) : @"[^)]*")})\))?" : $@"(?:{blanks}\[{group}{(text.Length > 0 ? Of(text) : @"[^\]]*")})\])?");
                 continue;
             }
             if (name == null)

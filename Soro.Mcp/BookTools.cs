@@ -6,7 +6,7 @@ namespace Soro.Mcp;
 
 /// <summary>An edit to a book: <see cref="Old"/> copied from the book as it stands, replaced by <see cref="New"/>.</summary>
 public sealed record BookEdit(
-    [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true. Empty, without `block`: `new` is added at the end of the book (a table, a page).")] string? Old,
+    [property: Description("Text copied exactly from the book: a line or several. It must occur once, unless `all` is true. Empty, without `block`: `new` is added to the book: a table at its end, a `page` before its tables.")] string? Old,
     [property: Description("What replaces it. Empty with `block`: the block is taken out.")] string New,
     [property: Description("Replace every occurrence instead of exactly one.")] bool All = false,
     [property: Description("Instead of `old`: a block by the start of its first line, at the margin (`page 所見`, `table タイムアウト`). The whole block, its first line and every line under it, is replaced by `new` (the block written anew, its first line too). For rewriting a page or a table without copying it.")] string? Block = null);

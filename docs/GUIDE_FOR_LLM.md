@@ -186,7 +186,10 @@ table 節 from "setupapi*.log"
 - `begin`: the line a section begins with, written as a `format`. The lines before the first are no rows.
 - `find`: a column of what the first line of the section written so holds; the line may begin with
   blanks and go on after what is written. A type as in a format (`datetime FORMAT`, `int`, `level`).
-  A `find` for each thing wanted: there is no `(…)?` in it.
+  What some lines write in brackets after it, and others do not: `({コード})?`, as `[{x}]?`
+  (`find "<<<  [Exit status: {状態:word}({コード})?"`: FAILURE and 0x00000103, SUCCESS and empty).
+- **A pattern is written as it is**: `\w`, `\d`, `\(` with one `\`. Nothing is doubled in a text of
+  Soro (in JSON the `\` itself is, once: `"\\w"` there is `\w` here).
 - `end`: how the line a section ends with begins. What follows, to the next `begin`, is of no section.
 - The lines of a section are in `本文` (or the column `rest` names): `本文 has "…"`,
   `matchAll(本文, "^!!!.*")`. They are read whole from the file where they are searched, however many.
@@ -242,6 +245,7 @@ that is not the order of time, SR261 says so, and what to write.
 | SR261 | the rows are not in the order of their times: files named one by one that were written over the same hours, or one file that is not in order |
 | SR265 | rows longer than a row keeps, of a file that cannot be read again where they are searched (UTF-16): `has`, `match`, `len` see what is kept |
 | SR266 | a calculated column empty on every row of one file and filled in the others: that file is written otherwise than the formula reads |
+| SR267 | a column of `match`, `matchAll`, `matchCount` that finds nothing on any row: the pattern is wrong more often than the data has nothing (a `\\w` in it is named: a text of Soro is as written, one `\`) |
 
 ### 3.3 A table of several sources
 
@@ -434,7 +438,7 @@ Of a few marks or moments, the rows of each come under it.
 | `match(t, "REGEX")` | what the pattern finds (with a group: what it holds; nothing found: empty). `^` and `$` are the start and end of each line of the text: no `(?m)` |
 | `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(本文, "^!!!")`) |
 | `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty) |
-| `shape(t)` | a message without what differs from one to the next: `by shape(内容)` |
+| `shape(t)` | a message without what differs from one to the next (digits, ids; a run of blanks is one): `by shape(内容)` |
 | `level(t)` | a log's level however it is written: Trace, Debug, Info, Warn, Error, Fatal (`INF`, `Information` and `I` are Info; another text stays) |
 | `exception(t)` | the first exception a text names, with what it says on its line: `System.TimeoutException: Connect timed out` |
 | `firstLine(t)`, `body(t)` | the first line that is not empty, and the lines after it |

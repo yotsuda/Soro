@@ -66,13 +66,25 @@ public sealed partial class Workbook
             keys.Add(c);
             writers *= values[c].Count;
         }
+        // A log written in sections (`begin`): a row is a section, and what a `find` took of it, how it ended, is no
+        // writer of it. Who wrote is its file, when a column says that (`stem()`, `file()`, `source()`), else no one
+        // apart; and its kinds are by what its first line names, its title. (`SUCCESS, setupapi.dev` and `FAILURE,
+        // setupapi.dev` were two writers, each silent while the other wrote; and the kinds of 1,575 sections were two,
+        // by the line of their time. DESIGN.md §11.155.)
+        var sectioned = new[] { t, t.Source }.FirstOrDefault(x => x != null && x.Decl.Sections.Contains("\tbegin"))?.Decl;
+        Column? title = sectioned?.Pattern is { } begun && PatternRows.Names(begun) is [var named, ..] ? t.Find(named) : null;
+        if (sectioned != null)
+        {
+            keys = [.. keys.Where(k => k.Decl?.Formula is { } f && Regex.IsMatch(f.Text.Trim(), @"^(?:file|stem|source|folder|path)\(\)$"))];
+            if (keys.Count == 0 && columns.FirstOrDefault(c => c.Decl?.Formula is { } f && Regex.IsMatch(f.Text.Trim(), @"^(?:file|stem|source)\(\)$") && values.TryGetValue(c, out var of) && of.Count is >= 2 and <= MostWriters) is { } from) keys.Add(from);
+        }
         // (In the order the table has them: its source before who of it wrote, and that before its version.)
         keys = [.. keys.OrderBy(k => t.Columns.IndexOf(k))];
         // (How often one writes is of the writer whatever its version: a service that stopped at one version and came
         // back at the next was silent between them, which two writers of a version each do not show.)
         var writing = keys.Where(k => !values[k].All(v => Regex.IsMatch(v, @"^v?\d+(\.\d+)+$"))).ToList();
         // What each row says: the column of many values whose texts are the longest.
-        var message = columns.Where(c => values.TryGetValue(c, out var of) && of.Count > 1 && !ReferenceEquals(c, level) && !keys.Contains(c)).OrderByDescending(c => lengths[c]).FirstOrDefault();
+        var message = title ?? columns.Where(c => values.TryGetValue(c, out var of) && of.Count > 1 && !ReferenceEquals(c, level) && !keys.Contains(c)).OrderByDescending(c => lengths[c]).FirstOrDefault();
 
         var times = new long[rows.Count];
         long first = long.MaxValue, last = long.MinValue;
@@ -173,8 +185,17 @@ public sealed partial class Workbook
         if (message != null)
         {
             sb.AppendLine();
+            // (Of sections: by what the title names before its ` - `, the kind of thing done; what follows is what it was done to.)
+            if (title != null)
+            {
+                sb.AppendLine($"## The commonest kinds of section (by {title.Name}, as far as its ` - `)");
+                sb.AppendLine(Part($"{t.Name} show count() by 型 = shape(leftOf({title.Name}, \" - \")) top 15"));
+            }
+            else
+            {
             sb.AppendLine($"## The commonest kinds of row (by the shape of the first line of {message.Name})");
             sb.AppendLine(Part($"{t.Name} show count() by {(keys.Count > 0 ? keys[0].Name + ", " : "")}型 = shape(firstLine({message.Name})) top 15"));
+            }
         }
         sb.AppendLine();
         sb.Append($"Next: the rows about a silence or a change, `{t.Name} around TIME within 30s`; one kind of row, `{t.Name} where {(message?.Name ?? "COLUMN")} has \"…\"`; when each wrote, kept in the book, a pivot of `rows {(keys.Count > 0 ? by + ", " : "")}区間 = runs({time.Name} gap SPAN)` with a gap of a few times the usual.");

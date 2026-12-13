@@ -133,7 +133,9 @@ table 実行 from "*_Execution.log"
   `len`, `right` read such a row from its file. Search the column itself: a text made of it
   (`lower(内容) has …`, a column `shape(内容)`) is of the 500 characters, and says `(Not looked
   through: …)`. `has` takes large and small letters alike anyway.
-- A row whole, as the file has it: `soro_query` `全体 at Robot.log:69864` (the place `at` gives).
+- A row whole, as the file has it: `soro_query` `全体 at Robot.log:69864` (the place `at` gives). A
+  row of thousands of lines is given as far as is read at once, and says how to ask for the rest:
+  `… lines "PATTERN"` (the lines written so, with their lines of the file), `… lines FROM..TO`.
 - How much of a log a kind of row takes: `col 行数 = lineCount()`, then `sum(行数)` of those rows
   against `sum(robot.行数)`.
 
@@ -210,7 +212,7 @@ table 全体 from studio, robot, oidc, 実行
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
 | what came before | `last(全体 where … before 印)` |
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s` |
-| a row whole | `全体 at Robot.log:69864` |
+| a row whole | `全体 at Robot.log:69864`; of a long one, its lines written some way, `全体 at Robot.log:69864 lines "^!!!"`, or a part, `… lines 70000..70100` (each with its line of the file) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 
 - The order of a question: the table, `col` (a formula several parts read, written once), `show`,

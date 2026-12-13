@@ -360,6 +360,38 @@ public sealed partial class Workbook
         }
     }
 
+    // A pattern that writes `\\w`, `\\d`, `\\(`: the character `\` and then a letter, where `\w` was meant (the text
+    // of a pattern is as it is written: a `\` is not doubled, as it is in JSON and in the strings of most languages).
+    // What to say of it, or null. (Told where it finds nothing: `C:\\data` is a path, and finds one.)
+    internal static string? TwoBackslashes(string text) =>
+        Regex.Match(text, @"\\\\([wdsWDSb(\[)\].+*?])") is { Success: true } m
+            ? $"the pattern writes `\\\\{m.Groups[1].Value}`, which looks for the character `\\` and then `{m.Groups[1].Value}`: for `\\{m.Groups[1].Value}`, write one `\\` (a text of Soro is as it is written; nothing is doubled in it)"
+            : null;
+
+    // A column a table calculates by a pattern (`match`, `matchAll`, `matchCount`) that finds nothing on any row:
+    // empty, or 0, on every one. A formula that is wrong far more often than data that has nothing to find; and
+    // nothing else shows it, for an empty column is a column. (`コード = match(本文, "…\\w+\\(…")`, its `\` doubled as
+    // JSON has them, was empty on all 1,575 rows, with no finding. DESIGN.md §11.155.) Of tables of no more than a
+    // hundred thousand rows: every cell of the column is read.
+    void SayFindsNothing()
+    {
+        foreach (var t in Tables)
+        {
+            if (t.Groups != null || t.RowCount is < 5 or > 100_000) continue;
+            foreach (var c in t.Columns.Where(c => c.Raw == null && c.Decl?.Formula is { } f && Regex.IsMatch(f.Text, @"\bmatch(?:All|Count)?\s*\(")).Take(16))
+            {
+                bool none = true;
+                for (int row = 0; row < t.RowCount && none; row++)
+                    none = Read(t, row, c) is EmptyValue or TextValue { S.Length: 0 } or NumberValue { N: 0 };
+                if (!none) continue;
+                string text = c.Decl!.Formula!.Text;
+                // (How many are written some way may well be none, in a log where nothing went wrong: told, not warned of.)
+                Say(new Diagnostic("SR267", Regex.IsMatch(text, @"\bmatch(?:All)?\s*\(") || TwoBackslashes(text) != null ? Severity.Warning : Severity.Info, $"'{c.Name}' finds nothing on any of the {t.RowCount:#,0} rows of '{t.Name}': `{text}` comes to {(Regex.IsMatch(text, @"\bmatchCount\s*\(") ? "0" : "empty")} on every one"
+                    + (TwoBackslashes(text) is { } twice ? $". {char.ToUpperInvariant(twice[0])}{twice[1..]}" : $". Look at a row the pattern is meant for (`{t.Name} top 3`), and hold the pattern against it: `^` and `$` are the start and end of each line"), 0, t.Name, c.Name), c.Decl.At);
+            }
+        }
+    }
+
     // The tables that keep rows cut, of files whose lines cannot be read again where a row is searched (UTF-16; a file
     // gone): what searches such a row searches what is kept of it, and says so here, once, for the book. (Of Shift_JIS
     // it was so too, and nothing was said: a column of `match(本文, …)` was empty on every long row of two files, and

@@ -658,6 +658,7 @@ public sealed partial class Workbook
         CountCut();
         SayCutSearches();
         SayEmptyInAFile();
+        SayFindsNothing();
         SayTypedTimes();
         SayOutOfOrder(); SayPairs();
 

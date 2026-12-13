@@ -60,6 +60,8 @@ public sealed partial class Workbook
         try { answer = Asked(text, maxRows, places); }
         finally { _notWhole.Value = before; }
         if (ListAlone(text)) answer = $"({ListAloneSaid})\n{answer}";
+        // (`\\w` in a pattern of a question: said before the answer, which is 0 or empty for it. §11.155.)
+        if (TwoBackslashes(text) is { } twice) answer = $"({twice})\n{answer}";
         // (A row that was cut and could not be read from its file, which is gone or was written anew: searched as it is
         // kept, and said. DESIGN.md §11.134.)
         if (Interlocked.Read(ref counted[0]) is > 0 and var unread)
@@ -223,7 +225,7 @@ public sealed partial class Workbook
         return Length(m.Groups["before"]) is { } before && Length(m.Groups["after"]) is { } after ? (before, after) : null;
     }
     const string WindowHow = "a length of time: `within 30s` (or 5min, 2h), or `before 10s after 3min`";
-    static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+(.+):(\d+)$", RegexOptions.CultureInvariant);
+    static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+(.+?):(\d+)(?:\s+lines\s+(?:""(?<only>.*)""|(?<from>\d+)\s*\.\.\s*(?<to>\d+)))?$", RegexOptions.CultureInvariant);
 
     static string? MixedIn(string text)
     {
@@ -386,6 +388,9 @@ public sealed partial class Workbook
     /// <summary>The most lines `TABLE at FILE:LINE` gives of a row.</summary>
     public const int MostWholeLines = 2000;
 
+    /// <summary>The most characters it gives of one (its first lines, and how to ask for the rest), and the most lines of those asked by a pattern.</summary>
+    public const int MostWholeCharacters = 24000, MostChosenLines = 300;
+
     // `全体 at Robot.log:69864`: the row written at that line, whole, as the file has it: its line and the lines under it
     // up to the next row (a stack trace whose end is past the 500 characters a cell keeps, DESIGN.md §11.106).
     string? WholeRow(string text)
@@ -406,7 +411,23 @@ public sealed partial class Workbook
         bool more = false;
         // (Shared: a log is read as it is being written.)
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
-        using var reading = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
+        // (As the table read the file: a log in Shift_JIS was shown here as UTF-8, its Japanese broken, beside cells of
+        // the same lines that were right. DESIGN.md §11.155.)
+        using var reading = new StreamReader(stream, PatternRows.EncodingOf(file).Encoding, detectEncodingFromByteOrderMarks: true);
+        // (Of a section, to the line it ends with: what follows is of no section.)
+        var ends = readBy?.Decl.Sections.FirstOrDefault(x => x.StartsWith("\tend\t", StringComparison.Ordinal)) is { } closing ? PatternRows.Reading(closing[5..]) : null;
+        bool ended = false;
+        // `… lines "REGEX"`, `… lines 120..160`: of the row, the lines a pattern finds, or those of so many lines of the
+        // file, each with its line. A section of two thousand lines is not read to find the seven of its errors.
+        Regex? only = null;
+        if (asked.Groups["only"].Success)
+        {
+            try { only = new Regex(asked.Groups["only"].Value, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)); }
+            catch (ArgumentException e) { return $"'{asked.Groups["only"].Value}' is not a pattern: {e.Message}"; }
+        }
+        (int From, int To)? part = asked.Groups["from"].Success ? (int.Parse(asked.Groups["from"].Value), int.Parse(asked.Groups["to"].Value)) : null;
+        bool some = only != null || part != null;
+        int most = some ? int.MaxValue : MostWholeLines, all = 0;
         // (A line within a row, under its first: the row from its first line. The lines before the line asked are kept
         // from the last that began a row; past so many of them, the row is given from the line asked.)
         for (int n = 1; reading.ReadLine() is { } l; n++)
@@ -415,13 +436,16 @@ public sealed partial class Workbook
             bool begin = begins == null || begins.IsMatch(l.AsSpan().TrimEnd());
             if (n <= line)
             {
-                if (begin || lines.Count == MostWholeLines) { lines.Clear(); start = n; }
-                lines.Add(l);
+                if (begin || lines.Count == most) { lines.Clear(); start = n; ended = false; }
+                if (!ended) lines.Add(l);
+                if (ends != null && !begin && ends.IsMatch(l.AsSpan().TrimEnd())) ended = true;
                 continue;
             }
             if (begin) break;
-            if (lines.Count == MostWholeLines) { more = true; break; }
+            if (ended) continue;
+            if (lines.Count == most) { more = true; break; }
             lines.Add(l);
+            if (ends != null && ends.IsMatch(l.AsSpan().TrimEnd())) ended = true;
         }
         if (last < line || line < 1) return $"{FileName(file)} has no line {line}";
         while (lines.Count > 1 && lines[^1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
@@ -429,7 +453,36 @@ public sealed partial class Workbook
         if (Tables.Concat(_keyed.Values).FirstOrDefault(t => t.Files.Contains(file, StringComparer.OrdinalIgnoreCase) && MaskOf(t).Columns.Count > 0) is { } masking)
             return $"the row whole would show what '{masking.Name}' masks ({string.Join(", ", MaskOf(masking).Columns)}): ask for its columns, {asked.Groups[1].Value} show COLUMN, COLUMN where …";
         var within = start < line ? $"; line {line} is within the row that begins at line {start}" : "";
-        return $"{FileName(file)}:{start}, the row whole ({lines.Count} lines{(more ? $", the first {MostWholeLines}" : "")}{within}):\n" + string.Join("\n", lines.Select(l => "  " + l.TrimEnd()));
+        all = lines.Count;
+        string name = FileName(file), row = $"{asked.Groups[1].Value} at {name}:{start}";
+        if (some)
+        {
+            // (Each with the line of the file it is written on: a mark names a row so, and the next question a part.)
+            var chosen = new List<string>();
+            int found = 0;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                int at = start + i;
+                bool wanted;
+                try { wanted = part is var (from, to) ? at >= from && at <= to : only!.IsMatch(lines[i].TrimEnd()); }
+                catch (RegexMatchTimeoutException) { return $"the pattern '{asked.Groups["only"].Value}' took too long on line {at}"; }
+                if (!wanted) continue;
+                found++;
+                if (chosen.Count < MostChosenLines) chosen.Add($"  {at}: {lines[i].TrimEnd()}");
+            }
+            string what = part is var (a, b) ? $"lines {a} to {b}" : $"the lines written `{asked.Groups["only"].Value}`";
+            if (found == 0) return $"{name}:{start}, a row of {all:#,0} lines (to line {start + all - 1}){within}: none of {what}";
+            return $"{name}:{start}, a row of {all:#,0} lines (to line {start + all - 1}){within}: {what}, {found:#,0}{(found > chosen.Count ? $", the first {chosen.Count}" : "")}:\n" + string.Join("\n", chosen);
+        }
+        // (No more than is read at once: a section of 2,002 lines, 190 thousand characters, was more than an answer
+        // holds, and its lines were read outside Soro. The first of them, and how to ask for the rest.)
+        int shown = 0, room = MostWholeCharacters;
+        while (shown < lines.Count && (room -= lines[shown].TrimEnd().Length + 3) >= 0) shown++;
+        shown = Math.Max(1, shown);
+        string cut = shown < lines.Count || more
+            ? $"\n  … {(more ? "more than " : "")}{all - shown:#,0} more lines, to line {start + all - 1}{(more ? " and on" : "")}. Of a row so long: the lines written some way, `{row} lines \"^!!!\"` (a pattern; each with its line of the file), or a part of it, `{row} lines {start + shown}..{start + shown + 99}`"
+            : "";
+        return $"{name}:{start}, the row whole ({all} lines{(more ? $", the first {MostWholeLines}" : "")}{within}):\n" + string.Join("\n", lines.Take(shown).Select(l => "  " + l.TrimEnd())) + cut;
     }
 
     string Asked(string text, int maxRows, bool? places)

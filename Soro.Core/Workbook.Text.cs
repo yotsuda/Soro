@@ -30,6 +30,9 @@ public sealed partial class Workbook
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
     [GeneratedRegex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", RegexOptions.CultureInvariant)]
     private static partial Regex Guid();
+
+    [GeneratedRegex(@"[ \t]{2,}|\t")]
+    private static partial Regex BlankRun();
     // (Not a short run straight after a letter: a part of a name, Win32, x64, O365, v1, Robot0, which every line of its kind
     // writes the same. A longer one is an id, Client27858262. DESIGN.md §11.104. Nor one before a colon: the hour of a time
     // written after its day, 2026-12-03T14:05, which kept a group of its own for each hour, §11.106.)
@@ -61,6 +64,9 @@ public sealed partial class Workbook
     /// </remarks>
     public static string Shape(string text)
     {
+        // (A run of blanks is one: the same message written deeper in, `dvi:      Device not started`, is the same kind.
+        // DESIGN.md §11.155.)
+        if (text.Contains("  ", StringComparison.Ordinal) || text.Contains('\t')) text = BlankRun().Replace(text, " ");
         if (text.Contains('-')) text = Guid().Replace(text, "<guid>");
         if (text.Contains('?')) text = UrlAsks().Replace(text, "?…");
         if (text.AsSpan().IndexOfAny('\\', '/') >= 0 && text.AsSpan().IndexOfAny('\'', '"') >= 0) text = QuotedPath().Replace(text, m => m.Groups["q"].Value + "<path>" + m.Groups["q"].Value);
@@ -293,7 +299,7 @@ public sealed partial class Workbook
             {
                 if (count is not (1 or 2)) return Usage("shape(TEXT), or shape(TEXT, \"PATTERN\"): what the pattern finds is kept as it is");
                 if (TextOf(0, out var s) is { } bad) return bad;
-                if (count == 1) return new TextValue(Shape(s));
+                if (count == 1) return new TextValue(Shape(s).Trim(' '));
                 if (TextOf(1, out var pattern) is { } badPattern) return badPattern;
                 var patterns = _shapes ??= [];
                 if (!patterns.TryGetValue(pattern, out var keep))
@@ -303,7 +309,7 @@ public sealed partial class Workbook
                     if (patterns.Count >= MostPatterns) patterns.Clear();
                     patterns[pattern] = keep;
                 }
-                try { return new TextValue(Shape(s, keep)); }
+                try { return new TextValue(Shape(s, keep).Trim(' ')); }
                 catch (RegexMatchTimeoutException) { return Err("SR303", $"the pattern '{pattern}' took too long on '{(s.Length > 40 ? s[..40] + "…" : s)}'"); }
             }
             case "level" or "exception" or "firstLine" or "body":

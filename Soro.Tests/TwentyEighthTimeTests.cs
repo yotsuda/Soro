@@ -83,7 +83,7 @@ public class TwentyEighthTimeTests
         File.WriteAllText(Path.Combine(more, "setupapi.dev.log"), Head + string.Concat(Enumerable.Range(0, 5).Select(i => Section($"Install - {i}", i == 2 ? "FAILURE(0x00000005)" : "SUCCESS", 3))), new UTF8Encoding(false));
         var told = Inspector.Describe(Path.Combine(more, "setupapi.dev.log")).Replace("\r\n", "\n");
         Assert.Contains("is a text written in sections", told);
-        Assert.Contains("  begin \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {終了:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}\"\n  end \"<<<  [Exit status\"", told);
+        Assert.Contains("  begin \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {終了:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  [Exit status: {状態:word}({コード})?\"\n  end \"<<<  [Exit status\"", told);
     }
 
     [Fact]
