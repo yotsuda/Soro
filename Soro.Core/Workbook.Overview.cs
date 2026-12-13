@@ -1,0 +1,176 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Soro;
+
+public sealed partial class Workbook
+{
+    // `TABLE overview`: what a log is looked at for first, in one answer (DESIGN.md §11.145). Who wrote, from when to
+    // when; how often each writes, and where it was silent for long against that; how grave; the commonest kinds of row.
+    // Each session put these together from three or four questions of its own, with a gap of ten minutes guessed for
+    // "a run", and what went wrong for others came mostly of leaving one out.
+    internal static readonly Regex OverviewQuery = new(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s+overview$", RegexOptions.CultureInvariant);
+
+    /// <summary>The most values a column has for its values to be writers (a source, a service, a version), not what each row says.</summary>
+    const int MostWriters = 40;
+    const int MostWriterRows = 60, MostSilences = 8, FewestRowsOfARhythm = 20;
+
+    string? Overview(string text, int maxRows)
+    {
+        if (OverviewQuery.Match(text.Trim()) is not { Success: true } asked || FindTable(asked.Groups[1].Value) is not { } t) return null;
+        if (t.Decl.IsPivot) return $"'{t.Name}' is a pivot, a summary already: an overview is of the rows of a log (`{t.Source?.Name ?? "TABLE"} overview`).";
+        if (TimeOf(t) is not { } time) return $"'{t.Name}' has no column of times: an overview is of rows at moments (a log). Say the column with `time COLUMN` under the table.";
+        var rows = Listed(t);
+        if (rows.Count == 0) return $"{t.Name}: no rows";
+        var masked = MaskOf(t).Columns;
+
+        // What the columns hold, of the columns shown that are not masked: how many values (as far as it matters), whether
+        // they are levels, and how long their texts are.
+        AllCellsOf(t, time);
+        var columns = t.Shown.Where(c => !ReferenceEquals(c, time) && !masked.Contains(c.Name)).ToList();
+        var values = new Dictionary<Column, HashSet<string>>();
+        var lengths = new Dictionary<Column, double>();
+        foreach (var c in columns)
+        {
+            var seen = new HashSet<string>();
+            long length = 0;
+            int texts = 0;
+            bool allText = true;
+            foreach (int r in rows)
+            {
+                var v = GetCell(t, r, c);
+                if (v is EmptyValue) continue;
+                if (v is not TextValue { S: var s }) { allText = false; break; }
+                if (texts < 500) { length += s.Length; texts++; }
+                if (seen.Count <= MostWriters) seen.Add(s);
+                else if (texts >= 500) break;
+            }
+            if (!allText || texts == 0) continue;
+            values[c] = seen;
+            lengths[c] = (double)length / texts;
+        }
+        var level = columns.FirstOrDefault(c => values.TryGetValue(c, out var of) && of.Count is > 0 and <= MostWriters && of.All(IsLevel));
+        // Who wrote: the columns of a few values, the fewest first, as many as leave the writers few enough to list.
+        var keys = new List<Column>();
+        int writers = 1;
+        foreach (var c in columns.Where(c => !ReferenceEquals(c, level) && values.TryGetValue(c, out var of) && of.Count is >= 2 and <= MostWriters).OrderBy(c => values[c].Count))
+        {
+            if (keys.Count == 3 || writers * values[c].Count > 400) break;
+            keys.Add(c);
+            writers *= values[c].Count;
+        }
+        // (In the order the table has them: its source before who of it wrote, and that before its version.)
+        keys = [.. keys.OrderBy(k => t.Columns.IndexOf(k))];
+        // (How often one writes is of the writer whatever its version: a service that stopped at one version and came
+        // back at the next was silent between them, which two writers of a version each do not show.)
+        var writing = keys.Where(k => !values[k].All(v => Regex.IsMatch(v, @"^v?\d+(\.\d+)+$"))).ToList();
+        // What each row says: the column of many values whose texts are the longest.
+        var message = columns.Where(c => values.TryGetValue(c, out var of) && of.Count > MostWriters).OrderByDescending(c => lengths[c]).FirstOrDefault();
+
+        var times = new long[rows.Count];
+        long first = long.MaxValue, last = long.MinValue;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            times[i] = GetCell(t, rows[i], time) is DateTimeValue { T: var at } ? at.Ticks : long.MinValue;
+            if (times[i] == long.MinValue) continue;
+            first = Math.Min(first, times[i]);
+            last = Math.Max(last, times[i]);
+        }
+        if (last == long.MinValue) return $"{t.Name}: no row has a time in '{time.Name}'";
+        string At(long ticks) => Format(new DateTimeValue(new DateTime(ticks)));
+        string Place(int row) => PlaceName(t, row) ?? RowLabel(t, row);
+        // (To the thousandth of a second, and no less than one.)
+        static string Usual(long ticks) => SpanSaid(new TimeSpan(Math.Max(1, (long)Math.Round(ticks / (double)TimeSpan.TicksPerMillisecond)) * TimeSpan.TicksPerMillisecond));
+        // (A question of its own, as it would be asked: what it masks and how it says a cell are the same.)
+        string Part(string question)
+        {
+            string said = Asked(question, Math.Max(maxRows, 15), places: false).Replace("\r\n", "\n");
+            int book = said.IndexOf("\nIn the book", StringComparison.Ordinal);
+            return (book >= 0 ? said[..book] : said).TrimEnd();
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"{t.Name}: {rows.Count:#,0} rows from {At(first)} to {At(last)} ({SpanSaid(new TimeSpan(last - first))}), by {time.Name}.");
+        string by = string.Join(", ", keys.Select(k => k.Name));
+
+        if (keys.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"## Who wrote, and when (by {by})");
+            sb.AppendLine(Part($"{t.Name} show 最初 = min({time.Name}), 最後 = max({time.Name}), 件数 = count() by {by} sort 最初 top {MostWriterRows}"));
+        }
+
+        // How often each writes, and where it was silent for long against that. A silence: twenty times the usual
+        // time between its rows, and a minute at least. (Of the writers with rows enough to have a usual time.)
+        var ofWriter = new Dictionary<string, List<int>>();
+        for (int i = 0; i < rows.Count; i++)
+        {
+            if (times[i] == long.MinValue) continue;
+            string who = writing.Count == 0 ? t.Name : string.Join(", ", writing.Select(k => GetCell(t, rows[i], k) is TextValue { S: var s } ? s : ""));
+            if (!ofWriter.TryGetValue(who, out var its)) ofWriter[who] = its = [];
+            its.Add(i);
+        }
+        var silences = new List<(string Who, long Gap, int From, int To, long Usual)>();
+        var rhythm = new List<(string Who, int Rows, long Usual, int Silent, long Longest, long Last)>();
+        foreach (var (who, its) in ofWriter)
+        {
+            if (its.Count < FewestRowsOfARhythm) continue;
+            its.Sort((a, b) => times[a] != times[b] ? times[a].CompareTo(times[b]) : a.CompareTo(b));
+            var gaps = new long[its.Count - 1];
+            for (int k = 1; k < its.Count; k++) gaps[k - 1] = times[its[k]] - times[its[k - 1]];
+            var sorted = (long[])gaps.Clone();
+            Array.Sort(sorted);
+            long usual = sorted[sorted.Length / 2];
+            long threshold = Math.Max(usual * 20, TimeSpan.TicksPerMinute);
+            int silent = 0;
+            long longest = 0;
+            for (int k = 0; k < gaps.Length; k++)
+            {
+                longest = Math.Max(longest, gaps[k]);
+                if (gaps[k] < threshold) continue;
+                silent++;
+                silences.Add((who, gaps[k], its[k], its[k + 1], usual));
+            }
+            rhythm.Add((who, its.Count, usual, silent, longest, times[its[^1]]));
+        }
+        if (rhythm.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## How often each writes, and its silences");
+            sb.AppendLine("(usual: the median time between its rows. A silence: twenty times that, and a minute at least. A writer that writes only when something is wrong is silent while all is well: read the rows about a silence before calling it an outage.)");
+            var lines = rhythm.OrderByDescending(r => r.Rows).Take(MostWriterRows).Select(r => new[]
+            {
+                r.Who, r.Rows.ToString("#,0"), Usual(r.Usual), r.Silent.ToString("#,0"),
+                r.Longest == 0 ? "" : SpanSaid(new TimeSpan(r.Longest)), last - r.Last >= Math.Max(r.Usual * 20, TimeSpan.TicksPerMinute) ? $"{At(r.Last)} ({SpanSaid(new TimeSpan(last - r.Last))} before the end)" : "to the end",
+            }).ToList();
+            string[] names = [writing.Count == 0 ? "table" : string.Join(", ", writing.Select(k => k.Name)), "rows", "usual", "silences", "longest", "last row"];
+            var widths = names.Select((h, c) => Math.Max(TextReport.Width(h), lines.Max(l => TextReport.Width(l[c])))).ToArray();
+            string Line(string[] cells) => "  " + string.Join("  ", cells.Select((cell, c) => cell + new string(' ', widths[c] - TextReport.Width(cell)))).TrimEnd();
+            sb.AppendLine(Line(names));
+            foreach (var l in lines) sb.AppendLine(Line(l));
+            if (silences.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine($"The longest silences ({Math.Min(silences.Count, MostSilences)} of {silences.Count:#,0}):");
+                foreach (var s in silences.OrderByDescending(s => s.Gap).Take(MostSilences))
+                    sb.AppendLine($"  {s.Who}: {SpanSaid(new TimeSpan(s.Gap))} (usual {Usual(s.Usual)}), from {At(times[s.From])} at {Place(rows[s.From])} to {At(times[s.To])} at {Place(rows[s.To])}");
+            }
+        }
+
+        if (level != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"## How grave (by {level.Name}): the levels are what the writer chose, not what happened");
+            sb.AppendLine(Part($"{t.Name} show count() by {(keys.Count > 0 ? keys[0].Name + ", " : "")}{level.Name}"));
+        }
+        if (message != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"## The commonest kinds of row (by the shape of the first line of {message.Name})");
+            sb.AppendLine(Part($"{t.Name} show count() by {(keys.Count > 0 ? keys[0].Name + ", " : "")}型 = shape(firstLine({message.Name})) top 15"));
+        }
+        sb.AppendLine();
+        sb.Append($"Next: the rows about a silence or a change, `{t.Name} around TIME within 30s`; one kind of row, `{t.Name} where {(message?.Name ?? "COLUMN")} has \"…\"`; when each wrote, kept in the book, a pivot of `rows {(keys.Count > 0 ? by + ", " : "")}区間 = runs({time.Name} gap SPAN)` with a gap of a few times the usual.");
+        return sb.ToString();
+    }
+}

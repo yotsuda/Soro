@@ -26,8 +26,11 @@ went wrong for others", after the two sections on logs.
 
 1. `soro_inspectFile` on each kind of file, or on a pattern of them: it gives the `format` to copy.
 2. One table for each kind of log, then one table of them all by time (`table 全体 from a, b, c`, `sort 時刻`).
-3. Do not start from the levels: `全体 show count() by 元, 型 = shape(firstLine(内容))`, the commonest first.
-4. Each writer and version over time: `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`.
+3. **`soro_query` `全体 overview`**, before anything else is asked: who wrote and when, how often each
+   writes and where it was silent for long against that (with the rows a silence stands between),
+   the levels, the commonest kinds of row. Do not start from the levels.
+4. Then what the overview points at, by questions of your own: `全体 show count() by 元, 型 =
+   shape(firstLine(内容))`, `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`.
 5. When it ran and when it stopped: a pivot of `rows 発信, 区間 = runs(時刻 gap 10min)`. What was begun and
    not ended (a job, a request): a `pair` (`soro_inspectFile` writes it for a log whose columns say so: "Its rows begin and end something").
 6. Read about what you found: `全体 around TIME within 30s`, `全体 at FILE:LINE` for a row whole.
@@ -178,6 +181,7 @@ table 全体 from studio, robot, oidc, 実行
 
 | To know | Ask |
 |---|---|
+| all of the below at once, to begin with | `全体 overview` |
 | what there is, the commonest first | `全体 show count() by 元, 型 = shape(firstLine(内容))` |
 | the exceptions, and what the rows that name none say | `全体 show count() by 元, 例外 = exception(内容) ?? shape(firstLine(内容))` |
 | where something is concentrated | `全体 where 重さ = "Error" by file() top 5` |

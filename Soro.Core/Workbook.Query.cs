@@ -439,6 +439,7 @@ public sealed partial class Workbook
             return WhereAfterBy(text) && !grouped.StartsWith("cannot", StringComparison.Ordinal) ? "(`where` after `by` is read as a condition of the rows, as before it; a condition of the groups is `having`.)\n" + grouped : grouped;
         if (Around(text, maxRows) is { } nearby) return nearby;
         if (WholeRow(text) is { } whole) return whole;
+        if (Overview(text, maxRows) is { } overview) return overview;
 
         // `TABLE marked`, `TABLE marked 5`: the rows the table marks (`mark` under it), alone or each with so many rows
         // before and after it, in the table's order.
@@ -1612,7 +1613,7 @@ public sealed partial class Workbook
             }
             return window.Length == 0 ? $"after the moments, {WindowHow}: TABLE around 2026-11-12 14:53:22 within 30s" : TryWindow(window, "around");
         }
-        if (WholeRowQuery.IsMatch(text)) return null;
+        if (WholeRowQuery.IsMatch(text) || OverviewQuery.IsMatch(text.Trim())) return null;
         // (In the order the question is read in: one that groups, of the rows about moments too, before those rows listed.)
         if (GroupParts(text) is var (_, shown, condition, keys, _, wrong, _, about, having))
         {
