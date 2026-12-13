@@ -1150,8 +1150,9 @@ public sealed partial class Workbook
     // once and typed, it does not follow the data, and nothing said so: a session wrote "on 2 days" for want of
     // `countDistinct`, and "updated 5 times" beside counts it quoted, and found them only by reading the page again
     // (DESIGN.md §11.163). Only a number with a word that counts after it: not a day of a date, not a code, a version or
-    // a name with figures in it, not the n-th (`3 回目`), nor `2 つ` (a sentence that goes on to name the two).
-    [GeneratedRegex(@"(?<![\p{L}\p{Nd}.,:/_#-])\d[\d,]*(?:\.\d+)?\s?(?:(?:回|件|行|個|日間|割|倍)(?!目)|[%％]|(?:times|rows|lines|files|percent)\b)")]
+    // a name with figures in it, not the n-th (`3 回目`), nor `2 つ` (a sentence that goes on to name the two). Nor
+    // "not one", `1 行もない`, `1 件も見つからない`: a way of saying none, which the claim beside it holds (§11.169).
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}.,:/_#-])(?!1\s?(?:回|件|行|個)も)\d[\d,]*(?:\.\d+)?\s?(?:(?:回|件|行|個|日間|割|倍)(?!目)|[%％]|(?:times|rows|lines|files|percent)\b)")]
     private static partial Regex CountTyped();
 
     void SayTypedTimes()

@@ -861,6 +861,7 @@ public class LogReadingTests
     {
         var path = Path.Combine(TestDirs.New(), "b.soro");
         File.WriteAllText(path, "value a = 1\n");
+        BookWriter.Saw(path);
         var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         var letGo = Task.Run(async () => { await Task.Delay(200); held.Dispose(); });
         var (written, message) = BookWriter.Propose(path, "value a = 2\n", null);

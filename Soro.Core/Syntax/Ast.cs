@@ -263,6 +263,12 @@ public sealed class TableDecl(string name, Statement at)
     public string? PairTime { get; set; }
     /// <summary>The column of the source that says, of a row that ends, that nothing was begun before it: such rows are in no row of the pair, and are counted (SR262).</summary>
     public string? PairLost { get; set; }
+    /// <summary>
+    /// `gap 前 to 後 over usual`, `… over 10min`, in place of `start` and `end`: a row for each row of the source after
+    /// which its <see cref="PairBy"/> wrote nothing for long, with the time of its next row. <c>Over</c> null: against
+    /// how often it writes, as `TABLE overview` counts a silence. DESIGN.md §11.169.
+    /// </summary>
+    public (string Start, string End, string? Over, Statement At)? PairGap { get; set; }
 
     /// <summary>What a pivot calculates where a row and a column meet. Its name is "cell".</summary>
     public ColDecl? Cell { get; set; }

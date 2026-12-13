@@ -974,7 +974,9 @@ public sealed partial class Workbook
         foreach (var c in source.Columns)
         {
             var made = source.Decl.ForPivots.FirstOrDefault(p => ReferenceEquals(p.Col, c.Decl));
-            bool own = made.Col != null && t.Decl.IsPair && made.Pivot == t.Name && made.Col.Name != t.Decl.PairLost;
+            // (Not what a pair of a `gap` is worked out by: how long until the next row, and whether that is long.)
+            bool own = made.Col != null && t.Decl.IsPair && made.Pivot == t.Name && made.Col.Name != t.Decl.PairLost
+                && !(t.Decl.PairGap != null && made.Col.Name.StartsWith(t.Name + "_", StringComparison.Ordinal));
             if (made.Col != null && !own) continue;
             if (!own && t.Decl.IsPair && (c.Name == t.Decl.PairStart?.Name || c.Name == t.Decl.PairEnd?.Name)) continue;
             t.Columns.Add(new Column(own ? made.Col!.Name : c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
@@ -1595,6 +1597,9 @@ public sealed partial class Workbook
         int Compare(int k, int x, int y) => (values[k][x], values[k][y]) switch
         {
             (NumberValue a, NumberValue b) => a.N.CompareTo(b.N),
+            // (Lengths of time by how long: as they are written, `21:05:04` stood after `1d 09:14:39`, and `9:00:00`
+            // after `10:00:00`. DESIGN.md §11.169.)
+            (SpanValue a, SpanValue b) => a.S.CompareTo(b.S),
             (EmptyValue or ErrorValue, EmptyValue or ErrorValue) => 0,
             // (Levels of a log by how grave they are, as they are compared: DESIGN.md §11.130.)
             (TextValue a, TextValue b) when LevelRank(a.S) is { } la && LevelRank(b.S) is { } lb => la.CompareTo(lb),
@@ -1805,6 +1810,7 @@ public sealed partial class Workbook
         if (noA != noB) return noA ? 1 : -1;
         if (noA) return 0;
         int by = a is NumberValue x && b is NumberValue y ? x.N.CompareTo(y.N)
+            : a is SpanValue sa && b is SpanValue sb ? sa.S.CompareTo(sb.S)
             : a is TextValue ta && b is TextValue tb && LevelRank(ta.S) is { } la && LevelRank(tb.S) is { } lb ? la.CompareTo(lb)      // (levels: by how grave they are)
             : string.CompareOrdinal(textA ?? KeyText(a), textB ?? KeyText(b));
         return descending ? -by : by;

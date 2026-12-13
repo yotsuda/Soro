@@ -46,10 +46,42 @@ public static partial class BookWriter
     // text find nothing there, and are told why (DESIGN.md §11.112).
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Refused = new(StringComparer.OrdinalIgnoreCase);
 
-    public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5, bool brief = false)
+    // The books as this process last read or wrote them: how long each was, and when it was written. A whole text put in
+    // the place of a book that is other than that, one this process never read or one changed since, is not written
+    // unless it is said to be meant (`replace`): a session told to leave the books of before alone wrote its own at the
+    // path of one of them, and the answer was "Written" as of a new book. DESIGN.md §11.169.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime Written)> Seen = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Said when a book is read for the one who may write it next (soro_readBook, a question asked of it): it is known as it stands.</summary>
+    public static void Saw(string path)
+    {
+        var info = new FileInfo(Path.GetFullPath(path));
+        if (info.Exists) Seen[info.FullName] = (info.Length, info.LastWriteTimeUtc);
+    }
+
+    static bool SeenAsItStands(FileInfo info) => Seen.TryGetValue(info.FullName, out var seen) && seen == (info.Length, info.LastWriteTimeUtc);
+
+    public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5, bool brief = false, bool replace = false)
     {
         var full = Path.GetFullPath(path);
-        var (written, message) = Proposed(path, text, edits, rows, brief);
+        // (Before anything is calculated: what is refused here is refused whatever the text is.)
+        string over = "";
+        bool fresh = false;
+        if (text != null && full.EndsWith(".soro", StringComparison.OrdinalIgnoreCase) && new FileInfo(full) is { Exists: true } there && !SeenAsItStands(there))
+        {
+            int lines = File.ReadLines(full).Count();
+            string what = $"a book of {lines:#,0} {(lines == 1 ? "line" : "lines")}, written {there.LastWriteTime:yyyy-MM-dd HH:mm}";
+            if (!replace)
+                return (false, $"Not written: there is a book at {full} already ({what}), {(Seen.ContainsKey(full) ? "changed since this session read or wrote it" : "which this session has not read")}. "
+                    + "To change it, read it (soro_readBook) and give `edits`; to put this text in its place, propose it again with `replace: true`; or write the new book at another path.");
+            over = $" It is in the place of {what}, which was not read.";
+            // (As a new book: nothing of it is "as it was" to the one who did not read it.)
+            Seen.TryRemove(full, out _);
+            Told.TryRemove(full, out _);
+            fresh = true;
+        }
+        var (written, message) = Proposed(path, text, edits, rows, brief, fresh);
+        if (written && over.Length > 0) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), over, message.AsSpan(at)) : message + over;
         if (written) Refused.TryRemove(full, out _);
         else if (text != null) Refused[full] = true;
         else if (Refused.ContainsKey(full) && message.StartsWith("Nothing was written. Edit", StringComparison.Ordinal) && (message.Contains("is not in the book") || message.Contains("no block of the book starts")))
@@ -72,11 +104,13 @@ public static partial class BookWriter
         {
             File.WriteAllText(temp, text, new System.Text.UTF8Encoding(false));
             PutInPlace.Of(temp, full);
+            Saw(full);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
-    static (bool Written, string Message) Proposed(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows, bool brief = false)
+    // (`fresh`: the whole text stands where a book was that was not read, and is answered as a book made now.)
+    static (bool Written, string Message) Proposed(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows, bool brief = false, bool fresh = false)
     {
         if (!path.EndsWith(".soro", StringComparison.OrdinalIgnoreCase)) return (false, "A book's file name ends with .soro.");
         bool hasEdits = edits is { Count: > 0 };
@@ -149,7 +183,7 @@ public static partial class BookWriter
 
         // (A whole text over a book that is there changes what it changes of it, as edits do: a second version that added a
         // finding to a page gave the rows of every table again. DESIGN.md §11.124.)
-        if (!hasEdits && File.Exists(full)) before = File.ReadAllText(full).Replace("\r\n", "\n");
+        if (!hasEdits && !fresh && File.Exists(full)) before = File.ReadAllText(full).Replace("\r\n", "\n");
         WriteBook(full, result);
         var trial = wb.Sampled.Count == 0 ? ""
             : $"\n\nChecked on part of the files, and written: {string.Join("; ", wb.Sampled)}. The numbers below are of those files only. "

@@ -83,7 +83,7 @@ public static partial class BookParser
     internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
 
-    internal static readonly string[] PairWords = ["by", "start", "end", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
+    internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
 
     // What the statements are put together into, one after another, and what cannot be read of them.
     sealed class Reader
@@ -264,7 +264,7 @@ public static partial class BookParser
         {
             if (pair.PairStart is not var (startName, starts, startAt) || pair.PairEnd is not var (endName, ends, endAt))
             {
-                Say(pair.At, "SR110", "a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION` under it (rows of its source; the two columns hold their times), and `by COLUMN` for what joins them");
+                Say(pair.At, "SR110", "a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION` under it (rows of its source; the two columns hold their times), and `by COLUMN` for what joins them; or, for the silences of each `by`, `gap 前 to 後 over usual`");
                 pair.IsPair = false;
                 pair.Where ??= ExprParser.Parse("false");
                 return;
@@ -298,9 +298,28 @@ public static partial class BookParser
                 (endName, $"if({starts.Text}, ended(next(if({ends.Text}, {time}, empty) where {either}{by})), empty)", endAt),
                 (pair.PairLost, $"({ends.Text}) and not ({starts.Text}) and (prev(if({starts.Text}, 1, 0) where {either}{by}) ?? 0) = 0", endAt),
             ];
+            var ofEnds = ofEnd.Select(e => (e.Value, $"if({starts.Text}, next(if({ends.Text}, {e.Key}, empty) where {either}{by}), empty)", endAt));
+            // `gap 前 to 後 over …`: a row begins where the next of its `by` is long after it, and that next row ends it.
+            // How long is long: a length written, or twenty times the usual time between the rows of that `by` (the
+            // median), a minute at least, of a `by` of twenty rows or more: what `TABLE overview` calls a silence.
+            if (pair.PairGap is var (_, _, over, _))
+            {
+                string gap = $"{pair.Name}_{startName}_gap", long_ = $"{pair.Name}_{startName}_over";
+                pair.PairLost = null;
+                starts = ExprParser.Parse(long_);
+                made =
+                [
+                    (gap, $"next({time}{by}) - {time}", startAt),
+                    (long_, over != null ? $"{gap} != empty and {gap} >= ({over})"
+                        : $"{gap} != empty and {gap} >= 20 * median({gap}{by}) and {gap} >= 1min and count({by.TrimStart()}) >= {Workbook.FewestRowsOfARhythm}", startAt),
+                    (startName, $"if({long_}, {time}, empty)", startAt),
+                    (endName, $"if({long_}, ended(next({time}{by})), empty)", endAt),
+                ];
+                ofEnds = ofEnd.Select(e => (e.Value, $"if({long_}, next({e.Key}{by}), empty)", endAt));
+            }
             try
             {
-                foreach (var (name, formula, at) in made.Concat(ofEnd.Select(e => (e.Value, $"if({starts.Text}, next(if({ends.Text}, {e.Key}, empty) where {either}{by}), empty)", endAt))))
+                foreach (var (name, formula, at) in made.Concat(ofEnds))
                 {
                     var col = at.Read($"pair {name} = {formula}", () => new ColDecl(name, at) { Formula = ExprParser.Parse(formula), OfNoRow = name == endName });
                     if (source == null) continue;
@@ -796,6 +815,8 @@ public static partial class BookParser
                     case "by":
                         table.PairBy.AddRange(Names(rest));
                         return null;
+                    case "start" or "end" when table.PairGap != null:
+                        throw new SyntaxException($"a pair of a `gap` has no `{keyword}`: the gap is from each row to the next of its `by`, and its two columns are named on that line");
                     case "start":
                         if (table.PairStart != null) throw new SyntaxException("a pair has one `start`: rows that begin in several ways are one condition, with `or`");
                         table.PairStart = Edge("start");
@@ -804,6 +825,21 @@ public static partial class BookParser
                         if (table.PairEnd != null) throw new SyntaxException("a pair has one `end`: rows that end in several ways are one condition, with `or`");
                         table.PairEnd = Edge("end");
                         return null;
+                    // `gap 前 to 後 over usual`: the silences of a writer, a row each (DESIGN.md §11.169).
+                    case "gap":
+                    {
+                        const string write = "write: gap NAME to NAME over usual (a row for each row after which its `by` wrote nothing for long: the two columns hold its time and the time of the next row; `usual`: twenty times the usual time between its rows and a minute at least, as `TABLE overview` counts a silence), or `over 10min`";
+                        if (table.PairGap != null) throw new SyntaxException("`gap` is said once for a pair");
+                        if (table.PairStart != null || table.PairEnd != null) throw new SyntaxException("a pair says `start` and `end` (rows that begin and end something), or `gap` (each row and the next of its `by`), not both");
+                        if (System.Text.RegularExpressions.Regex.Match(rest, @"^(\S+)\s+to\s+(\S+)\s+over\s+(\S.*)$") is not { Success: true } said) throw new SyntaxException(write);
+                        var (from, to, longer) = (RequireColumn(said.Groups[1].Value), RequireColumn(said.Groups[2].Value), said.Groups[3].Value.Trim());
+                        if (longer != "usual") s.Read("formula", () => ExprParser.Parse(longer));
+                        table.PairGap = (from, to, longer == "usual" ? null : longer, s);
+                        // (As a pair of rows that begin and end: every row long before the next begins, and the next ends it.)
+                        table.PairStart = (from, ExprParser.Parse("true"), s);
+                        table.PairEnd = (to, ExprParser.Parse("true"), s);
+                        return null;
+                    }
                     case "time":
                         if (table.PairTime != null) throw new SyntaxException("`time` is said once for a pair");
                         table.PairTime = RequireColumn(rest);

@@ -546,6 +546,7 @@ pair ジョブ from 実行
 | `end 終了 = CONDITION` | the rows that end; the column holds the time of the one that ends the row, empty where none does |
 | `by COLUMN, …` | what the two have alike (a job's id). Left out: the next row that ends |
 | `time COLUMN` | the column of times, where the source's `format` names none as `{…:datetime}` (rows of JSON, a CSV file) |
+| `gap 前 to 後 over usual` | in place of `start` and `end`: the silences of each `by`, a row each. A row for each row after which its `by` wrote nothing for long: `前` holds its time, `後` the time of the next row of that `by`. `over usual`: twenty times the usual time between its rows (the median) and a minute at least, of a `by` of 20 rows or more (what `TABLE overview` lists as silences); `over 10min`: a length |
 
 - The row that ends one is the next that ends, of the same `by`, before another begins.
 - `col 所要 = 終了 - 開始` is empty where it did not end.
@@ -555,6 +556,9 @@ pair ジョブ from 実行
 - `end.COLUMN` in a `col` or a `where` of the pair: that column of the row that ends it (how it
   ended, what it came to), empty where none does: `col 秒 = end.totalExecutionTimeInSeconds`.
 - Ends with nothing begun before them are in no row, and are counted (SR262).
+- Of a `gap`: the row is the last before the silence, and `end.COLUMN` is of the row after it. The
+  longest of a writer, named: `mark 途絶 = first(沈黙 where 発信 = "…" sort 長さ desc)` with `col 長さ =
+  後 - 前` under the pair; then `途絶.後`, `count(全体 where … during 途絶)`.
 
 
 ## 4. Types and expressions

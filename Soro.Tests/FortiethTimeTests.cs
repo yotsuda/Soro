@@ -1,0 +1,150 @@
+using System.Text;
+
+namespace Soro.Tests;
+
+/// <summary>
+/// The 40th trial (DESIGN.md §11.169): a silence kept in the book, a book that was there written over, a count that
+/// was none.
+/// </summary>
+public class FortiethTimeTests
+{
+    // A service that writes every 30 seconds, of two versions with six hours between them; a client that writes only
+    // while the service is away; and a row of another writer. (As OverviewTests has it.)
+    static string Log()
+    {
+        var sb = new StringBuilder();
+        var at = new DateTime(2026, 12, 1, 10, 0, 0);
+        for (int i = 0; i < 40; i++) sb.Append($"{at.AddSeconds(30 * i):yyyy-MM-dd HH:mm:ss} [INFO] [Svc] [1.0.0] beat {i} ok\n");
+        for (int i = 0; i < 30; i++) sb.Append($"{at.AddMinutes(25).AddSeconds(43 * i):yyyy-MM-dd HH:mm:ss} [INFO] [Js] [1.0.0] System.TimeoutException: Connect timed out.\n");
+        sb.Append($"{at.AddHours(1):yyyy-MM-dd HH:mm:ss} [ERROR] [Tool] [1.0.0] failed to load 'C:\\x\\a.dll'\n");
+        for (int i = 0; i < 40; i++) sb.Append($"{at.AddHours(6).AddSeconds(30 * i):yyyy-MM-dd HH:mm:ss} [INFO] [Svc] [1.1.0] beat {i} ok\n");
+        return sb.ToString();
+    }
+
+    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n  sort 時刻\n";
+
+    static Workbook Calc(string more = "", string book = Book)
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), Log(), new UTF8Encoding(false));
+        return new Workbook(book + more, dir);
+    }
+
+    static string Asked(Workbook wb, string question, string book = Book) => (Workbook.Unreadable(question) ?? Workbook.UnknownNames(book, question) ?? wb.Query(question)).Replace("\r\n", "\n");
+
+    const string Silences = "pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over usual\n  col 長さ = 後 - 前\n";
+
+    // A silence of the overview ("from app.log:40 to app.log:72") had no name in the book: the row before it was
+    // named by a version typed, which is another row when the log has grown.
+    [Fact]
+    public void The_silences_of_each_writer_are_rows_of_a_pair_of_a_gap()
+    {
+        var book = Book + Silences + "mark 途絶 = first(沈黙 where 発信 = \"Svc\" sort 長さ desc)\n";
+        var wb = Calc(book: book);
+        Assert.Empty(wb.Diagnostics);
+        // A row for each row after which its writer wrote nothing for long against how often it writes: what the
+        // overview calls a silence, and no other (Js, every 43 seconds; Tool, of one row).
+        Assert.Matches(@"沈黙: 1 of 1 rows\n\s+発信\s+前\s+後\s+長さ\s+at\n\s+Svc\s+2026-12-01 10:19:30\s+2026-12-01 16:00:00\s+5:40:30\s+app\.log:40", Asked(wb, "沈黙", book));
+        // It is a row of a pair: what was written during it, the time it ended at, the row that ended it.
+        Assert.Contains("=> 30", Asked(wb, "count(app where 発信 = \"Js\" during 途絶)", book));
+        Assert.Contains("=> 2026-12-01 16:00:00", Asked(wb, "途絶.後", book));
+        Assert.Matches(@"2026-12-01 16:00:00\s+beat 0 ok\s+app\.log:72", Asked(wb, "app show 時刻, 内容 around 途絶.後 within 30s", book));
+        // What it is worked out by is of the source, and not among the pair's columns.
+        var report = TextReport.Render(wb, 3).Replace("\r\n", "\n");
+        Assert.Contains("pair 沈黙: 1 rows from app\n  not shown: 時刻, 重さ, 版, 内容\n", report);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR262");
+
+        // A length written: every gap that long. The column of the row after, `end.COLUMN`. And without `by`, of the table.
+        var written = Book + "pair 間 from app\n  by 発信\n  gap 前 to 後 over 40s\n  col 次の版 = end.版\n";
+        var by = Calc(book: written);
+        Assert.Empty(by.Diagnostics);
+        Assert.Contains("間: 30 of 30 rows", Asked(by, "間", written));
+        Assert.Matches(@"Svc\s+2026-12-01 10:19:30\s+2026-12-01 16:00:00\s+1\.1\.0", Asked(by, "間 where 発信 = \"Svc\"", written));
+        // In the order of how long (a length of a day and more was put by its letters: `21:05:04` after `1d 09:14:39`).
+        var lengths = Book + "table 長さ\n  key 名\n  col 長 : timespan\n  - a, 9h\n  - b, 30h\n  - c, 21h\n  - d, 10min\n  sort 長 desc\n";
+        Assert.Matches(@"b\s+1d 06:00:00\s+c\s+21:00:00\s+a\s+9:00:00\s+d\s+0:10:00", Asked(Calc(book: lengths), "長さ", lengths));
+        Assert.Matches(@"d\s+0:10:00\s+a\s+9:00:00\s+c\s+21:00:00\s+b\s+1d 06:00:00", Asked(Calc(book: lengths), "長さ sort 長", lengths));
+        var whole = Book + "pair 間 from app\n  gap 前 to 後 over 1h\n";
+        Assert.Matches(@"間: 1 of 1 rows\n.*\n\s+2026-12-01 11:00:00\s+2026-12-01 16:00:00", Asked(Calc(book: whole), "間", whole));
+
+        // What is not a gap is said.
+        static string Said(string under) => string.Join("\n", Calc(book: Book + "pair 間 from app\n" + under).Diagnostics.Select(d => d.Message));
+        Assert.Contains("write: gap NAME to NAME over usual", Said("  gap 前 後\n"));
+        Assert.Contains("or `gap` (each row and the next of its `by`), not both", Said("  start 開始 = 内容 has \"a\"\n  gap 前 to 後 over usual\n"));
+        Assert.Contains("a pair of a `gap` has no `end`", Said("  gap 前 to 後 over usual\n  end 終了 = 内容 has \"a\"\n"));
+    }
+
+    // `max(studio where …)`, written as `first(studio where …)` is, was answered "write max(TABLE.column)".
+    [Fact]
+    public void A_table_where_a_column_goes_is_answered_with_the_formula_meant()
+    {
+        var wb = Calc();
+        var said = Asked(wb, "max(app where 内容 has \"beat\").date");
+        Assert.Contains("SR212", said);
+        Assert.Contains("'max' is of a column, and 'app' is a table: write max(app.時刻 where 内容 has \"beat\") for the last of its times (its columns: 時刻, 重さ, 発信, 版, 内容)", said);
+        Assert.Contains("write sum(app.COLUMN) (its columns:", Asked(wb, "sum(app)"));
+        // On a row of another table too, where the rows were that table's and the table's name a value that is none.
+        var book = Book + "table 後 from app\n  where 発信 = \"Js\"\n  col 最後 = max(app where 発信 = \"Svc\")\n";
+        Assert.Contains(Calc(book: book).Diagnostics, d => d.Code == "SR212" && d.Message.Contains("write max(app.時刻 where 発信 = \"Svc\")"));
+        // What was right is as it was.
+        Assert.Contains("=> 2026-12-01", Asked(wb, "max(app.時刻 where 内容 has \"beat\").date"));
+        Assert.Contains("=> 80", Asked(wb, "count(app where 内容 has \"beat\")"));
+    }
+
+    // 「1 行もない」 beside the claim that holds it was said to be a count typed, three times in a page.
+    [Fact]
+    public void Not_one_is_no_count_typed()
+    {
+        static List<Diagnostic> Typed(string line) => [.. Calc(book: Book + $"page 所見\n  ```md\n  {line}\n  ```\n").Diagnostics.Where(d => d.Code == "SR268")];
+        Assert.Empty(Typed("Tool の行は、Svc が動いていた間には 1 行もない: {{ check count(app where 発信 = \"Tool\" and 時刻 < 2026-12-01 10:19) = 0 }}。1件も、1 回も。"));
+        // A count is one still: of one, and of many with も after them.
+        Assert.Contains("`1 行`", Assert.Single(Typed("Tool の行は 1 行だった。")).Message);
+        Assert.Contains("`3 回`", Assert.Single(Typed("3 回も失敗した。")).Message);
+    }
+
+    // A session told to leave the books of before alone wrote its own where one of them stood, and was answered
+    // "Written", as of a new book.
+    [Fact]
+    public void A_whole_text_is_not_put_in_the_place_of_a_book_that_was_not_read()
+    {
+        var dir = TestDirs.New();
+        string path = Path.Combine(dir, "book.soro");
+        File.WriteAllText(path, "value a = 1\nvalue b = 2\n");
+        var (written, said) = BookWriter.Propose(path, "value c = 3\n", null);
+        Assert.False(written);
+        Assert.StartsWith($"Not written: there is a book at {path} already (a book of 2 lines, written ", said);
+        Assert.Contains("which this session has not read. To change it, read it (soro_readBook) and give `edits`; to put this text in its place, propose it again with `replace: true`; or write the new book at another path.", said);
+        Assert.Equal("value a = 1\nvalue b = 2\n", File.ReadAllText(path));
+        // Its edits are of a book that was read some way: they are not asked.
+        Assert.True(BookWriter.Propose(path, null, [new TextEdit("value b = 2", "value b = 3")]).Written);
+        // What this process wrote it may write again; and what it read (soro_readBook, a question asked of it).
+        Assert.True(BookWriter.Propose(path, "value c = 3\n", null).Written);
+        File.WriteAllText(path, "value a = 1\nvalue b = 2\nvalue d = 4\n");
+        Assert.Contains("changed since this session read or wrote it", BookWriter.Propose(path, "value c = 3\n", null).Message);
+        BookWriter.Saw(path);
+        Assert.True(BookWriter.Propose(path, "value c = 3\n", null).Written);
+        // Said to be meant, it is written, with what it stands in the place of; and answered as a book made now.
+        File.WriteAllText(path, "value a = 1\n\nvalue b = 2\nvalue d = 4\n");
+        var (replaced, answer) = BookWriter.Propose(path, "value c = 3\n", null, replace: true);
+        Assert.True(replaced);
+        Assert.Matches(@"^Written: .*book\.soro .* It is in the place of a book of 4 lines, written [\d-]+ [\d:]+, which was not read\.\n", answer);
+        Assert.DoesNotContain("as it was", answer);
+        Assert.Equal("value c = 3\n", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void An_overview_gives_the_pair_that_keeps_its_silences_in_the_book()
+    {
+        var said = Asked(Calc(), "app overview");
+        Assert.Contains("Kept in the book, these silences are rows", said);
+        // What it gives is read as it stands, and holds the silences it listed.
+        int from = said.IndexOf("pair 沈黙 from app\n", StringComparison.Ordinal);
+        string pair = said[from..(said.IndexOf("Then the row before", StringComparison.Ordinal))];
+        Assert.Equal("pair 沈黙 from app\n  by 発信\n  time 時刻\n  gap 前 to 後 over usual\n  col 長さ = 後 - 前\n", pair);
+        var wb = Calc(book: Book + pair);
+        Assert.Empty(wb.Diagnostics);
+        Assert.Equal(1, wb.FindTable("沈黙")!.RowCount);
+        // A book that has them is not told again.
+        Assert.DoesNotContain("these silences are rows", Asked(wb, "app overview", Book + pair));
+    }
+}

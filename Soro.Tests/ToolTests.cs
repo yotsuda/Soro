@@ -209,6 +209,7 @@ public class ToolTests
     public void A_book_that_cannot_be_read_is_not_written()
     {
         var (book, _) = Items();
+        BookWriter.Saw(book);
         var (written, message) = BookWriter.Propose(book, ItemsBook + "\n  col more = prise * 2\n  col x = (\n", null);
         Assert.False(written);
         Assert.Contains("SR110", message);
@@ -219,6 +220,7 @@ public class ToolTests
     public void A_book_whose_check_fails_is_written_and_the_failure_reported()
     {
         var (book, _) = Items();
+        BookWriter.Saw(book);
         var (written, message) = BookWriter.Propose(book, ItemsBook + "\ncheck sum(items.price) <= 250円\n", null);
         Assert.True(written, message);
         Assert.Contains("SR401", message);

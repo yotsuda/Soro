@@ -150,6 +150,8 @@ public static class BookTools
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var (book, since) = BookCache.Get(path);
+        // (The book is known to this session as it stands: a whole text may be put in its place.)
+        BookWriter.Saw(path);
         var got = clock.Elapsed;
         lock (book)
         {
@@ -204,13 +206,14 @@ public static class BookTools
     }
 
     [McpServerTool(Name = "soro_proposeBook", Destructive = true)]
-    [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix. Otherwise it is written, and you get every table (with its first rows; of a book that was there, the tables that changed and the lines of a page that are new), the totals, the checks and the findings (after an edit of a book this server wrote: those that are new, and those that are gone). A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
+    [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. A `text` at the path of a book you have not read or written (or one changed since) is refused, and says so: read it, write at another path, or say `replace: true`. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix. Otherwise it is written, and you get every table (with its first rows; of a book that was there, the tables that changed and the lines of a page that are new), the totals, the checks and the findings (after an edit of a book this server wrote: those that are new, and those that are gone). A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
     public static async Task<string> ProposeBook(McpServer server,
         [Description("The book's absolute path (.soro). Its CSV files are found from its folder.")] string path,
         [Description("The whole text of the book. Leave out when giving `edits`.")] string? text = null,
         [Description("Changes to the existing book. Each `old` is found in the book as it stands (soro_readBook's source), not in what another edit puts there; edits that change the same text are refused. To rewrite a whole page or table, give its `block` (`page 所見`) instead of copying it into `old`. Leave out when giving `text`.")] BookEdit[]? edits = null,
         [Description("How many rows of each table to show in the answer (default 5).")] int rows = 5,
         [Description("What the answer gives of a book that was there: `all` (the default: the tables that changed, the pages, the findings) or `findings` (the lines of the pages that are new, and the findings: for a small edit of a book you have read).")] string show = "all",
+        [Description("With `text`, where a book stands that this session has not read or written: put this text in its place all the same (default false: such a book is not written over).")] bool replace = false,
         IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancel = default)
         => await OutsideRoots(server, path, cancel) ?? Reported("soro_proposeBook", () =>
@@ -219,7 +222,7 @@ public static class BookTools
         BookCache.Forget(path);
         if (show is not ("all" or "findings")) return $"`show` is `all` or `findings`, not '{show}'. Nothing was written.";
         bool created = !File.Exists(path);
-        var (written, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old ?? "", e.New, e.All, e.Block)).ToList(), Math.Max(rows, 0), brief: show == "findings");
+        var (written, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old ?? "", e.New, e.All, e.Block)).ToList(), Math.Max(rows, 0), brief: show == "findings", replace: replace);
         // (A book made now is opened in VS Code, where its preview is: once, as the guide asked the writer to. §11.141.)
         if (written && created && Open(path)) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), " Opened in VS Code: do not open it yourself.", message.AsSpan(at)) : message + " Opened in VS Code: do not open it yourself.";
         return message;

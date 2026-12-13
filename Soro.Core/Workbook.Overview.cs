@@ -13,7 +13,9 @@ public sealed partial class Workbook
 
     /// <summary>The most values a column has for its values to be writers (a source, a service, a version), not what each row says.</summary>
     const int MostWriters = 80;
-    const int MostWriterRows = 60, MostSilences = 8, FewestRowsOfARhythm = 20;
+    const int MostWriterRows = 60, MostSilences = 8;
+    /// <summary>The fewest rows of a writer for it to have a usual time between them (here, and for `gap … over usual` of a pair).</summary>
+    internal const int FewestRowsOfARhythm = 20;
 
     string? Overview(string text, int maxRows)
     {
@@ -141,7 +143,8 @@ public sealed partial class Workbook
             for (int k = 1; k < its.Count; k++) gaps[k - 1] = times[its[k]] - times[its[k - 1]];
             var sorted = (long[])gaps.Clone();
             Array.Sort(sorted);
-            long usual = sorted[sorted.Length / 2];
+            // (The median as `median()` has it: what a pair's `gap … over usual` counts by is the same.)
+            long usual = sorted.Length % 2 == 1 ? sorted[sorted.Length / 2] : (sorted[sorted.Length / 2 - 1] + sorted[sorted.Length / 2]) / 2;
             long threshold = Math.Max(usual * 20, TimeSpan.TicksPerMinute);
             int silent = 0;
             long longest = 0;
@@ -178,6 +181,20 @@ public sealed partial class Workbook
                 sb.AppendLine($"The longest silences ({Math.Min(silences.Count, MostSilences)} of {silences.Count:#,0}):");
                 foreach (var s in silences.OrderByDescending(s => s.Gap).Take(MostSilences))
                     sb.AppendLine($"  {s.Who}: {SpanSaid(new TimeSpan(s.Gap))} (usual {Usual(s.Usual)}), from {At(times[s.From])} at {Place(rows[s.From])} to {At(times[s.To])} at {Place(rows[s.To])}");
+                // These silences, kept in the book as rows: a version or a time typed to say "the row before it stopped"
+                // is another row when the log has grown (DESIGN.md §11.169). Not said of a book that has them.
+                if (!t.Decl.IsPair && !Tables.Any(p => p.Decl.PairGap != null && p.Decl.SourceTable == t.Name) && FindTable("沈黙") == null
+                    && new[] { "前", "後", "長さ" }.All(n => t.Find(n) == null))
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("Kept in the book, these silences are rows (each the last row before one; `end.COLUMN` is of the row after it):");
+                    sb.AppendLine($"pair 沈黙 from {t.Name}");
+                    if (writing.Count > 0) sb.AppendLine($"  by {string.Join(", ", writing.Select(k => k.Name))}");
+                    sb.AppendLine($"  time {time.Name}");
+                    sb.AppendLine("  gap 前 to 後 over usual");
+                    sb.AppendLine("  col 長さ = 後 - 前");
+                    sb.AppendLine($"Then the row before a writer's longest silence is `mark 途絶 = first(沈黙 where … sort 長さ desc)`; what was written meanwhile, `{t.Name} where … during 途絶`; as it came back, `{t.Name} around 途絶.後 within 30s`.");
+                }
             }
         }
 

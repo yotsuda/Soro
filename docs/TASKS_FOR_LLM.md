@@ -8,7 +8,9 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 - Look at a data file with `soro_inspectFile`, not by reading it. It gives each column's kind, empty
   cells and odd cells, and a start for the table. Its `key` line is a guess from distinct values:
   drop it for logs and for any file where a value may repeat.
-- Write and change a book only with `soro_proposeBook` (it writes nothing that cannot be read). Change
+- Write and change a book only with `soro_proposeBook` (it writes nothing that cannot be read; and no
+  whole `text` over a book you have not read, unless you say `replace: true`: a book of an earlier
+  session you were told to leave alone stays, and yours goes to another path). Change
   rows of a CSV file only with `soro_editRows` (by key, or `#3` in a table without one; all or nothing). Never write either as text.
 - Ask with `soro_query` and `soro_explain` instead of `soro_readBook` with many rows: they answer the
   question, not the whole book. `rows` keeps `soro_readBook` short.
@@ -35,7 +37,8 @@ went wrong for others", after the two sections on logs.
 4. Then what the overview points at, by questions of your own: `全体 show count() by 元, 型 =
    shape(firstLine(内容))`, `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`.
 5. When it ran and when it stopped: a pivot of `rows 発信, 区間 = runs(時刻 gap 10min)` (`hide 区間`
-   under it where the number of the run says nothing: the rows stay apart). What was begun and
+   under it where the number of the run says nothing: the rows stay apart). A silence the overview
+   listed, to name the row before it and the row after: the `pair` of a `gap` it gives. What was begun and
    not ended (a job, a request): a `pair` (`soro_inspectFile` writes it for a log whose columns say so: "Its rows begin and end something").
 6. Read about what you found: `全体 around TIME within 30s`, `全体 at FILE:LINE` for a row whole.
 7. Mark the rows that carry the finding (`mark NAME = first(全体 where …)`), and write a `page` whose
@@ -264,7 +267,9 @@ table 全体 from studio, robot, oidc, 実行
   a code such as `NU1801` or `CS0246` stays).
 - `has`: the text anywhere, case ignored. `has word "429"`: a number or a word of its own. `starts`,
   `ends`. Several at once, saying which: `内容 has any ("429", "503")`, `内容 has all
-  ("ExecutionCompleted", "timed out")` (both), `内容 not has ("Connect timed out", "HeartbeatV2")` (none).
+  ("ExecutionCompleted", "timed out")` (both), `内容 not has ("Connect timed out", "HeartbeatV2")` (none; of one, `内容 not has "Connect timed out"`).
+  The first or the last time of rows a condition keeps is of the column: `max(studio.時刻 where 内容 has
+  "NU1801")` (`first(studio where …)` is the row, and `.時刻` of it the same time).
   A `\` in the text is that letter: `内容 has "HKR(Driver)\DeviceData"`, `題 has "C:\drv"`. (In a
   pattern, `match`, `lines`, `pattern`, it is the pattern's: `\d`, and `\\` for the letter.)
 - The time of a row, whatever its column is named in its table: `印.time` (`時刻` in one log,
@@ -360,6 +365,27 @@ pivot 稼働 from 全体
   `value 復帰 = first(稼働 where …)` (a row of a pivot is a `value`, not a `mark`).
 - A gap between runs is when nothing was written, which is not when nothing ran: of a writer that
   writes only when something is wrong, the gaps are the hours all was well.
+
+**The silences themselves, as rows** (what `overview` lists, "from Robot0.log:37245 to
+Robot.log:69883", kept in the book: `overview` writes these lines for the table it is asked of):
+
+```
+pair 沈黙 from robot
+  by 発信
+  time 時刻
+  gap 前 to 後 over usual
+  col 長さ = 後 - 前
+mark 途絶 = first(沈黙 where 発信 = "UiPath.Service.UserHost" sort 長さ desc)
+```
+
+- A row for each row after which its `by` wrote nothing for long: `前` its time, `後` the time of the
+  next row of that `by`. `over usual`: twenty times the usual time between its rows (the median) and
+  a minute at least, of a `by` of 20 rows or more, as `overview` counts; or a length, `over 10min`.
+- The row is the last before the silence (`途絶.at`, `途絶.内容`); `end.COLUMN` under the pair is of
+  the row after it (`col 次の版 = end.版`). `途絶.後` is when it came back.
+- It is a row of a pair: `count(robot where 接続待ち during 途絶)`, `全体 around 途絶.後 within 30s`.
+- **Do not name such a row by a version or a time typed** (`last(robot where 版 = "25.10.19.0")`):
+  when the log has grown and another version came, that is another row.
 
 **What began and did not end** (a job, a request): a `pair`, as `soro_inspectFile` writes it.
 
@@ -466,6 +492,8 @@ table 全体 from "C:/Logs/**/*.log"
    where 内容 has "Shutdown" after 最後の心拍) }}`. With `show` at its end it is the number and the
    sign, with what the number is of in quotes after it: `{{ check count(…) = 0 show "件" }}` → `0 件 ✓`
    (`show` alone: `0 ✓`. A ✓ alone does not read as a sentence, and the 0 is not typed beside it).
+   Where the sentence itself says "none" (「1 行もない」, "not one"), leave `show` out: `…には 1 行もない
+   {{ check count(…) = 0 }}` → `…には 1 行もない ✓`, and ✗ with the number where it comes not to hold.
    A claim that is long, or made twice, is written once as a check
    of the book and said in the page by its label:
    ```

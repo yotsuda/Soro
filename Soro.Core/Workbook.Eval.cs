@@ -1564,6 +1564,16 @@ public sealed partial class Workbook
         // `count(全体 where …)`, `count(終わらないジョブ)`: the rows of a table, named by itself (DESIGN.md §11.105).
         TableData? counted = null;
         if (CountedTable(call, ctx) is { } named) (counted, call) = (named, call with { Arg = null });
+        // `max(studio where 内容 has "…")`, written as `first(studio where …)` is: a table where a column goes. Said with
+        // the formula that is meant, the table's column of times in it for the first or the last of them: "write
+        // max(TABLE.column)" was the shape of it only, and was puzzled over. DESIGN.md §11.169.
+        else if (!window && call.Name is not ("first" or "last") && call.Arg is PathExpr { Segs: [NameSeg tabled] } && _tables.TryGetValue(tabled.Name, out var table) && !IsColumnHere(tabled.Name, ctx))
+        {
+            var time = call.Name is "min" or "max" ? TimeOf(table) : null;
+            string rest = ctx.Formula.Slice(call)[(ctx.Formula.Slice(call).IndexOf(tabled.Name, StringComparison.Ordinal) + tabled.Name.Length)..];
+            return Err("SR212", $"'{call.Name}' is of a column, and '{tabled.Name}' is a table: write {call.Name}({tabled.Name}.{time?.Name ?? "COLUMN"}{rest}"
+                + (time != null ? $" for the {(call.Name == "max" ? "last" : "first")} of its times" : "") + $" (its columns: {string.Join(", ", table.Shown.Select(c => c.Name))})");
+        }
         var source = window ? null : counted ?? QualifiedTable(call, ctx);
         // The rows are only read here, never changed: a pivot's rows are used as they are, and "all of them" is not written out.
         IReadOnlyList<int> rows;
