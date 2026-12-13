@@ -38,7 +38,7 @@ went wrong for others", after the two sections on logs.
 
 **Traps**:
 - A number looked for with `has "429"` is found inside `14290ms` and ids too: `has word "429"`, of several
-  `has word ("429", "503")`.
+  `has word any ("429", "503")`.
 - "The first error after" takes one of an hour later as readily: `first(… after 時刻 within 2min)`.
 - A `.db` beside the logs is a database (SQLite, LiteDB), not a text: `soro_inspectFile` on it says which, and how to export its tables.
 - The levels lie: look at the whole first (step 3), then narrow down.
@@ -179,7 +179,7 @@ table 全体 from studio, robot, oidc, 実行
 | To know | Ask |
 |---|---|
 | what there is, the commonest first | `全体 show count() by 元, 型 = shape(firstLine(内容))` |
-| the exceptions | `全体 show count() by 元, 例外 = exception(内容)` |
+| the exceptions, and what the rows that name none say | `全体 show count() by 元, 例外 = exception(内容) ?? shape(firstLine(内容))` |
 | where something is concentrated | `全体 where 重さ = "Error" by file() top 5` |
 | several things of each group | `全体 show count(), 最長 = max(所要) by 元, 内容 sort 最長 desc top 10` |
 | by a formula of a row | `by 日 = 時刻.date`, `by text(時刻, "yyyy-MM-dd HH")`, `by 時刻.hour` |
@@ -201,7 +201,10 @@ table 全体 from studio, robot, oidc, 実行
 - `shape(内容)`: the same message but for its ids, times and counts (digits made 9, GUIDs `<guid>`;
   a code such as `NU1801` or `CS0246` stays).
 - `has`: the text anywhere, case ignored. `has word "429"`: a number or a word of its own. `starts`,
-  `ends`. Several at once: `内容 not has ("Connect timed out", "HeartbeatV2")`.
+  `ends`. Several at once, saying which: `内容 has any ("429", "503")`, `内容 has all
+  ("ExecutionCompleted", "timed out")` (both), `内容 not has ("Connect timed out", "HeartbeatV2")` (none).
+- The time of a row, whatever its column is named in its table: `印.time` (`時刻` in one log,
+  `timeStamp` in another). `time COLUMN` under a table says which column, where it is not the first of times.
 - A long cell is cut at 120 places in an answer: `left(内容, 300)` shows 300.
 - A time in a formula as logs write it: `時刻 >= 2027-01-05 10:00:00`.
 - `match(内容, "code=(\d+)")` gives what its group holds, and an empty cell where it finds nothing,
@@ -240,7 +243,8 @@ table 全体 from studio, robot, oidc, 実行
 | each marked row with the rows of every source about it | `全体 marked within 30s` (`*` on the marked ones) |
 | with so many rows before and after | `全体 marked 5` |
 | the rows about moments | `全体 around 終わらないジョブ.開始 within 30s` (a column of times: each row a moment), `全体 around 2026-11-12 14:53:22, 2026-11-13 10:19:01 within 30s` |
-| the rows of a table a condition keeps, as the moments | `全体 around ジョブ.開始 where 終了 = empty within 30s` (what did not end; or `around (ジョブ where 終了 = empty).開始`) |
+| the rows of a table a condition keeps, as the moments | `全体 around (ジョブ where 終了 = empty).開始 within 30s` (what did not end; in brackets) |
+| kept in the book | `table 周り from 全体` with `around 終わらない.開始 before 10s after 3min` under it (after its `where`); a pivot of that table counts them |
 | more after than before | `… before 10s after 3min` |
 | a source left out, only the errors | `全体 where 元 != "uia" marked within 30s`, `全体 where 重さ >= "Error" around … within 30s` |
 | the columns to see | `全体 show 時刻, 元, 内容 where … around …` |

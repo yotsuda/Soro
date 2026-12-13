@@ -585,6 +585,10 @@ public sealed partial class Workbook
         var col = of.Find(name);
         // `.at`: where the row is written, as `mark at` names it (`Robot0.log:37247`); empty for a row of no file.
         if (col == null && name == "at") return PlaceName(of, rv.Row) is { } place ? new TextValue(place) : EmptyValue.Instance;
+        // `.time`: the time of the row, by the column its table goes by time with (`time COLUMN` under it, else its
+        // first column of times), whatever it is named there: `時刻` in one table and `timeStamp` in another were two
+        // ways to write one thing on a page of marks of both. DESIGN.md §11.143.
+        if (col == null && name == "time") return TimeOf(of) is { } time ? Read(of, rv.Row, time) : Err("SR201", $"'{of.Name}' has no column of times for `.time` (columns: {ColumnNames(of)}): say which with `time COLUMN` under it");
         if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}' (columns: {ColumnNames(of)}){OfSources(of, name)}");
         return Read(of, rv.Row, col);
     }

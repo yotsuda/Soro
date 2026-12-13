@@ -25,6 +25,8 @@ public sealed partial class Server
         ("mask", "kept out of what is shown (report, answers, preview): mask secrets (what looks like a token or a password in any cell), or mask COLUMN (that column whole)"),
         ("lines", "of a table from a text file read by a pattern: only the lines this finds are read, the others are left out first (lines \"^\\d{2}:\\d{2}:\\d{2}\")"),
         ("rest", "of a table from a text file read by a pattern: the column the lines under a row go into (a stack trace, a message on the line after its time), not its last group (rest 本文)"),
+        ("around", "of a table made from another: only the rows about some moments (around 終わらない.開始 before 10s after 3min; the moments a column of times of a table, or times written out)"),
+        ("time", "the column the table's rows are in time by (time timeStamp): what `around`, `after` and `.time` of a row go by"),
         ("zone", "the zone of the table's times that are written without one (zone +09:00): they are then not said to be of another zone than those written with it"),
         ("day", "of a table from a text file read by a format: the day of its times of a day ({時刻:time}), day fileDate() (the day the name of the file says; a time an hour or more earlier than the one before is of the next day) or day 2026-12-01"),
         ("format", "of a table from a text file (a log written as text): each line as it is written, its columns in braces (format \"{時刻:datetime} => [{重さ}] {内容}\"; types datetime, date, time, int, number, word, text; a space is any blanks; the last column runs to the end of the line)"),

@@ -48,8 +48,12 @@ public sealed partial class Workbook
     private static partial Regex Hex();
     [GeneratedRegex(@"(?<=\S)\?[\w.%$-]+=[^\s""'<>]*", RegexOptions.CultureInvariant)]
     private static partial Regex UrlAsks();
+    // (A path in quotes, which differs from file to file of one message: `指定した依存関係 '…/msvcp140_1.dll' を読み込めません`
+    // was nine kinds, one a DLL, and filled the top of a table of kinds. Not an address, `'https://…'`. DESIGN.md §11.143.)
+    [GeneratedRegex(@"(?<q>['""])(?![^'""\r\n]*://)[^'""\r\n]*[\\/][^'""\r\n]*\k<q>", RegexOptions.CultureInvariant)]
+    private static partial Regex QuotedPath();
 
-    /// <summary>A text with its GUIDs made &lt;guid&gt;, numbers in hex &lt;hex&gt;, what a URL asks after `?` `?…`, and each run of digits 9.</summary>
+    /// <summary>A text with its GUIDs made &lt;guid&gt;, numbers in hex &lt;hex&gt;, what a URL asks after `?` `?…`, a path in quotes &lt;path&gt;, and each run of digits 9.</summary>
     /// <remarks>
     /// A column of a log's rows shapes every row, side by side. Each pass is made as code (no interpreter's runner made
     /// for the threads that share it), and a pass that cannot find anything is not made: a GUID has its `-`, what a URL
@@ -59,6 +63,7 @@ public sealed partial class Workbook
     {
         if (text.Contains('-')) text = Guid().Replace(text, "<guid>");
         if (text.Contains('?')) text = UrlAsks().Replace(text, "?…");
+        if (text.AsSpan().IndexOfAny('\\', '/') >= 0 && text.AsSpan().IndexOfAny('\'', '"') >= 0) text = QuotedPath().Replace(text, m => m.Groups["q"].Value + "<path>" + m.Groups["q"].Value);
         if (!HasDigit(text)) return text;
         return DigitRun().Replace(Hex().Replace(text, "<hex>"), "9");
 

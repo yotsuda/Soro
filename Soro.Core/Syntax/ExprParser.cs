@@ -153,7 +153,11 @@ public sealed class ExprParser
         {
             bool not = IsWord("not");
             _pos += not ? 2 : 1;
-            if (textOp == "has" && IsWord("word") && _pos + 1 < _tokens.Count && (_tokens[_pos + 1].Kind == Tok.String || At(1, "("))) { _pos++; textOp = "has word"; }
+            if (textOp == "has" && IsWord("word") && _pos + 1 < _tokens.Count && (_tokens[_pos + 1].Kind == Tok.String || At(1, "(") || (At(1, "any") || At(1, "all")) && At(2, "("))) { _pos++; textOp = "has word"; }
+            // (`has any ("a", "b")`, `has all ("a", "b")`: which of a list is said. A list alone is any of them, as `in`
+            // is; one who meant both of two wrote it, and found neither a word nor fewer rows. DESIGN.md §11.143.)
+            bool all = false;
+            if ((IsWord("any") || IsWord("all")) && At(1, "(")) { all = IsWord("all"); _pos++; }
             var parts = new List<Expr>();
             int end;
             if (IsSym("(") && ListAhead())
@@ -166,8 +170,8 @@ public sealed class ExprParser
             }
             else { parts.Add(Add()); end = parts[0].End; }
             var any = parts.Select(p => (Expr)Binary(textOp, left, p))
-                .Aggregate((a, b) => Binary("or", a, b));
-            if (any is BinaryExpr { Op: "or" } or) any = or with { End = end };
+                .Aggregate((a, b) => Binary(all ? "and" : "or", a, b));
+            if (any is BinaryExpr { Op: "or" or "and" } or && parts.Count > 1) any = or with { End = end };
             left = not ? new UnaryExpr("not", any, left.Start, end) : any;
         }
         // `重さ in ("Error", "Warn")`, `重さ not in (…)`: as SQL, KQL and Python say it. It is `=` to one of them, said with

@@ -59,6 +59,7 @@ public sealed partial class Workbook
         string answer;
         try { answer = Asked(text, maxRows, places); }
         finally { _notWhole.Value = before; }
+        if (ListAlone(text)) answer = $"({ListAloneSaid})\n{answer}";
         // (A row that was cut and could not be read from its file, which is gone or was written anew: searched as it is
         // kept, and said. DESIGN.md §11.134.)
         if (Interlocked.Read(ref counted[0]) is > 0 and var unread)
@@ -198,6 +199,8 @@ public sealed partial class Workbook
         {
             return Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is DateTimeValue;
         }
+        // (Said: `time COLUMN` under the table; of a pair, the time its rows begin at.)
+        if ((t.Decl.IsPair || t.Decl.PairStart != null ? t.Decl.PairStart?.Name : t.Decl.PairTime) is { } said && t.Find(said) is { } named) return named;
         if (t.Decl.Sort is [var (first, _), ..] && t.Find(first) is { } sorted && Times(sorted)) return sorted;
         return t.Columns.FirstOrDefault(Times);
     }
@@ -320,12 +323,7 @@ public sealed partial class Workbook
         {
             // (`ジョブ.開始 where 終了 = empty`, `(ジョブ where 終了 = empty).開始`: the rows of that table a condition keeps.
             // "What did not end" was asked of a pair at once, and the times were typed by hand. DESIGN.md §11.140.)
-            string? narrowing = null;
-            string part = whole;
-            if (Regex.Match(whole, @"^\(\s*([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)\)\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } inner)
-                (part, narrowing) = ($"{inner.Groups[1].Value}.{inner.Groups[3].Value}", inner.Groups[2].Value.Trim());
-            else if (Regex.Match(whole, @"^([\p{L}_][\p{L}\p{Nd}_]*\.[\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)$") is { Success: true } after)
-                (part, narrowing) = (after.Groups[1].Value, after.Groups[2].Value.Trim());
+            if (MomentOf(whole, out said) is not var (part, narrowing)) return null;
             part = part.TrimStart('(').TrimEnd(')').Trim();
             if (Regex.Match(part, @"^([\p{L}_][\p{L}\p{Nd}_]*)\.([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } of && FindTable(of.Groups[1].Value) is { } other && other.Find(of.Groups[2].Value) is { } column)
             {
@@ -342,6 +340,23 @@ public sealed partial class Workbook
         AllCellsOf(t, time);
         var about = Within(t, time, moments, window);
         return (about, time, [.. moments.Distinct()], window);
+    }
+
+    // A moment as `around` takes it: a time or a column of times (`ジョブ.開始`), or the rows of a table a condition
+    // keeps, `(ジョブ where 終了 = empty).開始`: what it is, and the condition. Null with what is wrong in `said`: the
+    // condition written without the brackets, `around ジョブ.開始 where 終了 = empty`, where it could as well be read of
+    // the table looked in (`全体 where … around …`). DESIGN.md §11.143.
+    static (string Part, string? Narrowing)? MomentOf(string whole, out string? said)
+    {
+        said = null;
+        if (Regex.Match(whole, @"^\(\s*([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)\)\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } inner)
+            return ($"{inner.Groups[1].Value}.{inner.Groups[3].Value}", inner.Groups[2].Value.Trim());
+        if (Regex.Match(whole, @"^([\p{L}_][\p{L}\p{Nd}_]*)\.([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)$") is { Success: true } after)
+        {
+            said = $"the rows of '{after.Groups[1].Value}' a condition keeps, as the moments, are written in brackets: around ({after.Groups[1].Value} where {after.Groups[3].Value.Trim()}).{after.Groups[2].Value} (a `where` after the column could be read of the table looked in, which is narrowed before `around`: TABLE where CONDITION around …)";
+            return null;
+        }
+        return (whole, null);
     }
 
     // `… around … within 30s where 元 != "uia"`: the condition written after the window, for it to be said where it goes.
@@ -1524,10 +1539,20 @@ public sealed partial class Workbook
         Mistakes(sb, results.Take(shown).SelectMany(r => r.Values.Select((v, i) => (columns[i].Name, string.Join(", ", r.Keys.Select((k, at) => masked.Contains(keyed[at].Formula.Text) ? Masked : Cell(k))), v))));
         // (The same, as a pivot of the book: to keep what the question found, written as the book writes it. DESIGN.md §11.105.)
         // (Of the rows about moments: a pivot has no `around`, and takes them by the times, as a condition.)
-        sb.AppendLine(aboutSaid != null && aboutWhere == null ? "In the book, as a pivot (of every row, not of those about the moments: they are too many to write as a `where`):" : "In the book, as a pivot:");
-        sb.AppendLine($"  pivot {table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))} from {table.Name}");
-        if (condition.Length > 0) sb.AppendLine($"    where {condition}");
-        if (aboutWhere != null) sb.AppendLine($"    where {aboutWhere}");
+        // (Now a table of those rows, with `around` under it as the question says it, and a pivot of that table: the
+        // times were written out as a `where`, typed times that do not follow the data. DESIGN.md §11.143.)
+        string from = table.Name;
+        if (aboutSaid != null)
+        {
+            from = $"{table.Name}_around";
+            sb.AppendLine("In the book, as a table of the rows about the moments and a pivot of it:");
+            sb.AppendLine($"  table {from} from {table.Name}");
+            if (condition.Length > 0) sb.AppendLine($"    where {condition}");
+            sb.AppendLine($"    {aboutSaid.Trim()}");
+        }
+        else sb.AppendLine("In the book, as a pivot:");
+        sb.AppendLine($"  pivot {table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))} from {from}");
+        if (aboutSaid == null && condition.Length > 0) sb.AppendLine($"    where {condition}");
         // (A key named other than it is written, `実行.jobId` as jobId: by its name, `rows jobId = 実行.jobId`.)
         sb.AppendLine($"    rows {string.Join(", ", keyed.Select(k => k.Name == k.Formula.Text.Trim() ? k.Name : $"{k.Name} = {k.Formula.Text.Trim()}"))}");
         foreach (var (name, formula) in columns) sb.AppendLine($"    col {name} = {formula.Text}");
@@ -1574,8 +1599,15 @@ public sealed partial class Workbook
         // (The moments and the window of `around`, as About reads them.)
         static string? TryAround(string moments, string window)
         {
-            foreach (var part in TopLevelParts(moments)) if (Try($"`{part.Trim()}`", part) is { } bad) return bad;
-            return TryWindow(window, "around");
+            foreach (var whole in TopLevelParts(moments))
+            {
+                // (As About reads a moment: the rows of a table a condition keeps, `(ジョブ where 終了 = empty).開始`. This
+                // check did not know of them, and refused through the MCP server what the guide wrote. DESIGN.md §11.143.)
+                if (MomentOf(whole.Trim(), out var wrong) is not var (part, narrowing)) return wrong;
+                if (Try($"`{whole.Trim()}`", part) is { } bad) return bad;
+                if (narrowing != null && Try("the condition", narrowing) is { } badWhere) return badWhere;
+            }
+            return window.Length == 0 ? $"after the moments, {WindowHow}: TABLE around 2026-11-12 14:53:22 within 30s" : TryWindow(window, "around");
         }
         if (WholeRowQuery.IsMatch(text)) return null;
         // (In the order the question is read in: one that groups, of the rows about moments too, before those rows listed.)

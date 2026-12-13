@@ -1112,7 +1112,7 @@ async function run(clipboardWorks) {
             return list.items.filter(i => i.kind !== vscode.CompletionItemKind.Text && i.sortText === label(i).toLowerCase()).sort((a, b) => a.sortText < b.sortText ? -1 : a.sortText > b.sortText ? 1 : 0);
         };
         const words = await until('the words of a table to be offered', async () => { const w = await offered(); return w.length >= 9 && w; });
-        assert.deepStrictEqual(words.slice(0, 3).map(label), ['```md', 'check', 'col']);
+        assert.deepStrictEqual(words.slice(0, 4).map(label), ['```md', 'around', 'check', 'col']);
         assert.ok(words.some(w => label(w) === 'key'));
         // `col` is put in with a blank, and asks for the list again: the columns that have no line of their own yet.
         const col = words.find(w => label(w) === 'col');

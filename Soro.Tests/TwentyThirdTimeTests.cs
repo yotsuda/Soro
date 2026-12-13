@@ -17,7 +17,8 @@ public class TwentyThirdTimeTests
         return new Workbook(before + Book + more, dir);
     }
 
-    static string Asked(Workbook wb, string question) => wb.Query(question).Replace("\r\n", "\n").TrimEnd();
+    // (As the MCP server asks: the question is checked before the book is read. It refused there what was read here.)
+    static string Asked(Workbook wb, string question) => (Workbook.Unreadable(question) ?? wb.Query(question)).Replace("\r\n", "\n").TrimEnd();
     static string Q(Workbook wb, string text) => wb.Embed(text).Replace("\r\n", "\n").Trim();
 
     [Fact]
@@ -25,7 +26,7 @@ public class TwentyThirdTimeTests
     {
         var wb = Calc();
         // ("What did not end" was asked of a pair at once: `unexpected 'where'`, and five times were typed by hand.)
-        foreach (var asked in new[] { "app around ジョブ.開始 where 終了 = empty within 2s", "app around ジョブ.開始 where ジョブ.終了 = empty before 1s after 2s", "app around (ジョブ where 終了 = empty).開始 within 2s" })
+        foreach (var asked in new[] { "app around (ジョブ where 終了 = empty).開始 within 2s", "app around (ジョブ where ジョブ.終了 = empty).開始 before 1s after 2s" })
         {
             var said = Asked(wb, asked);
             Assert.Contains("of 1 moments", said);
@@ -33,11 +34,11 @@ public class TwentyThirdTimeTests
             Assert.DoesNotContain("slow", said);
         }
         // With a condition of the rows looked through before it, and in a page.
-        Assert.Contains("1 rows within 2s of 1 moments", Asked(wb, "app where 重さ = \"ERROR\" around ジョブ.開始 where 終了 = empty within 2s"));
-        Assert.Equal("| 内容 |\n|---|\n| job b start |\n| failed |", Q(wb, "{{ app show 内容 around ジョブ.開始 where 終了 = empty within 2s }}"));
+        Assert.Contains("1 rows within 2s of 1 moments", Asked(wb, "app where 重さ = \"ERROR\" around (ジョブ where 終了 = empty).開始 within 2s"));
+        Assert.Equal("| 内容 |\n|---|\n| job b start |\n| failed |", Q(wb, "{{ app show 内容 around (ジョブ where 終了 = empty).開始 within 2s }}"));
         // What is wrong with the condition is said; and moments with no length of time after them, with how it is written.
-        Assert.Contains("unknown name '無い'", Asked(wb, "app around ジョブ.開始 where 無い = empty within 2s"));
-        Assert.Contains("after the moments, a length of time: `within 30s`", Asked(wb, "app around ジョブ.開始 where 終了 = empty"));
+        Assert.Contains("unknown name '無い'", Asked(wb, "app around (ジョブ where 無い = empty).開始 within 2s"));
+        Assert.Contains("after the moments, a length of time: `within 30s`", Asked(wb, "app around (ジョブ where 終了 = empty).開始"));
     }
 
     [Fact]

@@ -364,6 +364,7 @@ public sealed partial class Workbook
     {
         foreach (var t in Tables.Where(t => t.Decl is { IsPair: true, PairLost: not null, PairEnd: not null } && t.Source != null))
         {
+            var (endName, endWhen, endAt) = t.Decl.PairEnd!.Value;
             if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source)) continue;
             if (source.Columns.FirstOrDefault(c => c.Decl?.Name == t.Decl.PairLost && source.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl))) is not { } lost) continue;
             AllCellsOf(source, lost);
@@ -371,7 +372,7 @@ public sealed partial class Workbook
             for (int r = 0; r < source.RowCount; r++)
                 if (GetCell(source, r, lost) is BoolValue { B: true } && alone++ == 0) first = r;
             if (alone == 0) continue;
-            Say(new Diagnostic("SR262", Severity.Info, $"{(alone == 1 ? "1 row" : $"{alone:#,0} rows")} of '{source.Name}' {(alone == 1 ? "ends" : "end")} what no row before {(alone == 1 ? "it" : "them")} began ({(alone == 1 ? "" : "the first ")}at {PlaceName(source, first) ?? RowLabel(source, first)}): {(alone == 1 ? "it is" : "they are")} in no row of '{t.Name}' (`end {t.Decl.PairEnd.Value.Name} = {t.Decl.PairEnd.Value.When.Text}` with no `start` before{(t.Decl.PairBy.Count > 0 ? $", of the same {string.Join(", ", t.Decl.PairBy)}" : "")}: the file begins after it began, or what begins is written another way)", 0, t.Name), t.Decl.PairEnd.Value.At);
+            Say(new Diagnostic("SR262", Severity.Info, $"{(alone == 1 ? "1 row" : $"{alone:#,0} rows")} of '{source.Name}' {(alone == 1 ? "ends" : "end")} what no row before {(alone == 1 ? "it" : "them")} began ({(alone == 1 ? "" : "the first ")}at {PlaceName(source, first) ?? RowLabel(source, first)}): {(alone == 1 ? "it is" : "they are")} in no row of '{t.Name}' (`end {endName} = {endWhen.Text}` with no `start` before{(t.Decl.PairBy.Count > 0 ? $", of the same {string.Join(", ", t.Decl.PairBy)}" : "")}: the file begins after it began, or what begins is written another way)", 0, t.Name), endAt);
         }
     }
 

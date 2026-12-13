@@ -236,6 +236,7 @@ table 全体 from app, db.csv as db
 | `where CONDITION` | `table B from A`, a table that reads a file, a pivot | only the rows the condition holds for |
 | `sort A, B desc` | `table B from A`, a table that reads a file, a pivot | the order of the rows (a pivot: the order its rows are listed in, shown flat) |
 | `top N` | the same | only the first N rows, after `sort` |
+| `around MOMENTS within 30s` | `table B from A`, a table that reads a file | of the rows `where` keeps, those about the moments (`around 終わらない.開始 before 10s after 3min`): as a question asks them, kept in the book |
 | `join T on A` | `table NAME from TABLE` | each row beside the rows of T that go with it |
 
 **`where`**:
@@ -336,7 +337,11 @@ number, a time or a length copied from a table.
   place that marks no row is told (SR254).
 - A row a `mark at` names has ★ before it, one only a condition marks `*`. A row may be both.
 - `A has "text"`: the text holds it somewhere, large and small letters alike (a part of a word too,
-  unlike KQL's `has`); `has word "429"` only as a word of its own.
+  unlike KQL's `has`); `has word "429"` only as a word of its own. Of a list, say which:
+  `has any ("a", "b")`, `has all ("a", "b")`; `not has ("a", "b")` is none of them. A list alone,
+  `has ("a", "b")`, is read as any, and is told (SR263).
+- `ROW.time`: the time of a row (a mark, `first(…)`), by the column its table goes by time with,
+  whatever it is named there. `time COLUMN` under a table says which.
 
 **Read what happened about them** (`soro_query`, or `{{ }}` in a page):
 
@@ -349,7 +354,7 @@ number, a time or a length copied from a table.
 | `TABLE where CONDITION marked …`, `TABLE where CONDITION around MOMENTS within 30s` | only of the rows the condition keeps |
 | `TABLE show A, B where … around …` | those columns |
 | `TABLE show count() by 元 around MOMENTS before 2s after 5min` | the rows about them, counted (`around` before `by` or after it) |
-| `TABLE around OTHER.COLUMN where CONDITION within 30s` | the moments: the rows of OTHER the condition keeps |
+| `TABLE around (OTHER where CONDITION).COLUMN within 30s` | the moments: the rows of OTHER the condition keeps (in brackets) |
 
 Of a few marks or moments, the rows of each come under it.
 
@@ -381,7 +386,7 @@ Of a few marks or moments, the rows of each come under it.
 | `next(c)`, `prev(c)` | the row after this one, and before (`next(時刻 by スレッド)`: of the same thread; empty at the end) |
 | `timespan(t)`, `250ms` | a length of time from a text (`"4100ms"`, `"2.5s"`); milliseconds as a length of time |
 
-- **`shape`**: each run of digits is made 9 (but a short one straight after a letter, part of a
+- **`shape`**: a path in quotes is `'<path>'` (not an address, `'https://…'`); each run of digits is made 9 (but a short one straight after a letter, part of a
   name: `Win32`, `x64`, `v1`; and a code, capitals then at most five digits: `NU1801`, `CS0246`),
   each GUID `<guid>`, a number in hex (`0x80004005`, a trace's id) `<hex>`, what a URL asks after
   `?` `?…`. `shape(内容, "Status:\d+")` keeps what the pattern finds as it is.
@@ -414,7 +419,7 @@ pair ジョブ from 実行
 - The row that ends one is the next that ends, of the same `by`, before another begins.
 - `col 所要 = 終了 - 開始` is empty where it did not end.
 - The other columns are those of the row that begins. Shown: `by`, the two times, its `col`s
-  (`show *` for all).
+  (`show *` for all). A table made from the pair shows the same, and what it calculates itself.
 - `where`, `sort`, `top`, `show`, `hide`, `total`, `check`, `warn`, `mark`, `note` as under a table.
 - `end.COLUMN` in a `col` or a `where` of the pair: that column of the row that ends it (how it
   ended, what it came to), empty where none does: `col 秒 = end.totalExecutionTimeInSeconds`.
@@ -438,7 +443,7 @@ without a type takes the narrowest one all its cells fit.
   (from a column typed as a table to a column of the row it names). In a text, a time short: `{{ text(稼働[1].終了,
   "MM-dd HH:mm") }}`; a length of time in words: `{{ text(稼働[2].開始 - 稼働[1].終了, "d日h時間") }}` (6日14時間 for 6 days 13:56: to the nearest of the smallest part written, as a quote says a length; `"d日h時間m分"` for 6日13時間56分). The words every quoted length is said with, once for the book: `spans "d日h時間m分s秒"` at the margin (then `{{ 所要 }}` is 5分24秒, its two largest parts).
 - Functions: `if(c, a, b)`, and with more ways a condition and its value each, the last what is left: `if(level has "err", "Error", level has "warn", "Warn", level)`; `round(n, digits)`, `abs(n)`.
-- Texts within a text, large and small letters alike: `内容 has "timeout"`, `内容 starts "Started "`, `内容 ends ".dll"`, each with `not` (`内容 not has "Heartbeat"`), and any of several in parentheses, `内容 has ("timed out", "refused")`, `内容 not has ("Heartbeat", "Connect timed out")` (none of them). The 内容 of a log holds the lines under its row too (a stack trace, the body of an answer): `内容 has "429"` finds those whose trace says it as well; `firstLine(内容) has "429"` the row's own line alone. A number or a short word as a word of its own, not inside another: `内容 has word "429"` (`HTTP response 429`, not `Duration 14290ms`).
+- Texts within a text, large and small letters alike: `内容 has "timeout"`, `内容 starts "Started "`, `内容 ends ".dll"`, each with `not` (`内容 not has "Heartbeat"`), and of several in parentheses, saying which (`any`, `all`), `内容 has any ("timed out", "refused")`, `内容 not has ("Heartbeat", "Connect timed out")` (none of them). The 内容 of a log holds the lines under its row too (a stack trace, the body of an answer): `内容 has "429"` finds those whose trace says it as well; `firstLine(内容) has "429"` the row's own line alone. A number or a short word as a word of its own, not inside another: `内容 has word "429"` (`HTTP response 429`, not `Duration 14290ms`).
 - One of several: `重さ in ("Error", "Warn")`, `重さ not in ("Info")` (as SQL). Levels are texts:
   Warn and above is `重さ >= "Warn"`: two levels are compared by how grave they are (Trace, Debug, Info, Warn, Error, Fatal), not by their letters, and are listed so (`across 重さ`, `sort 重さ desc`, `max(重さ)`: the gravest). The level as `level()` writes it, in quotes: `"Warn"`, not `"WARNING"` (said) nor a bare `Warn`.
 - One row of a table, in its order: `first(全体 where 内容 has "UserHost.dll")`, `last(…)`; of the rows after or before a row or a time, by the table's time: `first(全体 where 重さ >= "Error" after 印)`, `last(実行 before 開始)` (what came next, what came last before: `first(… after 印).時刻 - 印.時刻` is how long after); `after 開始 within 2min`: no later than that, so what is far and has nothing to do with it is not taken (none found: empty, and so is how long until it). A column holds such a row, found once: `col 次 = first(全体 where 重さ >= "Error" after 時刻 within 2min)`, then `次.時刻 - 時刻`, `次.内容`, `次.at` (the grid shows where it is written); a column of it after a point, and `.at` where it is written: `{{ text(first(全体 where 重さ = "Error").時刻, "HH:mm:ss") }}` at `{{ first(全体 where 重さ = "Error").at }}`; two of them less one another, how long between. A `value` holds such a row, and its columns are taken from it: `value 停止 = last(robot where 発信 = "UiPath.Service.UserHost" and 時刻 < 2026-12-05 00:00:00)`, then `{{ 停止.時刻 }}` at `{{ 停止.at }}`. A finding quotes a row so, not by hand. Empty when no row holds it. (With a column in place of the table, `first(版)`, it is an aggregate: the first value of the rows, below.)

@@ -357,6 +357,8 @@ public sealed partial class Workbook
 
     // The tables whose rows were put in the order of time so, and of those read before that was known, the table read.
     readonly HashSet<TableData> _inTime = [];
+    // The tables made from a pair that show what the pair shows (and those made from them).
+    readonly HashSet<TableData> _asPair = [];
     readonly Dictionary<TableData, TableData> _loaded = [];
 
     // The rows of a table that reads several files, in the order of time: a table between the one that reads and the
@@ -435,7 +437,7 @@ public sealed partial class Workbook
 
     // `where`, `sort`, `top` under a table that reads a file (or holds its own rows): two tables, one seen (DESIGN.md §11.47).
     static bool Chooses(TableData t) =>
-        t.Decl.SourceTable == null && t.Decl.Parts.Count == 0 && (t.Decl.Where != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null);
+        t.Decl.SourceTable == null && t.Decl.Parts.Count == 0 && (t.Decl.Where != null || t.Decl.Around != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null);
 
     // Makes a table that waits to be made, if what it is made of is made (with `waits`, the tables it reads too). False:
     // it waits still.
@@ -503,6 +505,8 @@ public sealed partial class Workbook
         for (var d = t.Decl; d != null && under.Add(d); d = d.SourceTable is { } s && _tables.TryGetValue(s, out var from) ? from.Decl : null)
         {
             if (d.Where != null) named.UnionWith(Names(d.Where.Root));
+            // (The tables whose times an `around` looks about.)
+            if (d.Around is var (about, _)) named.UnionWith(System.Text.RegularExpressions.Regex.Matches(about, @"([\p{L}_][\p{L}\p{Nd}_]*)\s*(?:\.|where\b)").Select(m => m.Groups[1].Value));
             foreach (var c in d.Cols)
             {
                 if (c.Formula != null) named.UnionWith(Names(c.Formula.Root));
@@ -623,6 +627,16 @@ public sealed partial class Workbook
             shown.RemoveAll(hidden.Contains);
             if (!shown.SequenceEqual(t.Columns)) t.Visible = shown;
         }
+
+        // A table made from a pair, without a `show` or a `hide` of its own, shows what the pair shows and what it
+        // calculates itself: the columns of the row that begins are there, as in the pair, and are not all laid out
+        // (a table of what did not end showed the 22 columns of the log beside the three of the pair. §11.143).
+        foreach (var t in Tables.Where(t => !t.Decl.IsPivot && !t.Decl.IsPair && t.Decl.Show.Count + t.Decl.Hide.Count == 0 && t.Visible == null && t.Decl.SourceTable != null && t.Decl.Joins.Count == 0))
+            if (_tables.TryGetValue(t.Decl.SourceTable!, out var from) && from.Visible is { } theirs && (from.Decl.IsPair || _asPair.Contains(from)))
+            {
+                var shown = theirs.Select(c => t.Find(c.Name)).OfType<Column>().Concat(t.Columns.Where(c => t.Decl.Cols.Any(d => ReferenceEquals(d, c.Decl)))).Distinct().ToList();
+                if (shown.Count > 0 && !shown.SequenceEqual(t.Columns)) { t.Visible = shown; _asPair.Add(t); }
+            }
 
         CheckMarks();
         CountSecrets();
@@ -916,14 +930,14 @@ public sealed partial class Workbook
     // so many as `top` says), each column one of the source's.
     void Choose(TableData t, TableData source)
     {
-        if (t.Decl.Where != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null)
+        if (t.Decl.Where != null || t.Decl.Around != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null)
         {
             var (where, sort, among) = OwnColumns(t, source);
             t.Rows = Choosing(t.Key!, t, source, among, where, sort, t.Decl.Top);
             t.RowMap = (int[])t.Rows.Made!;
             // (Chosen by a condition of the source's columns and put in an order: what does not hang on the order is worked
             // out in the chunks of the file's table under it, §11.48.)
-            if (t.Decl.Top == null && ReferenceEquals(among, source)) (t.Keeps, t.KeptBy) = (true, where);
+            if (t.Decl.Top == null && t.Decl.Around == null && ReferenceEquals(among, source)) (t.Keeps, t.KeptBy) = (true, where);
         }
         else (t.Rows, t.Keeps) = (Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), [source.Rows]), true);
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
@@ -1393,6 +1407,19 @@ public sealed partial class Workbook
             Note(source.Rows);
             Note(among.Rows);
             var chosen = Chosen(t, among, where, sort);
+            // (`around` under the table: of those, the rows about the moments, in the order they have.)
+            if (!t.Decl.IsPivot && t.Decl.Around is var (said, at))
+            {
+                string? wrong = null;
+                var parts = AroundSaid.Match(said.Trim());
+                var about = parts.Success ? About(among, parts.Groups[1].Value, parts.Groups[2].Value, out wrong) : null;
+                if (about is var (rows, _, _, _)) { var near = rows.ToHashSet(); chosen = [.. chosen.Where(near.Contains)]; }
+                else
+                {
+                    Error("SR233", $"`around {said}` cannot be told: {wrong ?? $"after the moments, {WindowHow}: around 終わらない.開始 within 30s"}", at, t.Name);
+                    chosen = [];
+                }
+            }
             return top is int n && chosen.Length > n ? chosen[..n] : chosen;
         });
     }

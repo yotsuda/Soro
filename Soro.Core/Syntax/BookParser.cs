@@ -80,7 +80,7 @@ public static partial class BookParser
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "spans", "readonly", "mask", "colors", "style"];
-    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone"];
+    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
 
     internal static readonly string[] PairWords = ["by", "start", "end", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
@@ -711,6 +711,20 @@ public static partial class BookParser
                 }
                 if (!PairWords.Contains(keyword)) throw new SyntaxException($"'{keyword}' does not stand under pair ({string.Join(", ", PairWords)}). {how}");
             }
+            else if (keyword == "around" && !table.IsPivot)
+            {
+                if (table.Around != null) throw new SyntaxException("`around` is said once for a table: several moments with commas between, `around A.時刻, B.時刻 within 30s`");
+                if (rest.Length == 0) throw new SyntaxException("write: around MOMENTS within 30s (the moments: times, or a column of times of a table, `終わらない.開始`; then `within 30s`, or `before 10s after 3min`)");
+                table.Around = (rest, s);
+                return null;
+            }
+            else if (keyword == "time" && !table.IsPivot)
+            {
+                // `time COLUMN` under a table: the column its rows are in time by (`around`, `after`, `.time` of a row).
+                if (table.PairTime != null) throw new SyntaxException("`time` is said once for a table");
+                table.PairTime = RequireColumn(rest);
+                return null;
+            }
             else if (keyword is "start" or "end" or "time" or "by")
                 throw new SyntaxException($"'{keyword}' belongs under pair: `pair NAME from TABLE` is a row for each row that begins something, with the time of the row that ends it (under {(table.IsPivot ? "pivot: " + pivotWords : "table: " + tableWords)})");
 
@@ -986,7 +1000,7 @@ public static partial class BookParser
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "around" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };

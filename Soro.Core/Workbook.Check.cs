@@ -369,10 +369,12 @@ public sealed partial class Workbook
     // or not, whoever wrote it could not tell (DESIGN.md §11.105).
     void Logic()
     {
+        var lists = new List<Statement>();
         void Of(Formula? f, Statement at, string? table, string? column = null)
         {
             if (f != null && MixedLogicFixes(f) is { } mixed)
                 Say(new Diagnostic("SR237", Severity.Warning, $"`and` and `or` without parentheses: read as {mixed.Read}. Write the parentheses as it is meant", 0, table, column) { Fixes = mixed.Fixes }, at);
+            if (f != null && ListAlone(f.Text) && !lists.Contains(at)) lists.Add(at);
         }
         foreach (var v in Decl.Values) Of(v.Formula, v.At, null);
         foreach (var c in Decl.Checks) Of(c.Formula, c.At, null);
@@ -387,7 +389,19 @@ public sealed partial class Workbook
             }
         }
         foreach (var m in Decl.Marks) Of(m.Condition, m.At, null);
+        // (Once for the book, with the lines: the lines that write `has ("a", "b")`. Written as `has any (…)` or `has
+        // all (…)`, there is nothing to say.)
+        if (lists.Count > 0)
+            Say(new Diagnostic("SR263", Severity.Info, $"{(lists.Count == 1 ? "A line writes" : $"{lists.Count} lines write")} `has (\"a\", \"b\")`{(lists.Count == 1 ? "" : $" (lines {string.Join(", ", lists.Select(LineOf))})")}: {ListAloneSaid}", 0), lists[0]);
     }
+
+    // Whether a formula looks for a list of texts without saying which of them (`has ("a", "b")`, `has word (…)`, not
+    // `not has (…)`, which is none of them however it is read, nor `has any (…)`, `has all (…)`). Texts in quotes are
+    // not looked in.
+    internal static bool ListAlone(string formula) =>
+        System.Text.RegularExpressions.Regex.IsMatch(System.Text.RegularExpressions.Regex.Replace(formula, "\"[^\"]*\"", "\"\""), @"(?<!\bnot\s+)\bhas\s+(word\s+)?\(\s*""""\s*,");
+
+    const string ListAloneSaid = "`has (\"a\", \"b\")` is read as any of them, as `in` is; write which is meant: `has any (\"a\", \"b\")`, or `has all (\"a\", \"b\")` for a text that holds every one";
 
     static string Quote(string row) => row.StartsWith("row ") ? row[4..] : $"'{row}'";
 
