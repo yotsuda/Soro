@@ -147,6 +147,21 @@ public sealed partial class Workbook
     });
     readonly System.Collections.Concurrent.ConcurrentDictionary<(TableData, string), (int, string?)> _rowAt = new();
 
+    // The row at a place, as a time is asked of it (`around Robot0.log:37245`, `after "Robot0.log:37245"`): of the table
+    // looked in, or, when it reads no such row, of the first table of the book that does (the place an overview of one
+    // table gave, asked about in another). Null with what is wrong, as the table looked in says it.
+    RowValue? RowAtPlace(TableData t, string place, out string? wrong)
+    {
+        (int row, wrong) = RowAt(t, place);
+        if (row >= 0) return new RowValue(t.Name, row);
+        foreach (var other in _tables.Values)
+        {
+            if (ReferenceEquals(other, t) || !other.Built || other.Decl.IsPivot || other.Keys.Count > 0) continue;
+            if (RowAt(other, place) is (>= 0 and var there, _)) { wrong = null; return new RowValue(other.Name, there); }
+        }
+        return null;
+    }
+
     /// <summary>Where a row is written, as `mark at` names it: the file and its line (`db.csv:3`, the line as the file has it). Null: in no file.</summary>
     public string? PlaceName(TableData t, int row)
     {

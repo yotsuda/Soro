@@ -46,7 +46,13 @@ public sealed class ExprParser
             try
             {
                 var parser = new ExprParser(Lexer.Tokenize(text));
-                var root = parser.Coalesce();
+                // `重さ >= "Warn" during 途絶`, `after 再起動 before 起動失敗`: after a condition of a row, or alone, when
+                // its row is: after (before) a row or a time, during a row of a pair, by the time of its table. As
+                // the conditions of an aggregate go on (`count(robot where … after 再起動)`), so a `where` of a table,
+                // a pivot and a question does, at its end. DESIGN.md §11.170.
+                Expr? read = parser.AtInTime(alone: true) ? null : parser.Coalesce();
+                while (parser.AtInTime(alone: read == null)) read = parser.InTime(read);
+                var root = read!;
                 if (parser.Cur.Kind != Tok.End) throw new SyntaxException($"unexpected '{parser.Cur.Text}'");
                 return new Formula(root, text);
             }
@@ -405,15 +411,7 @@ public sealed class ExprParser
             while (IsWord("after") || IsWord("before") || IsWord("during") || IsWord("where"))
             {
                 if (IsWord("where")) { _pos++; var also = Coalesce(); where = where == null ? also : Binary("and", where, also); continue; }
-                var word = Take();
-                var of = Coalesce();
-                if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW within 2min`)");
-                // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
-                // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)
-                Expr? within = null;
-                if (IsWord("within")) { _pos++; within = Coalesce(); }
-                Expr than = new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End);
-                where = where == null ? than : new BinaryExpr("and", where, than, where.Start, than.End);
+                where = InTime(where);
             }
             if (name.Text == "all")
             {
@@ -450,7 +448,50 @@ public sealed class ExprParser
             args.Add(Coalesce());
             while (IsSym(",")) { _pos++; args.Add(Coalesce()); }
         }
+        return Called(name, args, arg, where, by, sort, some, every, turnedAround, aggregate);
+    }
 
+    // Whether the parser stands at `after`, `before` or `during` said of a row's time. `alone`: nothing was read before
+    // it, where the word may as well be a name (a column called `before`): then what follows must begin a row or a
+    // time, not go on from a name (`before > 3`, `before has "x"`, `before.x`, `before(…)`).
+    bool AtInTime(bool alone)
+    {
+        if (!(IsWord("after") || IsWord("before") || IsWord("during"))) return false;
+        if (!alone) return true;
+        var next = _tokens[Math.Min(_pos + 1, _tokens.Count - 1)];
+        return next.Kind is Tok.Number or Tok.String or Tok.Date or Tok.DateTime or Tok.Month
+            || next.Kind == Tok.Name && !Reserved.Contains(next.Text) && next.Text is not ("starts" or "ends" or "in" or "line");
+    }
+
+    // `after ROW`, `before ROW within 2min`, `during ROW`, `during ROW to next`, where the parser stands at one: one
+    // more condition of the rows, with `and`, after what was read of them (null: nothing yet).
+    Expr InTime(Expr? where)
+    {
+        var word = Take();
+        var of = Coalesce();
+        if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW within 2min`)");
+        // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
+        // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)
+        Expr? within = null;
+        if (IsWord("within")) { _pos++; within = Coalesce(); }
+        // (`during ジョブ to next`: from when the row began until the next of its pair begins, ended or not: what
+        // came after a job that ended and before the next one, which `during` stops short of and `after 開始
+        // within 1min` guesses at. DESIGN.md §11.170.)
+        else if (word.Text == "during" && IsWord("to"))
+        {
+            _pos++;
+            if (!IsWord("next")) throw new SyntaxException("after `during ROW to`, `next`: until the next row of the pair begins (`during ジョブ to next`); up to another row or time it is `after ROW before OTHER`");
+            within = new TextLit("next", Cur.Start, Cur.End);
+            _pos++;
+        }
+        Expr than = new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End);
+        where = where == null ? than : new BinaryExpr("and", where, than, where.Start, than.End);
+        return where;
+    }
+
+    // What a call comes to, read as far as its closing bracket.
+    Expr Called(Token name, List<Expr> args, Expr? arg, Expr? where, List<string> by, string? sort, bool some, Expr? every, bool turnedAround, bool aggregate)
+    {
         int end = Cur.End;
         Expect(")");
         if (some)

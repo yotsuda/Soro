@@ -651,7 +651,7 @@ public static class Inspector
             Column("重さ", t => t.Level, l => $"level({l})");
             Column("内容", t => t.Message);
             // (What some of the formats name beside those, a writer, a version: a column of the sources that have it.)
-            foreach (var some in kinds.SelectMany(k => Regex.Matches(Regex.Match(k.Start, "^\\s*format \"(.*)\"\\s*$", RegexOptions.Multiline).Groups[1].Value, @"\{([^{}:]+)\}").Select(m => m.Groups[1].Value))
+            foreach (var some in kinds.SelectMany(k => Regex.Matches(Regex.Match(k.Start, "^\\s*format \"(.*)\"\\s*$", RegexOptions.Multiline).Groups[1].Value, @"(?<!=)\{([^{}:]+)\}").Select(m => m.Groups[1].Value))
                 .Where(n => n is not ("時刻" or "重さ" or "内容" or "_" or "スレッド") && !n.StartsWith("タグ", StringComparison.Ordinal)).Distinct())
                 book.AppendLine($"  col {some}?");
             book.AppendLine("  sort 時刻");
@@ -666,6 +666,17 @@ public static class Inspector
         try
         {
             var wb = new Workbook(draft, root.FullName);
+            // Some of the logs write their zone and the others none (SR228 of the table of them all): one zone among
+            // those that do, and the others are taken to be of the same clock, as logs of one machine are; said under
+            // the table, with what to write were one of them in UTC. (A session added the line itself, from what it
+            // remembered of the guide, and could not tell whether it was needed. DESIGN.md §11.170.)
+            if (wb.Diagnostics.FirstOrDefault(d => d.Code == "SR228" && d.Table == "全体") is { } zones
+                && Regex.Matches(zones.Message[..Math.Max(0, zones.Message.IndexOf("): a time", StringComparison.Ordinal))], @"(?<![\d:])[+-]\d{2}:\d{2}\b").Select(m => m.Value).Distinct().ToList() is [var zone]
+                && draft.IndexOf("\ntable 全体 from ", StringComparison.Ordinal) is >= 0 and var whole && draft.IndexOf('\n', whole + 1) is >= 0 and var under)
+            {
+                draft = draft[..(under + 1)] + $"  zone {zone}\n  // some of these logs write their zone ({zone}) and the others none: those are taken to be of the same clock. Were one of them written in UTC: `zone Z` under its table\n" + draft[(under + 1)..];
+                wb = new Workbook(draft, root.FullName);
+            }
             var wrong = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
             checkedSaid = wrong.Count == 0 ? "It was read, on a few files of each table, with no error." : $"Read on a few files of each table, it has {wrong.Count} error(s) to put right first:\n" + string.Join("\n", wrong.Take(8).Select(TextReport.Finding));
         }

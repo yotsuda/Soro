@@ -1188,6 +1188,12 @@ public sealed partial class Workbook
         var than = Eval(c.Args[0], on.Outer ?? new Ctx(null, 0, null, ctx.Formula, null));
         if (than is ErrorValue) return than;
         if (than is EmptyValue) return BoolValue.False;
+        // (`after "Robot0.log:37245"`: the row written there, by its place as `at` and an overview say it. DESIGN.md §11.170.)
+        if (than is TextValue { S: var place } && PlaceSaid().IsMatch(place))
+        {
+            if (RowAtPlace(t, place, out var wrong) is not { } there) return Err("SR310", wrong!);
+            than = there;
+        }
         DateTime? moment = than is RowValue row && Of(row) is var of ? TimeOf(of) is { } theirs ? Moment(Read(of, row.Row, theirs)) : null : Moment(than);
         if (moment == null) return Err("SR303", $"`{c.Name}` takes a row of a table with times, or a time, but '{ctx.Formula.Slice(c.Args[0])}' is {Kind(than)}");
         if (Moment(Read(t, on.Row, time)) is not { } at) return BoolValue.False;
@@ -1232,7 +1238,8 @@ public sealed partial class Workbook
         if (Moment(Read(of, row.Row, startAt)) is not { } start) return BoolValue.False;
         if (Moment(Read(t, on.Row, time)) is not { } at) return BoolValue.False;
         if (at < start) return BoolValue.False;
-        if (Moment(Read(of, row.Row, endAt)) is { } end) return BoolValue.Of(at <= end);
+        // (`during ROW to next`: until the next begins, whether this one ended or not.)
+        if (c.Args.Count == 1 && Moment(Read(of, row.Row, endAt)) is { } end) return BoolValue.Of(at <= end);
         var starts = Starts(pair);
         int next = Array.BinarySearch(starts, start.AddTicks(1));
         if (next < 0) next = ~next;
@@ -1298,7 +1305,7 @@ public sealed partial class Workbook
 
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2) return AfterOrBefore(c, ctx);
-        if (c.Name == "during" && c.Args.Count == 1) return During(c, ctx);
+        if (c.Name == "during" && (c.Args.Count == 1 || c.Args is [_, TextLit { Value: "next" }])) return During(c, ctx);
         if (c.Name == "rowOf") return RowAround(c, ctx);
         if (c.Name == "above") return LineAbove(c, ctx);
         // (`内容 line has all ("a", "b")`: see the parser.)

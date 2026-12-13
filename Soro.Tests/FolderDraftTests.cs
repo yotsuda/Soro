@@ -56,7 +56,8 @@ public class FolderDraftTests
         string book = string.Join("\n", lines.Skip(lines.IndexOf("```soro") + 1).TakeWhile(l => l != "```")) + "\n";
         Assert.Contains("table app_studio from \"*_App.Studio*.log\"\n  format \"{時刻:time} => [{重さ:level}] [{発信}] [{スレッド}] {内容}\"\n  day fileDate()\n", book);
         Assert.Contains("pair execution_pair from execution\n  by jobId\n  time timeStamp\n  start 開始 = initiatedBy != empty\n  end 終了 = totalSeconds != empty\n  col 所要 = 終了 - 開始\n", book);
-        Assert.Contains("table 全体 from app_studio, execution, robot\n  col 元 = source()\n  col 時刻\n    execution = timeStamp\n  col 重さ\n    execution = level(level)\n  col 内容\n    execution = message\n", book);
+        // (The robot's log writes its zone and the others none: the zone is said for them. DESIGN.md §11.170.)
+        Assert.Contains("table 全体 from app_studio, execution, robot\n  zone +09:00\n  // some of these logs write their zone (+09:00) and the others none: those are taken to be of the same clock. Were one of them written in UTC: `zone Z` under its table\n  col 元 = source()\n  col 時刻\n    execution = timeStamp\n  col 重さ\n    execution = level(level)\n  col 内容\n    execution = message\n", book);
         Assert.Contains("  col 発信?\n", book);
         Assert.EndsWith("  sort 時刻\n", book);
         Assert.DoesNotContain("<", book);

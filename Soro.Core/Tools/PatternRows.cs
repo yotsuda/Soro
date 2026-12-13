@@ -161,6 +161,7 @@ public static partial class PatternRows
         // DESIGN.md §11.108.)
         var optional = new string?[parts.Count];   // of such a column, the blanks before its bracket
         var bracket = new char[parts.Count];       // and the bracket: `[`, or `(` (`{状態:word}({コード})?`: a code some lines write after a word)
+        var begun = new string[parts.Count];       // and what is written in the bracket before the column
         // (`[{タグ}]*`, for tags no one counted: no repeat is read so, and the `*` was a letter no line writes there, so the
         // format read no line at all. As many tags as lines may write, each its own `[{…}]?`: a tag is then not taken
         // from a message that begins with a bracket. DESIGN.md §11.110, §11.127.)
@@ -168,12 +169,17 @@ public static partial class PatternRows
             if (parts[k].Name is { } tag && parts[k - 1] is { Name: null, Text: [.., '['] } && parts[k + 1] is { Name: null, Text: [']', '*' or '+', ..] } repeat)
                 throw new Syntax.SyntaxException($"`[{{{tag}}}]{repeat.Text[1]}` reads no run of tags: a format has `?` alone, for a tag that some lines write and others do not, one for each such tag (`[{{{tag}}}]? [{{{tag}2}}]?`, or `[{{{Unkept}}}]?` for one not kept; soro_inspectFile says how many the lines write). A `{repeat.Text[1]}` the lines themselves write there is read by a `pattern`");
         for (int k = 1; k + 1 < parts.Count; k++)
-            if (parts[k].Name != null && k != last && parts[k - 1] is { Name: null, Text: var before } && (before.EndsWith('[') || before.EndsWith('('))
-                && parts[k + 1] is { Name: null, Text: var after } && after.StartsWith(before[^1] == '[' ? "]?" : ")?"))
+            // (`[robot-request-id={要求ID}]?`: what the tag begins with, written: a tag that begins so. Another tag at its
+            // place is not taken for it, and is left to the columns after. A tag named by its place alone, `[{操作}]?`,
+            // holds whatever tag stands there. DESIGN.md §11.170.)
+            if (parts[k].Name != null && k != last && parts[k - 1] is { Name: null, Text: var before } && before.LastIndexOfAny(['[', '(']) is >= 0 and var open
+                && !before[(open + 1)..].Any(ch => char.IsWhiteSpace(ch) || ch is '[' or ']' or '(' or ')')
+                && parts[k + 1] is { Name: null, Text: var after } && after.StartsWith(before[open] == '[' ? "]?" : ")?"))
             {
-                bracket[k] = before[^1];
-                var kept = before[..^1].TrimEnd();
-                optional[k] = kept.Length < before.Length - 1 ? @"\s+" : "";
+                bracket[k] = before[open];
+                begun[k] = before[(open + 1)..];
+                var kept = before[..open].TrimEnd();
+                optional[k] = kept.Length < open ? @"\s+" : "";
                 parts[k - 1] = (null, kept);
                 parts[k + 1] = (null, after[2..]);
             }
@@ -207,7 +213,8 @@ public static partial class PatternRows
             }
             if (optional[k] is { } blanks)
             {
-                rx.Append(bracket[k] == '(' ? $@"(?:{blanks}\({group}{(text.Length > 0 ? Of(text) : @"[^)]*")})\))?" : $@"(?:{blanks}\[{group}{(text.Length > 0 ? Of(text) : @"[^\]]*")})\])?");
+                string first = Regex.Escape(begun[k] ?? "");
+                rx.Append(bracket[k] == '(' ? $@"(?:{blanks}\({first}{group}{(text.Length > 0 ? Of(text) : @"[^)]*")})\))?" : $@"(?:{blanks}\[{first}{group}{(text.Length > 0 ? Of(text) : @"[^\]]*")})\])?");
                 continue;
             }
             if (name == null)
@@ -239,6 +246,8 @@ public static partial class PatternRows
         while (shorter.Count > 0) rx.Append(shorter.Pop());
         return rx.ToString();
     }
+
+    static readonly Regex TagKey = new(@"^[A-Za-z][A-Za-z0-9_.-]*=", RegexOptions.CultureInvariant);
 
     // `{発信:6}`, `{重さ:level 21}`: the width of a column of a format, and its type when it has one. Null: no width.
     static (string Type, int Width)? WidthOf(string text) =>
@@ -1160,6 +1169,7 @@ public static partial class PatternRows
             var kindsAt = new List<HashSet<string>>();               // the kinds each place holds, over every line
             var firstOf = new Dictionary<int, string[]>();           // a line's tags, the first of each number
             var valuesAt = new List<List<string>>();                 // what each place holds, the first three there are
+            var keysAt = new List<HashSet<string>>();                // what the tags of each place begin with, `robot-request-id=` (none: ""), as far as two of them
             foreach (var l in Lines(path))
             {
                 if (Stamp.Match(l) is not { Success: true, Groups: var g } || !g[2].Success) continue;
@@ -1169,6 +1179,8 @@ public static partial class PatternRows
                 {
                     if (kindsAt.Count <= i) { kindsAt.Add([]); valuesAt.Add([]); }
                     kindsAt[i].Add(KindOf(found[i].Groups[1].Value));
+                    if (keysAt.Count <= i) keysAt.Add([]);
+                    if (keysAt[i].Count < 2) keysAt[i].Add(TagKey.Match(found[i].Groups[1].Value).Value);
                     if (valuesAt[i].Count < 3 && found[i].Groups[1].Value is { Length: > 0 } tag && (tag.Length > 40 ? tag[..40] + "…" : tag) is var held && !valuesAt[i].Contains(held)) valuesAt[i].Add(held);
                 }
                 if (!firstOf.ContainsKey(found.Count)) firstOf[found.Count] = [.. found.Select(t => t.Groups[1].Value)];
@@ -1188,7 +1200,13 @@ public static partial class PatternRows
                 foreach (var v in firstOf.First(f => f.Key >= common).Value.Take(common))
                     named.Add(KindOf(v) is var kind && kind.Length > 0 && !named.Contains(kind) ? kind : "タグ" + (named.Count + 1));
                 tags = string.Concat(named.Select(n => "[{" + n + "}] "));
-                someTags = string.Concat(Enumerable.Range(common + 1, some).Select(n => "[{タグ" + n + "}]? "));
+                // (A tag some lines write that says what it is, `[robot-request-id=…]` on every line that has one at that
+                // place: read by that, under that name, wherever it stands among them. Named by its place it had to be
+                // given a name by guessing, and a line that left out the tag before it would have put another in its
+                // column. DESIGN.md §11.170.)
+                someTags = string.Concat(Enumerable.Range(common + 1, some).Select(n => n - 1 < keysAt.Count && keysAt[n - 1] is { Count: 1 } keys && keys.First() is { Length: > 1 } key
+                    && Regex.Replace(key[..^1], @"[^\p{L}\p{Nd}_]", "_") is var named1 && Syntax.Lexer.IsName(named1)
+                    ? "[" + key + "{" + named1 + "}]? " : "[{タグ" + n + "}]? "));
             }
             if (fewest != most)
                 told = $"the lines write {fewest} to {most} [tags] after the level ("

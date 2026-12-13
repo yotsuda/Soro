@@ -262,7 +262,9 @@ table 節 from "setupapi*.log"
 - A column before a mark runs to it: `[{重さ}]` to the `]`; `[]` is an empty one.
 - `[{操作}]?`: a tag some lines write and others do not, empty where a line does not. One `[{…}]?`
   for each tag: there is no `[{タグ}]*` for a run of them. `soro_inspectFile` says how many [tags]
-  the lines write, and what those it names by their place hold. Round brackets too, `({コード})?`
+  the lines write, and what those it names by their place hold. A tag by how it begins:
+  `[robot-request-id={要求ID}]?` reads a tag that begins so, and leaves another at its place to
+  what comes after. Round brackets too, `({コード})?`
   (`{状態:word}({コード})?` reads `FAILURE(0x00000103)` and `SUCCESS`): the brackets are what the
   line writes, the `?` says some lines do not write them.
 - A `datetime` takes the offset written straight after it (`+09:00`). One written after a blank is
@@ -415,7 +417,8 @@ number, a time or a length copied from a table.
   `text(x, "…")` says one another way, to the nearest of the smallest part written.
 - **A time** is said as `times "MM-dd HH:mm:ss"` at the margin says (without it:
   `2026-12-04 00:17:30.627`), in a sentence and in a quoted table alike. A time typed to its second
-  in a page is a finding (SR260), and so is a count typed (`2 回`, `5 件`, `93%`, `3 times`: SR268):
+  in a page is a finding (SR260), and so is a count typed (`2 回`, `5 件`, `93%`, `3 times`: SR268)
+  and a length of time (`21 秒`, `約 5 分`, `19s`: SR270; `{{ B.時刻 - A.時刻 }}` of two marks):
   quote them. On how many days: `{{ countDistinct(表.時刻.date) }}`.
 - A value of part of the files (a book checked on some of them) is marked `≈`.
 - What cannot be answered is said in its place (a `⚠`), and is a finding with its line (SR257):
@@ -509,6 +512,8 @@ Of a few marks or moments, the rows of each come under it.
 | `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps (`first(robot where 版 = "25.10.20.0").時刻`, `.at`, `.time`) |
 | `first(TABLE after ROW where …)`, `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`) in either order; then `by`, then `sort`. Of any aggregate: `count(TABLE where … after ROW before ROW.終了)`, `sum(ms after ROW within 5s)` |
 | `count(TABLE where … during ROW)`, `last(TABLE during ROW)` | of the rows written while a row of a `pair` ran: from its start to its end; of one that did not end, until the next of the pair begins (of the last, no end). `during ジョブ` in a column of the pair `ジョブ` (or of a table made from it): this row. `before` a row not found finds nothing: "until the next begins" is `during` |
+| `first(TABLE where … during ROW to next)` | from the row's start until the next of the pair begins, ended or not: what came after a job ended and before the next one |
+| `where 重さ >= "Warn" during 途絶`, `where after 再起動 before 起動失敗` | `after`, `before` and `during` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `robot show 時刻, 内容 after 再起動 before 起動失敗` (there beside `where`, in any order). A row by its place: `after "Robot0.log:37245"`; in a question without the quotes too, and `全体 around Robot0.log:37245 within 30s` |
 | `any(TABLE where …)`, `all(TABLE where …, CONDITION)` | true or false: whether there is such a row; whether the condition holds for every one of those rows (`all(TABLE, CONDITION)`: of all its rows). "Every one" and "not one" of a finding, as a `check`: `check NAME "…" all(稼働 where 発信 = "x", any(全体 where 元 = "studio" before 開始 within 1min))` (the inner one reads the columns of the outer row). They are `count(…) > 0` and `count(… and not (CONDITION)) = 0`; an `all` that does not hold says for how many rows, and where the first is (`✗ (not so of 2 rows, the first at app.log:4)`). Not `内容 has any (…)`, which is of texts |
 | `first(TABLE where … sort 所要 desc)`, `last(TABLE sort 所要)` | the row of the most (the least: without `desc`) by a column: "the one that took longest", named by what it is, not by a day written by hand |
 | `mark 開始 = first(…)` beside a pivot's `col 開始 = min(時刻)` | allowed: in the table's own lines `開始` alone is its column. `開始.時刻` there could be either, and is refused (SR203): rename one then |

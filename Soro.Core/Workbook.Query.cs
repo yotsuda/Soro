@@ -368,6 +368,16 @@ public sealed partial class Workbook
                 moments.AddRange(its.Select(r => GetCell(other, r, column)).OfType<DateTimeValue>().Select(v => v.T));
                 continue;
             }
+            // (`全体 around Robot0.log:37245 within 30s`: the row written there, as an overview and the column `at` say
+            // it: its time. The place was given, and the time beside it copied by hand. DESIGN.md §11.170.)
+            if (PlaceAsked(part) is { } written)
+            {
+                if (RowAtPlace(t, written, out said) is not { } row) return null;
+                var read = Of(row);
+                if (TimeOf(read) is { } theirs && Moment(Read(read, row.Row, theirs)) is { } then) { moments.Add(then); continue; }
+                said = $"the row at {written} has no time to look about";
+                return null;
+            }
             if (Evaluate(part) is DateTimeValue { T: var at }) { moments.Add(at); continue; }
             said = $"`{part}` is no time: write a time as a formula does (2026-11-12 14:53:22), or a column of times of a table (終わらないジョブ.最初)";
             return null;
@@ -1152,8 +1162,17 @@ public sealed partial class Workbook
     // (DESIGN.md §11.163). Only a number with a word that counts after it: not a day of a date, not a code, a version or
     // a name with figures in it, not the n-th (`3 回目`), nor `2 つ` (a sentence that goes on to name the two). Nor
     // "not one", `1 行もない`, `1 件も見つからない`: a way of saying none, which the claim beside it holds (§11.169).
-    [GeneratedRegex(@"(?<![\p{L}\p{Nd}.,:/_#-])(?!1\s?(?:回|件|行|個)も)\d[\d,]*(?:\.\d+)?\s?(?:(?:回|件|行|個|日間|割|倍)(?!目)|[%％]|(?:times|rows|lines|files|percent)\b)")]
+    // (Before it, no letter of a name with figures in it, `Robot0`, `v2`: a letter of Latin script. `開いた21秒後` and `更新は5回`
+    // are written with no space, and were passed over while any letter was held to be a name's. DESIGN.md §11.170.)
+    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?!1\s?(?:回|件|行|個)も)\d[\d,]*(?:\.\d+)?\s?(?:(?:回|件|行|個|日間|割|倍)(?!目)|[%％]|(?:times|rows|lines|files|percent)\b)")]
     private static partial Regex CountTyped();
+
+    // How long, written by hand in a page: `21 秒`, `約 5 分`, `6 時間`, `19s`, `5min`, `2 hours`. A page said "21 秒後" of
+    // what was 46 seconds (the difference to another row, taken by eye), beside times and counts it quoted: the one
+    // kind of number nothing said of (DESIGN.md §11.170). Not a day (`13 日` is of a date), nor a share (`3 分の 1`), nor
+    // the n-th (`3 分目`).
+    [GeneratedRegex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])\d[\d,]*(?:\.\d+)?\s?(?:(?:ミリ秒|秒|分|時間|週間|か月|ヶ月)(?!目|\s?の\s?\d|割)|(?:ms|s|sec|secs|seconds?|min|mins|minutes?|h|hours?|days?|weeks?)\b)")]
+    private static partial Regex LengthTyped();
 
     void SayTypedTimes()
     {
@@ -1161,6 +1180,7 @@ public sealed partial class Workbook
         {
             var typed = new List<(TextDecl Text, int Line, int Count)>();
             var counted = new List<(TextDecl Text, int Line, string[] Written)>();
+            var lasting = new List<(TextDecl Text, int Line, string[] Written)>();
             foreach (var text in page.Texts)
             {
                 bool block = false;
@@ -1173,6 +1193,8 @@ public sealed partial class Workbook
                     string plain = Regex.Replace(Regex.Replace(lines[i], @"\{\{.*?\}\}", "\u0001"), "`[^`]*`", "\u0001");
                     if (TimeTyped().Count(plain) is > 0 and var count) typed.Add((text, i, count));
                     if (CountTyped().Matches(plain) is { Count: > 0 } counts) counted.Add((text, i, [.. counts.Select(m => m.Value)]));
+                    // (Not the seconds of a time of day, which SR260 says: its digits stand after a colon.)
+                    if (LengthTyped().Matches(plain) is { Count: > 0 } lengths) lasting.Add((text, i, [.. lengths.Select(m => m.Value)]));
                 }
             }
             string Lines<T>(List<T> of, Func<T, (TextDecl Text, int Line)> at) =>
@@ -1188,6 +1210,12 @@ public sealed partial class Workbook
                 var written = counted.SelectMany(c => c.Written).ToList();
                 var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. Quote it: how many, {{{{ count(TABLE where …) }}}}; on how many days, {{{{ countDistinct(TABLE.時刻.date) }}}}; a share, {{{{ text(count(A) / count(B), \"0%\") }}}}. (A number that is none of the data, the 3 of \"retried 3 times at most\": between backticks it is left alone.)", 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
+            }
+            if (lasting.Count > 0)
+            {
+                var written = lasting.SelectMany(c => c.Written).ToList();
+                var said = new Diagnostic("SR270", Severity.Info, $"{(written.Count == 1 ? "A length of time is" : $"{written.Count} lengths of time are")} typed in the page '{page.Name}' ({Lines(lasting, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, how long does not follow the data (and taken by eye from two rows, it may be of the wrong two). Quote it: between two rows, {{{{ 後の印.時刻 - 前の印.時刻 }}}} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); how often something is written, {{{{ TABLE show median(next(時刻) - 時刻) where … }}}}. (A length that is none of the data, the 30 of \"times out after 30 秒\": between backticks it is left alone.)", 0);
+                lock (_said) _said.Add((lasting[0].Text.At, 1 + lasting[0].Line, said));
             }
         }
     }
@@ -1476,12 +1504,83 @@ public sealed partial class Workbook
         public int More;
     }
 
+    // A place as a question says it where a moment is asked, `Robot0.log:37245` or in quotes (with a folder, with spaces):
+    // a file and its line, as the column `at` and an overview give it. Null: none (a time of day, `10:56:00`, is none:
+    // no letter before its last colon).
+    static string? PlaceAsked(string part)
+    {
+        part = part.Trim();
+        bool quoted = part.Length > 2 && part[0] == '"' && part.IndexOf('"', 1) == part.Length - 1;
+        string said = quoted ? part[1..^1] : part;
+        if (!Regex.IsMatch(said, quoted ? @"^[^:\s][^""]*:\d+$" : @"^[^:""\s(),][^""\s(),]*:\d+$")) return null;
+        return said[..said.LastIndexOf(':')].Any(char.IsLetter) && !TryDateTime(said, out _) ? said : null;
+    }
+
+    // The words that go on to what they are said of: one of `after`, `before`, `during` after them is a name (a column
+    // called `before`), not the clause.
+    static readonly HashSet<string> BeforeAName = new(StringComparer.Ordinal) { "where", "show", "and", "or", "not", "by", "has", "word", "starts", "ends", "in", "line", "any", "all", "after", "before", "during", "within", "col", "distinct", "to" };
+    static readonly HashSet<string> AfterAName = new(StringComparer.Ordinal) { "and", "or", "has", "starts", "ends", "in", "not", "line", "where", "show", "by", "desc", "asc" };
+
+    // `robot show 時刻, 内容 after 再起動 before 起動失敗`, `全体 where 重さ >= "Warn" during 途絶`, `robot after
+    // Robot0.log:37245 within 2min`: the rows after (before) a row or a time, or during a row of a pair, said of a
+    // question's rows as an aggregate says them of its own (`count(robot where … after 再起動 before 起動失敗)`): each one
+    // more condition, with `and`, in any order with `where`, before `around`, `sort`, `top` and `having`. Read as a
+    // condition goes on with them (ExprParser.Parse): the question with them at the end of its `where`. (The rows between two rows were asked so, refused as "unexpected
+    // 'after'", and the times copied from an answer into `時刻 > … and 時刻 < …`. DESIGN.md §11.170.)
+    // A place stands for its row: `after Robot0.log:37245`.
+    static string InTime(string text)
+    {
+        if (WholeRowQuery.IsMatch(text)) return text;
+        int end = text.Length;
+        foreach (var word in new[] { " around ", " marked ", " sort ", " top ", " having ", " overview " })
+            if (TopLevel(text + " ", word) is >= 0 and var at && at < end) end = at;
+        string[] words = [" where ", " show ", " by ", " after ", " before ", " during "];
+        var hits = new List<(int At, string Word)>();
+        foreach (var word in words)
+            for (int at = 0; (at = TopLevel(text, word, at)) >= 0 && at < end; at++)
+            {
+                if (word is " where " or " show " or " by ") { hits.Add((at, word)); continue; }
+                // (A clause: after what a condition or a name ends with, and before what a row or a time begins with.)
+                if (at + word.Length > end) continue;
+                string before = text[..at].TrimEnd(), after = text[(at + word.Length)..end].TrimStart();
+                if (before.Length == 0 || after.Length == 0) continue;
+                var last = Regex.Match(before, @"[\p{L}\p{Nd}_]+$");
+                if (!(before[^1] is ')' or ']' or '"' || last.Success && !BeforeAName.Contains(last.Value))) continue;
+                var next = Regex.Match(after, @"^[\p{L}\p{Nd}_]+");
+                if ("=!<>+*/,)-".Contains(after[0]) || next.Success && AfterAName.Contains(next.Value)) continue;
+                hits.Add((at, word));
+            }
+        if (!hits.Any(h => h.Word is " after " or " before " or " during ")) return text;
+        hits.Sort();
+        var said = new List<string>();
+        var parts = new List<(string Word, string Body)>();
+        for (int i = 0; i < hits.Count; i++)
+        {
+            var (at, word) = hits[i];
+            int from = Math.Min(at + word.Length, end);
+            string body = text[from..Math.Max(from, i + 1 < hits.Count ? hits[i + 1].At : end)];
+            if (word is " where " or " show " or " by ") { parts.Add((word, body)); continue; }
+            // (A place without quotes, as it was copied: in quotes, as a formula reads one.)
+            string name = word.Trim(), of = body.Trim(), more = "";
+            if (name == "during" && Regex.Match(of, @"\s+to\s+next$") is { Success: true } toNext) (of, more) = (of[..toNext.Index], " to next");
+            else if (TopLevel(of, " within ") is >= 0 and var within) (of, more) = (of[..within].Trim(), " " + of[(within + 1)..].Trim());
+            if (PlaceAsked(of) is { } place) of = $"\"{place}\"";
+            said.Add($"{name} {of}{more}");
+        }
+        // (After the condition, as a formula goes on with them: `where 重さ >= "Warn" during 途絶`.)
+        string conditions = string.Join(" ", said);
+        int where = parts.FindIndex(p => p.Word == " where ");
+        if (where >= 0) parts[where] = (" where ", parts[where].Body.Trim().Length == 0 ? conditions : $"{parts[where].Body.Trim()} {conditions}");
+        else parts.Insert(parts.FindIndex(p => p.Word == " by ") is >= 0 and var by ? by : parts.Count, (" where ", conditions));
+        return text[..hits[0].At] + string.Concat(parts.Select(p => p.Word + p.Body)) + text[end..];
+    }
+
     // `TABLE where COND show A, B …` as `TABLE show A, B where COND …`: before `by` (and `around`, `marked`, `sort`, `top`)
     // the columns and the condition are either way round, each read one way alone (DESIGN.md §11.113). A `where` after
     // `by` is not moved: it could be meant of the groups (SQL's HAVING, KQL's `where` after `summarize`), and is said.
     static string ShowFirst(string text)
     {
-        text = text.Trim();
+        text = InTime(text.Trim());
         int where = TopLevel(text, " where ");
         if (where < 0 || TopLevel(text, " show ", where + 7) is not (>= 0 and var show)) return text;
         if (TopLevel(text, " by ") is >= 0 and var by && by < show) return text;
@@ -1914,6 +2013,7 @@ public sealed partial class Workbook
                 // (As About reads a moment: the rows of a table a condition keeps, `(ジョブ where 終了 = empty).開始`. This
                 // check did not know of them, and refused through the MCP server what the guide wrote. DESIGN.md §11.143.)
                 if (MomentOf(whole.Trim(), out var wrong) is not var (part, narrowing)) return wrong;
+                if (PlaceAsked(part) != null) continue;
                 if (Try($"`{whole.Trim()}`", part) is { } bad) return bad;
                 if (narrowing != null && Try("the condition", narrowing) is { } badWhere) return badWhere;
             }
