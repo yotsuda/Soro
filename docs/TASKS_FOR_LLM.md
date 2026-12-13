@@ -284,6 +284,8 @@ pivot 稼働 from 全体
 ```
 
 - Of one writer: `where 発信 = "UiPath.Service.UserHost"` and `rows 区間 = runs(時刻 gap 5min)`.
+- What `rows` names with a formula is a column its `where` reads too: `rows 終了コード = match(内容,
+  "exit code (-?\d+)")` and `where 終了コード not in ("0", "1")`, the formula written once.
 - A row of it by what it is: `first(稼働 where 発信 = "…" and 前の区間から > 1h).開始`; kept by a name,
   `value 復帰 = first(稼働 where …)` (a row of a pivot is a `value`, not a `mark`).
 - A gap between runs is when nothing was written, which is not when nothing ran: of a writer that

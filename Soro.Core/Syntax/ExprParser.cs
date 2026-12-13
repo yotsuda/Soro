@@ -329,10 +329,26 @@ public sealed class ExprParser
 
         if (aggregate)
         {
-            if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
+            // `min((全体 where 内容 has "x").時刻)`: the column of the rows of a table a condition keeps, in brackets, as
+            // `around` takes its moments. The same as `min(全体.時刻 where 内容 has "x")`, and read as that. (It was
+            // "expected ')' but found 'where'" to one who had just written the other. DESIGN.md §11.151.)
+            if (IsSym("(") && _pos + 2 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name && At(2, "where"))
+            {
+                int start = Cur.Start;
+                _pos++;
+                var table = Take();
+                _pos++;
+                where = Coalesce();
+                Expect(")");
+                if (!IsSym(".")) throw new SyntaxException($"after ({table.Text} where …), the column of those rows: {name.Text}(({table.Text} where …).COLUMN), or {name.Text}({table.Text}.COLUMN where …)");
+                _pos++;
+                int end0 = Cur.End;
+                arg = new PathExpr([new NameSeg(table.Text), new NameSeg(ExpectName())], start, end0);
+            }
+            else if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
             // percentile(ms, 95%): which percentile, right after the column, as Excel's PERCENTILE(array, k) says it.
             if (name.Text == "percentile" && IsSym(",")) { _pos++; args.Add(Coalesce()); }
-            if (IsWord("where")) { _pos++; where = Coalesce(); }
+            if (IsWord("where")) { _pos++; var more = Coalesce(); where = where == null ? more : Binary("and", where, more); }
             // `first(全体 where 内容 has "timed out" after 印)`, `last(実行 before 開始)`: of the rows after (before) a row or a
             // time, by the table's time: what came next, what came last before. One more condition of the rows, with
             // `and` (DESIGN.md §11.131: written as `… and 時刻 > 印.時刻`, it was long enough to be left for a line

@@ -109,4 +109,26 @@ public class TwentySixthTimeTests
         // A book of no file is not told.
         Assert.DoesNotContain("No page yet", BookWriter.Propose(Path.Combine(dir, "d.soro"), "value a = 1\n", null).Message);
     }
+
+    [Fact]
+    public void A_few_broken_bytes_do_not_make_a_file_another_encoding_and_an_aggregate_takes_rows_in_brackets()
+    {
+        // (The title of a window cut in the middle of a character: one broken byte among five characters of Japanese, and
+        // the whole log was read as Shift_JIS.)
+        var dir = TestDirs.New();
+        var cut = Encoding.UTF8.GetBytes("[2026-12-13 10:00:00] Tab 'Steam パ");
+        var bytes = cut[..^1].Concat(Encoding.UTF8.GetBytes("': slow\n[2026-12-13 10:00:01] 終了しました\n[2026-12-13 10:00:02] plain\n")).ToArray();
+        File.WriteAllBytes(Path.Combine(dir, "web.txt"), bytes);
+        var wb = new Workbook("table w from \"web.txt\"\n  format \"[{時刻:datetime}] {内容}\"\n  col 語 = match(内容, \"^(\\S+)\")\npivot 語別 from w\n  rows 頭 = left(内容, 3)\n  where 頭 != \"pla\"\n  col n = count()\n", dir);
+        NoErrors(wb);
+        Assert.Equal("終了しました", Column(wb, "w", "内容")[1]);
+        Assert.Contains("=> 1", wb.Query("count(w where 内容 has \"Steam\")"));
+        // An aggregate of the rows a condition keeps, in brackets as `around` takes its moments: the same as the other way.
+        Assert.Contains("=> 2026-12-13 10:00:01", wb.Query("min((w where 内容 has \"終了\").時刻)"));
+        Assert.Contains("=> 2026-12-13 10:00:01", wb.Query("min(w.時刻 where 内容 has \"終了\")"));
+        Assert.Contains("=> 1", wb.Query("count((w where 語 != \"plain\").時刻 where 内容 has \"slow\")"));
+        Assert.Contains("the column of those rows", wb.Query("min((w where 内容 has \"終了\"))"));
+        // What a pivot's `rows` names with a formula is read by its `where`: the formula is written once.
+        Assert.Equal(2, wb.FindTable("語別")!.RowCount);
+    }
 }

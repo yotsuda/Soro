@@ -137,7 +137,10 @@ public sealed partial class CsvFile
             if (System.Text.Rune.DecodeFromUtf8(rest, out _, out int used) == System.Buffers.OperationStatus.Done) other++; else broken++;
             rest = rest[used..];
         }
-        if (broken * 10 <= other || broken == 0) return (Encoding.UTF8, 0);
+        // (Twice as many that read as that do not, not ten times: a log of little that is not ASCII, with the title of a
+        // window cut in the middle of a character, was one broken byte among five characters, and was read whole as
+        // Shift_JIS, its Japanese unreadable. Text in Shift_JIS has next to none that reads as UTF-8. DESIGN.md §11.151.)
+        if (broken * 2 <= other || broken == 0) return (Encoding.UTF8, 0);
 
         // Neither UTF-16 nor UTF-8: an older encoding, which only the look of the text can tell. A
         // detector that knows how each language's text looks is asked (UTF.Unknown, from Mozilla's).
