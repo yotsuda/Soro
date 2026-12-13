@@ -1675,13 +1675,25 @@ public sealed partial class Workbook
                 + $": first({text}) or last({text}) takes one of them by the order of the rows, countDistinct({text}) says how many there are");
         }
         IReadOnlyList<int> order = rows;
+        // Of a pivot that says how its rows are listed (`sort`, `top`): in that order, of those rows, as first(PIVOT) goes
+        // over them. (first(p.g) was of the groups as they came, and first(p).g of them as listed: two values for one thing.)
+        if (Ordered(source))
+        {
+            var listed = Listed(source);
+            if (rows is AllRows) order = listed;
+            else
+            {
+                var among = rows.ToHashSet();
+                order = [.. listed.Where(among.Contains)];
+            }
+        }
         if (call.Sort != null)
         {
             var col = source.Find(call.Sort);
             if (col == null) return Err("SR213", $"'{source.Name}' has no column '{call.Sort}' to sort by (columns: {ColumnNames(source)})");
             bool bad = false;
-            var keys = rows.ToDictionary(r => r, r => Read(source, r, col));
-            order = [.. rows.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
+            var keys = order.ToDictionary(r => r, r => Read(source, r, col));
+            order = [.. order.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
             {
                 var o = Order(keys[p.r], keys[q.r]);
                 if (o == null) bad = true;

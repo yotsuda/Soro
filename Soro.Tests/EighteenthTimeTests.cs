@@ -132,6 +132,43 @@ public class EighteenthTimeTests
         Assert.Throws<NotSupportedException>(() => excel.ForColumn(wb.FindTable("robot")!, wb.FindTable("robot")!.Find("初版")!));
     }
 
+    [Fact]
+    public void The_first_value_of_a_pivot_is_of_its_rows_as_it_lists_them()
+    {
+        // A pivot whose `sort` lists its rows otherwise than they came (Js 2, Svc 6: Svc first), and one that keeps one.
+        var wb = Calc("""
+            pivot 数 from robot
+              rows 発信
+              col 件数 = count()
+              sort 件数
+            pivot 上 from robot
+              rows 発信
+              col 件数 = count()
+              sort 件数 desc
+              top 1
+            pivot 元 from robot
+              rows 発信
+              col 件数 = count()
+
+            """);
+        NoErrors(wb);
+        // (first(数.発信) was of the groups as they came, first(数).発信 of them as listed: two values for one thing.)
+        foreach (var (p, first, last) in new[] { ("数", "Js", "Svc"), ("上", "Svc", "Svc"), ("元", "Svc", "Js") })
+        {
+            Assert.Contains($"=> \"{first}\"", Asked(wb, $"first({p}.発信)"));
+            Assert.Contains($"=> \"{first}\"", Asked(wb, $"first({p}).発信"));
+            Assert.Contains($"=> \"{last}\"", Asked(wb, $"last({p}.発信)"));
+            Assert.Contains($"=> \"{last}\"", Asked(wb, $"last({p}).発信"));
+        }
+        // With a condition, and by a column of its own: among the rows listed.
+        Assert.Contains("=> \"Svc\"", Asked(wb, "first(数.発信 where 件数 > 2)"));
+        Assert.Contains("=> empty", Asked(wb, "first(上.発信 where 件数 < 6)"));
+        Assert.Contains("=> \"Svc\"", Asked(wb, "last(数.発信 sort 件数)"));
+        // What adds up has every row of it, as before: `top` is how it is listed.
+        Assert.Contains("=> 2", Asked(wb, "count(上)"));
+        Assert.Contains("SR307", Asked(wb, "only(上.発信)"));
+    }
+
     // ---- what a question says ----
 
     [Fact]
