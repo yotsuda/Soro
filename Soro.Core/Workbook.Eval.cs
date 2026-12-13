@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Soro.Syntax;
 
 namespace Soro;
@@ -1028,12 +1029,12 @@ public sealed partial class Workbook
     internal static readonly string[] FunctionNames =
     [
         "if", "round", "abs", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
-        "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "rowOf", "hex", "shape", "level", "exception", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
+        "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "rowOf", "above", "hex", "shape", "level", "exception", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "lineCount", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next",
     ];
 
-    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, leftOf, rightOf, leftOfLast, rightOfLast, rowOf, hex, shape, level, exception, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, leftOf, rightOf, leftOfLast, rightOfLast, rowOf, above, hex, shape, level, exception, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -1079,6 +1080,84 @@ public sealed partial class Workbook
 
     readonly Dictionary<TableData, Dictionary<string, (int[] Lines, int[] Rows)>> _rowsBegun = new();
 
+    // `above("\{Update Device: ([^}]+)\}")`: of a row of a table of lines, what the nearest line above it in its file
+    // that the pattern finds holds (its group; without one, all it finds). No further up than the section the line is
+    // in, where a table of sections reads the file. The heading a line stands under: a line of `!!!` says what went
+    // wrong, and a line some way above it of what (a device, a step, a target). A section is its lines' section
+    // (rowOf); this is what they stand under inside it. DESIGN.md §11.159.
+    Value LineAbove(CallExpr c, Ctx ctx)
+    {
+        const string usage = "above(\"PATTERN\"): what the nearest line above this row's line in its file that the pattern finds holds (above(\"\\{Update Device: ([^}]+)\\}\"))";
+        if (c.Args.Count != 1) return Err("SR216", usage);
+        var said = Eval(c.Args[0], ctx);
+        if (said is ErrorValue) return said;
+        if (said is not TextValue { S: var pattern }) return Err("SR216", usage);
+        var on = ctx;
+        while (on != null && on.Table == null) on = on.Outer;
+        if (on?.Table is not { } t) return Err("SR216", "above(\"PATTERN\") is said of a row of a table that reads a file: " + usage);
+        if (RowPlace(t, on.Row) is not var (file, line)) return EmptyValue.Instance;
+        Regex rx;
+        lock (_above)
+        {
+            if (!_above.TryGetValue(pattern, out rx!))
+            {
+                try { rx = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1)); }
+                catch (ArgumentException e) { return Err("SR303", $"'{pattern}' is not a pattern: {e.Message}"); }
+                if (_above.Count >= 64) _above.Clear();
+                _above[pattern] = rx;
+            }
+        }
+        // (The section the line is in: of a table of sections that reads the file, the last that begins at or before it.)
+        int bound = 0;
+        foreach (var sections in Tables)
+        {
+            if (!sections.Decl.Sections.Contains("\tbegin") || !sections.Built || ReferenceEquals(sections, t)) continue;
+            if (!sections.Files.Contains(file, StringComparer.OrdinalIgnoreCase)) continue;
+            Note(sections.Rows);
+            if (Begun(sections).TryGetValue(file, out var rows))
+            {
+                int k = Array.BinarySearch(rows.Lines, line);
+                if (k < 0) k = ~k - 1;
+                if (k >= 0) bound = rows.Lines[k];
+            }
+            break;
+        }
+        // (Upward, some hundreds of lines at a time: what is looked for is mostly near. No more than a hundred thousand.)
+        const int Step = 400, Most = 100_000;
+        try
+        {
+            for (int end = line; end > bound && line - end < Most;)
+            {
+                int from = Math.Max(bound, end - Step);
+                if (WholeLines.Read(file, from, end - from) is not { } got) return EmptyValue.Instance;
+                for (int i = Math.Min(got.Length, end - from) - 1; i >= 0; i--)
+                    if (rx.Match(got[i]) is { Success: true } m) return new TextValue((m.Groups.Count > 1 ? m.Groups[1].Value : m.Value).Trim());
+                end = from;
+            }
+        }
+        catch (RegexMatchTimeoutException) { return Err("SR303", $"the pattern '{pattern}' took too long"); }
+        return EmptyValue.Instance;
+    }
+
+    readonly Dictionary<string, Regex> _above = new(StringComparer.Ordinal);
+
+    Dictionary<string, (int[] Lines, int[] Rows)> Begun(TableData of)
+    {
+        lock (_rowsBegun)
+        {
+            if (_rowsBegun.TryGetValue(of, out var known)) return known;
+            var by = new Dictionary<string, List<(int Line, int Row)>>(StringComparer.OrdinalIgnoreCase);
+            for (int row = 0; row < of.RowCount; row++)
+            {
+                if (RowPlace(of, row) is not var (theirs, at)) continue;
+                if (!by.TryGetValue(theirs, out var list)) by[theirs] = list = [];
+                list.Add((at, row));
+            }
+            var begun = by.ToDictionary(f => f.Key, f => f.Value.OrderBy(x => x.Line).ToList() is var sorted ? (sorted.Select(x => x.Line).ToArray(), sorted.Select(x => x.Row).ToArray()) : default, StringComparer.OrdinalIgnoreCase);
+            return _rowsBegun[of] = begun;
+        }
+    }
+
     Value AfterOrBefore(CallExpr c, Ctx ctx)
     {
         var on = ctx;
@@ -1115,6 +1194,7 @@ public sealed partial class Workbook
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2) return AfterOrBefore(c, ctx);
         if (c.Name == "rowOf") return RowAround(c, ctx);
+        if (c.Name == "above") return LineAbove(c, ctx);
         // (`内容 line has all ("a", "b")`: see the parser.)
         if (TextFunctions.Contains(c.Name) || c.Name == "lineHas") return TextFunction(c, ctx);
         switch (c.Name)

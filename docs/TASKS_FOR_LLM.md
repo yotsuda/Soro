@@ -212,11 +212,13 @@ table 全体 from studio, robot, oidc, 実行
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
 | what came before | `last(全体 where … before 印)` |
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s` |
-| a row whole | `全体 at Robot.log:69864`; of a long one, its lines written some way, `全体 at Robot.log:69864 lines "^!!!"`, or a part, `… lines 70000..70100` (each with its line of the file) |
+| a row whole | `全体 at Robot.log:69864`; of a long one, its lines written some way, `全体 at Robot.log:69864 lines "^!!!"`, a part, `… lines 70000..70100`, or the lines about one of them, `… at Robot.log:70050 context 25` (each with its line of the file) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 
 - The order of a question: the table, `col` (a formula several parts read, written once), `show`,
-  `where`, `by`, `having`, `sort`, `top`. Without `sort`, the groups of the most rows first.
+  `where`, `by`, `having`, `sort`, `top`. Without `sort`, the groups of the most rows first. `by`
+  takes a column, a formula of a row (`by 日 = 時刻.date`), or a name `show` gives one (`show 日 =
+  時刻.date, n = count() by 日`).
 - **A condition asked again and again is a column**: `col 失敗 = 状態 = "FAILURE"` is true or false,
   and `count(節 where 失敗 and コード = …)`, `where not 失敗` read it. (A table of its rows, when the
   rows themselves are looked at.)
@@ -490,7 +492,7 @@ Why the rules above are there. Each of these happened to a session that used Sor
   `first(TABLE where … sort COLUMN desc)`, not by the day it happened to be on.
 - **A section that ended well held the errors**: `状態 = "FAILURE"` alone missed a device that did not
   start, four times. `level "^!!!" Error, …` for the section, and the lines themselves as a table
-  (`lines "^!!!"`, `rowOf(節)`), counted by `shape`.
+  (`table 印行 from 節 lines "^!!!"`), counted by `shape`; what each stands under, `above("…")`.
 - **Files written over the same hours were read one after another**: `first(studio where 時刻 >= …)`
   gave a row of 14:15:20 where one of 14:13:41 was. (The files of a pattern are now put together by
   time; files named one by one are not, and SR261 says so.)

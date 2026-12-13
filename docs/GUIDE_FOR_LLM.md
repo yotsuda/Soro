@@ -204,21 +204,24 @@ table 節 from "setupapi*.log"
 - **How grave a section is, by its lines**: `level "^!!!" Error, "^!\s" Warn` under the table makes
   the column `重さ`: the first written that finds a line, else Info. `重さ = "Error"` then finds the
   section that ends well with errors in it, as it finds the rows of any log.
-- **The lines inside the sections, each a row**: a table of its own from the same files, `lines`
-  for which lines and a `format` for their columns, and `rowOf(節)` for the section each is in:
+- **The lines inside the sections, each a row**: `from` the table of sections, `lines` for which of
+  its lines. It has every column of the section each line is in (its title, its time, who wrote
+  it, how it ended), and its own by a `format` or `pattern` under it (without one, the line is `内容`):
 
   ```
-  table 印行 from "setupapi*.log"
-    lines "^!!!"
+  table 印行 from 節 lines "^!!!"
     format "!!!  {発信}: {内容}"
-    col 題 = rowOf(節).題
-    col 時刻 = rowOf(節).時刻
+    col 装置 = above("\{Update Device: ([^}]+)\}")
     sort 時刻
   ```
 
   `印行 show count() by 型 = shape(内容)` is then every such line by its kind (a count of them a
   section, `matchCount`, does not say what they are; `match` gives the first of a section alone).
-  `at` of such a row is the line itself.
+  `at` of such a row is the line itself; the lines about it, `印行 at FILE:LINE context 25`.
+- `above("PATTERN")`: what the nearest line above the row's line that the pattern finds holds (its
+  group), no further up than the section: the heading a line stands under (a device, a step).
+- `rowOf(節)` is the section a line is in, for a table of lines written by hand from the files
+  (`from "FILES"` with `lines`): `rowOf(節).題`.
 - How a file is written (UTF-8, Shift_JIS) is told from the file; nothing is written for it.
 
 **In a `format`**:

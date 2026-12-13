@@ -181,7 +181,7 @@ public static class Inspector
             written.AppendLine($"table <name> from {name}");
             foreach (var l in sections) written.AppendLine(l);
             written.AppendLine();
-            written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(内容, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `内容 line has all (\"a\", \"b\")` for a line that holds both; how grave a section is by its lines, `level \"^!!!\" Error, \"^!\\s\" Warn` (a column 重さ); the lines themselves as rows, a table of their own from the same file with `lines \"^!!!\"` and a `format`, and `col 題 = rowOf(<name>).題` for the section each is in; `col 種類 = leftOf(題, \" - \")`.");
+            written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(内容, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `内容 line has all (\"a\", \"b\")` for a line that holds both; how grave a section is by its lines, `level \"^!!!\" Error, \"^!\\s\" Warn` (a column 重さ); the lines themselves as rows, `table NAME from <name> lines \"^!!!\"` (with the columns of the section each is in; a `format` under it for its own), and what such a line stands under, `col 装置 = above(\"\\{Update Device: ([^}]+)\\}\")`; `col 種類 = leftOf(題, \" - \")`.");
             return written.ToString().TrimEnd();
         }
         var sb = new StringBuilder();
@@ -554,11 +554,9 @@ public static class Inspector
             if (Regex.Match(k.Start, "^\\s*col 目印行 = matchCount\\(内容, \"(\\^[^\"]+)\"\\)", RegexOptions.Multiline) is { Success: true } marked)
             {
                 book.AppendLine();
-                book.AppendLine($"table {names[i]}_行 from \"{from}\"" + (but != null ? " except " + string.Join(", ", but.Select(b => $"\"{b}\"")) : ""));
-                book.AppendLine($"  lines \"{marked.Groups[1].Value}\"");
+                // (With every column of its section, by `from TABLE lines`: who wrote it, how it ended, its code.)
+                book.AppendLine($"table {names[i]}_行 from {names[i]} lines \"{marked.Groups[1].Value}\"");
                 book.AppendLine($"  pattern \"{marked.Groups[1].Value}\\s*(?<内容>.*)$\"");
-                book.AppendLine($"  col 題 = rowOf({names[i]}).題");
-                book.AppendLine($"  col 時刻 = rowOf({names[i]}).時刻");
                 book.AppendLine("  sort 時刻");
             }
             book.AppendLine();

@@ -225,7 +225,7 @@ public sealed partial class Workbook
         return Length(m.Groups["before"]) is { } before && Length(m.Groups["after"]) is { } after ? (before, after) : null;
     }
     const string WindowHow = "a length of time: `within 30s` (or 5min, 2h), or `before 10s after 3min`";
-    static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+(.+?):(\d+)(?:\s+lines\s+(?:""(?<only>.*)""|(?<from>\d+)\s*\.\.\s*(?<to>\d+)))?$", RegexOptions.CultureInvariant);
+    static readonly Regex WholeRowQuery = new(@"^(\S+)\s+at\s+(.+?):(\d+)(?:\s+lines\s+(?:""(?<only>.*)""|(?<from>\d+)\s*\.\.\s*(?<to>\d+))|\s+context\s+(?<about>\d+))?$", RegexOptions.CultureInvariant);
 
     static string? MixedIn(string text)
     {
@@ -391,6 +391,39 @@ public sealed partial class Workbook
     /// <summary>The most characters it gives of one (its first lines, and how to ask for the rest), and the most lines of those asked by a pattern.</summary>
     public const int MostWholeCharacters = 24000, MostChosenLines = 300;
 
+    // The ways of a pattern: what stands between the `|` at its outermost, `(a|b|c)` and `a|b|c`. One: no `|` there.
+    static List<string> Ways(string pattern)
+    {
+        string p = pattern;
+        // (One pair of brackets around all of it is taken off.)
+        if (p.Length > 2 && p[0] == '(' && p[^1] == ')' && !p.StartsWith("(?", StringComparison.Ordinal))
+        {
+            int depth = 0, closes = -1;
+            for (int i = 0; i < p.Length && closes < 0; i++)
+            {
+                if (p[i] == '\\') { i++; continue; }
+                if (p[i] == '(') depth++;
+                else if (p[i] == ')' && --depth == 0) closes = i;
+            }
+            if (closes == p.Length - 1) p = p[1..^1];
+        }
+        var ways = new List<string>();
+        int level = 0, from = 0;
+        bool inClass = false;
+        for (int i = 0; i < p.Length; i++)
+        {
+            char c = p[i];
+            if (c == '\\') { i++; continue; }
+            if (inClass) { if (c == ']') inClass = false; continue; }
+            if (c == '[') inClass = true;
+            else if (c == '(') level++;
+            else if (c == ')') level--;
+            else if (c == '|' && level == 0) { ways.Add(p[from..i]); from = i + 1; }
+        }
+        ways.Add(p[from..]);
+        return [.. ways.Where(w => w.Length > 0)];
+    }
+
     // `全体 at Robot.log:69864`: the row written at that line, whole, as the file has it: its line and the lines under it
     // up to the next row (a stack trace whose end is past the 500 characters a cell keeps, DESIGN.md §11.106).
     string? WholeRow(string text)
@@ -426,6 +459,9 @@ public sealed partial class Workbook
             catch (ArgumentException e) { return $"'{asked.Groups["only"].Value}' is not a pattern: {e.Message}"; }
         }
         (int From, int To)? part = asked.Groups["from"].Success ? (int.Parse(asked.Groups["from"].Value), int.Parse(asked.Groups["to"].Value)) : null;
+        // (`… context 25`: so many lines before and after the line asked, of the row it is in. The line of a row of a
+        // table of lines (`lines "^!!!"`) is what its `at` gives: the lines about it, without a sum done by hand. §11.159.)
+        if (asked.Groups["about"].Success && int.TryParse(asked.Groups["about"].Value, out int about)) part = (Math.Max(1, line - about), line + about);
         bool some = only != null || part != null;
         int most = some ? int.MaxValue : MostWholeLines, all = 0;
         // (A line within a row, under its first: the row from its first line. The lines before the line asked are kept
@@ -472,7 +508,20 @@ public sealed partial class Workbook
             }
             string what = part is var (a, b) ? $"lines {a} to {b}" : $"the lines written `{asked.Groups["only"].Value}`";
             if (found == 0) return $"{name}:{start}, a row of {all:#,0} lines (to line {start + all - 1}){within}: none of {what}";
-            return $"{name}:{start}, a row of {all:#,0} lines (to line {start + all - 1}){within}: {what}, {found:#,0}{(found > chosen.Count ? $", the first {chosen.Count}" : "")}:\n" + string.Join("\n", chosen);
+            // (Of more than are shown, by a pattern of several ways: how many of each, to ask for fewer. A pattern of five
+            // found 12,722 lines, 12,000 of them by one of the five. §11.159.)
+            string byWay = "";
+            if (found > chosen.Count && only != null && Ways(asked.Groups["only"].Value) is { Count: > 1 } ways)
+            {
+                var each = new List<string>();
+                foreach (var way in ways)
+                {
+                    try { var one = new Regex(way, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)); each.Add($"`{way}` {lines.Count(l => one.IsMatch(l.TrimEnd())):#,0}"); }
+                    catch (Exception e) when (e is ArgumentException or RegexMatchTimeoutException) { }
+                }
+                if (each.Count > 1) byWay = $"\n  (of them, by the ways of the pattern: {string.Join(", ", each)})";
+            }
+            return $"{name}:{start}, a row of {all:#,0} lines (to line {start + all - 1}){within}: {what}, {found:#,0}{(found > chosen.Count ? $", the first {chosen.Count}" : "")}:\n" + string.Join("\n", chosen) + byWay;
         }
         // (No more than is read at once: a section of 2,002 lines, 190 thousand characters, was more than an answer
         // holds, and its lines were read outside Soro. The first of them, and how to ask for the rest.)
@@ -1456,6 +1505,22 @@ public sealed partial class Workbook
     /// pivot made for the question and thrown away: the book is not changed. Null for a question that is not one.
     /// </summary>
     /// <para><paramref name="into"/>: what it came to as a table, for a text that quotes it (given only when it is answered).</para>
+    // `show 日 = 時刻.date, 件数 = count() … by 日`: a key that is no column of the table and is a name `show` gives is
+    // what `show` says it is, `by 日 = 時刻.date`, as `sort` and `having` read the names `show` gives (and as SQL groups
+    // by a name its SELECT gives). It was refused: "no column '日' to group by". DESIGN.md §11.159.
+    static void NamedInShow(List<string> shown, List<string> keys, Func<string, bool> isColumn)
+    {
+        for (int k = 0; k < keys.Count; k++)
+        {
+            string key = keys[k].Trim();
+            if (!Regex.IsMatch(key, @"^[\p{L}_][\p{L}\p{Nd}_]*$") || isColumn(key)) continue;
+            int at = shown.FindIndex(s => Regex.IsMatch(s, $@"^\s*{Regex.Escape(key)}\s*=(?!=)"));
+            if (at < 0) continue;
+            keys[k] = shown[at].Trim();
+            shown.RemoveAt(at);
+        }
+    }
+
     string? Grouped(string text, int maxRows, GroupsShown? into = null)
     {
         if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong, sort, around, having)) return null;
@@ -1473,6 +1538,7 @@ public sealed partial class Workbook
             if (moments.Count <= MostMomentsApart)
                 aboutWhere = string.Join(" or ", moments.Select(m => $"{(moments.Count > 1 ? "(" : "")}{time.Name} >= {Format(new DateTimeValue(m - window.Before))} and {time.Name} <= {Format(new DateTimeValue(m + window.After))}{(moments.Count > 1 ? ")" : "")}"));
         }
+        NamedInShow(what, keys, name => table.Find(name) != null);
         // (A key named again among what is shown, as SQL writes it in its SELECT: the key stands first all the same.)
         var asked = what.Where(a => !keys.Contains(a) && !keys.Any(k => Regex.IsMatch(k, $@"^{Regex.Escape(a)}\s*=(?!=)"))).ToList();
         if (asked.Count == 0) asked = ["count()"];
@@ -1777,6 +1843,7 @@ public sealed partial class Workbook
         var formulas = new List<string>();
         if (GroupParts(query) is var (_, what, condition, keys, _, _, _, _, _))
         {
+            NamedInShow(what, keys, columns.Contains);
             if (condition.Length > 0) formulas.Add(condition);
             foreach (var item in keys.Concat(what))
                 formulas.Add(Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item);

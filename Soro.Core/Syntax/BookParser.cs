@@ -187,6 +187,30 @@ public static partial class BookParser
                     else if (from is { Parts.Count: > 0 } && from.Parts.All(p => p.Alias != c.OfSource))
                         Say(c.At, "SR110", $"'{c.OfSource}' is no source of '{from.Name}' (sources: {string.Join(", ", from.Parts.Select(p => p.Alias))})");
                 }
+            // The lines inside the rows of another table (`from 節 lines "^!!!"`): its files, and each of its columns by
+            // rowOf. After the sections are made: the columns their `find` and `level` make are theirs too.
+            foreach (var t in Book.Tables.Where(t => t.LinesOf != null))
+            {
+                var of = Book.Tables.FirstOrDefault(x => x.Name == t.LinesOf);
+                if (of?.SourceFile == null || of.Pattern == null || of.LinesOf != null)
+                {
+                    Say(t.At, "SR110", of == null ? $"'{t.LinesOf}' is no table of the book: `from TABLE lines \"PATTERN\"` is the lines inside the rows of a table that reads a text file"
+                        : $"'{t.LinesOf}' reads no text file by a `begin`, `format` or `pattern`: `from TABLE lines \"PATTERN\"` is the lines inside the rows of a table that does (the sections of a log)");
+                    (t.SourceFile, t.Pattern, t.Lines) = (null, null, null);
+                    continue;
+                }
+                t.SourceFile = of.SourceFile;
+                t.Except.AddRange(of.Except);
+                t.Pattern ??= "^(?<内容>.*)$";
+                var own = PatternRows.Names(t.Pattern, t.Rest).Concat(t.Cols.Select(c => c.Name)).ToHashSet();
+                int at = 0;
+                foreach (var name in PatternRows.Names(of.Pattern).Where(n => n != PatternRows.Unkept).Concat(of.Cols.Select(c => c.Name)).Distinct())
+                {
+                    if (own.Contains(name) || name == of.Rest) continue;
+                    string formula = $"rowOf({of.Name}).{name}";
+                    t.Cols.Insert(at++, t.At.Read($"lines {name} = {formula}", () => new ColDecl(name, t.At) { Formula = ExprParser.Parse(formula) }));
+                }
+            }
             foreach (var t in Book.Tables.Where(t => t.Day != null && t.Clocks.Length == 0))
                 Say(t.DayAt!, "SR110", "`day` gives a day to the times a format reads as {NAME:time}: format \"{時刻:time} [{重さ}] {内容}\"");
             foreach (var pivot in Book.Tables.Where(t => t.IsPivot && t.PivotRowsMade.Count > 0))
@@ -591,6 +615,7 @@ public static partial class BookParser
                     var head = s.Read("table", () => Head(rest, s));
                     var table = new TableDecl(head.Name, s) { SourceFile = head.SourceFile, SourceTable = head.SourceTable };
                     table.Except.AddRange(head.Except);
+                    if (head.LinesOf != null) (table.LinesOf, table.Lines) = (head.LinesOf, head.Lines);
                     table.Parts.AddRange(head.Parts);
                     table.Shape.Add(s);
                     book.Tables.Add(table);
@@ -1165,6 +1190,9 @@ public static partial class BookParser
     {
         /// <summary>`from "*.txt" except "cef_log*", "runprocess_log.txt"`: the files a pattern finds that the table does not read.</summary>
         public List<string> Except { get; init; } = [];
+        /// <summary>`from 節 lines "^!!!"`: the table of sections whose lines these are, and which of them.</summary>
+        public string? LinesOf { get; init; }
+        public string? Lines { get; init; }
     }
 
     static TableHead Head(string rest, Statement s)
@@ -1177,6 +1205,17 @@ public static partial class BookParser
         if (!tail.StartsWith("from ")) throw new SyntaxException("write: table NAME, table NAME from FILE.csv, or table NAME from TABLE");
         // (A name in quotes is as written: a path with spaces, or one that starts with a drive, C:/Logs/**/*.log.)
         static string Unquoted(string s) => s.Length >= 2 && s[0] == '"' && s[^1] == '"' ? s[1..^1] : s;
+        // `table 印行 from 節 lines "^!!!"`: the lines inside the rows of a table that reads files (the sections of a log),
+        // those a pattern finds, each a row: read from the same files, with every column of the row each is in (its
+        // title, its time, who wrote it), by their names. Its own columns are what a `format` or `pattern` under it reads
+        // of the line (without one, the line is 内容). The same as `from` the files with `lines` and a `col N =
+        // rowOf(節).N` for each: written so, the files were named twice and the columns copied one by one. §11.159.
+        if (System.Text.RegularExpressions.Regex.Match(tail, "^from\\s+([\\p{L}_][\\p{L}\\p{Nd}_]*)\\s+lines\\s+\"(.*)\"$") is { Success: true } inside)
+        {
+            try { _ = new System.Text.RegularExpressions.Regex(inside.Groups[2].Value); }
+            catch (ArgumentException e) { throw new SyntaxException($"the pattern of `lines` cannot be read: {e.Message}"); }
+            return new TableHead(name, "\u0001" + inside.Groups[1].Value, null, parts) { LinesOf = inside.Groups[1].Value, Lines = inside.Groups[2].Value };
+        }
         // (`from "*.txt" except "cef_log*", "runprocess_log.txt"`: all the files of a folder that are written alike, but
         // for those written otherwise. Forty-five tables of one format were written, one a file. DESIGN.md §11.149.)
         var except = new List<string>();

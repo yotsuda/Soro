@@ -276,6 +276,8 @@ public sealed class TableDecl(string name, Statement at)
     public string? Pattern { get; set; }
     /// <summary>`lines "REGEX"`: of a text read by a pattern, only the lines this finds are read; the others are left out before the pattern (they do not go on the row above either). Null: every line.</summary>
     public string? Lines { get; set; }
+    /// <summary>`table 印行 from 節 lines "^!!!"`: the table whose rows these lines are inside (its files are read, its columns had).</summary>
+    public string? LinesOf { get; set; }
     /// <summary>
     /// `rest NAME`: of a text read by a pattern, the lines under a row that the pattern does not find go into a column
     /// of this name (a stack trace, the message of a log that writes it on the line after its time), not into the last
