@@ -53,6 +53,17 @@ public class TwentySecondTimeTests
         var sorted = new Workbook(book + "  sort 時刻\n", dir);
         Assert.DoesNotContain(sorted.Diagnostics, d => d.Code == "SR261");
         Assert.Contains("=> \"p1\"", Asked(sorted, "first(app where 時刻 > 2026-12-01 10:02:00).内容"));
+        // But a column of the sorted table that goes by the row before or after is calculated in the order of the
+        // files (DESIGN.md §11.47): beside rows shown in the order of time, `next` was of the next line of the file,
+        // and the warning went away with the `sort` it asked for. Said, with where such a column goes by the order shown.
+        var beside = new Workbook(book + "  sort 時刻\n  col 次 = next(内容)\n", dir);
+        Assert.Equal("a2", beside.Format(beside.GetCell(beside.FindTable("app")!, 0, beside.FindTable("app")!.Find("次")!)));
+        var still = Assert.Single(beside.Diagnostics, d => d.Code == "SR261");
+        Assert.Contains("The table is sorted, but its column '次' is calculated in the order of the files", still.Message);
+        Assert.Contains("write it in a table made from this one, `table NAME from app`", still.Message);
+        var made = new Workbook(book + "  sort 時刻\ntable 順 from app\n  col 次 = next(内容)\n", dir);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == "SR261");
+        Assert.Equal("p1", made.Format(made.GetCell(made.FindTable("順")!, 0, made.FindTable("順")!.Find("次")!)));
         // Files written one after another, and a file whose own lines are not in order (two threads): as their writer wrote them.
         Assert.DoesNotContain(new Workbook(book, Dir(("d_App.log", "2026-12-01 10:00:00 => [INFO] [A] [1] a1\n"), ("d_App.2.log", "2026-12-01 10:05:00 => [INFO] [P] [1] p1\n"))).Diagnostics, d => d.Code == "SR261");
         Assert.DoesNotContain(new Workbook(book, Dir(("d_App.log", "2026-12-01 10:00:01 => [INFO] [A] [1] a1\n2026-12-01 10:00:00 => [INFO] [A] [1] a2\n"))).Diagnostics, d => d.Code == "SR261");

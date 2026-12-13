@@ -378,7 +378,11 @@ public sealed partial class Workbook
         foreach (var t in Tables)
         {
             var own = t.Own;
-            if (t.Decl.Sort.Count > 0 || t.Decl.IsPivot || own.Segments.Count == 0 || own.RowCount < 2 || own.Segments.Any(s => s.Outlined != null)) continue;
+            // (Sorted: the rows are in order, but not what the table calculates over them. The columns of a table that
+            // reads files are calculated in the order of the files, DESIGN.md §11.47: a `next` there is of the row
+            // after it in its file, beside rows shown in another order, and nothing said so.)
+            var windows = t.Decl.Sort.Count > 0 ? t.Decl.Cols.Where(c => c.Formula is { } f && Syntax.BookParser.HasWindow(f.Text)).Select(c => c.Name).ToList() : [];
+            if (t.Decl.Sort.Count > 0 && windows.Count == 0 || t.Decl.IsPivot || own.Segments.Count == 0 || own.RowCount < 2 || own.Segments.Any(s => s.Outlined != null)) continue;
             // The column of times: the first of the file's columns whose first row is a day and a time.
             var time = own.Columns.FirstOrDefault(c => c.Raw is FieldColumn && c.Type.Kind is TypeKind.DateTime or TypeKind.Infer && TimeWritten().IsMatch(c.Raw[0]));
             if (time?.Raw is not FieldColumn { Field: var field }) continue;
@@ -403,7 +407,9 @@ public sealed partial class Workbook
             // (Only where a file begins before the one read before it ended. Within a file, the order is the one its writer
             // wrote in: two threads a thousandth apart are no reason for a warning on every log.)
             if (!told || !files) continue;
-            Say(new Diagnostic("SR261", Severity.Warning, $"the rows of '{t.Name}' are not in the order of their times: {(earlier == 1 ? "1 row is" : $"{earlier:#,0} rows are")} earlier than the row before {(earlier == 1 ? "it" : "them")} ({(earlier == 1 ? "" : "the first ")}at {PlaceName(own, firstAt)}, after {PlaceName(own, firstAt - 1)}){(files ? $": its {own.Files.Count} files are read one after another, and some were written over the same hours" : "")}. `first`, `last`, `after`, `before`, `prev` and `next` go by the order of the rows, not by '{time.Name}': write `sort {time.Name}` under the table for the order of time", 0, t.Name), t.Decl.At);
+            Say(new Diagnostic("SR261", Severity.Warning, $"the rows of '{t.Name}' are not in the order of their times: {(earlier == 1 ? "1 row is" : $"{earlier:#,0} rows are")} earlier than the row before {(earlier == 1 ? "it" : "them")} ({(earlier == 1 ? "" : "the first ")}at {PlaceName(own, firstAt)}, after {PlaceName(own, firstAt - 1)}){(files ? $": its {own.Files.Count} files are read one after another, and some were written over the same hours" : "")}. {(windows.Count > 0
+                ? $"The table is sorted, but {(windows.Count == 1 ? $"its column '{windows[0]}' is" : $"its columns {string.Join(", ", windows.Select(w => $"'{w}'"))} are")} calculated in the order of the files, as every column of a table that reads files is (`prev`, `next`, `cumsum`, `runs` go by the row before and after in the file, not by the rows as they are shown): write {(windows.Count == 1 ? "it" : "them")} in a table made from this one, `table NAME from {t.Name}`, where they go by its order"
+                : $"`first`, `last`, `after`, `before`, `prev` and `next` go by the order of the rows, not by '{time.Name}': write `sort {time.Name}` under the table for the order of time, and columns of `prev`, `next`, `cumsum` in a table made from it (`table NAME from {t.Name}`: those of a table that reads files are calculated in the order of the files)")}", 0, t.Name), t.Decl.At);
         }
     }
 

@@ -31,7 +31,7 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 7. Mark the rows that carry the finding (`mark NAME = first(全体 where …)`), and write a `page` whose
    numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand.
 8. Read the findings of the book after each change: SR259 (lines not read), SR261 (files not in the order of
-   time: `sort 時刻`), SR257 (quotes not answered).
+   time: `sort 時刻`, and `prev`/`next` columns in a table made from it), SR257 (quotes not answered).
 
 **Three traps** (each was fallen into by one who had read of it further down):
 - A number looked for with `has "429"` is found inside `14290ms` and ids too: `has word "429"`, of several
