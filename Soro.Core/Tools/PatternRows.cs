@@ -113,7 +113,10 @@ public static partial class PatternRows
             "text" => ".*?",
             // (A log's level, read as level() writes it: INFO, Information and I are Info. DESIGN.md §11.114.)
             "level" => @"[A-Za-z]+",
-            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, text, zone, level"),
+            // (A time written another way than Soro reads one, by how it is written: `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`,
+            // `{時刻:datetime MMM d HH:mm:ss}`. Read by that, and kept as a time is written. DESIGN.md §11.148.)
+            _ when type.StartsWith("datetime ", StringComparison.Ordinal) => "(?>" + StampShape(type["datetime ".Length..].Trim()) + ")",
+            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, text, zone, level (a time written its own way: datetime MM/dd/yyyy HH:mm:ss)"),
         };
         static char Closing(char open) => open switch { '[' => ']', '(' => ')', '<' => '>', '{' => '}', '"' => '"', '\'' => '\'', _ => '\0' };
         var parts = new List<(string? Name, string Text)>();   // a column, or what is written
@@ -206,7 +209,56 @@ public static partial class PatternRows
     public static string[] Clocks(string format) => Typed(format, "time");
 
     /// <summary>The columns a format reads as a day and a time: `{時刻:datetime}`.</summary>
-    public static string[] Times(string format) => Typed(format, "datetime");
+    public static string[] Times(string format) => Typed(format, @"datetime(?:\s[^{}]*)?");
+
+    /// <summary>The columns a format reads as times written their own way, `{時刻:datetime MM/dd/yyyy HH:mm:ss}`: each as `NAME&lt;tab&gt;FORMAT`.</summary>
+    public static string[] Stamps(string format) =>
+        [.. Regex.Matches(format.Replace("{{", "").Replace("}}", ""), @"\{\s*([^{}:]+?)\s*:\s*datetime\s+([^{}]+?)\s*\}").Select(m => m.Groups[1].Value + "\t" + m.Groups[2].Value)];
+
+    // What a time written by a format of .NET looks like on a line: digits for its numbers, letters for the name of a
+    // month or a day, the rest as written (a blank: any blanks).
+    static string StampShape(string how)
+    {
+        var rx = new StringBuilder();
+        for (int i = 0; i < how.Length;)
+        {
+            char ch = how[i];
+            int n = 1;
+            while (i + n < how.Length && how[i + n] == ch) n++;
+            rx.Append(ch switch
+            {
+                'M' or 'd' when n >= 3 => @"\p{L}+",
+                'y' or 'M' or 'd' or 'H' or 'h' or 'm' or 's' => @"\d{1," + Math.Max(n, 2) * (ch == 'y' ? 2 : 1) + "}",
+                'f' or 'F' => @"\d{1,7}",
+                't' => "[AaPp][Mm]?",
+                'z' => @"[+-]\d{2}:?\d{0,2}",
+                ' ' => @"\s+",
+                _ => Regex.Escape(new string(ch, n)),
+            });
+            i += n;
+        }
+        return rx.ToString();
+    }
+
+    // A time read by how it is written, written as Soro reads one. Without its year (a syslog's `Dec 13 10:00:00`): of
+    // the year its file was last written in, or the one before when that would be after it. What cannot be read so
+    // stays as it is (and is then no time, which the column says).
+    static string Stamped(string text, string how, DateTime asOf)
+    {
+        var said = Regex.Replace(text.Trim(), @"\s+", " ");
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        if (how.Contains('z'))
+            return DateTimeOffset.TryParseExact(said, how, culture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var with) ? with.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz", culture) : text;
+        // (A number of the thousandths of any length where the format writes one length: `fff` reads 8, 84, 842.)
+        if (!DateTime.TryParseExact(said, how, culture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var at)
+            && !DateTime.TryParseExact(said, Regex.Replace(how, "f+", "FFFFFFF"), culture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out at)) return text;
+        if (!how.Contains('y') && asOf != default)
+        {
+            at = new DateTime(asOf.Year, at.Month, Math.Min(at.Day, DateTime.DaysInMonth(asOf.Year, at.Month)), at.Hour, at.Minute, at.Second).AddTicks(at.Ticks % TimeSpan.TicksPerSecond);
+            if (at > asOf.AddDays(1)) at = at.AddYears(-1);
+        }
+        return at.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF", culture).TrimEnd('.');
+    }
 
     /// <summary>The columns a format reads as levels: `[{重さ:level}]`.</summary>
     public static string[] Levels(string format) => Typed(format, "level");
@@ -287,7 +339,7 @@ public static partial class PatternRows
                 using var stream = new FileStream(parts[k], FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, room);
                 using var writer = new StreamWriter(stream, new UTF8Encoding(k == 0), room) { NewLine = "\n" };
                 var clock = clocks[k] = clocked == null ? null : new Clock(day, clocked);
-                var piece = pieces[k] = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names, clock, levels);
+                var piece = pieces[k] = new Piece(writer, Reading(pattern), lines == null ? null : Reading(lines), names, clock, levels, info.LastWriteTime);
                 var head = heads[k] = new Head();
                 if (k == 0) piece.Write(names);
                 bool begun = k == 0;
@@ -578,9 +630,11 @@ public static partial class PatternRows
     private static partial Regex GroupRepeated();
 
     // The rows of a piece of the file, as they are written into its CSV file.
-    sealed class Piece(TextWriter writer, Regex rx, Regex? only, string[] names, Clock? clock = null, string[]? levels = null)
+    sealed class Piece(TextWriter writer, Regex rx, Regex? only, string[] names, Clock? clock = null, string[]? levels = null, DateTime asOf = default)
     {
         readonly bool[]? _level = levels == null ? null : [.. names.Select(levels.Contains)];
+        // (Of the columns read as times written their own way, `NAME<tab>FORMAT` among the levels: how each is written.)
+        readonly string?[]? _stamp = levels?.Any(l => l.Contains('\t')) == true ? [.. names.Select(n => levels.FirstOrDefault(l => l.StartsWith(n + "\t", StringComparison.Ordinal))?[(n.Length + 1)..])] : null;
         // Each column's group (-1: the column `rest` names, which no group is), and whether the pattern may find it more
         // than once on a line (a name written twice, or a group inside a repeat): asked once, not of every row.
         readonly int[] _groups = [.. names.Select(rx.GroupNumberFromName)];
@@ -634,6 +688,7 @@ public static partial class PatternRows
                     row[c] = _twice[c] && group.Captures.Count > 1 ? string.Concat(group.Captures.Select(x => x.Value.Trim())) : group.ValueSpan.Trim().ToString();
                 }
                 if (_level != null) for (int c = 0; c < row.Length; c++) if (_level[c]) row[c] = Workbook.Level(row[c]);
+            if (_stamp != null) for (int c = 0; c < row.Length; c++) if (_stamp[c] is { } how) row[c] = Stamped(row[c], how, asOf);
                 _row = row;
                 clock?.Date(_row);
             }
@@ -804,7 +859,69 @@ public static partial class PatternRows
     // DESIGN.md §11.101), and a level in brackets after it (after `=>` too, or straight after the bracket of the time:
     // `[2026-11-11T16:35:40.591][Info]`).
     const string Offset = @"(?:Z|\s?[+-]\d{2}:?\d{2})";
-    static readonly Regex Stamp = new(@"^\[?((?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,7})?)?" + Offset + @"?)\]?(?:\s+|(?=\[))(?:=>\s*)?(\[?(?:TRACE|DEBUG|INFORMATION|INFO|NOTICE|WARNING|WARN|ERROR|FATAL|CRITICAL|VERBOSE|TRC|DBG|INF|WRN|ERR|FTL)\]?)?", RegexOptions.IgnoreCase);
+    static readonly Regex Stamp = new(@"^\[?((?:\d{4}-\d{2}-\d{2}[ T])?\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,7})?)?" + Offset + @"?)\]?(?:[,;|]?\s+|(?=\[))(?:=>\s*)?(\[?(?:TRACE|DEBUG|INFORMATION|INFO|NOTICE|WARNING|WARN|ERROR|FATAL|CRITICAL|VERBOSE|TRC|DBG|INF|WRN|ERR|FTL)\]?)?", RegexOptions.IgnoreCase);
+
+    const string LevelWords = "TRACE|DEBUG|INFORMATION|INFO|NOTICE|WARNING|WARN|ERROR|FATAL|CRITICAL|VERBOSE|TRC|DBG|INF|WRN|ERR|FTL";
+
+    // The ways a line begins with a time that Soro does not read as one, each with how it is written (a format of .NET).
+    // Which of the day and the month comes first, of `09/11/2026`, is told by the values: a first number over 12 is a day.
+    static readonly (Regex Begins, Func<IReadOnlyList<string>, string> How)[] OtherStamps =
+    [
+        (new(@"^\[?(\d{1,2})/(\d{1,2})/(\d{4}) \d{1,2}:\d{2}:\d{2}(?:([:.,])(\d{1,7}))?"), found =>
+        {
+            var ms = found.Select(l => Regex.Match(l, @"^\[?(\d{1,2})/(\d{1,2})/(\d{4}) \d{1,2}:\d{2}:\d{2}(?:([:.,])(\d{1,7}))?")).ToList();
+            bool dayFirst = ms.Any(m => int.Parse(m.Groups[1].Value) > 12) && ms.All(m => int.Parse(m.Groups[2].Value) <= 12);
+            var part = ms.FirstOrDefault(m => m.Groups[4].Success);
+            return (dayFirst ? "dd/MM/yyyy" : "MM/dd/yyyy") + " HH:mm:ss" + (part != null ? part.Groups[4].Value + new string('f', part.Groups[5].Length) : "");
+        }),
+        (new(@"^\[?\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}(?:[.,]\d{1,7})?"), found => "yyyy/MM/dd HH:mm:ss" + (Regex.Match(found[0], @"^\[?[\d/]+ [\d:]+([.,])(\d+)") is { Success: true } m ? m.Groups[1].Value + new string('f', m.Groups[2].Length) : "")),
+        (new(@"^\[?\d{1,2}-\p{L}{3}-\d{4} \d{2}:\d{2}:\d{2}(?:[.,]\d{1,7})?"), found => "dd-MMM-yyyy HH:mm:ss" + (Regex.Match(found[0], @"^\[?\S+ [\d:]+([.,])(\d+)") is { Success: true } m ? m.Groups[1].Value + new string('f', m.Groups[2].Length) : "")),
+        // (A syslog's: no year, the day of one figure after two blanks.)
+        (new(@"^\p{L}{3} [ \d]\d \d{2}:\d{2}:\d{2}"), _ => "MMM d HH:mm:ss"),
+    ];
+
+    // A line that begins with a time written another way than Soro reads one (`09/11/2026 09:16:23:842 …`, a syslog's
+    // `Dec 13 10:00:00 …`): a format that reads it by how it is written, `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`. Or
+    // with no time, a level first, after a number or not (`3 info using npm`, `ERROR: …`, `[WARN] …`): the level and
+    // what it says. Else nothing: it does not look like a log.
+    static (string[] Lines, string? Pattern, string? Format, string? Tags) Wider(string[] lines, List<string> sample)
+    {
+        string? Reads(string format, string? said = null)
+        {
+            Regex rx;
+            try { rx = new Regex(FromFormat(format)); } catch (Syntax.SyntaxException) { return null; }
+            // (Most of the lines: the others go on the row above, as lines under a row do.)
+            return sample.Count(l => rx.IsMatch(l)) * 2 >= sample.Count ? format : null;
+        }
+        foreach (var (begins, how) in OtherStamps)
+        {
+            var found = sample.Where(l => begins.IsMatch(l)).ToList();
+            if (found.Count * 2 < sample.Count) continue;
+            string written = how(found);
+            bool bracketed = found.Count(l => l.StartsWith('[')) * 2 >= found.Count;
+            string time = (bracketed ? "[" : "") + "{時刻:datetime " + written + "}" + (bracketed ? "]" : "");
+            var after = found.Select(l => begins.Replace(l, "").TrimStart(']')).ToList();
+            bool levelBracket = after.Count(l => Regex.IsMatch(l, @"^\s*\[(?:" + LevelWords + @")\]", RegexOptions.IgnoreCase)) * 2 >= after.Count;
+            bool level = levelBracket || after.Count(l => Regex.IsMatch(l, @"^\s*(?:" + LevelWords + @")\b", RegexOptions.IgnoreCase)) * 2 >= after.Count;
+            foreach (var format in new[] { time + " " + (level ? (levelBracket ? "[{重さ:level}] " : "{重さ:level} ") : "") + "{内容}", time + " {内容}" })
+                if (Reads(format) is { } read) return (lines.Count(l => begins.IsMatch(l)) * 2 < lines.Length ? [.. found.Take(8)] : lines, FromFormat(read), read, null);
+        }
+        // A level first. The words of levels differ from one writer to the next (`silly`, `http`): a word in that place
+        // of few values, some of them levels every writer knows.
+        var first = sample.Select(l => Regex.Match(l, @"^(?:(\d+)\s+)?(\[)?([A-Za-z]+)(\])?(:)?\s")).ToList();
+        if (first.Count(m => m.Success) * 10 >= sample.Count * 9)
+        {
+            var words = first.Where(m => m.Success).Select(m => m.Groups[3].Value).ToList();
+            var kinds = words.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            bool numbered = first.Count(m => m.Groups[1].Success) * 10 >= sample.Count * 9;
+            bool levelBracket = first.Count(m => m.Groups[2].Success && m.Groups[4].Success) * 2 >= sample.Count;
+            bool colon = first.Count(m => m.Groups[5].Success) * 2 >= sample.Count;
+            if (kinds.Count <= 12 && words.Count(w => Regex.IsMatch(w, "^(?:" + LevelWords + ")$", RegexOptions.IgnoreCase)) * 4 >= words.Count
+                && Reads((numbered ? "{番号:int} " : "") + (levelBracket ? "[{重さ:level}]" : "{重さ:level}") + (colon ? ": " : " ") + "{内容}") is { } read)
+                return (lines, FromFormat(read), read, "the lines have no time: the rows are in the order they are written in (`line()`), and what is asked by time (`around`, `overview`, a `pair`) is not asked of them");
+        }
+        return (lines, null, null, null);
+    }
 
     /// <summary>
     /// For a text file that is no table as it stands (no commas, no tabs, no rows of JSON): its first lines, and a
@@ -823,7 +940,8 @@ public static partial class PatternRows
         // (Of a log whose lines with a time stand among many without, such as bodies of answers: the lines with a time.)
         var sample = Lines(path).Where(l => l.Trim().Length > 0).Take(2000).ToList();
         var timedLines = sample.Where(l => Stamp.IsMatch(l)).Take(8).ToArray();
-        if (timedLines.Length == 0) return (lines, null, null, null);
+        // (No time as Soro reads one at the start of the lines: one written another way, or a level alone. DESIGN.md §11.148.)
+        if (timedLines.Length == 0) return Wider(lines, sample);
         if (lines.Count(l => Stamp.IsMatch(l)) * 2 < lines.Length) lines = timedLines;
         int timed = lines.Count(l => Stamp.IsMatch(l));
         bool level = lines.Count(l => Stamp.Match(l) is { Success: true } m && m.Groups[2].Success) * 2 >= timed;
@@ -837,7 +955,9 @@ public static partial class PatternRows
         string start = bracketed ? @"^\[" + time + @"\]" : "^" + time;
         // (`2026-12-08T18:06:01.47+09:00 => [INFO] …`: the arrow between the time and the level.)
         bool arrow = lines.Count(l => Stamp.Match(l) is { Success: true } m && l[(m.Groups[1].Index + m.Groups[1].Length)..].TrimStart(']', ' ').StartsWith("=>")) * 2 >= timed;
-        string between = (bracketed ? @"\s*" : @"\s+") + (arrow ? @"=>\s*" : "");
+        // (`2026-09-11 09:32:15, Info   DISM …`: a mark straight after the time, before the blank.)
+        string mark = new[] { ",", ";", "|" }.FirstOrDefault(sign => lines.Count(l => Stamp.Match(l) is { Success: true } m && l[(m.Groups[1].Index + m.Groups[1].Length)..].TrimStart(']').StartsWith(sign)) * 2 >= timed) ?? "";
+        string between = Regex.Escape(mark) + (bracketed || mark.Length > 0 ? @"\s*" : @"\s+") + (arrow ? @"=>\s*" : "");
         var guessed = level ? start + between + @"\[?(?<重さ>[A-Za-z]+)\]?\s+(?:-\s+)?(?<内容>.*)$" : start + between + @"(?<内容>.*)$";
 
         // The same as the line is written: what stands between the parts, as most of the lines write it.
@@ -851,7 +971,7 @@ public static partial class PatternRows
         // (DESIGN.md §11.107). After a time without its day, a column of its own: a time of a day has no zone.)
         bool spacedOffset = Most((l, m) => Regex.IsMatch(m.Groups[1].Value, @"\s[+-]\d{2}:?\d{2}$"));
         string head = (bracketed ? "[" : "") + (dated ? "{時刻:datetime}" + (spacedOffset ? " {時刻:zone}" : "") : "{時刻:time}" + (spacedOffset ? " {時差}" : "")) + (bracketed ? "]" : "")
-            + (arrow ? " => " : spaced ? " " : "")
+            + mark + (arrow ? " => " : spaced || mark.Length > 0 ? " " : "")
             + (level ? (levelBracket ? "[{重さ:level}]" : "{重さ:level}") + (dash ? " - " : " ") : "");
         // (Tags in brackets after the level, `[UiPath.Studio] [4]`: a column each. Counted over every line of the file with
         // a time and a level, not the first few: a line that writes fewer than the format reads goes, unread, onto the row

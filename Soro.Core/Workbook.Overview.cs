@@ -53,7 +53,8 @@ public sealed partial class Workbook
         // Who wrote: the columns of a few values, the fewest first, as many as leave the writers few enough to list.
         var keys = new List<Column>();
         int writers = 1;
-        foreach (var c in columns.Where(c => !ReferenceEquals(c, level) && values.TryGetValue(c, out var of) && of.Count is >= 2 and <= MostWriters).OrderBy(c => values[c].Count))
+        // (Not a column that says something else on nearly every row: of a log of sixteen lines, what each said.)
+        foreach (var c in columns.Where(c => !ReferenceEquals(c, level) && values.TryGetValue(c, out var of) && of.Count is >= 2 and <= MostWriters && of.Count * 5 <= rows.Count).OrderBy(c => values[c].Count))
         {
             if (keys.Count == 3 || writers * values[c].Count > 400) break;
             keys.Add(c);
@@ -80,7 +81,7 @@ public sealed partial class Workbook
         string At(long ticks) => Format(new DateTimeValue(new DateTime(ticks)));
         string Place(int row) => PlaceName(t, row) ?? RowLabel(t, row);
         // (To the thousandth of a second, and no less than one.)
-        static string Usual(long ticks) => SpanSaid(new TimeSpan(Math.Max(1, (long)Math.Round(ticks / (double)TimeSpan.TicksPerMillisecond)) * TimeSpan.TicksPerMillisecond));
+        static string Usual(long ticks) => ticks == 0 ? "at once" : SpanSaid(new TimeSpan(Math.Max(1, (long)Math.Round(ticks / (double)TimeSpan.TicksPerMillisecond)) * TimeSpan.TicksPerMillisecond));
         // (A question of its own, as it would be asked: what it masks and how it says a cell are the same.)
         string Part(string question)
         {

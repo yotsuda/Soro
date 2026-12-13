@@ -902,6 +902,13 @@ public static partial class BookParser
                     table.Clocks = PatternRows.Clocks(text[1..^1]);
                     table.Levels = PatternRows.Levels(text[1..^1]);
                     table.Times = PatternRows.Times(text[1..^1]);
+                    table.Stamps = PatternRows.Stamps(text[1..^1]);
+                    foreach (var stamp in table.Stamps)
+                    {
+                        // (A way to write a time that .NET does not read is said where it is written.)
+                        try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(stamp[(stamp.IndexOf('\t') + 1)..], System.Globalization.CultureInfo.InvariantCulture); }
+                        catch (FormatException) { throw new SyntaxException($"'{stamp[(stamp.IndexOf('\t') + 1)..]}' is no way to write a time: as text() and datetime() take it, {{時刻:datetime MM/dd/yyyy HH:mm:ss}}"); }
+                    }
                     return null;
                 }
 
@@ -1064,7 +1071,10 @@ public static partial class BookParser
             return new TableHead(name, null, null, parts);
         }
         // (Which files there are is found when the book is calculated: a part that is none is said there.)
-        return IsFile(source) ? new TableHead(name, source, null, parts) : new TableHead(name, null, RequireName(source), parts);
+        // (A name in quotes is a file, whatever its ending, or none: a log is `messages`, `syslog`, `app.log.1`. No table
+        // is named in quotes. DESIGN.md §11.148.)
+        bool quoted = tail[5..].Trim() is ['"', .., '"'] said && said.IndexOf('"', 1) == said.Length - 1;
+        return IsFile(source) || quoted ? new TableHead(name, source, null, parts) : new TableHead(name, null, RequireName(source), parts);
     }
 
     // join TABLE [as NAME] [on COLUMN | COLUMN = COLUMN, …]; `left join`, `full join` keep the rows that have none.

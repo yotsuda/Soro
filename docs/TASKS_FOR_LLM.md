@@ -80,6 +80,9 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | a log written as text, the message on the line of the time | `format "{時刻:datetime} [{重さ:level}] {内容}"` |
 | a log that writes its message on the lines under its time | a `format` that reads every [tag] of the line of the time; the lines under go into `内容` |
 | a time without its day, the day in the file's name | `day fileDate()` and `{時刻:time}` |
+| a time written its own way (`09/11/2026 09:16:23:842`, `Dec 13 10:00:00`) | `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`, `{時刻:datetime MMM d HH:mm:ss}`: how it is written, after `datetime` |
+| a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{時刻:datetime}, {重さ:level} {内容}"` |
+| no time, a level first (`3 info using npm`) | `format "{番号:int} {重さ:level} {内容}"`: rows in the order written; nothing is asked of them by time |
 | columns at fixed places | `widths 8, 12, 20` (`soro_inspectFile` gives them) |
 | the Windows event log | written out as CSV first (below) |
 | a line no format says | `pattern "REGEX"`, its named groups the columns |

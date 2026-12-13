@@ -139,7 +139,9 @@ Under `table`:
   does. Empty lines and lines that only rule the table off (`----`) are no rows.
 - **Where the files are**: `*` and `?` within a name, `**` for any folders below
   (`from Logs/**/*.log`). A path in quotes is as written (spaces, a drive):
-  `from "C:/Data/Logs/*.log"`. The book need not stand beside the data.
+  `from "C:/Data/Logs/*.log"`. The book need not stand beside the data. In quotes a name is a file
+  whatever its ending, or with none (`from "messages"`, `from "app.log.1"`), read by the `format`
+  under it.
 - **`folder "C:/Data/Logs"`** at the margin, once: the folder every `from` that is not a whole path
   is found in. A place every PC has in its user's own folder is written so:
   `folder "%LOCALAPPDATA%/UiPath/Logs"` or `~/…` (any variable of the environment, in a `from` too),
@@ -168,6 +170,10 @@ Under `table`:
 **In a `format`**:
 - `{NAME}` runs to the next blank, the last to the end of the line. A blank is any blanks; the rest
   is as written.
+- A time written another way than `2026-12-13 10:00:00` or `…T10:00:00+09:00`: how it is written,
+  after `datetime`, as `text()` takes it: `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`,
+  `{時刻:datetime MMM d HH:mm:ss}` (a syslog's: of the year its file was written in),
+  `[{時刻:datetime dd/MMM/yyyy:HH:mm:ss zzz}]`. `soro_inspectFile` gives it for the ways it knows.
 - `{NAME:TYPE}`: `datetime`, `date`, `time`, `int`, `number`, `word`, `text` (to what follows it),
   `level` (a log's level as `level()` writes it: INFO, Information and I are Info, so logs of
   several writers compare alike).

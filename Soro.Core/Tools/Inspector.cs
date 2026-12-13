@@ -19,7 +19,7 @@ public static class Inspector
         var (lines, pattern, format, tags) = PatternRows.Guessed(path);
         if (pattern == null) return null;
         var sb = new StringBuilder();
-        sb.AppendLine($"{name} is a text, not rows: its lines begin with a time (a log written as text). A table reads each line by a regular expression whose named groups are the columns; a line it does not find goes on the row above (a stack trace under its error).");
+        sb.AppendLine($"{name} is a text, not rows: its lines begin with a time{(format != null && !format.Contains(":datetime") && !format.Contains(":time}") ? ", or with a level" : "")} (a log written as text). A table reads each line by a regular expression whose named groups are the columns; a line it does not find goes on the row above (a stack trace under its error).");
         sb.AppendLine();
         sb.AppendLine("Its first lines:");
         foreach (var line in lines.Select(Workbook.WithoutSecrets)) sb.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
@@ -39,7 +39,7 @@ public static class Inspector
         sb.AppendLine(format != null ? $"  format \"{format}\"" : $"  pattern \"{pattern}\"");
         if (tags != null) sb.AppendLine($"  // {tags}");
         if (format != null) pattern = PatternRows.FromFormat(format);
-        if (ReadAs(path, null, pattern) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}{(apart ? ", 本文: text (the lines under each)" : "")}");
+        if (ReadAs(path, null, pattern, format == null ? null : PatternRows.Stamps(format)) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}{(apart ? ", 本文: text (the lines under each)" : "")}");
         if (apart) sb.AppendLine("  // the message of most lines is on the line after them (the line with the time holds only [tags]): `rest 本文` keeps those lines in a column of their own, and `lines` would leave them out");
         else if (below) sb.AppendLine("  // the message of most lines is on the line after them: it is 内容, for the format reads every [tag] of the line with the time (do not add `lines`, which would leave it out)");
         // (A time of a day, and a day in the name of the file: `day fileDate()` under the table, as the guide writes it,
@@ -49,7 +49,7 @@ public static class Inspector
             sb.AppendLine("  day fileDate()");
             sb.AppendLine("  // the lines have no day: `day fileDate()` gives each time the day the name of the file (or its folder) says, a time an hour or more earlier than the line before being of the next day");
         }
-        else if (!pattern.Contains(@"\d{4}")) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, col 日時 = datetime(fileDate(), 時刻) (fileDate(): the day the name of the file or its folder says)");
+        else if (!pattern.Contains(@"\d{4}") && format?.Contains(":time}") != false) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, col 日時 = datetime(fileDate(), 時刻) (fileDate(): the day the name of the file or its folder says)");
         LogShapes.Describe(sb, path);
         // (A log written on in turn, `Robot.log` and `Robot1.log`: the first line of the older one is where the file begins,
         // not where what it says began. A session nearly took it so. DESIGN.md §11.109.)
@@ -103,7 +103,7 @@ public static class Inspector
     // time is a datetime already, a run of digits a number), with a value of it: so no formula is written to make what
     // is there (DESIGN.md §11.101: `datetime(left(時刻, 27), …)` of a 時刻 read as a datetime failed on every row). Of
     // the rows of the first lines, as a table reads them: a look, not a reading of the whole file.
-    internal static string? ReadAs(string path, string? lines, string pattern)
+    internal static string? ReadAs(string path, string? lines, string pattern, string[]? stamps = null)
     {
         var sample = Path.Combine(Path.GetTempPath(), $"soro-sample-{Guid.NewGuid():N}.csv");
         try
@@ -116,6 +116,8 @@ public static class Inspector
             var said = new List<string>();
             foreach (var c in t.Columns.Where(c => groups.Contains(c.Name)))
             {
+                // (A time written its own way, read by its format: a time, as the table will have it.)
+                if (stamps?.Any(s => s.StartsWith(c.Name + "\t", StringComparison.Ordinal)) == true) { said.Add($"{c.Name}: datetime (read by its format)"); continue; }
                 var values = Enumerable.Range(0, Math.Min(t.RowCount, 200)).Select(r => wb.GetCell(t, r, c)).Where(v => v is not EmptyValue).ToList();
                 var kind = values.GroupBy(KindName).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty";
                 var example = values.FirstOrDefault() is { } v && kind is not ("text" or "empty") ? $" ({wb.Format(v)})" : "";
@@ -334,7 +336,8 @@ public static class Inspector
         {
             var k = kinds[i];
             string from = k.Dir.Length > 0 ? $"{k.Dir}/{k.Pattern}" : k.Pattern;
-            book.AppendLine($"table {names[i]} from {(from.IndexOfAny(['*', '?', ' ']) >= 0 ? $"\"{from}\"" : from)}");
+            // (In quotes: a file whatever its ending, `messages`, `app.log.1`.)
+            book.AppendLine($"table {names[i]} from \"{from}\"");
             if (k.Start.Length > 0) book.AppendLine(k.Start);
             var of = Of(k.Said, k.Start);
             if (of.Time != null) timed.Add((names[i], of.Time, of.Level, of.Message, of.Levels));
