@@ -146,11 +146,18 @@ public static class Inspector
         if (colon > close.Length)
         {
             alike = alike[..colon];
-            // (And the code some of them write after it in brackets, `FAILURE(0x00000103)`: what a failure is told by.)
-            bool coded = ends.Any(e => e.Length > colon + 2 && Regex.IsMatch(e[(colon + 2)..], @"^\p{L}\w*\([^()]+\)"));
-            if (ends.All(e => e.Length > colon + 2 && char.IsLetter(e[colon + 2]))) draft.Add($"  find \"{Said(alike)}: {{状態:word}}{(coded ? "({コード})?" : "")}\"");
+            // (And the code some of them write after it in brackets, `FAILURE(0x00000103)`: what a failure is told by.
+            // Always: the lines looked at may all have ended well, and the files of a folder, read by one table when
+            // they are said alike, were three tables for it, the largest without its codes. DESIGN.md §11.156.)
+            if (ends.All(e => e.Length > colon + 2 && char.IsLetter(e[colon + 2]))) draft.Add($"  find \"{Said(alike)}: {{状態:word}}({{コード}})?\"");
         }
         draft.Add($"  end \"{Said(alike.TrimEnd())}\"");
+        // Who wrote: the log the file is one of (a log written in turn is one writer, whatever day its name has).
+        draft.Add("  col 元 = series()");
+        // Another mark some lines inside a section begin with (`!!!` on the lines of its errors): how many of them a
+        // section has. How it ended is one thing, what went wrong in it another: a section that ends well may have some.
+        foreach (var inner in signs.Where(s => s != open && s != close).Take(1))
+            draft.Add($"  col 目印行 = matchCount(内容, \"^{Regex.Escape(inner).Replace("\"", "\"\"")}\")   // lines inside a section that begin with {inner}: one that ends well may have some");
         draft.Add("  sort 時刻");
         return draft;
     }
@@ -160,7 +167,7 @@ public static class Inspector
         if (Sections(path) is { } sections)
         {
             var written = new StringBuilder();
-            written.AppendLine($"{name} is a text written in sections: each begins with a line of one mark and ends with a line of another, with many lines between, and its time is on a line inside it. A table reads a section as a row: `begin` the line it begins with, `find` what a line inside it holds (a column each), `end` the line it ends with. The lines of a section are in the column 本文.{Written(path)}");
+            written.AppendLine($"{name} is a text written in sections: each begins with a line of one mark and ends with a line of another, with many lines between, and its time is on a line inside it. A table reads a section as a row: `begin` the line it begins with, `find` what a line inside it holds (a column each), `end` the line it ends with. The lines of a section are in the column 内容.{Written(path)}");
             written.AppendLine();
             written.AppendLine("Its first lines:");
             foreach (var line in PatternRows.AllLines(path).Take(14).Select(Workbook.WithoutSecrets)) written.AppendLine("  " + (line.Length > 160 ? line[..160] + "…" : line));
@@ -169,7 +176,7 @@ public static class Inspector
             written.AppendLine($"table <name> from {name}");
             foreach (var l in sections) written.AppendLine(l);
             written.AppendLine();
-            written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(本文, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `col 種類 = leftOf(題, \" - \")`.");
+            written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(内容, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `内容 line has all (\"a\", \"b\")` for a line that holds both; `col 種類 = leftOf(題, \" - \")`.");
             return written.ToString().TrimEnd();
         }
         var sb = new StringBuilder();
@@ -375,7 +382,10 @@ public static class Inspector
             if (said.Contains("no time Soro knows at the start of its lines", StringComparison.Ordinal)) { unknown.Add(g.Dir.Length > 0 ? $"{g.Dir}/{g.Name}" : g.Name); continue; }
             kinds.Add((g.Dir, g.Name.Contains('*') ? g.Name : g.Files[0].Name, g.Files, said, start));
         }
-        string Bare(string start) => Alike(string.Join("\n", start.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))));
+        // (Logs of sections are alike when they begin and end alike: what else is said of each, a code some write, a
+        // mark some lines begin with, is of the lines looked at, and the fullest of them is said of all.)
+        string Bare(string start) => Alike(string.Join("\n", start.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))
+            .Where(l => !Regex.IsMatch(start, "^\\s*begin \"", RegexOptions.Multiline) || Regex.IsMatch(l, "^\\s*(?:begin|end) \""))));
         // (Those of one folder a table reads alike, all at once: the pattern is what their names have alike, at the start
         // and at the end. When that finds a file of another kind there, they stay tables of their own.)
         foreach (var alike in kinds.Where(k => Bare(k.Start).Length > 0).GroupBy(k => (k.Dir, Bare(k.Start))).Where(g => g.Count() > 1).ToList())
@@ -505,7 +515,7 @@ public static class Inspector
             }
             // (Of sections: by the first time a `find` takes, and what they say is their lines.)
             if (Regex.IsMatch(start, "^\\s*begin \"", RegexOptions.Multiline))
-                return (Regex.Match(start, @"^\s*find "".*\{([^{}:]+):datetime[^{}]*\}", RegexOptions.Multiline) is { Success: true } found ? found.Groups[1].Value : null, null, "本文", false);
+                return (Regex.Match(start, @"^\s*find "".*\{([^{}:]+):datetime[^{}]*\}", RegexOptions.Multiline) is { Success: true } found ? found.Groups[1].Value : null, null, "内容", false);
             var columns = Regex.Matches(said, @"^([\p{L}_][\p{L}\p{Nd}_]*): (\w+)", RegexOptions.Multiline).Select(m => (Name: m.Groups[1].Value, Kind: m.Groups[2].Value)).ToList();
             return (columns.FirstOrDefault(c => c.Kind == "datetime").Name,
                 columns.FirstOrDefault(c => c.Kind == "text" && c.Name.ToLowerInvariant() is "level" or "severity" or "loglevel" or "lvl").Name,

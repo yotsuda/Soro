@@ -136,7 +136,7 @@ public static partial class BookParser
         public void Finish()
         {
             foreach (var pair in Book.Tables.Where(t => t.IsPair)) Pair(pair);
-            // A table of sections: its lines in `本文` when `rest` names no column; each `find` a column of what the
+            // A table of sections: its lines in `内容`, as what the rows of other logs say is (a table of them all needs no line for it), when `rest` names no column; each `find` a column of what the
             // first line written so holds, read from that column as `match` reads (whole, past what a row keeps),
             // and made what its type says. Before the columns the book writes, which may read them.
             foreach (var t in Book.Tables.Where(t => t.Sections.Length > 0 || t.Finds.Count > 0))
@@ -144,7 +144,7 @@ public static partial class BookParser
                 bool sections = t.Sections.Contains("\tbegin");
                 if (!sections && t.Sections.Length > 0) { Say(t.At, "SR110", "`end` says where a section ends: it goes with `begin`, the line a section begins with"); continue; }
                 if (t.Pattern == null) { Say(t.Finds[0].At, "SR110", "`find` takes columns from the lines under a row of a text: it goes with `begin` (or `format` or `pattern`)"); continue; }
-                if (sections) t.Rest ??= "本文";
+                if (sections) t.Rest ??= PatternRows.Names(t.Pattern).Contains("内容") ? "本文" : "内容";
                 string under = t.Rest ?? PatternRows.Names(t.Pattern)[^1];
                 int at = 0;
                 foreach (var (format, said) in t.Finds)
@@ -1010,7 +1010,7 @@ public static partial class BookParser
                 // A log written in sections, each of many lines: `begin "FORMAT"` the line a section begins with (its columns
                 // as a format's), `find "FORMAT"` what is found in the lines of a section (a column each, of the first line
                 // written so), `end "FORMAT"` the line it ends with (what follows, to the next that begins, is of no
-                // section). The lines of a section are in `本文`, or the column `rest` names. DESIGN.md §11.154.
+                // section). The lines of a section are in `内容`, or the column `rest` names. DESIGN.md §11.154, §11.156.
                 case "begin":
                 {
                     if (table.SourceFile == null) throw new SyntaxException("`begin` says the line a section of a text file begins with: it stands under `table NAME from FILE.log`");

@@ -147,7 +147,9 @@ Under `table`:
   is found in. A place every PC has in its user's own folder is written so:
   `folder "%LOCALAPPDATA%/UiPath/Logs"` or `~/…` (any variable of the environment, in a `from` too),
   and the book reads the same files on another's PC.
-- **Which file a row is of**, in a `col`: `file()`, `stem()` (without its ending), `ext()`, `path()`,
+- **Which file a row is of**, in a `col`: `file()`, `stem()` (without its ending), `series()` (the
+  log it is one of: without the day or number of a log written in turn, `setupapi.dev` of
+  `setupapi.dev.20260911_102534.log`, `Robot` of `Robot0.log`: one writer), `ext()`, `path()`,
   `folder()` and `folderPath()` (`folder(2)`: one up), `line()`, `lineCount()` (its line and those
   under it: `sum(lineCount())` of a group is how much of a log it takes), `source()` (in a table of
   several sources).
@@ -179,7 +181,8 @@ table 節 from "setupapi*.log"
   find "<<<  [Exit status: {状態:word}"
   find "<<<  [Exit status: {_}({終了コード})"
   end "<<<  [Exit status"
-  col 誤り数 = matchCount(本文, "^!!!")
+  col 元 = series()
+  col 誤り数 = matchCount(内容, "^!!!")
   sort 時刻
 ```
 
@@ -191,8 +194,11 @@ table 節 from "setupapi*.log"
 - **A pattern is written as it is**: `\w`, `\d`, `\(` with one `\`. Nothing is doubled in a text of
   Soro (in JSON the `\` itself is, once: `"\\w"` there is `\w` here).
 - `end`: how the line a section ends with begins. What follows, to the next `begin`, is of no section.
-- The lines of a section are in `本文` (or the column `rest` names): `本文 has "…"`,
-  `matchAll(本文, "^!!!.*")`. They are read whole from the file where they are searched, however many.
+- The lines of a section are in `内容`, as what a row of any log says is (a table of several logs
+  needs no line for it; `rest NAME` names another column): `内容 has "…"`, `内容 line has all (…)`,
+  `matchAll(内容, "^!!!.*")`. They are read whole from the file where they are searched, however many.
+- How a section ended is one thing, what went wrong inside it another: one that ends `SUCCESS` may
+  hold lines of `!!!`. Count them (`matchCount`), and ask of both.
 - How a file is written (UTF-8, Shift_JIS) is told from the file; nothing is written for it.
 
 **In a `format`**:
@@ -212,7 +218,9 @@ table 節 from "setupapi*.log"
 - A column before a mark runs to it: `[{重さ}]` to the `]`; `[]` is an empty one.
 - `[{操作}]?`: a tag some lines write and others do not, empty where a line does not. One `[{…}]?`
   for each tag: there is no `[{タグ}]*` for a run of them. `soro_inspectFile` says how many [tags]
-  the lines write, and what those it names by their place hold.
+  the lines write, and what those it names by their place hold. Round brackets too, `({コード})?`
+  (`{状態:word}({コード})?` reads `FAILURE(0x00000103)` and `SUCCESS`): the brackets are what the
+  line writes, the `?` says some lines do not write them.
 - A `datetime` takes the offset written straight after it (`+09:00`). One written after a blank is
   its zone, under its name: `{時刻:datetime} {時刻:zone}` (one column, the time with its zone).
 - Any other name is written once. `{_}` is read and not kept (`[{_}] [{_}] {内容}`), as often as wanted.
@@ -398,6 +406,10 @@ column).
   `has word "exit code 1"` (not `exit code 1073807364`). Of a list, say which:
   `has any ("a", "b")`, `has all ("a", "b")`; `not has ("a", "b")` is none of them. A list alone,
   `has ("a", "b")`, is read as any, and is told (SR263).
+- **On one line**: `内容 line has all ("DEV_7D67", "CM_PROB_FAILED_START")` holds where one line of
+  the text holds them all. Of a text of many lines (a section of a log, a stack trace) `has all`
+  holds where each is on a line of its own, which is another thing: a device named on one line and
+  the failure of another device on the next.
 - `ROW.time`: the time of a row (a mark, `first(…)`), by the column its table goes by time with,
   whatever it is named there. `time COLUMN` under a table says which.
 
@@ -436,7 +448,7 @@ Of a few marks or moments, the rows of each come under it.
 | `number(t)`, `date(t, "FORMAT")`, `datetime(t, "FORMAT")` | a text read: a time written in a way of its own, `datetime(when, "dd/MM/yyyy HH:mm:ss")` |
 | `len`, `trim`, `lower`, `upper`, `left(t, n)`, `right(t, n)`, `mid(t, from, n)`, `replace(t, old, new)` | a text taken apart. Texts are put together with `+` (`level + ": " + message`) |
 | `match(t, "REGEX")` | what the pattern finds (with a group: what it holds; nothing found: empty). `^` and `$` are the start and end of each line of the text: no `(?m)` |
-| `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(本文, "^!!!")`) |
+| `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(内容, "^!!!")`) |
 | `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty) |
 | `shape(t)` | a message without what differs from one to the next (digits, ids; a run of blanks is one): `by shape(内容)` |
 | `level(t)` | a log's level however it is written: Trace, Debug, Info, Warn, Error, Fatal (`INF`, `Information` and `I` are Info; another text stays) |

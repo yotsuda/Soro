@@ -836,7 +836,7 @@ public sealed partial class Workbook
     /// path), the folder it is in (its name, its path; with a number, so many folders up), the line of the file, and
     /// the name a source has in a table of several (`from web.log as web`).
     /// </summary>
-    public static readonly string[] PlaceFunctions = ["file", "stem", "ext", "path", "folder", "folderPath", "fileDate", "line", "lineCount", "source"];
+    public static readonly string[] PlaceFunctions = ["file", "stem", "series", "ext", "path", "folder", "folderPath", "fileDate", "line", "lineCount", "source"];
 
     // The row of a table that reads a file which a row of a table made from it is: followed down through tables made
     // from others, joins (the table joined to) and tables of several sources (the source the row is of). With it, the
@@ -975,6 +975,12 @@ public sealed partial class Workbook
     [ThreadStatic] static string? t_placeFile;
     [ThreadStatic] static Dictionary<(string Name, int Up), Value>? t_placeOf;
 
+    internal static string SeriesOf(string stem)
+    {
+        string of = System.Text.RegularExpressions.Regex.Replace(System.Text.RegularExpressions.Regex.Replace(stem, @"(?:[._\- ]?\d[\d\-_.T]*)+$", ""), @"^\d[\d\-_.T]*[._\- ]+(?=\p{L})", "");
+        return of.Length > 0 ? of : stem;
+    }
+
     static Value OfFile(string file, string name, int up)
     {
         var of = t_placeOf ??= [];
@@ -986,6 +992,10 @@ public sealed partial class Workbook
         {
             "file" => new TextValue(Path.GetFileName(file)),
             "stem" => new TextValue(Path.GetFileNameWithoutExtension(file)),
+            // (The log a file is one of: its name without the day or the number a log written in turn has in it,
+            // `setupapi.dev.20260911_102534.log` and `setupapi.dev.log` are setupapi.dev, `Robot0.log` is Robot,
+            // `2026-12-01_Execution.log` is Execution. One writer, where stem() is as many as there are files. §11.156.)
+            "series" => new TextValue(SeriesOf(Path.GetFileNameWithoutExtension(file))),
             "ext" => new TextValue(Path.GetExtension(file).TrimStart('.')),
             "path" => new TextValue(file),
             "folderPath" => new TextValue(Up(file, up)),
@@ -1018,12 +1028,12 @@ public sealed partial class Workbook
     internal static readonly string[] FunctionNames =
     [
         "if", "round", "abs", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
-        "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "shape", "level", "exception", "firstLine", "body", "file", "stem", "ext", "path", "folder", "folderPath",
+        "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "shape", "level", "exception", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "lineCount", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next",
     ];
 
-    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, leftOf, rightOf, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, leftOf, rightOf, shape, level, exception, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -1063,7 +1073,8 @@ public sealed partial class Workbook
 
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2) return AfterOrBefore(c, ctx);
-        if (TextFunctions.Contains(c.Name)) return TextFunction(c, ctx);
+        // (`内容 line has all ("a", "b")`: see the parser.)
+        if (TextFunctions.Contains(c.Name) || c.Name == "lineHas") return TextFunction(c, ctx);
         switch (c.Name)
         {
             // if(c, a, b); more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else). The

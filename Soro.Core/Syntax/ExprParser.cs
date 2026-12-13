@@ -149,6 +149,30 @@ public sealed class ExprParser
         // does not (as `not in`, `not (… has …)`, DESIGN.md §11.106). A list in parentheses is any of them, `内容 has ("A",
         // "B")`, said with `or` as `in` is (§11.107); `not has (…)`, none of them. `has word "429"`: as a word of its own,
         // with no letter or digit beside it (not in `Duration 14290ms`, §11.108).
+        // `内容 line has all ("a", "b")`: one line of the text holds them all (of a text of many lines; `has all` holds
+        // where each is on a line of its own). With one text, or `any`, it is `has`: one line holds it. §11.156.
+        else if (IsWord("line") && At(1, "has") || IsWord("not") && At(1, "line") && At(2, "has"))
+        {
+            bool not = IsWord("not");
+            _pos += not ? 3 : 2;
+            bool any = IsWord("any") && At(1, "(");
+            if ((IsWord("any") || IsWord("all")) && At(1, "(")) _pos++;
+            var parts = new List<Expr>();
+            int end;
+            if (IsSym("(") && ListAhead())
+            {
+                _pos++;
+                parts.Add(Add());
+                while (IsSym(",")) { _pos++; parts.Add(Add()); }
+                end = Cur.End;
+                Expect(")");
+            }
+            else { parts.Add(Add()); end = parts[0].End; }
+            Expr held = any
+                ? parts.Select(p => (Expr)new CallExpr("lineHas", false, [left, p], null, null, [], null, left.Start, end)).Aggregate((a, b) => Binary("or", a, b)) is BinaryExpr or ? or with { End = end } : new CallExpr("lineHas", false, [left, parts[0]], null, null, [], null, left.Start, end)
+                : new CallExpr("lineHas", false, [left, .. parts], null, null, [], null, left.Start, end);
+            left = not ? new UnaryExpr("not", held, left.Start, end) : held;
+        }
         else if (TextOps.FirstOrDefault(op => IsWord(op) || IsWord("not") && At(1, op)) is { } textOp)
         {
             bool not = IsWord("not");

@@ -31,6 +31,9 @@ public sealed partial class Workbook
     [GeneratedRegex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", RegexOptions.CultureInvariant)]
     private static partial Regex Guid();
 
+    [GeneratedRegex(@"(?<=_)(?=[0-9A-Fa-f]*\d)(?=[0-9A-Fa-f]*[A-Fa-f])[0-9A-Fa-f]{4,}(?![A-Za-z0-9])")]
+    private static partial Regex MixedHex();
+
     [GeneratedRegex(@"[ \t]{2,}|\t")]
     private static partial Regex BlankRun();
     // (Not a short run straight after a letter: a part of a name, Win32, x64, O365, v1, Robot0, which every line of its kind
@@ -71,7 +74,9 @@ public sealed partial class Workbook
         if (text.Contains('?')) text = UrlAsks().Replace(text, "?…");
         if (text.AsSpan().IndexOfAny('\\', '/') >= 0 && text.AsSpan().IndexOfAny('\'', '"') >= 0) text = QuotedPath().Replace(text, m => m.Groups["q"].Value + "<path>" + m.Groups["q"].Value);
         if (!HasDigit(text)) return text;
-        return DigitRun().Replace(Hex().Replace(text, "<hex>"), "9");
+        // (An id written in hex after a `_`, letters and digits both, `dev_7d67`, `VID_0BDA`: one thing, not `9d9`. Its
+        // digits alone made 9 left half an id, which told no device and joined none. DESIGN.md §11.156.)
+        return DigitRun().Replace(MixedHex().Replace(Hex().Replace(text, "<hex>"), "<hex>"), "9");
 
         // (`\d`: any digit, as the regular expression reads one; most texts are ASCII, and asked so first.)
         static bool HasDigit(string text)
@@ -212,7 +217,7 @@ public sealed partial class Workbook
         {
             s = "";
             // (What reads a text to its end, or searches it, reads a cell that was cut whole, from its file: §11.134.)
-            if (args[i] is TextValue t) { s = i == 0 && c.Name is "match" or "matchAll" or "matchCount" or "rightOf" or "exception" or "len" or "right" ? Whole(t.S) : t.S; return null; }
+            if (args[i] is TextValue t) { s = i == 0 && c.Name is "lineHas" or "match" or "matchAll" or "matchCount" or "rightOf" or "exception" or "len" or "right" ? Whole(t.S) : t.S; return null; }
             return Err("SR303", $"{c.Name} needs a text, but '{Written(i)}' is {Kind(args[i])}" + (args[i] is NumberValue or DateValue or DateTimeValue ? $": text({Written(i)}) makes one" : ""));
         }
         Value? WholeOf(int i, out int n)
@@ -362,6 +367,24 @@ public sealed partial class Workbook
                 if (TextOf(1, out var old) is { } badOld) return badOld;
                 if (args[2] is not (TextValue or EmptyValue)) return Err("SR303", $"replace puts a text in, but '{Written(2)}' is {Kind(args[2])}");
                 return old.Length == 0 ? new TextValue(s) : new TextValue(s.Replace(old, (args[2] as TextValue)?.S ?? ""));
+            }
+            case "lineHas":
+            {
+                // `内容 line has all ("7D67", "CM_PROB_FAILED_START")`: one line of the text holds them all. Of a row of
+                // many lines (a section of a log, a stack trace), `has all` holds where each is on a line of its own:
+                // a mark of "the device that failed to start" stood on a section of 172 lines that named the device
+                // on one and the failure, of another device, on the next. DESIGN.md §11.156.
+                if (args[0] is EmptyValue) return BoolValue.False;
+                if (TextOf(0, out var lines) is { } badLines) return badLines;
+                var parts = new string[count - 1];
+                for (int i = 1; i < count; i++) { if (TextOf(i, out parts[i - 1]) is { } badPart) return badPart; }
+                foreach (var line in lines.AsSpan().EnumerateLines())
+                {
+                    bool every = true;
+                    foreach (var part in parts) if (!line.Contains(part, StringComparison.OrdinalIgnoreCase)) { every = false; break; }
+                    if (every) return BoolValue.True;
+                }
+                return BoolValue.False;
             }
             case "leftOf" or "rightOf":
             {

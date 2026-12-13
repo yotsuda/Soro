@@ -25,7 +25,7 @@ public sealed partial class Server
         ("mask", "kept out of what is shown (report, answers, preview): mask secrets (what looks like a token or a password in any cell), or mask COLUMN (that column whole)"),
         ("lines", "of a table from a text file read by a pattern: only the lines this finds are read, the others are left out first (lines \"^\\d{2}:\\d{2}:\\d{2}\")"),
         ("rest", "of a table from a text file read by a pattern: the column the lines under a row go into (a stack trace, a message on the line after its time), not its last group (rest 本文)"),
-        ("begin", "of a table from a text file written in sections of many lines: the line a section begins with, as a format, its columns in braces (begin \">>>  [{題}]\"); the lines of a section are in 本文, or the column `rest` names"),
+        ("begin", "of a table from a text file written in sections of many lines: the line a section begins with, as a format, its columns in braces (begin \">>>  [{題}]\"); the lines of a section are in 内容, or the column `rest` names"),
         ("find", "of such a table: a column of what the first line of a section written so holds (find \"Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\")"),
         ("end", "of such a table: how the line a section ends with begins (end \"<<<  [Exit status\"); what follows, to the next that begins, is of no section"),
         ("around", "of a table made from another: only the rows about some moments (around 終わらない.開始 before 10s after 3min; the moments a column of times of a table, or times written out)"),
@@ -122,7 +122,7 @@ public sealed partial class Server
         ("left", "left(text, count): its first letters"), ("right", "right(text, count): its last letters"), ("mid", "mid(text, from, count): letters from the from-th (from 1)"),
         ("replace", "replace(text, old, new): every old put as new"),
         ("match", "match(text, \"pattern\"): what a regular expression finds; with a group, what the group holds (match(内容, \"code=(\\d+)\"))"),
-        ("matchAll", "matchAll(text, \"pattern\"): every part of the text the pattern finds, a line each (matchAll(本文, \"^!!!.*\"))"),
+        ("matchAll", "matchAll(text, \"pattern\"): every part of the text the pattern finds, a line each (matchAll(内容, \"^!!!.*\"))"),
         ("matchCount", "matchCount(text, \"pattern\"): how many parts of the text the pattern finds"),
         ("leftOf", "leftOf(text, \"mark\"): what stands before the first mark in the text (leftOf(題, \" - \")); all of it where the mark is not"),
         ("rightOf", "rightOf(text, \"mark\"): what stands after the first mark in the text; empty where the mark is not"),
@@ -135,7 +135,7 @@ public sealed partial class Server
     // What a row is read from: in a formula of a table that reads files. (Offered after what is used more.)
     static readonly (string Name, string For)[] Places =
     [
-        ("file", "file(): the name of the file the row is read from (web.log)"), ("stem", "stem(): that name without its ending (web)"),
+        ("file", "file(): the name of the file the row is read from (web.log)"), ("stem", "stem(): that name without its ending (web)"), ("series", "series(): the log a file is one of, its name without the day or number of a log written in turn (setupapi.dev of setupapi.dev.20260911_102534.log, Robot of Robot0.log)"),
         ("ext", "ext(): the ending of the file's name (log)"), ("path", "path(): the whole path of the file"),
         ("folder", "folder(): the name of the folder the file is in; folder(2): of the folder that one is in"),
         ("folderPath", "folderPath(): the path of the folder the file is in; folderPath(2): one folder up"),
@@ -149,7 +149,7 @@ public sealed partial class Server
     ];
     // What is called with nothing in its brackets, ever; and what may be called with nothing or with something (folder(),
     // folder(2); count(), count(column)).
-    static readonly HashSet<string> NoArguments = ["file", "stem", "ext", "path", "fileDate", "line", "lineCount", "source", "asof"];
+    static readonly HashSet<string> NoArguments = ["file", "stem", "series", "ext", "path", "fileDate", "line", "lineCount", "source", "asof"];
     static readonly HashSet<string> MayHaveArguments = ["folder", "folderPath", "count"];
     static readonly (string Name, string For)[] Aggregates =
     [

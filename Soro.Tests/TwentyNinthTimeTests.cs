@@ -57,7 +57,7 @@ public class TwentyNinthTimeTests
     {
         var dir = Logs(new UTF8Encoding(false));
         // (As JSON has it: `\\w`. The column was empty on every row, and nothing said so.)
-        string book = Book + "  col c = match(本文, \"Exit status: \\\\w+\\\\((0x[0-9a-f]+)\\\\)\")\n  col 誤り = matchCount(本文, \"^zzz\")\n  col 有り = matchCount(本文, \"^!!!\")\n";
+        string book = Book + "  col c = match(内容, \"Exit status: \\\\w+\\\\((0x[0-9a-f]+)\\\\)\")\n  col 誤り = matchCount(内容, \"^zzz\")\n  col 有り = matchCount(内容, \"^!!!\")\n";
         var wb = new Workbook(book, dir);
         var said = wb.Diagnostics.Where(d => d.Code == "SR267").ToList();
         Assert.Equal(2, said.Count);
@@ -68,8 +68,8 @@ public class TwentyNinthTimeTests
         Assert.Equal(Severity.Info, said[1].Severity);
         Assert.Contains("comes to 0 on every one", said[1].Message);
         // A question that writes it is told before its answer.
-        Assert.StartsWith("(the pattern writes `\\\\w`", Asked(wb, book, "count(節 where match(本文, \"status: \\\\w+\") != empty)"));
-        Assert.DoesNotContain("the pattern writes", Asked(wb, book, "count(節 where match(本文, \"status: \\w+\") != empty)"));
+        Assert.StartsWith("(the pattern writes `\\\\w`", Asked(wb, book, "count(節 where match(内容, \"status: \\\\w+\") != empty)"));
+        Assert.DoesNotContain("the pattern writes", Asked(wb, book, "count(節 where match(内容, \"status: \\w+\") != empty)"));
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class TwentyNinthTimeTests
     public void A_shape_has_one_blank_where_a_text_has_many()
     {
         var dir = Logs(new UTF8Encoding(false));
-        string book = Book + "  col 型 = shape(match(本文, \"^!!!\\s+(.*)$\"))\n  col 形 = shape(\"  dvi:      Device  12\tnot started  \")\n";
+        string book = Book + "  col 型 = shape(match(内容, \"^!!!\\s+(.*)$\"))\n  col 形 = shape(\"  dvi:      Device  12\tnot started  \")\n";
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         Assert.Equal("dvi: Device 9 not started", Column(wb, "節", "形")[0]);

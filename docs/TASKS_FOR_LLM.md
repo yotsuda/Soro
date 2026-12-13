@@ -89,7 +89,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | parts with marks between (`[37608:26292:1213/145234.444:WARNING:file.cc(748)] …`, a browser's) | `format "[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}"`: a column runs to what is written after it |
 | many files of a folder written alike, a few otherwise | `from "*.txt" except "cef_log*", "gameoverlay_*"` with the one `format`; `col 元 = stem()` |
 | no time, a level first (`3 info using npm`) | `format "{番号:int} {重さ:level} {内容}"`: rows in the order written; nothing is asked of them by time |
-| sections of many lines, the time inside (`>>>  [title]` … `<<<  [Exit status: …]`, Windows' setupapi) | `begin ">>>  [{題}]"`, a `find "…{時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"` for each thing a line inside holds, `end "<<<  [Exit status"`: a section a row, its lines in `本文` |
+| sections of many lines, the time inside (`>>>  [title]` … `<<<  [Exit status: …]`, Windows' setupapi) | `begin ">>>  [{題}]"`, a `find "…{時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"` for each thing a line inside holds, `end "<<<  [Exit status"`: a section a row, its lines in `内容`. `内容 has "x"` is of any line of the section; two things on one line, `内容 line has all ("a", "b")`. A section that ends well may hold errors: `matchCount(内容, "^!!!")` |
 | columns at fixed places | `widths 8, 12, 20` (`soro_inspectFile` gives them) |
 | the Windows event log | written out as CSV first (below) |
 | a line no format says | `pattern "REGEX"`, its named groups the columns |
@@ -479,7 +479,8 @@ Why the rules above are there. Each of these happened to a session that used Sor
   `within 2min`.
 - **A share was written by hand** beside counts that were quoted: "93%". It was 74%.
 - **A row was found by eye and named by its line**, and a time typed: when the data changed, the
-  page did not. `mark NAME = first(…)`, then `{{ NAME.時刻 }}`.
+  page did not. `mark NAME = first(…)`, then `{{ NAME.時刻 }}`. (How a quoted time is written is said
+  once for the book, `times "yyyy-MM-dd HH:mm:ss"` at the margin: no `text(…, "…")` around each.)
 - **Files written over the same hours were read one after another**: `first(studio where 時刻 >= …)`
   gave a row of 14:15:20 where one of 14:13:41 was. (The files of a pattern are now put together by
   time; files named one by one are not, and SR261 says so.)

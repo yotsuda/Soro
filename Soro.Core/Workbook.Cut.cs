@@ -201,7 +201,7 @@ public sealed partial class Workbook
 
     // What a question looks through: the column before `has` or `ends` (`内容 has "x"`, `firstLine(内容) has "x"`), and the one
     // in a function that reads a text to its end.
-    [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)*\s+(?:not\s+)?(?:has|ends)\b|\b(?:match|matchAll|matchCount|rightOf|exception|body|len|right)\s*\(\s*(?:[A-Za-z]+\s*\(\s*)*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)")]
+    [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)*\s+(?:not\s+)?(?:line\s+)?(?:has|ends)\b|\b(?:match|matchAll|matchCount|rightOf|exception|body|len|right)\s*\(\s*(?:[A-Za-z]+\s*\(\s*)*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)")]
     private static partial Regex LooksThrough();
 
     // A column looked through in its first line alone: `firstLine(内容) has "x"`, `firstLine(robot.内容) ends "x"`.
@@ -276,7 +276,7 @@ public sealed partial class Workbook
 
     // What searches a column itself, and so reads a cell that was cut whole: the column straight before `has` or `ends`
     // (`内容 has "x"`, `robot.内容 not has "x"`), and the one a function that reads to the end is given (`match(内容, …)`).
-    [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s+(?:not\s+)?(?:has|ends)\b|\b(?:match|matchAll|matchCount|rightOf|exception|len|right)\s*\(\s*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*[,)]")]
+    [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s+(?:not\s+)?(?:line\s+)?(?:has|ends)\b|\b(?:match|matchAll|matchCount|rightOf|exception|len|right)\s*\(\s*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*[,)]")]
     private static partial Regex SearchesItself();
 
     // `firstLine(内容)`, `firstLine(robot.内容)`, wherever it stands in a formula: the first line of a column.

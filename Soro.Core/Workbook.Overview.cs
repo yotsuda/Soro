@@ -71,12 +71,14 @@ public sealed partial class Workbook
         // apart; and its kinds are by what its first line names, its title. (`SUCCESS, setupapi.dev` and `FAILURE,
         // setupapi.dev` were two writers, each silent while the other wrote; and the kinds of 1,575 sections were two,
         // by the line of their time. DESIGN.md §11.155.)
-        var sectioned = new[] { t, t.Source }.FirstOrDefault(x => x != null && x.Decl.Sections.Contains("\tbegin"))?.Decl;
+        // (Of the table itself, the one it is made of, or the ones it puts together when all of them are so.)
+        var sectioned = new[] { t, t.Source }.FirstOrDefault(x => x != null && x.Decl.Sections.Contains("\tbegin"))?.Decl
+            ?? (t.Decl.Parts.Count > 0 && t.Decl.Parts.Select(p => p.IsFile ? null : FindTable(p.Source)).ToList() is var parts && parts.All(p => p != null && p.Decl.Sections.Contains("\tbegin")) ? parts[0]!.Decl : null);
         Column? title = sectioned?.Pattern is { } begun && PatternRows.Names(begun) is [var named, ..] ? t.Find(named) : null;
         if (sectioned != null)
         {
-            keys = [.. keys.Where(k => k.Decl?.Formula is { } f && Regex.IsMatch(f.Text.Trim(), @"^(?:file|stem|source|folder|path)\(\)$"))];
-            if (keys.Count == 0 && columns.FirstOrDefault(c => c.Decl?.Formula is { } f && Regex.IsMatch(f.Text.Trim(), @"^(?:file|stem|source)\(\)$") && values.TryGetValue(c, out var of) && of.Count is >= 2 and <= MostWriters) is { } from) keys.Add(from);
+            keys = [.. keys.Where(k => k.Decl?.Formula is { } f && Regex.IsMatch(f.Text.Trim(), @"^(?:file|stem|series|source|folder|path)\(\)$"))];
+            if (keys.Count == 0 && columns.FirstOrDefault(c => c.Decl?.Formula is { } f && Regex.IsMatch(f.Text.Trim(), @"^(?:file|stem|series|source)\(\)$") && values.TryGetValue(c, out var of) && of.Count is >= 2 and <= MostWriters) is { } from) keys.Add(from);
         }
         // (In the order the table has them: its source before who of it wrote, and that before its version.)
         keys = [.. keys.OrderBy(k => t.Columns.IndexOf(k))];

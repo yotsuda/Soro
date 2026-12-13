@@ -23,7 +23,7 @@ public class TwentyEighthTimeTests
     const string Book =
         "table 節 from \"*.log\"\n  begin \">>>  [{題}]\"\n  find \">>>  Section start {時刻:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n  find \"<<<  Section end {終了:datetime yyyy/MM/dd HH:mm:ss.fff}\"\n"
         + "  find \"<<<  [Exit status: {状態:word}\"\n  find \"<<<  [Exit status: {_}({終了コード})\"\n  end \"<<<  [Exit status\"\n"
-        + "  col 元 = stem()\n  col 種類 = leftOf(題, \" - \")\n  col 対象 = rightOf(題, \" - \")\n  col 誤り数 = matchCount(本文, \"^!!!\")\n  col 誤り = matchAll(本文, \"^!!!\\s+\\w+:\\s+(.*)$\")\n  col 長さ = len(本文)\n";
+        + "  col 元 = stem()\n  col 種類 = leftOf(題, \" - \")\n  col 対象 = rightOf(題, \" - \")\n  col 誤り数 = matchCount(内容, \"^!!!\")\n  col 誤り = matchAll(内容, \"^!!!\\s+\\w+:\\s+(.*)$\")\n  col 長さ = len(内容)\n";
 
     [Fact]
     public void A_row_of_a_file_in_Shift_JIS_is_read_whole_and_one_of_UTF16_is_said()
@@ -75,7 +75,7 @@ public class TwentyEighthTimeTests
         Assert.Equal(["2", "2"], Column(wb, "節", "誤り数"));
         Assert.Equal("一つ目の誤り\n二つ目の誤り", wb.Format(wb.GetCell(wb.FindTable("節")!, 0, wb.FindTable("節")!.Find("誤り")!)));
         // What follows the line a section ends with is of no section: not in what is kept, nor in the row read whole.
-        Assert.Contains("=> 0", Asked(wb, Book, "count(節 where 本文 has \"Boot Session\")"));
+        Assert.Contains("=> 0", Asked(wb, Book, "count(節 where 内容 has \"Boot Session\")"));
         // Where a row is written, in a condition as it is shown.
         Assert.Matches(@"FAILURE\s+setupapi\.dev\.log:8$", Asked(wb, Book, "節 show 状態, at where at = \"setupapi.dev.log:8\""));
         // What looks at the file says it so, and a folder of such files is a book.
