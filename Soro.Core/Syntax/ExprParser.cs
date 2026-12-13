@@ -402,7 +402,6 @@ public sealed class ExprParser
             }
             // (`first(節 where … sort 所要 desc)`: the row of the largest, which is the last by it; and `last(… sort X desc)`
             // the first. Said so, not kept: a call has one order. Of `first` and `last` alone.)
-            bool turned = false;
             if (IsWord("sort"))
             {
                 _pos++;

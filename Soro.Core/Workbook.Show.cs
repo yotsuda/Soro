@@ -235,7 +235,7 @@ public sealed partial class Workbook
                     (double, int) most = (0, -1);
                     foreach (int r in of)
                         foreach (var c in values)
-                            if (Math.Abs(Number(GetCell(t, r, c)) ?? 0) is var n && (most.Item2 < 0 || n > most.Item1)) most = (n, r);
+                            if (Math.Abs(Number(GetCell(t, r, c!)) ?? 0) is var n && (most.Item2 < 0 || n > most.Item1)) most = (n, r);
                     return most;
                 }
                 var (inside, _) = Largest(drawn);
