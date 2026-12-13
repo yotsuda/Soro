@@ -937,6 +937,9 @@ public sealed partial class Workbook
     /// <summary>The most rows a text shows of a table it quotes: more would bury the text. (How many more there are is said.)</summary>
     public const int MaxQuotedRows = 20;
 
+    /// <summary>What stands before the name of a chart a text quotes, in the line over its numbers: the preview knows the chart by it, and draws it there.</summary>
+    public const string ChartCaption = "chart: ";
+
     /// <summary>
     /// A text of the book (Markdown) with what it quotes put in: `{{ sum(明細.金額) }}` is the value, as the book shows
     /// it; `{{ 明細 where 金額 > 100万円 }}` (or `{{ 明細 }}`) is those rows as a table, the columns the table shows
@@ -1217,6 +1220,24 @@ public sealed partial class Workbook
             }
             if (!holds) unanswered[0] = NotSo;
             return shownValue != null ? $"{shownValue} {(holds ? "✓" : "✗")}" : holds ? "✓" : "✗" + fell;
+        }
+        // `{{ 日別の失敗 }}`, the name of a chart: the chart, where the text is shown (the preview draws it there); where it
+        // is read, the numbers it draws, as a chart is read anywhere (no more of them than of a table quoted), under
+        // a line that says it is a chart. A finding of when things happened stood in the page, and its picture on a
+        // tab of its own: tables were quoted in a page, and a chart was "unknown name". DESIGN.md §11.162.
+        if (Charts.FirstOrDefault(c => c.Name == written) is { } drawn)
+        {
+            if (code) return Failed($"a chart does not go between backticks: write {{{{ {written} }}}} outside them");
+            var numbers = new StringBuilder("\n\n");
+            numbers.Append($"**{ChartCaption}{Plain(drawn.Name)}** ({drawn.Kind}{(drawn.Unit.Length > 0 ? ", " + Plain(drawn.Unit) : "")})\n\n");
+            numbers.Append("| ").Append(Plain(drawn.X)).Append(" | ").AppendJoin(" | ", drawn.Series.Select(s => Plain(s.Name))).Append(" |\n");
+            numbers.Append("|---|").AppendJoin('|', drawn.Series.Select(_ => "---:")).Append("|\n");
+            int listed = Math.Min(drawn.Categories.Count, MaxQuotedRows);
+            for (int i = 0; i < listed; i++)
+                numbers.Append("| ").Append(Plain(drawn.Categories[i])).Append(" | ")
+                    .AppendJoin(" | ", drawn.Series.Select(s => s.Values[i] is { } v ? Plain(Format(new NumberValue((decimal)v, Unit.None)).Trim()) : "")).Append(" |\n");
+            if (drawn.Categories.Count > listed) numbers.Append($"\n*… {drawn.Categories.Count - listed:N0} more of {Plain(drawn.X)}*\n");
+            return numbers.Append('\n').ToString();
         }
         // A question that groups, `{{ robot show 件数 = count() by 発信 having 件数 > 1000 }}`: its groups as a table, the
         // names first. (It was read as a list of rows, and its `by` as part of what `show` names. DESIGN.md §11.128.)

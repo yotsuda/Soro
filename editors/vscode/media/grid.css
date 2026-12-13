@@ -381,83 +381,89 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 #chart.numbers .top { padding-bottom: 8px; }
 #chart.numbers .legend { display: none; }      /* (the colors are of the bars: over the numbers they name nothing) */
 #chart.numbers .legend + .turn { margin-left: auto; }
+/* A chart a page quotes (`{{ NAME }}`), drawn where it is quoted: as on its own tab, of a height of its own, without what turns it to its numbers (the page has no grid to show them in; its tab has). */
+.page-chart { display: flex; flex-direction: column; height: 340px; min-height: 160px; margin: 1em 0 1.4em; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; }
+/* (Its name and what its colors are, no more: what turns it to another kind, to other colors or to its numbers is on its tab, which its name goes to. `!important`: the rules of a chart are by the id of its own frame.) */
+.page-chart .top :is(.turn, .kinds, .look) { display: none !important; }
+.page-chart .top .name { cursor: pointer; }
+.page-chart .top .name:hover { text-decoration: underline; }
 /* An area: what is under a line, filled lightly. A pie: its slices parted by the surface, and beside it every part with its number. */
-#chart .area { opacity: 0.18; stroke: none; }
+:is(#chart, .page-chart) .area { opacity: 0.18; stroke: none; }
 #chart.pannable svg { cursor: grab; }
 #chart.held svg, #chart.held svg * { cursor: grabbing !important; }
 /* A chart in a set of colors of its own (Kakiwari's): on that set's ground, in its text color, whatever the editor's. */
-#chart.own-ground { background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); }
+:is(#chart, .page-chart).own-ground { background: var(--vscode-editor-background); color: var(--vscode-editor-foreground); }
 #charttip.own-ground { background: var(--head); color: var(--vscode-editor-foreground); border-color: var(--line); }
-#chart rect.dot { stroke: var(--vscode-editor-background); stroke-width: 1.5; }
-#chart .slice.ring { fill: none; }
-#chart .slice.ring.s1 { stroke: var(--s1); }
-#chart .slice.ring.other { stroke: var(--soft); }
-#chart .label.whole { font-size: 1.5em; font-weight: 600; }
+:is(#chart, .page-chart) rect.dot { stroke: var(--vscode-editor-background); stroke-width: 1.5; }
+:is(#chart, .page-chart) .slice.ring { fill: none; }
+:is(#chart, .page-chart) .slice.ring.s1 { stroke: var(--s1); }
+:is(#chart, .page-chart) .slice.ring.other { stroke: var(--soft); }
+:is(#chart, .page-chart) .label.whole { font-size: 1.5em; font-weight: 600; }
 /* The colors and the style of a chart, chosen at its head. */
-#chart select.look { flex: none; font: inherit; font-size: 0.92em; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; color: inherit; background: var(--vscode-editor-background); cursor: pointer; }
-#chart select.look:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
-#chart .kinds + select.look { margin-left: 0; }
-#chart .across { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }      /* (bars lying: more of them than the frame is tall are scrolled to) */
-#chart .pie { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 36px; padding: 10px 24px 14px; }
-#chart .pie svg { flex: none; }
-#chart .slice { stroke: var(--vscode-editor-background); stroke-width: 2; stroke-linejoin: round; }
-#chart .slice.other, #chart i.other, #charttip i.other { fill: var(--soft); background: var(--soft); }
-#chart .slice.told { opacity: 0.82; }
-#chart .pie .side { min-width: 0; max-height: 100%; overflow: auto; }
-#chart .pie .list { display: grid; grid-template-columns: auto minmax(0, auto) auto auto; gap: 5px 12px; align-items: center; }
-#chart .pie .list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#chart .pie .list .amount, #chart .pie .list .share { text-align: right; font-variant-numeric: tabular-nums; }
-#chart .pie .list .share { color: var(--soft); }
-#chart .pie .list .told { color: var(--vscode-editor-foreground); font-weight: 600; }
-#chart .pie .list .sum { border-top: 1px solid var(--line); padding-top: 4px; }
-#chart .pie .list i.none { visibility: hidden; }
-#chart .pie .left-out { margin-top: 10px; color: var(--soft); font-size: 0.92em; }
+:is(#chart, .page-chart) select.look { flex: none; font: inherit; font-size: 0.92em; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; color: inherit; background: var(--vscode-editor-background); cursor: pointer; }
+:is(#chart, .page-chart) select.look:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+:is(#chart, .page-chart) .kinds + select.look { margin-left: 0; }
+:is(#chart, .page-chart) .across { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }      /* (bars lying: more of them than the frame is tall are scrolled to) */
+:is(#chart, .page-chart) .pie { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 36px; padding: 10px 24px 14px; }
+:is(#chart, .page-chart) .pie svg { flex: none; }
+:is(#chart, .page-chart) .slice { stroke: var(--vscode-editor-background); stroke-width: 2; stroke-linejoin: round; }
+:is(#chart, .page-chart) .slice.other, :is(#chart, .page-chart) i.other, #charttip i.other { fill: var(--soft); background: var(--soft); }
+:is(#chart, .page-chart) .slice.told { opacity: 0.82; }
+:is(#chart, .page-chart) .pie .side { min-width: 0; max-height: 100%; overflow: auto; }
+:is(#chart, .page-chart) .pie .list { display: grid; grid-template-columns: auto minmax(0, auto) auto auto; gap: 5px 12px; align-items: center; }
+:is(#chart, .page-chart) .pie .list .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#chart, .page-chart) .pie .list .amount, :is(#chart, .page-chart) .pie .list .share { text-align: right; font-variant-numeric: tabular-nums; }
+:is(#chart, .page-chart) .pie .list .share { color: var(--soft); }
+:is(#chart, .page-chart) .pie .list .told { color: var(--vscode-editor-foreground); font-weight: 600; }
+:is(#chart, .page-chart) .pie .list .sum { border-top: 1px solid var(--line); padding-top: 4px; }
+:is(#chart, .page-chart) .pie .list i.none { visibility: hidden; }
+:is(#chart, .page-chart) .pie .left-out { margin-top: 10px; color: var(--soft); font-size: 0.92em; }
 #charttip .row.sum { border-top: 1px solid var(--line); margin-top: 2px; padding-top: 2px; }
-#chart .kinds { display: inline-flex; flex: none; margin-left: auto; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; align-self: center; }
-#chart .legend + .kinds { margin-left: 0; }
-#chart .kinds + .turn { margin-left: 0; }
-#chart .kinds button { display: flex; align-items: center; padding: 3px 8px; border: none; background: none; color: var(--soft); cursor: pointer; }
-#chart .kinds button + button { border-left: 1px solid var(--line); }
-#chart .kinds button svg { width: 14px; height: 14px; }
-#chart .kinds button:hover { color: var(--vscode-editor-foreground); }
-#chart .kinds button.on { color: var(--vscode-button-foreground); background: var(--vscode-button-background); cursor: default; }
-#chart .kinds button:disabled, #chart .kinds button:disabled:hover { color: var(--soft); opacity: 0.35; cursor: default; }
-#chart .kinds button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-#chart.numbers .legend + .kinds { margin-left: auto; }
-#chart .turn { display: inline-flex; flex: none; margin-left: auto; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
-#chart .legend + .turn { margin-left: 0; }
-#chart .turn button { font: inherit; font-size: 0.92em; padding: 1px 10px; border: none; background: none; color: var(--soft); cursor: pointer; }
-#chart .turn button + button { border-left: 1px solid var(--line); }
-#chart .turn button:hover { color: var(--vscode-editor-foreground); }
-#chart .turn button.on { color: var(--vscode-button-foreground); background: var(--vscode-button-background); cursor: default; }
-#chart .turn button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-#chart .top { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 8px 14px 2px; }
-#chart .top .name { font-weight: 600; font-size: 1.1em; }
-#chart .top .about { color: var(--soft); }
-#chart .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-left: auto; color: var(--soft); }
-#chart .legend .key { display: inline-flex; gap: 6px; align-items: center; }
-#chart i, #charttip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
-#chart i.line, #charttip i.line { height: 2px; width: 14px; border-radius: 1px; }
-#chart svg { display: block; }
-#chart .grid { stroke: var(--line); stroke-width: 1; }
-#chart .base { stroke: var(--soft); stroke-width: 1; }
-#chart .tick { fill: var(--soft); font-size: 11px; font-variant-numeric: tabular-nums; }
+:is(#chart, .page-chart) .kinds { display: inline-flex; flex: none; margin-left: auto; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; align-self: center; }
+:is(#chart, .page-chart) .legend + .kinds { margin-left: 0; }
+:is(#chart, .page-chart) .kinds + .turn { margin-left: 0; }
+:is(#chart, .page-chart) .kinds button { display: flex; align-items: center; padding: 3px 8px; border: none; background: none; color: var(--soft); cursor: pointer; }
+:is(#chart, .page-chart) .kinds button + button { border-left: 1px solid var(--line); }
+:is(#chart, .page-chart) .kinds button svg { width: 14px; height: 14px; }
+:is(#chart, .page-chart) .kinds button:hover { color: var(--vscode-editor-foreground); }
+:is(#chart, .page-chart) .kinds button.on { color: var(--vscode-button-foreground); background: var(--vscode-button-background); cursor: default; }
+:is(#chart, .page-chart) .kinds button:disabled, :is(#chart, .page-chart) .kinds button:disabled:hover { color: var(--soft); opacity: 0.35; cursor: default; }
+:is(#chart, .page-chart) .kinds button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+:is(#chart, .page-chart).numbers .legend + .kinds { margin-left: auto; }
+:is(#chart, .page-chart) .turn { display: inline-flex; flex: none; margin-left: auto; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+:is(#chart, .page-chart) .legend + .turn { margin-left: 0; }
+:is(#chart, .page-chart) .turn button { font: inherit; font-size: 0.92em; padding: 1px 10px; border: none; background: none; color: var(--soft); cursor: pointer; }
+:is(#chart, .page-chart) .turn button + button { border-left: 1px solid var(--line); }
+:is(#chart, .page-chart) .turn button:hover { color: var(--vscode-editor-foreground); }
+:is(#chart, .page-chart) .turn button.on { color: var(--vscode-button-foreground); background: var(--vscode-button-background); cursor: default; }
+:is(#chart, .page-chart) .turn button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+:is(#chart, .page-chart) .top { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 8px 14px 2px; }
+:is(#chart, .page-chart) .top .name { font-weight: 600; font-size: 1.1em; }
+:is(#chart, .page-chart) .top .about { color: var(--soft); }
+:is(#chart, .page-chart) .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-left: auto; color: var(--soft); }
+:is(#chart, .page-chart) .legend .key { display: inline-flex; gap: 6px; align-items: center; }
+:is(#chart, .page-chart) i, #charttip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+:is(#chart, .page-chart) i.line, #charttip i.line { height: 2px; width: 14px; border-radius: 1px; }
+:is(#chart, .page-chart) svg { display: block; }
+:is(#chart, .page-chart) .grid { stroke: var(--line); stroke-width: 1; }
+:is(#chart, .page-chart) .base { stroke: var(--soft); stroke-width: 1; }
+:is(#chart, .page-chart) .tick { fill: var(--soft); font-size: 11px; font-variant-numeric: tabular-nums; }
 /* Text is never in a series' color: the mark beside it says which series it is. */
-#chart .label { fill: var(--vscode-editor-foreground); font-size: 11px; }
-#chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-#chart .dot { stroke: var(--vscode-editor-background); stroke-width: 2; }
-#chart .cross { stroke: var(--soft); stroke-width: 1; }
-#chart .hover { fill: color-mix(in srgb, var(--vscode-editor-foreground, #888) 7%, transparent); }
+:is(#chart, .page-chart) .label { fill: var(--vscode-editor-foreground); font-size: 11px; }
+:is(#chart, .page-chart) .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+:is(#chart, .page-chart) .dot { stroke: var(--vscode-editor-background); stroke-width: 2; }
+:is(#chart, .page-chart) .cross { stroke: var(--soft); stroke-width: 1; }
+:is(#chart, .page-chart) .hover { fill: color-mix(in srgb, var(--vscode-editor-foreground, #888) 7%, transparent); }
 .s1 { background: var(--s1); } .s2 { background: var(--s2); } .s3 { background: var(--s3); } .s4 { background: var(--s4); }
 .s5 { background: var(--s5); } .s6 { background: var(--s6); } .s7 { background: var(--s7); } .s8 { background: var(--s8); }
-#chart .bar.s1, #chart .dot.s1 { fill: var(--s1); } #chart .line.s1 { stroke: var(--s1); }
-#chart .bar.s2, #chart .dot.s2 { fill: var(--s2); } #chart .line.s2 { stroke: var(--s2); }
-#chart .bar.s3, #chart .dot.s3 { fill: var(--s3); } #chart .line.s3 { stroke: var(--s3); }
-#chart .bar.s4, #chart .dot.s4 { fill: var(--s4); } #chart .line.s4 { stroke: var(--s4); }
-#chart .bar.s5, #chart .dot.s5 { fill: var(--s5); } #chart .line.s5 { stroke: var(--s5); }
-#chart .bar.s6, #chart .dot.s6 { fill: var(--s6); } #chart .line.s6 { stroke: var(--s6); }
-#chart .bar.s7, #chart .dot.s7 { fill: var(--s7); } #chart .line.s7 { stroke: var(--s7); }
-#chart .bar.s8, #chart .dot.s8 { fill: var(--s8); } #chart .line.s8 { stroke: var(--s8); }
+:is(#chart, .page-chart) .bar.s1, :is(#chart, .page-chart) .dot.s1 { fill: var(--s1); } :is(#chart, .page-chart) .line.s1 { stroke: var(--s1); }
+:is(#chart, .page-chart) .bar.s2, :is(#chart, .page-chart) .dot.s2 { fill: var(--s2); } :is(#chart, .page-chart) .line.s2 { stroke: var(--s2); }
+:is(#chart, .page-chart) .bar.s3, :is(#chart, .page-chart) .dot.s3 { fill: var(--s3); } :is(#chart, .page-chart) .line.s3 { stroke: var(--s3); }
+:is(#chart, .page-chart) .bar.s4, :is(#chart, .page-chart) .dot.s4 { fill: var(--s4); } :is(#chart, .page-chart) .line.s4 { stroke: var(--s4); }
+:is(#chart, .page-chart) .bar.s5, :is(#chart, .page-chart) .dot.s5 { fill: var(--s5); } :is(#chart, .page-chart) .line.s5 { stroke: var(--s5); }
+:is(#chart, .page-chart) .bar.s6, :is(#chart, .page-chart) .dot.s6 { fill: var(--s6); } :is(#chart, .page-chart) .line.s6 { stroke: var(--s6); }
+:is(#chart, .page-chart) .bar.s7, :is(#chart, .page-chart) .dot.s7 { fill: var(--s7); } :is(#chart, .page-chart) .line.s7 { stroke: var(--s7); }
+:is(#chart, .page-chart) .bar.s8, :is(#chart, .page-chart) .dot.s8 { fill: var(--s8); } :is(#chart, .page-chart) .line.s8 { stroke: var(--s8); }
 #charttip {
     position: fixed;
     z-index: 12;

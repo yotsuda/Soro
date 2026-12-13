@@ -368,6 +368,10 @@ page 所見
   requests on 2026-11-05; {{ count(全体 where 接続 = "PAT" and 状態 = 401) }} came back 401.
 
   {{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}
+
+  Errors by day (nearly all on one):
+
+  {{ 日別のエラー }}
   ```
 
 pivot 日別の上位 from 全体
@@ -410,8 +414,10 @@ table 全体 from "C:/Logs/**/*.log"
    cell of a pivot says which rows it counts.
    **A chart where the finding is a shape**: when it happened, or where it gathers (all on one day,
    more each week, a gap, every month at the same hour, nearly all of one source). One chart of the
-   pivot that shows it (`chart NAME from PIVOT`, `kind bar` or `line`, `y` the counts), and the page
-   says where to look: "tab 日別のエラー". A chart is a tab of its own: a page cannot hold one.
+   pivot that shows it (`chart NAME from PIVOT`, `kind bar` or `line`, `y` the counts), quoted in the
+   page under the sentence it shows: `{{ 日別のエラー }}` on a line of its own. The preview draws it
+   there (its name goes to its tab); read back, it is the numbers it draws: check them as any others.
+   One in a page, two at most: each takes the room of a screen's third.
    **None where the finding is a row**: which line, what it says, of which device. A chart of that
    adds nothing, and one drawn to have a chart draws the eye from what was found.
 3. The rows that matter, narrowed by `where`, with the file and line to go back by.
@@ -610,8 +616,8 @@ are and where to look.
    - a number, a share, a time or a place written by hand: quote it;
    - a sentence that claims something of all the rows ("none after that day"): a `{{ check … }}` beside it;
    - a sentence of when, or of where things gather ("all on one day", "every month", "nearly all
-     from one source"), and no chart in the book: draw the one that shows it, and name its tab. A
-     finding of a row or of what a line says needs none.
+     from one source"), and no chart in the book: draw the one that shows it, and put it under the
+     sentence, `{{ CHART }}`. A finding of a row or of what a line says needs none.
 3. **Point to it**: "open `incident.soro` and its preview (Ctrl+K V), tab *Findings*". Each table,
    pivot and chart is a tab; ★ rows are marked in the grids of the files themselves.
 4. **To hand on** to someone without VS Code: `soro_export` (an Excel workbook that calculates the

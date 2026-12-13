@@ -49,4 +49,23 @@ public class ThirtyFourthTimeTests
         Assert.Contains("2026-09-11", Asked(wb, Book, "last(t where 失敗).時刻"));
         Assert.Contains("=> 1", Asked(wb, Book, "count(t where not 失敗)"));
     }
+
+    [Fact]
+    public void A_text_quotes_a_chart_as_its_name_and_the_numbers_it_draws()
+    {
+        // (DESIGN.md §11.162: a table was quoted in a page, and a chart was "unknown name".)
+        const string book = "page 所見\n  ```md\n  Failures by day:\n\n  {{ 日別の失敗 }}\n\n  and `{{ 日別の失敗 }}`\n  ```\n\n"
+            + "pivot 日別 from t\n  rows 日 = 時刻.date\n  col 件数 = count()\n  col 失敗数 = count(where 失敗)\n\nchart 日別の失敗 from 日別\n  kind bar\n  y 件数, 失敗数\n\n" + Book;
+        var wb = new Workbook(book, Dir(string.Concat(Enumerable.Range(1, 25).Select(d => $"2026-04-{d:00} 07:00:00,{(d % 5 == 0 ? "FAILURE" : "SUCCESS")}\n"))));
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var shown = wb.Embed("Failures by day:\n\n{{ 日別の失敗 }}\n").Replace("\r\n", "\n");
+        // The line that names it (what the preview knows the chart by, and draws in its place), then its numbers, as many
+        // as of a table quoted, and how many more there are.
+        Assert.Contains($"\n\n**{Workbook.ChartCaption}日別の失敗** (bar)\n\n| 日 | 件数 | 失敗数 |\n|---|---:|---:|\n| 2026-04-01 | 1 | 0 |\n", shown);
+        Assert.Contains("| 2026-04-05 | 1 | 1 |\n", shown);
+        Assert.Contains("\n*… 5 more of 日*", shown);
+        Assert.DoesNotContain("2026-04-21", shown);
+        // Not between backticks: said, as of a table.
+        Assert.Contains("a chart does not go between backticks", wb.Embed("`{{ 日別の失敗 }}`"));
+    }
 }

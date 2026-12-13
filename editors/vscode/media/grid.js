@@ -1282,6 +1282,49 @@
     function fitHead() {
         if (summary.classList.contains('sized') && parseFloat(summary.style.height) > headTall()) summary.style.height = headTall() + 'px';
     }
+    // A chart a text quotes (`{{ NAME }}` in a page): the text comes with a line that names it, `chart: NAME`, and the
+    // numbers it draws as a table under it (what one who reads the text without the preview is given). Here the two are
+    // a place for the chart, and the chart is drawn in it, as on its own tab. (A finding of when things happened stood
+    // in the page, and its picture on another tab. DESIGN.md §11.162.)
+    const CHART_SAID = 'chart: ';
+    function chartsOfTexts(made) {
+        if (!book || !(book.charts || []).length) return;
+        for (const said of [...made.querySelectorAll('p')]) {
+            const name = said.firstElementChild;
+            if (!name || name.tagName !== 'STRONG' || said.firstChild !== name || !(name.textContent || '').startsWith(CHART_SAID)) continue;
+            const c = book.charts.find(c => c.name === name.textContent.slice(CHART_SAID.length));
+            const numbers = said.nextElementSibling;
+            if (!c || !numbers || numbers.tagName !== 'TABLE') continue;
+            // (And the line after the numbers that says how many more there are.)
+            const more = numbers.nextElementSibling;
+            if (more && more.tagName === 'P' && more.childElementCount === 1 && more.firstElementChild.tagName === 'EM' && (more.textContent || '').startsWith('…')) more.remove();
+            const place = el('div', 'page-chart');
+            place.dataset.chart = c.name;
+            numbers.remove();
+            said.replaceWith(place);
+        }
+    }
+    function drawChartsOfTexts() {
+        for (const place of tableTexts.querySelectorAll('.page-chart')) {
+            const c = book && (book.charts || []).find(c => c.name === place.dataset.chart);
+            if (c) drawChartIn(place, c);
+        }
+    }
+    // Drawn as the chart of a tab is, in that place: for as long as it is being drawn, it is the chart, as wide as it
+    // is (not nearer or farther, which is of the chart's own tab).
+    function drawChartIn(place, c) {
+        const was = [chart, chartScale, chartAxis];
+        chart = c;
+        chartScale = null;
+        chartInto = place;
+        try { drawChartNow(); }
+        finally { [chart, chartScale, chartAxis] = was; chartInto = null; }
+        // (Its name goes to its tab: turned to its numbers there, nearer and farther.)
+        const name = place.querySelector('.top .name');
+        if (name) name.addEventListener('click', () => useChart(c));
+    }
+    new ResizeObserver(() => drawChartsOfTexts()).observe(tableTexts);
+
     function drawTexts() {
         const shown = !book ? null : page ? page.texts : chart ? chart.texts : (book.tables.find(t => t.name === table) || {}).texts;
         // (A page is its texts alone: they have the room the table would have.)
@@ -1292,6 +1335,7 @@
         // (The book is calculated again at every key: a text that is being read stays where it was scrolled to.)
         const scrolled = tableTexts.scrollTop;
         const made = shown ? textsOf(shown) : el('div', 'texts');
+        chartsOfTexts(made);
         // Whose words they are: the name of the table (as its tab has it) stands over them, small. No line parts them
         // from the text of the book: the name says where the one ends and the other begins.
         if (shown && !page) {
@@ -1299,6 +1343,7 @@
             made.prepend(of);
         }
         same(tableTexts, made);
+        drawChartsOfTexts();
         tableTexts.scrollTop = scrolled;
         slideHead(headGone);
     }
@@ -1596,10 +1641,12 @@
         fine: { round: 0, bar: 12, line: 1.5, dots: 'last', curve: false, grid: false, area: 0.12, hole: 0 },
     };
     const mostSeries = c => CHART_PALETTES[c.colors] ? 5 : MOST_SERIES;       // (a set of Kakiwari's has five)
+    let chartInto = null;             // a place in a page a chart is being drawn in, while it is (else its own frame, chartBox)
     const LOOK_VARS = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7', '--s8', '--soft', '--line', '--vscode-editor-background', '--vscode-editor-foreground', '--head'];
     function applyLook(c) {
+        const chartIn = chartInto || chartBox;
         const set = CHART_PALETTES[c.colors];
-        for (const on of [chartBox, chartTip]) {
+        for (const on of [chartIn, chartTip]) {
             for (const name of LOOK_VARS) on.style.removeProperty(name);
             on.classList.toggle('own-ground', !!set);
             if (!set) continue;
@@ -1781,6 +1828,8 @@
     function drawingPoint(root, e) { return new DOMPoint(e.clientX, e.clientY).matrixTransform(root.getScreenCTM().inverse()); }
 
     function drawChartNow() {
+        // (Where it is drawn: the frame of the chart's own tab, or a place in a page that quotes it. See drawChartIn.)
+        const chartIn = chartInto || chartBox;
         const c = chart, NS = 'http://www.w3.org/2000/svg';
         const svg = (tag, attrs, text) => {
             const node = document.createElementNS(NS, tag);
@@ -1789,7 +1838,7 @@
             return node;
         };
         chartTip.hidden = true;
-        chartBox.replaceChildren();
+        chartIn.replaceChildren();
         const most = mostSeries(c), shape = CHART_SHAPES[c.style] || CHART_SHAPES.standard;
         applyLook(c);
         const series = c.series.slice(0, most), n = c.categories.length;
@@ -1844,7 +1893,7 @@
             top.append(choose);
         }
         // Which of the two is shown, and the other to turn to.
-        const numbersShown = chartBox.classList.contains('numbers');
+        const numbersShown = chartIn.classList.contains('numbers');
         const turn = el('span', 'turn');
         for (const [key, why, numbers] of [['asChart', 'asChartWhy', false], ['asNumbers', 'asNumbersWhy', true]]) {
             const one = el('button', numbers === numbersShown ? 'on' : '', say(key));
@@ -1855,9 +1904,9 @@
             turn.append(one);
         }
         top.append(turn);
-        chartBox.append(top);
+        chartIn.append(top);
         if (numbersShown) return;
-        const width = chartBox.clientWidth, height = chartBox.clientHeight - top.offsetHeight;
+        const width = chartIn.clientWidth, height = chartIn.clientHeight - top.offsetHeight;
         if (width < 120 || height < 80 || n === 0) return;
         if (c.kind === 'pie') { drawPie(c, svg, width, height); return; }
 
@@ -1877,7 +1926,7 @@
         const full = v => v.toLocaleString(undefined, { maximumFractionDigits: 4 }) + (c.unit ? ' ' + c.unit : '');
 
         const measure = document.createElement('canvas').getContext('2d');
-        measure.font = getComputedStyle(chartBox).font;
+        measure.font = getComputedStyle(chartIn).font;
         const wide = text => measure.measureText(text).width;
         if (c.kind === 'barh') { chartAxis = null; drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height); return; }
         // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
@@ -2027,7 +2076,7 @@
         over.addEventListener('mouseleave', () => { chartTip.hidden = true; cross.setAttribute('visibility', 'hidden'); hover.setAttribute('visibility', 'hidden'); });
         root.append(over);
         if (wider) clipAcross(root, left, plotW, height);
-        chartBox.append(root);
+        chartIn.append(root);
     }
 
     // Wider than the frame, what is drawn of the rows is cut at the plot's left and right edges: the bars, the lines, the
@@ -2052,6 +2101,7 @@
     // Bars lying: the names down the left (each whole on its own line, so that long names and many of them are read),
     // the numbers along the bottom. Each bar as thick as it needs; more of them than the frame is tall are scrolled to.
     function drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height) {
+        const chartIn = chartInto || chartBox;
         const n = c.categories.length, count = series.length;
         const shape = CHART_SHAPES[c.style] || CHART_SHAPES.standard, thick = shape.bar / 24;
         let each = (count === 1 ? 16 : Math.max(Math.min(12, 44 / count), 5)) * thick, gap = 2, group = count * each + (count - 1) * gap;
@@ -2126,7 +2176,7 @@
         chartAxis = { name: c.name, root, down: true, topGap, n, base, band, room: height - topGap - bottom };
         const box = el('div', 'across');
         box.append(root);
-        chartBox.append(box);
+        chartIn.append(box);
     }
 
     // The chart as a picture that stands by itself, to paste into a slide or a document: its name, what its colors
@@ -2222,6 +2272,7 @@
     // part with its number and its share (the slices alone tell no numbers). More parts than there are hues: the
     // smallest are one slice, "other", in gray. What is nothing or less is no part of a whole, and is left out.
     function drawPie(c, svg, width, height) {
+        const chartIn = chartInto || chartBox;
         const values = c.series[0] ? c.series[0].values : [];
         let parts = c.categories.map((name, i) => ({ name, value: values[i] })).filter(p => typeof p.value === 'number' && p.value > 0);
         const left = c.categories.length - parts.length;
@@ -2275,7 +2326,7 @@
         side.append(list);
         if (left > 0) side.append(el('div', 'left-out', say('pieLeftOut', left)));
         box.append(root, side);
-        chartBox.append(box);
+        chartIn.append(box);
     }
 
     // ---- layout ----
