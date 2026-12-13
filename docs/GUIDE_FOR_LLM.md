@@ -299,6 +299,7 @@ number, a time or a length copied from a table.
 | the rows about a moment | `{{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}` (of a few moments, the rows of each under its time) |
 | the marked rows, with those about them | `{{ robot show 時刻, 内容 marked 2 }}` (a ★ before the marked ones) |
 | where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Robot.log:75177`) |
+| what a sentence claims, held against the data | `{{ check count(robot where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264); a check of the book by its label, `{{ check "始まったものは終わる" }}` |
 | a value as code | between backticks: `` `{{ first(全体).at }}` `` (a value, not rows) |
 | the braces themselves | `\{{`; in a `~~~` block they are as written |
 

@@ -357,7 +357,10 @@ table 全体 from "C:/Logs/**/*.log"
   show 日時, 接続, 内容, 状態, ファイル, 行
 ````
 
-1. A page of the findings, its numbers, times and places all quoted from the book.
+1. A page of the findings, its numbers, times and places all quoted from the book; and what a
+   sentence claims that is no number ("no line says it shut down") with its check beside it,
+   `{{ check count(robot where 内容 has "Shutdown" after 最後の心拍 within 1min) = 0 }}`: ✓, or ✗ and a
+   finding when the data come to say otherwise.
 2. Pivots where things concentrate (by day and source, by source and status), a line chart of a
    pivot by day. `soro_explain` on a cell of a pivot says which rows it counts.
 3. The rows that matter, narrowed by `where`, with the file and line to go back by.

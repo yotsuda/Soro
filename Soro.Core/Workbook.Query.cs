@@ -873,7 +873,10 @@ public sealed partial class Workbook
         string Put(string question, bool code)
         {
             var answer = Quoted(question, code);
-            if (answer.Unanswered is { } why) failed.Add((of, "SR257", Severity.Warning, $"a text asks what is not answered: {{{{ {question} }}}}: {why}"));
+            // (What a text claims and does not hold: said as that. DESIGN.md §11.146.)
+            if (answer.Unanswered is { } why)
+                failed.Add(why == NotSo ? (of, "SR264", Severity.Warning, $"a text claims what does not hold: {{{{ {question} }}}}")
+                    : (of, "SR257", Severity.Warning, $"a text asks what is not answered: {{{{ {question} }}}}: {why}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
             return answer.Text;
         }
@@ -1028,6 +1031,9 @@ public sealed partial class Workbook
         lock (_units) { _asked = true; return Made(new LeafKey(code ? "quote as code" : "quote", question), new Green(question, Hiding), () => QuotedNow(question, code)); }
     }
 
+    // (Of a claim that does not hold, in place of why a quote was not answered.)
+    const string NotSo = "\u0001not so";
+
     // What a quote comes to in its text; and, when it could not be answered, why (as it is said, not as Markdown writes it).
     sealed record Answer(string Text, string? Unanswered);
 
@@ -1039,6 +1045,7 @@ public sealed partial class Workbook
 
     string QuotedText(string question, bool code, string?[] unanswered)
     {
+        string written = question.Trim();
         question = ShowFirst(question);
         string Plain(string text) => code ? text.Replace('\n', ' ').Replace("\r", "").Replace('`', '\'')
             : Regex.Replace(text.Replace('\n', ' ').Replace("\r", ""), @"[\\`*_\[\]<|]", @"\$0");
@@ -1051,6 +1058,32 @@ public sealed partial class Workbook
             return code ? $"⚠ {{{{ {question.Replace('`', '\'')} }}}}: {Plain(why)}" : $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
         }
         if (question.Length == 0) return Failed("nothing is asked: write a table, a table with its columns (`TABLE show A, B`) or with `where`, or an expression");
+        // `{{ check EXPRESSION }}`, `{{ check "LABEL" }}`: what a sentence claims, held against the data: ✓ where it
+        // holds, ✗ where it does not (a finding then, SR264). The numbers of a page were quoted and its sentences were
+        // not: "no line says it shut down" was asked once, and written. DESIGN.md §11.146.
+        if (Regex.Match(written, @"^check\s+(.+)$", RegexOptions.Singleline) is { Success: true } claim)
+        {
+            string claimed = claim.Groups[1].Value.Trim();
+            bool holds;
+            if (Regex.Match(claimed, "^\"([^\"]*)\"$") is { Success: true } labelled)
+            {
+                var named = Checks.Where(c => c.Decl.Label == labelled.Groups[1].Value).ToList();
+                if (named.Count == 0) return Failed($"no check of the book is called \"{labelled.Groups[1].Value}\": name one, `check \"{labelled.Groups[1].Value}\" EXPRESSION` at the margin or under a table; or claim it here, {{{{ check EXPRESSION }}}}");
+                holds = named.All(c => c.Passed);
+            }
+            else
+            {
+                Formula holding;
+                try { holding = ExprParser.Parse(claimed); }
+                catch (SyntaxException ex) { return Failed(ex.Message); }
+                var came = Eval(holding.Root, new Ctx(null, 0, null, holding, null));
+                if (came is ErrorValue wrong) return Failed($"error {wrong.Code}: {wrong.Message}");
+                if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check count(TABLE where …) = 0 }}}}");
+                holds = so;
+            }
+            if (!holds) unanswered[0] = NotSo;
+            return holds ? "✓" : "✗";
+        }
         // A question that groups, `{{ robot show 件数 = count() by 発信 having 件数 > 1000 }}`: its groups as a table, the
         // names first. (It was read as a list of rows, and its `by` as part of what `show` names. DESIGN.md §11.128.)
         var groups = new GroupsShown();
