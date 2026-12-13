@@ -216,28 +216,39 @@ table 全体 from studio, robot, oidc, 実行
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
 
 - The order of a question: the table, `col` (a formula several parts read, written once), `show`,
-  `where`, `by`, `having`, `sort`, `top`. Without `sort`, the groups of the most rows first. `by`
+  `where`, `by`, `having`, `sort`, `top`. Without `sort`: groups by a time (a day, a month, an hour)
+  in its order, any others the most rows first; the answer says which. `by`
   takes a column, a formula of a row (`by 日 = 時刻.date`), or a name `show` gives one (`show 日 =
   時刻.date, n = count() by 日`).
 - **A condition asked again and again is a column**: `col 失敗 = 状態 = "FAILURE"` is true or false,
-  and `count(節 where 失敗 and コード = …)`, `where not 失敗` read it. (A table of its rows, when the
-  rows themselves are looked at.)
-- A day of a time, without `text()`: `min(節.時刻).date`, `時刻.date > 印.時刻.date`.
+  and `count(節 where 失敗 and コード = …)`, `where not 失敗` read it. So the first, the last and how
+  many of some rows are of one condition, written once: `col GPU = 内容 has "CM_PROB_FAILED_START"`,
+  then `mark 最初 = first(行 where GPU)`, `mark 最後 = last(行 where GPU)`, `{{ count(行 where GPU) }}`.
+  (A table of its rows, when the rows themselves are looked at.)
+- A day of a time, without `text()`: `min(節.時刻).date`, `時刻.date > 印.時刻.date`. By the month:
+  `by 月 = 時刻.yearMonth` (`2026-09`). `時刻.month` is the month of any year, 1 to 12: rows of two
+  years fall into one April (the answer says so).
 - `shape(内容)`: the same message but for its ids, times and counts (digits made 9, GUIDs `<guid>`;
   a code such as `NU1801` or `CS0246` stays).
 - `has`: the text anywhere, case ignored. `has word "429"`: a number or a word of its own. `starts`,
   `ends`. Several at once, saying which: `内容 has any ("429", "503")`, `内容 has all
   ("ExecutionCompleted", "timed out")` (both), `内容 not has ("Connect timed out", "HeartbeatV2")` (none).
+  A `\` in the text is that letter: `内容 has "HKR(Driver)\DeviceData"`, `題 has "C:\drv"`. (In a
+  pattern, `match`, `lines`, `pattern`, it is the pattern's: `\d`, and `\\` for the letter.)
 - The time of a row, whatever its column is named in its table: `印.time` (`時刻` in one log,
   `timeStamp` in another). `time COLUMN` under a table says which column, where it is not the first of times.
 - A long cell is cut at 120 places in an answer: `left(内容, 300)` shows 300.
 - A time in a formula as logs write it: `時刻 >= 2027-01-05 10:00:00`.
 - `match(内容, "code=(\d+)")` gives what its group holds, and an empty cell where it finds nothing,
   without a word. Check what it left out: `全体 where 内容 has "RES Status:" and 状態 = empty`.
-- Also `timespan`, `datetime(when, "dd/MM/yyyy HH:mm:ss")`, `number`, `text`, `left`, `right`,
-  `mid`, `replace`, `trim`, `lower`, `upper`, `len`.
+- Also `timespan`, `datetime(when, "dd/MM/yyyy HH:mm:ss")`, `number`, `hex`, `text`, `left`, `right`,
+  `mid`, `leftOf(題, " - ")` and `rightOf` (before and after a mark; `leftOfLast`, `rightOfLast` by the
+  last of them: the name at the end of a path), `replace`, `trim`, `lower`, `upper`, `len`,
+  `matchAll`, `matchCount`.
 - `first(版)`, `last(版)` take one by the order of the rows (`last(版 sort 時刻)` by a column's). Not
   `max(版)`: of texts `max` goes by the letters, and `"25.9.0"` is larger than `"25.10.0"`.
+- The order of the rows of a table is the order its `sort` says: `last(節 where …)` of a table with
+  `sort 時刻` is the latest, and no `sort 時刻` is written in it again.
 - In what `by` adds up, `next` is the next row of the same group; the same in a pivot's `col`.
 - A question grouped by `by` ends with the pivot that keeps it, and one with `col` with the line to
   copy under the table: copy them into the book when what they found is to stay.

@@ -1184,6 +1184,9 @@ public sealed partial class Workbook
         if (Regex.Match(written, @"^check\s+(.+)$", RegexOptions.Singleline) is { Success: true } claim)
         {
             string claimed = claim.Groups[1].Value.Trim();
+            bool showIt = Regex.IsMatch(claimed, @"\s+show$");
+            if (showIt) claimed = claimed[..^4].TrimEnd();
+            string? shownValue = null;
             bool holds;
             string fell = "";
             if (Regex.Match(claimed, "^\"([^\"]*)\"$") is { Success: true } labelled)
@@ -1206,9 +1209,14 @@ public sealed partial class Workbook
                 if (!so && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } compared
                     && Eval(compared.Left, new Ctx(null, 0, null, holding, null)) is var was and not ErrorValue)
                     fell = $" ({holding.Slice(compared.Left).Trim()} is {Format(was).Trim()})";
+                // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
+                // of it were written apart, the formula twice. DESIGN.md §11.160.)
+                if (showIt && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } claimedOf
+                    && Eval(claimedOf.Left, new Ctx(null, 0, null, holding, null)) is var came2 and not ErrorValue)
+                    shownValue = Format(came2).Trim();
             }
             if (!holds) unanswered[0] = NotSo;
-            return holds ? "✓" : "✗" + fell;
+            return shownValue != null ? $"{shownValue} {(holds ? "✓" : "✗")}" : holds ? "✓" : "✗" + fell;
         }
         // A question that groups, `{{ robot show 件数 = count() by 発信 having 件数 > 1000 }}`: its groups as a table, the
         // names first. (It was read as a list of rows, and its `by` as part of what `show` names. DESIGN.md §11.128.)
@@ -1707,6 +1715,25 @@ public sealed partial class Workbook
             + (sort != null ? (shown < results.Count ? $", the first {shown:#,0} in this order" : "")
                 : inOrder ? (shown < results.Count ? $", the first {shown:#,0} in the order of {keyed[0].Name}" : $", in the order of {keyed[0].Name}")
                 : shown < results.Count ? $", the {shown:#,0} with the largest {columns[largest].Name}" : $", the largest {columns[largest].Name} first"));
+        // (`by 月 = 時刻.month` of rows of more than one year: April of one year and of another are one group, and nothing
+        // said so. Said, with what groups by the month of a year. Of `.day` over more than a month alike. §11.160.)
+        foreach (var k in keyed)
+        {
+            if (Regex.Match(k.Formula.Text.Trim(), @"^([\p{L}_][\p{L}\p{Nd}_]*)\.(month|day)$") is not { Success: true } part || table.Find(part.Groups[1].Value) is not { } of) continue;
+            DateTime? least = null, latest = null;
+            foreach (int r in Listed(table))
+            {
+                DateTime? at = GetCell(table, r, of) switch { DateTimeValue t => t.T, DateValue d => d.D.ToDateTime(TimeOnly.MinValue), _ => null };
+                if (at is not { } when) continue;
+                if (least == null || when < least) least = when;
+                if (latest == null || when > latest) latest = when;
+            }
+            if (least is not { } first || latest is not { } last) continue;
+            if (part.Groups[2].Value == "month" && first.Year != last.Year)
+                sb.AppendLine($"  (`{k.Formula.Text.Trim()}` is the month of any year: the rows of '{table.Name}' are of {first.Year} to {last.Year}, and the same month of each is one group. By the month of a year: `by {k.Name} = {part.Groups[1].Value}.yearMonth`)");
+            else if (part.Groups[2].Value == "day" && (first.Year, first.Month) != (last.Year, last.Month))
+                sb.AppendLine($"  (`{k.Formula.Text.Trim()}` is the day of any month: the rows of '{table.Name}' are of {first:yyyy-MM} to {last:yyyy-MM}, and the same day of each is one group. By the day itself: `by {k.Name} = {part.Groups[1].Value}.date`)");
+        }
         if (shown == 0) return sb.ToString().TrimEnd();
         foreach (var row in grid)
             sb.AppendLine("  " + string.Join("  ", row.Select((cell, c) =>
