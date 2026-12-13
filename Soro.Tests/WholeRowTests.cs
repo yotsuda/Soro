@@ -56,6 +56,14 @@ public class WholeRowTests
         // Nothing is said of it in the book either, but that cells are cut (SR255).
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR258");
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR255");
+        // A column that hands the cell on as it is (`内容 ?? …`, as a table of several logs says its `内容`): the
+        // cell's own text, read whole, and nothing said.
+        var handed = new Workbook(Book + "  col 文 = 内容 ?? \"none\"\n  col 別 = if(発信 = \"Svc\", 内容, empty)\n  col 小 = lower(文)\n", Dir(Log));
+        Assert.Equal("count(robot where 文 has \"needle\")\n  => 2", Asked(handed, "count(robot where 文 has \"needle\")"));
+        Assert.Equal("count(robot where 別 has \"needle\")\n  => 2", Asked(handed, "count(robot where 別 has \"needle\")"));
+        Assert.DoesNotContain(handed.Diagnostics, d => d.Code == "SR258");
+        // (What is made of what was handed on is made of the cell as it is kept, as ever.)
+        Assert.Contains("Not looked through", Asked(handed, "count(robot where 小 has \"needle\")"));
     }
 
     [Fact]

@@ -419,12 +419,28 @@ public sealed partial class Workbook
     // of a formula that hands such a cell on (`shape(内容)`, `lower(内容)`, `内容 + …`), not what in it reads the cell
     // whole (`firstLine(内容)`, `match(内容, …)`). `made`: the text searched is one made of the column; the column
     // searched itself, a cell of a file, is read whole and is not said.
+    // The columns a formula hands on as they are, one or another of them: a name, `A ?? B`, `if(…, A, B)`. Null: it
+    // makes something of them (or of nothing: a text written out is no cell).
+    static List<string>? HandsOn(Expr e) => e switch
+    {
+        PathExpr { Segs: [NameSeg name] } => [name.Name],
+        EmptyLit or TextLit => [],
+        BinaryExpr { Op: "??" } b => HandsOn(b.Left) is { } l && HandsOn(b.Right) is { } r ? [.. l, .. r] : null,
+        CallExpr { Name: "if", Args: [_, var then, var otherwise] } => HandsOn(then) is { } a && HandsOn(otherwise) is { } o ? [.. a, .. o] : null,
+        _ => null,
+    };
+
     void CutUnder(TableData t, Column c, HashSet<(Column, bool)> seen, List<TableData> found, bool made)
     {
         if (!seen.Add((c, made))) return;
         if (c.Raw != null) { if (made && CutOf(t) is var (column, _, _) && ReferenceEquals(column, c) && !found.Contains(t)) found.Add(t); }
         else if (c.Joined is { } joined) foreach (var (table, _, of) in joined) CutUnder(table, of, seen, found, made);
         else if (c.LinkedTo is { } linked) { if (t.Source is { } source) CutUnder(source, linked, seen, found, made); }
+        // (A formula that hands the cell on as it is, `本文 ?? 内容`, `if(元 = "a", 内容, 本文)`: the text is the cell's
+        // own, and is read whole where it is searched. A table of several logs says its `内容` so, and every search
+        // of it was told it had not looked. DESIGN.md §11.138.)
+        else if (c.Decl?.Formula is { } handed && HandsOn(handed.Root) is { } names)
+            foreach (var name in names) { if (t.Find(name) is { } read) CutUnder(t, read, seen, found, made); }
         else if (c.Decl?.Formula is { } formula)
         {
             var (rest, _) = FirstLines(Quoted().Replace(formula.Text, "\"\""));
