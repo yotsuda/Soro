@@ -102,7 +102,7 @@ public sealed partial class Workbook
     public Value GetCell(TableData t, int row, Column c)
     {
         // A column of a large file that the book does not speak of: read when asked for, kept nowhere, checked by nobody.
-        if (IsAside(t, c)) return ParseData(c.Raw![row], c);
+        if (IsAside(t, c)) return CutAt(ParseData(c.Raw![row], c), t, row);
         if (IsThrough(c)) return Through(t, row, c);
         var v = c.Cells[row];
         if (v is not null) return v;      // (not != : a value is a record, whose == asks Equals)
@@ -126,7 +126,7 @@ public sealed partial class Workbook
                 // A table made from another shows that one's cell; with a `join`, the cell of the table the column came from
                 // (empty where that table has no row for this one).
                 ColumnKind.Linked => Linked(t, row, c),
-                ColumnKind.Data => ParseData(c.Raw![row], c),
+                ColumnKind.Data => CutAt(ParseData(c.Raw![row], c), t, row),
                 // (A day before the first row of what the column is of, or after its last: nothing is known of it there.)
                 ColumnKind.Cell when Beyond(t, row, c.CellIndex) => EmptyValue.Instance,
                 _ => ApplyType(Eval(c.Decl!.Formula!.Root, RowCtx(t, row, c.Decl.Formula, null, c)), c),
@@ -641,12 +641,14 @@ public sealed partial class Workbook
             if (r is not TextValue part) return Err("SR303", $"`{b.Op}` looks for a text, but in '{ctx.Formula.Slice(b)}' the right is {Kind(r)}: write it in quotes");
             if (l is EmptyValue) return BoolValue.False;
             if (l is not TextValue whole) return Err("SR303", $"`{b.Op}` looks in a text, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)}");
+            // (Of a cell that was cut, past the cut too: the row is read from its file, whole. Not for its start, which
+            // the cell has. DESIGN.md §11.134.)
             return BoolValue.Of(b.Op switch
             {
                 "starts" => whole.S.StartsWith(part.S, StringComparison.OrdinalIgnoreCase),
-                "ends" => whole.S.EndsWith(part.S, StringComparison.OrdinalIgnoreCase),
-                "has word" => HasWord(whole.S, part.S),
-                _ => whole.S.Contains(part.S, StringComparison.OrdinalIgnoreCase),
+                "ends" => Whole(whole.S).EndsWith(part.S, StringComparison.OrdinalIgnoreCase),
+                "has word" => HasWord(whole.S, part.S) || IsCut(whole.S) && HasWord(Whole(whole.S), part.S),
+                _ => whole.S.Contains(part.S, StringComparison.OrdinalIgnoreCase) || IsCut(whole.S) && Whole(whole.S).Contains(part.S, StringComparison.OrdinalIgnoreCase),
             });
         }
 

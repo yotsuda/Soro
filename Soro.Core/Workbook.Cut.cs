@@ -23,8 +23,9 @@ public sealed partial class Workbook
             {
                 // (The first row is named by its file, by its path when another table reads a file of that name.)
                 foreach (var files in Tables.Where(other => other.FilesRead.Count > 0)) Note(files.Rows);
-                if (CutOf(t.Own) is ({ } column, var rows and > 0, var first))
-                    Say(new Diagnostic("SR255", Severity.Info, $"'{column.Name}' is cut in {(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of '{t.Name}' ({(rows == 1 ? "" : "the first ")}at {PlaceName(t.Own, first)}): a row keeps {PatternRows.MostCarried} characters of the lines under it, and `has` or `match` does not find what stands past them. A row whole, as the file has it: {t.Name} at {PlaceName(t.Own, first)}", 0, t.Name, column.Name), t.Decl.At);
+                // (That cells are cut is not said: a cell says so itself, where it is cut, and what searches the column reads the
+                // row whole. Said of each table at every writing of the book, it was a finding nothing could be done about.
+                // What is still to be said is of a text made of such a cell: SR258, at the line. DESIGN.md §11.134.)
                 // (Lines that begin as rows do, and were not read: rows of nothing. A format that read 7 lines of 10 put the
                 // other 3 on the rows above them, and said nothing.)
                 if (UnreadOf(t.Own) is var (unread, file, line, clock))
@@ -123,6 +124,69 @@ public sealed partial class Workbook
 
     static bool IsCut(string text) => text.Contains(PatternRows.CutMark, StringComparison.Ordinal);
 
+    // ---- a cell that was cut, whole (DESIGN.md §11.134) ----
+    //
+    // What a row keeps of the lines under it is cut at 500 characters, so that a log is not held whole. What searches a
+    // text or reads it to its end (`has`, `ends`, `match`, `exception`, `len`, `right`) reads such a cell whole: the
+    // lines of its row, from the file they are in, there and then. So `count(robot where 内容 has "…")` is of all the
+    // text the file holds, and nothing is to be said about what was not looked through. (Said instead, before nine
+    // answers of thirteen and at every line of a book that searched, it was read past by the second time.)
+    // The cell is shown as it is kept, cut and saying so; a column made of it (`shape(内容)`, `lower(内容)`) is made of
+    // what is kept, and a search of that one is told as before (CutIn).
+
+    // Where a text that was cut is a cell: its table and row. By the text itself, the one string a cell holds, so that
+    // it is known wherever the value is handed on (a table made of the table, a source of several).
+    // (Kept with the text, not with the book: a book made of the one before takes its cells as they were, without
+    // reading them anew. Where its lines are is as it was when the cell was read; were the file written anew since, what
+    // is read there would not go on from what the cell holds, and the cell stays as it is kept.)
+    sealed record CutRow(string File, int Line, int Lines, string? Only);
+    static readonly ConditionalWeakTable<string, CutRow> _cutAt = new();
+
+    Value CutAt(Value v, TableData t, int row)
+    {
+        if (v is TextValue { S: var s } && t.Decl.Pattern != null && t.Segments.Count > 0 && IsCut(s) && !_cutAt.TryGetValue(s, out _)
+            && Place(t, row) is var (file, _, line) && file.Length > 0)
+            _cutAt.AddOrUpdate(s, new CutRow(file, line - 1, Math.Max(1, t.RecordAt(row).Newlines), t.Decl.Lines));
+        return v;
+    }
+
+    // The last cell asked whole, and what it came to: `内容 has "a" or 内容 has "b"` reads the row once.
+    static long _notWhole;
+    [ThreadStatic] static string? t_cut;
+    [ThreadStatic] static string? t_whole;
+
+    /// <summary>A text as its file has it, when it is a cell that was cut; else the text itself.</summary>
+    internal static string Whole(string s)
+    {
+        if (ReferenceEquals(s, t_cut)) return t_whole!;
+        int mark = s.IndexOf(PatternRows.CutMark, StringComparison.Ordinal);
+        if (mark < 0 || !_cutAt.TryGetValue(s, out var at)) return s;
+        string whole = s;
+        if (WholeLines.Read(at.File, at.Line, at.Lines) is { Length: > 1 } lines)
+        {
+            // What the row keeps of the lines under it is the start of them all, each without the blanks at its end, a
+            // line `lines` leaves out an empty one: found at the end of what the cell holds before its mark, and what
+            // comes after it in the file put in the mark's place.
+            var only = at.Only is { } wanted ? PatternRows.Reading(wanted) : null;
+            var under = new System.Text.StringBuilder();
+            for (int i = 1; i < lines.Length; i++) under.Append('\n').Append(only == null || only.IsMatch(lines[i]) ? lines[i] : "");
+            string carried = under.ToString(), kept = s[..mark];
+            if (kept.Length == 0) whole = carried.Trim();
+            // (As much of them as the cell may hold: its 500 characters, and the line breaks between, which are not counted.)
+            else for (int k = Math.Min(carried.Length, kept.Length + 1); k > 0; k--)
+            {
+                var start = carried.AsSpan(0, k).TrimStart();
+                if (start.Length == 0 || kept[^1] != start[^1] || !kept.AsSpan().EndsWith(start, StringComparison.Ordinal)) continue;
+                whole = string.Concat(kept, carried.AsSpan(k)).TrimEnd();
+                break;
+            }
+        }
+        // (Not read whole: the file gone, or written anew since. Counted, for the answer to say so.)
+        if (ReferenceEquals(whole, s)) Interlocked.Increment(ref _notWhole);
+        (t_cut, t_whole) = (s, whole);
+        return whole;
+    }
+
     // What a question looks through: the column before `has` or `ends` (`内容 has "x"`, `firstLine(内容) has "x"`), and the one
     // in a function that reads a text to its end.
     [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)*\s+(?:not\s+)?(?:has|ends)\b|\b(?:match|exception|body|len|right)\s*\(\s*(?:[A-Za-z]+\s*\(\s*)*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)")]
@@ -143,32 +207,27 @@ public sealed partial class Workbook
     string? CutIn(string question)
     {
         var bare = Quoted().Replace(question, "\"\"");
-        return CutSaid([.. Word().Matches(bare).Select(m => FindTable(m.Value)).OfType<TableData>().Distinct().Select(t => (t, bare))], follow: true, firstLines: true);
+        return CutSaid([.. Word().Matches(bare).Select(m => FindTable(m.Value)).OfType<TableData>().Distinct().Select(t => (t, bare))], follow: true);
     }
 
     // The same of some texts, each a formula said of a table (its columns by their names). `follow`: what the columns
     // it reads search themselves is its search too (not for a line of the book: the line of that column says its own).
-    // `firstLines`: a search of first lines alone is looked into, row by row (not while the book is made).
-    string? CutSaid(IReadOnlyList<(TableData Table, string Text)> looked, bool follow, bool firstLines)
+    //
+    // A cell that was cut is read whole, from its file, by what searches it itself (`内容 has "x"`, `match(内容, …)`,
+    // `firstLine(内容)`: see Whole), and nothing is to be said of that. What is left to say is of a text made of such a
+    // cell as it is kept (`lower(内容) has "x"`, `型 has "x"` of `col 型 = shape(内容)`, `body(内容)`): that one is of
+    // the 500 characters and no more. (DESIGN.md §11.134.)
+    string? CutSaid(IReadOnlyList<(TableData Table, string Text)> looked, bool follow)
     {
-        // What is looked through: by the question itself, and by the formula of a column it reads (`robot show count() by
-        // 当`, 当 a column `if(内容 has "x", …)` of the book or of the question: every row said "no", of a text the file
-        // holds past the cut, and nothing was said. DESIGN.md §11.127).
         var through = new List<TableData>();
-        var inFirst = new List<TableData>();
         var seen = new HashSet<(Column, bool)>();
         var followed = new HashSet<Column>();
         void Looked(TableData t, string text)
         {
-            // (A column looked through in its first line alone, `firstLine(内容) has "x"`, `match(firstLine(内容), …)`: what
-            // is cut is of the lines under a row, and its first line is all there but where that one line is itself
-            // longer than a row keeps. Said of every row that was cut, the note stood before each answer and was read
-            // past where it counted. DESIGN.md §11.126, §11.130.)
-            var (rest, first) = FirstLines(text);
+            var (rest, _) = FirstLines(text);
+            var itself = SearchesItself().Matches(rest).Select(m => m.Groups["name"].Index).ToHashSet();
             foreach (Match m in LooksThrough().Matches(rest))
-                if (t.Find(m.Groups["name"].Value) is { } column) CutUnder(t, column, seen, through, inFirst, firstOnly: false);
-            foreach (var name in first)
-                if (t.Find(name) is { } column) CutUnder(t, column, seen, through, inFirst, firstOnly: true);
+                if (t.Find(m.Groups["name"].Value) is { } column) CutUnder(t, column, seen, through, made: !itself.Contains(m.Groups["name"].Index));
             if (follow)
                 foreach (Match word in Word().Matches(text))
                     if (t.Find(word.Value) is { } read) Follow(t, read);
@@ -187,34 +246,26 @@ public sealed partial class Workbook
             }
         }
         foreach (var (t, text) in looked) Looked(t, text);
-        inFirst.RemoveAll(through.Contains);
-        if (!firstLines) inFirst.Clear();
-        if (through.Count == 0 && inFirst.Count == 0) return null;
+        if (through.Count == 0) return null;
         var said = new List<string>();
         // (Of several tables: where a row is to be read whole is said of the first, and the others by their rows alone.
         // Four lines before nine answers of thirteen were read past by the second. DESIGN.md §11.131.)
-        string? firstLine = null;
+        string? itself = null;
         foreach (var t in through)
             if (CutOf(t) is ({ } column, var rows and > 0, var first))
             {
                 said.Add($"{(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of {t.Name}" + (said.Count == 0 ? $" ({t.Name} at {PlaceName(t, first)} gives {(rows == 1 ? "it" : "the first")} whole)" : ""));
-                firstLine ??= column.Name;
+                itself ??= column.Name;
             }
-        foreach (var t in inFirst)
-        {
-            if (CutOf(t) is not ({ } column, > 0, _)) continue;
-            int rows = 0, first = -1;
-            AllCellsOf(t, column);
-            for (int r = 0; r < t.RowCount; r++)
-                if (GetCell(t, r, column) is TextValue { S: var text } && IsCut(text) && IsCut(FirstLine(text)) && rows++ == 0) first = r;
-            if (rows > 0) said.Add($"{(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of {t.Name} whose first line is itself cut ({t.Name} at {PlaceName(t, first)} gives {(rows == 1 ? "it" : "the first")} whole)");
-        }
-        // (What is looked for stands in the first line of a row more often than not, and that search misses nothing: said,
-        // as it was found late, from another answer.)
         return said.Count == 0 ? null
-            : $"(Not looked through: what stands past the {PatternRows.MostCarried} characters a row keeps of the lines under it, in {string.Join(", ", said)}."
-              + (firstLine != null ? $" The first line of a row is all there: firstLine({firstLine}) has … misses none.)" : ")");
+            : $"(Not looked through: what stands past the {PatternRows.MostCarried} characters a row keeps of the lines under it, in {string.Join(", ", said)}: the text searched is made of the cell as it is kept."
+              + (itself != null ? $" Searched itself, `{itself} has …` or match({itself}, …), a cell is read whole from its file.)" : ")");
     }
+
+    // What searches a column itself, and so reads a cell that was cut whole: the column straight before `has` or `ends`
+    // (`内容 has "x"`, `robot.内容 not has "x"`), and the one a function that reads to the end is given (`match(内容, …)`).
+    [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s+(?:not\s+)?(?:has|ends)\b|\b(?:match|exception|len|right)\s*\(\s*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*[,)]")]
+    private static partial Regex SearchesItself();
 
     // `firstLine(内容)`, `firstLine(robot.内容)`, wherever it stands in a formula: the first line of a column.
     [GeneratedRegex(@"\bfirstLine\s*\(\s*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)")]
@@ -240,7 +291,7 @@ public sealed partial class Workbook
         var found = new List<(string Cut, string What, Statement At)>();
         void Of(string what, Statement? at, IReadOnlyList<(TableData, string)> looked)
         {
-            if (at != null && CutSaid(looked, follow: false, firstLines: false) is { } cut) found.Add((cut.TrimStart('(').TrimEnd(')'), what, at));
+            if (at != null && CutSaid(looked, follow: false) is { } cut) found.Add((cut.TrimStart('(').TrimEnd(')'), what, at));
         }
         static string Bare(Formula f) => Quoted().Replace(f.Text, "\"\"");
         // (A formula at the margin names its tables; one under a table reads that table's columns, a pivot's those of the
@@ -339,23 +390,22 @@ public sealed partial class Workbook
         }
     }
 
-    // The tables read by a pattern whose cells with the lines under a row a column is made of: itself such a column, one
-    // taken from a source, or a formula over one. `firstOnly`: of its first line alone, as a formula on the way takes
-    // it (`型 = shape(firstLine(内容))`, then `型 has "x"`): what is cut of the lines under a row is not in it.
-    void CutUnder(TableData t, Column c, HashSet<(Column, bool)> seen, List<TableData> whole, List<TableData> first, bool firstOnly)
+    // The tables read by a pattern whose cells with the lines under a row a text is made of, as they are kept: a column
+    // of a formula that hands such a cell on (`shape(内容)`, `lower(内容)`, `内容 + …`), not what in it reads the cell
+    // whole (`firstLine(内容)`, `match(内容, …)`). `made`: the text searched is one made of the column; the column
+    // searched itself, a cell of a file, is read whole and is not said.
+    void CutUnder(TableData t, Column c, HashSet<(Column, bool)> seen, List<TableData> found, bool made)
     {
-        if (!seen.Add((c, firstOnly))) return;
-        var found = firstOnly ? first : whole;
-        if (c.Raw != null) { if (CutOf(t) is var (column, _, _) && ReferenceEquals(column, c) && !found.Contains(t)) found.Add(t); }
-        else if (c.Joined is { } joined) foreach (var (table, _, of) in joined) CutUnder(table, of, seen, whole, first, firstOnly);
-        else if (c.LinkedTo is { } linked) { if (t.Source is { } source) CutUnder(source, linked, seen, whole, first, firstOnly); }
+        if (!seen.Add((c, made))) return;
+        if (c.Raw != null) { if (made && CutOf(t) is var (column, _, _) && ReferenceEquals(column, c) && !found.Contains(t)) found.Add(t); }
+        else if (c.Joined is { } joined) foreach (var (table, _, of) in joined) CutUnder(table, of, seen, found, made);
+        else if (c.LinkedTo is { } linked) { if (t.Source is { } source) CutUnder(source, linked, seen, found, made); }
         else if (c.Decl?.Formula is { } formula)
         {
-            var (rest, firsts) = FirstLines(Quoted().Replace(formula.Text, "\"\""));
+            var (rest, _) = FirstLines(Quoted().Replace(formula.Text, "\"\""));
+            rest = SearchesItself().Replace(rest, "\"\"");
             foreach (Match word in Word().Matches(rest))
-                if (t.Find(word.Value) is { } read) CutUnder(t, read, seen, whole, first, firstOnly);
-            foreach (var name in firsts)
-                if (t.Find(name) is { } read) CutUnder(t, read, seen, whole, first, firstOnly: true);
+                if (t.Find(word.Value) is { } read) CutUnder(t, read, seen, found, made: true);
         }
     }
 }

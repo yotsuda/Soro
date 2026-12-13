@@ -183,7 +183,8 @@ public sealed partial class Workbook
         Value? TextOf(int i, out string s)
         {
             s = "";
-            if (args[i] is TextValue t) { s = t.S; return null; }
+            // (What reads a text to its end, or searches it, reads a cell that was cut whole, from its file: §11.134.)
+            if (args[i] is TextValue t) { s = i == 0 && c.Name is "match" or "exception" or "len" or "right" ? Whole(t.S) : t.S; return null; }
             return Err("SR303", $"{c.Name} needs a text, but '{Written(i)}' is {Kind(args[i])}" + (args[i] is NumberValue or DateValue or DateTimeValue ? $": text({Written(i)}) makes one" : ""));
         }
         Value? WholeOf(int i, out int n)
@@ -291,7 +292,8 @@ public sealed partial class Workbook
                 {
                     "level" => Level(s),
                     "exception" => Exception(s),
-                    "firstLine" => FirstLine(s),
+                    // (A first line that is itself longer than a row keeps: from the file, whole.)
+                    "firstLine" => FirstLine(s) is var line && IsCut(line) ? FirstLine(Whole(s)) : line,
                     _ => Body(s),
                 };
                 return made.Length == 0 ? EmptyValue.Instance : new TextValue(made);

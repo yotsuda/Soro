@@ -281,17 +281,17 @@ public class EighteenthTimeTests
             + "2026-12-01 10:00:20 => [INFO] [Svc] [1.0] short\n", new UTF8Encoding(false));
         var wb = Calc(dir: dir);
         // Looked through whole: both rows are said, as before.
-        Assert.Contains("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of robot", Asked(wb, "count(robot where 内容 has \"needle\")"));
+        Assert.Equal("count(robot where 内容 has \"needle\")\n  => 2", Asked(wb, "count(robot where 内容 has \"needle\")"));      // (read whole from the file: DESIGN.md §11.134)
         // (Said of both before every answer, of a search that the first row's cut does not touch.)
         var first = Asked(wb, "count(robot where firstLine(内容) has \"needle\")");
-        Assert.Contains("in 1 row of robot whose first line is itself cut (robot at Robot.log:4 gives it whole)", first);
-        Assert.DoesNotContain("2 rows", first);
+        Assert.Contains("=> 1", first);
+        Assert.DoesNotContain("Not looked through", first);
         // No first line cut: nothing to say.
         File.WriteAllText(Path.Combine(dir, "Robot.log"), "2026-12-01 10:00:00 => [INFO] [Svc] [1.0] head of the first\n" + new string('a', 400) + "\n" + new string('b', 400) + " needle\n");
         var only = Calc(dir: dir);
         Assert.DoesNotContain("Not looked through", Asked(only, "count(robot where firstLine(内容) has \"head\")"));
         Assert.DoesNotContain("Not looked through", Asked(only, "robot show count() where firstLine(内容) ends \"first\" by 発信"));
-        Assert.Contains("Not looked through", Asked(only, "count(robot where firstLine(内容) has \"head\" and 内容 has \"needle\")"));
+        Assert.Contains("=> 1", Asked(only, "count(robot where firstLine(内容) has \"head\" and 内容 has \"needle\")"));
     }
 
     [Fact]

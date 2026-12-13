@@ -52,7 +52,12 @@ public sealed partial class Workbook
         if (ColParts(text) is var (onTable, added, rest, badCols)) return badCols ?? WithColumns(onTable, added, rest, maxRows, places);
         if (Wider(text) is { } wider) return wider.Query(text, maxRows, places);
         text = ShowFirst(text);
+        long notWhole = Interlocked.Read(ref _notWhole);
         var answer = Asked(text, maxRows, places);
+        // (A row that was cut and could not be read from its file, which is gone or was written anew: searched as it is
+        // kept, and said. DESIGN.md §11.134.)
+        if (Interlocked.Read(ref _notWhole) - notWhole is > 0 and var unread)
+            answer = $"(Not looked through: {(unread == 1 ? "a row that was cut" : $"{unread:#,0} rows that were cut")} could not be read whole from {(unread == 1 ? "its file" : "their files")}, gone or written anew since the book was read; searched as far as a row keeps, {PatternRows.MostCarried} characters of the lines under it. Read the book again (soro_readBook).)\n{answer}";
         // (`and` and `or` side by side without parentheses: how it was read, before the answer, where it is read before the
         // rows are (after a table of 60 rows it was passed over). DESIGN.md §11.105, §11.108.)
         if (MixedIn(text) is { } read) answer = $"(`and` and `or` without parentheses: read as {read}. Write the parentheses as it is meant.)\n{answer}";

@@ -409,7 +409,7 @@ public static partial class PatternRows
     }
 
     // The encoding of the file, found from its first MB, and the bytes of its mark.
-    static (Encoding Encoding, int Mark) EncodingOf(string path)
+    internal static (Encoding Encoding, int Mark) EncodingOf(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
         // (Lent by the pool: a table of many files asks this of each. DESIGN.md §11.59.)

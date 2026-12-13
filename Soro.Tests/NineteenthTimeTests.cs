@@ -45,38 +45,33 @@ public class NineteenthTimeTests
         var dir = Cut();
         var wb = Calc(dir: dir);
         const string note = "(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 1 row of robot";
-        Assert.Contains(note, Asked(wb, "robot show count() where 内容 has \"needle\""));
-        // (Every row said "無", of a text the file holds, and nothing was said: the search was in a column of the question.)
-        Assert.Contains(note, Asked(wb, "robot col 当 = if(内容 has \"needle\", \"有\", \"無\") show count() by 当"));
-        // A column of the book that searches, read by a question; one made of it; a pivot's; one of a table made of the table.
-        var book = Calc("  col 当 = 内容 has \"needle\"\n  col 逆 = not 当\npivot 別 from robot\n  rows 発信\n  col n = count(where 内容 has \"needle\")\ntable 全 from robot\n  col 例 = exception(内容)\n", dir);
+        // (Since DESIGN.md §11.134 the column searched itself is read whole from its file, and found: the note is of a
+        // text made of the cell as it is kept. Before, every search of the column was told so, and the note was read past.)
+        Assert.Equal("robot: 1 of 2 rows; of them together:\n  count()\n        1", Asked(wb, "robot show count() where 内容 has \"needle\""));
+        Assert.Matches(@"有\s+1\n", Asked(wb, "robot col 当 = if(内容 has \"needle\", \"有\", \"無\") show count() by 当"));
+        // A column of the book made of the cell as kept, searched by a question; one made of it; a pivot's; a table's
+        // made of the table. (Every row said "無", of a text the file holds, and nothing was said.)
+        var book = Calc("  col 小 = lower(内容)\n  col 当 = 小 has \"needle\"\n  col 逆 = not 当\npivot 別 from robot\n  rows 発信\n  col n = count(where lower(内容) has \"needle\")\ntable 全 from robot\n  col 例 = body(内容)\n", dir);
         NoErrors(book);
-        Assert.Contains(note, Asked(book, "robot show count() by 当"));
-        Assert.Contains(note, Asked(book, "robot show count() by 逆"));
-        Assert.Contains(note, Asked(book, "別 show 発信, n"));
-        Assert.Contains(note, Asked(book, "全 show count() by 例"));
-        Assert.Contains(note, Asked(book, "count(robot where 当)"));
-        // And the book says it at each line that searches such a text, whoever asks, or nobody: the table shown whole had a
-        // column of "no" in it, and nothing by it. (Not at a line that only reads a column that searches: that one's says it.)
-        // (Once, with the lines: said at each, it was one long sentence twenty times over, and was read past.)
+        foreach (var asked in new[] { "robot show count() by 当", "robot show count() by 逆", "別 show 発信, n", "全 show count() where 例 has \"needle\"", "count(robot where 当)", "count(robot where lower(内容) not has \"needle\")" })
+            Assert.Contains(note, Asked(book, asked));
+        // And the book says it at each line that searches so, once, with the lines: whoever asks, or nobody. (Said at
+        // each, it was one long sentence twenty times over. Not at a line that only reads a column that searches.)
         var said = Assert.Single(book.Diagnostics, d => d.Code == "SR258");
-        Assert.Equal((3, Severity.Info), (said.Line, said.Severity));
-        Assert.StartsWith("3 lines of the book search a text that is cut, and what they come to may miss rows: lines 3 ('robot.当'), 7 ('別.n'), 9 ('全.例'). Not looked through: what stands past the 500 characters", said.Message);
-        var more = Calc("  check 内容 not has \"fatal\"\n  mark 内容 has \"needle\"\ntable 後 from robot\n  where 内容 has \"needle\"\nvalue 数 = count(robot where 内容 has \"needle\")\nvalue 行 = count(robot)\n", dir);
-        Assert.Contains("lines 3 (a check of 'robot'), 4 (a mark of 'robot'), 6 (the rows of '後'), 7 ('数'). ", Assert.Single(more.Diagnostics, d => d.Code == "SR258").Message);
-        // A search of the first line of a row alone misses nothing of what is cut under it: by the function, in whatever
-        // it stands, and through a column made of the first line. (These were said too, and so the ones that count were not told from them.)
+        Assert.Equal((4, Severity.Info), (said.Line, said.Severity));
+        Assert.StartsWith("3 lines of the book search a text that is cut, and what they come to may miss rows: lines 4 ('robot.当'), 8 ('別.n'), 10 ('全.例'). Not looked through: what stands past the 500 characters", said.Message);
+        // The column searched itself, in every kind of line: nothing to say.
+        var itself = Calc("  check 内容 not has \"fatal\"\n  mark 内容 has \"needle\"\n  col 当 = 内容 has \"needle\"\ntable 後 from robot\n  where 内容 has \"needle\"\nvalue 数 = count(robot where 内容 has \"needle\")\n", dir);
+        Assert.DoesNotContain(itself.Diagnostics, d => d.Code == "SR258");
+        Assert.Contains("=> 1", Asked(itself, "数"));
+        // A search of first lines, by the function wherever it stands and through a column made of the first line.
         var firsts = Calc("  col 型 = shape(firstLine(内容))\n  col 頭 = match(firstLine(内容), \"(head)\")\n  col 長 = len(firstLine(内容))\ntable 後 from robot\n  where 型 has \"head\" and firstLine(内容) not has \"x\"\nvalue 数 = count(robot where 型 has \"head\")\n", dir);
         NoErrors(firsts);
         Assert.DoesNotContain(firsts.Diagnostics, d => d.Code == "SR258");
         Assert.DoesNotContain("Not looked through", Asked(firsts, "robot show count() where 型 has \"head\" by 頭"));
         Assert.DoesNotContain("Not looked through", Asked(wb, "robot col 型 = shape(firstLine(内容)) show count() where match(firstLine(内容), \"head\") != empty by 型"));
-        Assert.Contains(note, Asked(firsts, "robot show count() where 型 has \"head\" and 内容 has \"needle\""));
-        // (`not has` is a search as `has` is: a question that asked so said nothing either.)
-        Assert.Contains(note, Asked(wb, "count(robot where 内容 not has \"needle\")"));
-        // No row cut, nothing said.
-        Assert.DoesNotContain(Calc("  col 当 = 内容 has \"needle\"\n").Diagnostics, d => d.Code == "SR258");
-        // What reads no such column says nothing; nor does what looks at the start of the text, which is all there.
+        // No row cut, nothing said; nor of what reads no such column, or looks at the start of the text.
+        Assert.DoesNotContain(Calc("  col 当 = lower(内容) has \"needle\"\n").Diagnostics, d => d.Code == "SR258");
         Assert.DoesNotContain("Not looked through", Asked(book, "robot show count() by 発信"));
         Assert.DoesNotContain("Not looked through", Asked(wb, "robot col 頭 = 内容 starts \"head\" show count() by 頭"));
     }
@@ -145,13 +140,13 @@ public class NineteenthTimeTests
     [Fact]
     public void A_text_that_quotes_a_search_of_a_text_that_is_cut_is_said_with_its_line()
     {
-        var wb = Calc("page 所見\n  ```md\n  Rows: {{ count(robot) }}.\n  Found: {{ count(robot where 内容 has \"needle\") }} times.\n  ```\n", Cut());
+        var wb = Calc("page 所見\n  ```md\n  Rows: {{ count(robot) }}.\n  Found: {{ count(robot where lower(内容) has \"needle\") }} times, {{ count(robot where 内容 has \"needle\") }} in the file.\n  ```\n", Cut());
         // (The page said 0, of a text the file holds past the cut: a question said so before its answer, a page nothing.)
         TextReport.Render(wb);
         var said = Assert.Single(wb.QuoteFindings());
         Assert.Equal(("SR258", Severity.Info, 6), (said.Code, said.Severity, said.Line));
         Assert.StartsWith("A text quotes a search of a text that is cut, and what it comes to may miss rows: line 6. Not looked through: what stands past the 500 characters", said.Message);
-        Assert.Contains("| Found: 0 times.", TextReport.Render(wb));
+        Assert.Contains("| Found: 0 times, 1 in the file.", TextReport.Render(wb));
     }
 
     [Fact]

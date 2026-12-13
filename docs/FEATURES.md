@@ -219,9 +219,10 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   keeps the groups a condition holds of, said by the names of what is shown; a list of rows is put in
   order by a name `show` gives a formula (`show 時刻, 長 = len(内容) sort 長 desc`). `lineCount()` is how
   many lines of its file a row is, with those under it: how much of a log one exception takes.
-- **What was not looked at is said**: a text cut at 500 characters is not searched past the cut, and a
-  question says so, be the search in a column's formula. What a page asks in `{{ }}` and is not
-  answered is a finding with its line.
+- **A long row of a log is searched whole**: a row shows 500 characters of the lines under it (a stack
+  trace), and what searches the column or reads it to its end (`has`, `ends`, `match`, `exception`,
+  `firstLine`) reads the row from its file, all of it. What a page asks in `{{ }}` and is not answered
+  is a finding with its line.
 - **What can be written is offered in the order of the alphabet**, wherever it is offered.
 - **Scenarios and tests**: `scenario NAME` gives values of the book other numbers, and the scenarios
   are laid out side by side with the book as written (the table `scenarios`: the values that come

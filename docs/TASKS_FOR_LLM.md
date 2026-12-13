@@ -31,7 +31,7 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 7. Mark the rows that carry the finding (`mark NAME = first(全体 where …)`), and write a `page` whose
    numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand.
 8. Read the findings of the book after each change: SR259 (lines not read), SR261 (files not in the order of
-   time: `sort 時刻`), SR258 (searches of cut text), SR257 (quotes not answered).
+   time: `sort 時刻`), SR257 (quotes not answered).
 
 **Three traps** (each was fallen into by one who had read of it further down):
 - A number looked for with `has "429"` is found inside `14290ms` and ids too: `has word "429"`, of several
@@ -97,12 +97,12 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    `soro_inspectFile` also counts the **kinds of lines** (by how they start) and says which start with
    a time. The others go on the row above (a stack trace, a message under its time): keep them.
    Only when they are no part of any row (the bodies of answers between requests, HTML), leave them
-   out before the pattern with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). What goes on a row is cut at
-   500 characters (memory: a log's bodies would be held whole): the cell ends `… cut at 500 characters`,
-   the finding SR255 says how many rows are, SR258 stands at each line of the book that searches such a column (a `col`, a `where`, a `check`, a `mark`, a `value`, a quote of a page), and a question that searches such a column says `(Not looked
-   through: …)` before its answer, be it through a column whose formula does the searching (`col 当 =
-   内容 has "…"`, of the book or of the question). **A 0 under that line is no proof of absence**, nor
-   is a "no" of such a column on a row that was cut. A row whole, as
+   out before the pattern with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). What goes on a row is shown
+   as far as 500 characters (memory: a log's bodies would be held whole): the cell ends `… cut at 500 characters`.
+   **A search is of the whole row all the same**: `内容 has "…"`, `ends`, `match(内容, …)`, `exception(内容)`,
+   `firstLine(内容)`, `len`, `right` read a row that was cut from its file, all its lines. Search the
+   column itself, not a text made of it: `lower(内容) has …` or a column `shape(内容)` is of the 500
+   characters, and says `(Not looked through: …)` (`has` takes large and small letters alike anyway). A row whole, as
    the file has it (a stack trace deeper than that): `soro_query` `全体 at Robot.log:69864` (the line
    the column `at` gives). A day that is only in the name of the file or its folder
    (`2025-11-30_Orch1.log`): `day fileDate()` under the table, beside a `format` that reads the time

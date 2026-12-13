@@ -147,17 +147,19 @@ public class PatternRowsTests
     {
         var wb = Read($"10:00:00 [INFO] a\n10:00:01 [INFO]\nstart {new string('x', 600)} far away\n10:00:02 [INFO]\n{new string('y', 600)}\n",
             "table u from t\n  where 重さ = \"INFO\"\n  col 始まり = firstLine(内容)\ntable v from t, t as w\n  col 内容\n  col 重さ\n");
-        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR255");
-        Assert.Equal(Severity.Info, said.Severity);
-        Assert.StartsWith("'内容' is cut in 2 rows of 't' (the first at a.log:2)", said.Message);
-        Assert.EndsWith("t at a.log:2", said.Message);
+        // (That cells are cut is no finding any more: a cell says so itself, and what searches the column reads the row whole.)
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code is "SR255" or "SR258");
         // The text stands in the file: the 0 is not the whole answer, and it says so. Of the table, of one made from it,
         // of a formula over the column.
+        // (Said so before the answer, it was read past: now the row is read whole from its file, and the text is found.
+        // DESIGN.md §11.134.) Of the table, of one made from it, of a formula over the column, of its first line.
         foreach (var asked in new[] { "count(t where 内容 has \"far away\")", "t where 内容 has \"far away\"", "t show count() where 内容 has \"far away\" by 重さ",
-            "count(u where 内容 has \"far away\")", "t show match(内容, \"away\")", "count(v where v.内容 has \"far away\")" })
-            Assert.StartsWith("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of t (t at a.log:2 gives the first whole). The first line of a row is all there: firstLine(内容) has … misses none.)\n", wb.Query(asked));
-        // Through a column of the first line: of the rows whose first line is itself the long one (here, both).
-        Assert.StartsWith("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of t whose first line is itself cut (t at a.log:2 gives the first whole).)\n", wb.Query("count(u where 始まり has \"far away\")"));
+            "count(u where 内容 has \"far away\")", "t show match(内容, \"away\")", "count(v where v.内容 has \"far away\")", "count(u where 始まり has \"far away\")" })
+            Assert.DoesNotContain("Not looked through", wb.Query(asked));
+        Assert.Contains("=> 1", wb.Query("count(t where 内容 has \"far away\")"));
+        Assert.Contains("=> 1", wb.Query("count(u where 始まり has \"far away\")"));
+        // A text made of the cell as it is kept is of that much: said.
+        Assert.StartsWith("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of t (t at a.log:2 gives the first whole): the text searched is made of the cell as it is kept.", wb.Query("count(t where upper(内容) has \"FAR AWAY\")"));
         Assert.Contains("far away", wb.Query("t at a.log:2"));
         // Not of a question that looks through another column, or through none; nor of a word in quotes.
         foreach (var asked in new[] { "count(t)", "count(t where 重さ has \"INFO\")", "t where 重さ = \"内容 has\"", "t show 時刻, 内容" })
