@@ -803,7 +803,7 @@ public class SourcesTests
         Assert.Contains("seem to hold a password or key written out (the first: line 5)", said);
         Assert.DoesNotContain("hunter2secret", said);
         Assert.DoesNotContain("eyJzdWIi", said);
-        Assert.Contains("datetime(fileDate(), 時刻)", said);
+        Assert.Contains("  day fileDate()\n", said.Replace("\r\n", "\n"));      // (a line to copy, as the guide writes it: DESIGN.md §11.147)
         // The same of a .txt; and a text of columns at fixed places is cut, with the widths to say.
         File.Copy(log, Path.Combine(dir, "server.txt"));
         Assert.Contains("server.txt is a text, not rows", Inspector.Describe(Path.Combine(dir, "server.txt")));

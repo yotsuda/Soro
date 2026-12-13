@@ -989,7 +989,7 @@ public sealed partial class Workbook
 
     static readonly System.Text.RegularExpressions.Regex DayInName = new(@"(?<![0-9])(\d{4})-?(\d{2})-?(\d{2})(?![0-9])");
 
-    static DateOnly? DayOf(string file)
+    internal static DateOnly? DayOf(string file)
     {
         for (string? at = file; !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at))
         {

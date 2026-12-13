@@ -20,7 +20,7 @@ if (args.Length < 2 || args[0] is not ("check" or "explain" or "query" or "inspe
     Console.Error.WriteLine(usage);
     return 2;
 }
-if (!File.Exists(args[1]) && !(args[0] == "inspect" && args[1].IndexOfAny(['*', '?']) >= 0))
+if (!File.Exists(args[1]) && !(args[0] == "inspect" && (args[1].IndexOfAny(['*', '?']) >= 0 || Directory.Exists(args[1]))))
 {
     Console.Error.WriteLine($"no such file: {args[1]}");
     return 2;

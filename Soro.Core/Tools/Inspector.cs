@@ -42,7 +42,14 @@ public static class Inspector
         if (ReadAs(path, null, pattern) is { } kinds) sb.AppendLine($"  // read so, its columns are: {kinds}{(apart ? ", 本文: text (the lines under each)" : "")}");
         if (apart) sb.AppendLine("  // the message of most lines is on the line after them (the line with the time holds only [tags]): `rest 本文` keeps those lines in a column of their own, and `lines` would leave them out");
         else if (below) sb.AppendLine("  // the message of most lines is on the line after them: it is 内容, for the format reads every [tag] of the line with the time (do not add `lines`, which would leave it out)");
-        if (!pattern.Contains(@"\d{4}")) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, col 日時 = datetime(fileDate(), 時刻) (fileDate(): the day the name of the file or its folder says)");
+        // (A time of a day, and a day in the name of the file: `day fileDate()` under the table, as the guide writes it,
+        // given as a line to copy. It was a remark that said another way, `col 日時 = datetime(fileDate(), 時刻)`.)
+        if (!pattern.Contains(@"\d{4}") && format != null && format.Contains(":time}") && Workbook.DayOf(path) != null)
+        {
+            sb.AppendLine("  day fileDate()");
+            sb.AppendLine("  // the lines have no day: `day fileDate()` gives each time the day the name of the file (or its folder) says, a time an hour or more earlier than the line before being of the next day");
+        }
+        else if (!pattern.Contains(@"\d{4}")) sb.AppendLine("  // the lines have no day: take it from the name of the file or its folder, col 日時 = datetime(fileDate(), 時刻) (fileDate(): the day the name of the file or its folder says)");
         LogShapes.Describe(sb, path);
         // (A log written on in turn, `Robot.log` and `Robot1.log`: the first line of the older one is where the file begins,
         // not where what it says began. A session nearly took it so. DESIGN.md §11.109.)
@@ -219,8 +226,190 @@ public static class Inspector
         return sb.ToString().TrimEnd();
     }
 
+    const int MostFolderFiles = 3000;
+
+    // A folder: the files under it by their kinds, and a book to start from that reads them all, a table for each kind,
+    // one table of them all by time, and what begins and ends as a pair. Each session asked of each kind of file in
+    // turn (eight times, of six kinds) and put the same book together by hand. DESIGN.md §11.147.
+    static string Folder(string path)
+    {
+        var root = new DirectoryInfo(Path.GetFullPath(path));
+        List<FileInfo> all;
+        try { all = [.. root.EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).Take(MostFolderFiles + 1)]; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Cannot list {path}: {e.Message}"; }
+        if (all.Count == 0) return $"{path} holds no file.";
+        if (all.Count > MostFolderFiles) return $"{path} holds more than {MostFolderFiles:#,0} files: ask of one of its folders, or of a pattern of files ({path.TrimEnd('/', '\\').Replace('\\', '/')}/**/*.log).";
+        string Rel(FileInfo f) => Path.GetRelativePath(root.FullName, f.FullName).Replace('\\', '/');
+        // (A folder named by a day or a number, a folder each run: its files are of one kind with those of the others.)
+        string Dir(FileInfo f) => string.Join("/", Path.GetDirectoryName(Rel(f))!.Replace('\\', '/').Split('/').Select(part => part.Any(char.IsDigit) ? Shaped(part) : part));
+        // What is no text is named and left out.
+        var unread = all.Where(f => f.Length == 0 || Workbook.Database(f) != null || Binary(f.FullName)).ToList();
+        var files = all.Except(unread).ToList();
+
+        // The files of one name but for its digits (a day, a number), in one folder; then those of them a table reads
+        // alike, by one pattern, when the pattern finds no file of another kind there.
+        static string Shaped(string name) => Regex.Replace(Regex.Replace(name, @"\d[\d\-_.:T]*\d|\d", "*"), @"\*+", "*");
+        var groups = files.GroupBy(f => (Dir: Dir(f), Name: Shaped(f.Name))).Select(g => (g.Key.Dir, g.Key.Name, Files: g.OrderByDescending(f => f.Length).ToList())).ToList();
+        var kinds = new List<(string Dir, string Pattern, List<FileInfo> Files, string Said, string Start)>();
+        var apart = new List<string>();
+        var unknown = new List<string>();
+        foreach (var g in groups)
+        {
+            string from = g.Name.Contains('*') ? Path.Combine(root.FullName, g.Dir, g.Name) : g.Files[0].FullName;
+            string said = Describe(from).Replace("\r\n", "\n");
+            var lines = said.Split('\n');
+            int at = Array.FindIndex(lines, l => l.StartsWith("table <name> from ", StringComparison.Ordinal));
+            if (at < 0) { apart.Add(g.Dir.Length > 0 ? $"{g.Dir}/{g.Name}" : g.Name); continue; }
+            // (Without what is to be filled in, and what only says how it was read.)
+            string start = string.Join("\n", lines.Skip(at + 1).TakeWhile(l => l.Trim().Length > 0).Where(l => !l.Contains('<') && !l.TrimStart().StartsWith("// read so", StringComparison.Ordinal) && !l.TrimStart().StartsWith("// no key", StringComparison.Ordinal)));
+            // (A text no way to read was found for: no table of the book, which would be one that reads nothing. Named,
+            // to be asked of and given a `pattern`. Logs of lines that begin with no time Soro knows were given as tables
+            // of a first line alone, and the book as one to start from. DESIGN.md §11.147.)
+            if (said.Contains("no time Soro knows at the start of its lines", StringComparison.Ordinal)) { unknown.Add(g.Dir.Length > 0 ? $"{g.Dir}/{g.Name}" : g.Name); continue; }
+            kinds.Add((g.Dir, g.Name.Contains('*') ? g.Name : g.Files[0].Name, g.Files, said, start));
+        }
+        string Bare(string start) => Alike(string.Join("\n", start.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal))));
+        // (Those of one folder a table reads alike, all at once: the pattern is what their names have alike, at the start
+        // and at the end. When that finds a file of another kind there, they stay tables of their own.)
+        foreach (var alike in kinds.Where(k => Bare(k.Start).Length > 0).GroupBy(k => (k.Dir, Bare(k.Start))).Where(g => g.Count() > 1).ToList())
+        {
+            var of = alike.ToList();
+            string first = of[0].Pattern;
+            int head = first.Length, tail = first.Length;
+            foreach (var k in of.Skip(1))
+            {
+                int h = 0, t = 0;
+                while (h < Math.Min(first.Length, k.Pattern.Length) && first[h] == k.Pattern[h]) h++;
+                while (t < Math.Min(first.Length, k.Pattern.Length) && first[^(t + 1)] == k.Pattern[^(t + 1)]) t++;
+                (head, tail) = (Math.Min(head, h), Math.Min(tail, t));
+            }
+            // (The two parts do not take the same letters of the shortest name: `…Studio.log` beside `…Studio.Project.log` is
+            // `…Studio*.log`, not `…Studio.*.log`, which the first is not.)
+            head = Math.Max(0, Math.Min(head, of.Min(k => k.Pattern.Length) - tail));
+            string pattern = Regex.Replace(first[..head] + "*" + first[^tail..], @"\*+", "*");
+            var found = new Regex("^" + Regex.Escape(pattern).Replace(@"\*", ".*").Replace(@"\?", ".") + "$", RegexOptions.IgnoreCase);
+            var both = of.SelectMany(k => k.Files).ToList();
+            if (pattern.Replace("*", "").Trim('.', '_', '-').Length < 5 || all.Any(f => Dir(f) == of[0].Dir && found.IsMatch(f.Name) != both.Contains(f))) continue;
+            // (The start that says the most: the tags some of the lines write.)
+            var fullest = of.OrderByDescending(k => k.Start.Length).First();
+            int at = kinds.IndexOf(of[0]);
+            foreach (var k in of) kinds.Remove(k);
+            kinds.Insert(Math.Min(at, kinds.Count), (of[0].Dir, pattern, [.. both.OrderByDescending(f => f.Length)], fullest.Said, fullest.Start));
+        }
+
+        // A name for each table: the last word of the pattern that is letters, small; one of several by a number after it.
+        var names = new List<string>();
+        foreach (var k in kinds)
+        {
+            var words = Regex.Matches(Path.GetFileNameWithoutExtension(k.Pattern.Replace("*", "")), @"\p{L}[\p{L}\p{Nd}]*").Select(m => m.Value).ToList();
+            string name = words.Count > 0 ? words[^1].ToLowerInvariant() : "t";
+            if (BookParser.MarginWords.Contains(name) || name is "empty" or "true" or "false") name += "s";
+            string one = name;
+            for (int n = 2; names.Contains(one); n++) one = name + n;
+            names.Add(one);
+        }
+        // What each is by time, how grave, and what it says: of a format, by its types and its last column; of rows that
+        // name their columns, the first of times, and a column called so.
+        (string? Time, string? Level, string? Message, bool Levels) Of(string said, string start)
+        {
+            if (Regex.Match(start, "^\\s*format \"(.*)\"\\s*$", RegexOptions.Multiline) is { Success: true } format)
+            {
+                string f = format.Groups[1].Value;
+                var last = Regex.Matches(f, @"\{([^{}:]+)(?::[^{}]*)?\}").LastOrDefault();
+                return (Regex.Match(f, @"\{([^{}:]+):(?:datetime|time)\}") is { Success: true } t ? t.Groups[1].Value : null,
+                    Regex.Match(f, @"\{([^{}:]+):level\}") is { Success: true } l ? l.Groups[1].Value : null,
+                    Regex.IsMatch(start, @"^\s*rest (\S+)", RegexOptions.Multiline) ? null : last?.Groups[1].Value, true);
+            }
+            var columns = Regex.Matches(said, @"^([\p{L}_][\p{L}\p{Nd}_]*): (\w+)", RegexOptions.Multiline).Select(m => (Name: m.Groups[1].Value, Kind: m.Groups[2].Value)).ToList();
+            return (columns.FirstOrDefault(c => c.Kind == "datetime").Name,
+                columns.FirstOrDefault(c => c.Kind == "text" && c.Name.ToLowerInvariant() is "level" or "severity" or "loglevel" or "lvl").Name,
+                columns.FirstOrDefault(c => c.Kind == "text" && c.Name.ToLowerInvariant() is "message" or "msg" or "text" or "body").Name, false);
+        }
+
+        var book = new StringBuilder();
+        book.AppendLine($"folder \"{root.FullName.Replace('\\', '/')}\"");
+        book.AppendLine();
+        var timed = new List<(string Name, string Time, string? Level, string? Message, bool Levels)>();
+        for (int i = 0; i < kinds.Count; i++)
+        {
+            var k = kinds[i];
+            string from = k.Dir.Length > 0 ? $"{k.Dir}/{k.Pattern}" : k.Pattern;
+            book.AppendLine($"table {names[i]} from {(from.IndexOfAny(['*', '?', ' ']) >= 0 ? $"\"{from}\"" : from)}");
+            if (k.Start.Length > 0) book.AppendLine(k.Start);
+            var of = Of(k.Said, k.Start);
+            if (of.Time != null) timed.Add((names[i], of.Time, of.Level, of.Message, of.Levels));
+            // (What its rows begin and end: the pair the file's description gives, by the table's name.)
+            var said = k.Said.Split('\n');
+            int pair = Array.FindIndex(said, l => l.StartsWith("pair <begun> from <name>", StringComparison.Ordinal));
+            if (pair >= 0)
+            {
+                book.AppendLine();
+                book.AppendLine($"pair {names[i]}_pair from {names[i]}");
+                foreach (var l in said.Skip(pair + 1).TakeWhile(l => l.StartsWith("  ", StringComparison.Ordinal) && !l.TrimStart().StartsWith("//", StringComparison.Ordinal))) book.AppendLine(l);
+            }
+            book.AppendLine();
+        }
+        if (timed.Count > 1)
+        {
+            book.AppendLine($"table 全体 from {string.Join(", ", timed.Select(t => t.Name))}");
+            book.AppendLine("  col 元 = source()");
+            void Column(string name, Func<(string Name, string Time, string? Level, string? Message, bool Levels), string?> of, Func<string, string>? made = null)
+            {
+                if (timed.All(t => of(t) == null)) return;
+                book.AppendLine($"  col {name}");
+                foreach (var t in timed)
+                    if (of(t) is not { } theirs) book.AppendLine($"    {t.Name} = empty");
+                    else if (theirs != name || made != null && !t.Levels) book.AppendLine($"    {t.Name} = {(made != null && !t.Levels ? made(theirs) : theirs)}");
+            }
+            Column("時刻", t => t.Time);
+            Column("重さ", t => t.Level, l => $"level({l})");
+            Column("内容", t => t.Message);
+            // (What some of the formats name beside those, a writer, a version: a column of the sources that have it.)
+            foreach (var some in kinds.SelectMany(k => Regex.Matches(Regex.Match(k.Start, "^\\s*format \"(.*)\"\\s*$", RegexOptions.Multiline).Groups[1].Value, @"\{([^{}:]+)\}").Select(m => m.Groups[1].Value))
+                .Where(n => n is not ("時刻" or "重さ" or "内容" or "_" or "スレッド") && !n.StartsWith("タグ", StringComparison.Ordinal)).Distinct())
+                book.AppendLine($"  col {some}?");
+            book.AppendLine("  sort 時刻");
+            book.AppendLine();
+        }
+
+        // The draft is read as a proposed book is, on a few files of each table: what is wrong with it is said with it.
+        string draft = book.ToString().TrimEnd() + "\n";
+        string checkedSaid;
+        var sampled = Workbook.SampleFiles.Value;
+        Workbook.SampleFiles.Value = sampled ?? BookWriter.TrialFiles;
+        try
+        {
+            var wb = new Workbook(draft, root.FullName);
+            var wrong = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
+            checkedSaid = wrong.Count == 0 ? "It was read, on a few files of each table, with no error." : $"Read on a few files of each table, it has {wrong.Count} error(s) to put right first:\n" + string.Join("\n", wrong.Take(8).Select(TextReport.Finding));
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or Syntax.SyntaxException) { checkedSaid = $"It could not be read: {e.Message}"; }
+        finally { Workbook.SampleFiles.Value = sampled; }
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"{root.FullName.Replace('\\', '/')}: {all.Count:#,0} files, {all.Sum(f => f.Length) / 1048576.0:#,0.##} MB; {kinds.Count} kind(s) a table reads.");
+        for (int i = 0; i < kinds.Count; i++)
+            sb.AppendLine($"  {names[i]}: {kinds[i].Files.Count:#,0} {(kinds[i].Files.Count == 1 ? "file" : "files")}, {kinds[i].Files.Sum(f => f.Length) / 1048576.0:#,0.##} MB ({(kinds[i].Dir.Length > 0 ? kinds[i].Dir + "/" : "")}{kinds[i].Pattern})");
+        if (unread.Count > 0)
+            sb.AppendLine($"Not read ({unread.Count:#,0}): {string.Join(", ", unread.Take(6).Select(f => $"{Rel(f)} ({(f.Length == 0 ? "empty" : Workbook.Database(f) is { } db ? db + " database" : "no text")})"))}{(unread.Count > 6 ? ", …" : "")}.");
+        if (apart.Count > 0)
+            sb.AppendLine($"Files of one name read in more ways than one, or in none this tells: ask of each ({string.Join(", ", apart.Take(6))}).");
+        if (unknown.Count > 0)
+            sb.AppendLine($"Texts whose lines begin with no time Soro knows, left out of the book ({unknown.Count:#,0}): {string.Join(", ", unknown.Take(8))}{(unknown.Count > 8 ? ", …" : "")}. soro_inspectFile on one shows its lines: a `pattern` reads them (a regular expression, its named groups the columns).");
+        if (kinds.Count == 0) return sb.ToString().TrimEnd();
+        sb.AppendLine();
+        sb.AppendLine("A book to start from (soro_proposeBook with it as `text`; change the names). " + checkedSaid);
+        sb.AppendLine("Then `全体 overview`. What a file's own description says more (its first lines, the kinds of its lines, what looks like a secret): soro_inspectFile on the file or its pattern.");
+        sb.AppendLine();
+        sb.AppendLine("```soro");
+        sb.Append(draft);
+        sb.Append("```");
+        return sb.ToString();
+    }
+
     public static string Describe(string path)
     {
+        if (Directory.Exists(path)) return Folder(path);
         if (!File.Exists(path) && Several(path) is { } several) return several;
         if (!File.Exists(path)) return $"No file at {path}.";
         var name = Path.GetFileName(path);

@@ -24,8 +24,11 @@ went wrong for others", after the two sections on logs.
 
 **In short**:
 
-1. `soro_inspectFile` on each kind of file, or on a pattern of them: it gives the `format` to copy.
-2. One table for each kind of log, then one table of them all by time (`table 全体 from a, b, c`, `sort 時刻`).
+1. **`soro_inspectFile` on the folder**: it sorts the files into their kinds and gives a book to start
+   from, a table for each kind (with its `format`), one table of them all by time, and a `pair` where
+   rows begin and end something; read on a few files, with what is wrong with it. `soro_proposeBook`
+   with that text. (On a file or a pattern of files: that kind alone, with its first lines.)
+2. Look at what it made: the names, a `zone` where SR228 asks for one, what it could not read.
 3. **`soro_query` `全体 overview`**, before anything else is asked: who wrote and when, how often each
    writes and where it was silent for long against that (with the rows a silence stands between),
    the levels, the commonest kinds of row. Do not start from the levels.
@@ -67,9 +70,9 @@ went wrong for others", after the two sections on logs.
 
 ### 1. A table for each kind of file
 
-`soro_inspectFile` on each file, or on a pattern of files of one kind (`C:/…/Logs/*_Execution.log`):
-it says whether one table reads them all, and gives the start of that table. Copy what it gives; do
-not copy a format of other logs.
+`soro_inspectFile` on the folder gives all of this as a book. On a file, or a pattern of files of
+one kind (`C:/…/Logs/*_Execution.log`), it says more of that kind: whether one table reads them all,
+its first lines, the kinds of its lines. Copy what it gives; do not copy a format of other logs.
 
 | The file | The table |
 |---|---|

@@ -123,14 +123,15 @@ public static class BookTools
     });
 
     [McpServerTool(Name = "soro_inspectFile", ReadOnly = true, Idempotent = true)]
-    [Description("Describes a data file without returning its rows (CSV, TSV, rows of JSON, a log written as text, a text of columns at fixed places): for each column its kind (number, date, yearMonth, text), how many cells are empty, its range or its values, and the cells that do not fit; then a start for the `table` that reads it, and of a log whose rows begin and end something (a job, by its id), the `pair` that gives each beginning its end. Also a log written as text (.log, .txt): its first lines, the kinds of its lines and how many of each, a `pattern` and a `lines` to read it by; and a text of columns at fixed places, with the `widths` to cut it by. What looks like a secret (a token, a password written out) is said by kind and line, never shown. Use it before writing a table, instead of reading the file.")]
-    public static async Task<string> InspectFile(McpServer server, [Description("The file's absolute path: CSV or TSV, rows of JSON (.jsonl, .ndjson, .json, .log), a log written as text (.log, .txt), or a text of columns at fixed places. Or a pattern of files, as a table's `from` writes one (C:/…/Logs/*_Execution.log): whether one table reads them all, and by what.")] string path,
+    [Description("Of a folder: the files under it by their kinds, and a book to start from that reads them all (a table for each kind, one table of them all by time, a pair where rows begin and end something), read on a few files. Of a file: describes a data file without returning its rows (CSV, TSV, rows of JSON, a log written as text, a text of columns at fixed places): for each column its kind (number, date, yearMonth, text), how many cells are empty, its range or its values, and the cells that do not fit; then a start for the `table` that reads it, and of a log whose rows begin and end something (a job, by its id), the `pair` that gives each beginning its end. Also a log written as text (.log, .txt): its first lines, the kinds of its lines and how many of each, a `pattern` and a `lines` to read it by; and a text of columns at fixed places, with the `widths` to cut it by. What looks like a secret (a token, a password written out) is said by kind and line, never shown. Use it before writing a table, instead of reading the file.")]
+    public static async Task<string> InspectFile(McpServer server, [Description("A folder's absolute path (its files by their kinds, and a book that reads them all), or a file's: CSV or TSV, rows of JSON (.jsonl, .ndjson, .json, .log), a log written as text (.log, .txt), or a text of columns at fixed places. Or a pattern of files, as a table's `from` writes one (C:/…/Logs/*_Execution.log): whether one table reads them all, and by what.")] string path,
         CancellationToken cancel = default)
     {
         // (Where a book may be written, said where the data is looked at: a book proposed beside data outside those
         // folders was refused, and its whole text sent again. DESIGN.md §11.131.)
         var folders = await Roots(server, cancel);
-        return Reported("soro_inspectFile", () => Inspector.Describe(path) + WhereToWrite(path, folders));
+        // (Of a folder: the folder itself is where the files are, not the one above it.)
+        return Reported("soro_inspectFile", () => Inspector.Describe(path) + WhereToWrite(Directory.Exists(path) ? Path.Combine(path, "_") : path, folders));
     }
 
     /// <summary>Said after what a file is: where a book that reads it may be written, when the file is in none of the folders the client works in.</summary>
