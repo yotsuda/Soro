@@ -251,7 +251,7 @@ public sealed partial class Workbook
         PathExpr { Segs: [NameSeg alone] } when depth < 16 && Decl.Values.FirstOrDefault(d => d.Name == alone.Name) is { } value => Gives(value.Formula.Root, text, null, depth + 1),
         PathExpr path => path.Segs.Skip(path.Segs.Count > 1 ? 1 : 0).Any(s => s is NameSeg n && MaskedColumns.Contains(n.Name)),
         MemberExpr member => member.Names.Any(MaskedColumns.Contains) || Gives(member.Of, text, t, depth),
-        CallExpr { Name: "min" or "max" or "first" or "last" or "prev" or "next", Arg: { } arg } => Gives(arg, text, t, depth),
+        CallExpr { Name: "min" or "max" or "first" or "last" or "only" or "prev" or "next", Arg: { } arg } => Gives(arg, text, t, depth),
         CallExpr call when text => call.Arg is { } of && Gives(of, text, t, depth)
             // (Of `if`, what it gives, not what it asks.)
             || call.Args.Where((_, i) => call.Name != "if" || i % 2 == 1 || i == call.Args.Count - 1).Any(a => Gives(a, text, t, depth)),

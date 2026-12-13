@@ -31,6 +31,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
 
 1. **Look at each file.** `soro_inspectFile` on each: CSV, TSV, and rows of JSON (`.jsonl`, `.ndjson`,
    `.json`, `.log`) are read as tables. Find in each the time column and the message column.
+   Files of one kind, a day each or written in turn: ask of them together by their pattern
+   (`C:/…/Logs/*_Execution.log`, `…/internal/Robot*.log`). It says whether one table reads them
+   all, with the start of that table, or which are read otherwise.
    Text in columns at fixed places: a `table … from x.txt` with `widths` (section 3 of `write`);
    `soro_inspectFile` gives the widths it would cut by.
    **The Windows event log** is no file of text: write it out as CSV first (PowerShell), `Get-WinEvent
@@ -124,7 +127,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    with the first row: look at that line against the `format`. A column in brackets, `[{発信}]`, runs
    to its bracket; a time takes the offset written straight after it (`+09:00`), and one after a blank
    is its zone, under its name (`{時刻:datetime} {時刻:zone} [{重さ:level}]`): one column, the time with its
-   zone, so logs of other zones are not read wrong without a word. A condition a page asks again and again
+   zone, so logs of other zones are not read wrong without a word. Any other name is written once: what a
+   line writes that is not wanted is `{_}`, read and no column (`[{_}] [{_}] {内容}`), as often as
+   there is such a place. A condition a page asks again and again
    (`内容 has "Connect timed out"` in five places) is a table: `table タイムアウト from 全体` with
    `where 内容 has "Connect timed out"` under it, then `count(タイムアウト)`. Many kinds of lines to leave out
    at once: `内容 not has ("Connect timed out", "HeartbeatV2")`; a line that starts so,
@@ -174,7 +179,7 @@ few and writes the book (it says so); the whole is read when the book is asked, 
 4. **Narrow down** with questions, not by reading rows:
    - where something is concentrated, without a pivot in the book: `全体 where 重さ = "Error" by
      file() top 5` (`count()`, the number of rows, when nothing is shown); more than one thing: `全体 show count(), 最長 = max(所要) by 元, 内容 top 10`
-     (what to show first, then `where`, then `by`, then `sort` and `top`, as SQL writes it: `… by 元, 内容 sort 最長 desc top 10`; without `sort`, the largest of the first thing shown first);
+     (what to show first, then `where`, then `by`, then `sort` and `top`, as SQL writes it: `… by 元, 内容 sort 最長 desc top 10`; without `sort`, the groups of the most rows first when `count()` is shown, else the largest of the first thing shown);
      the same message but for its ids, times and counts: `by 型 = shape(内容)` (digits made 9, GUIDs `<guid>`; a code such as `NU1801` or `CS0246` stays as it is);
      by a formula of a row: `by 日 = 日時.date`, `by text(日時, "yyyy-MM-dd HH")` (no column needed)
    - `match` gives an empty cell where it finds nothing, without a word: check what it left out,
@@ -187,6 +192,16 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    - each writer's longest silence: `全体 show 最長 = max(next(時刻) - 時刻) by 発信` (in what `by`
      adds up, `next` is the next row of the same group, as in a table of that writer alone; the same
      in a pivot's `col`)
+   - the one value the rows of a group share (the version a run was of): `only(版)`, in a pivot's
+     `col` or a question's `show`. A group that holds two is said with its rows (SR307), which is
+     what to know of it; `first(版)` and `last(版)` take one by the order of the rows (`last(版 sort
+     時刻)` by a column's). Not `max(版)`: of texts `max` goes by the letters, and `"25.9.0"` is
+     larger than `"25.10.0"`.
+   - a formula several things of one question read, written once: `col` after the table,
+     `全体 col 所要 = timespan(match(内容, "Duration:([\d:.]+)")) show 最大 = max(所要), 中央 =
+     median(所要), n = count() where 発信 = "Svc"` (several with commas; `where` and `by` read them
+     too). It is the column the book would have, and the answer ends with its line to copy under the
+     table.
    - `全体 where 重さ = "Error" and 時刻 >= 2027-01-05 10:00:00` (a time in a formula, as logs write it)
    - `count(全体 where 重さ = "Error")`: the rows (a table named alone; `count(終わらないジョブ)`)
    - a start with no end (a job that never finished): count the two by the id, those with no end first

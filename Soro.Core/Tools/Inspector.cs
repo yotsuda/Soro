@@ -155,8 +155,73 @@ public static class Inspector
         return (rows, total);
     }
 
+    /// <summary>The most files of a pattern that are each looked at, to tell whether they are read alike: the largest.</summary>
+    public const int MostCompared = 40;
+
+    // The start a file's description gives for the book, without its remarks: what a table that reads the file says under
+    // its first line. Two files with the same are read by one table.
+    static string StartOf(string described, string name)
+    {
+        var lines = described.Replace("\r\n", "\n").Split('\n');
+        int at = Array.FindIndex(lines, l => l == $"table <name> from {name}");
+        return at < 0 ? described : string.Join("\n", lines.Skip(at + 1).TakeWhile(l => l.Trim().Length > 0).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+    }
+
+    // That, without the tags only some lines write (`[{タグ4}]?`): a format with them reads a file whose lines write none.
+    static string Alike(string start) => Regex.Replace(start, @"\s*\[\{[^{}]*\}\]\?", "");
+
+    // `…/Logs/*_Execution.log`: the files a pattern finds, as a table's `from` finds them, looked at together: whether
+    // one table reads them all, and by what (the start of the largest, with the pattern in its place); or which are read
+    // otherwise. (Eleven files of a day each were asked one by one, and a pattern was answered "No file". DESIGN.md §11.126.)
+    static string? Several(string path)
+    {
+        if (path.IndexOfAny(['*', '?']) < 0) return null;
+        FileInfo[] files;
+        try { files = [.. Workbook.GlobFiles(Path.GetFullPath(path)).OrderBy(f => f.FullName, StringComparer.OrdinalIgnoreCase)]; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return $"Cannot list {path}: {e.Message}"; }
+        if (files.Length == 0) return $"No file matches {path}.";
+        if (files.Length == 1) return Describe(files[0].FullName);
+        // (As a table names it: from the first part of the path that is a pattern.)
+        var parts = path.Replace('\\', '/').Split('/');
+        string pattern = string.Join("/", parts.Skip(Math.Max(0, Array.FindIndex(parts, p => p.IndexOfAny(['*', '?']) >= 0))));
+        string folder = string.Join("/", parts.Take(parts.Length - pattern.Split('/').Length));
+        var compared = files.OrderByDescending(f => f.Length).Take(MostCompared).ToList();
+        var kinds = compared.Select(f => (File: f, Said: Describe(f.FullName))).GroupBy(d => Alike(StartOf(d.Said, d.File.Name)))
+            .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(d => d.File.Length)).ToList();
+        // (Of a kind, the file whose start says the most: the tags some of its lines write, which the others' lines do not.)
+        (FileInfo File, string Said) Fullest(IEnumerable<(FileInfo File, string Said)> kind) =>
+            kind.OrderByDescending(d => StartOf(d.Said, d.File.Name).Length).ThenByDescending(d => d.File.Length).First();
+        string Names(IEnumerable<FileInfo> of, int most = 6)
+        {
+            var names = of.Select(f => Path.GetRelativePath(folder.Length > 0 ? folder : ".", f.FullName).Replace('\\', '/')).ToList();
+            return string.Join(", ", names.Take(most)) + (names.Count > most ? $", … ({names.Count - most:#,0} more)" : "");
+        }
+        var sb = new StringBuilder();
+        sb.AppendLine($"{pattern}: {files.Length:#,0} files{(folder.Length > 0 ? $" in {folder}" : "")}, {files.Sum(f => f.Length) / 1048576.0:#,0.##} MB in all ({Names(files)}).");
+        if (compared.Count < files.Length) sb.AppendLine($"The {compared.Count} largest were looked at, each as a file asked alone is.");
+        if (kinds.Count == 1)
+        {
+            var (largest, said) = Fullest(kinds[0]);
+            sb.AppendLine($"They are read alike: one table reads them all, `table <name> from \"{pattern}\"`. What follows is of {largest.Name}, with the pattern in its place.");
+            sb.AppendLine();
+            sb.Append(said.Replace($"table <name> from {largest.Name}", $"table <name> from \"{pattern}\""));
+            return sb.ToString().TrimEnd();
+        }
+        sb.AppendLine($"They are not read alike: {kinds.Count} kinds, each a table of its own (or one table of them as sources: table <name> from A, B). One file of each kind follows{(kinds.Count > 3 ? ", of the three kinds with the most files" : "")}.");
+        foreach (var kind in kinds) sb.AppendLine($"  {kind.Count():#,0} {(kind.Count() == 1 ? "file" : "files")}: {Names(kind.Select(d => d.File).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase), 4)}");
+        foreach (var kind in kinds.Take(3))
+        {
+            var (largest, said) = Fullest(kind);
+            sb.AppendLine();
+            sb.AppendLine($"―― {largest.Name}{(kind.Count() > 1 ? $", and {kind.Count() - 1:#,0} read as it is" : "")} ――");
+            sb.AppendLine(said);
+        }
+        return sb.ToString().TrimEnd();
+    }
+
     public static string Describe(string path)
     {
+        if (!File.Exists(path) && Several(path) is { } several) return several;
         if (!File.Exists(path)) return $"No file at {path}.";
         var name = Path.GetFileName(path);
         // (A database: no rows Soro reads, said at once, not left for the reader to judge. DESIGN.md §11.109.)

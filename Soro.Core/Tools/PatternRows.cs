@@ -135,7 +135,19 @@ public static partial class PatternRows
             i = close;
         }
         if (written.Length > 0) parts.Add((null, written.ToString()));
-        if (!parts.Any(p => p.Name != null)) throw new Syntax.SyntaxException("name the columns of a line in braces: format \"{時刻:datetime} {内容}\"");
+        if (!parts.Any(p => p.Name is not (null or Unkept))) throw new Syntax.SyntaxException("name the columns of a line in braces: format \"{時刻:datetime} {内容}\"");
+        // A name is one column, written once. But for a time and its zone, `{時刻:datetime} {時刻:zone}`, which are read
+        // together as one (DESIGN.md §11.107). Any other name written twice was read so too, without a word: `[{x}] [{x}]`
+        // of `[UiPath.Oidc] [22.10.3.0]` made x `UiPath.Oidc22.10.3.0`. It is said; what is read and not kept is `{_}`,
+        // as often as it is written (DESIGN.md §11.126).
+        foreach (var twice in parts.Where(p => p.Name is not (null or Unkept)).GroupBy(p => p.Name).Where(g => g.Count() > 1))
+        {
+            var types = twice.Select(p => p.Text).ToList();
+            if (types is not ["datetime", "zone"])
+                throw new Syntax.SyntaxException(types.Contains("zone")
+                    ? $"'{twice.Key}' is written {types.Count} times in the format: a zone goes with the time written before it, once, {{{twice.Key}:datetime}} {{{twice.Key}:zone}}"
+                    : $"'{twice.Key}' is written {types.Count} times in the format, and a name is one column: give each its own ({{{twice.Key}}}, {{{twice.Key}2}}), or write {{{Unkept}}} for what is read and not kept");
+        }
         int last = parts.FindLastIndex(p => p.Name != null);
         // (`[{操作}]?`: a tag that some lines write and others do not, with the blanks before it: empty where it is not.
         // DESIGN.md §11.108.)
@@ -153,9 +165,11 @@ public static partial class PatternRows
         for (int k = 0; k < parts.Count; k++)
         {
             var (name, text) = parts[k];
+            // (`{_}`: read as a column is, and no column: a group without a name.)
+            string group = name == Unkept ? "(?:" : $"(?<{name}>";
             if (optional[k] is { } blanks)
             {
-                rx.Append($@"(?:{blanks}\[(?<{name}>{(text.Length > 0 ? Of(text) : @"[^\]]*")})\])?");
+                rx.Append($@"(?:{blanks}\[{group}{(text.Length > 0 ? Of(text) : @"[^\]]*")})\])?");
                 continue;
             }
             if (name == null)
@@ -174,10 +188,13 @@ public static partial class PatternRows
                     ? "[^" + Regex.Escape(mark.ToString()).Replace("]", @"\]") + "]" + (k > 0 && parts[k - 1] is { Name: null, Text: [.., var open] } && Closing(open) == mark ? "*" : "+")
                 : @"\S+";
             if (k == last && parts.Count == last + 1 && type == ".*?") type = ".*";
-            rx.Append($"(?<{name}>{type})");
+            rx.Append($"{group}{type})");
         }
         return rx.Append(parts.Count == last + 1 ? "$" : @"\s*$").ToString();
     }
+
+    /// <summary>The name of what a format reads and does not keep: `[{_}]`. No column has it.</summary>
+    public const string Unkept = "_";
 
     /// <summary>The columns a format reads as times of a day: `{時刻:time}`.</summary>
     public static string[] Clocks(string format) => Typed(format, "time");
@@ -186,7 +203,7 @@ public static partial class PatternRows
     public static string[] Levels(string format) => Typed(format, "level");
 
     static string[] Typed(string format, string type) =>
-        [.. Regex.Matches(format.Replace("{{", "").Replace("}}", ""), @"\{\s*([^{}:]+?)\s*:\s*" + type + @"\s*\}").Select(m => m.Groups[1].Value)];
+        [.. Regex.Matches(format.Replace("{{", "").Replace("}}", ""), @"\{\s*([^{}:]+?)\s*:\s*" + type + @"\s*\}").Select(m => m.Groups[1].Value).Where(n => n != Unkept)];
 
     /// <summary>The pattern, when it is one a table can be read by; else what is wrong, as a SyntaxException.</summary>
     public static string Check(string pattern)

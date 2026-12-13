@@ -9,7 +9,7 @@ const string usage = """
     soro query BOOK.soro QUERY          rows (明細 where 金額 > 100万円) or an expression (sum(明細.金額))
                                         (both with --in NAME: in the book as a scenario or a test has it;
                                         query with --places: each row with where it is written, db.csv:3)
-    soro inspect FILE.csv              what each column of a CSV file holds
+    soro inspect FILE.csv              what each column of a CSV file holds (or "FOLDER/*.log": the files a pattern finds, together)
     soro export BOOK.soro [OUT.xlsx]    an Excel workbook that calculates the same: formulas, not results
                                         (--force: write over a file there that Soro did not write as it is)
     soro solve BOOK.soro [NAME] [--dry]  solve a `solve` block: the values found are written into the book (--dry: shown only)
@@ -20,7 +20,7 @@ if (args.Length < 2 || args[0] is not ("check" or "explain" or "query" or "inspe
     Console.Error.WriteLine(usage);
     return 2;
 }
-if (!File.Exists(args[1]))
+if (!File.Exists(args[1]) && !(args[0] == "inspect" && args[1].IndexOfAny(['*', '?']) >= 0))
 {
     Console.Error.WriteLine($"no such file: {args[1]}");
     return 2;

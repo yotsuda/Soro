@@ -62,7 +62,7 @@ The first release, as a preview.
   around it.
 - `[book]` **Lines that took long**: `250ms` is a length of time (a column of `1200ms` is read as such),
   `percentile(c, 95%)`, `next(c)` and `prev(c)` (`by` a thread: of that thread); `next(c) - c` is empty on the last row. A row whose cell is empty is not chosen
-  by `where` or `mark`; `max`, `min`, `median` and `percentile` pick among the cells that hold a value; an empty cell
+  by `where` or `mark`; `max`, `min`, `median` and `percentile` pick among the cells that hold a value; `only(c)` is the one value the rows of a group hold (said, with the rows, when they hold two), `first(c)` and `last(c)` one by their order; an empty cell
   `= ""`. In `match`, `^` and `$` are the start and end of each line of a cell (a log line with a stack trace under it).
 - `[book]` **What-if and tests**: a `scenario` gives other values (or other rows) and the preview lays the scenarios
   side by side; a `test` says what the book must come to with given values or rows, and fails at the line expected.
@@ -73,7 +73,8 @@ The first release, as a preview.
   table, the preview); the others stay rows of zeros for a formula. `ms`, `s`, `min`, `h`, `d` are lengths of time, not
   units: a column of them is `timespan`, a column of plain milliseconds becomes one with `* 1ms`.
 - `[ai]` **A question that counts**: `soro_query` `errors where status = 401 by file: count() top 5` groups without
-  changing the book (`name = formula` for more than a count; the largest first).
+  changing the book (`name = formula` for more than a count; the largest first). `TABLE col NAME = FORMULA show …` gives
+  a question a column of its own, for a formula several of the things asked read.
 - `[book]` **`sort` and `top` under a pivot** list its rows in that order, so many, with their total; `top` keeps the
   first rows of a table made from another.
 - `[book]` **Logs in folders, and only the lines wanted**: `from Logs/**/*.log`; `lines "REGEX"` keeps the lines a log
@@ -81,7 +82,7 @@ The first release, as a preview.
 - `[ai]` **`soro_inspectFile` on a text of columns at fixed places** cuts it, describes its columns and gives the
   `widths`.
 - `[ai]` **`soro_inspectFile` on a log** counts its kinds of lines, offers a `lines` and a pattern (a time without a day
-  too), and says what looks like a secret (a JWT, a Bearer token, a password written out) by kind and line, never the
+  too; of a pattern of files, `Logs/*_Execution.log`, whether one table reads them all), and says what looks like a secret (a JWT, a Bearer token, a password written out) by kind and line, never the
   value. `mask secrets` (at the margin for the whole book, or under a table) and `mask COLUMN` keep them out of
   whatever shows the book: tables, values, answers, findings, the preview.
 - `[book]` **A request and its answer on two lines**: in `next`, `prev` and `cumsum`, `where` says which rows count, and

@@ -283,7 +283,7 @@ public sealed partial class Workbook
 
             case CallExpr c:
             {
-                var v = c.IsAggregate ? c.Name is "first" or "last" ? RowOf(c, ctx) : Aggregate(c, ctx) : Scalar(c, ctx);
+                var v = c.IsAggregate ? AsksRow(c, ctx) ? RowOf(c, ctx) : Aggregate(c, ctx) : Scalar(c, ctx);
                 if (c.IsAggregate) Trace(ctx, c, v);
                 return v;
             }
@@ -891,10 +891,10 @@ public sealed partial class Workbook
         "if", "round", "abs", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
         "replace", "match", "shape", "level", "exception", "firstLine", "body", "file", "stem", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
-        "countDistinct", "stdev", "stdevp", "var", "varp", "percentile", "cumsum", "prev", "next",
+        "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next",
     ];
 
-    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {
@@ -987,10 +987,18 @@ public sealed partial class Workbook
     // `first(全体 where 内容 has "UserHost.dll")`, `last(…)`: the first or the last row of a table, in its order, that the
     // condition holds for (empty: none). Its columns after a point, and `.at`, where it is written: what a finding says of
     // one row (its time, its place, how long after another) is read from the book, not written by hand (DESIGN.md §11.107).
+    // Whether `first(…)` or `last(…)` asks for a row: of a table named by itself, `first(全体 where …)`. Of a column or a
+    // formula, `first(版)`, it is the first of the values the rows hold, as an aggregate goes over them (OneOf, DESIGN.md
+    // §11.126). (A name that is a column here is the column, as `count(NAME)` reads it.)
+    bool AsksRow(CallExpr c, Ctx ctx) =>
+        c.Name is "first" or "last" && (c.Arg == null
+            || c.Arg is PathExpr { Segs: [NameSeg whole] } && _tables.ContainsKey(whole.Name) && !IsColumnHere(whole.Name, ctx)
+                && ctx.Table?.Source?.Find(whole.Name) == null && ctx.Group?.Source.Find(whole.Name) == null);
+
     Value RowOf(CallExpr c, Ctx ctx)
     {
         if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out var t) || c.By.Count > 0 || c.Sort != null)
-            return Err("SR216", $"{c.Name}(TABLE where CONDITION) is the {c.Name} row of a table, in its order, that the condition holds for: {c.Name}(全体 where 内容 has \"timeout\").時刻, {c.Name}(…).at");
+            return Err("SR216", $"{c.Name}(TABLE where CONDITION) is the {c.Name} row of a table, in its order, that the condition holds for: {c.Name}(全体 where 内容 has \"timeout\").時刻, {c.Name}(…).at; {c.Name}(COLUMN) is the {c.Name} value of the rows (of a group: {c.Name}(版))");
         if (!t.Built) return Unmade(t);
         // The same row on whatever row asks, when the condition reads only the table's own rows: found once, not once a
         // row of a column that says it (each of which would go through the table).
@@ -1075,7 +1083,7 @@ public sealed partial class Workbook
         else if (!window && ctx.Pivot != null) { source = ctx.Table!.Source!; pivot = ctx.Pivot; rows = []; }
         else if (!window && ctx.Group is { } asked) { source = asked.Source; rows = asked.Rows; ctx = ctx.Amid(asked); }
         else if (ctx.Table != null) { source = ctx.Table; rows = among?.Rows ?? new AllRows(source.RowCount); }
-        else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)");
+        else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)" + (call.Name is "first" or "last" ? $" for a value, {call.Name}(TABLE where CONDITION) for a row" : ""));
 
         // (prev and next on a row of a file's table: of its chunk, and what came from outside it, DESIGN.md §11.49.)
         if (window && among == null && WindowByChunks(call, ctx) is { } chunked) return chunked;
@@ -1083,7 +1091,7 @@ public sealed partial class Workbook
         // (Which rows the table has is read: an aggregate over them is of them all, not of the row asking.)
         Note(source.Rows);
         if (call.Arg == null && call.Name != "count") return Err("SR216", $"'{call.Name}' needs something to work on: {call.Name}(COLUMN)");
-        if (call.Sort != null && !window) return Err("SR214", "'sort' belongs to cumsum, prev and next, where the order of the rows matters");
+        if (call.Sort != null && !window && call.Name is not ("first" or "last")) return Err("SR214", "'sort' belongs to cumsum, prev, next, first and last, where the order of the rows matters");
 
         // A plain column (金額, or 取引.金額 of the table being read) is read straight from its cells;
         // anything more is calculated on each row.
@@ -1639,8 +1647,59 @@ public sealed partial class Workbook
         return (index.Rows.GetValueOrDefault(wanted, NoRows), -1);
     }
 
+    // One of the values the rows hold (DESIGN.md §11.126): `first(版)`, `last(版)`, the first and the last in the order of
+    // the rows (`sort 時刻`: in that column's, rows of the same in theirs); `only(版)`, the one value they all hold, and a
+    // mistake when they hold more (SR307, with the rows): what a group is thought to have one of is said so, and checked.
+    // (`max(版)` was written for it, which compares texts: of 25.9.0 and 25.10.0 it gives 25.9.0, without a word.)
+    // An empty cell is none of the values, as for what picks the largest: empty when there are none.
+    Value OneOf(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
+    {
+        Value At(int r) => direct != null ? Read(source, r, direct) : Eval(call.Arg!, ctx.Inner(source, r));
+        if (call.Name == "only")
+        {
+            // (The values as `=` has them the same: 1 and 1.0 are one. Each with the first row that holds it.)
+            var held = new List<(Value Value, int Row)>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (int r in rows)
+            {
+                var v = At(r);
+                if (v is ErrorValue) return v;
+                if (v is not EmptyValue && seen.Add(Kind(v) + "\u001d" + KeyText(v))) held.Add((v, r));
+            }
+            if (held.Count <= 1) return held.Count == 0 ? EmptyValue.Instance : held[0].Value;
+            var text = ctx.Formula.Slice(call.Arg!);
+            // (Each with its row, by where it is written when it is of a file: a row of the rows a pivot's `where` keeps has
+            // a number among those, which is not its line.)
+            string Said((Value Value, int Row) h) => $"{Seen(h.Value, text, source)} ({(PlaceName(source, h.Row) is { } place ? $"at {place}" : $"row {Quote(RowLabel(source, h.Row))}")})";
+            return Err("SR307", $"only({text}) is of rows that hold one value, and these {rows.Count:#,0} of '{source.Name}' hold {held.Count:#,0}: {string.Join(", ", held.Take(3).Select(Said))}{(held.Count > 3 ? $" and {held.Count - 3:#,0} more" : "")}"
+                + $": first({text}) or last({text}) takes one of them by the order of the rows, countDistinct({text}) says how many there are");
+        }
+        IReadOnlyList<int> order = rows;
+        if (call.Sort != null)
+        {
+            var col = source.Find(call.Sort);
+            if (col == null) return Err("SR213", $"'{source.Name}' has no column '{call.Sort}' to sort by (columns: {ColumnNames(source)})");
+            bool bad = false;
+            var keys = rows.ToDictionary(r => r, r => Read(source, r, col));
+            order = [.. rows.Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
+            {
+                var o = Order(keys[p.r], keys[q.r]);
+                if (o == null) bad = true;
+                return o is int k && k != 0 ? k : p.i.CompareTo(q.i);
+            })).Select(x => x.r)];
+            if (bad) return Err("SR303", $"cannot sort by '{call.Sort}': its cells must all be numbers, dates, months or text, and none empty");
+        }
+        for (int i = 0; i < order.Count; i++)
+        {
+            var v = At(order[call.Name == "first" ? i : order.Count - 1 - i]);
+            if (v is not EmptyValue) return v;
+        }
+        return EmptyValue.Instance;
+    }
+
     Value AggregateOver(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
     {
+        if (call.Name is "first" or "last" or "only") return OneOf(call, ctx, source, rows, direct);
         if (direct != null && rows is AllRows && ByChunks(call.Name, source, direct) is { } quick) return quick;
 
         var values = new List<Value>(rows.Count);

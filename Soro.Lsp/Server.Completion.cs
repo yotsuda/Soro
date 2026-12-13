@@ -117,8 +117,8 @@ public sealed partial class Server
         ("folder", "folder(): the name of the folder the file is in; folder(2): of the folder that one is in"),
         ("folderPath", "folderPath(): the path of the folder the file is in; folderPath(2): one folder up"),
         ("asof", "asof(): when the files the book reads were last written, the last of them: what its numbers are as of ({{ asof() }})"),
-        ("first", "first(TABLE where CONDITION): the first row of a table, in its order, that the condition holds for; a column after a point, or .at, where it is written: first(全体 where 内容 has \"timeout\").時刻"),
-        ("last", "last(TABLE where CONDITION): the last row of a table, in its order, that the condition holds for: last(全体 where 重さ = \"Error\").at"),
+        ("first", "first(TABLE where CONDITION): the first row of a table, in its order, that the condition holds for; a column after a point, or .at, where it is written: first(全体 where 内容 has \"timeout\").時刻. first(COLUMN): the first value of the rows, of a group in a pivot (first(版)); first(版 sort 時刻): in that column's order"),
+        ("last", "last(TABLE where CONDITION): the last row of a table, in its order, that the condition holds for: last(全体 where 重さ = \"Error\").at. last(COLUMN): the last value of the rows, of a group in a pivot (last(版))"),
         ("fileDate", "fileDate(): the day the name of the file says (2025-11-30_Orch1.log), or the name of a folder it is in; datetime(fileDate(), 時刻) a time of day on it"),
         ("line", "line(): the line of the file the row is written on"),
         ("source", "source(): the name of the source the row is of, in a table of several (from web.log as web, db.csv as db)"),
@@ -130,7 +130,8 @@ public sealed partial class Server
     static readonly (string Name, string For)[] Aggregates =
     [
         ("sum", "sum(column): added up"), ("count", "count(column): how many hold a value; count(): how many rows"), ("avg", "avg(column): the average"),
-        ("max", "max(column): the largest"), ("min", "min(column): the smallest"), ("median", "median(column): the middle one"),
+        ("max", "max(column): the largest (of texts: by their letters, so \"25.9.0\" is larger than \"25.10.0\")"), ("min", "min(column): the smallest"), ("median", "median(column): the middle one"),
+        ("only", "only(column): the one value the rows hold (the version of a run: only(版)); a mistake that names the rows when they hold more than one"),
         ("product", "product(column): multiplied together"), ("countn", "countn(column): how many are numbers"), ("countDistinct", "countDistinct(column): how many different values (on how many days: countDistinct(日))"),
         ("stdev", "stdev(column): the deviation of a sample"), ("stdevp", "stdevp(column): the deviation of all there is"),
         ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),

@@ -202,7 +202,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   (of several, the one chosen once for the file).
 - **A log written as text** is read by a pattern (`pattern "REGEX"` under its table: the named groups
   are the columns; a line not found goes on the row above, as a stack trace stays with its error).
-  `soro inspect` tells such a file and gives a pattern to start from.
+  `soro inspect` tells such a file and gives a pattern to start from; of a pattern of files
+  (`soro inspect "Logs/*_Execution.log"`) it says whether one table reads them all. In a `format`, a
+  name is one column (written twice, it is said), and `{_}` is what is read and not kept.
 - **Text in a formula**: `text`, `number`, `date`, `datetime` (with a format), `len`, `trim`, `lower`,
   `upper`, `left`, `right`, `mid`, `replace`, `match` (a regular expression). A time is written
   `2027-01-05 10:00:00` as well as with a `T`.
@@ -210,6 +212,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   reads one from a text, `percentile(c, 95%)` gives p95, and `next(c)` the row after (`next(時刻 by
   スレッド)`: the time until the same thread's next line). A row whose cell is empty is not chosen by
   `where` or `mark`.
+- **One of the values of a group**: `only(版)` is the one value its rows hold, and says so with the
+  rows when they hold two (the version of a run that changed within it); `first(版)` and `last(版)`
+  take one by the order of the rows. (`max` of texts goes by their letters: `25.9.0` above `25.10.0`.)
 - **What can be written is offered in the order of the alphabet**, wherever it is offered.
 - **Scenarios and tests**: `scenario NAME` gives values of the book other numbers, and the scenarios
   are laid out side by side with the book as written (the table `scenarios`: the values that come

@@ -49,6 +49,7 @@ public sealed partial class Workbook
     /// <para><paramref name="places"/>: rows are listed with where each is written (`db.csv:3`, as `mark at` names it). A list of marked rows always is. Null: so for the rows of a table that reads files (a row of a pivot, or of a table written in the book, is in none).</para>
     public string Query(string text, int maxRows = 50, bool? places = null)
     {
+        if (ColParts(text) is var (onTable, added, rest, badCols)) return badCols ?? WithColumns(onTable, added, rest, maxRows, places);
         if (Wider(text) is { } wider) return wider.Query(text, maxRows, places);
         text = ShowFirst(text);
         var answer = Asked(text, maxRows, places);
@@ -94,6 +95,76 @@ public sealed partial class Workbook
 
     Workbook? _wider;
     readonly object _widening = new();
+
+    // ---- a question with columns of its own: `TABLE col NAME = FORMULA, … show … where … by …` (DESIGN.md §11.126) ----
+
+    const string ColHow = "the columns of a question, after its table and before the rest: TABLE col NAME = FORMULA, NAME = FORMULA show … where … by …";
+
+    // The parts of such a question: the table, the columns, and the question that is left (` show … where …`, as it
+    // follows the table's name). Null: it has none. `Wrong`: it has, and they cannot be read so.
+    // (`robot col 所要 = timespan(match(内容, "Duration:([\d:.]+)")) show max(所要), median(所要) where …`: the formula was
+    // written three times, once in each thing asked; named in `show`, it was no column for the next to read.)
+    static (string Table, List<(string Name, string Formula)> Columns, string Left, string? Wrong)? ColParts(string text)
+    {
+        if (ColHead.Match(text.Trim()) is not { Success: true } head) return null;
+        string after = " " + text.Trim()[head.Length..] + " ";
+        int end = after.Length;
+        foreach (var word in new[] { " show ", " where ", " by ", " around ", " marked ", " sort ", " top " })
+            if (TopLevel(after, word) is >= 0 and var at && at < end) end = at;
+        var columns = new List<(string, string)>();
+        foreach (var part in TopLevelParts(after[..end]))
+        {
+            if (Regex.Match(part, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$") is not { Success: true } named) return (head.Groups[1].Value, columns, "", $"cannot read `{part}`: {ColHow}");
+            columns.Add((named.Groups[1].Value, named.Groups[2].Value.Trim()));
+        }
+        return (head.Groups[1].Value, columns, after[end..].TrimEnd(), null);
+    }
+    static readonly Regex ColHead = new(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s+col\s+", RegexOptions.CultureInvariant);
+
+    // What a question with columns of its own comes to: asked of the book with those columns written under the table, as
+    // `col` lines, the version after this one (made of it: what the columns do not change is not calculated again). So a
+    // column of a question is what the same line in the book would be, a window in it over the table whole, read by
+    // `where`, `by` and `show` as any column is; and the lines to write in the book are those. The book is not changed.
+    // (The last such version is kept: the next question of the same columns asks it again.)
+    string WithColumns(string table, List<(string Name, string Formula)> columns, string rest, int maxRows, bool? places)
+    {
+        if (FindTable(table) is not { } t) return $"unknown table '{table}' (tables: {string.Join(", ", _tables.Keys)})";
+        // (A book calculated on part of its files would be read whole.)
+        if (Sampled.Count > 0) return $"the book was calculated on part of its files, and a question adds no column to it: write `col {columns[0].Name} = …` under '{table}' in the book";
+        var lines = columns.Select(c => $"  col {c.Name} = {c.Formula}").ToList();
+        int head = LineOf(t.Decl.At);
+        if (head <= 0) return $"'{table}' is made by the book, and a question adds no column to it: ask of the table it is made of";
+        string key = table + "\n" + string.Join("\n", lines);
+        Workbook with;
+        lock (_widening)
+        {
+            if (_withColumns is var (asked, known) && asked == key) with = known;
+            else
+            {
+                var text = Text.Split('\n').ToList();
+                text.InsertRange(head, lines.Select(l => l + (head > 0 && text[head - 1].EndsWith('\r') ? "\r" : "")));
+                with = new Workbook(string.Join('\n', text), BaseDir, _sources, default, this, null, _spoken);
+                _withColumns = (key, with);
+            }
+        }
+        bool Added(Diagnostic d) => d.Line > head && d.Line <= head + lines.Count;
+        // (A line that cannot be read, a name it has not: there is no such column to ask of.)
+        if (with.Diagnostics.FirstOrDefault(d => Added(d) && d.Code[2] is '1' or '2') is { } unread)
+            return $"cannot add `{lines[unread.Line - head - 1].Trim()}` to '{table}': {unread.Code}: {unread.Message}";
+        var answer = new StringBuilder(with.Query(table + rest, maxRows, places));
+        // (An answer that begins with what was asked says it as it was asked, its columns too.)
+        if (answer.ToString().StartsWith(table + rest, StringComparison.Ordinal))
+            answer.Remove(0, table.Length).Insert(0, $"{table} col {string.Join(", ", columns.Select(c => $"{c.Name} = {c.Formula}"))}");
+        // What went wrong in its cells, as the book would say it of the line; then the lines to keep, before the pivot
+        // that reads them.
+        var kept = new StringBuilder();
+        foreach (var d in with.Diagnostics.Where(Added)) kept.Append($"  {d.Code}, {lines[d.Line - head - 1].Trim()}: {d.Message}\n");
+        kept.Append($"In the book, under `{(t.Decl.IsPivot ? "pivot" : "table")} {table}`:\n{string.Join("\n", lines)}\n");
+        int pivot = answer.ToString().IndexOf("In the book, as a pivot", StringComparison.Ordinal);
+        return pivot >= 0 ? answer.Insert(pivot, kept.ToString()).ToString() : answer.Append('\n').Append(kept).ToString().TrimEnd();
+    }
+
+    (string Key, Workbook Book)? _withColumns;
 
     // The column a table's rows are in time by: the first it is sorted by, when that holds times; else the first that does.
     Column? TimeColumn(TableData t)
@@ -406,6 +477,7 @@ public sealed partial class Workbook
             sb.AppendLine($"{t.Name}: {rows.Count} of {Listed(t).Count} rows");
             // (Where each is written, by default for the rows of files: what a finding cites, and `mark at` names.)
             if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only, places ?? (!t.Decl.IsPivot && Under(t, rows[0]).Table != null));
+            Mistakes(sb, t, rows.Take(maxRows), only);
             return sb.ToString().TrimEnd();
         }
         if (said != null) return said;
@@ -479,7 +551,7 @@ public sealed partial class Workbook
             {
                 var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 if (words.Length is 0 or > 2 || words.Length == 2 && words[1] is not ("asc" or "desc")) { said = $"write the columns to sort by: {t.Name} sort A, B desc"; return null; }
-                if (t.Find(words[0]) is not { } column) { said = $"'{t.Name}' has no column '{words[0]}' to sort by (columns: {ColumnNames(t)})"; return null; }
+                if (t.Find(words[0]) is not { } column) { said = $"'{t.Name}' has no column '{words[0]}' to sort by (columns: {ColumnNames(t)}){MadeOf(t, words[0])}"; return null; }
                 AllCellsOf(t, column);
                 keys.Add((column, words.Length == 2 && words[1] == "desc"));
             }
@@ -540,8 +612,9 @@ public sealed partial class Workbook
             case CallExpr { IsAggregate: true } c:
                 if (c.By.Count > 0) return false;
                 // (Of a table named: of its rows whatever row asks, unless it reads this table's row among them.)
-                var named = c.Name is "first" or "last" ? c.Arg is PathExpr { Segs: [NameSeg of] } ? FindTable(of.Name) : null : CountedTable(c, on) ?? QualifiedTable(c, on);
-                if (named == null) { adds |= c.Name is not ("first" or "last"); return true; }
+                // (`first(TABLE where …)` is a row of that table; `first(版)` the first of the values of these rows.)
+                var named = AsksRow(c, on) ? c.Arg is PathExpr { Segs: [NameSeg of] } ? FindTable(of.Name) : null : CountedTable(c, on) ?? QualifiedTable(c, on);
+                if (named == null) { adds |= !AsksRow(c, on); return true; }
                 return ReferenceEquals(named, t) || !Names(c).Any(n => named.Find(n) == null && (t.Find(n) != null || n == t.Name));
             case CallExpr c:
                 foreach (var arg in c.Args) if (!OfAll(t, arg, on, ref adds)) return false;
@@ -601,12 +674,22 @@ public sealed partial class Workbook
             {
                 said = Regex.Match(name, @"^distinct\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } distinct
                     ? $"each value once, with how many rows have it: {t.Name} by {distinct.Groups[1].Value}"
-                    : $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)}){OfSources(t, name)}";
+                    : $"'{t.Name}' has no column '{name}' (columns: {ColumnNames(t)}){OfSources(t, name)}{MadeOf(t, name)}";
                 return false;
             }
             if (!only.Contains(column)) only.Add(column);
         }
         return true;
+    }
+
+    // A column a table has not, which a table made of it has (`studio show count() by 例外`: 例外 is made in 全体, which
+    // reads studio): said after the columns it has, so that it is asked there. DESIGN.md §11.126.
+    string MadeOf(TableData t, string name)
+    {
+        bool Of(TableData other, int depth) => depth < 8 && (ReferenceEquals(other.Source, t) || other.Decl.SourceTable == t.Name
+            || other.Decl.Parts.Any(p => !p.IsFile && p.Source == t.Name) || other.Source is { } under && !ReferenceEquals(under, other) && Of(under, depth + 1));
+        var having = Tables.Where(o => !ReferenceEquals(o, t) && o.Find(name) != null && Of(o, 0)).Select(o => $"'{o.Name}'").ToList();
+        return having.Count == 0 ? "" : $"; '{name}' is a column of {string.Join(", ", having)}, made of '{t.Name}': ask of {(having.Count == 1 ? "it" : "one of them")}";
     }
 
     // The formulas `show` says, calculated for the rows that will be shown alone (a log of a million lines asked `show
@@ -626,6 +709,23 @@ public sealed partial class Workbook
             shown.Calc = t.Rows;
         }
         return true;
+    }
+
+    // What went wrong in the cells a question shows of its own formulas, each mistake once under the answer, with the first
+    // row or group it is of: a cell says `#SR216` alone, and the book, which says why of its own columns, does not have the
+    // question's (the same formula written in the book was refused with how to write it; asked, it was a column of
+    // `#SR216`). DESIGN.md §11.126.
+    static void Mistakes(StringBuilder sb, IEnumerable<(string Column, string Of, Value Value)> cells)
+    {
+        foreach (var said in cells.Where(c => c.Value is ErrorValue).GroupBy(c => (c.Column, ((ErrorValue)c.Value).Code, ((ErrorValue)c.Value).Message)))
+            sb.AppendLine($"  #{said.Key.Code}, {said.Key.Column} of {said.First().Of}{(said.Count() > 1 ? $" and of {said.Count() - 1:#,0} more" : "")}: {said.Key.Message}");
+    }
+
+    // The same, of the rows of a table a question lists: of the columns it made (`show n = …`).
+    void Mistakes(StringBuilder sb, TableData t, IEnumerable<int> rows, List<Column>? shown)
+    {
+        if (shown?.Where(c => c.Shows != null && c.Cells != null).ToList() is not { Count: > 0 } made) return;
+        Mistakes(sb, rows.SelectMany(r => made.Select(c => (c.Name, "row " + Quote(LabelShown(t, r)), c.Cells![r] ?? (Value)EmptyValue.Instance))));
     }
 
     // A question of rows without its `sort …` and `top N`, and those.
@@ -935,7 +1035,7 @@ public sealed partial class Workbook
         }
         // (A plain name that is no column: said with the columns there are.)
         if (keys.FirstOrDefault(k => Regex.IsMatch(k, @"^[\p{L}_][\p{L}\p{Nd}_]*$") && table.Find(k) == null) is { } unknown)
-            return $"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}; a formula of a row also groups (`日 = 日時.date`)";
+            return $"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}{MadeOf(table, unknown)}; a formula of a row also groups (`日 = 日時.date`)";
         var keyed = new List<(string Name, Formula Formula)>();
         foreach (var k in keys) { if (Named(k, out var bad) is { } one) keyed.Add(one); else return $"cannot group so: {bad}"; }
         // (The windows of a key are of the rows the condition keeps, as those of a pivot's `rows` are of its `where`: the
@@ -996,7 +1096,11 @@ public sealed partial class Workbook
             results.Add((values, asking));
         }
         // In the order `sort` says, by the names of what is shown (a key or a thing asked; `desc`: the largest first), a
-        // group without a value last; else the largest of the first thing asked first.
+        // group without a value last; else the groups of the most rows first, when how many rows each has is shown
+        // (`count()`), and the largest of the first thing asked when it is not.
+        // (`show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() … top 70` kept the 70 groups that began last, and a group
+        // of many rows was among those left out: what `top` without a `sort` is read as is the largest groups. DESIGN.md §11.126.)
+        int largest = Math.Max(0, columns.FindIndex(c => c.Formula.Root is CallExpr { Name: "count", Arg: null, Where: null, By.Count: 0 }));
         var names = keyed.Select(k => k.Name).Concat(columns.Select(c => c.Name)).ToList();
         var by = new List<(int At, bool Desc)>();
         if (sort != null)
@@ -1007,7 +1111,7 @@ public sealed partial class Workbook
                 if (at < 0) return $"cannot sort by `{part}`: sort names what is shown ({string.Join(", ", names)}), with desc for the largest first";
                 by.Add((at, m.Groups[2].Value == "desc"));
             }
-        else by.Add((keyed.Count, true));
+        else by.Add((keyed.Count + largest, true));
         Value Of((Value[] Keys, Value[] Values) r, int at) => at < keyed.Count ? r.Keys[at] : r.Values[at - keyed.Count];
         int Compare((Value[] Keys, Value[] Values) a, (Value[] Keys, Value[] Values) b)
         {
@@ -1036,7 +1140,7 @@ public sealed partial class Workbook
         var sb = new StringBuilder();
         // (The question said back as it is written, then what it came to.)
         sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")}{aboutSaid} by {string.Join(", ", keys)}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")} — {results.Count:#,0} groups"
-            + (sort != null ? (shown < results.Count ? $", the first {shown:#,0} in this order" : "") : shown < results.Count ? $", the {shown:#,0} with the largest {columns[0].Name}" : $", the largest {columns[0].Name} first"));
+            + (sort != null ? (shown < results.Count ? $", the first {shown:#,0} in this order" : "") : shown < results.Count ? $", the {shown:#,0} with the largest {columns[largest].Name}" : $", the largest {columns[largest].Name} first"));
         if (shown == 0) return sb.ToString().TrimEnd();
         foreach (var row in grid)
             sb.AppendLine("  " + string.Join("  ", row.Select((cell, c) =>
@@ -1046,6 +1150,7 @@ public sealed partial class Workbook
                 return right[c] ? pad + flat : flat + pad;
             })).TrimEnd());
         if (top == null && shown < results.Count) sb.AppendLine($"  … {results.Count - shown:#,0} more groups");
+        Mistakes(sb, results.Take(shown).SelectMany(r => r.Values.Select((v, i) => (columns[i].Name, string.Join(", ", r.Keys.Select((k, at) => masked.Contains(keyed[at].Formula.Text) ? Masked : Cell(k))), v))));
         // (The same, as a pivot of the book: to keep what the question found, written as the book writes it. DESIGN.md §11.105.)
         // (Of the rows about moments: a pivot has no `around`, and takes them by the times, as a condition.)
         sb.AppendLine(aboutSaid != null && aboutWhere == null ? "In the book, as a pivot (of every row, not of those about the moments: they are too many to write as a `where`):" : "In the book, as a pivot:");
@@ -1055,7 +1160,7 @@ public sealed partial class Workbook
         // (A key named other than it is written, `実行.jobId` as jobId: by its name, `rows jobId = 実行.jobId`.)
         sb.AppendLine($"    rows {string.Join(", ", keyed.Select(k => k.Name == k.Formula.Text.Trim() ? k.Name : $"{k.Name} = {k.Formula.Text.Trim()}"))}");
         foreach (var (name, formula) in columns) sb.AppendLine($"    col {name} = {formula.Text}");
-        sb.AppendLine($"    sort {sort ?? columns[0].Name + " desc"}");
+        sb.AppendLine($"    sort {sort ?? columns[largest].Name + " desc"}");
         if (top is { } most) sb.AppendLine($"    top {most}");
         return sb.ToString().TrimEnd();
     }
@@ -1066,6 +1171,17 @@ public sealed partial class Workbook
     /// </summary>
     public static string? Unreadable(string text)
     {
+        // (The columns of a question, each a formula; then the question that is left.)
+        if (ColParts(text) is var (onTable, added, rest, badCols))
+        {
+            if (badCols != null) return badCols;
+            foreach (var (name, formula) in added)
+            {
+                try { ExprParser.Parse(formula); }
+                catch (SyntaxException e) { return $"cannot read `col {name} = {formula}`: {e.Message}"; }
+            }
+            return Unreadable(onTable + rest);
+        }
         text = ShowFirst(text);
         static string? Try(string what, string formula)
         {
@@ -1111,6 +1227,8 @@ public sealed partial class Workbook
     /// </summary>
     public static string? UnknownNames(string bookText, string query)
     {
+        // (A question with columns of its own: its names are known once the book has those columns.)
+        if (ColParts(query) != null) return null;
         BookDecl decl;
         try { decl = BookParser.Parse(bookText, []); } catch (Exception) { return null; }
         query = query.Trim();
@@ -1145,7 +1263,12 @@ public sealed partial class Workbook
             Formula parsed;
             try { parsed = ExprParser.Parse(f); } catch (SyntaxException) { continue; }
             if (Names(parsed.Root).FirstOrDefault(n => !columns.Contains(n) && !other.Contains(n)) is { } unknown)
-                return $"'{table.Name}' has no column '{unknown}' (columns: {string.Join(", ", columns)})";
+            {
+                // (A table made of this one that has it, as MadeOf says of the book calculated.)
+                var having = decl.Tables.Where(t => t != table && (t.SourceTable == table.Name || t.Parts.Any(p => !p.IsFile && p.Source == table.Name)) && t.Cols.Any(c => c.Name == unknown)).Select(t => $"'{t.Name}'").ToList();
+                return $"'{table.Name}' has no column '{unknown}' (columns: {string.Join(", ", columns)})"
+                    + (having.Count == 0 ? "" : $"; '{unknown}' is a column of {string.Join(", ", having)}, made of '{table.Name}': ask of {(having.Count == 1 ? "it" : "one of them")}");
+            }
         }
         return null;
     }

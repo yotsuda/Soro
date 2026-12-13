@@ -156,17 +156,21 @@ public static partial class BookWriter
     }
 
     // The tables whose lines differ between the two texts of a book (a table, a pivot: its line and the lines under it),
-    // and those made from them, in the book's order. A line changed that every table may read (a `value`, a `zone`, a
-    // `mark`, a `folder`, the `book` block, one the book does not know): what any table holds may be other now, so all
-    // are. (What only reads the tables changes none: a view, a chart, a page, a check or a warning of the book, a
-    // scenario, a test, a solve. Nor does a comment.)
+    // and those made from them, in the book's order. A line changed that every table may read (a `zone`, a `folder`, the
+    // `book` block, one the book does not know): what any table holds may be other now, so all are. (What only reads the
+    // tables changes none: a view, a chart, a page, a check or a warning of the book, a scenario, a test, a solve. Nor
+    // does a comment.)
+    // A name at the margin, a `value` or a `mark NAME = …`, changes the tables that say it, or say a name made of it; a
+    // mark without a name (`mark at FILE:LINE`) changes none: it marks a row, and no cell is other for it. (A mark added
+    // that pointed at a row of one table gave every table of the book with its rows. DESIGN.md §11.126.)
     // (And the pages the edits left as they were, when they changed no table: what such a page quotes is as it was.)
     static (HashSet<string> Tables, HashSet<string> SamePages) Changed(string before, string after, Workbook wb)
     {
-        static (Dictionary<string, string> Tables, Dictionary<string, string> Pages, string Others) Blocks(string text)
+        static (Dictionary<string, string> Tables, Dictionary<string, string> Pages, Dictionary<string, string> Names, string Others) Blocks(string text)
         {
             var tables = new Dictionary<string, string>();
             var pages = new Dictionary<string, string>();
+            var names = new Dictionary<string, string>();
             var others = new System.Text.StringBuilder();
             // (The block a line is of: a table's or a page's, with its lines; the others', all in one; or one that changes
             // no table.)
@@ -192,6 +196,13 @@ public static partial class BookWriter
                     case "view" or "chart" or "page" or "check" or "warn" or "scenario" or "test" or "solve":
                         into = null;
                         continue;
+                    case "value" or "mark" when Named().Match(line) is { Success: true } named && !names.ContainsKey(named.Groups[1].Value):
+                        block = (names, named.Groups[1].Value);
+                        into = new System.Text.StringBuilder();
+                        break;
+                    case "mark" when line.AsSpan(4).TrimStart().StartsWith("at ", StringComparison.Ordinal):
+                        into = null;
+                        continue;
                     default:
                         into = others;
                         break;
@@ -199,12 +210,23 @@ public static partial class BookWriter
                 into.Append(line).Append('\n');
             }
             End();
-            return (tables, pages, others.ToString());
+            return (tables, pages, names, others.ToString());
         }
         var (was, now) = (Blocks(before), Blocks(after));
         if (was.Others != now.Others) return ([.. wb.Tables.Select(t => t.Name)], []);
-        var changed = now.Tables.Where(b => !was.Tables.TryGetValue(b.Key, out var old) || old != b.Value).Select(b => b.Key).ToHashSet();
-        var same = changed.Count > 0 || was.Tables.Count != now.Tables.Count ? [] : now.Pages.Where(p => was.Pages.TryGetValue(p.Key, out var old) && old == p.Value).Select(p => p.Key).ToHashSet();
+        // The names that are other now (changed, added, taken away), and those made of them: `value 後 = 印.時刻 + 1h`.
+        var other = now.Names.Where(n => !was.Names.TryGetValue(n.Key, out var old) || old != n.Value).Select(n => n.Key).Concat(was.Names.Keys.Where(n => !now.Names.ContainsKey(n))).ToHashSet();
+        static bool Says(string text, IEnumerable<string> names) =>
+            names.Any(n => System.Text.RegularExpressions.Regex.IsMatch(text, $@"(?<![\p{{L}}\p{{Nd}}_]){System.Text.RegularExpressions.Regex.Escape(n)}(?![\p{{L}}\p{{Nd}}_])"));
+        for (bool more = other.Count > 0; more;)
+        {
+            more = false;
+            foreach (var (name, said) in now.Names)
+                if (!other.Contains(name) && Says(said[(said.IndexOf('=') + 1)..], other)) more = other.Add(name);
+        }
+        var changed = now.Tables.Where(b => !was.Tables.TryGetValue(b.Key, out var old) || old != b.Value || Says(b.Value, other)).Select(b => b.Key).ToHashSet();
+        var same = changed.Count > 0 || was.Tables.Count != now.Tables.Count ? []
+            : now.Pages.Where(p => was.Pages.TryGetValue(p.Key, out var old) && old == p.Value && !Says(p.Value, other)).Select(p => p.Key).ToHashSet();
         // (A table made from a changed one: its rows are other rows now.)
         for (bool more = true; more;)
         {
@@ -218,4 +240,8 @@ public static partial class BookWriter
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^(\S+)(?:\s+([\p{L}_][\p{L}\p{Nd}_]*))?")]
     private static partial System.Text.RegularExpressions.Regex Block();
+
+    // `value 税率 = 10%`, `mark 最後の心拍 = last(robot where …)`: a name at the margin, and what it is.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(?:value|mark)\s+([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)")]
+    private static partial System.Text.RegularExpressions.Regex Named();
 }

@@ -79,6 +79,10 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)*\s+(?:has|ends)\b|\b(?:match|exception|body|len|right)\s*\(\s*(?:[A-Za-z]+\s*\(\s*)*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)")]
     private static partial Regex LooksThrough();
 
+    // A column looked through in its first line alone: `firstLine(内容) has "x"`, `firstLine(robot.内容) ends "x"`.
+    [GeneratedRegex(@"\bfirstLine\s*\(\s*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)\s+(?:has|ends)\b")]
+    private static partial Regex InFirstLine();
+
     [GeneratedRegex("\"[^\"]*\"")]
     private static partial Regex Quoted();
 
@@ -90,17 +94,35 @@ public sealed partial class Workbook
     string? CutIn(string question)
     {
         var bare = Quoted().Replace(question, "\"\"");
-        var columns = LooksThrough().Matches(bare).Select(m => m.Groups["name"].Value).ToHashSet();
-        if (columns.Count == 0) return null;
-        var found = new List<TableData>();
-        var seen = new HashSet<Column>();
-        foreach (var t in Word().Matches(bare).Select(m => FindTable(m.Value)).OfType<TableData>().Distinct())
-            foreach (var name in columns)
-                if (t.Find(name) is { } column) CutUnder(t, column, seen, found);
+        // (A column looked through in its first line alone, `firstLine(内容) has "x"`: what is cut is of the lines under a
+        // row, and its first line is all there but where that one line is itself longer than a row keeps. Said of every
+        // row that was cut, the note stood before each answer and was read past where it counted. DESIGN.md §11.126.)
+        var whole = LooksThrough().Matches(InFirstLine().Replace(bare, "")).Select(m => m.Groups["name"].Value).ToHashSet();
+        var firstLine = InFirstLine().Matches(bare).Select(m => m.Groups["name"].Value).Where(n => !whole.Contains(n)).ToHashSet();
+        if (whole.Count == 0 && firstLine.Count == 0) return null;
+        List<TableData> Under(HashSet<string> columns)
+        {
+            var found = new List<TableData>();
+            var seen = new HashSet<Column>();
+            foreach (var t in Word().Matches(bare).Select(m => FindTable(m.Value)).OfType<TableData>().Distinct())
+                foreach (var name in columns)
+                    if (t.Find(name) is { } column) CutUnder(t, column, seen, found);
+            return found;
+        }
         var said = new List<string>();
-        foreach (var t in found)
+        var through = Under(whole);
+        foreach (var t in through)
             if (CutOf(t) is ({ } column, var rows and > 0, var first))
                 said.Add($"{(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of {t.Name} ({t.Name} at {PlaceName(t, first)} gives {(rows == 1 ? "it" : "the first")} whole)");
+        foreach (var t in Under(firstLine).Except(through))
+        {
+            if (CutOf(t) is not ({ } column, > 0, _)) continue;
+            int rows = 0, first = -1;
+            AllCellsOf(t, column);
+            for (int r = 0; r < t.RowCount; r++)
+                if (GetCell(t, r, column) is TextValue { S: var text } && IsCut(text) && IsCut(FirstLine(text)) && rows++ == 0) first = r;
+            if (rows > 0) said.Add($"{(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of {t.Name} whose first line is itself cut ({t.Name} at {PlaceName(t, first)} gives {(rows == 1 ? "it" : "the first")} whole)");
+        }
         return said.Count == 0 ? null
             : $"(Not looked through: what stands past the {PatternRows.MostCarried} characters a row keeps of the lines under it, in {string.Join(", ", said)}.)";
     }

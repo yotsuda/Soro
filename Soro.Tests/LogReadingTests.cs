@@ -630,9 +630,12 @@ public class LogReadingTests
         var (_, last) = BookWriter.Propose(path, null, [new TextEdit("  sort 時刻\n", "  sort 時刻 desc\n")]);
         Assert.Contains("given with their rows (u)", last);
         Assert.Contains("Startup", changed);
-        // A line every table may read (a value): all are given with their rows. The text of a page changes none.
+        // A line every table may read (the zone of the times): all are given with their rows. A value no table says, and
+        // the text of a page, change none (§11.126: a name changes the tables that say it).
         var (_, valued) = BookWriter.Propose(path, null, [new TextEdit("page 所見\n", "value few = 2\n\npage 所見\n")]);
-        Assert.Contains("given with their rows (h, s, u)", valued);
+        Assert.Contains("No table changed", valued);
+        var (_, zoned) = BookWriter.Propose(path, null, [new TextEdit("page 所見\n", "zone +09:00\n\npage 所見\n")]);
+        Assert.Contains("given with their rows (h, s, u)", zoned);
         var (_, paged) = BookWriter.Propose(path, null, [new TextEdit("  {{ count(u) }} lines", "  {{ count(u) }} rows")]);
         Assert.Contains("No table changed", paged);
     }
@@ -735,7 +738,9 @@ public class LogReadingTests
         Assert.Equal(wb.Embed("{{ max(u.時刻) - min(u.時刻) }}"), wb.Embed("{{ last(u).時刻 - first(u).時刻 }}"));
         // None: empty.
         Assert.Equal("", wb.Embed("{{ first(u where 内容 has \"nothing like it\").時刻 }}"));
-        Assert.Contains("first(TABLE where CONDITION)", wb.Embed("{{ first(内容) }}"));
+        // (A column: the first value of the rows, where there is a table. §11.126. Here there is none, and both are said.)
+        Assert.Contains("'first' has no table here: write first(TABLE.column) for a value, first(TABLE where CONDITION) for a row", wb.Embed("{{ first(内容) }}"));
+        Assert.Equal(wb.Embed("{{ first(u).内容 }}"), wb.Embed("{{ first(u.内容) }}"));
     }
 
     [Fact]
