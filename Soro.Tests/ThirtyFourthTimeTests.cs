@@ -98,4 +98,22 @@ public class ThirtyFourthTimeTests
         // Of few, all of them and nothing more.
         Assert.Null(Workbook.ChartRead(c, 51).Said);
     }
+
+    [Fact]
+    public void A_chart_cut_before_its_largest_number_says_so()
+    {
+        // (987 days, the first 500 drawn: all but one of them nothing, and the day of 1,117 not drawn. "The first 500 are
+        // drawn" was all that was said, as a thing to know and no more.)
+        const string book = "pivot 日別 from t\n  rows 日 = 時刻.date every day\n  col 件数 = count()\n\nchart 日別の件数 from 日別\n  kind bar\n  y 件数\n\n" + Book;
+        var late = new Workbook(book, Dir("2024-01-01 07:00:00,SUCCESS\n" + string.Concat(Enumerable.Repeat("2026-01-10 07:00:00,FAILURE\n", 9))));
+        var said = Assert.Single(late.Diagnostics, d => d.Code == "SR901");
+        Assert.Equal(Severity.Warning, said.Severity);
+        Assert.Contains("has 741 places along the bottom: the first 500 are drawn (2024-01-01 to 2025-05-14). The largest number of the chart is among the 241 not drawn: 9 at 2026-01-10, and none of those drawn is over 1.", said.Message);
+        Assert.Contains("a `where` of the pivot", said.Message);
+        // Where what is left out is the lesser: a thing to know, with how much it is.
+        var early = new Workbook(book, Dir(string.Concat(Enumerable.Repeat("2024-01-01 07:00:00,FAILURE\n", 9)) + "2026-01-10 07:00:00,SUCCESS\n"));
+        var known = Assert.Single(early.Diagnostics, d => d.Code == "SR901");
+        Assert.Equal(Severity.Info, known.Severity);
+        Assert.Contains("None of the 241 not drawn is over 1 (the largest drawn is 9)", known.Message);
+    }
 }

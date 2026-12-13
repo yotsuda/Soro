@@ -226,7 +226,22 @@ public sealed partial class Workbook
             var drawn = rows.Take(MostCategories).ToList();
             foreach (int r in drawn) categories.Add(LabelDrawn(r));
             foreach (var c in values) series.Add(new ChartSeries(c!.Name, [.. drawn.Select(r => Number(GetCell(t, r, c)))]));
-            if (rows.Count > drawn.Count) TooMany(d, rows.Count);
+            if (rows.Count > drawn.Count)
+            {
+                // (What is left out, by its largest number and where that is: a chart cut before its one high day
+                // was a chart of nothing, and "the first 500 are drawn" did not say so.)
+                (double Most, int Row) Largest(IEnumerable<int> of)
+                {
+                    (double, int) most = (0, -1);
+                    foreach (int r in of)
+                        foreach (var c in values)
+                            if (Math.Abs(Number(GetCell(t, r, c)) ?? 0) is var n && (most.Item2 < 0 || n > most.Item1)) most = (n, r);
+                    return most;
+                }
+                var (inside, _) = Largest(drawn);
+                var (outside, at) = Largest(rows.Skip(drawn.Count));
+                TooMany(d, rows.Count, LabelDrawn(drawn[0]), LabelDrawn(drawn[^1]), inside, outside, at >= 0 ? LabelDrawn(at) : "");
+            }
         }
         else
         {
@@ -235,15 +250,19 @@ public sealed partial class Workbook
             var place = new Dictionary<string, int>();
             var names = new List<string>();
             foreach (int r in rows) if (place.TryAdd(Label(r), place.Count)) names.Add(LabelDrawn(r));
-            if (place.Count > MostCategories) TooMany(d, place.Count);
             categories.AddRange(names.Take(MostCategories));
             var each = Distinct(t, by);
             var lines = each.ToDictionary(e => e.Key, _ => new double?[categories.Count]);
+            double inside = 0, outside = 0;
+            string where = "";
             foreach (int r in rows)
             {
                 int at = place[Label(r)];
-                if (at < categories.Count) lines[KeyText(GetCell(t, r, by))][at] = Number(GetCell(t, r, values[0]!));
+                double n = Math.Abs(Number(GetCell(t, r, values[0]!)) ?? 0);
+                if (at < categories.Count) { lines[KeyText(GetCell(t, r, by))][at] = Number(GetCell(t, r, values[0]!)); inside = Math.Max(inside, n); }
+                else if (n > outside || where.Length == 0) (outside, where) = (n, names[at]);
             }
+            if (place.Count > MostCategories) TooMany(d, place.Count, categories[0], categories[^1], inside, outside, where);
             foreach (var (key, value) in each) series.Add(new ChartSeries(Shown(t, value, by), lines[key]));
         }
 
@@ -256,6 +275,17 @@ public sealed partial class Workbook
         };
     }
 
-    void TooMany(ChartDecl d, int count) =>
-        Say(new Diagnostic("SR901", Severity.Info, $"the chart '{d.Name}' has {count:N0} places along the bottom: the first {MostCategories} are drawn (a pivot makes fewer of them)", 0), d.At);
+    // More places than are drawn. Said with what is drawn (from where to where) and what is not: where the largest
+    // number of the chart is among those left out, it is a warning, for the chart then does not show what it is of
+    // (987 days of a log, the first 500 drawn: every one of them but one was nothing, and the day of 1,117 was not
+    // drawn). DESIGN.md §11.162.
+    void TooMany(ChartDecl d, int count, string first, string last, double inside, double outside, string at)
+    {
+        string N(double n) => n.ToString("#,##0.####", System.Globalization.CultureInfo.InvariantCulture);
+        bool missed = outside > inside;
+        string left = missed
+            ? $"The largest number of the chart is among the {count - MostCategories:N0} not drawn: {N(outside)} at {at}, and none of those drawn is over {N(inside)}. Draw fewer places that hold it: a `where` of the pivot for the time it is of, or rows of more each (a month, `.yearMonth`, where a day is drawn; without `every`, only the days that have rows)"
+            : $"none of the {count - MostCategories:N0} not drawn is over {N(outside)} (the largest drawn is {N(inside)}); a pivot makes fewer of them";
+        Say(new Diagnostic("SR901", missed ? Severity.Warning : Severity.Info, $"the chart '{d.Name}' has {count:N0} places along the bottom: the first {MostCategories} are drawn ({first} to {last}). {(missed ? left : char.ToUpperInvariant(left[0]) + left[1..])}", 0), d.At);
+    }
 }
