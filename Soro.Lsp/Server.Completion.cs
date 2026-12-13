@@ -129,6 +129,7 @@ public sealed partial class Server
         ("rightOf", "rightOf(text, \"mark\"): what stands after the first mark in the text; empty where the mark is not"),
         ("leftOfLast", "leftOfLast(text, \"mark\"): what stands before the last mark in the text (the folder of a path: leftOfLast(道, \"\\\"))"),
         ("rightOfLast", "rightOfLast(text, \"mark\"): what stands after the last mark in the text (the name at the end of a path: rightOfLast(道, \"\\\")); empty where the mark is not"),
+        ("bracket", "bracket(text, n): what the n-th [ ] of the text holds, from 1 (bracket(内容, 2) of [0x0][type:9] is type:9); empty where the text has fewer"),
         ("rowOf", "rowOf(TABLE): the row of another table that reads the same file, which the line of this row is in (of a table of the lines of a section, the section: rowOf(節).題, rowOf(節).時刻)"),
         ("above", "above(\"pattern\"): of a row of a table of lines, what the nearest line above it in its file that the pattern finds holds (its group), within the section the line is in: the heading a line stands under (above(\"\\{Update Device: ([^}]+)\\}\"))"),
         ("hex", "hex(text): the number a text writes in hex, 0x00000103 and 103h are 259 (hex(コード) = 0x103, hex(コード) >= 0xe0000000); a number is written so too, 0x103"),

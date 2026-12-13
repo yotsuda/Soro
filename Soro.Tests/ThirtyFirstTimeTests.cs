@@ -107,7 +107,8 @@ public class ThirtyFirstTimeTests
         var said = Inspector.Describe(dir).Replace("\r\n", "\n");
         string book = said[(said.IndexOf("```soro\n", StringComparison.Ordinal) + 8)..said.LastIndexOf("```", StringComparison.Ordinal)];
         Assert.Contains("  col 目印行 = matchCount(内容, \"^!!!\")", book);
-        Assert.Contains("table setupapi_dev_行 from setupapi_dev lines \"^!!!\"\n  pattern \"^!!!\\s*(?<内容>.*)$\"\n  sort 時刻\n", book);
+        // (Between its pattern and its sort, two remarks: whose its columns are, and `above`. §11.163.)
+        Assert.Matches("table setupapi_dev_行 from setupapi_dev lines \"\\^!!!\"\n  pattern \"\\^!!!\\\\s\\*\\(\\?<内容>\\.\\*\\)\\$\"\n(  //[^\n]*\n){2}  sort 時刻\n", book);
         var wb = new Workbook(book, dir);
         NoErrors(wb);
         Assert.Equal(6, wb.FindTable("setupapi_dev_行")!.RowCount);

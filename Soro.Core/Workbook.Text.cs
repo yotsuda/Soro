@@ -24,7 +24,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "hex", "shape", "level", "exception", "firstLine", "body"];
+    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "firstLine", "body"];
 
     // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
@@ -217,7 +217,7 @@ public sealed partial class Workbook
         {
             s = "";
             // (What reads a text to its end, or searches it, reads a cell that was cut whole, from its file: §11.134.)
-            if (args[i] is TextValue t) { s = i == 0 && c.Name is "lineHas" or "match" or "matchAll" or "matchCount" or "rightOf" or "rightOfLast" or "exception" or "len" or "right" ? Whole(t.S) : t.S; return null; }
+            if (args[i] is TextValue t) { s = i == 0 && c.Name is "lineHas" or "match" or "matchAll" or "matchCount" or "rightOf" or "rightOfLast" or "bracket" or "exception" or "len" or "right" ? Whole(t.S) : t.S; return null; }
             return Err("SR303", $"{c.Name} needs a text, but '{Written(i)}' is {Kind(args[i])}" + (args[i] is NumberValue or DateValue or DateTimeValue ? $": text({Written(i)}) makes one" : ""));
         }
         Value? WholeOf(int i, out int n)
@@ -412,6 +412,25 @@ public sealed partial class Workbook
                 if (TextOf(1, out var sign) is { } badSign) return badSign;
                 int found = sign.Length == 0 ? -1 : last ? whole.LastIndexOf(sign, StringComparison.Ordinal) : whole.IndexOf(sign, StringComparison.Ordinal);
                 return left ? new TextValue(found < 0 ? whole : whole[..found]) : found < 0 ? EmptyValue.Instance : new TextValue(whole[(found + sign.Length)..]);
+            }
+            case "bracket":
+            {
+                // What the N-th pair of square brackets in a text holds, from 1: bracket("[0x0][{guid}][type:9] done", 3)
+                // is type:9. Empty where the text has fewer. A pair inside another is part of what the outer holds. (A
+                // log of `[time][writer][pid:tid][function][value][value]…`, as many values as the line has: the format
+                // read the first four, and the result code was match(内容, "^\[(0x[0-9a-fA-F]+)\]"), written three times.
+                // No `[{タグ}]*` in a format: a line would have as many columns as it has brackets. DESIGN.md §11.163.)
+                if (count != 2) return Usage("bracket(TEXT, N): what the N-th [ ] of the text holds, from 1 (bracket(内容, 2) of `[0x0][type:9] done` is type:9); empty where it has fewer");
+                if (TextOf(0, out var s) is { } bad) return bad;
+                if (WholeOf(1, out var nth) is { } badNth) return badNth;
+                if (nth == 0) return Err("SR303", $"bracket counts from 1: bracket({Written(0)}, 1) is what the first [ ] holds");
+                int depth = 0, open = 0, seen = 0;
+                for (int i = 0; i < s.Length; i++)
+                {
+                    if (s[i] == '[') { if (depth++ == 0) open = i + 1; }
+                    else if (s[i] == ']' && depth > 0 && --depth == 0 && ++seen == nth) return new TextValue(s[open..i]);
+                }
+                return EmptyValue.Instance;
             }
             case "match" or "matchAll" or "matchCount":
             {

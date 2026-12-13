@@ -391,6 +391,9 @@ public sealed partial class Workbook
     /// <summary>The most characters it gives of one (its first lines, and how to ask for the rest), and the most lines of those asked by a pattern.</summary>
     public const int MostWholeCharacters = 24000, MostChosenLines = 300;
 
+    // The most lines a pattern of several ways finds with nothing said of how many each way found.
+    const int MostLinesUnsaid = 50;
+
     // The ways of a pattern: what stands between the `|` at its outermost, `(a|b|c)` and `a|b|c`. One: no `|` there.
     static List<string> Ways(string pattern)
     {
@@ -510,8 +513,10 @@ public sealed partial class Workbook
             if (found == 0) return $"{name}:{start}, a row of {all:#,0} lines (to line {start + all - 1}){within}: none of {what}";
             // (Of more than are shown, by a pattern of several ways: how many of each, to ask for fewer. A pattern of five
             // found 12,722 lines, 12,000 of them by one of the five. §11.159.)
+            // (And of more than a screen of them, shown or not: 172 lines came for a pattern of three ways, one of them a
+            // common word, and nothing said which. §11.163.)
             string byWay = "";
-            if (found > chosen.Count && only != null && Ways(asked.Groups["only"].Value) is { Count: > 1 } ways)
+            if (found > MostLinesUnsaid && only != null && Ways(asked.Groups["only"].Value) is { Count: > 1 } ways)
             {
                 var each = new List<string>();
                 foreach (var way in ways)
@@ -1111,11 +1116,20 @@ public sealed partial class Workbook
     [GeneratedRegex(@"(?<![\d:.])\d{1,2}:\d{2}:\d{2}(?![\d:])")]
     private static partial Regex TimeTyped();
 
+    // How many of something, written by hand in a page, outside what it quotes: `2 回`, `5 件`, `93%`, `3 times`. Counted
+    // once and typed, it does not follow the data, and nothing said so: a session wrote "on 2 days" for want of
+    // `countDistinct`, and "updated 5 times" beside counts it quoted, and found them only by reading the page again
+    // (DESIGN.md §11.163). Only a number with a word that counts after it: not a day of a date, not a code, a version or
+    // a name with figures in it, not the n-th (`3 回目`), nor `2 つ` (a sentence that goes on to name the two).
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}.,:/_#-])\d[\d,]*(?:\.\d+)?\s?(?:(?:回|件|行|個|日間|割|倍)(?!目)|[%％]|(?:times|rows|lines|files|percent)\b)")]
+    private static partial Regex CountTyped();
+
     void SayTypedTimes()
     {
         foreach (var page in Decl.Pages)
         {
             var typed = new List<(TextDecl Text, int Line, int Count)>();
+            var counted = new List<(TextDecl Text, int Line, string[] Written)>();
             foreach (var text in page.Texts)
             {
                 bool block = false;
@@ -1124,14 +1138,26 @@ public sealed partial class Workbook
                 {
                     if (lines[i].TrimStart().StartsWith("~~~", StringComparison.Ordinal) || lines[i].TrimStart().StartsWith("```", StringComparison.Ordinal)) { block = !block; continue; }
                     if (block) continue;
-                    string plain = Regex.Replace(Regex.Replace(lines[i], @"\{\{.*?\}\}", ""), "`[^`]*`", "");
+                    // (What is quoted, put as a sign that is no letter: `{{ n }} 回` is not a number before 回, nor part of one.)
+                    string plain = Regex.Replace(Regex.Replace(lines[i], @"\{\{.*?\}\}", "\u0001"), "`[^`]*`", "\u0001");
                     if (TimeTyped().Count(plain) is > 0 and var count) typed.Add((text, i, count));
+                    if (CountTyped().Matches(plain) is { Count: > 0 } counts) counted.Add((text, i, [.. counts.Select(m => m.Value)]));
                 }
             }
-            if (typed.Count == 0) continue;
-            int times = typed.Sum(t => t.Count);
-            var said = new Diagnostic("SR260", Severity.Info, $"{(times == 1 ? "A time of day is" : $"{times} times of day are")} typed in the page '{page.Name}' ({(typed.Count == 1 ? "line" : "lines")} {string.Join(", ", typed.Take(MostLinesSaid).Select(t => LineOf(t.Text.At) + 1 + t.Line))}{(typed.Count > MostLinesSaid ? $" and {typed.Count - MostLinesSaid} more" : "")}): typed, a time does not follow the data. Quote it: a mark for the row (`mark 印 = first(TABLE where …)`) and {{{{ 印.時刻 }}}}; how long after another, {{{{ first(TABLE where … after 印).時刻 - 印.時刻 }}}}", 0);
-            lock (_said) _said.Add((typed[0].Text.At, 1 + typed[0].Line, said));
+            string Lines<T>(List<T> of, Func<T, (TextDecl Text, int Line)> at) =>
+                $"{(of.Count == 1 ? "line" : "lines")} {string.Join(", ", of.Take(MostLinesSaid).Select(t => LineOf(at(t).Text.At) + 1 + at(t).Line))}{(of.Count > MostLinesSaid ? $" and {of.Count - MostLinesSaid} more" : "")}";
+            if (typed.Count > 0)
+            {
+                int times = typed.Sum(t => t.Count);
+                var said = new Diagnostic("SR260", Severity.Info, $"{(times == 1 ? "A time of day is" : $"{times} times of day are")} typed in the page '{page.Name}' ({Lines(typed, t => (t.Text, t.Line))}): typed, a time does not follow the data. Quote it: a mark for the row (`mark 印 = first(TABLE where …)`) and {{{{ 印.時刻 }}}}; how long after another, {{{{ first(TABLE where … after 印).時刻 - 印.時刻 }}}}", 0);
+                lock (_said) _said.Add((typed[0].Text.At, 1 + typed[0].Line, said));
+            }
+            if (counted.Count > 0)
+            {
+                var written = counted.SelectMany(c => c.Written).ToList();
+                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. Quote it: how many, {{{{ count(TABLE where …) }}}}; on how many days, {{{{ countDistinct(TABLE.時刻.date) }}}}; a share, {{{{ text(count(A) / count(B), \"0%\") }}}}. (A number that is none of the data, the 3 of \"retried 3 times at most\": between backticks it is left alone.)", 0);
+                lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
+            }
         }
     }
 

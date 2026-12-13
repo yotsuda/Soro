@@ -89,9 +89,10 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{時刻:datetime}, {重さ:level} {内容}"` |
 | written in columns, one of them blank on some lines (Windows' setup and servicing logs: `…, Info                  CBS    text`, `…, Info                         text`) | `format "{時刻:datetime}, {重さ:level 21} {発信:6} {内容}"`: a column of a width, empty where it is blanks |
 | parts with marks between (`[37608:26292:1213/145234.444:WARNING:file.cc(748)] …`, a browser's) | `format "[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}"`: a column runs to what is written after it |
+| brackets after brackets, as many as the line has (`[time][writer][pid:tid][function][0x0][{guid}][type:9]`, an updater's) | `format "[{時刻:datetime MM/dd/yy HH:mm:ss.fff}][{発信}][{スレッド}][{関数}]{内容}"` for those every line writes; the rest by their place in `内容`, `col 結果 = bracket(内容, 1)`, `col 種類 = bracket(内容, 3)` (empty where a line has fewer) |
 | many files of a folder written alike, a few otherwise | `from "*.txt" except "cef_log*", "gameoverlay_*"` with the one `format`; `col 元 = stem()` |
 | no time, a level first (`3 info using npm`) | `format "{番号:int} {重さ:level} {内容}"`: rows in the order written; nothing is asked of them by time |
-| sections of many lines, the time inside (`>>>  [title]` … `<<<  [Exit status: …]`, Windows' setupapi) | `begin ">>>  [{題}]"`, a `find "…{時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"` for each thing a line inside holds, `end "<<<  [Exit status"`: a section a row, its lines in `内容`. `内容 has "x"` is of any line of the section; two things on one line, `内容 line has all ("a", "b")`. A section that ends well may hold errors: `matchCount(内容, "^!!!")` |
+| sections of many lines, the time inside (`>>>  [title]` … `<<<  [Exit status: …]`, Windows' setupapi) | `begin ">>>  [{題}]"`, a `find "…{時刻:datetime yyyy/MM/dd HH:mm:ss.fff}"` for each thing a line inside holds, `end "<<<  [Exit status"`: a section a row, its lines in `内容`. `内容 has "x"` is of any line of the section; two things on one line, `内容 line has all ("a", "b")`. A section that ends well may hold errors: `matchCount(内容, "^!!!")`; those lines as rows, `table 印行 from 節 lines "^!!!"` (its `時刻` and every column but `内容` are the section's: the line has no time of its own), and what each stands under, `col 機器 = above("Hardware Id\s*=\s*(\S+)")`: the nearest line above it in its section that the pattern finds, what its group holds (no group: what the pattern found) |
 | columns at fixed places | `widths 8, 12, 20` (`soro_inspectFile` gives them) |
 | the Windows event log | written out as CSV first (below) |
 | a line no format says | `pattern "REGEX"`, its named groups the columns |
@@ -114,7 +115,8 @@ table 実行 from "*_Execution.log"
   `level` (a log's level as `level()` writes it: INF, INFO and Information are all Info).
 - `{NAME}` runs to the next blank, the last to the end of the line. A column in brackets, `[{発信}]`,
   runs to its bracket. A blank is any blanks; the rest is as written (`[`, `]`, `=>`, `-`).
-- `[{操作}]?`: a tag some lines write, empty in the others. There is no `[{タグ}]*`.
+- `[{操作}]?`: a tag some lines write, empty in the others. There is no `[{タグ}]*`: of brackets as
+  many as the line has, the format reads the first, and `bracket(内容, N)` takes the N-th of the rest.
 - `{_}`: read and no column (`[{_}] [{_}] {内容}`), as often as there is such a place. Any other name
   is written once.
 - A time takes the offset written straight after it (`+09:00`); one after a blank is its zone, under
@@ -216,6 +218,8 @@ table 全体 from studio, robot, oidc, 実行
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s` |
 | a row whole | `全体 at Robot.log:69864`; of a long one, its lines written some way, `全体 at Robot.log:69864 lines "^!!!"`, a part, `… lines 70000..70100`, or the lines about one of them, `… at Robot.log:70050 context 25` (each with its line of the file) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
+| on how many days, of how many devices (how many different) | `countDistinct(失敗.時刻.date)`, `countDistinct(失敗.機器)`; in a question, `全体 show 日数 = countDistinct(時刻.date) by 元` |
+| the one value all of them have | `only(失敗.機器)` (more than one: said, SR307) |
 
 - The order of a question: the table, `col` (a formula several parts read, written once), `show`,
   `where`, `by`, `having`, `sort`, `top`. Without `sort`: groups by a time (a day, a month, an hour)
@@ -245,8 +249,10 @@ table 全体 from studio, robot, oidc, 実行
   without a word. Check what it left out: `全体 where 内容 has "RES Status:" and 状態 = empty`.
 - Also `timespan`, `datetime(when, "dd/MM/yyyy HH:mm:ss")`, `number`, `hex`, `text`, `left`, `right`,
   `mid`, `leftOf(題, " - ")` and `rightOf` (before and after a mark; `leftOfLast`, `rightOfLast` by the
-  last of them: the name at the end of a path), `replace`, `trim`, `lower`, `upper`, `len`,
-  `matchAll`, `matchCount`.
+  last of them: the name at the end of a path), `bracket(内容, 2)` (what the second `[ ]` holds),
+  `replace`, `trim`, `lower`, `upper`, `len`, `matchAll`, `matchCount`.
+- What adds rows up: `count`, `sum`, `avg`, `min`, `max`, `median`, `percentile(x, 95%)`,
+  `countDistinct` (how many different), `only` (the one value), `first`, `last`, `countn`, `stdev`.
 - `first(版)`, `last(版)` take one by the order of the rows (`last(版 sort 時刻)` by a column's). Not
   `max(版)`: of texts `max` goes by the letters, and `"25.9.0"` is larger than `"25.10.0"`.
 - The order of the rows of a table is the order its `sort` says: `last(節 where …)` of a table with
@@ -409,7 +415,14 @@ table 全体 from "C:/Logs/**/*.log"
 1. A page of the findings, its numbers, times and places all quoted from the book; and what a
    sentence claims that is no number ("no line says it shut down") with its check beside it,
    `{{ check count(robot where 内容 has "Shutdown" after 最後の心拍 within 1min) = 0 }}`: ✓, or ✗ and a
-   finding when the data come to say otherwise.
+   finding when the data come to say otherwise. With `show` at its end it is the number and the
+   sign, `{{ check count(…) = 0 show }} 件` → `0 ✓ 件` (a ✓ alone does not read as a sentence, and
+   the 0 is not typed beside it). A claim that is long, or made twice, is written once as a check
+   of the book and said in the page by its label:
+   ```
+   check "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != "0x0") = 0
+   ```
+   and in the page `{{ check "インストールはすべて 0x0" }}`.
 2. Pivots where things concentrate (by day and source, by source and status). `soro_explain` on a
    cell of a pivot says which rows it counts.
    **A chart where the finding is a shape**: when it happened, or where it gathers (all on one day,
@@ -527,6 +540,10 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A section that ended well held the errors**: `状態 = "FAILURE"` alone missed a device that did not
   start, four times. `level "^!!!" Error, …` for the section, and the lines themselves as a table
   (`table 印行 from 節 lines "^!!!"`), counted by `shape`; what each stands under, `above("…")`.
+- **What a line stood under was found by eye**, twelve lines up (`context 12`), and the device typed:
+  `col 機器 = above("Hardware Id\s*=\s*(\S+)")` gives it for every such line at once.
+- **A count was typed for want of the function**: "on 2 days" where `countDistinct(表.時刻.date)`
+  says it, and "5 times" beside counts that were quoted. A count typed in a page is now said (SR268).
 - **Files written over the same hours were read one after another**: `first(studio where 時刻 >= …)`
   gave a row of 14:15:20 where one of 14:13:41 was. (The files of a pattern are now put together by
   time; files named one by one are not, and SR261 says so.)
@@ -613,8 +630,10 @@ are and where to look.
    the findings rest on (`slow`, a pivot by source), `mark` on the rows that matter, a `check` for
    what must hold from now on, and a ```` ```md ```` under the book saying in a line what it is.
    **Before the reply, read the page once more**:
-   - a number, a share, a time or a place written by hand: quote it;
-   - a sentence that claims something of all the rows ("none after that day"): a `{{ check … }}` beside it;
+   - a number, a share, a time or a place written by hand: quote it (a time and a count typed are
+     findings, SR260 and SR268; "on 2 days" is `{{ countDistinct(表.時刻.date) }}`);
+   - a sentence that claims something of all the rows ("none after that day"): a `{{ check … }}`
+     beside it, with `show` where its number is part of the sentence (`0 ✓`);
    - a sentence of when, or of where things gather ("all on one day", "every month", "nearly all
      from one source"), and no chart in the book: draw the one that shows it, and put it under the
      sentence, `{{ CHART }}`. A finding of a row or of what a line says needs none.

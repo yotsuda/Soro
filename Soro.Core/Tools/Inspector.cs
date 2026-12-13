@@ -538,6 +538,8 @@ public static class Inspector
             // (In quotes: a file whatever its ending, `messages`, `app.log.1`.)
             book.AppendLine($"table {names[i]} from \"{from}\"" + (exceptOf.TryGetValue((k.Dir, k.Pattern), out var but) ? " except " + string.Join(", ", but.Select(b => $"\"{b}\"")) : ""));
             if (k.Start.Length > 0) book.AppendLine(k.Start);
+            // (The remark of what its lines write in brackets past the format, kept: how to take one is said nowhere else.)
+            foreach (var remark in k.Said.Split('\n').Where(l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) && l.Contains("`bracket(内容, 1)`", StringComparison.Ordinal))) book.AppendLine(remark.TrimEnd());
             var of = Of(k.Said, k.Start);
             if (of.Time != null) timed.Add((names[i], of.Time, of.Level, of.Message, of.Levels));
             // (What its rows begin and end: the pair the file's description gives, by the table's name.)
@@ -557,6 +559,10 @@ public static class Inspector
                 // (With every column of its section, by `from TABLE lines`: who wrote it, how it ended, its code.)
                 book.AppendLine($"table {names[i]}_行 from {names[i]} lines \"{marked.Groups[1].Value}\"");
                 book.AppendLine($"  pattern \"{marked.Groups[1].Value}\\s*(?<内容>.*)$\"");
+                // (Said where it is written: the time of such a row was taken for the line's, and what a line stands under
+                // was looked for by eye, twelve lines up, for want of `above`. DESIGN.md §11.163.)
+                book.AppendLine("  // 内容 is the line's. Every other column is of the section the line is in: its 時刻 is when the section began, not when the line was written.");
+                book.AppendLine("  // What a line stands under, the nearest line above it in its section that a pattern finds: col 装置 = above(\"Device: (\\S+)\") (what the group holds)");
                 book.AppendLine("  sort 時刻");
             }
             book.AppendLine();

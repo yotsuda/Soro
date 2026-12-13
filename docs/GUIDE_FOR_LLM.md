@@ -206,7 +206,9 @@ table 節 from "setupapi*.log"
   section that ends well with errors in it, as it finds the rows of any log.
 - **The lines inside the sections, each a row**: `from` the table of sections, `lines` for which of
   its lines. It has every column of the section each line is in (its title, its time, who wrote
-  it, how it ended), and its own by a `format` or `pattern` under it (without one, the line is `内容`):
+  it, how it ended), and its own by a `format` or `pattern` under it (without one, the line is `内容`).
+  **Its `時刻` is the section's**, when the section began: not when the line was written (a line
+  has a time of its own only where its `format` reads one):
 
   ```
   table 印行 from 節 lines "^!!!"
@@ -218,8 +220,10 @@ table 節 from "setupapi*.log"
   `印行 show count() by 型 = shape(内容)` is then every such line by its kind (a count of them a
   section, `matchCount`, does not say what they are; `match` gives the first of a section alone).
   `at` of such a row is the line itself; the lines about it, `印行 at FILE:LINE context 25`.
-- `above("PATTERN")`: what the nearest line above the row's line that the pattern finds holds (its
-  group), no further up than the section: the heading a line stands under (a device, a step).
+- `above("PATTERN")`: what the nearest line above the row's line that the pattern finds holds, no
+  further up than the section: the heading a line stands under (a device, a step). With a group,
+  what the group holds (`above("Hardware Id\s*=\s*(\S+)")`: the id); without one, what the pattern
+  found (`Hardware Id =`). Empty where no line above is found.
 - `rowOf(節)` is the section a line is in, for a table of lines written by hand from the files
   (`from "FILES"` with `lines`): `rowOf(節).題`.
 - How a file is written (UTF-8, Shift_JIS) is told from the file; nothing is written for it.
@@ -383,7 +387,7 @@ number, a time or a length copied from a table.
 | the rows about a moment | `{{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}` (of a few moments, the rows of each under its time) |
 | the marked rows, with those about them | `{{ robot show 時刻, 内容 marked 2 }}` (a ★ before the marked ones) |
 | where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Robot.log:75177`); in a condition too, `where at = "Robot.log:75177"` |
-| what a sentence claims, held against the data | `{{ check count(robot where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264); a check of the book by its label, `{{ check "始まったものは終わる" }}` |
+| what a sentence claims, held against the data | `{{ check count(robot where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264). With `show` at its end, what it came to and the sign: `{{ check count(…) = 0 show }} 件` is `0 ✓ 件`. A long claim, or one made in two places, is a check of the book, named (`check "始まったものは終わる" count(…) = 0` at the margin), and the page says it by its label: `{{ check "始まったものは終わる" }}` |
 | a value as code | between backticks: `` `{{ first(全体).at }}` `` (a value, not rows) |
 | the braces themselves | `\{{`; in a `~~~` block they are as written |
 
@@ -396,7 +400,8 @@ number, a time or a length copied from a table.
   `text(x, "…")` says one another way, to the nearest of the smallest part written.
 - **A time** is said as `times "MM-dd HH:mm:ss"` at the margin says (without it:
   `2026-12-04 00:17:30.627`), in a sentence and in a quoted table alike. A time typed to its second
-  in a page is a finding (SR260).
+  in a page is a finding (SR260), and so is a count typed (`2 回`, `5 件`, `93%`, `3 times`: SR268):
+  quote them. On how many days: `{{ countDistinct(表.時刻.date) }}`.
 - A value of part of the files (a book checked on some of them) is marked `≈`.
 - What cannot be answered is said in its place (a `⚠`), and is a finding with its line (SR257):
   read the findings after writing a page.
@@ -476,6 +481,7 @@ Of a few marks or moments, the rows of each come under it.
 | `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(内容, "^!!!")`) |
 | `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty) |
 | `leftOfLast(t, "\")`, `rightOfLast(t, "\")` | the same by the last of them: the folder of a path, and the name at its end |
+| `bracket(t, 2)` | what the second `[ ]` of the text holds, from 1: of `[0x0][type:9] done`, `type:9`. Empty where it has fewer. For a log of `[a][b][c]…`, as many as the line has: the format reads those every line writes, and the rest are taken from `内容` (no `[{x}]*` in a format) |
 | `hex(t)` | the number a text writes in hex: `0x00000103` and `103h` are 259. A code stays a text, as the log writes it, and is compared as a number: `hex(コード) = 0x103`, `hex(コード) >= 0xe0000000` (a number is written in hex so) |
 | `shape(t)` | a message without what differs from one to the next (digits, ids; a run of blanks is one): `by shape(内容)` |
 | `level(t)` | a log's level however it is written: Trace, Debug, Info, Warn, Error, Fatal (`INF`, `Information` and `I` are Info; another text stays) |

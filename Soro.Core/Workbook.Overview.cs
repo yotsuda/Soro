@@ -132,7 +132,7 @@ public sealed partial class Workbook
             its.Add(i);
         }
         var silences = new List<(string Who, long Gap, int From, int To, long Usual)>();
-        var rhythm = new List<(string Who, int Rows, long Usual, int Silent, long Longest, long Last)>();
+        var rhythm = new List<(string Who, int Rows, long Usual, int Silent, long Longest, long Last, int Days)>();
         foreach (var (who, its) in ofWriter)
         {
             if (its.Count < FewestRowsOfARhythm) continue;
@@ -152,19 +152,22 @@ public sealed partial class Workbook
                 silent++;
                 silences.Add((who, gaps[k], its[k], its[k + 1], usual));
             }
-            rhythm.Add((who, its.Count, usual, silent, longest, times[its[^1]]));
+            rhythm.Add((who, its.Count, usual, silent, longest, times[its[^1]], its.Select(i => times[i] / TimeSpan.TicksPerDay).Distinct().Count()));
         }
         if (rhythm.Count > 0)
         {
             sb.AppendLine();
             sb.AppendLine("## How often each writes, and its silences");
             sb.AppendLine("(usual: the median time between its rows. A silence: twenty times that, and a minute at least. A writer that writes only when something is wrong is silent while all is well: read the rows about a silence before calling it an outage.)");
-            var lines = rhythm.OrderByDescending(r => r.Rows).Take(MostWriterRows).Select(r => new[]
-            {
-                r.Who, r.Rows.ToString("#,0"), Usual(r.Usual), r.Silent.ToString("#,0"),
+            // (Of sections, on how many days each wrote: they are written many at once, when something is installed, and
+            // the usual time between them, 16ms, said nothing of a log written on 40 days of 980. DESIGN.md §11.163.)
+            if (sectioned != null) sb.AppendLine("(Sections are written many at once: `days` is on how many days it wrote any, and says more of it than `usual`.)");
+            var lines = rhythm.OrderByDescending(r => r.Rows).Take(MostWriterRows).Select(r => (string[])
+            [
+                r.Who, r.Rows.ToString("#,0"), .. sectioned != null ? [r.Days.ToString("#,0")] : Array.Empty<string>(), Usual(r.Usual), r.Silent.ToString("#,0"),
                 r.Longest == 0 ? "" : SpanSaid(new TimeSpan(r.Longest)), last - r.Last >= Math.Max(r.Usual * 20, TimeSpan.TicksPerMinute) ? $"{At(r.Last)} ({SpanSaid(new TimeSpan(last - r.Last))} before the end)" : "to the end",
-            }).ToList();
-            string[] names = [writing.Count == 0 ? "table" : string.Join(", ", writing.Select(k => k.Name)), "rows", "usual", "silences", "longest", "last row"];
+            ]).ToList();
+            string[] names = [writing.Count == 0 ? "table" : string.Join(", ", writing.Select(k => k.Name)), "rows", .. sectioned != null ? ["days"] : Array.Empty<string>(), "usual", "silences", "longest", "last row"];
             var widths = names.Select((h, c) => Math.Max(TextReport.Width(h), lines.Max(l => TextReport.Width(l[c])))).ToArray();
             string Line(string[] cells) => "  " + string.Join("  ", cells.Select((cell, c) => cell + new string(' ', widths[c] - TextReport.Width(cell)))).TrimEnd();
             sb.AppendLine(Line(names));

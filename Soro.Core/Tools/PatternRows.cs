@@ -1042,7 +1042,38 @@ public static partial class PatternRows
             string tagColumns = string.Concat(Enumerable.Range(2, tags).Select(n => (apart ? " " : "") + "[{タグ" + n + "}]"));
             foreach (var format in new[] { tags > 0 ? time + tagColumns + (after.Count(l => Regex.IsMatch(l, @"^(?:\s*\[[^\]]*\]){" + tags + @"}\s")) * 2 >= after.Count ? " " : "") + "{内容}" : "",
                 time + " " + (level ? (levelBracket ? "[{重さ:level}] " : "{重さ:level} ") : "") + "{内容}", time + " {内容}" }.Where(f => f.Length > 0))
-                if (Reads(format) is { } read) return (lines.Count(l => begins.IsMatch(l)) * 2 < lines.Length ? [.. found.Take(8)] : lines, FromFormat(read), read, null);
+                if (Reads(format) is { } read)
+                {
+                    // (More in brackets after those the format reads, `[fn][0x0][{guid}][type:9]`, as many as the line
+                    // has: they stay in 内容, and `bracket(内容, N)` takes one. Said with what the first places hold: a
+                    // result code was taken by a pattern written three times. DESIGN.md §11.163.)
+                    string? more = null;
+                    if (format.Contains("{タグ", StringComparison.Ordinal))
+                    {
+                        // (As `bracket` counts them: a pair inside another is part of what the outer holds.)
+                        static List<string> Pairs(string text)
+                        {
+                            var pairs = new List<string>();
+                            int depth = 0, open = 0;
+                            for (int i = 0; i < text.Length; i++)
+                            {
+                                if (text[i] == '[') { if (depth++ == 0) open = i + 1; }
+                                else if (text[i] == ']' && depth > 0 && --depth == 0) pairs.Add(text[open..i]);
+                            }
+                            return pairs;
+                        }
+                        var rest = after.Select(l => Pairs(Regex.Replace(l, @"^(?:\s*\[[^\]]*\]){" + tags + "}", ""))).ToList();
+                        var counts = rest.Select(r => r.Count).ToList();
+                        if (counts.Count(n => n > 0) * 2 >= counts.Count)
+                        {
+                            var held = Enumerable.Range(1, Math.Min(3, counts.Max())).Select(n => (N: n, Values: rest.Where(r => r.Count >= n)
+                                .Select(r => r[n - 1] is var v && v.Length > 30 ? v[..30] + "…" : v).Where(v => v.Length > 0).Distinct().Take(3).ToList())).Where(h => h.Values.Count > 0);
+                            more = $"the lines write {counts.Min()} to {counts.Max()} more [ ] after those the format reads, and they are in 内容: `bracket(内容, 1)` is what the first of them holds, `bracket(内容, 2)` the second (empty where a line has fewer), a column each when named, `col 結果 = bracket(内容, 2)`. What they hold: "
+                                + string.Join("; ", held.Select(h => $"{h.N}: {string.Join(", ", h.Values)}"));
+                        }
+                    }
+                    return (lines.Count(l => begins.IsMatch(l)) * 2 < lines.Length ? [.. found.Take(8)] : lines, FromFormat(read), read, more);
+                }
         }
         // A level first. The words of levels differ from one writer to the next (`silly`, `http`): a word in that place
         // of few values, some of them levels every writer knows.
