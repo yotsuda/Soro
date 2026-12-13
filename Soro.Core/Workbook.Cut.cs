@@ -151,7 +151,9 @@ public sealed partial class Workbook
     }
 
     // The last cell asked whole, and what it came to: `内容 has "a" or 内容 has "b"` reads the row once.
-    static long _notWhole;
+    // (How many could not be read whole, counted for the question being answered: where it is asked, and in what it
+    // starts side by side. One count for all was shared by questions answered at once, each told of the others' rows.)
+    static readonly AsyncLocal<long[]?> _notWhole = new();
     [ThreadStatic] static string? t_cut;
     [ThreadStatic] static string? t_whole;
 
@@ -182,7 +184,7 @@ public sealed partial class Workbook
             }
         }
         // (Not read whole: the file gone, or written anew since. Counted, for the answer to say so.)
-        if (ReferenceEquals(whole, s)) Interlocked.Increment(ref _notWhole);
+        if (ReferenceEquals(whole, s) && _notWhole.Value is { } counted) Interlocked.Increment(ref counted[0]);
         (t_cut, t_whole) = (s, whole);
         return whole;
     }

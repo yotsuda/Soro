@@ -392,7 +392,8 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
      `mark` under it as under a table. Without `by`: one thing at a time, the next row that ends.
    - An end with nothing begun before it (the file begins in the middle) is in no row: SR262 counts them.
    - what came next after each of them: `col 次 = first(全体 where 重さ >= "Error" after 開始).at`; the
-     rows about them, of any table: `全体 around 要求ごと.開始 within 30s`. Not their times typed.
+     rows about them, of any table: `全体 around 要求ごと.開始 within 30s`. Not their times typed. In a
+     page the same, quoted: `{{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}`.
 
    **No id on the lines** (a request line, then its answer line on the same thread): the same, by the
    thread; the answer is the first `RES` after the request:

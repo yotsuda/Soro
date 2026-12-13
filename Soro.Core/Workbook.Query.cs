@@ -52,11 +52,14 @@ public sealed partial class Workbook
         if (ColParts(text) is var (onTable, added, rest, badCols)) return badCols ?? WithColumns(onTable, added, rest, maxRows, places);
         if (Wider(text) is { } wider) return wider.Query(text, maxRows, places);
         text = ShowFirst(text);
-        long notWhole = Interlocked.Read(ref _notWhole);
-        var answer = Asked(text, maxRows, places);
+        var (before, counted) = (_notWhole.Value, new long[1]);
+        _notWhole.Value = counted;
+        string answer;
+        try { answer = Asked(text, maxRows, places); }
+        finally { _notWhole.Value = before; }
         // (A row that was cut and could not be read from its file, which is gone or was written anew: searched as it is
         // kept, and said. DESIGN.md §11.134.)
-        if (Interlocked.Read(ref _notWhole) - notWhole is > 0 and var unread)
+        if (Interlocked.Read(ref counted[0]) is > 0 and var unread)
             answer = $"(Not looked through: {(unread == 1 ? "a row that was cut" : $"{unread:#,0} rows that were cut")} could not be read whole from {(unread == 1 ? "its file" : "their files")}, gone or written anew since the book was read; searched as far as a row keeps, {PatternRows.MostCarried} characters of the lines under it. Read the book again (soro_readBook).)\n{answer}";
         // (`and` and `or` side by side without parentheses: how it was read, before the answer, where it is read before the
         // rows are (after a table of 60 rows it was passed over). DESIGN.md §11.105, §11.108.)
@@ -1020,27 +1023,56 @@ public sealed partial class Workbook
             if (groups.More > 0) table.Append($"\n*… {groups.More:N0} more groups*\n");
             return table.Append('\n').ToString();
         }
+        // What adds up rows, alone: a table of one row. (DESIGN.md §11.124.)
+        string Once(TableData t, List<(Column Column, Formula Formula)> asked, Value[] values) =>
+            new StringBuilder("\n\n").Append("| ").AppendJoin(" | ", asked.Select(m => Plain(m.Column.Name))).Append(" |\n")
+                .Append('|').AppendJoin('|', values.Select(v => v is NumberValue or SpanValue ? "---:" : "---")).Append("|\n")
+                .Append("| ").AppendJoin(" | ", values.Select((v, i) => Plain(TextReport.OneLine(Told(t, asked[i].Formula.Text, v) is var told && told != Masked && Saying(v) is { } said ? said : told, TextReport.MostWidth(asked[i].Formula))))).Append(" |\n\n").ToString();
+        // Rows as a table of the page, so many of them. `marked`: those among them that are marked, a ★ before each
+        // (where rows about them are shown too).
+        void Rows(StringBuilder table, TableData t, IReadOnlyList<int> rows, int most, IReadOnlyList<Column> columns, HashSet<int>? marked)
+        {
+            foreach (var c in columns) Note(t, c);
+            // Numbers stand at the right, as they do in the grid: told by the first cell of the column that holds something.
+            bool Right(Column c) => rows.Take(most).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue;
+            table.Append("| ").Append(marked != null ? " | " : "").AppendJoin(" | ", columns.Select(c => Plain(c.Name))).Append(" |\n");
+            table.Append('|').Append(marked != null ? "---|" : "").AppendJoin('|', columns.Select(c => Right(c) ? "---:" : "---")).Append("|\n");
+            foreach (int r in rows.Take(most))
+                // (A cell of many lines as the grid shows it, its first line and how many more: a stack trace whole broke
+                // the table of a page. DESIGN.md §11.110.)
+                table.Append("| ").Append(marked == null ? "" : marked.Contains(r) ? "★ | " : " | ").AppendJoin(" | ", columns.Select(c => GetCell(t, r, c) is var v && v is ErrorValue e ? $"#{e.Code}" : Plain(TextReport.OneLine(Shown(t, r, c) is var shown && shown != Masked && Saying(v) is { } said ? said : shown, TextReport.MostWidth(t, c))))).Append(" |\n");
+            if (rows.Count > most) table.Append($"\n*… {rows.Count - most:N0} more rows of {rows.Count:N0}*\n");
+        }
+        // The rows about some moments, or about the marked rows: `{{ 全体 show 時刻, 内容 around 終わらないジョブ.開始 within
+        // 30s }}`, `{{ robot marked 3 }}`. Of a few moments, the rows of each under its time. (They were asked by
+        // `soro_query` and typed into the page, or left out of it. DESIGN.md §11.137.)
+        if (RowsAbout(question, out var aboutSaid) is { } about)
+        {
+            if (code) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
+            if (about.Once is var (askedOnce, valuesOnce)) return Once(about.Table, askedOnce, valuesOnce);
+            if (about.Sections.Sum(s => s.Rows.Count) == 0) return $"\n\n*{Plain(about.Table.Name)}: no rows {Plain(about.Said)}*\n\n";
+            var columns = about.Only ?? about.Table.Shown;
+            int each = Math.Max(MinQuotedAMoment, MaxQuotedRows / about.Sections.Count);
+            // (No ★ where every row shown is a marked one.)
+            var marked = about.Marked != null && about.Sections.Any(s => s.Rows.Any(r => !about.Marked.Contains(r))) ? about.Marked : null;
+            var table = new StringBuilder("\n\n");
+            foreach (var (head, its) in about.Sections)
+            {
+                if (head != null) table.Append($"**{Plain(head)}**").Append(its.Count == 0 ? ": *no rows*\n\n" : "\n\n");
+                if (its.Count == 0) continue;
+                Rows(table, about.Table, its, each, columns, marked);
+                table.Append('\n');
+            }
+            return table.ToString();
+        }
+        if (aboutSaid != null) return Failed(aboutSaid);
         if (RowsOf(question, MaxQuotedRows, out var said) is var (t, rows, only, once))
         {
             if (code) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
-            // (What adds up the rows, alone: a table of one row, of the rows the condition keeps. DESIGN.md §11.124.)
-            if (once is var (asked, values))
-                return new StringBuilder("\n\n").Append("| ").AppendJoin(" | ", asked.Select(m => Plain(m.Column.Name))).Append(" |\n")
-                    .Append('|').AppendJoin('|', values.Select(v => v is NumberValue or SpanValue ? "---:" : "---")).Append("|\n")
-                    .Append("| ").AppendJoin(" | ", values.Select((v, i) => Plain(TextReport.OneLine(Told(t, asked[i].Formula.Text, v) is var told && told != Masked && Saying(v) is { } said ? said : told, TextReport.MostWidth(asked[i].Formula))))).Append(" |\n\n").ToString();
+            if (once is var (asked, values)) return Once(t, asked, values);
             if (rows.Count == 0) return $"\n\n*{Plain(t.Name)}: no rows*\n\n";
-            var columns = only ?? t.Shown;
-            foreach (var c in columns) Note(t, c);
-            // Numbers stand at the right, as they do in the grid: told by the first cell of the column that holds something.
-            bool Right(Column c) => rows.Take(MaxQuotedRows).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue;
             var table = new StringBuilder("\n\n");
-            table.Append("| ").AppendJoin(" | ", columns.Select(c => Plain(c.Name))).Append(" |\n");
-            table.Append('|').AppendJoin('|', columns.Select(c => Right(c) ? "---:" : "---")).Append("|\n");
-            foreach (int r in rows.Take(MaxQuotedRows))
-                // (A cell of many lines as the grid shows it, its first line and how many more: a stack trace whole broke
-                // the table of a page. DESIGN.md §11.110.)
-                table.Append("| ").AppendJoin(" | ", columns.Select(c => GetCell(t, r, c) is var v && v is ErrorValue e ? $"#{e.Code}" : Plain(TextReport.OneLine(Shown(t, r, c) is var shown && shown != Masked && Saying(v) is { } said ? said : shown, TextReport.MostWidth(t, c))))).Append(" |\n");
-            if (rows.Count > MaxQuotedRows) table.Append($"\n*… {rows.Count - MaxQuotedRows:N0} more rows of {rows.Count:N0}*\n");
+            Rows(table, t, rows, MaxQuotedRows, only ?? t.Shown, null);
             return table.Append('\n').ToString();
         }
         if (said != null) return Failed(said);
@@ -1057,6 +1089,73 @@ public sealed partial class Workbook
         // left with milliseconds in every sentence, or with numbers typed by hand instead. `text(…, "…")` says it exactly.)
         if (Saying(value) is { } saying && !ReadsMasked(question, value, null)) return Plain(saying);
         return Plain(Shown(value, question));
+    }
+
+    const int MinQuotedAMoment = 5;
+
+    /// <summary>The rows a question asks about moments or about the marked rows, as a page quotes them: of a few moments, those of each under its time (<c>Head</c>).</summary>
+    sealed record RowsAsked(TableData Table, List<Column>? Only, List<(string? Head, List<int> Rows)> Sections, HashSet<int>? Marked, (List<(Column Column, Formula Formula)> Asked, Value[] Values)? Once, string Said);
+
+    // `ROWS around MOMENTS WINDOW`, `ROWS marked`, `ROWS marked 5`, `ROWS marked WINDOW`, as `Around` and `Asked` read
+    // them for an answer: the rows, for a table of a page. Null: no such question, or (`said`) what is wrong with it.
+    RowsAsked? RowsAbout(string text, out string? said)
+    {
+        said = null;
+        List<(string? Head, List<int> Rows)> Apart(TableData t, List<int> rows, Column? time, List<DateTime> moments, (TimeSpan Before, TimeSpan After) window) =>
+            time != null && moments.Count is > 1 and <= MostMomentsApart
+                ? [.. moments.Select(m => ((string?)Format(new DateTimeValue(m)), rows.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList()))]
+                : [(null, rows)];
+        if (AroundParts(text) is var (name, show, condition, momentsSaid, windowSaid) && FindTable(name) is { } t)
+        {
+            if (About(t, momentsSaid, windowSaid, out said) is not var (about, time, moments, window)) return null;
+            if (condition != null) { if (Kept(t, condition, about, out said) is { } kept) about = kept; else return null; }
+            var made = new List<(Column Column, Formula Formula)>();
+            List<Column>? only = null;
+            if (show != null)
+            {
+                if (!Showing(t, show, made, out var listed, out said)) return null;
+                only = listed;
+                if (Together(t, only, made))
+                    return Once(new RowSet(t, InOrder(about)), made, out said) is { } once ? new RowsAsked(t, only, [], null, (made, once), "") : null;
+                if (Narrowing(t, condition, made, text, out var among) is { } badWhere) { said = badWhere; return null; }
+                if (!Made(t, about, made, about.Count, among, out said)) return null;
+            }
+            return new RowsAsked(t, only, Apart(t, about, time, [.. moments.Order()], window), null, null, $"{windowSaid.Trim()} of {(moments.Count == 1 ? Format(new DateTimeValue(moments[0])) : $"{moments.Count} moments")}");
+        }
+        if (MarkedParts(text) is var (markedOf, shown, narrow, around, windowAsked) && FindTable(markedOf) is { } marking)
+        {
+            if (!HasMarks(marking)) { said = $"'{marking.Name}' marks no rows: write `mark CONDITION` or `mark at FILE:LINE` under it."; return null; }
+            List<int> about;
+            (TimeSpan Before, TimeSpan After) window = default;
+            Column? time = null;
+            if (windowAsked != null)
+            {
+                if (Window(windowAsked) is not { } windowSaid2) { said = $"after `marked`, so many rows or {WindowHow}: {marking.Name} marked within 30s"; return null; }
+                window = windowSaid2;
+                if ((time = TimeColumn(marking)) == null) { said = $"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each"; return null; }
+                AllCellsOf(marking, time);
+                about = Within(marking, time, [.. MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T)], window);
+                if (narrow != null) { if (Kept(marking, narrow, about, out said) is { } kept) about = kept; else return null; }
+            }
+            else if (narrow != null)
+            {
+                if (Kept(marking, narrow, Enumerable.Range(0, marking.RowCount), out said) is not { } kept) return null;
+                about = About(marking, kept, around);
+            }
+            else about = About(marking, [.. Enumerable.Range(0, marking.RowCount)], around);
+            var made = new List<(Column Column, Formula Formula)>();
+            List<Column>? columns = null;
+            if (shown != null)
+            {
+                if (!Showing(marking, shown, made, out var listed, out said)) return null;
+                if (Narrowing(marking, narrow, made, text, out var among) is { } badWhere) { said = badWhere; return null; }
+                if (!Made(marking, about, made, about.Count, among, out said)) return null;
+                columns = listed;
+            }
+            var moments = time == null ? [] : MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T).Distinct().Order().ToList();
+            return new RowsAsked(marking, columns, Apart(marking, about, time, moments, window), [.. MarkedRows(marking)], null, "marked");
+        }
+        return null;
     }
 
     // ---- a question that groups: `TABLE show count(), max(ms) where … by COLUMN, COLUMN top 5` ----
