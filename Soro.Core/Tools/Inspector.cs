@@ -468,7 +468,9 @@ public static class Inspector
             // were forty-five tables. Not when what is left out is as much as what is read.)
             var foreign = all.Where(f => Dir(f) == of[0].Dir && found.IsMatch(f.Name) && !both.Contains(f)).ToList();
             if (both.Any(f => !found.IsMatch(f.Name))) continue;
-            var left = foreign.Select(f => Shaped(f.Name)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            // (In the order of their names: a folder gives its files in what order it will, by name on Windows only, and the
+            // same folder had another book on Linux.)
+            var left = foreign.Select(f => Shaped(f.Name)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
             if (left.Count > 0 && (left.Count > 12 || left.Count * 2 > of.Count) || left.Count == 0 && pattern.Replace("*", "").Trim('.', '_', '-').Length < 3) continue;
             if (left.Count > 0) exceptOf[(of[0].Dir, pattern)] = left;
             // (The start that says the most: the tags some of the lines write.)

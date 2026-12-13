@@ -339,13 +339,15 @@ public class LogReadingTests
         Assert.Equal("Status:404 after 9ms, Status:500 after 9ms", Workbook.Shape("Status:404 after 12ms, Status:500 after 7ms", new System.Text.RegularExpressions.Regex(@"Status:\d+")));
         var wb = new Workbook("table t\n  key k\n  col s : text\n  - a, Status:404 in 12ms\n  col n = shape(s, \"Status:\\d+\")\n", TestDirs.New());
         Assert.Equal("Status:404 in 9ms", wb.Format(wb.GetCell(wb.FindTable("t")!, 0, wb.FindTable("t")!.Find("n")!)));
-        var o = TimeZoneInfo.Local.GetUtcOffset(DateTime.Now);
-        var here = $"{(o < TimeSpan.Zero ? "-" : "+")}{o:hh\\:mm}";
         var dir = RobotBelow();
         bool Warned(string zone) => new Workbook(RobotRest + Studio + $"  zone {zone}\ntable u from r, s\n  col 時刻\n", dir).Diagnostics.Any(d => d.Code == "SR228");
-        // (The robot writes +09:00: `local` on a machine of that zone is the same.)
-        Assert.Equal(here != "+09:00", Warned("local"));
+        // (The robot writes +09:00. `local` on a machine of that zone is the same; on one of another (the machines of
+        // the CI are in UTC) the two zones are both known, and the times are moved to stand in one: nothing to warn of
+        // either way, since DESIGN.md §11.149. Before it, two zones were a warning, and this test asked for one there.)
+        Assert.False(Warned("local"));
         Assert.False(Warned("+09:00"));
+        // A source with no zone said beside one that writes its own: still told.
+        Assert.Contains(new Workbook(RobotRest + Studio + "table u from r, s\n  col 時刻\n", dir).Diagnostics, d => d.Code == "SR228");
     }
 
     // ---- the fourth time (DESIGN.md §11.104) ----
