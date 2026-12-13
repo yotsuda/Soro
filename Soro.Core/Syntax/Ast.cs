@@ -300,6 +300,8 @@ public sealed class TableDecl(string name, Statement at)
     /// </summary>
     public string? Zone { get; set; }
     /// <summary>Whether the file is a text Soro reads in a way of its own (columns at fixed places, or a pattern): read, never written.</summary>
+    /// <summary>The zone was said as `zone local`: this machine's, whatever it comes to.</summary>
+    public bool ZoneLocal { get; set; }
     public bool ReadsText => Widths != null || Pattern != null;
     /// <summary>A `format` or a `pattern` was written under the table and could not be read: its file is not read another way (as fields with commas between, a finding for every line).</summary>
     public bool Unread { get; set; }
@@ -543,6 +545,8 @@ public sealed class BookDecl
     public string? Folder { get; set; }
     /// <summary>`zone +09:00` at the margin: the zone of the times of the book that are written without one (each table may say its own). DESIGN.md §11.102.</summary>
     public string? Zone { get; set; }
+    /// <summary>The zone was said as `zone local`: this machine's, whatever it comes to.</summary>
+    public bool ZoneLocal { get; set; }
     /// <summary>`mask secrets` at the margin: what looks like a secret is hidden wherever the book is shown, its tables, values, texts and findings. DESIGN.md §11.121.</summary>
     public bool MaskSecrets { get; set; }
     public string? Title { get; set; }

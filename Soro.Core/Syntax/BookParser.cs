@@ -469,6 +469,7 @@ public static partial class BookParser
                 case "zone":
                     if (book.Zone != null) throw new SyntaxException("`zone` is said once for a book");
                     book.Zone = Zone(rest);
+                    book.ZoneLocal = rest.Trim() == "local";
                     return null;
                 case "times":
                 {
@@ -935,6 +936,7 @@ public static partial class BookParser
                 case "zone":
                     if (table.Zone != null) throw new SyntaxException("`zone` is said once for a table");
                     table.Zone = Zone(rest);
+                    table.ZoneLocal = rest.Trim() == "local";
                     return null;
                 case "day":
                 {

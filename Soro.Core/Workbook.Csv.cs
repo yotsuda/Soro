@@ -692,7 +692,7 @@ public sealed partial class Workbook
                 if ((t.Decl.Zone ?? Decl.Zone) is { } said && zones.Remove("")) zones.Add(said);
                 c.Zones = [.. zones];
                 if (zones.Count > 1)
-                    Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", zones.Order().Select(z => z.Length == 0 ? "none" : z))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. When those without one are of a zone, say it: zone +09:00 under the table (or at the margin, for the book)", 0, t.Name, c.Name), t.Decl.At);
+                    Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", zones.Order().Select(z => ZoneSaid(z, t.Decl)))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. When those without one are of a zone, say it: zone +09:00 under the table (or at the margin, for the book)", 0, t.Name, c.Name), t.Decl.At);
             }
         }
         // A format that reads no line of the file: every line is then a row of its own, whole in the last column, and each

@@ -131,4 +131,15 @@ public class TwentySixthTimeTests
         // What a pivot's `rows` names with a formula is read by its `where`: the formula is written once.
         Assert.Equal(2, wb.FindTable("語別")!.RowCount);
     }
+
+    [Fact]
+    public void A_zone_said_as_this_machines_is_told_with_where_it_is_from()
+    {
+        // (`zone local` in the book, and the finding said `+09:00`, which was written nowhere.)
+        var dir = Dir(("b.log", "2026-12-13T10:00:00Z [INFO] b\n2026-12-13 10:00:01 [INFO] c\n"));
+        var wb = new Workbook("zone local\ntable b from b.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n", dir);
+        Assert.Matches(@"more than one zone \(local \([+-]\d\d:\d\d\), Z\)", Assert.Single(wb.Diagnostics, d => d.Code == "SR228").Message);
+        var under = new Workbook("table b from b.log\n  zone +03:00\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n", dir);
+        Assert.Contains("(+03:00, Z)", Assert.Single(under.Diagnostics, d => d.Code == "SR228").Message);
+    }
 }

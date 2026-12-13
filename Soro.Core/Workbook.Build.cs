@@ -353,6 +353,11 @@ public sealed partial class Workbook
         return $"{whole.Count} paths begin with \"{folder}\": write `folder \"{folder}\"` once at the margin, and each path from there (`from \"{string.Join("/", whole[0].Parts.Skip(common))}\"`)";
     }
 
+    // A zone as a finding says it: none, as it is written, or with where it is from when the book says `zone local`
+    // (`local (+09:00)`: a zone that was written nowhere in the book was told as if it had been).
+    string ZoneSaid(string zone, TableDecl? of) =>
+        zone.Length == 0 ? "none" : of is { ZoneLocal: true } && of.Zone == zone || Decl.ZoneLocal && Decl.Zone == zone ? $"local ({zone})" : zone;
+
     /// <summary>
     /// Whether a table that reads several files written over the same hours has its rows in the order of their times
     /// (each file's own order kept), and what it calculates over them in that order. Off: one file after another, and
@@ -1174,7 +1179,7 @@ public sealed partial class Workbook
                 continue;
             }
             if (each.Select(z => z.Zones![0]).Distinct().Count() > 1)
-                Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", each.Select(z => $"{z.Item1} {(z.Zones![0].Length == 0 ? "none" : z.Zones[0])}"))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. When those without one are of a zone, say it: zone +09:00 under the table that reads them (or at the margin, for the book)", 0, t.Name, c.Name),
+                Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", each.Select(z => $"{z.Item1} {ZoneSaid(z.Zones![0], _tables.GetValueOrDefault(z.Item1)?.Decl ?? t.Decl)}"))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. When those without one are of a zone, say it: zone +09:00 under the table that reads them (or at the margin, for the book)", 0, t.Name, c.Name),
                     t.Decl.Cols.FirstOrDefault(d => d.Name == c.Name)?.At ?? t.Decl.At);
         }
         Allocate(between);
