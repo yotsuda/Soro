@@ -571,13 +571,13 @@ body:not([data-stripes="off"]) .row.alt.warn .cell { background: color-mix(in sr
 #summary .title > .name { font-size: 1.25em; font-weight: 600; }
 #summary .checks { font-weight: 600; }
 #summary .open-data { margin-left: auto; padding: 1px 10px; border: 1px solid var(--line); border-radius: 3px; font: inherit; color: inherit; background: transparent; cursor: pointer; }
-/* The button that folds what stands over the tabs, and unfolds it: at the right of the tabs, beside what scrolls (not in it: it stood on the last tab). */
-.tabs-bar .fold { flex: none; margin: 0 6px 4px 4px; align-self: center; display: flex; align-items: center; justify-content: center; width: 34px; height: 24px; padding: 0;
-    border: 1px solid var(--vscode-button-border, var(--line)); border-radius: 4px; color: var(--vscode-button-secondaryForeground, var(--vscode-editor-foreground)); background: var(--vscode-button-secondaryBackground, var(--head)); cursor: pointer; }
+/* The button that folds what stands over the tabs, and unfolds it: over the right end of the tabs (see .tabs-bar). */
+.tabs-bar .fold { position: absolute; z-index: 1; right: 6px; bottom: 1px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 36px; height: calc(1lh + 8px); padding: 0;
+    border: none; border-radius: 5px 5px 0 0; color: var(--vscode-editor-foreground); background: color-mix(in srgb, var(--vscode-editor-foreground, #888) 14%, var(--head)); box-shadow: 6px 0 0 var(--head), -6px 0 0 var(--head); cursor: pointer; }
 .tabs-bar .fold[hidden] { display: none; }
 .tabs-bar .fold svg { width: 16px; height: 16px; }
-.tabs-bar .fold:hover { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
-.tabs-bar .fold:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.tabs-bar .fold:hover { background: color-mix(in srgb, var(--vscode-editor-foreground, #888) 26%, var(--head)); }
+.tabs-bar .fold:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -2px; }
 #summary .open-data:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 #summary .checks.ok { color: var(--ok); }
 #summary .checks.bad { color: var(--bad); }
@@ -769,14 +769,19 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 .texts .lys-fence-note { font-style: italic; color: var(--vscode-descriptionForeground); }
 
 /* A table begun in the preview: the + after the tabs, the + beside the columns, the row under the last. */
-/* The tabs with, at their left, the button for the list of them all: the button stands beside what scrolls, not in it. */
-.tabs-bar { flex: none; display: flex; align-items: stretch; min-width: 0; background: var(--head); box-shadow: inset 0 -1px 0 var(--line); }
+/* The tabs, from one edge of the pane to the other (the bar they are scrolled by too), with a button over each end of them:
+   at the left the list of them all, at the right the one that folds what stands over them. Each stands on the line the
+   tabs stand on, as tall as a tab and shaped as one. The tabs keep the room of a button free at each end, so that the
+   first and the last are scrolled out from under it; what passes under a button on the way is behind its ground. */
+.tabs-bar { flex: none; position: relative; min-width: 0; }
 .tabs-bar:has(> #tabs[hidden]) { display: none; }
-.tabs-bar > #tabs { flex: 1 1 auto; min-width: 0; }
-/* (As tall as the row, with no room over or under it; in the colors of a button, to be seen among the tabs.) */
-/* (Shaped as a tab is, standing on the line under the tabs and not over it, round at its upper corners; the color of a button
-   let into the ground, to be told from the tabs without outshining them.) */
-.tab-list { flex: none; align-self: stretch; margin: 4px 2px 1px 8px; padding: 0 11px; border: none; border-radius: 5px 5px 0 0; color: var(--vscode-editor-foreground); background: color-mix(in srgb, var(--vscode-button-background, #888) 30%, var(--head)); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.tabs-bar:has(> .tab-list:not([hidden])) > #tabs { padding-left: calc(4.4em + 14px); }
+.tabs-bar:has(> .fold:not([hidden])) > #tabs { padding-right: 50px; }
+/* (The color of a button let into the ground, to be told from the tabs without outshining them. The shadow at its side is the
+   ground again, over what of a tab would show between it and the edge of the pane.) */
+.tab-list { position: absolute; z-index: 1; left: 8px; bottom: 1px; box-sizing: border-box; width: 4.4em; height: calc(1lh + 8px); padding: 0; border: none; border-radius: 5px 5px 0 0;
+    color: var(--vscode-editor-foreground); background: color-mix(in srgb, var(--vscode-button-background, #888) 30%, var(--head)); box-shadow: -8px 0 0 var(--head), 4px 0 0 var(--head);
+    font: inherit; font-weight: 600; text-align: center; white-space: nowrap; cursor: pointer; }
 .tab-list[hidden] { display: none; }
 .tab-list:hover { background: color-mix(in srgb, var(--vscode-button-background, #888) 50%, var(--head)); }
 .tab-list:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -2px; }
