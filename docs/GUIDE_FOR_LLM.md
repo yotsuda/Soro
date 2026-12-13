@@ -653,7 +653,9 @@ pivot 損益 from 取引
 
 - `rows COLUMN, …`: a row for each value (of a column naming a table, each of its rows; of a `yearMonth`, each
   month in between too). With two or more columns, the combinations the data has rows for are listed (in
-  reports, answers and the preview); to see one with no rows as 0, spread a column with `across`. It is the key.
+  reports, answers and the preview), and they are its rows wherever it is read by them (`count(PIVOT)`,
+  `all(PIVOT, …)`, `min(PIVOT.n)`, a table or a pivot made from it); to see one with no rows as 0, spread a
+  column with `across` (by its key it is still asked: `PIVOT["a", "x"].n` is 0). It is the key.
   `rows 日 = 時刻.date` (and `across 時 = text(時刻, "HH")`), as a question's `by` says it: a column of the source,
   calculated there, that the pivot groups by (the source's grid shows it too). `rows 日 = 時刻.date every day`
   (or `rows 週 = 時刻.week every week`, `rows 月 = 時刻.yearMonth every month`): every day from the first to the last, a day no row has a row of 0; with `across`,

@@ -522,7 +522,7 @@ public class LogReadingTests
         Assert.Equal("1", wb.Embed("{{ count(h where 内容 has \"OpenProject\") }}"));
         // In Excel too: the rows of the table.
         var excel = new ExcelFormula(wb, x => x.Name, v => v);
-        Assert.Equal("ROWS(h)", excel.ForValue(wb.Decl.Values.Single(v => v.Name == "all").Formula));
+        Assert.Equal("ROWS(h[])", excel.ForValue(wb.Decl.Values.Single(v => v.Name == "all").Formula));
         Assert.Equal("SUMPRODUCT(((h[重さ]=\"Error\"))*1)", excel.ForValue(wb.Decl.Values.Single(v => v.Name == "errors").Formula));
     }
 

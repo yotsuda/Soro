@@ -79,10 +79,15 @@ public static partial class XlsxExport
             sheet.Row(t.Columns.Select(c => Cell.Text(c.Name, Styles.Header)));
             bool totals = t.Totals.Count > 0;
             // (A sheet holds 1,048,576 rows, the header and the total among them: the rows past that are not written.)
-            int fits = Math.Min(t.RowCount, Sheet.MaxRows - 1 - (totals ? 1 : 0));
-            if (fits < t.RowCount) notes.Add($"'{t.Name}' has {t.RowCount:N0} rows, more than a sheet holds: the first {fits:N0} are written.");
-            for (int r = 0; r < fits; r++)
+            // (Of a pivot by two columns or more, the combinations that have rows: what a formula over it adds up, and
+            // what Excel's over this table does then. DESIGN.md §11.171.)
+            var written = wb.SolidRows(t);
+            int rowCount = written?.Count ?? t.RowCount;
+            int fits = Math.Min(rowCount, Sheet.MaxRows - 1 - (totals ? 1 : 0));
+            if (fits < rowCount) notes.Add($"'{t.Name}' has {rowCount:N0} rows, more than a sheet holds: the first {fits:N0} are written.");
+            for (int i = 0; i < fits; i++)
             {
+                int r = written?[i] ?? i;
                 sheet.Row(t.Columns.Select((column, c) =>
                 {
                     var value = wb.GetCell(t, r, column);
@@ -91,7 +96,7 @@ public static partial class XlsxExport
                 }));
             }
             // An Excel table has at least one row of data.
-            if (t.RowCount == 0) sheet.Row(t.Columns.Select(_ => Cell.Blank));
+            if (rowCount == 0) sheet.Row(t.Columns.Select(_ => Cell.Blank));
 
             if (totals)
             {

@@ -33,8 +33,9 @@ public class QuotedAboutTests
         // None about a moment: said under it; none at all, in a line.
         Assert.Contains("**2026-12-01 10:05:00**: *no rows*", wb.Embed("{{ app where 重さ = \"WARN\" around 始まり.時刻 within 5s }}"));
         Assert.Equal("*app: no rows within 1s of 2026-12-01 11:00:00*", Q(wb, "{{ app around 2026-12-01 11:00:00 within 1s }}"));
-        // What adds them up, alone: a table of one row.
-        Assert.Matches(@"\| n \|\n\|---:\|\n\| 3 \|", Q(wb, "{{ app show n = count() around 2026-12-01 10:00:05 before 10s after 10s }}"));
+        // What adds them up, alone: a table of one row; one thing, the value in its sentence (DESIGN.md §11.171).
+        Assert.Matches(@"\| n \| 最後 \|\n\|---:\|---\|\n\| 3 \| 2026-12-01 10:00:06 \|", Q(wb, "{{ app show n = count(), 最後 = max(時刻) around 2026-12-01 10:00:05 before 10s after 10s }}"));
+        Assert.Equal("3 行", Q(wb, "{{ app show n = count() around 2026-12-01 10:00:05 before 10s after 10s }} 行"));
         // What is wrong with it is said in its place, and is a finding of the book.
         Assert.Contains("⚠", wb.Embed("{{ app around 始まり.時刻 }}"));
         Assert.Contains("is no time", wb.Embed("{{ app around \"soon\" within 5s }}"));

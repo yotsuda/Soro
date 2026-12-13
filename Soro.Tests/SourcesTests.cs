@@ -663,8 +663,9 @@ public class SourcesTests
         Assert.DoesNotContain("REQ   401", report);
         Assert.Contains("pv: 3 of 3 rows", wb.Query("pv"));
         Assert.Contains("pv: 1 of 3 rows", wb.Query("pv where n > 1"));
-        // (They stay rows of the pivot for a formula over it: four combinations.)
-        Assert.Equal("4", wb.Format(wb.Values.Single(v => v.Name == "all").Value));
+        // (A formula over it is of the combinations that have rows, as it is listed: three, not the four there could be.
+        // DESIGN.md §11.171.)
+        Assert.Equal("3", wb.Format(wb.Values.Single(v => v.Name == "all").Value));
         // One column: a row for each of its values, as before.
         var one = new Workbook("table r from r.csv\n\npivot pv from r\n  rows kind\n  col n = count()\n", dir);
         Assert.Contains("pivot pv: 2 rows from r", TextReport.Render(one, 10));
@@ -705,8 +706,9 @@ public class SourcesTests
         // The two with the most units, and the total of those two (as a filtered preview has it).
         Assert.Matches(@"a\s+pen\s+1\s+100\s*\n\s*c\s+pen\s+1\s+50\s*\n\s*total\s+150", report);
         Assert.Contains("byRep: 2 of 2 rows", wb.Query("byRep"));
-        // A formula over the pivot has every row of it; it is shown flat, not as an outline.
-        Assert.Equal("9", wb.Format(wb.Values.Single(v => v.Name == "all").Value));
+        // A formula over the pivot has every row of it that has rows behind it (the 5 that `top` takes 2 of, not the 9
+        // combinations there could be: DESIGN.md §11.171); it is shown flat, not as an outline.
+        Assert.Equal("5", wb.Format(wb.Values.Single(v => v.Name == "all").Value));
         Assert.Null(wb.Levels(wb.FindTable("byRep")!));
         Assert.Equal(2, wb.FindTable("big")!.RowCount);
         // (A table that reads a file keeps its first rows too: DESIGN.md §11.47.)

@@ -357,7 +357,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             return c.Name switch
             {
                 "sum" => $"SUM({range})",
-                "count" => range == null ? $"ROWS({table})" : $"COUNTA({range})",
+                "count" => range == null ? $"ROWS({table}[])" : $"COUNTA({range})",
                 "avg" => $"IFERROR(AVERAGE({range}),\"\")",
                 "min" => $"MIN({range})",
                 "max" => $"MAX({range})",

@@ -931,14 +931,19 @@ public sealed partial class Workbook
         {
             // `where` in a pivot: the rows of the source it is made of. They are a table between the two, of no name the
             // book can use: the same columns, the rows the condition holds for.
-            if (t.Decl.Where != null)
+            // (A pivot of a pivot by two columns or more: of the combinations that have rows, as that one is listed.
+            // DESIGN.md §11.171.)
+            if (t.Decl.Where != null || source.Groups is { Sets.Length: >= 2 })
             {
                 var rows = Choosing($"{t.Key}/where", t, source, source, t.Decl.Where, [], null);
-                var taken = Taking(source, (int[])rows.Made!);
-                Keyed(taken, $"{t.Key}/where");
-                taken.Rows = rows;
-                (taken.Keeps, taken.KeptBy) = (true, t.Decl.Where);
-                t.Source = source = taken;
+                if (t.Decl.Where != null || ((int[])rows.Made!).Length != source.RowCount)
+                {
+                    var taken = Taking(source, (int[])rows.Made!);
+                    Keyed(taken, $"{t.Key}/where");
+                    taken.Rows = rows;
+                    if (t.Decl.Where != null) (taken.Keeps, taken.KeptBy) = (true, t.Decl.Where);
+                    t.Source = source = taken;
+                }
             }
             Pivot(t, source);
             // (A pivot that cannot be made, as its lines say, has no rows: not those of a version before that could.)
@@ -957,14 +962,19 @@ public sealed partial class Workbook
     // so many as `top` says), each column one of the source's.
     void Choose(TableData t, TableData source)
     {
-        if (t.Decl.Where != null || t.Decl.Around != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null)
+        bool chooses = t.Decl.Where != null || t.Decl.Around != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null;
+        // (Of a pivot by two columns or more, the combinations that have rows, as it is listed: `table 写し from 稼働`
+        // showed twelve rows of a pivot shown as seven, five of them of nothing. DESIGN.md §11.171.)
+        if (chooses || source.Groups is { Sets.Length: >= 2 })
         {
             var (where, sort, among) = OwnColumns(t, source);
             t.Rows = Choosing(t.Key!, t, source, among, where, sort, t.Decl.Top);
             t.RowMap = (int[])t.Rows.Made!;
+            // (Every row of it, in its order: the same rows, as of any other table.)
+            if (!chooses && t.RowMap.Length == source.RowCount) (t.RowMap, t.Keeps) = (null, true);
             // (Chosen by a condition of the source's columns and put in an order: what does not hang on the order is worked
             // out in the chunks of the file's table under it, §11.48.)
-            if (t.Decl.Top == null && t.Decl.Around == null && ReferenceEquals(among, source)) (t.Keeps, t.KeptBy) = (true, where);
+            else if (chooses && t.Decl.Top == null && t.Decl.Around == null && ReferenceEquals(among, source)) (t.Keeps, t.KeptBy) = (true, where);
         }
         else (t.Rows, t.Keeps) = (Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), [source.Rows]), true);
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
@@ -1464,6 +1474,8 @@ public sealed partial class Workbook
             Note(source.Rows);
             Note(among.Rows);
             var chosen = Chosen(t, among, where, sort);
+            // (Not the combinations of a pivot no row stands behind: no rows of it, anywhere it is read by its rows.)
+            if (Solid(source) is { } solid) { var has = solid.ToHashSet(); chosen = [.. chosen.Where(has.Contains)]; }
             // (`around` under the table: of those, the rows about the moments, in the order they have.)
             if (!t.Decl.IsPivot && t.Decl.Around is var (said, at))
             {

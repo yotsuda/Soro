@@ -420,6 +420,11 @@ public sealed partial class Workbook
                     RowValue row => $"'{name}' is a row of '{row.Table}', which is of no file (a pivot's, or one written in the book): nothing is starred for it. The name for such a row is a value, `value {name} = …`, read the same (`{name}.COLUMN`)",
                     _ => $"'{name}' is {Kind(v)}, not a row: a mark at the margin names a row, `mark {name} = first(TABLE where …)` or `TABLE[\"FILE:LINE\"]` (a value that is no row is `value {name} = …`; to mark the rows a condition holds for, the mark stands under its table, two spaces in)",
                 }, 0), m.At);
+            // (A mark with the name of a column, `mark 終了 = last(…)` beside `ジョブ.終了`: each is read where it stands,
+            // which the one who reads `after 終了` and `where 終了 = empty` on one page cannot see. Said once, with which
+            // is read where. DESIGN.md §11.171.)
+            if (m.Row is { } alike && BookMarks.Contains(m) && Tables.Where(t => t.Shown.Any(c => c.Name == alike)).Select(t => t.Name).ToList() is { Count: > 0 } having)
+                Say(new Diagnostic("SR271", Severity.Info, $"the mark '{alike}' has the name of a column of {string.Join(", ", having.Take(4).Select(n => $"'{n}'"))}{(having.Count > 4 ? ", …" : "")}: on a row of {(having.Count == 1 ? "that table" : "those tables")} (its columns, `{having[0]} where {alike} = …`, `count({having[0]} where … {alike} …)`) `{alike}` alone is the column; at the margin and in a page (`after {alike}`, `{{{{ {alike}.at }}}}`) it is the mark. Another name for one of them reads the same everywhere", 0), m.At);
             foreach (var place in m.Named)
             {
                 int colon = place.LastIndexOf(':');

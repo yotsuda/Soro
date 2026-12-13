@@ -78,7 +78,7 @@ public sealed class ExprParser
         (new(@"\blike\b", RegexOptions.IgnoreCase), "there is no `like`: `A has \"text\"` (anywhere in it), or match(A, \"^x\") for a pattern"),
         (new(@"\bcontains\b"), "write `has`: A has \"text\""),
         (new(@"\bbetween\b", RegexOptions.IgnoreCase), "write `A >= 1 and A <= 2`"),
-        (new(@"'"), "text is written in double quotes: \"401\""),
+        (new(@"'"), SingleQuotes),
         (new(@"\(\s*\*\s*\)"), "count() counts the rows: write count(), not count(*)"),
         (new(@"\border\s+by\b", RegexOptions.IgnoreCase), "write `sort A desc` (and `top N` for so many): TABLE where … sort A desc top 10"),
         (new(@"\blimit\s+\d", RegexOptions.IgnoreCase), "write `top N`: TABLE sort A desc top 10"),
@@ -91,8 +91,13 @@ public sealed class ExprParser
     static string? Elsewhere(string text)
     {
         var bare = Regex.Replace(text, "\"[^\"]*\"", "\"\"");
-        return OtherWays.FirstOrDefault(w => w.Written.IsMatch(bare)).How;
+        var how = OtherWays.FirstOrDefault(w => w.Written.IsMatch(bare)).How;
+        // (The text that was written, in double quotes: `helm['Helm/x.log:3']` answered with "401" was a moment's doubt
+        // whether it spoke of this line.)
+        return how == SingleQuotes && Regex.Match(bare, "'([^']+)'") is { Success: true } written ? $"text is written in double quotes: \"{written.Groups[1].Value}\"" : how;
     }
+
+    const string SingleQuotes = "text is written in double quotes: \"401\"";
 
     Token Cur => _tokens[_pos];
     bool IsSym(string s) => Cur.Kind == Tok.Sym && Cur.Text == s;

@@ -517,6 +517,11 @@ table 全体 from "C:/Logs/**/*.log"
    (`show` alone: `0 ✓`. A ✓ alone does not read as a sentence, and the 0 is not typed beside it).
    Where the sentence itself says "none" (「1 行もない」, "not one"), leave `show` out: `…には 1 行もない
    {{ check count(…) = 0 }}` → `…には 1 行もない ✓`, and ✗ with the number where it comes not to hold.
+   What a check holds something to ("within 1 分") is a value of the book, used in the check and
+   quoted: `value 窓 = 1min`, `check … <= 窓`, `{{ 窓 }} 以内 {{ check … }}` (typed, it is SR270).
+   "Never again after it": `after MARK` begins right after the mark's own row, so a mark at the
+   first line of a shutdown counts the rest of the shutdown; mark the row where it was over (the
+   last line of it, or the next start).
    A claim that is long, or made twice, is written once as a check
    of the book and said in the page by its label:
    ```
@@ -606,7 +611,9 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    `median` pass it over; `avg(app.次まで where app.次まで != empty)`.)
    **How often** something comes (a heartbeat, a retry): the same column of its rows alone, then the
    median, `median(app.次まで where 内容 has "Heartbeat")`: of the rows of that kind,
-   `col 次まで = next(時刻 where 内容 has "Heartbeat") - 時刻`.
+   `col 次まで = next(時刻 where 内容 has "Heartbeat") - 時刻`. In a sentence of a page it needs no
+   column: `約 {{ app show median(next(時刻) - 時刻) where 内容 has "Heartbeat" }} おきに` (in a question,
+   `next` is of the rows its `where` keeps; one thing shown alone is the value, in the sentence).
 
 **In a table of several logs**, a column of one source: its name after the source's, `実行.jobId`, is
 the row's when the row is of that source, else empty, in a question and in a formula alike:

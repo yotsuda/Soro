@@ -1588,10 +1588,15 @@ public sealed partial class Workbook
         var among = ctx.Narrowed;
         if (source is { Built: false }) return Unmade(source);
         // (A table named is the whole of it, and what is read on its rows is read of the whole.)
-        if (source != null) { rows = new AllRows(source.RowCount); ctx = ctx.Amid(among = null); }
+        // (Of a pivot by two columns or more, "every row" is the combinations some row of its source stands behind, as
+        // it is listed: one of none is a row nobody sees, with nothing in `min(時刻)` and nought in `count()`.
+        // `count(稼働)` said 12 of a pivot shown as 7 rows, and `all(稼働 where …, any(全体 before 開始))` was false
+        // for the five that began at no time. DESIGN.md §11.171.)
+        bool entire = false;
+        if (source != null) { rows = Solid(source) ?? new AllRows(source.RowCount); entire = true; ctx = ctx.Amid(among = null); }
         else if (!window && ctx.Pivot != null) { source = ctx.Table!.Source!; pivot = ctx.Pivot; rows = []; }
         else if (!window && ctx.Group is { } asked) { source = asked.Source; rows = asked.Rows; ctx = ctx.Amid(asked); }
-        else if (ctx.Table != null) { source = ctx.Table; rows = among?.Rows ?? new AllRows(source.RowCount); }
+        else if (ctx.Table != null) { source = ctx.Table; rows = among?.Rows ?? (window ? null : Solid(source)) ?? new AllRows(source.RowCount); entire = among == null; }
         else return Err("SR212", $"'{call.Name}' has no table here: write {call.Name}(TABLE.column)" + (call.Name is "first" or "last" ? $" for a value, {call.Name}(TABLE where CONDITION) for a row" : ""));
 
         // (prev and next on a row of a file's table: of its chunk, and what came from outside it, DESIGN.md §11.49.)
@@ -1631,7 +1636,7 @@ public sealed partial class Workbook
         else
         {
             // (Of a whole table, or of the rows it is narrowed to: what a group of them comes to is the same on each row that asks.)
-            bool all = rows is AllRows || among != null;
+            bool all = entire || rows is AllRows || among != null;
             if (MatchedBy(call, ctx, source, ref rows, out var here) is { } unmatched) return unmatched;
             // (All the rows a table is narrowed to: kept with them however few, once for the rows of a group that ask it,
             // `count(where 金額 > avg(金額))` in a pivot of many small groups.)
@@ -1640,9 +1645,27 @@ public sealed partial class Workbook
         }
 
         // A whole column of a table comes to the same on whatever row asks: `price / sum(price)` adds the column up once, not once a row.
-        bool whole = direct != null && rows is AllRows && call.By.Count == 0 && call.Where == null && !window;
+        bool whole = direct != null && (entire || rows is AllRows) && call.By.Count == 0 && call.Where == null && !window;
         return whole ? OfWholeColumn(call, ctx, source, rows, direct) : OverRows(call, ctx, source, rows, direct);
     }
+
+    // Of a pivot by two columns or more that has combinations no row of its source stands behind: the others, the rows
+    // it is listed with, in the pivot's own order (`sort` and `top` say how it is listed, not what it holds). Null of
+    // any other table: every row.
+    public IReadOnlyList<int>? SolidRows(TableData t) => Solid(t);
+
+    IReadOnlyList<int>? Solid(TableData t)
+    {
+        if (t.Groups is not { Sets.Length: >= 2 } groups) return null;
+        // (Kept by the groups, which are made again when the rows behind them change.)
+        return _solid.GetValue(groups, _ =>
+        {
+            var solid = new List<int>(t.RowCount);
+            for (int r = 0; r < t.RowCount; r++) if (groups.Rows(r).Count > 0) solid.Add(r);
+            return new Tuple<IReadOnlyList<int>?>(solid.Count == t.RowCount ? null : solid);
+        }).Item1;
+    }
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<PivotGroups, Tuple<IReadOnlyList<int>?>> _solid = new();
 
     // The rows whose `by` columns hold what this row's do (`here`). An error: what was wrong.
     Value? MatchedBy(CallExpr call, Ctx ctx, TableData source, ref IReadOnlyList<int> rows, out Value[] here)

@@ -1214,7 +1214,7 @@ public sealed partial class Workbook
             if (lasting.Count > 0)
             {
                 var written = lasting.SelectMany(c => c.Written).ToList();
-                var said = new Diagnostic("SR270", Severity.Info, $"{(written.Count == 1 ? "A length of time is" : $"{written.Count} lengths of time are")} typed in the page '{page.Name}' ({Lines(lasting, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, how long does not follow the data (and taken by eye from two rows, it may be of the wrong two). Quote it: between two rows, {{{{ 後の印.時刻 - 前の印.時刻 }}}} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); how often something is written, {{{{ TABLE show median(next(時刻) - 時刻) where … }}}}. (A length that is none of the data, the 30 of \"times out after 30 秒\": between backticks it is left alone.)", 0);
+                var said = new Diagnostic("SR270", Severity.Info, $"{(written.Count == 1 ? "A length of time is" : $"{written.Count} lengths of time are")} typed in the page '{page.Name}' ({Lines(lasting, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, how long does not follow the data (and taken by eye from two rows, it may be of the wrong two). Quote it: between two rows, {{{{ 後の印.時刻 - 前の印.時刻 }}}} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); how often something is written, {{{{ TABLE show median(next(時刻) - 時刻) where … }}}}; what a check holds something to, a value of the book (`value 窓 = 1min`, `check … <= 窓`) and {{{{ 窓 }}}}. (A length that is none of the data, the 30 of \"times out after 30 秒\": between backticks it is left alone.)", 0);
                 lock (_said) _said.Add((lasting[0].Text.At, 1 + lasting[0].Line, said));
             }
         }
@@ -1359,8 +1359,12 @@ public sealed partial class Workbook
             return table.Append('\n').ToString();
         }
         // What adds up rows, alone: a table of one row. (DESIGN.md §11.124.)
-        string Once(TableData t, List<(Column Column, Formula Formula)> asked, Value[] values) =>
-            new StringBuilder("\n\n").Append("| ").AppendJoin(" | ", asked.Select(m => Plain(m.Column.Name))).Append(" |\n")
+        // (One thing alone, `{{ robot show median(next(時刻) - 時刻) where 接続失敗 }}`: the value, in the sentence it is
+        // written in, as an expression's is. A table of one cell broke "about … apart" in two, and a column was added
+        // to the book to say it as `median(robot.次の失敗まで)`. DESIGN.md §11.171.)
+        string Once(TableData t, List<(Column Column, Formula Formula)> asked, Value[] values) => values is [var one]
+            ? Plain(Told(t, asked[0].Formula.Text, one) is var alone && alone != Masked && Saying(one) is { } inWords ? inWords : alone.Trim())
+            : new StringBuilder("\n\n").Append("| ").AppendJoin(" | ", asked.Select(m => Plain(m.Column.Name))).Append(" |\n")
                 .Append('|').AppendJoin('|', values.Select(v => v is NumberValue or SpanValue ? "---:" : "---")).Append("|\n")
                 .Append("| ").AppendJoin(" | ", values.Select((v, i) => Plain(TextReport.OneLine(Told(t, asked[i].Formula.Text, v) is var told && told != Masked && Saying(v) is { } said ? said : told, TextReport.MostWidth(asked[i].Formula))))).Append(" |\n\n").ToString();
         // Rows as a table of the page, so many of them. `marked`: those among them that are marked, a ★ before each
@@ -1383,7 +1387,7 @@ public sealed partial class Workbook
         // `soro_query` and typed into the page, or left out of it. DESIGN.md §11.137.)
         if (RowsAbout(question, out var aboutSaid) is { } about)
         {
-            if (code) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
+            if (code && about.Once is not { Values.Length: 1 }) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
             if (about.Once is var (askedOnce, valuesOnce)) return Once(about.Table, askedOnce, valuesOnce);
             if (about.Sections.Sum(s => s.Rows.Count) == 0) return $"\n\n*{Plain(about.Table.Name)}: no rows {Plain(about.Said)}*\n\n";
             var columns = about.Only ?? about.Table.Shown;
@@ -1403,7 +1407,7 @@ public sealed partial class Workbook
         if (aboutSaid != null) return Failed(aboutSaid);
         if (RowsOf(question, MaxQuotedRows, out var said) is var (t, rows, only, once))
         {
-            if (code) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
+            if (code && once is not (_, { Length: 1 })) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
             if (once is var (asked, values)) return Once(t, asked, values);
             if (rows.Count == 0) return $"\n\n*{Plain(t.Name)}: no rows*\n\n";
             var table = new StringBuilder("\n\n");
