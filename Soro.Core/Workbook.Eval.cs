@@ -687,6 +687,15 @@ public sealed partial class Workbook
                 var (cell, written) = b.Right is TextLit ? (b.Left, rs) : (b.Right, ls);
                 return Err("SR303", $"\"{ls}\" and \"{rs}\" are one level written two ways, and as texts never equal: write \"{(written == ls ? rs : ls)}\" as the cells write it, or compare level({ctx.Formula.Slice(cell)}) with \"{lv}\" (a format reads it so: {{{ctx.Formula.Slice(cell)}:level}})");
             }
+            // (A cell that is the text written but for the kind of a space, a no-break space where the book writes a
+            // space: never equal, and the two look the same wherever they are shown. Said, as the levels are. §11.166.)
+            if ((l, r) is (TextValue { S: var lt }, TextValue { S: var rt }) && lt.Length == rt.Length && lt != rt
+                && (b.Right is TextLit && AnySpace.Holds(lt) && AnySpace.Plain(lt) == rt || b.Left is TextLit && AnySpace.Holds(rt) && AnySpace.Plain(rt) == lt))
+            {
+                var (cell, held) = b.Right is TextLit ? (b.Left, lt) : (b.Right, rt);
+                int at = AnySpace.First(held);
+                return Err("SR303", $"'{ctx.Formula.Slice(cell)}' holds {AnySpace.Name(held[at])} where \"{(b.Right is TextLit ? rt : lt)}\" writes a space (`{LogShapes.SpaceShown(held, at)}`), and as texts the two are never equal: compare them with the spaces made one, replace({ctx.Formula.Slice(cell)}, \" \", \" \") {b.Op} …, or look for the text with `has`, which takes any kind of space for a space");
+            }
             var eq = Equal(l, r);
             if (eq == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{UnitHint(l, r, b, ctx)}");
             return BoolValue.Of(eq.Value == (b.Op == "="));
@@ -702,12 +711,14 @@ public sealed partial class Workbook
             if (l is not TextValue whole) return Err("SR303", $"`{b.Op}` looks in a text, but in '{ctx.Formula.Slice(b)}' the left is {Kind(l)}");
             // (Of a cell that was cut, past the cut too: the row is read from its file, whole. Not for its start, which
             // the cell has. DESIGN.md §11.134.)
+            // (A space written in what is looked for finds any kind of space, a no-break space among them: §11.166.)
+            string In(string text) => AnySpace.For(text, part.S);
             return BoolValue.Of(b.Op switch
             {
-                "starts" => whole.S.StartsWith(part.S, StringComparison.OrdinalIgnoreCase),
-                "ends" => Whole(whole.S).EndsWith(part.S, StringComparison.OrdinalIgnoreCase),
-                "has word" => HasWord(whole.S, part.S) || IsCut(whole.S) && HasWord(Whole(whole.S), part.S),
-                _ => whole.S.Contains(part.S, StringComparison.OrdinalIgnoreCase) || IsCut(whole.S) && Whole(whole.S).Contains(part.S, StringComparison.OrdinalIgnoreCase),
+                "starts" => In(whole.S).StartsWith(part.S, StringComparison.OrdinalIgnoreCase),
+                "ends" => In(Whole(whole.S)).EndsWith(part.S, StringComparison.OrdinalIgnoreCase),
+                "has word" => HasWord(In(whole.S), part.S) || IsCut(whole.S) && HasWord(In(Whole(whole.S)), part.S),
+                _ => In(whole.S).Contains(part.S, StringComparison.OrdinalIgnoreCase) || IsCut(whole.S) && In(Whole(whole.S)).Contains(part.S, StringComparison.OrdinalIgnoreCase),
             });
         }
 
@@ -1038,12 +1049,12 @@ public sealed partial class Workbook
     internal static readonly string[] FunctionNames =
     [
         "if", "round", "abs", "mod", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
-        "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "secret", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
+        "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "secret", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "lineCount", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next",
     ];
 
-    internal const string Functions = "if, round, abs, mod, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    internal const string Functions = "if, round, abs, mod, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -1110,7 +1121,7 @@ public sealed partial class Workbook
         {
             if (!_above.TryGetValue(pattern, out rx!))
             {
-                try { rx = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1)); }
+                try { rx = new Regex(AnySpace.Pattern(pattern), RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1)); }
                 catch (ArgumentException e) { return Err("SR303", $"'{pattern}' is not a pattern: {e.Message}"); }
                 if (_above.Count >= 64) _above.Clear();
                 _above[pattern] = rx;

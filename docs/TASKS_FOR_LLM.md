@@ -63,7 +63,10 @@ went wrong for others", after the two sections on logs.
 - **Start small.** Many files or a large one: look at one small file first, write the book for one
   folder (`from Orch4/*.log`), check the format and the columns, then widen it (`from **/*.log`).
 - A book need not stand beside its data: name the files by a path in quotes
-  (`from "C:/Data/Logs/**/*.log"`), or `folder "…"` once at the margin. Write the book in a folder
+  (`from "C:/Data/Logs/**/*.log"`), or `folder "…"` once at the margin. A book of two folders or
+  more names each, and a table says which: `folder inf "C:/Windows/INF"`,
+  `folder steinberg "%APPDATA%/Steinberg"`, `table am from steinberg "Activation Manager/Logs/*.txt"`
+  (the starts `soro_inspectFile` gives of two folders go into one book so). Write the book in a folder
   the client works in: `soro_proposeBook` refuses to write outside them, and says so.
 - `soro_proposeBook` checks a table of many files on its first few and writes the book (it says so);
   the whole is read when the book is asked, with progress.
@@ -265,11 +268,26 @@ table 全体 from studio, robot, oidc, 実行
   `timeStamp` in another). `time COLUMN` under a table says which column, where it is not the first of times.
 - A long cell is cut at 120 places in an answer: `left(内容, 300)` shows 300.
 - A time in a formula as logs write it: `時刻 >= 2027-01-05 10:00:00`.
-- `match(内容, "code=(\d+)")` gives what its group holds, and an empty cell where it finds nothing,
-  without a word. Check what it left out: `全体 where 内容 has "RES Status:" and 状態 = empty`.
+- **A part of a message, as the line writes it**: `find(内容, "Initialising client {製品} with senderID")`
+  is what stands between the two, with no pattern and nothing to escape: the words of a `format`
+  (`{_}` for what is read and not kept, `{n:int}` a number, a blank any blanks), anywhere in the
+  text. One column a `find`; empty where the text is not written so. By a pattern, when the shape
+  needs one: `match(内容, "code=(\d+)")` gives what its group holds. Both give an empty cell where
+  they find nothing, without a word (unless on no row at all: SR267). Check what was left out:
+  `全体 where 内容 has "RES Status:" and 状態 = empty`.
+- **Several parts of such lines, each a column**: the lines as a table of their own, read by their
+  own `format`, with every column of the row each is in. Of any table that reads a log, not of
+  sections alone: `table 消費 from clients lines "\| consumed:"` and under it
+  `format "For item {品目} | license {_} | consumed: {消費}"` (a column before ` | ` reads to it).
+- `lines "PATTERN"` is always *the lines the pattern finds*: of the files, under a table that reads
+  files (the others are not read); of each row, in `from TABLE lines "…"` (each a row); of one row,
+  in `TABLE at FILE:LINE lines "…"`.
+- A space written in a text or a pattern finds any kind of space (a no-break space, a full-width
+  one): `soro_inspectFile` says where a file holds them. `=` compares as written, and says so.
 - Also `timespan`, `datetime(when, "dd/MM/yyyy HH:mm:ss")`, `number`, `hex`, `text`, `left`, `right`,
   `mid`, `leftOf(題, " - ")` and `rightOf` (before and after a mark; `leftOfLast`, `rightOfLast` by the
-  last of them: the name at the end of a path), `bracket(内容, 2)` (what the second `[ ]` holds),
+  last of them: the name at the end of a path. Where the mark is not, `leftOf` is the text whole
+  and `rightOf` empty; a mark on no row at all is said, SR267), `bracket(内容, 2)` (what the second `[ ]` holds),
   `replace`, `trim`, `lower`, `upper`, `len`, `matchAll`, `matchCount`.
 - What adds rows up: `count`, `sum`, `avg`, `min`, `max`, `median`, `percentile(x, 95%)`,
   `countDistinct` (how many different), `only` (the one value), `first`, `last`, `countn`, `stdev`.
@@ -441,9 +459,11 @@ table 全体 from "C:/Logs/**/*.log"
    A claim that is long, or made twice, is written once as a check
    of the book and said in the page by its label:
    ```
-   check "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != "0x0") = 0
+   check 全部0x0 "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != "0x0") = 0
    ```
-   and in the page `{{ check "インストールはすべて 0x0" }}`.
+   and in the page `{{ check 全部0x0 }}` (`{{ check 全部0x0 show "件" }}` → `0 件 ✓`). The name before
+   the label is what the page says; the label is what a reader is shown. (Without a name, the page
+   says the label whole, `{{ check "インストールはすべて 0x0" }}`, letter for letter.)
    A quote is a question, with all a question takes: rows that say one thing many times over are
    quoted as their count, `{{ 行 show 行数 = count() by 装置 top 5 }}`, and a few of many as
    `{{ 行 show 時刻, 内容 top 5 }}`, not as the table whole.
@@ -564,6 +584,12 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A section that ended well held the errors**: `状態 = "FAILURE"` alone missed a device that did not
   start, four times. `level "^!!!" Error, …` for the section, and the lines themselves as a table
   (`table 印行 from 節 lines "^!!!"`), counted by `shape`; what each stands under, `above("…")`.
+- **A space that was no space**: a log wrote `Cubase16 with` with a no-break space (U+00A0) between,
+  which looks like a space wherever it is shown. `leftOf` gave the text whole, a pattern found
+  nothing, and the user was told Soro was wrong. A space written in the book now finds any kind of
+  space (`has`, `starts`, `leftOf`, `find`, a `format`, a pattern); `soro_inspectFile` says which
+  lines hold one; `=` says so where a cell differs from the text by that alone. Before a tool is
+  called wrong, hold the line itself against what was written (`TABLE at FILE:LINE`).
 - **What a line stood under was found by eye**, twelve lines up (`context 12`), and the device typed:
   `col 機器 = above("Hardware Id\s*=\s*(\S+)")` gives it for every such line at once.
 - **A count was typed for want of the function**: "on 2 days" where `countDistinct(表.時刻.date)`

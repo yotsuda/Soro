@@ -24,7 +24,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "secret", "firstLine", "body"];
+    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "secret", "firstLine", "body"];
 
     // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
@@ -234,6 +234,8 @@ public sealed partial class Workbook
     // (`shape` and `match` each their own: the same pattern is read by them in two ways, `match` with `^` and `$` at
     // every line.)
     [ThreadStatic] static Dictionary<string, Regex>? _shapes, _matches;
+    // (And the formats of `find`: the pattern each comes to and the type of its column, or why it is none.)
+    [ThreadStatic] static Dictionary<string, (Regex? Rx, string Type, string? Wrong)>? _finds;
     const int MostPatterns = 500;
 
     Value TextFunction(CallExpr c, Ctx ctx)
@@ -254,7 +256,7 @@ public sealed partial class Workbook
         {
             s = "";
             // (What reads a text to its end, or searches it, reads a cell that was cut whole, from its file: §11.134.)
-            if (args[i] is TextValue t) { s = i == 0 && c.Name is "lineHas" or "match" or "matchAll" or "matchCount" or "rightOf" or "rightOfLast" or "bracket" or "exception" or "secret" or "len" or "right" ? Whole(t.S) : t.S; return null; }
+            if (args[i] is TextValue t) { s = i == 0 && c.Name is "lineHas" or "match" or "matchAll" or "matchCount" or "find" or "rightOf" or "rightOfLast" or "bracket" or "exception" or "secret" or "len" or "right" ? Whole(t.S) : t.S; return null; }
             return Err("SR303", $"{c.Name} needs a text, but '{Written(i)}' is {Kind(args[i])}" + (args[i] is NumberValue or DateValue or DateTimeValue ? $": text({Written(i)}) makes one" : ""));
         }
         Value? WholeOf(int i, out int n)
@@ -371,7 +373,7 @@ public sealed partial class Workbook
                 var patterns = _shapes ??= [];
                 if (!patterns.TryGetValue(pattern, out var keep))
                 {
-                    try { keep = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1)); }
+                    try { keep = new Regex(AnySpace.Pattern(pattern), RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1)); }
                     catch (ArgumentException e) { return Err("SR303", $"'{pattern}' is not a pattern: {e.Message}"); }
                     if (patterns.Count >= MostPatterns) patterns.Clear();
                     patterns[pattern] = keep;
@@ -438,7 +440,20 @@ public sealed partial class Workbook
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (TextOf(1, out var old) is { } badOld) return badOld;
                 if (args[2] is not (TextValue or EmptyValue)) return Err("SR303", $"replace puts a text in, but '{Written(2)}' is {Kind(args[2])}");
-                return old.Length == 0 ? new TextValue(s) : new TextValue(s.Replace(old, (args[2] as TextValue)?.S ?? ""));
+                if (old.Length == 0) return new TextValue(s);
+                string put = (args[2] as TextValue)?.S ?? "";
+                var looked = AnySpace.For(s, old);
+                if (ReferenceEquals(looked, s)) return new TextValue(s.Replace(old, put));
+                // (A space of what is replaced finds any kind of space: found in the text with its spaces made plain,
+                // and taken out of the text as it is. §11.166.)
+                var made = new System.Text.StringBuilder();
+                int from = 0;
+                for (int at = looked.IndexOf(old, StringComparison.Ordinal); at >= 0; at = looked.IndexOf(old, from, StringComparison.Ordinal))
+                {
+                    made.Append(s, from, at - from).Append(put);
+                    from = at + old.Length;
+                }
+                return new TextValue(made.Append(s, from, s.Length - from).ToString());
             }
             case "lineHas":
             {
@@ -450,6 +465,7 @@ public sealed partial class Workbook
                 if (TextOf(0, out var lines) is { } badLines) return badLines;
                 var parts = new string[count - 1];
                 for (int i = 1; i < count; i++) { if (TextOf(i, out parts[i - 1]) is { } badPart) return badPart; }
+                foreach (var part in parts) if (part.Contains(' ') && !AnySpace.Holds(part)) { lines = AnySpace.Plain(lines); break; }
                 foreach (var line in lines.AsSpan().EnumerateLines())
                 {
                     bool every = true;
@@ -468,8 +484,55 @@ public sealed partial class Workbook
                 if (count != 2) return Usage($"{c.Name}(TEXT, \"MARK\"): what stands {(left ? "before" : "after")} the {(last ? "last" : "first")} MARK in the text ({c.Name}(題, \"{(last ? "\\" : " - ")}\"))");
                 if (TextOf(0, out var whole) is { } badText) return badText;
                 if (TextOf(1, out var sign) is { } badSign) return badSign;
-                int found = sign.Length == 0 ? -1 : last ? whole.LastIndexOf(sign, StringComparison.Ordinal) : whole.IndexOf(sign, StringComparison.Ordinal);
+                // (A space of the mark finds any kind of space. The places are the text's own: §11.166.)
+                var looked = AnySpace.For(whole, sign);
+                int found = sign.Length == 0 ? -1 : last ? looked.LastIndexOf(sign, StringComparison.Ordinal) : looked.IndexOf(sign, StringComparison.Ordinal);
                 return left ? new TextValue(found < 0 ? whole : whole[..found]) : found < 0 ? EmptyValue.Instance : new TextValue(whole[(found + sign.Length)..]);
+            }
+            case "find":
+            {
+                // What a text holds at a place written as a line of a log is written: find(内容, "Initialising client
+                // {製品} with senderID") is what stands between the two. The words of a `format`, and of the `find` of a
+                // table of sections: what is written is itself, a run of blanks any blanks, `{NAME}` what is read (to
+                // the text written after it; to the next blank where a blank and another column follow, or nothing),
+                // `{NAME:TYPE}` of a type, `{_}` read and not kept. Anywhere in the text, on one line of it. Empty
+                // where the text is not written so. No regular expression, and nothing to escape but `{{`. (The
+                // same was leftOf(rightOf(内容, "Initialising client "), " with senderID"), or a pattern: both
+                // gave no word of why they found nothing. DESIGN.md §11.166.)
+                const string usage = "find(TEXT, \"FORMAT\"): what the text holds where the format names a column, written as a `format` is (find(内容, \"Initialising client {製品} with senderID\"); {_} for what is read and not kept; {n:int}, {名前:text}); empty where the text is not written so";
+                if (count != 2) return Usage(usage);
+                if (TextOf(0, out var s) is { } bad) return bad;
+                if (TextOf(1, out var format) is { } badFormat) return badFormat;
+                var finds = _finds ??= [];
+                if (!finds.TryGetValue(format, out var reads))
+                {
+                    try
+                    {
+                        var columns = PatternRows.Found(format);
+                        const string lead = @"^[ \t]*";
+                        reads = columns.Count != 1
+                            ? (null, "", $"find gives what one column reads, and \"{format}\" names {columns.Count} ({string.Join(", ", columns.Select(x => x.Name))}): name the one, and write {{_}} for the others (a column each: one `find` for each; many columns of a line of a log: a table, `table NAME from TABLE lines \"…\"` with a `format` under it)")
+                            : (new Regex(AnySpace.Pattern(columns[0].Pattern.StartsWith(lead, StringComparison.Ordinal) ? columns[0].Pattern[lead.Length..] : columns[0].Pattern), RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Compiled, TimeSpan.FromSeconds(1)), columns[0].Type, null);
+                    }
+                    catch (SyntaxException e) { reads = (null, "", e.Message + ". " + char.ToUpperInvariant(usage[0]) + usage[1..]); }
+                    catch (ArgumentException e) { reads = (null, "", $"\"{format}\" is not a format find can read by: {e.Message}"); }
+                    if (finds.Count >= MostPatterns) finds.Clear();
+                    finds[format] = reads;
+                }
+                if (reads.Rx == null) return Err("SR303", reads.Wrong!);
+                try
+                {
+                    var m = reads.Rx.Match(!s.Contains('\r') ? s : s.Replace("\r\n", "\n"));
+                    if (!m.Success || !m.Groups[1].Success) return EmptyValue.Instance;
+                    string held = m.Groups[1].Value.Trim();
+                    if (held.Length == 0) return EmptyValue.Instance;
+                    // (A number where the format says one, `{n:int}`; a time as Soro reads one, `{時刻:datetime}`.)
+                    if (reads.Type is "int" or "number" && TryNumber(held.Replace(',', '.'), out var n)) return new NumberValue(n, Unit.None);
+                    if (reads.Type == "datetime" && TryDateTime(held, out var at)) return new DateTimeValue(at);
+                    if (reads.Type == "date" && TryDate(held.Replace('/', '-'), out var day)) return new DateValue(day);
+                    return new TextValue(held);
+                }
+                catch (RegexMatchTimeoutException) { return Err("SR303", $"the format \"{format}\" took too long on '{(s.Length > 40 ? s[..40] + "…" : s)}'"); }
             }
             case "bracket":
             {
@@ -504,7 +567,7 @@ public sealed partial class Workbook
                 {
                     // `^` and `$` at the start and end of every line of the text: a row of a log with a stack trace under it holds
                     // several lines, and `(\d+)ms$` is meant for the end of its first one.
-                    try { rx = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Compiled, TimeSpan.FromSeconds(1)); }
+                    try { rx = new Regex(AnySpace.Pattern(pattern), RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Compiled, TimeSpan.FromSeconds(1)); }
                     catch (ArgumentException e) { return Err("SR303", $"'{pattern}' is not a pattern: {e.Message}"); }
                     if (patterns.Count >= MostPatterns) patterns.Clear();
                     patterns[pattern] = rx;

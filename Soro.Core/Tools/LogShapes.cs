@@ -27,10 +27,11 @@ public static class LogShapes
     }
 
     /// <summary>The kinds of lines in the first <paramref name="most"/> lines, the most first; and how many lines were read, and how many there were with a secret in them.</summary>
-    public static (List<Shape> Shapes, int Read, bool Whole, List<(string Kind, int Count, int FirstLine)> Secrets) Of(string path, int most = 200_000)
+    public static (List<Shape> Shapes, int Read, bool Whole, List<(string Kind, int Count, int FirstLine)> Secrets, List<(char Space, int Count, int FirstLine, string Example)> Spaces) Of(string path, int most = 200_000)
     {
         var counts = new Dictionary<string, (int Count, int First, string Example)>();
         var secrets = new Dictionary<string, (int Count, int First)>();
+        var spaces = new Dictionary<char, (int Count, int First, string Example)>();
         int n = 0;
         bool whole = true;
         foreach (var line in PatternRows.AllLines(path))
@@ -41,10 +42,27 @@ public static class LogShapes
             var key = KeyOf(line);
             counts[key] = counts.TryGetValue(key, out var c) ? (c.Count + 1, c.First, c.Example) : (1, n, line.Length > 120 ? line[..120] + "…" : line);
             if (Workbook.SecretIn(line) is { } kind) secrets[kind] = secrets.TryGetValue(kind, out var s) ? (s.Count + 1, s.First) : (1, n);
+            if (AnySpace.First(line) is >= 0 and var at) spaces[line[at]] = spaces.TryGetValue(line[at], out var sp) ? (sp.Count + 1, sp.First, sp.Example) : (1, n, SpaceShown(line, at));
         }
         var shapes = counts.OrderByDescending(kv => kv.Value.Count).Select(kv => new Shape(kv.Key, kv.Value.Count, kv.Value.First, Workbook.WithoutSecrets(kv.Value.Example))).ToList();
-        return (shapes, n, whole, [.. secrets.Select(kv => (kv.Key, kv.Value.Count, kv.Value.First))]);
+        return (shapes, n, whole, [.. secrets.Select(kv => (kv.Key, kv.Value.Count, kv.Value.First))], [.. spaces.Select(kv => (kv.Key, kv.Value.Count, kv.Value.First, kv.Value.Example))]);
     }
+
+    /// <summary>
+    /// The words about a space of another kind in a text, the space written as its number: `Cubase16[U+00A0]with`.
+    /// (In what is shown it looks like a space; here it is said where it stands.)
+    /// </summary>
+    public static string SpaceShown(string text, int at)
+    {
+        int from = at, to = at + 1;
+        for (int words = 0; from > 0 && at - from < 24; from--) if (char.IsWhiteSpace(text[from - 1]) && ++words == 2) break;
+        for (int words = 0; to < text.Length && to - at < 24; to++) if (char.IsWhiteSpace(text[to]) && ++words == 2) break;
+        return Workbook.WithoutSecrets(text[from..at] + $"[U+{(int)text[at]:X4}]" + text[(at + 1)..to]);
+    }
+
+    /// <summary>What is said of the spaces of another kind a file holds: how many lines (or cells), where first, and what finds them.</summary>
+    public static string SpacesSaid(char space, int count, string what, string first, string example) =>
+        $"  ! {count:#,0} {what} {(count == 1 ? "holds" : "hold")} {AnySpace.Name(space)} where a space would stand, which looks like a space in what is shown (the first: {first}, `{example}`). A space written in `has`, `starts`, `leftOf`, `rightOf`, a `format` or a pattern finds it; `=` and `in` compare a text as it is written, and a space is not equal to it";
 
     /// <summary>A `lines` pattern that keeps the lines that start with a time, when there are lines that do not: null when every line does, or none.</summary>
     public static string? LinesWithTime(List<Shape> shapes)
@@ -59,7 +77,7 @@ public static class LogShapes
     /// <summary>The kinds of lines, set out for the reader: the most first, each with how many and an example.</summary>
     public static void Describe(StringBuilder sb, string path)
     {
-        var (shapes, read, whole, secrets) = Of(path);
+        var (shapes, read, whole, secrets, spaces) = Of(path);
         if (shapes.Count == 0) return;
         sb.AppendLine();
         sb.AppendLine($"Kinds of lines ({(whole ? "all" : "the first")} {read:#,0} lines, by how they start; digits shown as 9):");
@@ -74,5 +92,8 @@ public static class LogShapes
         }
         foreach (var (kind, count, first) in secrets)
             sb.AppendLine($"  ! {count:#,0} lines seem to hold {kind} (the first: line {first}): keep them out of what is shown with `mask secrets` under the table, and tell the user");
+        // (A no-break space between two words of a log looked like a space, and no search by a space found it: §11.166.)
+        foreach (var (space, count, first, example) in spaces.OrderByDescending(s => s.Count))
+            sb.AppendLine(SpacesSaid(space, count, count == 1 ? "line" : "lines", $"line {first}", example));
     }
 }

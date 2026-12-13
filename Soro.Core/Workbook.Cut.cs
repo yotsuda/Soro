@@ -384,7 +384,7 @@ public sealed partial class Workbook
         foreach (var t in Tables)
         {
             if (t.Groups != null || t.RowCount is < 5 or > 100_000) continue;
-            foreach (var c in t.Columns.Where(c => c.Raw == null && c.Decl?.Formula is { } f && Regex.IsMatch(f.Text, @"\bmatch(?:All|Count)?\s*\(")).Take(16))
+            foreach (var c in t.Columns.Where(c => c.Raw == null && c.Decl?.Formula is { } f && Regex.IsMatch(f.Text, @"\b(?:match(?:All|Count)?|find)\s*\(")).Take(16))
             {
                 bool none = true;
                 for (int row = 0; row < t.RowCount && none; row++)
@@ -392,8 +392,59 @@ public sealed partial class Workbook
                 if (!none) continue;
                 string text = c.Decl!.Formula!.Text;
                 // (How many are written some way may well be none, in a log where nothing went wrong: told, not warned of.)
-                Say(new Diagnostic("SR267", Regex.IsMatch(text, @"\bmatch(?:All)?\s*\(") || TwoBackslashes(text) != null ? Severity.Warning : Severity.Info, $"'{c.Name}' finds nothing on any of the {t.RowCount:#,0} rows of '{t.Name}': `{text}` comes to {(Regex.IsMatch(text, @"\bmatchCount\s*\(") ? "0" : "empty")} on every one"
-                    + (TwoBackslashes(text) is { } twice ? $". {char.ToUpperInvariant(twice[0])}{twice[1..]}" : $". Look at a row the pattern is meant for (`{t.Name} top 3`), and hold the pattern against it: `^` and `$` are the start and end of each line"), 0, t.Name, c.Name), c.Decl.At);
+                bool byFormat = Regex.IsMatch(text, @"\bfind\s*\(") && !Regex.IsMatch(text, @"\bmatch(?:All|Count)?\s*\(");
+                Say(new Diagnostic("SR267", Regex.IsMatch(text, @"\b(?:match(?:All)?|find)\s*\(") || TwoBackslashes(text) != null ? Severity.Warning : Severity.Info, $"'{c.Name}' finds nothing on any of the {t.RowCount:#,0} rows of '{t.Name}': `{text}` comes to {(Regex.IsMatch(text, @"\bmatchCount\s*\(") ? "0" : "empty")} on every one"
+                    + (TwoBackslashes(text) is { } twice ? $". {char.ToUpperInvariant(twice[0])}{twice[1..]}"
+                        : byFormat ? $". Look at a row the format is meant for (`{t.Name} top 3`), and hold the format against it: what is written in it is looked for as it is written, large and small letters too; a column reads to the text written after it, and a single word where a blank and another column follow (`{{名前:text}}` for more)"
+                        : $". Look at a row the pattern is meant for (`{t.Name} top 3`), and hold the pattern against it: `^` and `$` are the start and end of each line"), 0, t.Name, c.Name), c.Decl.At);
+            }
+        }
+    }
+
+    // A column that cuts a text at a mark (`leftOf`, `rightOf` and the two by the last) whose mark is written on no row:
+    // `leftOf` then gives the text whole, which looks like a value, and `rightOf` nothing. A mark that is on no row at
+    // all is a mark written wrongly far more often than a column with nothing to cut. (`leftOf(rightOf(内容,
+    // "Initialising client "), " with senderID")`, of a log that wrote another kind of space before `with`: 66 rows
+    // of the text whole, one group each, and no finding. DESIGN.md §11.166.) Of tables of no more than a hundred
+    // thousand rows.
+    void SayMarkNowhere()
+    {
+        static void Cuts(Expr e, List<CallExpr> into)
+        {
+            switch (e)
+            {
+                case CallExpr { IsAggregate: false } c:
+                    if (c.Name is "leftOf" or "rightOf" or "leftOfLast" or "rightOfLast" && c.Args is [_, TextLit { Value.Length: > 0 }]) into.Add(c);
+                    foreach (var a in c.Args) Cuts(a, into);
+                    break;
+                case BinaryExpr b: Cuts(b.Left, into); Cuts(b.Right, into); break;
+                case UnaryExpr u: Cuts(u.Operand, into); break;
+            }
+        }
+        foreach (var t in Tables)
+        {
+            if (t.Groups != null || t.RowCount is < 5 or > 100_000) continue;
+            foreach (var c in t.Columns.Where(c => c.Raw == null && c.Decl?.Formula is { } f && f.Text.Contains("Of", StringComparison.Ordinal)).Take(16))
+            {
+                var formula = c.Decl!.Formula!;
+                var cuts = new List<CallExpr>();
+                Cuts(formula.Root, cuts);
+                foreach (var cut in cuts.Take(4))
+                {
+                    string mark = ((TextLit)cut.Args[1]).Value;
+                    int texts = 0;
+                    bool found = false;
+                    for (int row = 0; row < t.RowCount && !found; row++)
+                    {
+                        if (Eval(cut.Args[0], new Ctx(t, row, null, formula, null)) is not TextValue { S: var s }) continue;
+                        texts++;
+                        found = IsCut(s) || AnySpace.For(s, mark).Contains(mark, StringComparison.Ordinal);
+                    }
+                    if (found || texts < 5) continue;
+                    bool left = cut.Name.StartsWith("left", StringComparison.Ordinal);
+                    Say(new Diagnostic("SR267", Severity.Warning, $"'{c.Name}': the mark \"{mark}\" of `{formula.Slice(cut)}` is written on none of the {texts:#,0} rows of '{t.Name}' that have a text there, so {cut.Name} gives {(left ? "the text whole on every one (as it does where the mark is not)" : "nothing on any of them")}. Look at a row (`{t.Name} show {formula.Slice(cut.Args[0])} top 3`) and hold the mark against it: its letters large and small as the text writes them"
+                        , 0, t.Name, c.Name), c.Decl.At);
+                }
             }
         }
     }

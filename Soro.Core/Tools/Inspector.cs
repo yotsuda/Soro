@@ -58,6 +58,14 @@ public static class Inspector
         return sb.ToString().TrimEnd();
     }
 
+    // A name for a folder, of the folder's own: its letters and digits, a letter first (`Activation Manager` is activationManager).
+    static string FolderName(string folder)
+    {
+        var words = Regex.Split(folder, @"[^\p{L}\p{Nd}]+").Where(w => w.Length > 0).ToList();
+        string name = string.Concat(words.Select((w, i) => i == 0 ? w.All(ch => !char.IsLower(ch)) ? w.ToLowerInvariant() : char.ToLowerInvariant(w[0]) + w[1..] : char.ToUpperInvariant(w[0]) + w[1..]));
+        return name.Length == 0 || !char.IsLetter(name[0]) ? "logs" + name : name;
+    }
+
     // Whether a format leaves tags in brackets in 内容, its last column, on lines with a time (`[UiPath.RobotJS.UserHost]
     // [25.10.20.0]` after a format that reads only the first): then the lines under a row are better apart from them.
     static bool TagsLeft(string path, string pattern)
@@ -574,6 +582,8 @@ public static class Inspector
 
         var book = new StringBuilder();
         book.AppendLine($"folder \"{root.FullName.Replace('\\', '/')}\"");
+        // (The starts of two folders put in one book had one `folder` too many, and every path was written whole. §11.166.)
+        book.AppendLine($"// in a book that reads another folder too, each has a name: folder {FolderName(root.Name)} \"{root.FullName.Replace('\\', '/')}\", and its tables say it, table NAME from {FolderName(root.Name)} \"FILES\"");
         book.AppendLine();
         var timed = new List<(string Name, string Time, string? Level, string? Message, bool Levels)>();
         for (int i = 0; i < kinds.Count; i++)
@@ -875,6 +885,9 @@ public static class Inspector
             // What looks like a secret (a token, a password written out): said by kind and line, never shown.
             var secret = filled.Select(x => (x.Line, Kind: Workbook.SecretIn(x.Text))).Where(x => x.Kind != null).ToList();
             if (secret.Count > 0) sb.AppendLine($"  ! {secret.Count} cells seem to hold {secret[0].Kind} (the first: line {secret[0].Line}): keep them out of what is shown with `mask secrets` (or `mask {header[c]}`) under the table, and tell the user");
+            // A space of another kind (no-break, full-width) in its cells: it looks like a space, and is none to `=`.
+            foreach (var spaced in filled.Where(x => AnySpace.Holds(x.Text)).GroupBy(x => x.Text[AnySpace.First(x.Text)]).OrderByDescending(g => g.Count()))
+                sb.AppendLine(LogShapes.SpacesSaid(spaced.Key, spaced.Count(), spaced.Count() == 1 ? "cell" : "cells", $"line {spaced.First().Line}", LogShapes.SpaceShown(spaced.First().Text, AnySpace.First(spaced.First().Text))));
 
             if (main == "datetime" || unix != null) timed = true;
             if (unix != null) counted ??= header[c];

@@ -90,8 +90,11 @@ public sealed record ValueDecl(string Name, Formula Formula, Statement At);
 /// fence, with its lines: its line is the one that opens it.
 /// </summary>
 public sealed record TextDecl(string Text, Statement At);
-/// <summary>A check: what must hold. <paramref name="Label"/>: what it is called where it is shown (`check "…" FORMULA`, DESIGN.md §11.88).</summary>
-public sealed record CheckDecl(Formula Formula, bool Warn, Statement At, string? Label = null);
+/// <summary>
+/// A check: what must hold. <paramref name="Label"/>: what it is called where it is shown (`check "…" FORMULA`, DESIGN.md §11.88).
+/// <paramref name="Name"/>: what a page says it by (`check NAME "…" FORMULA`, `{{ check NAME }}`, §11.166).
+/// </summary>
+public sealed record CheckDecl(Formula Formula, bool Warn, Statement At, string? Label = null, string? Name = null);
 
 /// <summary>A column a table says (`col 金額 = 単価 * 数量`). One the book makes of another (of a source of a table of several) stands at that one's line.</summary>
 public sealed class ColDecl(string name, Statement at)
@@ -552,6 +555,14 @@ public sealed class BookDecl
     /// whole; itself found from the book's folder when it is not whole. Null: the book's folder. DESIGN.md §11.101.
     /// </summary>
     public string? Folder { get; set; }
+    /// <summary>
+    /// `folder steinberg "C:/…/Steinberg"` at the margin, as often as there are folders: a folder by a name, and a
+    /// table says which its files are in, `from steinberg "Activation Manager/Logs/*.txt"`. (A book of two folders
+    /// wrote one long path five times. DESIGN.md §11.166.)
+    /// </summary>
+    public Dictionary<string, string> Folders { get; } = [];
+    /// <summary>What is written before a file's path of a named folder, until the folder is known: the name between two of these.</summary>
+    public const char InFolder = '\u0002';
     /// <summary>`zone +09:00` at the margin: the zone of the times of the book that are written without one (each table may say its own). DESIGN.md §11.102.</summary>
     public string? Zone { get; set; }
     /// <summary>The zone was said as `zone local`: this machine's, whatever it comes to.</summary>

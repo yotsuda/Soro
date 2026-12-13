@@ -23,7 +23,8 @@ public static partial class PatternRows
         try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    static Regex Compiled(string pattern) => new(pattern, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    // (A space a pattern writes finds any kind of space, a no-break space among them: DESIGN.md §11.166.)
+    static Regex Compiled(string pattern) => new(AnySpace.Pattern(pattern), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     // (For reading every line of a large file: compiled, once for a pattern.)
     // (One for each thread: a Regex keeps one runner, and the threads that read the pieces of a file side by side, asking
     // one Regex, made a runner each for every line.)
@@ -31,7 +32,7 @@ public static partial class PatternRows
     internal static Regex Reading(string pattern)
     {
         _fast ??= [];
-        if (!_fast.TryGetValue(pattern, out var rx)) _fast[pattern] = rx = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+        if (!_fast.TryGetValue(pattern, out var rx)) _fast[pattern] = rx = new Regex(AnySpace.Pattern(pattern), RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
         return rx;
     }
 
@@ -931,7 +932,7 @@ public static partial class PatternRows
         DateTime? at = null;
         try
         {
-            var reading = new Regex(pattern);
+            var reading = new Regex(AnySpace.Pattern(pattern));
             int[] groups = [.. reading.GetGroupNumbers().Where(n => n > 0)];
             foreach (var line in Lines(file.FullName).Take(1000))
             {

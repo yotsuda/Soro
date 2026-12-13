@@ -187,6 +187,24 @@ public static partial class BookParser
                     else if (from is { Parts.Count: > 0 } && from.Parts.All(p => p.Alias != c.OfSource))
                         Say(c.At, "SR110", $"'{c.OfSource}' is no source of '{from.Name}' (sources: {string.Join(", ", from.Parts.Select(p => p.Alias))})");
                 }
+            // The files of a folder the book names (`from steinberg "Activation Manager/Logs/*.txt"`): the folder's path
+            // before the file's, now that every `folder NAME "…"` is read, wherever in the book it stands.
+            foreach (var t in Book.Tables)
+            {
+                string? Within(string? file)
+                {
+                    if (file == null || file.Length == 0 || file[0] != BookDecl.InFolder) return file;
+                    int end = file.IndexOf(BookDecl.InFolder, 1);
+                    string folder = file[1..end], path = file[(end + 1)..];
+                    if (Book.Folders.TryGetValue(folder, out var held)) return held.TrimEnd('/', '\\') + "/" + path.TrimStart('/', '\\');
+                    Say(t.At, "SR110", $"'{folder}' is no folder of the book: a folder is named at the margin, folder {folder} \"C:/…\", and a table reads a file of it, from {folder} \"{path}\""
+                        + (Book.Folders.Count > 0 ? $" (folders: {string.Join(", ", Book.Folders.Keys)})" : "") + (Book.Tables.Any(x => x.Name == folder) ? $". The lines inside the rows of the table '{folder}' are `from {folder} lines \"PATTERN\"`" : ""));
+                    return path;
+                }
+                t.SourceFile = Within(t.SourceFile);
+                for (int i = 0; i < t.Parts.Count; i++)
+                    if (t.Parts[i].IsFile) t.Parts[i] = t.Parts[i] with { Source = Within(t.Parts[i].Source)! };
+            }
             // The lines inside the rows of another table (`from 節 lines "^!!!"`): its files, and each of its columns by
             // rowOf. After the sections are made: the columns their `find` and `level` make are theirs too.
             foreach (var t in Book.Tables.Where(t => t.LinesOf != null))
@@ -526,7 +544,14 @@ public static partial class BookParser
                     return null;
                 case "folder":
                 {
-                    if (book.Folder != null) throw new SyntaxException("`folder` is said once for a book");
+                    // (`folder steinberg "C:/…/Steinberg"`: a folder by a name, one of several. §11.166.)
+                    if (System.Text.RegularExpressions.Regex.Match(rest, "^([\\p{L}_][\\p{L}\\p{Nd}_]*)\\s+\"([^\"]*)\"$") is { Success: true } byName)
+                    {
+                        if (byName.Groups[2].Value.Trim().Length == 0) throw new SyntaxException("write the folder the name stands for: folder logs \"C:/logs\"");
+                        if (!book.Folders.TryAdd(byName.Groups[1].Value, byName.Groups[2].Value.Trim())) throw new SyntaxException($"the folder '{byName.Groups[1].Value}' is said twice: a name is one folder");
+                        return null;
+                    }
+                    if (book.Folder != null) throw new SyntaxException("`folder` is said once for a book without a name (the folder of the files whose paths are not whole); any other by a name of its own: folder logs \"C:/logs\", and table NAME from logs \"*.log\"");
                     var folder = rest.Length > 1 && rest[0] == '"' && rest[^1] == '"' ? rest[1..^1] : rest;
                     if (folder.Length == 0) throw new SyntaxException("write the folder the files are in: folder \"C:/logs\"");
                     book.Folder = folder;
@@ -587,6 +612,9 @@ public static partial class BookParser
                         // the table whose columns it reads. It is said how the name is written. DESIGN.md §11.115.)
                         if (MarkNamedAt().Match(rest) is { Success: true } namedAt && namedAt.Groups[1].Value != "at")
                             throw new SyntaxException($"a mark is given a name with the table its row is of: mark {namedAt.Groups[1].Value} = TABLE[\"{namedAt.Groups[2].Value.Trim().Trim('"')}\"] (TABLE: the table that reads the file, whose columns {namedAt.Groups[1].Value}.COLUMN reads)");
+                        // (`mark 7D67始動失敗 = first(…)`: a name that starts with a digit was told how a mark is written,
+                        // which it was. The name is what is wrong, and is said as `value` says it. DESIGN.md §11.166.)
+                        if (System.Text.RegularExpressions.Regex.Match(rest, @"^(\p{Nd}[\p{L}\p{Nd}_]*)\s*=(?!=)") is { Success: true } digits) RequireName(digits.Groups[1].Value);
                         if (rest != "at" && !rest.StartsWith("at ", StringComparison.Ordinal)) throw new SyntaxException(how);
                         // (A place in quotes, as `from` writes a path: `mark at "OneDrive - UiPath/Robot.log:120"`, the
                         // quotes not part of it. Without them, as `at` gives it. DESIGN.md §11.112.)
@@ -1216,6 +1244,10 @@ public static partial class BookParser
             catch (ArgumentException e) { throw new SyntaxException($"the pattern of `lines` cannot be read: {e.Message}"); }
             return new TableHead(name, "\u0001" + inside.Groups[1].Value, null, parts) { LinesOf = inside.Groups[1].Value, Lines = inside.Groups[2].Value };
         }
+        // `from steinberg "Activation Manager/Logs/*.txt"`: a file in a folder the book names (`folder steinberg "C:/…"`).
+        // The name is kept before the path, and the folder put there once every line of the book is read. §11.166.
+        tail = System.Text.RegularExpressions.Regex.Replace(tail, "(?<=^from\\s+|,\\s*)([\\p{L}_][\\p{L}\\p{Nd}_]*)\\s+\"([^\"]*)\"",
+            m => $"\"{BookDecl.InFolder}{m.Groups[1].Value}{BookDecl.InFolder}{m.Groups[2].Value}\"");
         // (`from "*.txt" except "cef_log*", "runprocess_log.txt"`: all the files of a folder that are written alike, but
         // for those written otherwise. Forty-five tables of one format were written, one a file. DESIGN.md §11.149.)
         var except = new List<string>();
@@ -1471,6 +1503,16 @@ public static partial class BookParser
         // A label first (DESIGN.md §11.88): `check "合計がファイルと合う" sum(…) = sum(…)`. No mark between: a formula never
         // goes on from a string with a name, a number, a date, a string or `(`. A string it does go on from (`"a" = x`,
         // `"a" - x`) begins the formula, as it always did.
+        // A name before the label: `check omni無し "Omnivocal は一度も通っていない" count(…) = 0`, and a page says
+        // `{{ check omni無し }}`. (The label was the only way to say which check: a sentence, written twice, letter
+        // for letter. As §11.88 left it to be added when something would point at a check. DESIGN.md §11.166.) A name
+        // goes with a label: a name alone before a formula would be the formula's first word.
+        string? name = null;
+        if (CheckName().Match(rest) is { Success: true } named && named.Groups[1].Value is not ("not" or "if"))
+        {
+            int open = named.Length - 1, shut = rest.IndexOf('"', open + 1);
+            if (shut > 0 && rest[(shut + 1)..].TrimStart() is { Length: > 0 } then && Begins(then)) (name, rest) = (named.Groups[1].Value, rest[open..]);
+        }
         string? label = null;
         if (rest.StartsWith('"') && rest.IndexOf('"', 1) is var close and > 0)
         {
@@ -1482,8 +1524,12 @@ public static partial class BookParser
                 rest = after;
             }
         }
-        return new CheckDecl(ExprParser.Parse(rest), warn, s, label);
+        return new CheckDecl(ExprParser.Parse(rest), warn, s, label, name);
     }
+
+    // `check NAME "…`: a name, and the quote that opens its label.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s+""")]
+    private static partial System.Text.RegularExpressions.Regex CheckName();
 
     // Whether a formula begins here and does not go on from what stood before it.
     static bool Begins(string text)

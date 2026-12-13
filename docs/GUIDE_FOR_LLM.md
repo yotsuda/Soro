@@ -90,10 +90,10 @@ At the left edge:
 | `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `line`, `area`, `pie`) and `y COLUMN, …` under it: section 6 |
 | `page NAME` | a tab of text alone, a report of the book: 3.5 |
 | ```` ```md ```` … ```` ``` ```` | a text in Markdown, with `{{ … }}` that quotes the book: 3.5 |
-| `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check "LABEL" EXPRESSION` names it |
+| `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check "LABEL" EXPRESSION` says what it is where it is shown; `check NAME "LABEL" EXPRESSION` gives it a name a page says it by, `{{ check NAME }}` |
 | `mark at FILE:LINE`, `mark NAME = ROW` | rows bookmarked: 3.6 |
 | `mask secrets` | what looks like a secret is kept out of whatever is shown: 3.7 |
-| `folder "C:/Data/Logs"` | the folder every `from` is found in: 3.1 |
+| `folder "C:/Data/Logs"`, `folder NAME "C:/…"` | the folder every `from` is found in; one of several, by a name (`from NAME "FILES"`): 3.1 |
 | `zone +09:00` | the zone of the times written without one: 3.3 |
 | `times "MM-dd HH:mm:ss"`, `spans "d日h時間m分s秒"` | how a quote says a time, and a length of time: 3.5 |
 | `readonly` | no cell is changed from the preview (under a table: that table's) |
@@ -147,6 +147,16 @@ Under `table`:
   is found in. A place every PC has in its user's own folder is written so:
   `folder "%LOCALAPPDATA%/UiPath/Logs"` or `~/…` (any variable of the environment, in a `from` too),
   and the book reads the same files on another's PC.
+- **Two folders or more, each by a name**: `folder inf "C:/Windows/INF"` and
+  `folder steinberg "%APPDATA%/Steinberg"` at the margin, and a table says which its files are in,
+  `table am from steinberg "Activation Manager/Logs/*.txt"` (the name, then the path in quotes).
+  The `folder` without a name stays the one for paths that say none.
+- **A space written in the book finds any kind of space** the data writes (a no-break space,
+  U+00A0, the full-width one of Japanese text): in `has`, `starts`, `ends`, `leftOf`, `rightOf`,
+  `replace`, `find`, a `format`, and a pattern (`match`, `pattern`, `lines`, `above`). `=` and `in`
+  compare a text as it is written: a cell that is the text but for the kind of a space is an error
+  that says so, and `replace(列, " ", " ")` makes its spaces plain. `soro_inspectFile` says which
+  lines or cells of a file hold such a space.
 - **Which file a row is of**, in a `col`: `file()`, `stem()` (without its ending), `series()` (the
   log it is one of: without the day or number of a log written in turn, `setupapi.dev` of
   `setupapi.dev.20260911_102534.log`, `Robot` of `Robot0.log`: one writer), `ext()`, `path()`,
@@ -216,6 +226,11 @@ table 節 from "setupapi*.log"
     col 装置 = above("\{Update Device: ([^}]+)\}")
     sort 時刻
   ```
+
+  The same of any table that reads a log by a `format` or a `pattern`, for the lines under its
+  rows: `table 消費 from clients lines "\| consumed:"` with
+  `format "For item {品目} | license {_} | consumed: {消費}"` under it. (`lines "PATTERN"` is always
+  the lines the pattern finds: of the files, under a table that reads files; of each row, here.)
 
   `印行 show count() by 型 = shape(内容)` is then every such line by its kind (a count of them a
   section, `matchCount`, does not say what they are; `match` gives the first of a section alone).
@@ -387,7 +402,7 @@ number, a time or a length copied from a table.
 | the rows about a moment | `{{ 全体 show 時刻, 元, 内容 around 終わらない.開始 within 30s }}` (of a few moments, the rows of each under its time) |
 | the marked rows, with those about them | `{{ robot show 時刻, 内容 marked 2 }}` (a ★ before the marked ones) |
 | where a row is written | `at` among the columns: `{{ 待ち切れ show 時刻, 内容, at }}` (`Robot.log:75177`); in a condition too, `where at = "Robot.log:75177"` |
-| what a sentence claims, held against the data | `{{ check count(robot where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264). With `show` at its end, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; what the number is of, in quotes after it, stands between them: `{{ check count(…) = 0 show "件" }}` is `0 件 ✓`. A long claim, or one made in two places, is a check of the book, named (`check "始まったものは終わる" count(…) = 0` at the margin), and the page says it by its label: `{{ check "始まったものは終わる" }}` |
+| what a sentence claims, held against the data | `{{ check count(robot where 内容 has "Shutdown") = 0 }}`: ✓ where it holds, ✗ where it does not (a finding then, SR264). With `show` at its end, what it came to and the sign: `{{ check count(…) = 0 show }}` is `0 ✓`; what the number is of, in quotes after it, stands between them: `{{ check count(…) = 0 show "件" }}` is `0 件 ✓`. A long claim, or one made in two places, is a check of the book, named (`check 終わる "始まったものは終わる" count(…) = 0` at the margin), and the page says it by its name: `{{ check 終わる }}` (without a name, by its label whole: `{{ check "始まったものは終わる" }}`) |
 | a value as code | between backticks: `` `{{ first(全体).at }}` `` (a value, not rows) |
 | the braces themselves | `\{{`; in a `~~~` block they are as written |
 
@@ -481,7 +496,8 @@ Of a few marks or moments, the rows of each come under it.
 | `len`, `trim`, `lower`, `upper`, `left(t, n)`, `right(t, n)`, `mid(t, from, n)`, `replace(t, old, new)` | a text taken apart. Texts are put together with `+` (`level + ": " + message`) |
 | `match(t, "REGEX")` | what the pattern finds (with a group: what it holds; nothing found: empty). `^` and `$` are the start and end of each line of the text: no `(?m)` |
 | `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(内容, "^!!!")`) |
-| `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty) |
+| `find(t, "FORMAT")` | a part of a text, as the text writes it, without a pattern: `find(内容, "Initialising client {製品} with senderID")` is what stands between the two. The words of a `format`: what is written is itself, a blank any blanks, `{NAME}` what is read (to the text written after it), `{_}` read and not kept, `{n:int}` a number. Anywhere in the text; one column a `find`; empty where the text is not written so |
+| `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty; a mark that is on no row at all is said, SR267) |
 | `leftOfLast(t, "\")`, `rightOfLast(t, "\")` | the same by the last of them: the folder of a path, and the name at its end |
 | `bracket(t, 2)` | what the second `[ ]` of the text holds, from 1: of `[0x0][type:9] done`, `type:9`. Empty where it has fewer. For a log of `[a][b][c]…`, as many as the line has: the format reads those every line writes, and the rest are taken from `内容` (no `[{x}]*` in a format) |
 | `hex(t)` | the number a text writes in hex: `0x00000103` and `103h` are 259. A code stays a text, as the log writes it, and is compared as a number: `hex(コード) = 0x103`, `hex(コード) >= 0xe0000000` (a number is written in hex so) |

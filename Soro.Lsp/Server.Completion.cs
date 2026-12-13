@@ -125,6 +125,7 @@ public sealed partial class Server
         ("match", "match(text, \"pattern\"): what a regular expression finds; with a group, what the group holds (match(内容, \"code=(\\d+)\"))"),
         ("matchAll", "matchAll(text, \"pattern\"): every part of the text the pattern finds, a line each (matchAll(内容, \"^!!!.*\"))"),
         ("matchCount", "matchCount(text, \"pattern\"): how many parts of the text the pattern finds"),
+        ("find", "find(text, \"format\"): what the text holds where the format names a column, written as a `format` is, no regular expression (find(内容, \"Initialising client {製品} with senderID\"); {_} for what is read and not kept, {n:int} for a number); empty where the text is not written so"),
         ("leftOf", "leftOf(text, \"mark\"): what stands before the first mark in the text (leftOf(題, \" - \")); all of it where the mark is not"),
         ("rightOf", "rightOf(text, \"mark\"): what stands after the first mark in the text; empty where the mark is not"),
         ("leftOfLast", "leftOfLast(text, \"mark\"): what stands before the last mark in the text (the folder of a path: leftOfLast(道, \"\\\"))"),

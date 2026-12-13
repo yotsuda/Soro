@@ -274,6 +274,10 @@ public sealed class ExprParser
         {
             case Tok.Number:
                 _pos++;
+                // (`7D67始動失敗.時刻`, a name that starts with a digit: read as the number 7 and a unit, and then
+                // "expected ')' but found '.'" said nothing of the name. DESIGN.md §11.166.)
+                if (IsSym(".") && t.Text.Any(char.IsLetter) && _pos + 1 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name)
+                    throw new SyntaxException($"'{t.Text}' is not a name: a name does not start with a digit (it is read as a number and its unit, which has no '.{_tokens[_pos + 1].Text}'). Give the value, mark or column a name that starts with a letter or _");
                 return new NumberLit(t.Number, t.Unit!, t.Percent, t.Start, t.End);
             case Tok.String:
                 _pos++;

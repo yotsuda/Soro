@@ -458,7 +458,7 @@ public sealed partial class Workbook
         Regex? only = null;
         if (asked.Groups["only"].Success)
         {
-            try { only = new Regex(asked.Groups["only"].Value, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)); }
+            try { only = new Regex(AnySpace.Pattern(asked.Groups["only"].Value), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)); }
             catch (ArgumentException e) { return $"'{asked.Groups["only"].Value}' is not a pattern: {e.Message}"; }
         }
         (int From, int To)? part = asked.Groups["from"].Success ? (int.Parse(asked.Groups["from"].Value), int.Parse(asked.Groups["to"].Value)) : null;
@@ -521,7 +521,7 @@ public sealed partial class Workbook
                 var each = new List<string>();
                 foreach (var way in ways)
                 {
-                    try { var one = new Regex(way, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)); each.Add($"`{way}` {lines.Count(l => one.IsMatch(l.TrimEnd())):#,0}"); }
+                    try { var one = new Regex(AnySpace.Pattern(way), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)); each.Add($"`{way}` {lines.Count(l => one.IsMatch(l.TrimEnd())):#,0}"); }
                     catch (Exception e) when (e is ArgumentException or RegexMatchTimeoutException) { }
                 }
                 if (each.Count > 1) byWay = $"\n  (of them, by the ways of the pattern: {string.Join(", ", each)})";
@@ -1222,11 +1222,25 @@ public sealed partial class Workbook
             string? shownValue = null;
             bool holds;
             string fell = "";
-            if (Regex.Match(claimed, "^\"([^\"]*)\"$") is { Success: true } labelled)
+            // (By its name, `{{ check omni無し }}` of `check omni無し "…" EXPRESSION`: §11.166. A name that is no check's
+            // is an expression, as it was: a value that is true or false.)
+            var byName = Lexer.IsName(claimed) ? Checks.Where(c => c.Decl.Name == claimed).ToList() : [];
+            if (byName.Count > 0 || Regex.Match(claimed, "^\"([^\"]*)\"$") is { Success: true })
             {
-                var named = Checks.Where(c => c.Decl.Label == labelled.Groups[1].Value).ToList();
-                if (named.Count == 0) return Failed($"no check of the book is called \"{labelled.Groups[1].Value}\": name one, `check \"{labelled.Groups[1].Value}\" EXPRESSION` at the margin or under a table; or claim it here, {{{{ check EXPRESSION }}}}");
+                string sought = claimed.Trim('"');
+                var named = byName.Count > 0 ? byName : [.. Checks.Where(c => c.Decl.Label == sought)];
+                if (named.Count == 0)
+                {
+                    // (A label a letter off: the labels there are, the nearest first.)
+                    var labels = Checks.Select(c => c.Decl.Label).OfType<string>().Distinct().OrderByDescending(l => l.Zip(sought).TakeWhile(p => p.First == p.Second).Count()).Take(4).ToList();
+                    return Failed($"no check of the book is called \"{sought}\"" + (labels.Count > 0 ? $" (there {(labels.Count == 1 ? "is" : "are")}: {string.Join(", ", labels.Select(l => $"\"{l}\""))})" : "")
+                        + $": name one, `check \"{sought}\" EXPRESSION` at the margin or under a table (with a short name before the label, `check NAME \"{sought}\" EXPRESSION`, it is {{{{ check NAME }}}} here); or claim it here, {{{{ check EXPRESSION }}}}");
+                }
                 holds = named.All(c => c.Passed);
+                // (`show` of a check of the margin that compares: what its left came to, as of a claim written here.)
+                if (showIt && named is [{ Table: null } one] && one.Decl.Formula is { Root: BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } sided } written1
+                    && Eval(sided.Left, new Ctx(null, 0, null, written1, null)) is var left and not ErrorValue)
+                    shownValue = Format(left).Trim();
             }
             else
             {
