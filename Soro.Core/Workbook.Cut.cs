@@ -362,9 +362,10 @@ public sealed partial class Workbook
 
     // A pattern that writes `\\w`, `\\d`, `\\(`: the character `\` and then a letter, where `\w` was meant (the text
     // of a pattern is as it is written: a `\` is not doubled, as it is in JSON and in the strings of most languages).
-    // What to say of it, or null. (Told where it finds nothing: `C:\\data` is a path, and finds one.)
+    // What to say of it, or null. (Told where it finds nothing: `C:\\data` is a path, and finds one. And of the letters
+    // of a class alone: `[^\\]+\\[^\\]+`, a part of a path between two `\`, is written right, and was told it was not.)
     internal static string? TwoBackslashes(string text) =>
-        Regex.Match(text, @"\\\\([wdsWDSb(\[)\].+*?])") is { Success: true } m
+        Regex.Match(text, @"\\\\([wdsWDSb])") is { Success: true } m
             ? $"the pattern writes `\\\\{m.Groups[1].Value}`, which looks for the character `\\` and then `{m.Groups[1].Value}`: for `\\{m.Groups[1].Value}`, write one `\\` (a text of Soro is as it is written; nothing is doubled in it)"
             : null;
 

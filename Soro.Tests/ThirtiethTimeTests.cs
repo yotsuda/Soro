@@ -39,7 +39,7 @@ public class ThirtiethTimeTests
         Assert.Contains("  col 目印行 = matchCount(内容, \"^!!!\")", book);
         var wb = new Workbook(book, dir);
         NoErrors(wb);
-        var t = wb.Tables.Single(x => x.Decl.SourceFile != null);
+        var t = wb.Tables.First(x => x.Decl.Sections.Length > 0);
         Assert.Equal(15, t.RowCount);
         // A log written in turn is one writer; the code is read where a file writes it; the lines of a mark are counted.
         Assert.Equal(["setupapi.app", "setupapi.dev"], Column(wb, t.Name, "元").Distinct().Order());

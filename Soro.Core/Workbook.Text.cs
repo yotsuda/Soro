@@ -24,7 +24,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "shape", "level", "exception", "firstLine", "body"];
+    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "shape", "level", "exception", "firstLine", "body"];
 
     // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
@@ -217,7 +217,7 @@ public sealed partial class Workbook
         {
             s = "";
             // (What reads a text to its end, or searches it, reads a cell that was cut whole, from its file: §11.134.)
-            if (args[i] is TextValue t) { s = i == 0 && c.Name is "lineHas" or "match" or "matchAll" or "matchCount" or "rightOf" or "exception" or "len" or "right" ? Whole(t.S) : t.S; return null; }
+            if (args[i] is TextValue t) { s = i == 0 && c.Name is "lineHas" or "match" or "matchAll" or "matchCount" or "rightOf" or "rightOfLast" or "exception" or "len" or "right" ? Whole(t.S) : t.S; return null; }
             return Err("SR303", $"{c.Name} needs a text, but '{Written(i)}' is {Kind(args[i])}" + (args[i] is NumberValue or DateValue or DateTimeValue ? $": text({Written(i)}) makes one" : ""));
         }
         Value? WholeOf(int i, out int n)
@@ -386,16 +386,18 @@ public sealed partial class Workbook
                 }
                 return BoolValue.False;
             }
-            case "leftOf" or "rightOf":
+            case "leftOf" or "rightOf" or "leftOfLast" or "rightOfLast":
             {
                 // What stands before, or after, the first place a text is written in another: leftOf("Install - C:\x.inf",
                 // " - ") is Install. Where it is not written: all of the text before it, nothing after it. (A title
                 // of `KIND - WHAT` was cut by replace(題, match(題, " - (.*)$") ?? "", ""). DESIGN.md §11.154.)
-                if (count != 2) return Usage($"{c.Name}(TEXT, \"MARK\"): what stands {(c.Name == "leftOf" ? "before" : "after")} the first MARK in the text ({c.Name}(題, \" - \"))");
+                bool last = c.Name.EndsWith("Last", StringComparison.Ordinal), left = c.Name.StartsWith("left", StringComparison.Ordinal);
+                // (`rightOfLast(題, "\")`: the name at the end of a path, what stands after its last `\`. §11.157.)
+                if (count != 2) return Usage($"{c.Name}(TEXT, \"MARK\"): what stands {(left ? "before" : "after")} the {(last ? "last" : "first")} MARK in the text ({c.Name}(題, \"{(last ? "\\" : " - ")}\"))");
                 if (TextOf(0, out var whole) is { } badText) return badText;
                 if (TextOf(1, out var sign) is { } badSign) return badSign;
-                int found = sign.Length == 0 ? -1 : whole.IndexOf(sign, StringComparison.Ordinal);
-                return c.Name == "leftOf" ? new TextValue(found < 0 ? whole : whole[..found]) : found < 0 ? EmptyValue.Instance : new TextValue(whole[(found + sign.Length)..]);
+                int found = sign.Length == 0 ? -1 : last ? whole.LastIndexOf(sign, StringComparison.Ordinal) : whole.IndexOf(sign, StringComparison.Ordinal);
+                return left ? new TextValue(found < 0 ? whole : whole[..found]) : found < 0 ? EmptyValue.Instance : new TextValue(whole[(found + sign.Length)..]);
             }
             case "match" or "matchAll" or "matchCount":
             {

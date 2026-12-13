@@ -157,7 +157,12 @@ public static class Inspector
         // Another mark some lines inside a section begin with (`!!!` on the lines of its errors): how many of them a
         // section has. How it ended is one thing, what went wrong in it another: a section that ends well may have some.
         foreach (var inner in signs.Where(s => s != open && s != close).Take(1))
+        {
             draft.Add($"  col 目印行 = matchCount(内容, \"^{Regex.Escape(inner).Replace("\"", "\"\"")}\")   // lines inside a section that begin with {inner}: one that ends well may have some");
+            // (And the lines that begin with one of that sign alone, `!` beside `!!!`: the lesser of the two.)
+            if (lines.Count(l => l.Length > 2 && l[0] == inner[0] && l[1] is ' ' or '\t') >= 4)
+                draft.Add($"  col 弱い目印行 = matchCount(内容, \"^{Regex.Escape(inner[..1])}\\s\")   // and with {inner[..1]} alone");
+        }
         draft.Add("  sort 時刻");
         return draft;
     }
@@ -176,7 +181,7 @@ public static class Inspector
             written.AppendLine($"table <name> from {name}");
             foreach (var l in sections) written.AppendLine(l);
             written.AppendLine();
-            written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(内容, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `内容 line has all (\"a\", \"b\")` for a line that holds both; `col 種類 = leftOf(題, \" - \")`.");
+            written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(内容, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `内容 line has all (\"a\", \"b\")` for a line that holds both; how grave a section is by its lines, `level \"^!!!\" Error, \"^!\\s\" Warn` (a column 重さ); the lines themselves as rows, a table of their own from the same file with `lines \"^!!!\"` and a `format`, and `col 題 = rowOf(<name>).題` for the section each is in; `col 種類 = leftOf(題, \" - \")`.");
             return written.ToString().TrimEnd();
         }
         var sb = new StringBuilder();
@@ -543,6 +548,18 @@ public static class Inspector
                 book.AppendLine();
                 book.AppendLine($"pair {names[i]}_pair from {names[i]}");
                 foreach (var l in said.Skip(pair + 1).TakeWhile(l => l.StartsWith("  ", StringComparison.Ordinal) && !l.TrimStart().StartsWith("//", StringComparison.Ordinal))) book.AppendLine(l);
+            }
+            // The lines inside the sections that begin with a mark of their own (`!!!`), each a row, with the section it
+            // is in: what they say is counted by its kinds, which a count of them a section does not show.
+            if (Regex.Match(k.Start, "^\\s*col 目印行 = matchCount\\(内容, \"(\\^[^\"]+)\"\\)", RegexOptions.Multiline) is { Success: true } marked)
+            {
+                book.AppendLine();
+                book.AppendLine($"table {names[i]}_行 from \"{from}\"" + (but != null ? " except " + string.Join(", ", but.Select(b => $"\"{b}\"")) : ""));
+                book.AppendLine($"  lines \"{marked.Groups[1].Value}\"");
+                book.AppendLine($"  pattern \"{marked.Groups[1].Value}\\s*(?<内容>.*)$\"");
+                book.AppendLine($"  col 題 = rowOf({names[i]}).題");
+                book.AppendLine($"  col 時刻 = rowOf({names[i]}).時刻");
+                book.AppendLine("  sort 時刻");
             }
             book.AppendLine();
         }

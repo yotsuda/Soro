@@ -80,7 +80,7 @@ public static partial class BookParser
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "spans", "readonly", "mask", "colors", "style"];
-    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end"];
+    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
 
     internal static readonly string[] PairWords = ["by", "start", "end", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
@@ -139,14 +139,27 @@ public static partial class BookParser
             // A table of sections: its lines in `内容`, as what the rows of other logs say is (a table of them all needs no line for it), when `rest` names no column; each `find` a column of what the
             // first line written so holds, read from that column as `match` reads (whole, past what a row keeps),
             // and made what its type says. Before the columns the book writes, which may read them.
-            foreach (var t in Book.Tables.Where(t => t.Sections.Length > 0 || t.Finds.Count > 0))
+            foreach (var t in Book.Tables.Where(t => t.Sections.Length > 0 || t.Finds.Count > 0 || t.LevelBy.Count > 0))
             {
                 bool sections = t.Sections.Contains("\tbegin");
                 if (!sections && t.Sections.Length > 0) { Say(t.At, "SR110", "`end` says where a section ends: it goes with `begin`, the line a section begins with"); continue; }
-                if (t.Pattern == null) { Say(t.Finds[0].At, "SR110", "`find` takes columns from the lines under a row of a text: it goes with `begin` (or `format` or `pattern`)"); continue; }
+                if (t.Pattern == null) { Say(t.Finds.Count > 0 ? t.Finds[0].At : t.LevelAt!, "SR110", "`find` and `level` read the lines under a row of a text: they go with `begin` (or `format` or `pattern`)"); continue; }
                 if (sections) t.Rest ??= PatternRows.Names(t.Pattern).Contains("内容") ? "本文" : "内容";
                 string under = t.Rest ?? PatternRows.Names(t.Pattern)[^1];
                 int at = 0;
+                if (t.LevelBy.Count > 0)
+                {
+                    if (t.Cols.Any(c => c.Name == "重さ") || PatternRows.Names(t.Pattern, t.Rest).Contains("重さ"))
+                        Say(t.LevelAt!, "SR110", $"'重さ' is a column of '{t.Name}' already: `level` makes the column 重さ");
+                    else
+                    {
+                        string grave = "\"Info\"";
+                        foreach (var (pattern, level) in Enumerable.Reverse(t.LevelBy))
+                            grave = $"if(matchCount({under}, \"{pattern.Replace("\"", "\"\"")}\") > 0, \"{level}\", {grave})";
+                        string made = grave;
+                        t.Cols.Insert(at++, t.LevelAt!.Read($"level 重さ = {made}", () => new ColDecl("重さ", t.LevelAt!) { Formula = ExprParser.Parse(made) }));
+                    }
+                }
                 foreach (var (format, said) in t.Finds)
                     foreach (var (name, pattern, type) in PatternRows.Found(format))
                     {
@@ -1033,6 +1046,27 @@ public static partial class BookParser
                     var text = rest.Trim();
                     if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write how the line a section ends with begins, in quotes: end \"<<<  [Exit status\"");
                     table.Sections = [.. table.Sections, "\tend\t" + PatternRows.LineBegins(text[1..^1])];
+                    return null;
+                }
+                case "level":
+                {
+                    // `level "^!!!" Error, "^!\s" Warn`: how grave a row of many lines is, by the lines it holds: the first
+                    // written that finds a line, else Info. A column 重さ, as the rows of other logs have one: a section
+                    // that ends well with lines of `!!!` in it is found by `重さ = "Error"`. DESIGN.md §11.157.
+                    if (table.SourceFile == null) throw new SyntaxException("`level` says how grave a row is by the lines it holds: it stands under `table NAME from FILE.log`, with `begin` (or `format` or `pattern`)");
+                    if (table.LevelBy.Count > 0) throw new SyntaxException("`level` is said once for a table, the gravest first: level \"^!!!\" Error, \"^!\\s\" Warn");
+                    var said = System.Text.RegularExpressions.Regex.Matches(rest, "\\G\\s*\"((?:[^\"]|\"\")*)\"\\s+([A-Za-z]+)\\s*(?:,|$)");
+                    if (said.Count == 0 || said.Sum(m => m.Length) < rest.Length)
+                        throw new SyntaxException("write each pattern in quotes with the level of a row that holds such a line, the gravest first: level \"^!!!\" Error, \"^!\\s\" Warn");
+                    foreach (System.Text.RegularExpressions.Match one in said)
+                    {
+                        string named = Workbook.Level(one.Groups[2].Value);
+                        if (named is not ("Trace" or "Debug" or "Info" or "Warn" or "Error" or "Fatal")) throw new SyntaxException($"'{one.Groups[2].Value}' is no level: Trace, Debug, Info, Warn, Error, Fatal");
+                        try { _ = new System.Text.RegularExpressions.Regex(one.Groups[1].Value.Replace("\"\"", "\"")); }
+                        catch (ArgumentException e) { throw new SyntaxException($"the pattern of `level` cannot be read: {e.Message}"); }
+                        table.LevelBy.Add((one.Groups[1].Value.Replace("\"\"", "\""), named));
+                    }
+                    table.LevelAt = s;
                     return null;
                 }
                 case "find":

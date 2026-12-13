@@ -1028,16 +1028,57 @@ public sealed partial class Workbook
     internal static readonly string[] FunctionNames =
     [
         "if", "round", "abs", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
-        "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "shape", "level", "exception", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
+        "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "rowOf", "shape", "level", "exception", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "lineCount", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next",
     ];
 
-    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, leftOf, rightOf, shape, level, exception, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, leftOf, rightOf, leftOfLast, rightOfLast, rowOf, shape, level, exception, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
     // time: the row itself is not after itself.
+    // `rowOf(節)`: the row of another table that reads the same file, which the line this row is written on is in: the
+    // last of its rows that begins at or before that line. Of a table of the lines of a section (`lines "^!!!"`), the
+    // section each is in: `rowOf(節).題`, `rowOf(節).時刻`. So the lines inside the sections of a log are rows, counted
+    // by what they say, with what their section is. (A section a row gave how many of its lines were errors, and the
+    // first of them: seven sections that ended well held fifty-one, and four of a device that did not start were not
+    // seen. Asked for three trials running. DESIGN.md §11.157.)
+    Value RowAround(CallExpr c, Ctx ctx)
+    {
+        if (c.Args is not [PathExpr { Segs: [NameSeg named] }] || !_tables.TryGetValue(named.Name, out var of))
+            return Err("SR216", "rowOf(TABLE): the row of another table that reads the same file, which the line of this row is in (rowOf(節).題)");
+        var on = ctx;
+        while (on != null && on.Table == null) on = on.Outer;
+        if (on?.Table is not { } t) return Err("SR216", "rowOf(TABLE) is said of a row of a table that reads a file: under `table NAME from FILE.log`, col 題 = rowOf(節).題");
+        if (!of.Built) return Unmade(of);
+        // (Through the tables made of the one that reads the file: where the row is written.)
+        if (RowPlace(t, on.Row) is not var (file, line)) return EmptyValue.NoRow;
+        Note(of.Rows);
+        Dictionary<string, (int[] Lines, int[] Rows)> begun;
+        lock (_rowsBegun)
+        {
+            if (!_rowsBegun.TryGetValue(of, out begun!))
+            {
+                var by = new Dictionary<string, List<(int Line, int Row)>>(StringComparer.OrdinalIgnoreCase);
+                for (int row = 0; row < of.RowCount; row++)
+                {
+                    if (RowPlace(of, row) is not var (theirs, at)) continue;
+                    if (!by.TryGetValue(theirs, out var list)) by[theirs] = list = [];
+                    list.Add((at, row));
+                }
+                begun = by.ToDictionary(f => f.Key, f => f.Value.OrderBy(x => x.Line).ToList() is var sorted ? (sorted.Select(x => x.Line).ToArray(), sorted.Select(x => x.Row).ToArray()) : default, StringComparer.OrdinalIgnoreCase);
+                _rowsBegun[of] = begun;
+            }
+        }
+        if (!begun.TryGetValue(file, out var rows)) return EmptyValue.NoRow;
+        int k = Array.BinarySearch(rows.Lines, line);
+        if (k < 0) k = ~k - 1;
+        return k < 0 ? EmptyValue.NoRow : new RowValue(of.Name, rows.Rows[k]);
+    }
+
+    readonly Dictionary<TableData, Dictionary<string, (int[] Lines, int[] Rows)>> _rowsBegun = new();
+
     Value AfterOrBefore(CallExpr c, Ctx ctx)
     {
         var on = ctx;
@@ -1073,6 +1114,7 @@ public sealed partial class Workbook
 
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2) return AfterOrBefore(c, ctx);
+        if (c.Name == "rowOf") return RowAround(c, ctx);
         // (`内容 line has all ("a", "b")`: see the parser.)
         if (TextFunctions.Contains(c.Name) || c.Name == "lineHas") return TextFunction(c, ctx);
         switch (c.Name)
@@ -1175,7 +1217,7 @@ public sealed partial class Workbook
 
     Value RowOf(CallExpr c, Ctx ctx)
     {
-        if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out var t) || c.By.Count > 0 || c.Sort != null)
+        if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out var t) || c.By.Count > 0)
             return Err("SR216", $"{c.Name}(TABLE where CONDITION) is the {c.Name} row of a table, in its order, that the condition holds for: {c.Name}(全体 where 内容 has \"timeout\").時刻, {c.Name}(…).at; {c.Name}(COLUMN) is the {c.Name} value of the rows (of a group: {c.Name}(版))");
         if (!t.Built) return Unmade(t);
         // The same row on whatever row asks, when the condition reads only the table's own rows: found once, not once a
@@ -1225,6 +1267,32 @@ public sealed partial class Workbook
         var rows = Listed(t);
         // (Of the table whole, whatever it is narrowed to where this is asked: `first` names its table.)
         ctx = ctx.Amid(null);
+        // `first(節 where … sort 所要)`: of the rows the condition holds for, the one of the least in that column
+        // (`last`: of the most); of several alike, the first of them (the last). "The cleanup that took longest",
+        // named by what it is: by a day written by hand it was another row when the data grew. DESIGN.md §11.157.
+        if (c.Sort != null)
+        {
+            if (t.Find(c.Sort) is not { } by) return Err("SR213", $"'{t.Name}' has no column '{c.Sort}' to sort by (columns: {ColumnNames(t)})");
+            int best = -1;
+            Value? least = null;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                int r = rows[c.Name == "first" ? i : rows.Count - 1 - i];
+                if (c.Where != null)
+                {
+                    var w = Chooses(Eval(c.Where, ctx.Inner(t, r)));
+                    if (w is ErrorValue) return w;
+                    if (w is not BoolValue holds) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(c.Where)}' is {Kind(w)}");
+                    if (!holds.B) continue;
+                }
+                var v = Read(t, r, by);
+                if (v is EmptyValue) continue;
+                if (v is ErrorValue) return v;
+                if (least != null && Order(v, least) is not { } o) return Err("SR303", $"cannot sort by '{c.Sort}': its cells must all be numbers, dates, months, lengths of time or text");
+                if (least == null || (c.Name == "first" ? Order(v, least) < 0 : Order(v, least) > 0)) (best, least) = (r, v);
+            }
+            return best < 0 ? EmptyValue.NoRow : new RowValue(t.Name, best);
+        }
         for (int i = 0; i < rows.Count; i++)
         {
             int r = rows[c.Name == "first" ? i : rows.Count - 1 - i];

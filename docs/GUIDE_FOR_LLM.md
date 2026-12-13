@@ -199,6 +199,24 @@ table 節 from "setupapi*.log"
   `matchAll(内容, "^!!!.*")`. They are read whole from the file where they are searched, however many.
 - How a section ended is one thing, what went wrong inside it another: one that ends `SUCCESS` may
   hold lines of `!!!`. Count them (`matchCount`), and ask of both.
+- **How grave a section is, by its lines**: `level "^!!!" Error, "^!\s" Warn` under the table makes
+  the column `重さ`: the first written that finds a line, else Info. `重さ = "Error"` then finds the
+  section that ends well with errors in it, as it finds the rows of any log.
+- **The lines inside the sections, each a row**: a table of its own from the same files, `lines`
+  for which lines and a `format` for their columns, and `rowOf(節)` for the section each is in:
+
+  ```
+  table 印行 from "setupapi*.log"
+    lines "^!!!"
+    format "!!!  {発信}: {内容}"
+    col 題 = rowOf(節).題
+    col 時刻 = rowOf(節).時刻
+    sort 時刻
+  ```
+
+  `印行 show count() by 型 = shape(内容)` is then every such line by its kind (a count of them a
+  section, `matchCount`, does not say what they are; `match` gives the first of a section alone).
+  `at` of such a row is the line itself.
 - How a file is written (UTF-8, Shift_JIS) is told from the file; nothing is written for it.
 
 **In a `format`**:
@@ -450,13 +468,15 @@ Of a few marks or moments, the rows of each come under it.
 | `match(t, "REGEX")` | what the pattern finds (with a group: what it holds; nothing found: empty). `^` and `$` are the start and end of each line of the text: no `(?m)` |
 | `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(内容, "^!!!")`) |
 | `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty) |
+| `leftOfLast(t, "\")`, `rightOfLast(t, "\")` | the same by the last of them: the folder of a path, and the name at its end |
 | `shape(t)` | a message without what differs from one to the next (digits, ids; a run of blanks is one): `by shape(内容)` |
 | `level(t)` | a log's level however it is written: Trace, Debug, Info, Warn, Error, Fatal (`INF`, `Information` and `I` are Info; another text stays) |
 | `exception(t)` | the first exception a text names, with what it says on its line: `System.TimeoutException: Connect timed out` |
 | `firstLine(t)`, `body(t)` | the first line that is not empty, and the lines after it |
 | `percentile(c, 95%)` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC); clauses after it: `percentile(c, 95% where …)` |
 | `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps (`first(robot where 版 = "25.10.20.0").時刻`, `.at`, `.time`) |
-| `first(TABLE after ROW where …)`, `first(TABLE where … after ROW within 2min)` | the conditions of `first` and `last` (`where`, `after`, `before`) in either order; then `by`, then `sort` |
+| `first(TABLE after ROW where …)`, `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`) in either order; then `by`, then `sort`. Of any aggregate: `count(TABLE where … after ROW before ROW.終了)`, `sum(ms after ROW within 5s)` |
+| `first(TABLE where … sort 所要 desc)`, `last(TABLE sort 所要)` | the row of the most (the least: without `desc`) by a column: "the one that took longest", named by what it is, not by a day written by hand |
 | `mark 開始 = first(…)` beside a pivot's `col 開始 = min(時刻)` | allowed: in the table's own lines `開始` alone is its column. `開始.時刻` there could be either, and is refused (SR203): rename one then |
 | `min(TABLE.COLUMN where …)`, `min((TABLE where …).COLUMN)` | an aggregate of the rows a condition keeps, written either way (the second as `around` takes its moments) |
 | `first(COLUMN)`, `last(COLUMN)` | a value: that of the first, or the last, row of a group (a pivot's `col 版 = first(版)`; `last(版 sort 時刻)`) |

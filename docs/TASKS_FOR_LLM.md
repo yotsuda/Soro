@@ -481,6 +481,12 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A row was found by eye and named by its line**, and a time typed: when the data changed, the
   page did not. `mark NAME = first(…)`, then `{{ NAME.時刻 }}`. (How a quoted time is written is said
   once for the book, `times "yyyy-MM-dd HH:mm:ss"` at the margin: no `text(…, "…")` around each.)
+- **A day was written by hand for "from the day after"**: `時刻 >= 2026-09-12 00:00:00`. By the row
+  it is after, it holds when the data grows: `時刻.date > 最初の失敗.時刻.date`; and "the largest", by
+  `first(TABLE where … sort COLUMN desc)`, not by the day it happened to be on.
+- **A section that ended well held the errors**: `状態 = "FAILURE"` alone missed a device that did not
+  start, four times. `level "^!!!" Error, …` for the section, and the lines themselves as a table
+  (`lines "^!!!"`, `rowOf(節)`), counted by `shape`.
 - **Files written over the same hours were read one after another**: `first(studio where 時刻 >= …)`
   gave a row of 14:15:20 where one of 14:13:41 was. (The files of a pattern are now put together by
   time; files named one by one are not, and SR261 says so.)

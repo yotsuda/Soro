@@ -60,8 +60,8 @@ public sealed partial class Workbook
         try { answer = Asked(text, maxRows, places); }
         finally { _notWhole.Value = before; }
         if (ListAlone(text)) answer = $"({ListAloneSaid})\n{answer}";
-        // (`\\w` in a pattern of a question: said before the answer, which is 0 or empty for it. §11.155.)
-        if (TwoBackslashes(text) is { } twice) answer = $"({twice})\n{answer}";
+        // (`\\w` in a pattern of a question: said before an answer of none, which it is for it. §11.155, §11.157.)
+        if (TwoBackslashes(text) is { } twice && Regex.IsMatch(answer, @"=> 0\s*$|=> empty\s*$|: 0 of |\b0 rows\b", RegexOptions.Multiline)) answer = $"({twice})\n{answer}";
         // (A row that was cut and could not be read from its file, which is gone or was written anew: searched as it is
         // kept, and said. DESIGN.md §11.134.)
         if (Interlocked.Read(ref counted[0]) is > 0 and var unread)

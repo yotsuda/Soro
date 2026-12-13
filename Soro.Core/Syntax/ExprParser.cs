@@ -350,6 +350,7 @@ public sealed class ExprParser
         string? sort = null;
         // (`first(全体 where …)` and `last(…)`, a row of a table, are written as an aggregate is: DESIGN.md §11.107.)
         bool aggregate = Aggregates.Contains(name.Text) || name.Text is "first" or "last";
+        bool turnedAround = false;
 
         if (aggregate)
         {
@@ -379,7 +380,9 @@ public sealed class ExprParser
             // number copied by hand).
             // (`first(act after 印 where …)`: the conditions in either order, each one more `and`. With the one order,
             // the `where` after `after` was refused in words that did not name `after`. DESIGN.md §11.153.)
-            while (name.Text is "first" or "last" && (IsWord("after") || IsWord("before") || IsWord("where")))
+            // (Of any aggregate: `count(節 where … after 印 before 印.終了)`, `sum(ms after 開始 within 5s)`. What `first`
+            // took, `count` refused, and the same rows were written again as `時刻 >= 印.時刻 and …`. DESIGN.md §11.157.)
+            while (IsWord("after") || IsWord("before") || IsWord("where"))
             {
                 if (IsWord("where")) { _pos++; var also = Coalesce(); where = where == null ? also : Binary("and", where, also); continue; }
                 var word = Take();
@@ -397,7 +400,19 @@ public sealed class ExprParser
                 by.Add(ExpectName());
                 while (IsSym(",")) { _pos++; by.Add(ExpectName()); }
             }
-            if (IsWord("sort")) { _pos++; sort = ExpectName(); }
+            // (`first(節 where … sort 所要 desc)`: the row of the largest, which is the last by it; and `last(… sort X desc)`
+            // the first. Said so, not kept: a call has one order. Of `first` and `last` alone.)
+            bool turned = false;
+            if (IsWord("sort"))
+            {
+                _pos++;
+                sort = ExpectName();
+                if (IsWord("desc") || IsWord("asc"))
+                {
+                    if (name.Text is not ("first" or "last")) throw new SyntaxException($"`{Cur.Text}` is said of first(…) and last(…): the first, or the last, by a column ({name.Text}(… sort {sort}) goes by {sort} as it is)");
+                    turnedAround = Take().Text == "desc";
+                }
+            }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
             if (IsWord("where") || IsWord("by")) throw new SyntaxException(name.Text is "first" or "last"
                 ? $"in {name.Text}(…) the conditions come first (where …, after …, before …, within … after its `after`), then by, then sort: {name.Text}(TABLE where … after … by … sort …)"
@@ -411,7 +426,7 @@ public sealed class ExprParser
 
         int end = Cur.End;
         Expect(")");
-        return new CallExpr(name.Text, aggregate, args, arg, where, by, sort, name.Start, end);
+        return new CallExpr(turnedAround ? name.Text == "first" ? "last" : "first" : name.Text, aggregate, args, arg, where, by, sort, name.Start, end);
     }
 
     // `runs(時刻 gap 5min)`: which run of rows a row is in, 1, 2, …, a run ending where so long passes without a row (a
