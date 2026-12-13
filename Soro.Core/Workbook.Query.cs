@@ -1213,6 +1213,10 @@ public sealed partial class Workbook
         if (Regex.Match(written, @"^check\s+(.+)$", RegexOptions.Singleline) is { Success: true } claim)
         {
             string claimed = claim.Groups[1].Value.Trim();
+            // (`show "件"`: what the number is of, between it and the sign, `0 件 ✓`. Written after the quote, `{{ … show }} 件`,
+            // the sign stood between the number and its unit, `0 ✓ 件`. DESIGN.md §11.164.)
+            string? unit = null;
+            if (Regex.Match(claimed, "\\s+show\\s+\"([^\"]*)\"$") is { Success: true } withUnit) (unit, claimed) = (withUnit.Groups[1].Value, claimed[..withUnit.Index] + " show");
             bool showIt = Regex.IsMatch(claimed, @"\s+show$");
             if (showIt) claimed = claimed[..^4].TrimEnd();
             string? shownValue = null;
@@ -1245,7 +1249,7 @@ public sealed partial class Workbook
                     shownValue = Format(came2).Trim();
             }
             if (!holds) unanswered[0] = NotSo;
-            return shownValue != null ? $"{shownValue} {(holds ? "✓" : "✗")}" : holds ? "✓" : "✗" + fell;
+            return shownValue != null ? $"{shownValue}{(unit is { Length: > 0 } ? " " + Plain(unit) : "")} {(holds ? "✓" : "✗")}" : holds ? "✓" : "✗" + fell;
         }
         // `{{ 日別の失敗 }}`, the name of a chart: the chart, where the text is shown (the preview draws it there); where it
         // is read, the numbers it draws, as a chart is read anywhere (no more of them than of a table quoted), under

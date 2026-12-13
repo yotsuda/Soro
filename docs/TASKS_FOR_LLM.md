@@ -215,6 +215,8 @@ table 全体 from studio, robot, oidc, 実行
 | the version a group was of | `only(版)` (two in one group: said with its rows, SR307) |
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
 | what came before | `last(全体 where … before 印)` |
+| the row of this row's id, on another line (the name an id goes by, written where it was installed) | `col アプリ = first(edge where 関数 = "Installing" by アプリID).表示名` (`by`: of the rows that hold in アプリID what this row holds; of this table or another) |
+| a name for each of a few values, which the log writes nowhere | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (no `if` within an `if`) |
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s` |
 | a row whole | `全体 at Robot.log:69864`; of a long one, its lines written some way, `全体 at Robot.log:69864 lines "^!!!"`, a part, `… lines 70000..70100`, or the lines about one of them, `… at Robot.log:70050 context 25` (each with its line of the file) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
@@ -231,7 +233,13 @@ table 全体 from studio, robot, oidc, 実行
   many of some rows are of one condition, written once: `col GPU = 内容 has "CM_PROB_FAILED_START"`,
   then `mark 最初 = first(行 where GPU)`, `mark 最後 = last(行 where GPU)`, `{{ count(行 where GPU) }}`.
   (A table of its rows, when the rows themselves are looked at.)
-- A day of a time, without `text()`: `min(節.時刻).date`, `時刻.date > 印.時刻.date`. By the month:
+- Within `first(TABLE where …)` and `count(TABLE where …)`, a name is a column of the row looked at
+  before it is one of the row asking: `開始 <= 時刻` reads the asking row's 時刻 only where TABLE has no
+  時刻. "The same as this row's" is `by`, after the conditions (`count(edge where 関数 = "Installing" by
+  アプリID)`); "after this row's time", `after 時刻`. A name held against itself, `アプリID = アプリID`, is
+  refused: both are the row looked at.
+- A day of a time, without `text()`: `min(節.時刻).date`, `時刻.date > 印.時刻.date`. From when to when,
+  at the head of a page: `{{ min(節.時刻).date }} から {{ max(節.時刻).date }} まで`. By the month:
   `by 月 = 時刻.yearMonth` (`2026-09`). `時刻.month` is the month of any year, 1 to 12: rows of two
   years fall into one April (the answer says so).
 - `shape(内容)`: the same message but for its ids, times and counts (digits made 9, GUIDs `<guid>`;
@@ -416,13 +424,17 @@ table 全体 from "C:/Logs/**/*.log"
    sentence claims that is no number ("no line says it shut down") with its check beside it,
    `{{ check count(robot where 内容 has "Shutdown" after 最後の心拍 within 1min) = 0 }}`: ✓, or ✗ and a
    finding when the data come to say otherwise. With `show` at its end it is the number and the
-   sign, `{{ check count(…) = 0 show }} 件` → `0 ✓ 件` (a ✓ alone does not read as a sentence, and
-   the 0 is not typed beside it). A claim that is long, or made twice, is written once as a check
+   sign, with what the number is of in quotes after it: `{{ check count(…) = 0 show "件" }}` → `0 件 ✓`
+   (`show` alone: `0 ✓`. A ✓ alone does not read as a sentence, and the 0 is not typed beside it).
+   A claim that is long, or made twice, is written once as a check
    of the book and said in the page by its label:
    ```
    check "インストールはすべて 0x0" count(edge where 関数 = "InstallApp returned" and bracket(内容, 1) != "0x0") = 0
    ```
    and in the page `{{ check "インストールはすべて 0x0" }}`.
+   A quote is a question, with all a question takes: rows that say one thing many times over are
+   quoted as their count, `{{ 行 show 行数 = count() by 装置 top 5 }}`, and a few of many as
+   `{{ 行 show 時刻, 内容 top 5 }}`, not as the table whole.
 2. Pivots where things concentrate (by day and source, by source and status). `soro_explain` on a
    cell of a pivot says which rows it counts.
    **A chart where the finding is a shape**: when it happened, or where it gathers (all on one day,

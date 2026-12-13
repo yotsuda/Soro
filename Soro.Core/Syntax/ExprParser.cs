@@ -143,6 +143,15 @@ public sealed class ExprParser
         {
             var op = Take().Text;
             var right = Add();
+            // `first(edge where アプリID = アプリID)`: meant as "the row of this row's id", it is the row looked at on both
+            // sides, true of every row, and the first row is the answer for all that ask, with nothing said. (No `this.`
+            // to tell them apart: what is meant is what `by` says. DESIGN.md §11.164.)
+            if (left is PathExpr { Segs: var l } && right is PathExpr { Segs: var r } && l.Count == r.Count
+                && l.Zip(r).All(p => p is (NameSeg a, NameSeg b) && a.Name == b.Name))
+            {
+                string name = string.Join('.', l.Select(s => ((NameSeg)s).Name)), column = ((NameSeg)l[^1]).Name;
+                throw new SyntaxException($"`{name} {op} {name}` holds a thing against itself: both are of the same row (within first(TABLE where …) or count(TABLE where …), a name is a column of the row looked at before it is one of the row asking). The rows that hold in {column} what this row holds are said with `by`, after the conditions: first(TABLE where … by {column}), count(TABLE where … by {column})");
+            }
             left = Binary(op, left, right);
         }
         // `内容 has "timeout"`: the text holds that text somewhere; `starts`, `ends`: at its start, at its end. `not has`: it

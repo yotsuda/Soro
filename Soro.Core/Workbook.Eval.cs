@@ -517,7 +517,13 @@ public sealed partial class Workbook
                     Ctx? at = null;
                     for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
                     if (at == null)
-                        return Err("SR207", $"'{head}.{name}' is a whole column: put it in an aggregate like sum({head}.{name}), or name one row with {head}[key].{name}");
+                    {
+                        // (Of times, what was meant is from when to when: `{{ setupapi.時刻 }}` at the head of a page, told to add them up.)
+                        bool times = table.RowCount > 0 && Read(table, 0, col) is DateTimeValue or DateValue;
+                        return Err("SR207", times
+                            ? $"'{head}.{name}' is a whole column: from when to when is its ends, min({head}.{name}) and max({head}.{name}) (their days: min({head}.{name}).date); or name one row with {(table.Keys.Count > 0 ? $"{head}[key].{name}" : $"first({head} where …).{name}")}"
+                            : $"'{head}.{name}' is a whole column: put it in an aggregate like sum({head}.{name}), or name one row with {head}[key].{name}");
+                    }
                     v = Read(table, at.Row, col);
                 }
             }
@@ -1297,9 +1303,10 @@ public sealed partial class Workbook
 
     Value RowOf(CallExpr c, Ctx ctx)
     {
-        if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out var t) || c.By.Count > 0)
+        if (c.Arg is not PathExpr { Segs: [NameSeg named] } || !_tables.TryGetValue(named.Name, out var t))
             return Err("SR216", $"{c.Name}(TABLE where CONDITION) is the {c.Name} row of a table, in its order, that the condition holds for: {c.Name}(全体 where 内容 has \"timeout\").時刻, {c.Name}(…).at; {c.Name}(COLUMN) is the {c.Name} value of the rows (of a group: {c.Name}(版))");
         if (!t.Built) return Unmade(t);
+        if (c.By.Count > 0) return RowOfGroup(c, ctx, t);
         // The same row on whatever row asks, when the condition reads only the table's own rows: found once, not once a
         // row of a column that says it (each of which would go through the table).
         Calc? known;
@@ -1313,6 +1320,31 @@ public sealed partial class Workbook
     }
 
     readonly Dictionary<(CallExpr Call, TableData Table), Calc> _rowsOf = new();
+
+    // `first(edge where 関数 = "Installing" by アプリID).表示名`: of the rows that hold in アプリID what the row asking
+    // holds, as `by` of an aggregate keeps them: the row of the same id, of the same table or another, with no key to
+    // name it by. (Written `where アプリID = アプリID`, both names are the row looked at, and it is the first row for
+    // every row that asks; one who saw that asked for a `this.` and wrote the names of four ids by hand instead.
+    // DESIGN.md §11.164.) Found once for a group when the condition reads only the table's own rows.
+    Value RowOfGroup(CallExpr c, Ctx ctx, TableData t)
+    {
+        Note(t.Rows);
+        IReadOnlyList<int> rows = new AllRows(t.RowCount);
+        if (MatchedBy(c, ctx, t, ref rows, out var here) is { } unmatched) return unmatched;
+        if (c.Where != null && !OfItsRows(t, c.Where, ctx)) return FirstOrLast(c, ctx, t, rows);
+        var at = (c, t, GroupText(here));
+        Calc? known;
+        lock (_ofGroups) _ofGroups.TryGetValue(at, out known);
+        if (known != null)
+        {
+            Recall(known);
+            return known.Made is ErrorValue failed ? failed with { Propagated = true } : (Value)known.Made!;
+        }
+        var group = rows;
+        known = Remember(() => FirstOrLast(c, ctx, t, group));
+        lock (_ofGroups) _ofGroups[at] = known;
+        return (Value)known.Made!;
+    }
 
     // (Apart, so that what it makes to be called later is made only here: once a call.)
     Value RowOnce(CallExpr c, Ctx ctx, TableData t)
@@ -1341,10 +1373,12 @@ public sealed partial class Workbook
         _ => false,
     };
 
-    Value FirstOrLast(CallExpr c, Ctx ctx, TableData t)
+    Value FirstOrLast(CallExpr c, Ctx ctx, TableData t, IReadOnlyList<int>? among = null)
     {
         Note(t.Rows);
         var rows = Listed(t);
+        // (`by`: of those rows alone, in the same order. They come in the table's; a pivot may list its rows in another.)
+        if (among != null) rows = t.Groups == null ? among : [.. rows.Where(new HashSet<int>(among).Contains)];
         // (Of the table whole, whatever it is narrowed to where this is asked: `first` names its table.)
         ctx = ctx.Amid(null);
         // `first(節 where … sort 所要)`: of the rows the condition holds for, the one of the least in that column

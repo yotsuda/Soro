@@ -274,6 +274,46 @@ public static class Inspector
         return at < 0 ? described : string.Join("\n", lines.Skip(at + 1).TakeWhile(l => l.Trim().Length > 0).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
     }
 
+    // What stands above the marked lines of sections (`!!!`), in their sections: the labels of the lines there (`INF path:`
+    // of `     ndv: INF path: C:\…`, after the two to four letters of who wrote it), by how many of the marked lines each
+    // stands over, the four of the most, with what one of them says. Of the three largest files, 400,000 lines at most.
+    static List<(string Label, int Over, int Of, string Example)> LabelsAbove(List<FileInfo> files, string mark, string begins)
+    {
+        var over = new Dictionary<string, (int Over, string Example, HashSet<string> Said)>();
+        int of = 0, read = 0;
+        try
+        {
+            var marked = new Regex(mark);
+            var labelled = new Regex(@"^\s*(?:\w{2,4}:\s+)?(\p{Lu}[\p{L} ]{2,30}):\s+(\S.*)$");
+            foreach (var file in files)
+            {
+                var seen = new Dictionary<string, string>();
+                foreach (var line in PatternRows.AllLines(file.FullName))
+                {
+                    if (++read > 400_000) break;
+                    if (begins.Length > 0 && line.StartsWith(begins, StringComparison.Ordinal)) { seen.Clear(); continue; }
+                    if (marked.IsMatch(line))
+                    {
+                        of++;
+                        foreach (var (label, example) in seen)
+                        {
+                            var known = over.GetValueOrDefault(label);
+                            var said = known.Said ?? [];
+                            if (said.Count < 50) said.Add(example);
+                            over[label] = (known.Over + 1, example, said);
+                        }
+                    }
+                    else if (labelled.Match(line) is { Success: true } m) seen[m.Groups[1].Value.TrimEnd()] = m.Groups[2].Value.TrimEnd();
+                }
+                if (read > 400_000) break;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+        // (Not a label that says the same over every line, `Flags: 0x00000000`: it tells no line from another.)
+        return [.. over.Where(o => o.Value.Said.Count > 1 || o.Value.Over < 3).OrderByDescending(o => o.Value.Over).ThenBy(o => o.Key, StringComparer.Ordinal).Take(4)
+            .Select(o => (Regex.Escape(o.Key).Replace("\\ ", " "), o.Value.Over, of, o.Value.Example.Length > 40 ? o.Value.Example[..40] + "…" : o.Value.Example))];
+    }
+
     // That, without the tags only some lines write (`[{タグ4}]?`): a format with them reads a file whose lines write none.
     static string Alike(string start) => Regex.Replace(start, @"\s*\[\{[^{}]*\}\]\?", "");
 
@@ -539,7 +579,9 @@ public static class Inspector
             book.AppendLine($"table {names[i]} from \"{from}\"" + (exceptOf.TryGetValue((k.Dir, k.Pattern), out var but) ? " except " + string.Join(", ", but.Select(b => $"\"{b}\"")) : ""));
             if (k.Start.Length > 0) book.AppendLine(k.Start);
             // (The remark of what its lines write in brackets past the format, kept: how to take one is said nowhere else.)
-            foreach (var remark in k.Said.Split('\n').Where(l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) && l.Contains("`bracket(内容, 1)`", StringComparison.Ordinal))) book.AppendLine(remark.TrimEnd());
+            foreach (var remark in k.Said.Split('\n').Where(l => l.TrimStart().StartsWith("//", StringComparison.Ordinal) && l.Contains("`bracket(内容, 1)`", StringComparison.Ordinal)
+                // (Once: it stands in the start already unless what the brackets hold has a `<…>`, which is left out of a start. It was written twice.)
+                && !k.Start.Contains(l.Trim(), StringComparison.Ordinal))) book.AppendLine(remark.TrimEnd());
             var of = Of(k.Said, k.Start);
             if (of.Time != null) timed.Add((names[i], of.Time, of.Level, of.Message, of.Levels));
             // (What its rows begin and end: the pair the file's description gives, by the table's name.)
@@ -562,7 +604,13 @@ public static class Inspector
                 // (Said where it is written: the time of such a row was taken for the line's, and what a line stands under
                 // was looked for by eye, twelve lines up, for want of `above`. DESIGN.md §11.163.)
                 book.AppendLine("  // 内容 is the line's. Every other column is of the section the line is in: its 時刻 is when the section began, not when the line was written.");
-                book.AppendLine("  // What a line stands under, the nearest line above it in its section that a pattern finds: col 装置 = above(\"Device: (\\S+)\") (what the group holds)");
+                // (With what stands above these lines in these files: the example was `Device: (\S+)` for every log, of no
+                // line of this one, and the pattern was guessed, `(?:Driver|INF|Device|…)[^:]*:\s*(\S.*)`. DESIGN.md §11.164.)
+                var above = LabelsAbove(k.Files, marked.Groups[1].Value, Regex.Match(k.Start, "^\\s*begin \"([^\"{]*)", RegexOptions.Multiline).Groups[1].Value);
+                book.AppendLine(above.Count == 0
+                    ? "  // What a line stands under, the nearest line above it in its section that a pattern finds: col 装置 = above(\"Device: (\\S+)\") (what the group holds)"
+                    : $"  // What a line stands under, the nearest line above it in its section that a pattern finds: col 上 = above(\"{above[0].Label}: (.*)\") (what the group holds). Above these lines, in their sections, stand: "
+                        + string.Join("; ", above.Select(a => $"`{a.Label}:` (over {a.Over:#,0} of {a.Of:#,0}, as {a.Example})")));
                 book.AppendLine("  sort 時刻");
             }
             book.AppendLine();
