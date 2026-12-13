@@ -268,6 +268,8 @@ public static class Inspector
         var skeleton = new List<string>();
         string? key = null;
         bool timed = false;
+        int? timeColumn = null;
+        List<int> partly = [], repeated = [];
         // (What kind of row each is, by a column every row fills with few shapes of text (a message, `…の実行が終了しました。`):
         // a column only some rows fill is told by it, as one kind of row's. DESIGN.md §11.114.)
         var kindsOfRows = Enumerable.Range(0, Math.Min(header.Length, MostColumns))
@@ -347,6 +349,13 @@ public static class Inspector
             if (secret.Count > 0) sb.AppendLine($"  ! {secret.Count} cells seem to hold {secret[0].Kind} (the first: line {secret[0].Line}): keep them out of what is shown with `mask secrets` (or `mask {header[c]}`) under the table, and tell the user");
 
             if (main == "datetime") timed = true;
+            // (For what its rows begin and end: see Paired.)
+            if (Lexer.IsName(header[c]))
+            {
+                if (main == "datetime" && empty == 0) timeColumn ??= c;
+                if (empty > 0 && filled.Count > 0) partly.Add(c);
+                else if (empty == 0 && main == "text" && distinct.Count > 1 && distinct.Count < filled.Count) repeated.Add(c);
+            }
             // A key is a name: a date that happens not to repeat yet is not one.
             if (key == null && main == "text" && filled.Count > 0 && distinct.Count == filled.Count && empty == 0 && Lexer.IsName(header[c])) key = header[c];
             if (Lexer.IsName(header[c]))
@@ -365,7 +374,48 @@ public static class Inspector
         if (key != null && (timed || JsonRows.Is(path))) { sb.AppendLine($"  // no key: the rows are events (a log), and a value may come again"); key = null; }
         if (key != null) sb.AppendLine($"  key {key}");
         foreach (var line in skeleton) sb.AppendLine(line);
+        if (timeColumn is { } time && Paired(header, data, partly, repeated) is var (begins, ends, joins, begun, ended))
+        {
+            // (After an empty line: no part of the start two files are compared by. One file of a day may end all it began.)
+            sb.AppendLine();
+            sb.AppendLine($"Its rows begin and end something: a row with {header[begins]} begins, a row with {header[ends]} ends, and {header[joins]} joins the two ({begun:#,0} begun in this file, {begun - ended:#,0} of them not ended). Each beginning with its end and how long it took, a line under the table above and a table of the beginnings:");
+            sb.AppendLine($"  col 終了 = if({header[begins]} != empty, next({header[time]} where {header[ends]} != empty by {header[joins]}), empty)");
+            sb.AppendLine($"table <begun> from <name>");
+            sb.AppendLine($"  where {header[begins]} != empty");
+            sb.AppendLine($"  col 所要 = if(終了 = empty, empty, 終了 - {header[time]})");
+            sb.AppendLine($"  // not ended: `<begun> where 終了 = empty`. What came next in another table: `col 次 = first(OTHER where … after {header[time]}).at`. The rows about them: `OTHER around <begun>.{header[time]} within 30s`");
+        }
         return sb.ToString().TrimEnd();
+    }
+
+    // Whether the rows of a log begin and end something, a row each, with a column that joins the two (a job's start and
+    // its end, by its id): a column only the rows that begin fill, one only the rows that end fill, and a column every
+    // row fills whose value is another for each beginning, and the same on the row that ends it, later. Null: no such
+    // three. (What is begun and not ended was the finding of three sessions running, each written as a pivot by the id
+    // with a count of its ends, and a table of those with none. DESIGN.md §11.132.)
+    static (int Begins, int Ends, int Joins, int Begun, int Ended)? Paired(string[] header, List<string[]> data, List<int> partly, List<int> repeated)
+    {
+        bool Has(int row, int c) => c < data[row].Length && data[row][c].Trim().Length > 0;
+        foreach (int begins in partly)
+        {
+            var starts = Enumerable.Range(0, data.Count).Where(r => Has(r, begins)).ToList();
+            if (starts.Count < 2) continue;
+            foreach (int ends in partly)
+            {
+                if (ends == begins) continue;
+                var stops = Enumerable.Range(0, data.Count).Where(r => Has(r, ends)).ToList();
+                if (stops.Count == 0 || stops.Count > starts.Count || stops.Any(r => Has(r, begins))) continue;
+                foreach (int joins in repeated)
+                {
+                    var begunAt = new Dictionary<string, int>();
+                    if (!starts.All(r => begunAt.TryAdd(data[r][joins].Trim(), r))) continue;
+                    var ended = new HashSet<string>();
+                    if (stops.All(r => begunAt.TryGetValue(data[r][joins].Trim(), out int at) && at < r && ended.Add(data[r][joins].Trim())))
+                        return (begins, ends, joins, starts.Count, stops.Count);
+                }
+            }
+        }
+        return null;
     }
 
     internal static string KindOf(string text) =>

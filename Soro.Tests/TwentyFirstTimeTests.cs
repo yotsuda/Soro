@@ -55,6 +55,54 @@ public class TwentyFirstTimeTests
         Assert.Contains("has no column of times to tell `after` by", Asked(new Workbook("table t\n  col a\n  - x\nvalue v = first(t after 2026-12-01 10:00:05).a\n", TestDirs.New()), "v"));
     }
 
+    // ---- what is begun and ended ----
+
+    const string Jobs =
+        "{\"timeStamp\":\"2026-12-01T10:00:00\",\"level\":\"Information\",\"message\":\"p started\",\"jobId\":\"a\",\"initiatedBy\":\"Studio\"}\n"
+        + "{\"timeStamp\":\"2026-12-01T10:00:01\",\"level\":\"Information\",\"message\":\"working\",\"jobId\":\"a\"}\n"
+        + "{\"timeStamp\":\"2026-12-01T10:00:03\",\"level\":\"Information\",\"message\":\"p ended\",\"jobId\":\"a\",\"totalSeconds\":3}\n"
+        + "{\"timeStamp\":\"2026-12-01T10:01:00\",\"level\":\"Information\",\"message\":\"p started\",\"jobId\":\"b\",\"initiatedBy\":\"Studio\"}\n"
+        + "{\"timeStamp\":\"2026-12-01T10:02:00\",\"level\":\"Information\",\"message\":\"p started\",\"jobId\":\"c\",\"initiatedBy\":\"Studio\"}\n"
+        + "{\"timeStamp\":\"2026-12-01T10:02:07\",\"level\":\"Error\",\"message\":\"p ended\",\"jobId\":\"c\",\"totalSeconds\":7}\n";
+
+    [Fact]
+    public void What_a_log_begins_and_ends_is_said_with_the_lines_that_pair_them_and_they_do()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "run.jsonl"), Jobs, new UTF8Encoding(false));
+        // (Three sessions running wrote a pivot by the id with a count of its ends, and a table of those with none; then
+        // typed the times of those into `around` by hand. A block of its own, `pair`, was thought of: these lines of what
+        // there is say the same, and are given to copy, as a `format` is. DESIGN.md §11.132.)
+        var said = Inspector.Describe(Path.Combine(dir, "run.jsonl")).Replace("\r\n", "\n");
+        Assert.Contains("Its rows begin and end something: a row with initiatedBy begins, a row with totalSeconds ends, and jobId joins the two (3 begun in this file, 1 of them not ended).", said);
+        const string under = "  col 終了 = if(initiatedBy != empty, next(timeStamp where totalSeconds != empty by jobId), empty)\n";
+        const string begun = "  where initiatedBy != empty\n  col 所要 = if(終了 = empty, empty, 終了 - timeStamp)\n";
+        Assert.Contains(under + "table <begun> from <name>\n" + begun, said);
+        // As it says: each beginning with its end and how long it took; what is not ended; and what came next, of each.
+        var wb = new Workbook("table 実行 from run.jsonl\n" + under + "table ジョブ from 実行\n" + begun + "  col 次の誤り = first(実行 where level = \"Error\" after timeStamp).jobId\n  col 前 = last(実行 where initiatedBy != empty before timeStamp).jobId\n", dir);
+        NoErrors(wb);
+        Assert.Equal(["0:00:03", "", "0:00:07"], Enumerable.Range(0, 3).Select(r => Cell(wb, "ジョブ", r, "所要")));
+        Assert.Matches(@"^ジョブ: 1 of 3 rows\n.*\n\s+b\s+2026-12-01 10:01:00", Asked(wb, "ジョブ show jobId, timeStamp where 終了 = empty"));
+        // (What a row is after is its own time, though the rows looked through have a column of that name too: found
+        // once for all of them, every row was told the same.)
+        Assert.Equal(["c", "c", "c"], Enumerable.Range(0, 3).Select(r => Cell(wb, "ジョブ", r, "次の誤り")));
+        Assert.Equal(["", "a", "b"], Enumerable.Range(0, 3).Select(r => Cell(wb, "ジョブ", r, "前")));
+        Assert.Contains("2 rows within 10s of 1 moments", Asked(wb, "実行 where jobId = \"c\" around 2026-12-01 10:02:00 within 10s"));
+        Assert.Contains("of 3 moments", Asked(wb, "実行 around ジョブ.timeStamp within 10s"));
+        // The same of a log written as text, as the guide writes it: an id read from the line, used again by a later pair.
+        var app = Dir("2026-12-01 10:00:00 => [INFO] [Svc] [1.0] start req=a\n2026-12-01 10:00:05 => [INFO] [Svc] [1.0] end req=a\n2026-12-01 10:01:00 => [INFO] [Svc] [1.0] start req=b\n"
+            + "2026-12-01 10:02:00 => [INFO] [Svc] [1.0] start req=a\n2026-12-01 10:02:09 => [INFO] [Svc] [1.0] end req=a\n");
+        var text = Calc("  col 要求 = match(内容, \"req=(\\w+)\")\n  col 終了 = if(内容 has \"start\", next(時刻 where 内容 has \"end\" by 要求), empty)\ntable 要求ごと from robot\n  where 内容 has \"start\"\n  col 所要 = if(終了 = empty, empty, 終了 - 時刻)\n", app);
+        NoErrors(text);
+        Assert.Equal(["0:00:05", "", "0:00:09"], Enumerable.Range(0, 3).Select(r => Cell(text, "要求ごと", r, "所要")));
+        Assert.Matches(@"0:00:09\s+Robot\.log:4$", Asked(text, "要求ごと show 要求, 所要, at sort 所要 desc top 1"));
+        // No pair, nothing said: a log none of whose columns only some rows fill, and one whose ends come before their beginnings.
+        File.WriteAllText(Path.Combine(dir, "plain.jsonl"), Jobs.Replace(",\"initiatedBy\":\"Studio\"", "").Replace(",\"totalSeconds\":3", "").Replace(",\"totalSeconds\":7", ""), new UTF8Encoding(false));
+        Assert.DoesNotContain("begin and end", Inspector.Describe(Path.Combine(dir, "plain.jsonl")));
+        File.WriteAllText(Path.Combine(dir, "odd.jsonl"), string.Join("\n", Jobs.TrimEnd('\n').Split('\n').Reverse()) + "\n", new UTF8Encoding(false));
+        Assert.DoesNotContain("begin and end", Inspector.Describe(Path.Combine(dir, "odd.jsonl")));
+    }
+
     // ---- what a text says of a time and of a length of time ----
 
     [Fact]

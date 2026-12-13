@@ -1129,6 +1129,9 @@ public sealed partial class Workbook
         PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) != null,
         PathExpr { Segs: [NameSeg table, NameSeg name] } => table.Name == t.Name && t.Find(table.Name) == null && t.Find(name.Name) != null
             && !IsColumnHere(table.Name, ctx) && !IsPartHere(table.Name, ctx),
+        // (`after 開始`: what it is after is read where the formula stands, of the row asking, be its name a column of
+        // these rows too. Found once for all, every row was told the first row after the first of them.)
+        CallExpr { Name: "after" or "before", IsAggregate: false, Args: [var than] } => than is DateLit or DateTimeLit,
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
         _ => false,
     };
