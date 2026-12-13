@@ -193,6 +193,13 @@ public sealed partial class Workbook
         return made;
     }
 
+    // The file made of a file of a table, noted with the table: what was read of its lines is kept beside it.
+    static string? MadeOf(TableData t, string file, string? made)
+    {
+        if (made != null) t.Made[file] = made;
+        return made;
+    }
+
     // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern); null: none.
     static string? TextRows(TableData t, FileInfo file, Action<long, long>? along = null, CancellationToken stop = default) =>
         Database(file) is { } kind ? throw new InvalidDataException($"{file.Name} is a {kind} database, which Soro does not read: export its tables to CSV (sqlite3 {file.Name} -csv -header \"select * from TABLE\" > TABLE.csv) and read those")
@@ -414,7 +421,7 @@ public sealed partial class Workbook
             var name = Path.GetFileName(files[0]);
             var along = told == null ? null : (Action<long, long>)((at, of) =>
                 told((int)(at * 1000 / Math.Max(of, 1)), 1000, $"{t.Name}: reading {name} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB)"));
-            try { trees[0] = _sources.Tree(files[0], outline: true, together: files, rows: TextRows(t, Listed(files[0]), along, _stop)); }
+            try { trees[0] = _sources.Tree(files[0], outline: true, together: files, rows: MadeOf(t, files[0], TextRows(t, Listed(files[0]), along, _stop))); }
             catch (InvalidDataException e) { unread[0] = e; }
         }
         else
@@ -432,7 +439,7 @@ public sealed partial class Workbook
             {
                 Parallel.ForEach(Partitioner.Create(order, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, i =>
                 {
-                    try { trees[i] = _sources.Tree(files[i], outline: true, together: files, rows: TextRows(t, Listed(files[i]), Along(files[i]), _stop)); }
+                    try { trees[i] = _sources.Tree(files[i], outline: true, together: files, rows: MadeOf(t, files[i], TextRows(t, Listed(files[i]), Along(files[i]), _stop))); }
                     catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { unread[i] = e; }
                     int now = Interlocked.Increment(ref done);
                     told?.Invoke(now, files.Length, $"{t.Name}: read {now:#,0} of {files.Length:#,0} files ({Path.GetFileName(files[i])})");

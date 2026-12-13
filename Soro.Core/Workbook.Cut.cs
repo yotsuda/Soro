@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Soro.Syntax;
 
 namespace Soro;
 
@@ -24,25 +25,22 @@ public sealed partial class Workbook
                 foreach (var files in Tables.Where(other => other.FilesRead.Count > 0)) Note(files.Rows);
                 if (CutOf(t.Own) is ({ } column, var rows and > 0, var first))
                     Say(new Diagnostic("SR255", Severity.Info, $"'{column.Name}' is cut in {(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of '{t.Name}' ({(rows == 1 ? "" : "the first ")}at {PlaceName(t.Own, first)}): a row keeps {PatternRows.MostCarried} characters of the lines under it, and `has` or `match` does not find what stands past them. A row whole, as the file has it: {t.Name} at {PlaceName(t.Own, first)}", 0, t.Name, column.Name), t.Decl.At);
-                // (Lines that begin as rows do, under a row: read by nothing. A format that read 7 lines of 10 put the other
-                // 3 on the rows above them, and said nothing.)
-                if (UnreadOf(t.Own) is ({ } under, var unread and > 0, var at))
-                    Say(new Diagnostic("SR259", Severity.Warning, $"{(unread == 1 ? "1 row" : $"{unread:#,0} rows")} of '{t.Name}' {(unread == 1 ? "has" : "have")} a line under {(unread == 1 ? "it" : "them")} that begins with {(t.Own.Decl.Day != null ? "a time" : "a day and a time")}, as a row does ({(unread == 1 ? "" : "the first ")}at {PlaceName(t.Own, at)}): the format (or pattern) did not read it, so it is no row, and stands in '{under.Name}' of the row above. If it is a row, the format does not say how it is written (a tag some lines have: `[{{タグ}}]?`; soro_inspectFile counts the kinds of lines). The row with what stands under it: {t.Name} at {PlaceName(t.Own, at)}", 0, t.Name, under.Name), t.Decl.At);
+                // (Lines that begin as rows do, and were not read: rows of nothing. A format that read 7 lines of 10 put the
+                // other 3 on the rows above them, and said nothing.)
+                if (UnreadOf(t.Own) is var (unread, file, line, clock))
+                {
+                    string place = $"{FileName(file)}:{line}";
+                    Say(new Diagnostic("SR259", Severity.Warning, $"{(unread == 1 ? "1 line" : $"{unread:#,0} lines")} of the files of '{t.Name}' {(unread == 1 ? "begins" : "begin")} with {(clock ? "a time" : "a day and a time")}, as a row does, and {(unread == 1 ? "is" : "are")} not read by the format (or pattern) ({(unread == 1 ? "" : "the first ")}at {place}): such a line is no row, and stands under the row above it. If it is a row, the format does not say how it is written (a tag some lines have: `[{{タグ}}]?`; soro_inspectFile counts the kinds of lines). The row it stands under, whole: {t.Name} at {place}", 0, t.Name), t.Decl.At);
+                }
                 return null;
             });
     }
 
     // Of a table that reads files by a pattern: the column the lines under a row go into, how many of its cells are cut,
     // and the first row of them. Null for any other table.
-    (Column Column, int Rows, int First)? CutOf(TableData t) => Holding(t, _cutRows, IsCut, IsCut);
-
-    // The same of what else is told of a row by its text alone: `kept` keeps it with the chunk and the file; `record`
-    // tells it of the record of a row, `cell` of the cell of that column (of a file read in outline, whose records are
-    // not in memory). `field`: the field of the file looked at, when not the column the lines under a row go into.
-    (Column Column, int Rows, int First)? Holding(TableData t, ConditionalWeakTable<object, CutRows> kept, Func<string, bool> record, Func<string, bool> cell, int? of = null)
+    (Column Column, int Rows, int First)? CutOf(TableData t)
     {
-        if (t.Decl.Pattern == null || t.Segments.Count == 0 || t.Find(PatternRows.Names(t.Decl.Pattern, t.Decl.Rest)[^1]) is not { Raw: FieldColumn { Field: var last } } column) return null;
-        int field = of ?? last;
+        if (t.Decl.Pattern == null || t.Segments.Count == 0 || t.Find(PatternRows.Names(t.Decl.Pattern, t.Decl.Rest)[^1]) is not { Raw: FieldColumn { Field: var field } } column) return null;
         int rows = 0, first = -1;
         void Add(CutRows of, int from)
         {
@@ -52,102 +50,86 @@ public sealed partial class Workbook
         for (int i = 0; i < t.Segments.Count; i++)
         {
             var s = t.Segments[i];
-            if (s.Outlined is not { } file) { Add(In(kept, s.Cells, record), s.FirstRow); continue; }
+            if (s.Outlined is not { } file) { Add(CutIn(s.Cells), s.FirstRow); continue; }
             // (The chunks of a file read in outline are one after another: the file's rows at once. A column the book does not
             // speak of is not read for this; the last of a pattern is in its text.)
             int from = s.FirstRow;
             while (i + 1 < t.Segments.Count && ReferenceEquals(t.Segments[i + 1].Outlined, file)) i++;
-            if (!t.Aside.Contains(field)) Add(In(kept, file, t.RecordOf!, from, t.Segments[i].FirstRow + t.Segments[i].Cells.Rows.Length, field, cell), from);
+            if (!t.Aside.Contains(field)) Add(CutIn(file, t.RecordOf!, from, t.Segments[i].FirstRow + t.Segments[i].Cells.Rows.Length, field), from);
         }
         return (column, rows, first);
     }
 
     // (The text of the record, not of its cell, which would be a string made for each row: the mark is written by what
     // made the file. A record shorter than what a cut cell keeps is not looked through.)
-    static CutRows In(ConditionalWeakTable<object, CutRows> kept, ChunkCells cells, Func<string, bool> holds) => kept.GetValue(cells, key =>
+    static CutRows CutIn(ChunkCells cells) => _cutRows.GetValue(cells, static key =>
     {
         int rows = 0, first = -1;
         var of = ((ChunkCells)key).Rows;
         for (int i = 0; i < of.Length; i++)
-            if (holds(of[i].Text) && rows++ == 0) first = i;
+            if (IsCut(of[i].Text) && rows++ == 0) first = i;
         return new CutRows(rows, first);
     });
 
-    static CutRows In(ConditionalWeakTable<object, CutRows> kept, CsvFile file, int[] records, int from, int to, int field, Func<string, bool> holds) => kept.GetValue(file, _ =>
+    static CutRows CutIn(CsvFile file, int[] records, int from, int to, int field) => _cutRows.GetValue(file, _ =>
     {
         int rows = 0, first = -1;
         var column = file.Column(field);
         for (int row = from; row < to; row++)
-            if (holds(column[records[row]]) && rows++ == 0) first = row - from;
+            if (IsCut(column[records[row]]) && rows++ == 0) first = row - from;
         return new CutRows(rows, first);
     });
 
-    // ---- lines the format did not read, that begin as rows do (DESIGN.md §11.128) ----
+    // ---- what the format read of the lines, as counted when they were read (DESIGN.md §11.129) ----
+    //
+    // A line the format (or pattern) does not read goes on the row above it: a stack trace, a message under its time.
+    // But so does a row the format did not read (a tag it has not, a level written otherwise), and it is then counted
+    // nowhere. Which lines were read is known where they are read, and is kept beside the rows made of them
+    // (PatternRows.LinesRead): how many lines began a row, how many did not, and of those how many begin as the rows do,
+    // with a day and a time (or a time of day, where the rows begin so). Of every line, whatever a row keeps of it.
 
-    // A line that goes on the row above it is a stack trace or a message under its time. One that begins with a day and
-    // a time, as the rows of a log do, is more likely a row the format did not read (a tag it has not, a level written
-    // otherwise): it is in the cell of the row above, and no count, no `where` and no time finds it as a row. Told of the
-    // text of the row: such a line within what the row keeps of the lines under it.
-    static readonly ConditionalWeakTable<object, CutRows> _unreadRows = new();
-
-    [GeneratedRegex(@"\n[ \t]*\[?\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}")]
-    private static partial Regex RowLineUnder();
-
-    static bool HoldsRowLine(string text) => text.Contains('\n') && RowLineUnder().IsMatch(text);
-
-    // (Only of a log whose rows begin so themselves: their first column a day and a time, as the lines write it. Not
-    // where the day is given to the times, `day fileDate()`: the lines begin with a time of day there.)
-    // (Where the day is given to the times, `day fileDate()` with `{時刻:time}` first: the lines begin with a time of
-    // day, and so does a row that was not read. A stack trace does not.)
-    (Column Column, int Rows, int First)? UnreadOf(TableData t)
+    // What was read of the files of a table read by a pattern, each with its file: null when it is not known of one of
+    // them (made before this was counted, or the count lost).
+    List<(string File, PatternRows.LinesRead Read)>? ReadOf(TableData t)
     {
-        if (t.Decl.Pattern == null || t.RowCount == 0 || PatternRows.Names(t.Decl.Pattern) is not [var lead, ..]) return null;
-        if (t.Find(lead) is not { Raw: { Count: > 0 } firsts } || !BeginsRow().IsMatch(firsts[0])) return null;
-        if (t.Decl.Day == null) return Holding(t, _unreadRows, HoldsRowLine, HoldsRowLine);
-        return t.Decl.Clocks.Contains(lead) ? Holding(t, _unreadClockRows, HoldsClockLine, HoldsClockLine) : null;
+        if (t.Decl.Pattern == null || t.Files.Count == 0) return null;
+        var read = new List<(string, PatternRows.LinesRead)>();
+        foreach (var file in t.Files)
+        {
+            if (!t.Made.TryGetValue(file, out var made) || PatternRows.Read(made) is not { } of) return null;
+            read.Add((file, of));
+        }
+        return read;
     }
-
-    static readonly ConditionalWeakTable<object, CutRows> _unreadClockRows = new();
-
-    [GeneratedRegex(@"\n[ \t]*\[?\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?(?=[\s\]]|$)")]
-    private static partial Regex ClockLineUnder();
-
-    static bool HoldsClockLine(string text) => text.Contains('\n') && ClockLineUnder().IsMatch(text);
-
-    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}")]
-    private static partial Regex BeginsRow();
-
-    // ---- a format that reads no line (DESIGN.md §11.127) ----
-
-    static readonly ConditionalWeakTable<object, CutRows> _readRows = new();
 
     /// <summary>
     /// Whether the format (or pattern) of a table reads none of the lines of its files: each line is then a row of its
-    /// own, whole in the last column, every column before it empty. Told of the records, whatever types the book gives
-    /// the columns. With it, the first line. Null: it reads some, or it cannot be told (a pattern of one column; a
-    /// large file whose first column the book does not speak of).
+    /// own, whole in the last column. With it, the first line. Null: it reads some, or it is not known.
     /// </summary>
     string? ReadsNone(TableData t)
     {
-        if (t.Decl.Pattern == null || t.RowCount == 0 || PatternRows.Names(t.Decl.Pattern, t.Decl.Rest) is not { Length: > 1 } names) return null;
-        if (t.Find(names[0]) is not { Raw: FieldColumn { Field: var lead } }) return null;
-        if (t.Segments.Any(s => s.Outlined != null) && t.Aside.Contains(lead)) return null;
-        // (A row the format read: its record does not begin with an empty cell for each column before the last.)
-        string empties = new(',', names.Length - 1);
-        bool Read(string record) => !record.StartsWith(empties, StringComparison.Ordinal);
-        if (Holding(t, _readRows, Read, cell => cell.Length > 0, lead) is not ({ } whole, 0, _)) return null;
-        return whole.Raw is { Count: > 0 } raw ? raw[0] : "";
+        if (t.RowCount == 0 || ReadOf(t) is not { } read || read.Sum(r => r.Read.Rows) > 0 || read.Sum(r => r.Read.Others) == 0) return null;
+        return t.Find(PatternRows.Names(t.Decl.Pattern!, t.Decl.Rest)[^1]) is { Raw: { Count: > 0 } raw } ? raw[0] : "";
+    }
+
+    // The lines of a table's files that begin as its rows do and were not read: how many, where the first is (its file
+    // and its line), and whether the rows begin with a time of day (not a day and a time). Null: none, or not known.
+    (long Lines, string File, long Line, bool Clock)? UnreadOf(TableData t)
+    {
+        if (ReadOf(t) is not { } read || read.Sum(r => r.Read.Unread) is not (> 0 and var lines)) return null;
+        var (file, first) = read.First(r => r.Read.Unread > 0);
+        return (lines, file, first.FirstUnread, first.Clock);
     }
 
     static bool IsCut(string text) => text.Contains(PatternRows.CutMark, StringComparison.Ordinal);
 
     // What a question looks through: the column before `has` or `ends` (`内容 has "x"`, `firstLine(内容) has "x"`), and the one
     // in a function that reads a text to its end.
-    [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)*\s+(?:has|ends)\b|\b(?:match|exception|body|len|right)\s*\(\s*(?:[A-Za-z]+\s*\(\s*)*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)")]
+    [GeneratedRegex(@"(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)*\s+(?:not\s+)?(?:has|ends)\b|\b(?:match|exception|body|len|right)\s*\(\s*(?:[A-Za-z]+\s*\(\s*)*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)")]
     private static partial Regex LooksThrough();
 
     // A column looked through in its first line alone: `firstLine(内容) has "x"`, `firstLine(robot.内容) ends "x"`.
-    [GeneratedRegex(@"\bfirstLine\s*\(\s*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)\s+(?:has|ends)\b")]
+    [GeneratedRegex(@"\bfirstLine\s*\(\s*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)\s+(?:not\s+)?(?:has|ends)\b")]
     private static partial Regex InFirstLine();
 
     [GeneratedRegex("\"[^\"]*\"")]
@@ -161,6 +143,14 @@ public sealed partial class Workbook
     string? CutIn(string question)
     {
         var bare = Quoted().Replace(question, "\"\"");
+        return CutSaid([.. Word().Matches(bare).Select(m => FindTable(m.Value)).OfType<TableData>().Distinct().Select(t => (t, bare))], follow: true, firstLines: true);
+    }
+
+    // The same of some texts, each a formula said of a table (its columns by their names). `follow`: what the columns
+    // it reads search themselves is its search too (not for a line of the book: the line of that column says its own).
+    // `firstLines`: a search of first lines alone is looked into, row by row (not while the book is made).
+    string? CutSaid(IReadOnlyList<(TableData Table, string Text)> looked, bool follow, bool firstLines)
+    {
         // What is looked through: by the question itself, and by the formula of a column it reads (`robot show count() by
         // 当`, 当 a column `if(内容 has "x", …)` of the book or of the question: every row said "no", of a text the file
         // holds past the cut, and nothing was said. DESIGN.md §11.127).
@@ -179,8 +169,9 @@ public sealed partial class Workbook
                 if (t.Find(name) is { } column) CutUnder(t, column, seenWhole, through);
             foreach (var name in InFirstLine().Matches(text).Select(m => m.Groups["name"].Value).Where(n => !whole.Contains(n)))
                 if (t.Find(name) is { } column) CutUnder(t, column, seenFirst, inFirst);
-            foreach (Match word in Word().Matches(text))
-                if (t.Find(word.Value) is { } read) Follow(t, read);
+            if (follow)
+                foreach (Match word in Word().Matches(text))
+                    if (t.Find(word.Value) is { } read) Follow(t, read);
         }
         void Follow(TableData t, Column c)
         {
@@ -195,7 +186,8 @@ public sealed partial class Workbook
                 if (t.Groups != null && t.Source is { } of) Looked(of, text);
             }
         }
-        foreach (var t in Word().Matches(bare).Select(m => FindTable(m.Value)).OfType<TableData>().Distinct().ToList()) Looked(t, bare);
+        foreach (var (t, text) in looked) Looked(t, text);
+        if (!firstLines) inFirst.Clear();
         if (through.Count == 0 && inFirst.Count == 0) return null;
         var said = new List<string>();
         foreach (var t in through)
@@ -212,6 +204,35 @@ public sealed partial class Workbook
         }
         return said.Count == 0 ? null
             : $"(Not looked through: what stands past the {PatternRows.MostCarried} characters a row keeps of the lines under it, in {string.Join(", ", said)}.)";
+    }
+
+    // The lines of the book that search a text that is cut, each said at its line (SR258, as a text that quotes such a
+    // search is): a column, a condition, a check, a mark or a value that says `has`, `match`… of such a column. The book
+    // says how many rows are cut (SR255); which of its numbers that touches was said to a question alone, and a table
+    // shown whole, with a column of "no" in it, said nothing (DESIGN.md §11.129). Told of the text of each line: nothing
+    // is calculated for it.
+    void SayCutSearches()
+    {
+        if (!Tables.Any(t => t.Decl.Pattern != null && CutOf(t.Own) is (_, > 0, _))) return;
+        void Of(string what, string text, Statement? at, IReadOnlyList<(TableData, string)> looked, string? table = null, string? column = null)
+        {
+            if (at != null && CutSaid(looked, follow: false, firstLines: false) is { } cut)
+                Say(new Diagnostic("SR258", Severity.Info, $"{what} may miss rows: `{text}` searches a text that is cut. {cut.TrimStart('(').TrimEnd(')')}", 0, table, column), at);
+        }
+        static string Bare(Formula f) => Quoted().Replace(f.Text, "\"\"");
+        // (A formula at the margin names its tables; one under a table reads that table's columns, a pivot's those of the
+        // table it is made of.)
+        IReadOnlyList<(TableData, string)> Named(string bare) => [.. Word().Matches(bare).Select(m => FindTable(m.Value)).OfType<TableData>().Distinct().Select(t => (t, bare))];
+        IReadOnlyList<(TableData, string)> Under(TableData t, string bare) => [(t, bare), .. t.Groups != null && t.Source is { } of ? new[] { (of, bare) } : [], .. Named(bare)];
+        foreach (var v in Decl.Values) Of($"'{v.Name}'", v.Formula.Text, v.At, Named(Bare(v.Formula)));
+        foreach (var t in Tables)
+        {
+            foreach (var c in t.Decl.Cols.Where(c => c.Formula != null)) Of($"'{c.Name}'", c.Formula!.Text, c.At, Under(t, Bare(c.Formula)), t.Name, c.Name);
+            if (t.Decl.Where is { } where) Of($"the rows of '{t.Name}'", where.Text, t.Decl.WhereAt, Under(t.Source ?? t, Bare(where)), t.Name);
+            foreach (var k in t.Decl.Checks) Of("the check", k.Formula.Text, k.At, Under(t, Bare(k.Formula)), t.Name);
+            foreach (var m in MarksUnder(t).Where(m => m.Condition != null)) Of("the mark", m.Condition!.Text, m.At, Under(t, Bare(m.Condition)), t.Name);
+            if (t.Decl.Cell?.Formula is { } cell) Of("the cells", cell.Text, t.Decl.Cell.At, Under(t, Bare(cell)), t.Name);
+        }
     }
 
     // The tables read by a pattern whose cells with the lines under a row a column is made of: itself such a column, one

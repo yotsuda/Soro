@@ -508,6 +508,7 @@ public sealed partial class Workbook
         CheckMarks();
         CountSecrets();
         CountCut();
+        SayCutSearches();
 
         // A column of the name of a value: only a formula of the table that says the name alone could mean either, and is
         // said; one that says neither is no matter (DESIGN.md §11.102). Of the name of a table (a pivot ジョブ by a column

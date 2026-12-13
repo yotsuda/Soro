@@ -56,6 +56,18 @@ public class NineteenthTimeTests
         Assert.Contains(note, Asked(book, "別 show 発信, n"));
         Assert.Contains(note, Asked(book, "全 show count() by 例"));
         Assert.Contains(note, Asked(book, "count(robot where 当)"));
+        // And the book says it at each line that searches such a text, whoever asks, or nobody: the table shown whole had a
+        // column of "no" in it, and nothing by it. (Not at a line that only reads a column that searches: that one's says it.)
+        var lines = book.Diagnostics.Where(d => d.Code == "SR258").ToList();
+        Assert.Equal([3, 7, 9], lines.Select(d => d.Line));
+        Assert.All(lines, d => Assert.Equal(Severity.Info, d.Severity));
+        Assert.Contains("'当' may miss rows: `内容 has \"needle\"` searches a text that is cut. Not looked through: what stands past the 500 characters", lines[0].Message);
+        var more = Calc("  check 内容 not has \"fatal\"\n  mark 内容 has \"needle\"\ntable 後 from robot\n  where 内容 has \"needle\"\nvalue 数 = count(robot where 内容 has \"needle\")\nvalue 行 = count(robot)\n", dir);
+        Assert.Equal([3, 4, 6, 7], more.Diagnostics.Where(d => d.Code == "SR258").Select(d => d.Line));
+        // (`not has` is a search as `has` is: a question that asked so said nothing either.)
+        Assert.Contains(note, Asked(wb, "count(robot where 内容 not has \"needle\")"));
+        // No row cut, nothing said.
+        Assert.DoesNotContain(Calc("  col 当 = 内容 has \"needle\"\n").Diagnostics, d => d.Code == "SR258");
         // What reads no such column says nothing; nor does what looks at the start of the text, which is all there.
         Assert.DoesNotContain("Not looked through", Asked(book, "robot show count() by 発信"));
         Assert.DoesNotContain("Not looked through", Asked(wb, "robot col 頭 = 内容 starts \"head\" show count() by 頭"));
@@ -146,8 +158,14 @@ public class NineteenthTimeTests
         Assert.Equal(3, wb.FindTable("robot")!.RowCount);
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR259");
         Assert.Equal(Severity.Warning, said.Severity);
-        Assert.Contains("1 row of 'robot' has a line under it that begins with a day and a time, as a row does (at Robot.log:2)", said.Message);
-        Assert.Contains("robot at Robot.log:2", said.Message);
+        Assert.Contains("1 line of the files of 'robot' begins with a day and a time, as a row does, and is not read by the format (or pattern) (at Robot.log:4)", said.Message);
+        Assert.Contains("robot at Robot.log:4", said.Message);
+        Assert.Contains("Robot.log:2, the row whole (3 lines; line 4 is within the row that begins at line 2)", Asked(wb, "robot at Robot.log:4"));
+        // Counted of every line, as they are read: past what a row keeps of the lines under it, and in a file after the first.
+        var far = Dir("2026-12-01 10:00:00 => [INFO] [Svc] [1.0] start\n");
+        File.WriteAllText(Path.Combine(far, "Robot1.log"), "2026-12-02 10:00:10 => [ERROR] [Svc] [1.0] failed\n" + string.Concat(Enumerable.Repeat("   at " + new string('x', 90) + "\n", 8)) + "2026-12-02 10:00:20 [INFO] [Js] [1.0] other\n[2026-12-02 10:00:21] other still\n", new UTF8Encoding(false));
+        var both = new Workbook(Book.Replace("from Robot.log", "from \"Robot*.log\""), far);
+        Assert.Contains("2 lines of the files of 'robot' begin with a day and a time, as a row does, and are not read by the format (or pattern) (the first at Robot1.log:10)", Assert.Single(both.Diagnostics, d => d.Code == "SR259").Message);
         // Lines under a row that begin otherwise (a stack trace) are the row's: nothing is said.
         Assert.DoesNotContain(Calc(dir: Dir("2026-12-01 10:00:10 => [ERROR] [Svc] [1.0] failed\n   at A()\n   2026 was a year\n")).Diagnostics, d => d.Code == "SR259");
         Assert.DoesNotContain(Calc().Diagnostics, d => d.Code == "SR259");
@@ -157,7 +175,7 @@ public class NineteenthTimeTests
         const string studio = "table s from \"*_S.log\"\n  day fileDate()\n  format \"{時刻:time} => [{重さ:level}] [{発信}] {内容}\"\n";
         var timed = new Workbook(studio, clock);
         var of = Assert.Single(timed.Diagnostics, d => d.Code == "SR259");
-        Assert.Contains("1 row of 's' has a line under it that begins with a time, as a row does (at 2026-12-01_S.log:2)", of.Message);
+        Assert.Contains("1 line of the files of 's' begins with a time, as a row does, and is not read by the format (or pattern) (at 2026-12-01_S.log:4)", of.Message);
     }
 
     [Fact]
@@ -186,6 +204,10 @@ public class NineteenthTimeTests
         // A pattern with `rest`: every line a row of its own, in that column.
         var rest = new Workbook("table robot from Robot.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  rest 本文\n", Dir());
         Assert.Contains(rest.Diagnostics, d => d.Code == "SR256" && d.Message.Contains("whole in '本文'"));
+        // A pattern of one column: no column before it to be empty, and the lines read are counted all the same.
+        var one = new Workbook("table robot from Robot.log\n  pattern \"^\\d+ (?<内容>.*)$\"\n", Dir());
+        Assert.Contains(one.Diagnostics, d => d.Code == "SR256" && d.Message.Contains("reads none of its 8 lines"));
+        Assert.DoesNotContain(new Workbook("table robot from Robot.log\n  pattern \"^\\S+ (?<内容>.*)$\"\n", Dir()).Diagnostics, d => d.Code == "SR256");
     }
 
     // ---- what is of a source within a group ----

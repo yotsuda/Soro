@@ -21,7 +21,14 @@ public static class MadeFiles
     /// What is made, as it is written. Made of the same file, another version of a maker must not be read as this one:
     /// one more, whenever what a maker writes changes.
     /// </summary>
-    const int Version = 2;
+    const int Version = 3;
+
+    /// <summary>
+    /// The ending of a file a maker may write beside the one it makes, at the path it is given with this after it: what
+    /// it knows of what it made that the made file does not hold (of a log read by a pattern, how many of its lines were
+    /// read). Kept, used and swept with the made file.
+    /// </summary>
+    public const string Beside = ".read";
 
     /// <summary>The folder they are kept in. (The tests keep theirs apart.)</summary>
     internal static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Soro", "made");
@@ -59,12 +66,14 @@ public static class MadeFiles
                 try
                 {
                     make(temp);
+                    // (What stands beside it first: where the made file is, that is too.)
+                    if (File.Exists(temp + Beside)) File.Move(temp + Beside, made + Beside, overwrite: true);
                     File.Move(temp, made);
                     Seen[made] = DateTime.UtcNow;
                 }
                 // (Another process made it meanwhile: the same, whole.)
-                catch (IOException) when (File.Exists(made)) { Delete(temp); }
-                catch { Delete(temp); throw; }
+                catch (IOException) when (File.Exists(made)) { Delete(temp); Delete(temp + Beside); }
+                catch { Delete(temp); Delete(temp + Beside); throw; }
             }
         }
         Given[made] = (source.Length, source.LastWriteTimeUtc);
@@ -131,6 +140,12 @@ public static class MadeFiles
             var kept = new List<FileInfo>();
             foreach (var file in new DirectoryInfo(Root).EnumerateFiles())
             {
+                // (What stands beside a made file goes with it; left without one, it goes.)
+                if (file.Name.EndsWith(Beside, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!File.Exists(file.FullName[..^Beside.Length]) && now - file.LastWriteTimeUtc > TimeSpan.FromHours(1)) Delete(file.FullName);
+                    continue;
+                }
                 bool half = file.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
                 if (half ? now - file.LastWriteTimeUtc > TimeSpan.FromHours(1) : now - file.LastAccessTimeUtc > Unused) { if (Gone(file)) deleted++; }
                 else if (!half) kept.Add(file);
@@ -148,7 +163,7 @@ public static class MadeFiles
 
         static bool Gone(FileInfo file)
         {
-            try { file.Delete(); Seen.TryRemove(file.FullName, out _); return true; }
+            try { file.Delete(); Delete(file.FullName + Beside); Seen.TryRemove(file.FullName, out _); return true; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         }
     }

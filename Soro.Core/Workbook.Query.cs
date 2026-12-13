@@ -149,7 +149,7 @@ public sealed partial class Workbook
         }
         bool Added(Diagnostic d) => d.Line > head && d.Line <= head + lines.Count;
         // (A line that cannot be read, a name it has not: there is no such column to ask of.)
-        if (with.Diagnostics.FirstOrDefault(d => Added(d) && d.Code[2] is '1' or '2') is { } unread)
+        if (with.Diagnostics.FirstOrDefault(d => Added(d) && d.Severity == Severity.Error && d.Code[2] is '1' or '2') is { } unread)
             return $"cannot add `{lines[unread.Line - head - 1].Trim()}` to '{table}': {unread.Code}: {unread.Message}";
         var answer = new StringBuilder(with.Query(table + rest, maxRows, places));
         // (An answer that begins with what was asked says it as it was asked, its columns too.)
@@ -158,7 +158,8 @@ public sealed partial class Workbook
         // What went wrong in its cells, as the book would say it of the line; then the lines to keep, before the pivot
         // that reads them.
         var kept = new StringBuilder();
-        foreach (var d in with.Diagnostics.Where(Added)) kept.Append($"  {d.Code}, {lines[d.Line - head - 1].Trim()}: {d.Message}\n");
+        // (Not that it searches a text that is cut: the answer says so before it.)
+        foreach (var d in with.Diagnostics.Where(d => Added(d) && d.Code != "SR258")) kept.Append($"  {d.Code}, {lines[d.Line - head - 1].Trim()}: {d.Message}\n");
         kept.Append($"In the book, under `{(t.Decl.IsPivot ? "pivot" : "table")} {table}`:\n{string.Join("\n", lines)}\n");
         int pivot = answer.ToString().IndexOf("In the book, as a pivot", StringComparison.Ordinal);
         return pivot >= 0 ? answer.Insert(pivot, kept.ToString()).ToString() : answer.Append('\n').Append(kept).ToString().TrimEnd();

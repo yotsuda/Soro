@@ -272,6 +272,7 @@ public static partial class PatternRows
             // Each piece: the lines before its first row (its head: they go on the row the pieces before it left open), then
             // its rows, the last left open. The first piece starts with the file, with no row open.
             var pieces = new Piece[cuts.Length];
+            var counted = new Counted[cuts.Length];
             var heads = new Head[cuts.Length];
             var clocks = new Clock?[cuts.Length];
             var side = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = stop };
@@ -297,10 +298,12 @@ public static partial class PatternRows
                     told = of.Read;
                 }
                 using var own = new TextLines(path, encoding, cuts[k], to);
+                var count = counted[k] = new Counted();
                 for (int n = 1; own.Next(out var line); n++)
                 {
                     if ((n & 0x3FFF) == 0) Along(own);
                     var kind = piece.Kind(line, out var m);
+                    count.Take(kind, line, n);
                     if (!begun && kind != Line.Row) { head.Add(kind, line); continue; }
                     begun = true;
                     piece.Take(line, kind, m);
@@ -351,6 +354,8 @@ public static partial class PatternRows
                 }
                 open.Close();
             }
+            // What was read of the lines, beside the rows made of them (the file the made one is moved with).
+            File.WriteAllText(csv + MadeFiles.Beside, Counted.Together(counted).ToString());
         }
         catch (AggregateException e) when (e.InnerExceptions.All(x => x is OperationCanceledException)) { throw new OperationCanceledException(stop); }
         // (The first is the made file's own, deleted by MadeFiles if it is not made.)
@@ -415,6 +420,81 @@ public static partial class PatternRows
     }
 
     enum Line { Empty, Row, Other }
+
+    /// <summary>
+    /// What a pattern read of the lines of a file: how many began a row (<see cref="Rows"/>), how many did not and went
+    /// on the row above (<see cref="Others"/>: a stack trace, a message under its time), and how many of those begin as
+    /// the rows of the file do, with a day and a time (<see cref="Clock"/>: with a time of day), which are likely rows
+    /// the pattern did not read (<see cref="Unread"/>; the line of the first, from 1: <see cref="FirstUnread"/>).
+    /// Counted as the lines are read, of every line, and kept beside the rows made of them. DESIGN.md §11.129.
+    /// </summary>
+    public sealed record LinesRead(long Rows, long Others, long Unread, long FirstUnread, bool Clock)
+    {
+        public override string ToString() => $"{Rows} {Others} {Unread} {FirstUnread} {(Clock ? 1 : 0)}";
+
+        public static LinesRead? Parse(string text) =>
+            text.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var rows, var others, var unread, var first, var clock]
+                && long.TryParse(rows, out long r) && long.TryParse(others, out long o) && long.TryParse(unread, out long u) && long.TryParse(first, out long f)
+                ? new LinesRead(r, o, u, f, clock == "1") : null;
+    }
+
+    /// <summary>What was read of the lines the file <paramref name="made"/> was made of; null when it is not known (made otherwise, or the count is gone).</summary>
+    public static LinesRead? Read(string made) => _read.GetOrAdd(made, static path =>
+    {
+        try { return File.Exists(path + MadeFiles.Beside) ? LinesRead.Parse(File.ReadAllText(path + MadeFiles.Beside)) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    });
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, LinesRead?> _read = new(StringComparer.OrdinalIgnoreCase);
+
+    // A line that begins as the rows of a log do: 1 with a day and a time, 2 with a time of day, 0 otherwise.
+    [GeneratedRegex(@"^[ \t]*\[?\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}")]
+    private static partial Regex BeginsDated();
+
+    [GeneratedRegex(@"^[ \t]*\[?\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?(?=[\s\]]|$)")]
+    private static partial Regex BeginsClocked();
+
+    static int Begins(ReadOnlySpan<char> line)
+    {
+        // (Most lines under a row begin with neither a digit nor a bracket: a stack trace is not asked of a pattern.)
+        var text = line.TrimStart();
+        if (text.Length < 8 || !(char.IsAsciiDigit(text[0]) || text[0] == '[')) return 0;
+        return BeginsDated().IsMatch(line) ? 1 : BeginsClocked().IsMatch(line) ? 2 : 0;
+    }
+
+    // What is counted of one piece of a file as its lines are read: its lines, those that began a row, the others, and
+    // of those how many begin each way, with the first of each (its line in the piece, from 1); and how its first row
+    // begins (-1: it has none).
+    sealed class Counted
+    {
+        public long Lines, Rows, Others;
+        public int RowBegins = -1;
+        public readonly long[] Like = new long[3], First = new long[3];
+
+        public void Take(Line kind, ReadOnlySpan<char> line, long n)
+        {
+            Lines = n;
+            if (kind == Line.Row) { Rows++; if (RowBegins < 0) RowBegins = Begins(line); }
+            else if (kind == Line.Other)
+            {
+                Others++;
+                if (Begins(line) is > 0 and var how && Like[how]++ == 0) First[how] = n;
+            }
+        }
+
+        // Of the pieces of a file in their order: the rows begin as the first of them does, and the lines not read that
+        // begin so are those counted.
+        public static LinesRead Together(Counted[] pieces)
+        {
+            int how = pieces.FirstOrDefault(p => p.RowBegins >= 0)?.RowBegins ?? 0;
+            long unread = how == 0 ? 0 : pieces.Sum(p => p.Like[how]), first = 0, before = 0;
+            foreach (var p in pieces)
+            {
+                if (how > 0 && first == 0 && p.First[how] > 0) first = before + p.First[how];
+                before += p.Lines;
+            }
+            return new LinesRead(pieces.Sum(p => p.Rows), pieces.Sum(p => p.Others), unread, first, how == 2);
+        }
+    }
 
     // The lines of a piece before its first row, as they go on the row left open before it: what such a line does to the
     // row depends only on how much its last cell holds, and every line under a row adds to it. So of the first lines (up

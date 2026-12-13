@@ -78,7 +78,7 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    Only when they are no part of any row (the bodies of answers between requests, HTML), leave them
    out before the pattern with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). What goes on a row is cut at
    500 characters (memory: a log's bodies would be held whole): the cell ends `… cut at 500 characters`,
-   the finding SR255 says how many rows are, and a question that searches such a column says `(Not looked
+   the finding SR255 says how many rows are, SR258 stands at each line of the book that searches such a column (a `col`, a `where`, a `check`, a `mark`, a `value`, a quote of a page), and a question that searches such a column says `(Not looked
    through: …)` before its answer, be it through a column whose formula does the searching (`col 当 =
    内容 has "…"`, of the book or of the question). **A 0 under that line is no proof of absence**, nor
    is a "no" of such a column on a row that was cut. A row whole, as

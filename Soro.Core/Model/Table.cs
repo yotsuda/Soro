@@ -247,6 +247,9 @@ public sealed class TableData(TableDecl decl)
     /// <summary>The files the table reads its rows from (none: its rows are written in the book, or it is made from another table).</summary>
     public IReadOnlyList<string> FilesRead => Files;
 
+    /// <summary>Of a table that reads text files in a way of its own (a pattern, widths): for each file, the CSV file made of it.</summary>
+    internal System.Collections.Concurrent.ConcurrentDictionary<string, string> Made { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>For a table that reads CSV files: the pieces of the files' trees the rows come from, in order.</summary>
     internal List<Segment> Segments = [];
 
