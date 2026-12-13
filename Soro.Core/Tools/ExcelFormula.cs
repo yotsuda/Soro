@@ -121,6 +121,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
             case BinaryExpr b:
             {
+                // (Levels are compared by how grave they are, `重さ >= "Warn"`: Excel compares the letters. Written as values.)
+                if (b.Op is "<" or "<=" or ">" or ">=" && (b.Left as TextLit ?? b.Right as TextLit) is { Value: var level } && Workbook.IsLevel(level))
+                    throw No("levels are compared by how grave they are, where Excel compares their letters");
                 var (l, r) = (Expr(b.Left, s), Expr(b.Right, s));
                 return b.Op switch
                 {

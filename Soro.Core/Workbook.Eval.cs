@@ -625,13 +625,11 @@ public sealed partial class Workbook
             // (Levels are texts, and `重さ >= "Warn"` compared them by their letters: "Error" and "Fatal" came before "Warn",
             // and were left out without a word. Their order is no order of texts, in Soro as in Excel: said, with the
             // levels at and above it. DESIGN.md §11.112.)
-            if ((l, r) is (TextValue { S: var ls }, TextValue { S: var rs }) && LevelRank(ls) is { } lr && LevelRank(rs) is { } rr)
-            {
-                var (level, rank) = b.Right is TextLit ? (rs, rr) : (ls, lr);
-                bool up = b.Right is TextLit == b.Op is ">" or ">=";
-                var at = LogLevels.Select((x, i) => (x.Level, i)).Where(x => up ? x.i > rank || x.i == rank && b.Op.EndsWith('=') : x.i < rank || x.i == rank && b.Op.EndsWith('=')).Select(x => $"\"{x.Level}\"");
-                return Err("SR303", $"levels are compared as texts by their letters, not by how grave they are (\"Error\" < \"Warn\"): write the levels, {ctx.Formula.Slice(b.Right is TextLit ? b.Left : b.Right)} in ({string.Join(", ", at)})");
-            }
+            // (A level against a text that is no level, `重さ >= "Warning"`: by their letters it would be an answer, and a
+            // wrong one. Said, with how the levels are written.)
+            if ((l, r) is (TextValue { S: var ls }, TextValue { S: var rs }) && LevelRank(ls) != null != (LevelRank(rs) != null) && (LevelRank(ls) ?? LevelRank(rs)) != null
+                && (b.Left is TextLit || b.Right is TextLit) && Level(LevelRank(ls) == null ? ls : rs) is var meant && LevelRank(meant) != null)
+                return Err("SR303", $"a level is compared with a level as `level()` writes it: \"{meant}\", not \"{(LevelRank(ls) == null ? ls : rs)}\" ({string.Join(", ", LogLevels.Select(x => x.Level))})");
             var order = Order(l, r);
             // (A number of milliseconds against a length of time: what makes the one the other is said.)
             string hint = (l, r) is (NumberValue, SpanValue) or (SpanValue, NumberValue) ? ": a number becomes a length of time multiplied by one (`ms * 1ms`, `秒 * 1s`)" : UnitHint(l, r, b, ctx);
@@ -728,7 +726,9 @@ public sealed partial class Workbook
     static int? Order(Value a, Value b) => (a, b) switch
     {
         (NumberValue x, NumberValue y) => Unit.Compatible(x.Unit, y.Unit) ? x.N.CompareTo(y.N) : null,
-        (TextValue x, TextValue y) => string.CompareOrdinal(x.S, y.S),
+        // (Two levels of a log, as `level()` and `{重さ:level}` write them: by how grave they are, Trace to Fatal, not by
+        // their letters, by which "Error" and "Fatal" come before "Warn". DESIGN.md §11.130.)
+        (TextValue x, TextValue y) => LevelRank(x.S) is { } lx && LevelRank(y.S) is { } ly ? lx.CompareTo(ly) : string.CompareOrdinal(x.S, y.S),
         (DateValue x, DateValue y) => x.D.CompareTo(y.D),
         // (A time beside a day: the day is its start, so `時刻 >= 2027-01-31` is that day and after.)
         (DateTimeValue or DateValue, DateTimeValue or DateValue) => Moment(a)!.Value.CompareTo(Moment(b)!.Value),

@@ -146,14 +146,36 @@ public static partial class BookWriter
               + "The whole is read when the book is asked (soro_readBook, soro_query), which may take a while; try a pattern on one folder first.";
         // (Of a book changed: the tables changed with their rows, and those made from them; the others by their columns. A
         // book of a table of 22 columns gave all of it again at every edit of a page. DESIGN.md §11.106.)
-        var (changed, same) = before != null ? Changed(before, result, wb) : (null, null);
+        var (changed, same, quiet) = before != null ? Changed(before, result, wb) : (null, null, null);
+        // (A page whose lines were changed, and nothing it quotes: its new lines alone. A page of findings was given whole
+        // at every edit of three of its lines. DESIGN.md §11.130.)
+        Dictionary<string, HashSet<string>>? edited = null;
+        if (quiet != null && quiet.Count > same!.Count)
+        {
+            try
+            {
+                var old = Syntax.BookParser.Parse(before!, []);
+                edited = old.Pages.Where(p => quiet.Contains(p.Name) && !same.Contains(p.Name)).GroupBy(p => p.Name)
+                    .ToDictionary(g => g.Key, g => g.First().Texts.SelectMany(t => t.Text.Split('\n')).Select(l => l.Trim()).ToHashSet());
+            }
+            catch (Exception e) when (e is Syntax.SyntaxException or InvalidOperationException) { }
+        }
+        // (The findings the book had as this server last wrote it: counted, and only what is other now is said.)
+        var known = before != null && Told.TryGetValue(full, out var told) && told.Text == before ? told.Findings : null;
         string by = hasEdits ? "the edits" : "this text";
         var shown = changed == null ? "" : changed.Count == 0 ? $"\n\nNo table changed{(hasEdits ? "" : " from the book as it was")}: each is given by its columns (soro_readBook gives their rows)."
             : $"\n\nThe tables {by} changed, and those made from them, are given with their rows ({string.Join(", ", changed)}); the others by their columns (soro_readBook gives their rows).";
         // (A word on how the book is written, once, as it is written: not a finding each reading of it repeats.)
         var advice = wb.OneFolder() is { } folder ? $"\n\nOne folder: {folder}." : "";
-        return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}{shown}{advice}\n\n{TextReport.Render(wb, rows, changed, same)}");
+        string report = TextReport.Render(wb, rows, changed, same, edited, known);
+        // (Kept after the texts were put together: what they quote is said of the texts given, each time, and is not of these.)
+        var quoted = wb.QuoteFindings().Select(TextReport.KeyOf).ToHashSet();
+        Told[full] = (result, [.. Variants.All(wb).Select(TextReport.KeyOf).Where(k => !quoted.Contains(k))]);
+        return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}{shown}{advice}\n\n{report}");
     }
+
+    // The findings of each book as this process last wrote it, with its text: an edit of that text says what is other.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Text, HashSet<string> Findings)> Told = new(StringComparer.OrdinalIgnoreCase);
 
     // The tables whose lines differ between the two texts of a book (a table, a pivot: its line and the lines under it),
     // and those made from them, in the book's order. A line changed that every table may read (a `zone`, a `folder`, the
@@ -164,7 +186,7 @@ public static partial class BookWriter
     // mark without a name (`mark at FILE:LINE`) changes none: it marks a row, and no cell is other for it. (A mark added
     // that pointed at a row of one table gave every table of the book with its rows. DESIGN.md §11.126.)
     // (And the pages the edits left as they were, when they changed no table: what such a page quotes is as it was.)
-    static (HashSet<string> Tables, HashSet<string> SamePages) Changed(string before, string after, Workbook wb)
+    static (HashSet<string> Tables, HashSet<string> SamePages, HashSet<string> QuietPages) Changed(string before, string after, Workbook wb)
     {
         static (Dictionary<string, string> Tables, Dictionary<string, string> Pages, Dictionary<string, string> Names, string Others) Blocks(string text)
         {
@@ -213,7 +235,7 @@ public static partial class BookWriter
             return (tables, pages, names, others.ToString());
         }
         var (was, now) = (Blocks(before), Blocks(after));
-        if (was.Others != now.Others) return ([.. wb.Tables.Select(t => t.Name)], []);
+        if (was.Others != now.Others) return ([.. wb.Tables.Select(t => t.Name)], [], []);
         // The names that are other now (changed, added, taken away), and those made of them: `value 後 = 印.時刻 + 1h`.
         var other = now.Names.Where(n => !was.Names.TryGetValue(n.Key, out var old) || old != n.Value).Select(n => n.Key).Concat(was.Names.Keys.Where(n => !now.Names.ContainsKey(n))).ToHashSet();
         static bool Says(string text, IEnumerable<string> names) =>
@@ -246,8 +268,9 @@ public static partial class BookWriter
             foreach (var (name, said) in now.Names)
                 if (!moved.Contains(name) && Says(said[(said.IndexOf('=') + 1)..], moved)) more = moved.Add(name);
         }
-        var same = now.Pages.Where(p => was.Pages.TryGetValue(p.Key, out var old) && old == p.Value && !Says(p.Value, moved)).Select(p => p.Key).ToHashSet();
-        return (changed, same);
+        var quiet = now.Pages.Where(p => was.Pages.ContainsKey(p.Key) && !Says(p.Value, moved)).Select(p => p.Key).ToHashSet();
+        var same = quiet.Where(p => was.Pages[p] == now.Pages[p]).ToHashSet();
+        return (changed, same, quiet);
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^(\S+)(?:\s+([\p{L}_][\p{L}\p{Nd}_]*))?")]

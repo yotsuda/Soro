@@ -1385,6 +1385,8 @@ public sealed partial class Workbook
         {
             (NumberValue a, NumberValue b) => a.N.CompareTo(b.N),
             (EmptyValue or ErrorValue, EmptyValue or ErrorValue) => 0,
+            // (Levels of a log by how grave they are, as they are compared: DESIGN.md §11.130.)
+            (TextValue a, TextValue b) when LevelRank(a.S) is { } la && LevelRank(b.S) is { } lb => la.CompareTo(lb),
             _ => string.CompareOrdinal(Text(k, x), Text(k, y)),
         };
         var order = new int[n];
@@ -1591,7 +1593,9 @@ public sealed partial class Workbook
         bool noA = a is EmptyValue or ErrorValue, noB = b is EmptyValue or ErrorValue;
         if (noA != noB) return noA ? 1 : -1;
         if (noA) return 0;
-        int by = a is NumberValue x && b is NumberValue y ? x.N.CompareTo(y.N) : string.CompareOrdinal(textA ?? KeyText(a), textB ?? KeyText(b));
+        int by = a is NumberValue x && b is NumberValue y ? x.N.CompareTo(y.N)
+            : a is TextValue ta && b is TextValue tb && LevelRank(ta.S) is { } la && LevelRank(tb.S) is { } lb ? la.CompareTo(lb)      // (levels: by how grave they are)
+            : string.CompareOrdinal(textA ?? KeyText(a), textB ?? KeyText(b));
         return descending ? -by : by;
     }
 
@@ -1922,6 +1926,12 @@ public sealed partial class Workbook
         else if (values.Count > 1 && values[0] is NumberValue or DateValue or DateTimeValue or SpanValue or MonthValue && values.All(v => Order(v, values[0]) != null))
         {
             values = [.. values.OrderBy(v => v, Comparer<Value>.Create((a, b) => Order(a, b) ?? 0))];
+        }
+        // (The levels of a log, by how grave they are: Trace, Debug, Info, Warn, Error, Fatal; what is no level after
+        // them. As they first appeared, `across 重さ` set Error before Info. DESIGN.md §11.130.)
+        else if (values.Count > 1 && values.OfType<TextValue>().ToList() is { Count: > 1 } texts && texts.All(v => LevelRank(v.S) != null))
+        {
+            values = [.. values.OrderBy(v => v is TextValue level ? LevelRank(level.S)!.Value : int.MaxValue)];
         }
 
         var index = new Dictionary<Value, int>();

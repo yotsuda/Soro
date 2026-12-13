@@ -156,19 +156,19 @@ public sealed partial class Workbook
         // holds past the cut, and nothing was said. DESIGN.md §11.127).
         var through = new List<TableData>();
         var inFirst = new List<TableData>();
-        var seenWhole = new HashSet<Column>();
-        var seenFirst = new HashSet<Column>();
+        var seen = new HashSet<(Column, bool)>();
         var followed = new HashSet<Column>();
         void Looked(TableData t, string text)
         {
-            // (A column looked through in its first line alone, `firstLine(内容) has "x"`: what is cut is of the lines under a
-            // row, and its first line is all there but where that one line is itself longer than a row keeps. Said of every
-            // row that was cut, the note stood before each answer and was read past where it counted. DESIGN.md §11.126.)
-            var whole = LooksThrough().Matches(InFirstLine().Replace(text, "")).Select(m => m.Groups["name"].Value).ToHashSet();
-            foreach (var name in whole)
-                if (t.Find(name) is { } column) CutUnder(t, column, seenWhole, through);
-            foreach (var name in InFirstLine().Matches(text).Select(m => m.Groups["name"].Value).Where(n => !whole.Contains(n)))
-                if (t.Find(name) is { } column) CutUnder(t, column, seenFirst, inFirst);
+            // (A column looked through in its first line alone, `firstLine(内容) has "x"`, `match(firstLine(内容), …)`: what
+            // is cut is of the lines under a row, and its first line is all there but where that one line is itself
+            // longer than a row keeps. Said of every row that was cut, the note stood before each answer and was read
+            // past where it counted. DESIGN.md §11.126, §11.130.)
+            var (rest, first) = FirstLines(text);
+            foreach (Match m in LooksThrough().Matches(rest))
+                if (t.Find(m.Groups["name"].Value) is { } column) CutUnder(t, column, seen, through, inFirst, firstOnly: false);
+            foreach (var name in first)
+                if (t.Find(name) is { } column) CutUnder(t, column, seen, through, inFirst, firstOnly: true);
             if (follow)
                 foreach (Match word in Word().Matches(text))
                     if (t.Find(word.Value) is { } read) Follow(t, read);
@@ -187,13 +187,14 @@ public sealed partial class Workbook
             }
         }
         foreach (var (t, text) in looked) Looked(t, text);
+        inFirst.RemoveAll(through.Contains);
         if (!firstLines) inFirst.Clear();
         if (through.Count == 0 && inFirst.Count == 0) return null;
         var said = new List<string>();
         foreach (var t in through)
             if (CutOf(t) is ({ } column, var rows and > 0, var first))
                 said.Add($"{(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of {t.Name} ({t.Name} at {PlaceName(t, first)} gives {(rows == 1 ? "it" : "the first")} whole)");
-        foreach (var t in inFirst.Except(through))
+        foreach (var t in inFirst)
         {
             if (CutOf(t) is not ({ } column, > 0, _)) continue;
             int rows = 0, first = -1;
@@ -206,45 +207,72 @@ public sealed partial class Workbook
             : $"(Not looked through: what stands past the {PatternRows.MostCarried} characters a row keeps of the lines under it, in {string.Join(", ", said)}.)";
     }
 
-    // The lines of the book that search a text that is cut, each said at its line (SR258, as a text that quotes such a
-    // search is): a column, a condition, a check, a mark or a value that says `has`, `match`… of such a column. The book
-    // says how many rows are cut (SR255); which of its numbers that touches was said to a question alone, and a table
-    // shown whole, with a column of "no" in it, said nothing (DESIGN.md §11.129). Told of the text of each line: nothing
-    // is calculated for it.
+    // `firstLine(内容)`, `firstLine(robot.内容)`, wherever it stands in a formula: the first line of a column.
+    [GeneratedRegex(@"\bfirstLine\s*\(\s*(?:[\p{L}_][\p{L}\p{Nd}_]*\.)?(?<name>[\p{L}_][\p{L}\p{Nd}_]*)\s*\)")]
+    private static partial Regex FirstLineOf();
+
+    // A formula without the first lines it takes (`firstLine(内容)` is then no name), and the columns it takes them of.
+    static (string Without, List<string> First) FirstLines(string text)
+    {
+        var first = new List<string>();
+        string rest = FirstLineOf().Replace(text, m => { first.Add(m.Groups["name"].Value); return "\"\""; });
+        return (rest, first);
+    }
+
+    // The lines of the book that search a text that is cut, said once for those that miss the same rows (SR258, as the
+    // texts that quote such a search are): a column, a condition, a check, a mark or a value that says `has`, `match`…
+    // of such a column. The book says how many rows are cut (SR255); which of its numbers that touches was said to a
+    // question alone, and a table shown whole, with a column of "no" in it, said nothing (DESIGN.md §11.129). Said at
+    // each line, it was the same long sentence twenty times, and was read past (§11.130). Told of the text of each
+    // line: nothing is calculated for it.
     void SayCutSearches()
     {
         if (!Tables.Any(t => t.Decl.Pattern != null && CutOf(t.Own) is (_, > 0, _))) return;
-        void Of(string what, string text, Statement? at, IReadOnlyList<(TableData, string)> looked, string? table = null, string? column = null)
+        var found = new List<(string Cut, string What, Statement At)>();
+        void Of(string what, Statement? at, IReadOnlyList<(TableData, string)> looked)
         {
-            if (at != null && CutSaid(looked, follow: false, firstLines: false) is { } cut)
-                Say(new Diagnostic("SR258", Severity.Info, $"{what} may miss rows: `{text}` searches a text that is cut. {cut.TrimStart('(').TrimEnd(')')}", 0, table, column), at);
+            if (at != null && CutSaid(looked, follow: false, firstLines: false) is { } cut) found.Add((cut.TrimStart('(').TrimEnd(')'), what, at));
         }
         static string Bare(Formula f) => Quoted().Replace(f.Text, "\"\"");
         // (A formula at the margin names its tables; one under a table reads that table's columns, a pivot's those of the
         // table it is made of.)
         IReadOnlyList<(TableData, string)> Named(string bare) => [.. Word().Matches(bare).Select(m => FindTable(m.Value)).OfType<TableData>().Distinct().Select(t => (t, bare))];
         IReadOnlyList<(TableData, string)> Under(TableData t, string bare) => [(t, bare), .. t.Groups != null && t.Source is { } of ? new[] { (of, bare) } : [], .. Named(bare)];
-        foreach (var v in Decl.Values) Of($"'{v.Name}'", v.Formula.Text, v.At, Named(Bare(v.Formula)));
+        foreach (var v in Decl.Values) Of($"'{v.Name}'", v.At, Named(Bare(v.Formula)));
         foreach (var t in Tables)
         {
-            foreach (var c in t.Decl.Cols.Where(c => c.Formula != null)) Of($"'{c.Name}'", c.Formula!.Text, c.At, Under(t, Bare(c.Formula)), t.Name, c.Name);
-            if (t.Decl.Where is { } where) Of($"the rows of '{t.Name}'", where.Text, t.Decl.WhereAt, Under(t.Source ?? t, Bare(where)), t.Name);
-            foreach (var k in t.Decl.Checks) Of("the check", k.Formula.Text, k.At, Under(t, Bare(k.Formula)), t.Name);
-            foreach (var m in MarksUnder(t).Where(m => m.Condition != null)) Of("the mark", m.Condition!.Text, m.At, Under(t, Bare(m.Condition)), t.Name);
-            if (t.Decl.Cell?.Formula is { } cell) Of("the cells", cell.Text, t.Decl.Cell.At, Under(t, Bare(cell)), t.Name);
+            foreach (var c in t.Decl.Cols.Where(c => c.Formula != null)) Of($"'{t.Name}.{c.Name}'", c.At, Under(t, Bare(c.Formula!)));
+            if (t.Decl.Where is { } where) Of($"the rows of '{t.Name}'", t.Decl.WhereAt, Under(t.Source ?? t, Bare(where)));
+            foreach (var k in t.Decl.Checks) Of($"a check of '{t.Name}'", k.At, Under(t, Bare(k.Formula)));
+            foreach (var m in MarksUnder(t).Where(m => m.Condition != null)) Of($"a mark of '{t.Name}'", m.At, Under(t, Bare(m.Condition!)));
+            if (t.Decl.Cell?.Formula is { } cell) Of($"the cells of '{t.Name}'", t.Decl.Cell.At, Under(t, Bare(cell)));
+        }
+        foreach (var same in found.GroupBy(f => f.Cut))
+        {
+            var lines = same.OrderBy(f => LineOf(f.At)).ToList();
+            string where = string.Join(", ", lines.Take(MostLinesSaid).Select(f => $"{LineOf(f.At)} ({f.What})")) + (lines.Count > MostLinesSaid ? $" and {lines.Count - MostLinesSaid} more" : "");
+            Say(new Diagnostic("SR258", Severity.Info, $"{(lines.Count == 1 ? "A line" : $"{lines.Count} lines")} of the book {(lines.Count == 1 ? "searches" : "search")} a text that is cut, and what {(lines.Count == 1 ? "it comes" : "they come")} to may miss rows: {(lines.Count == 1 ? "line" : "lines")} {where}. {same.Key}", 0), lines[0].At);
         }
     }
+    const int MostLinesSaid = 12;
 
     // The tables read by a pattern whose cells with the lines under a row a column is made of: itself such a column, one
-    // taken from a source, or a formula over one.
-    void CutUnder(TableData t, Column c, HashSet<Column> seen, List<TableData> found)
+    // taken from a source, or a formula over one. `firstOnly`: of its first line alone, as a formula on the way takes
+    // it (`型 = shape(firstLine(内容))`, then `型 has "x"`): what is cut of the lines under a row is not in it.
+    void CutUnder(TableData t, Column c, HashSet<(Column, bool)> seen, List<TableData> whole, List<TableData> first, bool firstOnly)
     {
-        if (!seen.Add(c)) return;
+        if (!seen.Add((c, firstOnly))) return;
+        var found = firstOnly ? first : whole;
         if (c.Raw != null) { if (CutOf(t) is var (column, _, _) && ReferenceEquals(column, c) && !found.Contains(t)) found.Add(t); }
-        else if (c.Joined is { } joined) foreach (var (table, _, of) in joined) CutUnder(table, of, seen, found);
-        else if (c.LinkedTo is { } linked) { if (t.Source is { } source) CutUnder(source, linked, seen, found); }
+        else if (c.Joined is { } joined) foreach (var (table, _, of) in joined) CutUnder(table, of, seen, whole, first, firstOnly);
+        else if (c.LinkedTo is { } linked) { if (t.Source is { } source) CutUnder(source, linked, seen, whole, first, firstOnly); }
         else if (c.Decl?.Formula is { } formula)
-            foreach (Match word in Word().Matches(Quoted().Replace(formula.Text, "\"\"")))
-                if (t.Find(word.Value) is { } read) CutUnder(t, read, seen, found);
+        {
+            var (rest, firsts) = FirstLines(Quoted().Replace(formula.Text, "\"\""));
+            foreach (Match word in Word().Matches(rest))
+                if (t.Find(word.Value) is { } read) CutUnder(t, read, seen, whole, first, firstOnly);
+            foreach (var name in firsts)
+                if (t.Find(name) is { } read) CutUnder(t, read, seen, whole, first, firstOnly: true);
+        }
     }
 }

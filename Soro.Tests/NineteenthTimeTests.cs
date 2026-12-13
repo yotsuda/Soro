@@ -58,12 +58,20 @@ public class NineteenthTimeTests
         Assert.Contains(note, Asked(book, "count(robot where 当)"));
         // And the book says it at each line that searches such a text, whoever asks, or nobody: the table shown whole had a
         // column of "no" in it, and nothing by it. (Not at a line that only reads a column that searches: that one's says it.)
-        var lines = book.Diagnostics.Where(d => d.Code == "SR258").ToList();
-        Assert.Equal([3, 7, 9], lines.Select(d => d.Line));
-        Assert.All(lines, d => Assert.Equal(Severity.Info, d.Severity));
-        Assert.Contains("'当' may miss rows: `内容 has \"needle\"` searches a text that is cut. Not looked through: what stands past the 500 characters", lines[0].Message);
+        // (Once, with the lines: said at each, it was one long sentence twenty times over, and was read past.)
+        var said = Assert.Single(book.Diagnostics, d => d.Code == "SR258");
+        Assert.Equal((3, Severity.Info), (said.Line, said.Severity));
+        Assert.StartsWith("3 lines of the book search a text that is cut, and what they come to may miss rows: lines 3 ('robot.当'), 7 ('別.n'), 9 ('全.例'). Not looked through: what stands past the 500 characters", said.Message);
         var more = Calc("  check 内容 not has \"fatal\"\n  mark 内容 has \"needle\"\ntable 後 from robot\n  where 内容 has \"needle\"\nvalue 数 = count(robot where 内容 has \"needle\")\nvalue 行 = count(robot)\n", dir);
-        Assert.Equal([3, 4, 6, 7], more.Diagnostics.Where(d => d.Code == "SR258").Select(d => d.Line));
+        Assert.Contains("lines 3 (a check of 'robot'), 4 (a mark of 'robot'), 6 (the rows of '後'), 7 ('数'). ", Assert.Single(more.Diagnostics, d => d.Code == "SR258").Message);
+        // A search of the first line of a row alone misses nothing of what is cut under it: by the function, in whatever
+        // it stands, and through a column made of the first line. (These were said too, and so the ones that count were not told from them.)
+        var firsts = Calc("  col 型 = shape(firstLine(内容))\n  col 頭 = match(firstLine(内容), \"(head)\")\n  col 長 = len(firstLine(内容))\ntable 後 from robot\n  where 型 has \"head\" and firstLine(内容) not has \"x\"\nvalue 数 = count(robot where 型 has \"head\")\n", dir);
+        NoErrors(firsts);
+        Assert.DoesNotContain(firsts.Diagnostics, d => d.Code == "SR258");
+        Assert.DoesNotContain("Not looked through", Asked(firsts, "robot show count() where 型 has \"head\" by 頭"));
+        Assert.DoesNotContain("Not looked through", Asked(wb, "robot col 型 = shape(firstLine(内容)) show count() where match(firstLine(内容), \"head\") != empty by 型"));
+        Assert.Contains(note, Asked(firsts, "robot show count() where 型 has \"head\" and 内容 has \"needle\""));
         // (`not has` is a search as `has` is: a question that asked so said nothing either.)
         Assert.Contains(note, Asked(wb, "count(robot where 内容 not has \"needle\")"));
         // No row cut, nothing said.
@@ -112,7 +120,22 @@ public class NineteenthTimeTests
         var edited = BookWriter.Propose(path, null, [new TextEdit("where 発信 = \"Js\"", "where 発信 = \"Svc\""), new TextEdit("a {{ count(robot) }}", "a2 {{ count(robot) }}")]);
         Assert.True(edited.Written, edited.Message);
         string said = edited.Message.Replace("\r\n", "\n");
-        Assert.Contains("page 甲\n  | a2 8", said);
+        Assert.Contains("page 甲: the lines that are new; the rest is as it was (soro_readBook gives it)\n  | a2 8", said);
+        // An edit of lines of a page alone: its new lines as they are shown, and the findings that are other.
+        var lined = BookWriter.Propose(path, null, [new TextEdit("b {{ count(robot) }}", "b {{ count(robot) }}\n\n  more: {{ count(robot where 発信 = \"Js\") }} of Js\n  and {{ max(robot.無い) }}")]);
+        Assert.True(lined.Written, lined.Message);
+        string lines = lined.Message.Replace("\r\n", "\n");
+        Assert.Contains("page 乙: the lines that are new; the rest is as it was (soro_readBook gives it)\n  | …\n  | more: 2 of Js\n  | and ⚠", lines);
+        Assert.DoesNotContain("| b 8", lines);
+        Assert.Contains("page 甲: as it was", lines);
+        Assert.Matches(@"findings: \d+ as before the edit \(soro_readBook gives them\), 1 new or of the texts given, 0 gone\nwarning SR257 line \d+: a text asks what is not answered: \{\{ max\(robot\.無い\) \}\}", lines);
+        // A finding that is gone is said so.
+        var mended = BookWriter.Propose(path, null, [new TextEdit("table 後 from robot", "table 後 from robot\n  col x = 無いもの"), new TextEdit("  and {{ max(robot.無い) }}", "  and nothing")]);
+        Assert.False(mended.Written);
+        var warned = BookWriter.Propose(path, null, [new TextEdit("table 後 from robot", "table 後 from robot\n  check 発信 = \"Js\"")]);
+        Assert.Contains("new or of the texts given", warned.Message);
+        var back = BookWriter.Propose(path, null, [new TextEdit("  check 発信 = \"Js\"\n", "")]);
+        Assert.Matches(@"0 new or of the texts given, [1-9]\d* gone\ngone: ", back.Message.Replace("\r\n", "\n"));
         Assert.Contains("page 乙: as it was", said);
         // One that quotes the table changed, or a name made of it, is given: what it says is other now.
         Assert.Contains("page 丙\n  | c 6", said);
@@ -127,7 +150,7 @@ public class NineteenthTimeTests
         TextReport.Render(wb);
         var said = Assert.Single(wb.QuoteFindings());
         Assert.Equal(("SR258", Severity.Info, 6), (said.Code, said.Severity, said.Line));
-        Assert.Contains("what {{ count(robot where 内容 has \"needle\") }} comes to may miss rows: Not looked through: what stands past the 500 characters", said.Message);
+        Assert.StartsWith("A text quotes a search of a text that is cut, and what it comes to may miss rows: line 6. Not looked through: what stands past the 500 characters", said.Message);
         Assert.Contains("| Found: 0 times.", TextReport.Render(wb));
     }
 
@@ -365,7 +388,7 @@ public class NineteenthTimeTests
         // (Three columns, `next(line() by file()) - line()`, and nothing for the last row of each file.)
         Assert.Equal(["3", "1", "2"], [Cell(wb, "robot", 0, "行数"), Cell(wb, "robot", 1, "行数"), Cell(wb, "robot", 2, "行数")]);
         Assert.Equal(["3", "2"], [Cell(wb, "後", 0, "n"), Cell(wb, "後", 1, "n")]);
-        Assert.Matches(@"Error\s+5\n", Asked(wb, "別"));
+        Assert.Matches(@"Info\s+1\n\s+Error\s+5$", Asked(wb, "別"));
         Assert.Contains("=> 6", Asked(wb, "sum(robot.行数)"));
         // How much of the log one kind of row is.
         Assert.Matches(@"=> 83(\.\d+)?%", Asked(wb, "text(sum(robot.行数 where 重さ = \"Error\") / sum(robot.行数), \"0%\")").Replace("\"", ""));

@@ -680,6 +680,16 @@ public sealed partial class Workbook
                 only.Add(shown);
                 continue;
             }
+            // `at`: where each row is written (`Robot.log:75177`), as a list of rows has it and `.at` gives it of a row: a
+            // column wherever columns are named, of a text that quotes rows too, where a report wants it most (it was
+            // refused there as no column of the table. DESIGN.md §11.130). A column of that name is the column.
+            if (name == "at" && t.Find(name) == null)
+            {
+                var place = new Column("at", ColumnKind.Data) { Shows = AtPlace };
+                made.Add((place, AtPlace));
+                only.Add(place);
+                continue;
+            }
             if (t.Find(name) is not { } column)
             {
                 said = Regex.Match(name, @"^distinct\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } distinct
@@ -691,6 +701,10 @@ public sealed partial class Workbook
         }
         return true;
     }
+
+    // What stands for the column `at` a question names: no formula says where a row is written; the place is asked of
+    // the row (PlaceName), where the formulas of the others are worked out.
+    static readonly Formula AtPlace = ExprParser.Parse("line()");
 
     // A column a table has not, which a table made of it has (`studio show count() by 例外`: 例外 is made in 全体, which
     // reads studio): said after the columns it has, so that it is asked there. DESIGN.md §11.126.
@@ -712,7 +726,9 @@ public sealed partial class Workbook
         foreach (var (shown, formula) in made)
         {
             var cells = new CellStore(t.RowCount);
-            for (int i = 0; i < rows.Count && i < showing; i++) cells.Set(rows[i], Eval(formula.Root, RowCtx(t, rows[i], formula, null).Amid(among)));
+            for (int i = 0; i < rows.Count && i < showing; i++)
+                cells.Set(rows[i], ReferenceEquals(formula, AtPlace) ? PlaceName(t, rows[i]) is { } place ? new TextValue(place) : EmptyValue.Instance
+                    : Eval(formula.Root, RowCtx(t, rows[i], formula, null).Amid(among)));
             // (A formula that cannot be calculated for the first row, a name the table has not: said, as a column it has not is.)
             if (rows.Count > 0 && cells[rows[0]] is ErrorValue wrong) { said = $"'{shown.Name}': error {wrong.Code}: {wrong.Message}"; return false; }
             shown.Cells = cells;
@@ -793,7 +809,7 @@ public sealed partial class Workbook
         {
             var answer = Quoted(question, code);
             if (answer.Unanswered is { } why) failed.Add((of, "SR257", Severity.Warning, $"a text asks what is not answered: {{{{ {question} }}}}: {why}"));
-            else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, $"what {{{{ {question} }}}} comes to may miss rows: {cut.TrimStart('(').TrimEnd(')')}"));
+            else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
             return answer.Text;
         }
         void Take()
@@ -875,16 +891,25 @@ public sealed partial class Workbook
     public IReadOnlyList<Diagnostic> QuoteFindings()
     {
         var found = new List<Diagnostic>();
+        // (The quotes that search a text that is cut: said once for those that miss the same rows, with their lines. Said
+        // of each, it was one long sentence many times over. DESIGN.md §11.130.)
+        var searching = new List<(string Cut, int Line)>();
         void Of(IEnumerable<Syntax.TextDecl> texts, string? table)
         {
             foreach (var text in texts)
                 if (_unanswered.TryGetValue(text.Text, out var failed))
                     foreach (var (line, code, severity, said) in failed)
-                        found.Add(new Diagnostic(code, severity, said, LineOf(text.At) + 1 + line, table));
+                        if (code == "SR258") searching.Add((said, LineOf(text.At) + 1 + line));
+                        else found.Add(new Diagnostic(code, severity, said, LineOf(text.At) + 1 + line, table));
         }
         Of(Decl.Texts, null);
         foreach (var t in Decl.Tables) Of(t.Texts, t.Name);
         foreach (var p in Decl.Pages) Of(p.Texts, null);
+        foreach (var same in searching.GroupBy(s => s.Cut))
+        {
+            var lines = same.Select(s => s.Line).Distinct().Order().ToList();
+            found.Add(new Diagnostic("SR258", Severity.Info, $"{(lines.Count == 1 ? "A text quotes a search" : "Texts quote searches")} of a text that is cut, and what {(lines.Count == 1 ? "it comes" : "they come")} to may miss rows: {(lines.Count == 1 ? "line" : "lines")} {string.Join(", ", lines.Take(MostLinesSaid))}{(lines.Count > MostLinesSaid ? $" and {lines.Count - MostLinesSaid} more" : "")}. {same.Key}", lines[0]));
+        }
         return found;
     }
 
@@ -964,7 +989,12 @@ public sealed partial class Workbook
         try { formula = ExprParser.Parse(question); }
         catch (SyntaxException ex) { return Failed(ex.Message); }
         var value = Eval(formula.Root, new Ctx(null, 0, null, formula, null));
-        return value is ErrorValue error ? Failed($"error {error.Code}: {error.Message}") : Plain(Shown(value, question));
+        if (value is ErrorValue error) return Failed($"error {error.Code}: {error.Message}");
+        // (A length of time of less than a second, in a sentence: `41ms`, as it is written in a formula, not `0:00:00.041`.
+        // In a table it stands among others, all written alike. DESIGN.md §11.130.)
+        if (value is SpanValue { S: var span } && span != TimeSpan.Zero && span.Duration() < TimeSpan.FromSeconds(1) && span.Ticks % TimeSpan.TicksPerMillisecond == 0 && !ReadsMasked(question, value, null))
+            return Plain($"{span.Ticks / TimeSpan.TicksPerMillisecond}ms");
+        return Plain(Shown(value, question));
     }
 
     // ---- a question that groups: `TABLE show count(), max(ms) where … by COLUMN, COLUMN top 5` ----

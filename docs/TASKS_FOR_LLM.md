@@ -19,14 +19,27 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 
 ## Logs: what happened, across applications, by time
 
+**In short** (each step is told at length below, with what went wrong for others at it):
+
+1. `soro_inspectFile` on each kind of file, or on a pattern of them: it gives the `format` to copy.
+2. One table for each kind of log, then one table of them all by time (`table 全体 from a, b, c`, `sort 時刻`).
+3. Do not start from the levels: `全体 show count() by 元, 型 = shape(firstLine(内容))`, the commonest first.
+4. Each writer and version over time: `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`.
+5. When it ran and when it stopped: a pivot of `rows 発信, 区間 = runs(時刻 gap 10min)`.
+6. Read about what you found: `全体 around TIME within 30s`, `全体 at FILE:LINE` for a row whole.
+7. Mark the rows that carry the finding (`mark NAME = first(全体 where …)`), and write a `page` whose
+   numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand.
+8. Read the findings of the book after each change: SR259 (lines not read), SR258 (searches of cut text), SR257 (quotes not answered).
+
 The MCP server keeps the last two books calculated for ten minutes: the first question about a large
 book reads it all (minutes), the next ones are answered from it at once, as long as the book and its
 files are as they were. Ask several questions in a row rather than rewriting the book between them.
 
 **Start small.** Many files or a large one: look at one small file first, write the book for one
 folder (`from Orch4/*.log`), check the pattern and the columns, then widen it (`from **/*.log`). A
-book may stand anywhere: name the files by a path in quotes (`from "C:/Data/Logs/**/*.log"`), so
-nothing is written where the data is. `soro_proposeBook` checks a table of many files on its first
+book need not stand beside its data: name the files by a path in quotes (`from "C:/Data/Logs/**/*.log"`),
+so nothing is written where the data is. Write the book in a folder the client works in (its working
+folder, or one open in it): `soro_proposeBook` refuses to write outside them, and says so. `soro_proposeBook` checks a table of many files on its first
 few and writes the book (it says so); the whole is read when the book is asked, with progress.
 
 1. **Look at each file.** `soro_inspectFile` on each: CSV, TSV, and rows of JSON (`.jsonl`, `.ndjson`,
@@ -201,6 +214,10 @@ few and writes the book (it says so); the whole is read when the book is asked, 
      groups, by the names of what is shown; `where`, before `by`, is of the rows)
    - the rows with the longest of something worked out: `robot show 時刻, 所要 = timespan(match(内容,
      "Duration:([\d:.]+)")) sort 所要 desc top 3`
+   - what came next after a row, and how long after: a condition on the time, `first(全体 where 内容 has
+     "timed out" and 時刻 > 印.時刻).時刻 - 印.時刻` (`印` a mark); in a pivot, of each of its rows,
+     `col 次まで = first(全体 where 内容 has "timed out" and 時刻 > 開始).時刻 - 開始` (`開始` a column of the
+     pivot). `last(… and 時刻 < …)` is what came before. So "19 seconds after" in a page is a quote, not a number typed.
    - each writer's longest silence: `全体 show 最長 = max(next(時刻) - 時刻) by 発信` (in what `by`
      adds up, `next` is the next row of the same group, as in a table of that writer alone; the same
      in a pivot's `col`)
@@ -289,7 +306,7 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    ````
    page 所見
      ```md
-     As of {{ asof() }}: PAT sent {{ count(全体 where 接続 = "PAT" and 日 = 2026-11-05 and 方式 != empty) }}
+     Logs to {{ text(max(全体.時刻), "yyyy-MM-dd HH:mm") }}: PAT sent {{ count(全体 where 接続 = "PAT" and 日 = 2026-11-05 and 方式 != empty) }}
      requests on 2026-11-05; {{ count(全体 where 接続 = "PAT" and 状態 = 401) }} came back 401.
      ```
 

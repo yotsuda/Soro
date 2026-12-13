@@ -9,7 +9,12 @@ public static class TextReport
     /// changed, after the edit, DESIGN.md §11.106).</param>
     /// <param name="same">The pages an edit left as they were, of a book whose tables it changed none of: named, not given
     /// again (DESIGN.md §11.115).</param>
-    public static string Render(Workbook wb, int maxRows = 20, IReadOnlySet<string>? whole = null, IReadOnlySet<string>? same = null)
+    /// <param name="edited">The pages an edit changed lines of, and nothing they quote: each with the lines it had before.
+    /// The lines that are new are given, as they are shown; the rest is as it was (DESIGN.md §11.130).</param>
+    /// <param name="known">The findings the book had before the edit (<see cref="KeyOf"/>): those are counted, not said
+    /// again; the new ones are said, and those that are gone.</param>
+    public static string Render(Workbook wb, int maxRows = 20, IReadOnlySet<string>? whole = null, IReadOnlySet<string>? same = null,
+        IReadOnlyDictionary<string, HashSet<string>>? edited = null, IReadOnlySet<string>? known = null)
     {
         var sb = new StringBuilder();
         if (wb.Decl.Title != null) sb.AppendLine($"book {wb.Decl.Title}");
@@ -35,7 +40,9 @@ public static class TextReport
             // whose days and sources had no row. DESIGN.md §11.113.)
             int standing = t.Groups is { Sets.Length: >= 2 } groups ? Enumerable.Range(0, t.RowCount).Count(r => groups.Rows(r).Count > 0) : t.RowCount;
             var left = new List<string>();
-            if (t.RowCount > standing) left.Add($"{t.RowCount - standing:#,0} combinations no row stands behind are left out");
+            // (Said of a table given with its rows: of one given by its columns, at every edit of a page, it was a number
+            // nobody asked for.)
+            if (t.RowCount > standing && !(maxRows == 0 || whole != null && !whole.Contains(t.Name))) left.Add($"{t.RowCount - standing:#,0} combinations no row stands behind are left out");
             if (standing > listed.Count) left.Add($"the first {listed.Count:#,0} of {standing:#,0}, as `top` says");
             sb.AppendLine($"{(t.Decl.IsPivot ? "pivot" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}"
                 + (left.Count > 0 ? $" ({string.Join("; ", left)})" : ""));
@@ -87,6 +94,33 @@ public static class TextReport
         {
             sb.AppendLine();
             if (same?.Contains(p.Name) == true) { sb.AppendLine($"page {p.Name}: as it was (soro_readBook gives it)"); continue; }
+            if (edited != null && edited.TryGetValue(p.Name, out var before))
+            {
+                // The lines of the page that are new, as they are shown (a table quoted on one: all of it), each after
+                // `…` where lines as before stand between.
+                var said = new StringBuilder();
+                int given = 0;
+                foreach (var text in p.Texts)
+                {
+                    var written = text.Text.Split('\n');
+                    var (shown, from) = wb.Embedded(text.Text);
+                    var lines = shown.Split('\n');
+                    bool skipped = false;
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        int of = from == null ? i : from[i];
+                        if (of < 0 || of >= written.Length || written[of].Trim().Length == 0 || before.Contains(written[of].Trim())) { skipped = true; continue; }
+                        if (skipped) said.AppendLine("  | …");
+                        skipped = false;
+                        said.AppendLine(lines[i].Length == 0 ? "  |" : $"  | {lines[i]}");
+                        given++;
+                    }
+                    if (skipped && given > 0) said.AppendLine("  | …");
+                }
+                sb.AppendLine(given == 0 ? $"page {p.Name}: lines were taken out; the rest is as it was (soro_readBook gives it)" : $"page {p.Name}: the lines that are new; the rest is as it was (soro_readBook gives it)");
+                sb.Append(said);
+                continue;
+            }
             sb.AppendLine($"page {p.Name}");
             Texts(sb, wb, p.Texts);
         }
@@ -111,9 +145,12 @@ public static class TextReport
         }
 
         sb.AppendLine();
-        sb.Append(Findings(wb));
+        sb.Append(Findings(wb, known));
         return sb.ToString();
     }
+
+    /// <summary>A finding without its line: the same finding, wherever the lines above it have moved it to.</summary>
+    public static string KeyOf(Diagnostic d) => (d with { Line = 0 }).ToString();
 
     // A grid of cells that are text already (a view, a chart's numbers), lined up as a table's is.
     internal static void Plain(StringBuilder sb, List<string> names, List<bool> right, List<string[]> rows, int total)
@@ -126,7 +163,9 @@ public static class TextReport
     }
 
     /// <summary>How the checks came out, and every finding.</summary>
-    public static string Findings(Workbook wb)
+    /// <param name="known">The findings the book had before an edit (<see cref="KeyOf"/>; not those of what its texts
+    /// quote, which are of the texts given): counted, not said again. The new ones are said, and those that are gone.</param>
+    public static string Findings(Workbook wb, IReadOnlySet<string>? known = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"checks: {wb.Checks.Count(c => c.Passed)} of {wb.Checks.Count} hold");
@@ -154,6 +193,19 @@ public static class TextReport
         }
         // (And what the texts given above asked in `{{ }}` and were not answered: with its line, among the findings.)
         var all = Variants.All(wb);
+        if (known != null)
+        {
+            // (An edit of three lines gave every finding of the book again: what the edit did was to be found among them.)
+            var quoted = wb.QuoteFindings().Select(KeyOf).ToHashSet();
+            var now = all.Select(KeyOf).Where(k => !quoted.Contains(k)).ToHashSet();
+            var fresh = all.Where(d => !known.Contains(KeyOf(d))).ToList();
+            var gone = known.Where(k => !now.Contains(k)).ToList();
+            sb.AppendLine();
+            sb.AppendLine($"findings: {all.Count - fresh.Count:#,0} as before the edit (soro_readBook gives them), {fresh.Count:#,0} new or of the texts given, {gone.Count:#,0} gone");
+            foreach (var d in fresh) sb.AppendLine(Finding(d));
+            foreach (var k in gone) sb.AppendLine("gone: " + OneLine(k, 200));
+            return sb.ToString();
+        }
         if (all.Count > 0)
         {
             sb.AppendLine();
@@ -189,6 +241,8 @@ public static class TextReport
     {
         // (only: those of its columns, in that order; else all of them.)
         var columns = only ?? t.Shown;
+        // (Asked for among the columns, `show 時刻, at`: it stands where it was asked for, once.)
+        places = places && !columns.Any(c => c.Name == "at");
         string[] Extra(string text) => places ? [text] : [];
         var lines = new List<string[]>();
         lines.Add([.. columns.Select(c => c.Name), .. Extra("at")]);

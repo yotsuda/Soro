@@ -1163,11 +1163,26 @@ public class LogReadingTests
     }
 
     [Fact]
-    public void Levels_compared_by_their_letters_are_said_with_the_levels_to_write()
+    public void Levels_are_compared_by_how_grave_they_are()
     {
-        var wb = new Workbook(TwoWritersBook + "  col 重 = level(重さ)\nvalue 上 = count(t where 重 in (\"Warn\", \"Error\", \"Fatal\"))\nvalue 誤 = count(t where 重 >= \"Warn\")\n", TwoWriters());
+        // (By their letters "Error" and "Fatal" came before "Warn"; it was refused then, and `in (…)` written each time:
+        // four times in one book. DESIGN.md §11.112, §11.130.)
+        var wb = new Workbook(TwoWritersBook + "  col 重 = level(重さ)\nvalue 上 = count(t where 重 in (\"Warn\", \"Error\", \"Fatal\"))\nvalue 以上 = count(t where 重 >= \"Warn\")\nvalue 未満 = count(t where 重 < \"Warn\")\nvalue 最大 = max(t.重)\n", TwoWriters());
         Assert.Equal("3", wb.Format(wb.Evaluate("上")).Trim());
-        Assert.Contains("重 in (\"Warn\", \"Error\", \"Fatal\")", Assert.IsType<ErrorValue>(wb.Evaluate("誤")).Message);
+        Assert.Equal("3", wb.Format(wb.Evaluate("以上")).Trim());
+        Assert.Equal(wb.FindTable("t")!.RowCount - 3, ((NumberValue)wb.Evaluate("未満")).N);
+        Assert.Equal("Fatal", wb.Format(wb.Evaluate("最大")).Trim('"'));
+        // A level as the log writes it, not as `level()` does: said, not compared by its letters.
+        Assert.Contains("\"Warn\", not \"WARNING\"", Assert.IsType<ErrorValue>(wb.Evaluate("count(t where 重 >= \"WARNING\")")).Message);
+        // Listed in that order: by a pivot, across one, and by `sort`.
+        var across = wb.Query("t show count() by 重");
+        var listed = new Workbook(TwoWritersBook + "  col 重 = level(重さ)\npivot p from t\n  rows 発信\n  across 重\n  cell count()\ntable s from t\n  sort 重 desc\n", TwoWriters());
+        var names = listed.FindTable("p")!.Columns.Where(c => c.Kind == ColumnKind.Cell).Select(c => c.Name).ToList();
+        Assert.Equal(names.OrderBy(n => Array.IndexOf(new[] { "Trace", "Debug", "Info", "Warn", "Error", "Fatal" }, n)), names);
+        Assert.Equal("Fatal", listed.Format(listed.GetCell(listed.FindTable("s")!, 0, listed.FindTable("s")!.Find("重")!)).Trim());
+        // Written out to Excel, which compares letters: as values.
+        var book = new Workbook(TwoWritersBook + "  col 重 = level(重さ)\n  col 重い = 重 >= \"Warn\"\n", TwoWriters());
+        Assert.Throws<NotSupportedException>(() => new ExcelFormula(book, x => x.Name, v => v).ForColumn(book.FindTable("t")!, book.FindTable("t")!.Find("重い")!));
     }
 
     [Fact]

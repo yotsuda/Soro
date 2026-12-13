@@ -154,8 +154,10 @@ public class PatternRowsTests
         // The text stands in the file: the 0 is not the whole answer, and it says so. Of the table, of one made from it,
         // of a formula over the column.
         foreach (var asked in new[] { "count(t where 内容 has \"far away\")", "t where 内容 has \"far away\"", "t show count() where 内容 has \"far away\" by 重さ",
-            "count(u where 内容 has \"far away\")", "count(u where 始まり has \"far away\")", "t show match(内容, \"away\")", "count(v where v.内容 has \"far away\")" })
+            "count(u where 内容 has \"far away\")", "t show match(内容, \"away\")", "count(v where v.内容 has \"far away\")" })
             Assert.StartsWith("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of t (t at a.log:2 gives the first whole).)\n", wb.Query(asked));
+        // Through a column of the first line: of the rows whose first line is itself the long one (here, both).
+        Assert.StartsWith("(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 2 rows of t whose first line is itself cut (t at a.log:2 gives the first whole).)\n", wb.Query("count(u where 始まり has \"far away\")"));
         Assert.Contains("far away", wb.Query("t at a.log:2"));
         // Not of a question that looks through another column, or through none; nor of a word in quotes.
         foreach (var asked in new[] { "count(t)", "count(t where 重さ has \"INFO\")", "t where 重さ = \"内容 has\"", "t show 時刻, 内容" })

@@ -102,6 +102,7 @@ public sealed partial class Workbook
             .GetAlternateLookup<ReadOnlySpan<char>>();
 
     // Where a level stands among them, of the word level() gives for it (`Warn`: 3); null for any other text.
+    internal static bool IsLevel(string text) => LevelRank(text) != null;
     static int? LevelRank(string text) => Array.FindIndex(LogLevels, l => l.Level == text) is >= 0 and var i ? i : null;
 
     // A format of a length of time as .NET writes it, with the letters that are no part of it quoted for it (`d日h時間`).
