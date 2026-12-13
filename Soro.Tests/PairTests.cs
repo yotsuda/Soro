@@ -106,4 +106,20 @@ public class PairTests
         Assert.Equal(4, same.FindTable("ジョブ")!.RowCount);
         Assert.Equal("2026-12-01 10:00:20", Cell(same, "実行", 2, "t"));
     }
+
+    [Fact]
+    public void What_the_row_that_ends_a_pair_holds_is_read_by_end_and_its_column()
+    {
+        // (How it ended, what it came to: a column only the row that ends fills. DESIGN.md §11.142.)
+        var wb = Book(Pair + "  col 秒 = end.E\n  col 終わりの文 = upper(end.msg)\n");
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["12", "", "", "9"], Column(wb, "ジョブ", "秒"));
+        Assert.Equal(["END A", "", "", "END A"], Column(wb, "ジョブ", "終わりの文"));
+        Assert.Equal(["id", "開始", "終了", "所要", "秒", "終わりの文"], wb.FindTable("ジョブ")!.Shown.Select(c => c.Name));
+        // In its `where` too; a text that says "end.E" is a text.
+        var kept = Book(Pair + "  where end.E > 10\n  col 文 = \"end.E\"\n");
+        Assert.DoesNotContain(kept.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(["2026-12-01 10:00:00"], Column(kept, "ジョブ", "開始"));
+        Assert.Equal(["end.E"], Column(kept, "ジョブ", "文"));
+    }
 }

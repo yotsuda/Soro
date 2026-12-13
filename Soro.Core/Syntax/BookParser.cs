@@ -136,6 +136,15 @@ public static partial class BookParser
         public void Finish()
         {
             foreach (var pair in Book.Tables.Where(t => t.IsPair)) Pair(pair);
+            foreach (var pivot in Book.Tables.Where(t => t.IsPivot))
+                foreach (var c in pivot.Cols.Where(c => c.OfSource != null))
+                {
+                    var from = Book.Tables.FirstOrDefault(t => t.Name == pivot.SourceTable && !t.IsPivot);
+                    if (pivot.PivotEvery.Count == 0)
+                        Say(c.At, "SR110", $"`of {c.OfSource}` leaves a column empty before the first row '{c.OfSource}' has and after its last, of a pivot whose rows run without a gap: `rows 日 = 時刻.date every day`. Here every row has rows of its own: write the column without it");
+                    else if (from is { Parts.Count: > 0 } && from.Parts.All(p => p.Alias != c.OfSource))
+                        Say(c.At, "SR110", $"'{c.OfSource}' is no source of '{from.Name}' (sources: {string.Join(", ", from.Parts.Select(p => p.Alias))})");
+                }
             foreach (var t in Book.Tables.Where(t => t.Day != null && t.Clocks.Length == 0))
                 Say(t.DayAt!, "SR110", "`day` gives a day to the times a format reads as {NAME:time}: format \"{時刻:time} [{重さ}] {内容}\"");
             foreach (var pivot in Book.Tables.Where(t => t.IsPivot && t.PivotRowsMade.Count > 0))
@@ -189,6 +198,16 @@ public static partial class BookParser
             string by = pair.PairBy.Count > 0 ? " by " + string.Join(", ", pair.PairBy) : "";
             string either = $"({starts.Text}) or ({ends.Text})";
             pair.PairLost = $"{pair.Name}_{endName}_alone";
+            // `end.COLUMN` in what the pair calculates: that column of the row that ends it (how it ended, what it
+            // came to), empty where none does. A column its source calculates for it, as its two times are, by the name
+            // of the `end` and the column's. DESIGN.md §11.142.
+            var ofEnd = new Dictionary<string, string>();
+            string OfEnd(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"""[^""]*""|(?<![\p{L}\p{Nd}_.])end\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)",
+                m => m.Groups[1].Success ? ofEnd[m.Groups[1].Value] = $"{endName}_{m.Groups[1].Value}" : m.Value);
+            for (int i = 0; i < pair.Cols.Count; i++)
+                if (pair.Cols[i] is { Formula: { } said } col && OfEnd(said.Text) is var read && read != said.Text)
+                    pair.Cols[i] = col.At.Read($"col {col.Name} = {read}", () => new ColDecl(col.Name, col.At) { TypeText = col.TypeText, Formula = ExprParser.Parse(read), Note = col.Note });
+            if (pair.Where is { } narrowed && OfEnd(narrowed.Text) is var kept2 && kept2 != narrowed.Text) pair.Where = ExprParser.Parse(kept2);
             (string Name, string Formula, Statement At)[] made =
             [
                 (startName, $"if({starts.Text}, {time}, empty)", startAt),
@@ -197,7 +216,7 @@ public static partial class BookParser
             ];
             try
             {
-                foreach (var (name, formula, at) in made)
+                foreach (var (name, formula, at) in made.Concat(ofEnd.Select(e => (e.Value, $"if({starts.Text}, next(if({ends.Text}, {e.Key}, empty) where {either}{by}), empty)", endAt))))
                 {
                     var col = at.Read($"pair {name} = {formula}", () => new ColDecl(name, at) { Formula = ExprParser.Parse(formula), OfNoRow = name == endName });
                     if (source == null) continue;
@@ -763,7 +782,11 @@ public static partial class BookParser
                     ColDecl col, placed;
                     try
                     {
-                        col = s.Read("col", () => Col(rest, s));
+                        // (`… of SOURCE` at the end of a pivot's column: see ColDecl.OfSource.)
+                        var ofSource = table.IsPivot ? System.Text.RegularExpressions.Regex.Match(rest, @"^(.*=.*\S)\s+of\s+([\p{L}_][\p{L}\p{Nd}_]*)$") : System.Text.RegularExpressions.Match.Empty;
+                        col = ofSource.Success
+                            ? s.Read("col of", () => Col(ofSource.Groups[1].Value, s) is var c ? new ColDecl(c.Name, c.At) { TypeText = c.TypeText, Formula = c.Formula, Note = c.Note, OfSource = ofSource.Groups[2].Value } : null!)
+                            : s.Read("col", () => Col(rest, s));
                         placed = Sourced(table, col);
                     }
                     catch (SyntaxException)

@@ -110,4 +110,24 @@ public class TwentyThirdTimeTests
         File.Delete(path);
         Assert.Contains("pair ジョブ", BookWriter.Propose(path, Book + page, null, brief: true).Message);
     }
+
+    [Fact]
+    public void A_column_of_a_pivot_said_to_be_of_one_source_is_empty_outside_the_days_that_source_has()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 [INFO] a\n2026-12-05 10:00:00 [INFO] a\n", new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir, "b.log"), "2026-12-02 10:00:00 [INFO] beat\n2026-12-04 10:00:00 [INFO] other\n", new UTF8Encoding(false));
+        const string logs = "table a from a.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\ntable b from b.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\ntable 全体 from a, b\n  col 時刻\n  col 内容\n";
+        // (The same `if(日 < robotの初日, empty, …)` was written on three columns, with a value at the margin for it, and
+        // the days after the log's last were not kept empty at all.)
+        var wb = new Workbook(logs + "pivot 日別 from 全体\n  rows 日 = 時刻.date every day\n  col 全部 = count()\n  col 心拍 = count(where 内容 has \"beat\") of b\n", dir);
+        Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => d.Message)));
+        var t = wb.FindTable("日別")!;
+        Assert.Equal(["", "1", "0", "0", ""], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(t, r, t.Find("心拍")!))));
+        Assert.Equal(["1", "1", "0", "1", "1"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(t, r, t.Find("全部")!))));
+        // What it is of must be a source, and the rows must run without a gap: said.
+        string Said(string pivot) => string.Join(" | ", new Workbook(logs + pivot, dir).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
+        Assert.Contains("'c' is no source of '全体' (sources: a, b)", Said("pivot 日別 from 全体\n  rows 日 = 時刻.date every day\n  col 心拍 = count() of c\n"));
+        Assert.Contains("of a pivot whose rows run without a gap", Said("pivot 日別 from 全体\n  rows 日 = 時刻.date\n  col 心拍 = count() of b\n"));
+    }
 }

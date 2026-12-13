@@ -296,19 +296,18 @@ version's last row is and the next's first is not; an update is where a version 
 **A day nothing happened** is no row of a question grouped `by`. A pivot has it, with 0:
 
 ```
-value 記録の初日 = min(robot.時刻).date
 pivot 日別 from 全体
   rows 日 = 時刻.date every day
   across 元
   cell count()
-  col 心拍 = if(日 < 記録の初日, empty, count(where 内容 has "HeartbeatV2"))
+  col 心拍 = count(where 内容 has "HeartbeatV2") of robot
 ```
 
 - Spread across the sources (`across 元`), each column is empty outside its own first and last day:
   a log written in turn begins where its oldest file begins, and a 0 before that is "no row left",
   not "nothing happened".
-- In a `col` over several logs, leave such days empty with a value at the margin, as above (not
-  `min(robot.時刻)` in the pivot, which there is of each day's own rows).
+- A `col` of one log among several: `… of robot` at its end leaves it empty before that log's first
+  day and after its last, as `across 元` does of its columns.
 
 ### 6. Leave a book that answers, not the rows
 

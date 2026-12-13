@@ -129,6 +129,7 @@ public sealed partial class Workbook
                 ColumnKind.Data => CutAt(ParseData(c.Raw![row], c), t, row),
                 // (A day before the first row of what the column is of, or after its last: nothing is known of it there.)
                 ColumnKind.Cell when Beyond(t, row, c.CellIndex) => EmptyValue.Instance,
+                _ when c.Decl?.OfSource is { } of && t.Decl.IsPivot && BeyondOf(t, row, of) => EmptyValue.Instance,
                 _ => ApplyType(Eval(c.Decl!.Formula!.Root, RowCtx(t, row, c.Decl.Formula, null, c)), c),
             };
         }
@@ -155,6 +156,33 @@ public sealed partial class Workbook
     // left of: "nothing happened", where nothing is known. Asked for three times. DESIGN.md §11.131.)
     // For each spread value of such a pivot: the first and the last place, among the days (or months), it has a row at.
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, Tuple<int, int, int[], int[]>?> _reach = new();
+
+    // The same of a column said to be of one source, `col 心拍 = count(where …) of robot`: the first and the last key
+    // (a day, a month) that source has a row at, as the keys are written; outside them the column is empty.
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, System.Collections.Concurrent.ConcurrentDictionary<string, Tuple<string, string>>> _reachOf = new();
+    static readonly Formula SourceOfRow = ExprParser.Parse("source()");
+
+    bool BeyondOf(TableData t, int row, string source)
+    {
+        if (t.Decl.PivotRows.FirstOrDefault(t.Decl.PivotEvery.ContainsKey) is not { } keyName || t.Source is not { } rows || t.Find(keyName) is not { } key) return false;
+        var reach = _reachOf.GetValue(t, _ => new()).GetOrAdd(source, _ =>
+        {
+            string? first = null, last = null;
+            if (rows.Find(_madeFor.GetValueOrDefault((t.Name, keyName), keyName)) is { } at)
+                for (int r = 0; r < rows.RowCount; r++)
+                {
+                    if (Eval(SourceOfRow.Root, RowCtx(rows, r, SourceOfRow, null)) is not TextValue { S: var of } || of != source) continue;
+                    string k = KeyText(GetCell(rows, r, at));
+                    if (k.Length == 0) continue;
+                    if (first == null || string.CompareOrdinal(k, first) < 0) first = k;
+                    if (last == null || string.CompareOrdinal(k, last) > 0) last = k;
+                }
+            // (No row of it at all: empty everywhere.)
+            return Tuple.Create(first ?? "￿", last ?? "");
+        });
+        string mine = KeyText(GetCell(t, row, key));
+        return string.CompareOrdinal(mine, reach.Item1) < 0 || string.CompareOrdinal(mine, reach.Item2) > 0;
+    }
 
     bool Beyond(TableData t, int row, int cell)
     {

@@ -416,6 +416,8 @@ pair ジョブ from 実行
 - The other columns are those of the row that begins. Shown: `by`, the two times, its `col`s
   (`show *` for all).
 - `where`, `sort`, `top`, `show`, `hide`, `total`, `check`, `warn`, `mark`, `note` as under a table.
+- `end.COLUMN` in a `col` or a `where` of the pair: that column of the row that ends it (how it
+  ended, what it came to), empty where none does: `col 秒 = end.totalExecutionTimeInSeconds`.
 - Ends with nothing begun before them are in no row, and are counted (SR262).
 
 
@@ -505,8 +507,9 @@ pivot 損益 from 取引
   each column so from its own first day to its last, and empty outside them (a log that keeps fewer days
   than the others is not at 0 where nothing is left of it). (Of a `col`, a 0 says
   that no row was found, not that the log was being written: of a table of several sources, where one
-  of them keeps fewer days than the others, say what is not known as empty,
-  `value 記録の初日 = min(robot.時刻).date` at the margin and `col 心拍 = if(日 < 記録の初日, empty, count(where 内容 has "HeartbeatV2"))`.)
+  of them keeps fewer days than the others, say which source the column is of, at its end:
+  `col 心拍 = count(where 内容 has "HeartbeatV2") of robot` is empty before the first day `robot` has
+  a row at and after its last.)
 - `across COLUMN` with `cell EXPRESSION` (the word a view spreads by, too): each value of the column becomes a column holding the cell
   expression over the rows behind it. Leave both out for a plain summary.
 - `col NAME = EXPRESSION`: one value for the row. An aggregate runs over all the rows behind the
