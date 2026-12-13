@@ -219,6 +219,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   keeps the groups a condition holds of, said by the names of what is shown; a list of rows is put in
   order by a name `show` gives a formula (`show 時刻, 長 = len(内容) sort 長 desc`). `lineCount()` is how
   many lines of its file a row is, with those under it: how much of a log one exception takes.
+- **What begins and ends is a row**: `pair ジョブ from 実行` with `start 開始 = …`, `end 終了 = …` and `by jobId`
+  under it is a row for each job begun, with when it ended and how long it took; what never ended has
+  no end, and an end with nothing begun before it is counted.
 - **A long row of a log is searched whole**: a row shows 500 characters of the lines under it (a stack
   trace), and what searches the column or reads it to its end (`has`, `ends`, `match`, `exception`,
   `firstLine`) reads the row from its file, all of it. What a page asks in `{{ }}` and is not answered

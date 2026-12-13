@@ -510,7 +510,7 @@ public sealed partial class Workbook
         CountCut();
         SayCutSearches();
         SayTypedTimes();
-        SayOutOfOrder();
+        SayOutOfOrder(); SayPairs();
 
         // A column of the name of a value: only a formula of the table that says the name alone could mean either, and is
         // said; one that says neither is no matter (DESIGN.md §11.102). Of the name of a table (a pivot ジョブ by a column
@@ -810,7 +810,15 @@ public sealed partial class Workbook
         t.RowCount = t.RowMap?.Length ?? source.RowCount;
         // (Not those a pivot calculates in the source for its `rows`: their name is the pivot's, hidden in the source, and
         // a table made from it that has a column of that name of its own was refused, SR204. DESIGN.md §11.111.)
-        foreach (var c in source.Columns.Where(c => !source.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl)))) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
+        // (And of a pair, those its source calculates for it, by the names the pair gives them: its two columns.)
+        foreach (var c in source.Columns)
+        {
+            var made = source.Decl.ForPivots.FirstOrDefault(p => ReferenceEquals(p.Col, c.Decl));
+            bool own = made.Col != null && t.Decl.IsPair && made.Pivot == t.Name && made.Col.Name != t.Decl.PairLost;
+            if (made.Col != null && !own) continue;
+            if (!own && t.Decl.IsPair && (c.Name == t.Decl.PairStart?.Name || c.Name == t.Decl.PairEnd?.Name)) continue;
+            t.Columns.Add(new Column(own ? made.Col!.Name : c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
+        }
     }
 
     // The table without a name under one that reads a file (or has rows in the book) and chooses some of them: it reads

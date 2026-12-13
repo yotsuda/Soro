@@ -79,9 +79,11 @@ public static partial class BookParser
 
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "readonly", "mask", "colors", "style"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "readonly", "mask", "colors", "style"];
     internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
+
+    internal static readonly string[] PairWords = ["by", "start", "end", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
 
     // What the statements are put together into, one after another, and what cannot be read of them.
     sealed class Reader
@@ -133,6 +135,7 @@ public static partial class BookParser
         // What is put together of the whole book: the columns a pivot's `rows` calculates go into its source.
         public void Finish()
         {
+            foreach (var pair in Book.Tables.Where(t => t.IsPair)) Pair(pair);
             foreach (var t in Book.Tables.Where(t => t.Day != null && t.Clocks.Length == 0))
                 Say(t.DayAt!, "SR110", "`day` gives a day to the times a format reads as {NAME:time}: format \"{時刻:time} [{重さ}] {内容}\"");
             foreach (var pivot in Book.Tables.Where(t => t.IsPivot && t.PivotRowsMade.Count > 0))
@@ -158,6 +161,64 @@ public static partial class BookParser
                     source.Cols.AddRange(pivot.PivotRowsMade);
                     source.ForPivots.AddRange(pivot.PivotRowsMade.Select(c => (c, pivot.Name)));
                 }
+        }
+
+        // A pair, read as what it is made of: columns its source calculates for it (the time of a row that begins; on that
+        // row, the time of the row that ends it), and a table of the rows that begin. The row that ends one is the next
+        // that ends, of the same `by`, before another begins: what begins twice is twice begun, the first not ended.
+        // (`ended`: nothing found is no row, so `終了 - 開始` of what did not end is empty and no mistake.)
+        void Pair(TableDecl pair)
+        {
+            if (pair.PairStart is not var (startName, starts, startAt) || pair.PairEnd is not var (endName, ends, endAt))
+            {
+                Say(pair.At, "SR110", "a pair says what begins and what ends: `start 開始 = CONDITION` and `end 終了 = CONDITION` under it (rows of its source; the two columns hold their times), and `by COLUMN` for what joins them");
+                pair.IsPair = false;
+                pair.Where ??= ExprParser.Parse("false");
+                return;
+            }
+            if (startName == endName) { Say(endAt, "SR110", $"the two columns of a pair have two names: '{startName}' is its start"); return; }
+            var source = Book.Tables.FirstOrDefault(t => t.Name == pair.SourceTable && !t.IsPivot);
+            string? time = pair.PairTime;
+            for (var under = source; time == null && under != null; under = under.SourceTable is { } from && from != under.Name ? Book.Tables.FirstOrDefault(t => t.Name == from) : null)
+                time = under.Times.Concat(under.Day != null ? under.Clocks : []).FirstOrDefault() ?? under.Cols.FirstOrDefault(c => c.TypeText == "datetime" && c.Formula == null)?.Name;
+            if (time == null)
+            {
+                Say(pair.At, "SR110", $"a pair holds the times of its rows: say the column of '{pair.SourceTable}' they are in, `time COLUMN` under it (its `format` names none as {{NAME:datetime}})");
+                time = startName;
+            }
+            string by = pair.PairBy.Count > 0 ? " by " + string.Join(", ", pair.PairBy) : "";
+            string either = $"({starts.Text}) or ({ends.Text})";
+            pair.PairLost = $"{pair.Name}_{endName}_alone";
+            (string Name, string Formula, Statement At)[] made =
+            [
+                (startName, $"if({starts.Text}, {time}, empty)", startAt),
+                (endName, $"if({starts.Text}, ended(next(if({ends.Text}, {time}, empty) where {either}{by})), empty)", endAt),
+                (pair.PairLost, $"({ends.Text}) and not ({starts.Text}) and (prev(if({starts.Text}, 1, 0) where {either}{by}) ?? 0) = 0", endAt),
+            ];
+            try
+            {
+                foreach (var (name, formula, at) in made)
+                {
+                    var col = at.Read($"pair {name} = {formula}", () => new ColDecl(name, at) { Formula = ExprParser.Parse(formula), OfNoRow = name == endName });
+                    if (source == null) continue;
+                    source.Cols.Add(col);
+                    source.ForPivots.Add((col, pair.Name));
+                }
+                pair.Where = pair.Where is { } kept ? ExprParser.Parse($"({starts.Text}) and ({kept.Text})") : starts;
+            }
+            catch (SyntaxException ex)
+            {
+                Say(startAt, "SR110", ex.Message);
+                pair.Where = ExprParser.Parse("false");
+            }
+            pair.WhereLines.Insert(0, startAt);
+            // Shown: what joins the two, their times, and what the pair calculates. The other columns of the row that
+            // begins are there to calculate with, and to show (`show *`).
+            if (pair.Show.Count == 0)
+            {
+                pair.Show.AddRange(pair.PairBy.Append(startName).Append(endName).Concat(pair.Cols.Select(c => c.Name)).Distinct());
+                pair.ShowAt = startAt;
+            }
         }
 
         void Say(Statement s, string code, string message, int inner = 0) => Said.Add((s, inner, new Diagnostic(code, Severity.Error, message, 0)));
@@ -477,6 +538,17 @@ public static partial class BookParser
                     book.Checks.Add(s.Read("warn", () => Check(rest, s, true)));
                     return null;
 
+                // pair NAME from TABLE: what the rows of a log begin and end, a row each (DESIGN.md §11.135).
+                case "pair":
+                {
+                    var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException("write: pair NAME from TABLE, and under it `start NAME = CONDITION` (a row that begins), `end NAME = CONDITION` (a row that ends), `by COLUMN` (what joins the two)");
+                    var pair = new TableDecl(RequireName(parts[0]), s) { IsPair = true, SourceTable = RequireName(parts[2]) };
+                    pair.Shape.Add(s);
+                    book.Tables.Add(pair);
+                    return pair;
+                }
+
                 case "scenario":
                 {
                     // scenario NAME: the book with other values, see ScenarioDecl.
@@ -579,6 +651,39 @@ public static partial class BookParser
             // column's own line. DESIGN.md §11.102.)
             if (indent >= 4 && _lastCol is { } above && table.Parts.Count > 1 && keyword is "else" or "default" or "otherwise" or "_" && IsAssigned(rest))
                 throw new SyntaxException($"what '{above.Name}' is in the sources not named under it is the formula on its own line: col {above.Name} = {rest[1..].Trim()}, then a line for each source it differs in ({table.Parts[0].Alias} = …)");
+
+            if (table.IsPair)
+            {
+                const string how = "under pair: `start 開始 = CONDITION` (a row of the source that begins; the column holds its time), `end 終了 = CONDITION` (a row that ends), `by COLUMN` (what the two have alike, a job's id), `time COLUMN` (the column of times, where the source's `format` does not say it)";
+                (string, Formula, Statement) Edge(string word)
+                {
+                    int eq = rest.IndexOf('=');
+                    if (eq <= 0 || !Lexer.IsName(rest[..eq].Trim())) throw new SyntaxException($"write: {word} NAME = CONDITION (the rows of '{table.SourceTable}' that {(word == "start" ? "begin" : "end")}; NAME is the column of their times). {how}");
+                    var name = RequireColumn(rest[..eq].Trim());
+                    return (name, s.Read("formula", () => ExprParser.Parse(rest[(eq + 1)..].Trim())), s);
+                }
+                switch (keyword)
+                {
+                    case "by":
+                        table.PairBy.AddRange(Names(rest));
+                        return null;
+                    case "start":
+                        if (table.PairStart != null) throw new SyntaxException("a pair has one `start`: rows that begin in several ways are one condition, with `or`");
+                        table.PairStart = Edge("start");
+                        return null;
+                    case "end":
+                        if (table.PairEnd != null) throw new SyntaxException("a pair has one `end`: rows that end in several ways are one condition, with `or`");
+                        table.PairEnd = Edge("end");
+                        return null;
+                    case "time":
+                        if (table.PairTime != null) throw new SyntaxException("`time` is said once for a pair");
+                        table.PairTime = RequireColumn(rest);
+                        return null;
+                }
+                if (!PairWords.Contains(keyword)) throw new SyntaxException($"'{keyword}' does not stand under pair ({string.Join(", ", PairWords)}). {how}");
+            }
+            else if (keyword is "start" or "end" or "time" or "by")
+                throw new SyntaxException($"'{keyword}' belongs under pair: `pair NAME from TABLE` is a row for each row that begins something, with the time of the row that ends it (under {(table.IsPivot ? "pivot: " + pivotWords : "table: " + tableWords)})");
 
             switch (keyword)
             {
@@ -748,6 +853,7 @@ public static partial class BookParser
                     table.Pattern = PatternRows.Check(PatternRows.FromFormat(text[1..^1]));
                     table.Clocks = PatternRows.Clocks(text[1..^1]);
                     table.Levels = PatternRows.Levels(text[1..^1]);
+                    table.Times = PatternRows.Times(text[1..^1]);
                     return null;
                 }
 
@@ -847,7 +953,7 @@ public static partial class BookParser
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };

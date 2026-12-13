@@ -205,6 +205,9 @@ public static partial class PatternRows
     /// <summary>The columns a format reads as times of a day: `{時刻:time}`.</summary>
     public static string[] Clocks(string format) => Typed(format, "time");
 
+    /// <summary>The columns a format reads as a day and a time: `{時刻:datetime}`.</summary>
+    public static string[] Times(string format) => Typed(format, "datetime");
+
     /// <summary>The columns a format reads as levels: `[{重さ:level}]`.</summary>
     public static string[] Levels(string format) => Typed(format, "level");
 

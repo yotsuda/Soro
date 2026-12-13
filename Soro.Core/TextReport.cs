@@ -52,7 +52,7 @@ public static class TextReport
             // (The combinations no row stands behind are not counted here: "2,128 combinations no row stands behind are
             // left out" was a number nobody asked for, and not understood. The rows listed are those there are. §11.131.)
             if (standing > listed.Count) left.Add($"the first {listed.Count:#,0} of {standing:#,0}, as `top` says");
-            sb.AppendLine($"{(t.Decl.IsPivot ? "pivot" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}"
+            sb.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}"
                 + (left.Count > 0 ? $" ({string.Join("; ", left)})" : ""));
             Texts(sb, wb, t.Decl.Texts);
             // (Of a table read by a pattern: what each group is read as, so no formula is written to make what is there:
@@ -73,7 +73,7 @@ public static class TextReport
             // DESIGN.md §11.104.)
             var forPivots = t.Columns.Except(t.Shown).Where(c => t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl))).ToList();
             var hidden = t.Columns.Except(t.Shown).Except(forPivots).Select(c => c.Name)
-                .Concat(forPivots.GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Name))} (for pivot {g.Key})")).ToList();
+                .Concat(forPivots.GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Name))} (for {(wb.Tables.Any(p => p.Name == g.Key && p.Decl.IsPair) ? "pair" : "pivot")} {g.Key})")).ToList();
             // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
             if ((maxRows == 0 || mostOfFiles != null && t.Shown.Count > MostColumnsShown && !t.Decl.IsPivot && wb.OverFile(t) != null) && t.Columns.Count > 0) { sb.AppendLine("  columns: " + string.Join(", ", t.Shown.Select(c => c.Name)) + (hidden.Count > 0 ? $" (not shown: {string.Join(", ", hidden)})" : "")); continue; }
             if (hidden.Count > 0 && t.Columns.Count > 0) sb.AppendLine($"  not shown: {string.Join(", ", hidden)}");

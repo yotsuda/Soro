@@ -106,6 +106,8 @@ public sealed class ColDecl(string name, Statement at)
     /// </summary>
     public List<Formula>? ByPart { get; init; }
     public string? Note { get; init; }
+    /// <summary>Of the column of a pair that holds the time of the row that ends: empty, it is of no row (what is taken from it is empty, and no mistake).</summary>
+    public bool OfNoRow { get; init; }
     /// <summary>Of a column calculated beside a source's own (<see cref="PartsBeside"/>), the name the book writes it by.</summary>
     public string? Beside { get; init; }
     /// <summary>`col 版?` in a table of several sources: empty in those that have no column of that name (DESIGN.md §11.122).</summary>
@@ -240,6 +242,21 @@ public sealed class TableDecl(string name, Statement at)
     public List<(ColDecl Col, string Pivot)> ForPivots { get; } = [];
     public string? PivotCols { get; set; }
 
+    /// <summary>
+    /// A `pair`: a row for each row of its source that begins something (`start 開始 = CONDITION`), with the time of the
+    /// row that ends it (`end 終了 = CONDITION`): the next that ends, of the same <see cref="PairBy"/>, before another
+    /// begins. It is read as a table made from its source with a `where`, and columns its source calculates for it
+    /// (<see cref="ForPivots"/>), when the book has been read. DESIGN.md §11.135.
+    /// </summary>
+    public bool IsPair { get; set; }
+    public List<string> PairBy { get; } = [];
+    public (string Name, Formula When, Statement At)? PairStart { get; set; }
+    public (string Name, Formula When, Statement At)? PairEnd { get; set; }
+    /// <summary>`time 時刻`: the column of the source whose value the two columns of a pair hold. Null: the one its `format` reads as a time.</summary>
+    public string? PairTime { get; set; }
+    /// <summary>The column of the source that says, of a row that ends, that nothing was begun before it: such rows are in no row of the pair, and are counted (SR262).</summary>
+    public string? PairLost { get; set; }
+
     /// <summary>What a pivot calculates where a row and a column meet. Its name is "cell".</summary>
     public ColDecl? Cell { get; set; }
     public List<string> Keys { get; } = [];
@@ -270,6 +287,7 @@ public sealed class TableDecl(string name, Statement at)
     public Statement? DayAt { get; set; }
     public string[] Clocks { get; set; } = [];
     public string[] Levels { get; set; } = [];        // the columns a `format` reads as levels, `{重さ:level}`
+    public string[] Times { get; set; } = [];         // those it reads as a day and a time, `{時刻:datetime}`
     /// <summary>
     /// `zone +09:00` under a table: the zone its times are of when they are written without one (a log of the clock of
     /// the machine), so that they are not said to be of another zone than those written with it (SR228). Nothing is

@@ -71,18 +71,17 @@ public class TwentyFirstTimeTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "run.jsonl"), Jobs, new UTF8Encoding(false));
         // (Three sessions running wrote a pivot by the id with a count of its ends, and a table of those with none; then
-        // typed the times of those into `around` by hand. A block of its own, `pair`, was thought of: these lines of what
-        // there is say the same, and are given to copy, as a `format` is. DESIGN.md §11.132.)
+        // typed the times of those into `around` by hand. Now a block of its own, `pair`, given to copy as a `format`
+        // is. DESIGN.md §11.132, §11.135.)
         var said = Inspector.Describe(Path.Combine(dir, "run.jsonl")).Replace("\r\n", "\n");
         Assert.Contains("Its rows begin and end something: a row with initiatedBy begins, a row with totalSeconds ends, and jobId joins the two (3 begun in this file, 1 of them not ended).", said);
-        const string under = "  col 終了 = if(initiatedBy != empty, next(timeStamp where totalSeconds != empty by jobId), empty)\n";
-        const string begun = "  where initiatedBy != empty\n  col 所要 = if(終了 = empty, empty, 終了 - timeStamp)\n";
-        Assert.Contains(under + "table <begun> from <name>\n" + begun, said);
+        const string pair = "  by jobId\n  time timeStamp\n  start 開始 = initiatedBy != empty\n  end 終了 = totalSeconds != empty\n  col 所要 = 終了 - 開始\n";
+        Assert.Contains("pair <begun> from <name>\n" + pair, said);
         // As it says: each beginning with its end and how long it took; what is not ended; and what came next, of each.
-        var wb = new Workbook("table 実行 from run.jsonl\n" + under + "table ジョブ from 実行\n" + begun + "  col 次の誤り = first(実行 where level = \"Error\" after timeStamp).jobId\n  col 前 = last(実行 where initiatedBy != empty before timeStamp).jobId\n", dir);
+        var wb = new Workbook("table 実行 from run.jsonl\npair ジョブ from 実行\n" + pair + "  col 次の誤り = first(実行 where level = \"Error\" after timeStamp).jobId\n  col 前 = last(実行 where initiatedBy != empty before timeStamp).jobId\n", dir);
         NoErrors(wb);
         Assert.Equal(["0:00:03", "", "0:00:07"], Enumerable.Range(0, 3).Select(r => Cell(wb, "ジョブ", r, "所要")));
-        Assert.Matches(@"^ジョブ: 1 of 3 rows\n.*\n\s+b\s+2026-12-01 10:01:00", Asked(wb, "ジョブ show jobId, timeStamp where 終了 = empty"));
+        Assert.Matches(@"^ジョブ: 1 of 3 rows\n.*\n\s+b\s+2026-12-01 10:01:00", Asked(wb, "ジョブ show jobId, 開始 where 終了 = empty"));
         // (What a row is after is its own time, though the rows looked through have a column of that name too: found
         // once for all of them, every row was told the same.)
         Assert.Equal(["c", "c", "c"], Enumerable.Range(0, 3).Select(r => Cell(wb, "ジョブ", r, "次の誤り")));

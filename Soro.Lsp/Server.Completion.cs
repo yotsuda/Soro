@@ -33,6 +33,18 @@ public sealed partial class Server
         ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
         ("note", "what the table is"),
     ];
+    static readonly (string Word, string For)[] PairWords =
+    [
+        ("by", "what a row that begins and the row that ends it have alike (by jobId)"),
+        ("start", "start NAME = CONDITION: the rows of the source that begin; NAME holds their time"),
+        ("end", "end NAME = CONDITION: the rows that end; NAME holds the time of the one that ends the row, empty where none does"),
+        ("time", "the column of times of the source, where its format does not name it"),
+        ("col", "a column calculated for each row (col 所要 = 終了 - 開始)"),
+        ("where", "only the rows this holds for"), ("sort", "the order of the rows"), ("top", "the first so many rows"),
+        ("show", "the columns shown (show *: all of the row that begins)"), ("hide", "columns not shown"),
+        ("total", "columns to add up in a row at the bottom"), ("check", "what must hold for every row"), ("warn", "what should hold"),
+        ("mark", "rows to mark"), ("note", "what the pair is"),
+    ];
     static readonly (string Word, string For)[] PivotWords =
     [
         ("rows", "the columns whose values make the rows"), ("across", "the column whose values become columns"),
@@ -76,7 +88,7 @@ public sealed partial class Server
         ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
     static readonly (string Word, string For)[] TopWords =
     [
-        ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("view", "view NAME from TABLE"),
+        ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("pair", "pair NAME from TABLE: a row for each row that begins something, with the time of the row that ends it"), ("view", "view NAME from TABLE"),
         ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("warn", "what should hold: a warning when it does not"), ("book", "the title of the book"),
         ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
         ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
@@ -271,7 +283,7 @@ public sealed partial class Server
         var table = book?.FindTable(name);
         TableData? Source() => kind switch
         {
-            "pivot" => table?.Decl.SourceTable is { } s ? book!.FindTable(s) : null,
+            "pivot" or "pair" => table?.Decl.SourceTable is { } s ? book!.FindTable(s) : null,
             "view" or "chart" => block.Length > 3 ? book?.FindTable(block[3]) : null,
             _ => table,
         };
@@ -304,11 +316,11 @@ public sealed partial class Server
             (of?.Columns ?? []).Where(c => !taken.Contains(c.Name) && (Lexer.IsName(c.Name) || c.Alias != null) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
 
         // After the name of a block: `from`.
-        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|pair|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
             return new List<object> { Item("from", 14, "what it is made from", "from ", again: true) };
 
         // After `from `: the tables of the book, and for a table the CSV files beside it.
-        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|view|chart)\s+(?<own>\S+)\s+from\s+(\S*)$");
+        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|pair|view|chart)\s+(?<own>\S+)\s+from\s+(\S*)$");
         if (from.Success)
         {
             // (What is typed so far may lead into a folder: `runs/`, `../data/`. The list is of that folder, and what is put in is the name alone.)
@@ -368,7 +380,7 @@ public sealed partial class Server
         // `col NAME ` with nothing after: what comes next is `=` (a formula) or `:` (a type). A column the file has gets a
         // type first; a new name can only be a formula. Chosen, it is put in with a blank, and the list after it opens.
         var named = System.Text.RegularExpressions.Regex.Match(line, @"^col\s+([\p{L}_][\p{L}\p{N}_]*)\s+$");
-        if (indented && named.Success && kind is "table" or "pivot")
+        if (indented && named.Success && kind is "table" or "pivot" or "pair")
         {
             bool there = kind == "table" && table?.Find(named.Groups[1].Value) is { Kind: not ColumnKind.Computed };
             // (A column the file has cannot be a formula too: only its type is said.)
@@ -602,8 +614,8 @@ public sealed partial class Server
         if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^(left|full)\s+\p{L}*$"))
             return new List<object> { Item("join", 14, "join TABLE on COLUMN", "join ", again: true) };
         if (typed.All(Lexer.IsNameChar))
-            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "test" => Words([("given", "the values the test is made with, one a line under it: NAME = NUMBER"), ("expect", "what must hold then, one a line under it: A = B")]), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
-                .Concat(kind is "table" or "pivot" or "view" or "chart" or "page" ? [Text()] : []).ToList();
+            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "pair" => Words(PairWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "test" => Words([("given", "the values the test is made with, one a line under it: NAME = NUMBER"), ("expect", "what must hold then, one a line under it: A = B")]), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
+                .Concat(kind is "table" or "pivot" or "pair" or "view" or "chart" or "page" ? [Text()] : []).ToList();
 
         // After `stripes `: the shades.
         if (kind is "table" or "view" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^stripes\s+\p{L}*$"))
@@ -653,6 +665,10 @@ public sealed partial class Server
             ("table", "total") => Columns(table, listed, c => Sample(table, c) is NumberValue or SpanValue),
             ("table", _) => Columns(table, listed),
             ("pivot", "rows" or "across") => Columns(source, listed),
+            // (A pair: what joins its two rows and the column of their times are columns of its source; the rest, its own.)
+            ("pair", "by" or "time") => Columns(source, listed),
+            ("pair", "start" or "end") => rest.Contains('=') ? Columns(source, listed) : [],
+            ("pair", _) => Columns(table, listed),
             // A pivot's column is a new name and a formula over the rows: the sums of the table's numbers, and the count, to start from.
             ("pivot", "col") => rest.Length == 0 ? Sums(source) : [],
             // (`total cell`: the cells where a row and a column meet are added up too.)

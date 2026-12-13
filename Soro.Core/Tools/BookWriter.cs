@@ -214,7 +214,7 @@ public static partial class BookWriter
                 var m = Block().Match(line);
                 switch (m.Groups[1].Value)
                 {
-                    case "table" or "pivot" or "page" when m.Groups[2].Success:
+                    case "table" or "pivot" or "pair" or "page" when m.Groups[2].Success:
                         block = (m.Groups[1].Value == "page" ? pages : tables, m.Groups[2].Value);
                         into = new System.Text.StringBuilder();
                         break;

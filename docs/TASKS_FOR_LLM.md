@@ -26,7 +26,7 @@ part says which tools, in which order, and what goes wrong. Every snippet here w
 3. Do not start from the levels: `全体 show count() by 元, 型 = shape(firstLine(内容))`, the commonest first.
 4. Each writer and version over time: `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`.
 5. When it ran and when it stopped: a pivot of `rows 発信, 区間 = runs(時刻 gap 10min)`. What was begun and
-   not ended (a job, a request): the lines `soro_inspectFile` gives for it ("Its rows begin and end something").
+   not ended (a job, a request): a `pair` (`soro_inspectFile` writes it for a log whose columns say so: "Its rows begin and end something").
 6. Read about what you found: `全体 around TIME within 30s`, `全体 at FILE:LINE` for a row whole.
 7. Mark the rows that carry the finding (`mark NAME = first(全体 where …)`), and write a `page` whose
    numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand.
@@ -366,22 +366,33 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    Percentiles: `percentile(app.所要, 95%)`; by endpoint at once: `soro_query` `app show p95 =
    percentile(所要, 95%), 件数 = count() by 要求 top 10`, or kept in the book, a pivot with `col p95 =
    percentile(所要, 95%)`, `sort p95 desc` and `top 10` under it.
-2. **Start and end are two lines**: each start is given its end, the next row that ends what it
-   began (`soro_inspectFile` gives these lines itself for a log whose rows say so by their columns:
-   "Its rows begin and end something"). An id joins them (`by 要求`):
+2. **Start and end are two lines**: a `pair` is a row for each row that begins, with the time of the
+   row that ends it: the next that ends, of the same `by`, before another begins (`soro_inspectFile`
+   writes the pair itself for a log whose rows say so by their columns: "Its rows begin and end
+   something"). An id joins them (`by 要求`):
    ```
-   col 要求 = match(内容, "req=(\w+)")
-   col 終了 = if(内容 has "start", next(時刻 where 内容 has "end" by 要求), empty)
+   table app from app.log
+     format "{時刻:datetime} [{重さ}] {内容}"
+     col 要求 = match(内容, "req=(\w+)")
 
-   table 要求ごと from app
-     where 内容 has "start"
-     col 所要 = if(終了 = empty, empty, 終了 - 時刻)
+   pair 要求ごと from app
+     by 要求
+     start 開始 = 内容 has "start"
+     end 終了 = 内容 has "end"
+     col 所要 = 終了 - 開始
    ```
+   - `開始` and `終了` are the times of the two rows (`終了` empty where nothing ended it, and `所要`
+     empty with it: no `if`). The column of times is the one the `format` reads as `{…:datetime}`;
+     of rows of JSON or a CSV file, say it: `time timeStamp` under the pair.
    - `要求ごと where 終了 = empty`: what started and never ended (a hang), each with its line (`at`).
    - `要求ごと sort 所要 desc top 10`: the slowest. An id used again (a service that starts and stops
-     many times) is a row each time: the end is the next one after the start.
-   - what came next after each of them: `col 次 = first(全体 where 重さ >= "Error" after 時刻).at`; the
-     rows about them, of any table: `全体 around 要求ごと.時刻 within 30s`. Not their times typed.
+     many times) is a row each time; what begins again before it ended is a row not ended.
+   - It shows `by`, the two times and its `col`s; the other columns of the row that begins are there
+     (`show 開始, 所要, 内容`, `show *`, `where 発信 = "Svc"`). `where`, `sort`, `top`, `check`, `warn`,
+     `mark` under it as under a table. Without `by`: one thing at a time, the next row that ends.
+   - An end with nothing begun before it (the file begins in the middle) is in no row: SR262 counts them.
+   - what came next after each of them: `col 次 = first(全体 where 重さ >= "Error" after 開始).at`; the
+     rows about them, of any table: `全体 around 要求ごと.開始 within 30s`. Not their times typed.
 
    **No id on the lines** (a request line, then its answer line on the same thread): the same, by the
    thread; the answer is the first `RES` after the request:

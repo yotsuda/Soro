@@ -378,12 +378,14 @@ public static class Inspector
         {
             // (After an empty line: no part of the start two files are compared by. One file of a day may end all it began.)
             sb.AppendLine();
-            sb.AppendLine($"Its rows begin and end something: a row with {header[begins]} begins, a row with {header[ends]} ends, and {header[joins]} joins the two ({begun:#,0} begun in this file, {begun - ended:#,0} of them not ended). Each beginning with its end and how long it took, a line under the table above and a table of the beginnings:");
-            sb.AppendLine($"  col 終了 = if({header[begins]} != empty, next({header[time]} where {header[ends]} != empty by {header[joins]}), empty)");
-            sb.AppendLine($"table <begun> from <name>");
-            sb.AppendLine($"  where {header[begins]} != empty");
-            sb.AppendLine($"  col 所要 = if(終了 = empty, empty, 終了 - {header[time]})");
-            sb.AppendLine($"  // not ended: `<begun> where 終了 = empty`. What came next in another table: `col 次 = first(OTHER where … after {header[time]}).at`. The rows about them: `OTHER around <begun>.{header[time]} within 30s`");
+            sb.AppendLine($"Its rows begin and end something: a row with {header[begins]} begins, a row with {header[ends]} ends, and {header[joins]} joins the two ({begun:#,0} begun in this file, {begun - ended:#,0} of them not ended). Each beginning with its end and how long it took, a row each:");
+            sb.AppendLine($"pair <begun> from <name>");
+            sb.AppendLine($"  by {header[joins]}");
+            sb.AppendLine($"  time {header[time]}");
+            sb.AppendLine($"  start 開始 = {header[begins]} != empty");
+            sb.AppendLine($"  end 終了 = {header[ends]} != empty");
+            sb.AppendLine($"  col 所要 = 終了 - 開始");
+            sb.AppendLine($"  // not ended: `<begun> where 終了 = empty`. What came next in another table: `col 次 = first(OTHER where … after 開始).at`. The rows about them: `OTHER around <begun>.開始 within 30s`");
         }
         return sb.ToString().TrimEnd();
     }

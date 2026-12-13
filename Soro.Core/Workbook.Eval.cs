@@ -347,6 +347,13 @@ public sealed partial class Workbook
     // Whether an operator is of a row and one that is not there: the difference and the ratio of the two (`-`, `/`), and
     // whatever is calculated of one (`next(時刻) - 時刻`, then `/ 1min`). Not a sum: `prev(残高) + 金額` begins somewhere,
     // and where is said (`?? 0円`). An empty cell beside it is said as ever. (DESIGN.md §11.123.)
+    static Value EndOfNone(Value v, Expr e, Ctx ctx)
+    {
+        if (!ReferenceEquals(v, EmptyValue.Instance) || e is not PathExpr { Segs: [NameSeg name] } || ctx.Table?.Find(name.Name) is not { } column) return v;
+        while (column is { LinkedTo: { } to }) column = to;
+        return column.Decl is { OfNoRow: true } ? EmptyValue.NoRow : v;
+    }
+
     static bool NoStep(string op, Value l, Value r)
     {
         bool Of(Value v) => v is EmptyValue e && (e == EmptyValue.NoStep || op is "-" or "/" && e == EmptyValue.NoRow);
@@ -657,6 +664,8 @@ public sealed partial class Workbook
         if (b.Op == "+" && (l is TextValue || r is TextValue) && l is TextValue or EmptyValue && r is TextValue or EmptyValue)
             return new TextValue(((l as TextValue)?.S ?? "") + ((r as TextValue)?.S ?? ""));
 
+        // (The end of a pair that did not end, read from its column: no row, as where it was found. DESIGN.md §11.135.)
+        if (b.Op is "-" or "/") (l, r) = (EndOfNone(l, b.Left, ctx), EndOfNone(r, b.Right, ctx));
         if (b.Op is "+" or "-" or "*" or "/" && NoStep(b.Op, l, r)) return EmptyValue.NoStep;
         if (l is EmptyValue) return EmptyOperand(b.Left, ctx);
         if (r is EmptyValue) return EmptyOperand(b.Right, ctx);
@@ -1028,6 +1037,12 @@ public sealed partial class Workbook
                     if (b.B) return Eval(c.Args[i + 1], ctx);
                 }
                 return Eval(c.Args[^1], ctx);
+            }
+            // (Of a pair: what was found of the row that ends, or no row, where nothing was. DESIGN.md §11.135.)
+            case "ended":
+            {
+                var v = Eval(c.Args[0], ctx);
+                return v is EmptyValue ? EmptyValue.NoRow : v;
             }
             case "abs":
             {
