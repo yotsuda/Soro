@@ -149,6 +149,8 @@ public sealed partial class Server
         ("folder", "folder(): the name of the folder the file is in; folder(2): of the folder that one is in"),
         ("folderPath", "folderPath(): the path of the folder the file is in; folderPath(2): one folder up"),
         ("asof", "asof(): when the files the book reads were last written, the last of them: what its numbers are as of ({{ asof() }})"),
+        ("any", "any(TABLE where CONDITION): whether there is a row of the table the condition holds for (true or false: count(…) > 0). \"Not one\": not any(…)"),
+        ("all", "all(TABLE where CONDITION, WHAT): whether WHAT holds for every one of those rows (all(ジョブ where 終了 != empty, 所要 < 1min)); the `where` may be left out. A check of it that does not hold says for how many rows, and where the first is"),
         ("first", "first(TABLE where CONDITION): the first row of a table, in its order, that the condition holds for; a column after a point, or .at, where it is written: first(全体 where 内容 has \"timeout\").時刻. first(COLUMN): the first value of the rows, of a group in a pivot (first(版)); first(版 sort 時刻): in that column's order"),
         ("last", "last(TABLE where CONDITION): the last row of a table, in its order, that the condition holds for: last(全体 where 重さ = \"Error\").at. last(COLUMN): the last value of the rows, of a group in a pivot (last(版))"),
         ("fileDate", "fileDate(): the day the name of the file says (2025-11-30_Orch1.log), or the name of a folder it is in; datetime(fileDate(), 時刻) a time of day on it"),

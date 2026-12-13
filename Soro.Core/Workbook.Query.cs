@@ -1271,6 +1271,7 @@ public sealed partial class Workbook
                 if (showIt && named is [{ Table: null } one] && one.Decl.Formula is { Root: BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } sided } written1
                     && Eval(sided.Left, new Ctx(null, 0, null, written1, null)) is var left and not ErrorValue)
                     shownValue = Format(left).Trim();
+                if (!holds && named is [{ Table: null } alone] && Failing(alone.Decl.Formula) is { } notAll) fell = $" ({notAll})";
             }
             else
             {
@@ -1285,7 +1286,7 @@ public sealed partial class Workbook
                 // and not by how much. DESIGN.md §11.158.)
                 if (!so && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } compared
                     && Eval(compared.Left, new Ctx(null, 0, null, holding, null)) is var was and not ErrorValue)
-                    fell = $" ({holding.Slice(compared.Left).Trim()} is {Format(was).Trim()})";
+                    fell = $" ({Failing(holding) ?? $"{holding.Slice(compared.Left).Trim()} is {Format(was).Trim()}"})";
                 // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
                 // of it were written apart, the formula twice. DESIGN.md §11.160.)
                 if (showIt && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } claimedOf

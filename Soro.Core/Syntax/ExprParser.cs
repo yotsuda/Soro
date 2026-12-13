@@ -362,7 +362,12 @@ public sealed class ExprParser
         var by = new List<string>();
         string? sort = null;
         // (`first(全体 where …)` and `last(…)`, a row of a table, are written as an aggregate is: DESIGN.md §11.107.)
-        bool aggregate = Aggregates.Contains(name.Text) || name.Text is "first" or "last";
+        // (`any(TABLE where …)`: whether there is such a row; `all(TABLE where …, CONDITION)`: whether it holds for every one
+        // of them. Read as the counts they are, `count(…) > 0` and `count(… and not (CONDITION)) = 0`: "every one" and
+        // "not one", as a finding says them, where a count against nought was left unwritten. DESIGN.md §11.168.)
+        bool some = name.Text is "any" or "all";
+        bool aggregate = Aggregates.Contains(name.Text) || name.Text is "first" or "last" || some;
+        Expr? every = null;
         bool turnedAround = false;
 
         if (aggregate)
@@ -410,6 +415,13 @@ public sealed class ExprParser
                 Expr than = new CallExpr(word.Text, false, within == null ? [of] : [of, within], null, null, [], null, word.Start, (within ?? of).End);
                 where = where == null ? than : new BinaryExpr("and", where, than, where.Start, than.End);
             }
+            if (name.Text == "all")
+            {
+                if (arg == null || !IsSym(",")) throw new SyntaxException("write all(TABLE where …, CONDITION): whether the condition holds for every one of those rows (all(稼働 where 発信 = \"x\", 終了 != empty)); `where` and what is before the comma may be left out: all(TABLE, CONDITION)");
+                _pos++;
+                every = Coalesce();
+            }
+            else if (name.Text == "any" && arg == null) throw new SyntaxException("write any(TABLE where …): whether there is a row of the table the condition holds for");
             if (IsWord("by"))
             {
                 _pos++;
@@ -441,6 +453,17 @@ public sealed class ExprParser
 
         int end = Cur.End;
         Expect(")");
+        if (some)
+        {
+            if (every != null)
+            {
+                Expr fails = new UnaryExpr("not", every with { Grouped = true }, every.Start, every.End) { Grouped = true };
+                where = where == null ? fails : new BinaryExpr("and", where with { Grouped = true }, fails, where.Start, fails.End) { Grouped = true };
+            }
+            var count = new CallExpr("count", true, args, arg, where, by, sort, name.Start, end);
+            if (++_operators > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
+            return new BinaryExpr(every != null ? "=" : ">", count, new NumberLit(0, Unit.None, false, end, end), name.Start, end) { Grouped = true };
+        }
         return new CallExpr(turnedAround ? name.Text == "first" ? "last" : "first" : name.Text, aggregate, args, arg, where, by, sort, name.Start, end);
     }
 

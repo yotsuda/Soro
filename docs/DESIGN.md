@@ -7384,7 +7384,7 @@ UiPath のログ（`F:\tmp\Logs`、36,122 行）。`tasks:logs` だけを読ん�
 
 **しなかったこと**
 
-- **`every(… : exists(…))`**（提案 1）: `count(…) = 0` と 2 通りになる。形をユーザーに見せてから。
+- **`every(… : exists(…))`**（提案 1）: `count(…) = 0` と 2 通りになる。形をユーザーに見せてから（→ §11.168 で `any`・`all` として入れた）。
 - **`has none`**（6a）: `内容 not has any ("a", "b")` がその意味で、今も書ける（実物で確かめた: `not (内容 has any (…))` と同じ 364 行）。手引きには `内容 not has ("a", "b")`（none）が前から載っている。
 - **区間が 1 つの `runs` の列を出さない**（6b）: 既存の本の表の形が変わる。`hide 区間` は今も書ける（実物で確かめた。行は分かれたまま、列だけ見せない）。手引きに書いた。
 
@@ -7393,3 +7393,24 @@ UiPath のログ（`F:\tmp\Logs`、36,122 行）。`tasks:logs` だけを読ん�
 **確かめていない**: MCP 経由（サーバーを作り直して入れ直すまで、AI には古い手引きが見える）。言語サーバーの補完は `during` を知らない。e2e は走らせていない。速さ（`during` は行ごとに対の行の 2 セルを読む。終わらなかった行では、始まりの並びを 2 分探索する。並びは対ごとに 1 度作る。測っていない）。使い回し（`IncrementalBookTests` の形）で、元の表が伸びたときに `Starts` の覚えが古くならないか。
 
 テストは `ThirtyNinthTimeTests`（4 件）。全部で 1,082 件。
+
+### 11.168 `any` と `all`: 「どれも」「1 つもない」を、主張の形のまま（2026-12-13）
+
+r39 の提案 1。ページの「Service.UserHost が起動したのは 2 回とも Studio を開いた直後」に check が付かなかった。`count(… and 開始 - last(…).時刻 > 1min) = 0` と書けることは試用が後で確かめているが、「数えて 0」という二重否定を組み立てる手間で省かれた。§11.167 では「書き方が 2 通りになる」として形を見せるに留め、ユーザーが「パフォーマンス劣化がなければ入れて」と決めた。r18 の `any(表 where …)` の見送り（`count(…) > 0` で書ける）を変える。
+
+**形**
+
+- `any(表 where 条件)`: そういう行があるか（真偽）。`after`・`before`・`during`・`by` は `count` と同じ。「1 つもない」は `not any(…)`。
+- `all(表 where 条件, 主張)`: その行のどれにも主張が成り立つか。`where` は省ける（`all(表, 主張)`）。
+- 入れ子: `all(稼働 where 発信 = "x", any(全体 where 元 in ("studio", "helm") before 開始 within 1min))`。中の `any` は、外の行の列（`開始`）を読む（`count` の入れ子と同じ）。
+- 提案の `every(A : exists(B))` にしなかった: `:` は式の字句に無く、型の書き方（`col 名 : 型`）と紛れる。区切りはコンマ。語は短いほう。`内容 has any (…)`・`has all (…)` とは、`has` の後ろかどうかで分かれる（文字の話と行の話）。
+
+**作り**: 読むときに数え上げへ直す（`ExprParser.Call`）。`any(…)` は `count(…) > 0`、`all(表 where A, B)` は `count(表 where (A) and not (B)) = 0`。計算の側には新しい経路がない。だから速さは `count` と同じで、今までの式は 1 つも別の道を通らない（増えたのは、関数の名前を読むときの文字の比べ 1 回）。**測ってはいない**（測るものがない: 新しい名前のときだけの枝）。
+
+**外れたときに言うこと**（`count(…) = 0` と書いた check には無いもの）: 余白の check と、ページの `{{ check … }}`・`{{ check 名前 }}` で、`all` が成り立たないとき、何行で成り立たないかと最初の行の場所。`✗ (not so of 2 rows, the first at app.log:4)`、SR401 は「… does not hold: not so of 1 row, the first at app.log:1」。直す前は `all(…) = 2` と出た（数え上げに直した姿が見えていた）。`Failing`。
+
+**確かめたこと**: r39 の本に、試用が書けなかった check を `all(稼働 where 発信 = "UiPath.Service.UserHost", any(全体 where 元 in ("studio", "helm") before 開始 within 1min))` で足して実物のログで（成り立つ。`within 1s` にすると SR401）。試用が後から書いた `count(…) = 0` の形も同じ答え。
+
+**確かめていない**: MCP 経由。Excel への書き出し（`count(表 where …)` と同じ扱いになるはず）。表の下の check（行ごと）の中の `all` が外れたときの文面は今までどおり（`all(…) = 2` の形で出うる）。
+
+テストは `ThirtyNinthTimeTests.Every_one_and_not_one_are_said_by_all_and_any`。全部で 1,083 件。

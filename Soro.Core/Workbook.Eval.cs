@@ -1239,6 +1239,19 @@ public sealed partial class Workbook
         return BoolValue.Of(next >= starts.Length || at < starts[next]);
     }
 
+    // Of an `all(TABLE where …, CONDITION)` that does not hold (read as the count it is, of the rows it fails for, against
+    // nought: the parser): for how many of the rows, and where the first of them is. What a count against nought, written
+    // out, could not say. Null of anything else. DESIGN.md §11.168.
+    string? Failing(Formula f)
+    {
+        if (f.Root is not BinaryExpr { Op: "=", Left: CallExpr { Name: "count" } count, Right: NumberLit { Value: 0 } } all || count.Start != all.Start || count.End != all.End) return null;
+        var ctx = new Ctx(null, 0, null, f, null);
+        if (Eval(count, ctx) is not NumberValue { N: > 0 and var n }) return null;
+        var first = Eval(new CallExpr("first", true, count.Args, count.Arg, count.Where, count.By, count.Sort, count.Start, count.End), ctx);
+        string where = first is RowValue row ? PlaceName(Of(row), row.Row) is { } place ? $", the first at {place}" : $", the first row {Quote(RowLabel(Of(row), row.Row))}" : "";
+        return $"not so of {n:0} {(n == 1 ? "row" : "rows")}{where}";
+    }
+
     // The pair a table is, or is made from (`table 未完 from ジョブ`): its rows are rows of the pair.
     TableData? PairOf(TableData? of)
     {

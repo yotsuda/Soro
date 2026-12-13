@@ -515,6 +515,9 @@ public sealed partial class Workbook
             details.Add(Describe(t, r, check.Formula, ctx, trace));
         }
 
+        // (`all(…)` at the margin: for how many rows it does not hold, and where the first is, not `all(…) = 2`.)
+        if (t == null && failedRows.Count > 0 && Failing(check.Formula) is { } notAll) details = [notAll];
+
         // (With a label, it is named by it, and the formula is said after it: DESIGN.md §11.88.)
         var text = check.Label is { } label ? $"\"{label}\" (`{check.Formula.Text}`)" : $"`{check.Formula.Text}`";
         if (failed > 0)

@@ -459,7 +459,11 @@ table 全体 from "C:/Logs/**/*.log"
 1. A page of the findings, its numbers, times and places all quoted from the book; and what a
    sentence claims that is no number ("no line says it shut down") with its check beside it,
    `{{ check count(robot where 内容 has "Shutdown" after 最後の心拍 within 1min) = 0 }}`: ✓, or ✗ and a
-   finding when the data come to say otherwise. With `show` at its end it is the number and the
+   finding when the data come to say otherwise. "Every one" and "not one" are `all` and `any`:
+   `{{ check all(稼働 where 発信 = "UiPath.Service.UserHost", any(全体 where 元 in ("studio", "helm")
+   before 開始 within 1min)) }}` (each start of the service has a row of Studio within the minute
+   before it; where it fails, for how many rows and where the first is), `{{ check not any(robot
+   where 内容 has "Shutdown" after 最後の心拍) }}`. With `show` at its end it is the number and the
    sign, with what the number is of in quotes after it: `{{ check count(…) = 0 show "件" }}` → `0 件 ✓`
    (`show` alone: `0 ✓`. A ✓ alone does not read as a sentence, and the 0 is not typed beside it).
    A claim that is long, or made twice, is written once as a check

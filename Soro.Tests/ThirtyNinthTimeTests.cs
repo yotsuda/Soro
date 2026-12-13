@@ -61,6 +61,39 @@ public class ThirtyNinthTimeTests
     }
 
     [Fact]
+    public void Every_one_and_not_one_are_said_by_all_and_any()
+    {
+        // ("Both times it started just after Studio was opened" stood on a page with no check: it was a count
+        // against nought to put together. DESIGN.md §11.168.)
+        var wb = Calc("check 速い \"終わったジョブはどれも 10 秒以内\" all(ジョブ where 終了 != empty, 所要 < 10s)\n");
+        string Is(string asked) => Asked(wb, asked).Split("=> ")[^1];
+        Assert.Equal("true", Is("any(app where 重さ = \"ERROR\")"));
+        Assert.Equal("false", Is("any(app where 重さ = \"FATAL\")"));
+        Assert.Equal("true", Is("not any(app where 重さ = \"FATAL\")"));
+        Assert.Equal("true", Is("all(ジョブ where 終了 != empty, 所要 < 1min)"));
+        Assert.Equal("false", Is("all(ジョブ, 終了 != empty)"));
+        // One in the other, of each row: what did not end had an error while it ran; not within two minutes of its start.
+        Assert.Equal("true", Is("all(ジョブ where 終了 = empty, any(app where 重さ = \"ERROR\" during ジョブ))"));
+        Assert.Equal("false", Is("all(ジョブ, any(app where 重さ = \"ERROR\" during ジョブ))"));
+        Assert.Equal("false", Is("all(ジョブ where 終了 = empty, any(app where 重さ = \"ERROR\" after 開始 within 2min))"));
+        // An `or` before the comma is its own: nothing said of `and` and `or` together.
+        var either = Asked(wb, "all(app where 重さ = \"WARN\" or 重さ = \"ERROR\", 内容 != empty)");
+        Assert.EndsWith("=> true", either);
+        Assert.DoesNotContain("SR237", either);
+        // `has any (…)` is what it was.
+        Assert.Equal("2", Is("count(app where 内容 has any (\"slow\", \"late\"))"));
+        // A check that does not hold says so (a took 18 seconds).
+        // And of how many rows, and where the first is: what the count against nought did not say.
+        Assert.EndsWith("does not hold: not so of 1 row, the first at app.log:1", Assert.Single(wb.Diagnostics, d => d.Code == "SR401").Message);
+        Assert.Equal("✗ (not so of 1 row, the first at app.log:1)", Q(wb, "{{ check 速い }}"));
+        Assert.Equal("✗ (not so of 2 rows, the first at app.log:4)", Q(wb, "{{ check all(ジョブ, 終了 != empty) }}"));
+        Assert.Equal("✓", Q(wb, "{{ check all(ジョブ where 終了 != empty, 所要 < 1min) }}"));
+        Assert.Equal("✗ (any(app where 重さ = \"FATAL\") is false)", Q(wb, "{{ check any(app where 重さ = \"FATAL\") = true }}"));
+        Assert.Contains("write all(TABLE where …, CONDITION)", Asked(wb, "all(ジョブ where 終了 = empty)"));
+        Assert.Contains("write any(TABLE where …)", Asked(wb, "any()"));
+    }
+
+    [Fact]
     public void Of_several_moments_rows_alike_one_after_another_are_given_once_with_how_many()
     {
         // (The first of four moments was twenty rows of one warning, a DLL's name apart, and nothing else of it seen.)
