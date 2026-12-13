@@ -4,7 +4,7 @@ namespace Soro.Tests;
 
 /// <summary>
 /// The rows of a table that reads several files written over the same hours, in the order of time (DESIGN.md §11.139):
-/// made, and not the default until its speed is measured (<see cref="Workbook.InTime"/>).
+/// how such a table is read (its speed was measured: §11.152).
 /// </summary>
 public class InTimeTests
 {
@@ -23,12 +23,7 @@ public class InTimeTests
         ("d_App.log", "2026-12-01 10:00:00 [INFO] a1\n2026-12-01 10:10:01 [INFO] a2\n2026-12-01 10:10:00 [INFO] a3\n  under a3\n2026-12-01 10:30:00 [INFO] a4\n"),
         ("d_App.Project.log", "2026-12-01 10:05:00 [INFO] p1\n2026-12-01 10:15:00 [ERROR] p2\n"));
 
-    static Workbook InTime(string book, string dir)
-    {
-        Workbook.InTime.Value = true;
-        try { return new Workbook(book, dir); }
-        finally { Workbook.InTime.Value = false; }
-    }
+    static Workbook InTime(string book, string dir) => new(book, dir);
 
     static string Cell(Workbook wb, string table, int row, string column) => wb.Format(wb.GetCell(wb.FindTable(table)!, row, wb.FindTable(table)!.Find(column)!)).Trim();
     static string[] Column(Workbook wb, string table, string column) => [.. Enumerable.Range(0, wb.FindTable(table)!.RowCount).Select(r => Cell(wb, table, r, column))];
@@ -56,10 +51,6 @@ public class InTimeTests
         Assert.Contains("under a3", Asked(wb, "app at d_App.log:3"));
         // The columns stand where the book says them.
         Assert.Equal(["時刻", "重さ", "内容", "次", "差", "大", "次大"], wb.FindTable("app")!.Columns.Select(c => c.Name));
-        // Off (the default, until its speed is measured): one file after another, and said.
-        var off = new Workbook(book, dir);
-        Assert.Equal(["a1", "a2", "a3", "a4", "p1", "p2"], Column(off, "app", "内容").Select(c => c.Split('\n')[0]));
-        Assert.Contains(off.Diagnostics, d => d.Code == "SR261");
     }
 
     [Fact]
@@ -112,9 +103,7 @@ public class InTimeTests
         var first = InTime(book, dir);
         Assert.Equal(6, first.FindTable("app")!.RowCount);
         File.AppendAllText(Path.Combine(dir, "d_App.Project.log"), "2026-12-01 10:20:00 [INFO] p3\n");
-        Workbook.InTime.Value = true;
-        Workbook again;
-        try { again = new Workbook(book, dir, previous: first); } finally { Workbook.InTime.Value = false; }
+        var again = new Workbook(book, dir, previous: first);
         Assert.Equal(["a1", "p1", "a2", "a3", "p2", "p3", "a4"], Column(again, "app", "内容").Select(c => c.Split('\n')[0]));
         Assert.Equal(["p1", "a2", "a3", "p2", "p3", "a4", ""], Column(again, "app", "次").Select(c => c.Split('\n')[0]));
     }

@@ -358,22 +358,14 @@ public sealed partial class Workbook
     string ZoneSaid(string zone, TableDecl? of) =>
         zone.Length == 0 ? "none" : of is { ZoneLocal: true } && of.Zone == zone || Decl.ZoneLocal && Decl.Zone == zone ? $"local ({zone})" : zone;
 
-    /// <summary>
-    /// Whether a table that reads several files written over the same hours has its rows in the order of their times
-    /// (each file's own order kept), and what it calculates over them in that order. Off: one file after another, and
-    /// SR261 says so. For what is being built here, and what it starts. DESIGN.md §11.139.
-    /// </summary>
-    public static readonly AsyncLocal<bool> InTime = new();
-
-    // (To try it where a book is not built by a test: the CLI, the MCP server, the preview. `SORO_IN_TIME=1`.)
-    static readonly bool s_inTime = Environment.GetEnvironmentVariable("SORO_IN_TIME") == "1";
-    static bool InTimeNow => InTime.Value || s_inTime;
-
+    // Whether a table that reads several files written over the same hours has its rows in the order of their times
+    // (each file's own order kept), and what it calculates over them in that order. DESIGN.md §11.139; how it is read
+    // always, since its speed was measured to be the same (§11.152).
     // (Of files a pattern finds: files named one by one are read in the order they are written in, as the book says.)
     bool InTimeOf(TableData reads, out Column time)
     {
         time = null!;
-        if (!InTimeNow || reads.Decl.SourceFile is not { } named || named.IndexOfAny(['*', '?']) < 0 || OutOfOrder(reads) is not var (column, _, _)) return false;
+        if (reads.Decl.SourceFile is not { } named || named.IndexOfAny(['*', '?']) < 0 || OutOfOrder(reads) is not var (column, _, _)) return false;
         time = column;
         return true;
     }
@@ -571,7 +563,7 @@ public sealed partial class Workbook
             // (Some rows of the file, `where`: made below, with those made from another table, as it may read one.)
             if (Chooses(t)) continue;
             if (t.Decl.SourceFile != null) LoadCsv(t); else LoadInline(t);
-            if (t.Decl.SourceFile != null && InTimeNow) inTime.Add(t);
+            if (t.Decl.SourceFile != null) inTime.Add(t);
             // (Rows written in the book are said all by the statements; a file that is not there, by the table's.)
             t.Rows ??= Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), []);
             ApplyDeclarations(t);

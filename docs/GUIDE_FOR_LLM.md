@@ -199,16 +199,17 @@ last column: `soro_inspectFile` says which).
 start with a time, not the bodies of answers between them). Never where the lines under a row are
 what it says.
 
-**The order of the files** of a pattern (`Robot*.log`): by the first time each writes, when each
-writes its day. Files named one by one: in the order written. Files written over the same hours
-(`…Studio.log` and `…Studio.Project.log` of a day) are then not in the order of time, and `first`,
-`last`, `after`, `prev` go by the order of the rows: SR261 says so, and what to write.
+**The order of the rows** of a pattern's files (`Robot*.log`): by time. Files written over the same
+hours (`…Studio.log` and `…Studio.Project.log` of a day) are put together by their times, each file's
+own order kept, and `first`, `last`, `after`, `prev`, `next` go by that order: nothing to write.
+Files named one by one (`from a.log, b.log`) are read in the order written, as the book says; where
+that is not the order of time, SR261 says so, and what to write.
 
 | finding | what it says |
 |---|---|
 | SR256 | the format reads none of the lines: refused, with the first line to hold against it |
 | SR259 | lines left unread that begin with a day and a time, as rows do: they stand under the row above, and are no rows |
-| SR261 | files written over the same hours, read one after another |
+| SR261 | the rows are not in the order of their times: files named one by one that were written over the same hours, or one file that is not in order |
 
 ### 3.3 A table of several sources
 

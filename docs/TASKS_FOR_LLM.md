@@ -39,8 +39,8 @@ went wrong for others", after the two sections on logs.
 6. Read about what you found: `全体 around TIME within 30s`, `全体 at FILE:LINE` for a row whole.
 7. Mark the rows that carry the finding (`mark NAME = first(全体 where …)`), and write a `page` whose
    numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand.
-8. Read the findings of the book after each change: SR259 (lines not read), SR261 (files not in the order of
-   time: `sort 時刻`, and `prev`/`next` columns in a table made from it), SR257 (quotes not answered).
+8. Read the findings of the book after each change: SR259 (lines not read), SR261 (rows not in the order of
+   time: files named one by one; a pattern's files are put together by time), SR257 (quotes not answered).
 
 **Traps**:
 - A number looked for with `has "429"` is found inside `14290ms` and ids too: `has word "429"`, of several
@@ -477,7 +477,8 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A row was found by eye and named by its line**, and a time typed: when the data changed, the
   page did not. `mark NAME = first(…)`, then `{{ NAME.時刻 }}`.
 - **Files written over the same hours were read one after another**: `first(studio where 時刻 >= …)`
-  gave a row of 14:15:20 where one of 14:13:41 was (now SR261).
+  gave a row of 14:15:20 where one of 14:13:41 was. (The files of a pattern are now put together by
+  time; files named one by one are not, and SR261 says so.)
 - **A start and an end were matched by the words of the message**: `開始されました` on one machine,
   `started` on another. The column only those rows fill is the same in any language.
 - **A 0 of a day before the log's first line** was read as "nothing happened": it was "no row left".

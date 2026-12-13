@@ -41,7 +41,9 @@ public class TwentySecondTimeTests
         // Two files of one day, each in its own order: read one after the other, the second begins before the first ended.
         var dir = Dir(("d_App.log", "2026-12-01 10:00:00 => [INFO] [A] [1] a1\n2026-12-01 10:10:00 => [INFO] [A] [1] a2\n"),
             ("d_App.Project.log", "2026-12-01 10:05:00 => [INFO] [P] [1] p1\n2026-12-01 10:15:00 => [INFO] [P] [1] p2\n"));
-        const string book = "table app from \"d_App*.log\"\n" + Format;
+        // (Files named one by one: they are read in the order the book writes them in. Those a pattern finds are put
+        // together by time, and there is nothing to say: DESIGN.md §11.139, §11.152.)
+        const string book = "table app from d_App.log, d_App.Project.log\n" + Format;
         var wb = new Workbook(book, dir);
         // (`first(studio where 時刻 >= 2026-12-10)` gave a row of 14:15:20, where one of 14:13:41 was: the sentence beside it said "just after".)
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR261");
