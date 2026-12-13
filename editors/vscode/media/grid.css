@@ -773,9 +773,11 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 .tabs-bar:has(> #tabs[hidden]) { display: none; }
 .tabs-bar > #tabs { flex: 1 1 auto; min-width: 0; }
 /* (As tall as the row, with no room over or under it; in the colors of a button, to be seen among the tabs.) */
-.tab-list { flex: none; align-self: stretch; margin: 0; padding: 0 12px; border: none; border-radius: 0; color: var(--vscode-button-foreground); background: var(--vscode-button-background); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+/* (Shaped as a tab is, standing on the line under the tabs and not over it, round at its upper corners; the color of a button
+   let into the ground, to be told from the tabs without outshining them.) */
+.tab-list { flex: none; align-self: stretch; margin: 4px 2px 1px 8px; padding: 0 11px; border: none; border-radius: 5px 5px 0 0; color: var(--vscode-editor-foreground); background: color-mix(in srgb, var(--vscode-button-background, #888) 30%, var(--head)); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .tab-list[hidden] { display: none; }
-.tab-list:hover { background: var(--vscode-button-hoverBackground, var(--vscode-button-background)); }
+.tab-list:hover { background: color-mix(in srgb, var(--vscode-button-background, #888) 50%, var(--head)); }
 .tab-list:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -2px; }
 #tabsMenu .item { display: flex; gap: 10px; justify-content: space-between; }
 #tabsMenu .item .rows { color: var(--soft); font-size: 0.85em; }
