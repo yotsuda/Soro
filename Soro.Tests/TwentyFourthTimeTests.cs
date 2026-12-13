@@ -103,4 +103,27 @@ public class TwentyFourthTimeTests
         var wb = Calc();
         Assert.Contains("'<path>'", Asked(wb, "app show count() where 内容 has \"timed out\" by 型 = shape(内容)"));
     }
+
+    [Fact]
+    public void What_is_wrong_is_said_with_what_was_meant_25()
+    {
+        // (Soro-Lab r25, DESIGN.md §11.144.)
+        // A row of a table without a key, asked by a number: by what it is, first and last before a key.
+        var wb = Calc("table 終わらない from ジョブ\n  where 終了 = empty\n");
+        Assert.Contains("take a row by what it is, first(終わらない), last(終わらない), first(終わらない where …)", Asked(wb, "終わらない[2].開始"));
+        // A mark of a condition written at the margin, where it names a row: said as that, not as a name used twice.
+        var margin = Calc("mark 重さ = \"ERROR\"\n  mark 重さ = \"ERROR\"\n".Replace("mark 重さ = \"ERROR\"\n  mark", "table 別 from app\n  mark") + "mark 重さ = \"ERROR\"\n");
+        var said = string.Join(" | ", margin.Diagnostics.Select(d => $"{d.Code}: {d.Message}"));
+        Assert.Contains("SR203: '重さ' is a column of '別', and `mark 重さ = …` at the margin (line 11) makes it the name of a row too", said);
+        Assert.Contains("To mark the rows a condition holds for, write the mark under its table", said);
+        Assert.Contains("SR254: '重さ' is text, not a row: a mark at the margin names a row", said);
+        // A row of a pivot by a name is a value: a mark of it is told so, and reads the same.
+        var pivot = Calc("pivot 重さ別 from app\n  rows 重さ\n  col n = count()\nmark 多い = first(重さ別 where n > 1)\n");
+        Assert.Contains("The name for such a row is a value, `value 多い = …`", Assert.Single(pivot.Diagnostics, d => d.Code == "SR254").Message);
+        Assert.Contains("=> \"INFO\"", Asked(pivot, "多い.重さ"));
+        // The words of `spans` in quotes of their own, as a format of .NET writes them.
+        var spans = Calc("spans \"d'日'h'時間'm'分's'秒'\"\nvalue 長 = 5min + 24s\n");
+        Assert.True(spans.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", spans.Diagnostics.Select(d => d.Message)));
+        Assert.Equal("5分24秒", spans.Embed("{{ 長 }}").Trim());
+    }
 }

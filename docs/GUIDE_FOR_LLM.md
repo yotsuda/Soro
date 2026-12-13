@@ -326,6 +326,11 @@ number, a time or a length copied from a table.
 | `mark at FILE:LINE, …` | at the margin | the row of a file at that line, in every table that reads the file |
 | `mark NAME = ROW` | at the margin | a row by a name, the row a finding rests on |
 | `mark at "設計"` | under a table | a row of no file, by its key |
+| `value NAME = ROW` | at the margin | a name for a row of a pivot (no file, nothing to star): `value 復帰 = first(稼働 where …)`, read as a mark is, `復帰.開始` |
+
+The same words mean two things by where they stand: `mark 重さ = "Error"` under a table marks the
+rows the condition holds for; at the margin it would name a row `重さ` (and is said, when that is a
+column).
 
 - **By a name**: `mark 最後の心拍 = 全体["internal/Robot0.log:37245"]`, `mark 起動失敗 =
   first(全体 where 内容 has "RegisterListenerPort timed out")`. The name is a value that is that row
@@ -383,6 +388,8 @@ Of a few marks or moments, the rows of each come under it.
 | `exception(t)` | the first exception a text names, with what it says on its line: `System.TimeoutException: Connect timed out` |
 | `firstLine(t)`, `body(t)` | the first line that is not empty, and the lines after it |
 | `percentile(c, 95%)` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC); clauses after it: `percentile(c, 95% where …)` |
+| `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps (`first(robot where 版 = "25.10.20.0").時刻`, `.at`, `.time`) |
+| `first(COLUMN)`, `last(COLUMN)` | a value: that of the first, or the last, row of a group (a pivot's `col 版 = first(版)`; `last(版 sort 時刻)`) |
 | `next(c)`, `prev(c)` | the row after this one, and before (`next(時刻 by スレッド)`: of the same thread; empty at the end) |
 | `timespan(t)`, `250ms` | a length of time from a text (`"4100ms"`, `"2.5s"`); milliseconds as a length of time |
 
@@ -482,7 +489,7 @@ without a type takes the narrowest one all its cells fit.
   the runs of Svc's rows, not of every row; so is the `where` of a question, `全体 show min(時刻) where … by
   区間 = runs(時刻 gap 10min)`). The times it was down, between them, in the same pivot: `col 止まった =
   prev(終了)` (the run before's end: `prev` in a pivot is of its rows; of several writers, `prev(終了 by
-  発信)`), `col 止まっていた = 開始 - prev(終了)` (empty for the first); `{{ 稼働 }}` in a page says when it ran and when it was down. Whether a row falls in one of
+  発信)`), `col 前の区間から = 開始 - prev(終了)` (empty for the first); `{{ 稼働 }}` in a page says when it wrote and how long it had not (which is "down" only of what writes all the while it runs). Whether a row falls in one of
   them: `count(稼働 where 開始 <= 時刻 and 時刻 <= 終了) > 0` (`時刻` is the row's, 開始 and 終了 the run's:
   `check count(タイムアウト where count(稼働 where 開始 <= 時刻 and 時刻 <= 終了) > 0) = 0`). One thing a
   log writes on two lines (a WARN and an ERROR of the same moment) is one run: `col 事象 = runs(時刻 gap

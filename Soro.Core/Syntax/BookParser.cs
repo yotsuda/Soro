@@ -485,7 +485,8 @@ public static partial class BookParser
                     // `spans "d日h時間m分s秒"`: the words a length of time is said with where a text quotes one (DESIGN.md §11.140).
                     if (book.Spans != null) throw new SyntaxException("`spans` is said once for a book");
                     const string how = "write the words for days, hours, minutes and seconds, each after its letter: spans \"d日h時間m分s秒\" (a length is said by its two largest parts, 5分24秒)";
-                    var said = rest.Length > 1 && rest[0] == '"' && rest[^1] == '"' ? System.Text.RegularExpressions.Regex.Match(rest[1..^1], @"^d([^dhms]+)h([^dhms]+)m([^dhms]+)s([^dhms]+)$") : null;
+                    // (The words in quotes of their own, as a format of .NET writes them, `d'日'h'時間'…`: the same.)
+                    var said = rest.Length > 1 && rest[0] == '"' && rest[^1] == '"' ? System.Text.RegularExpressions.Regex.Match(rest[1..^1].Replace("'", "").Replace("%", ""), @"^d([^dhms]+)h([^dhms]+)m([^dhms]+)s([^dhms]+)$") : null;
                     if (said is not { Success: true }) throw new SyntaxException(how);
                     book.Spans = [said.Groups[1].Value, said.Groups[2].Value, said.Groups[3].Value, said.Groups[4].Value];
                     return null;

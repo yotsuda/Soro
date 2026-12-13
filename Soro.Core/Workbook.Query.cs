@@ -288,6 +288,9 @@ public sealed partial class Workbook
         if (moments.Count is > 1 and <= MostMomentsApart)
         {
             int each = Math.Max(MinRowsAMoment, maxRows / moments.Count);
+            // (How many rows of each are given: `rows` is of them all, shared out. A question of four moments and 506
+            // rows did not say whether its 80 were of each or of all. DESIGN.md §11.144.)
+            if (about.Count > each) told.AppendLine($"(Of each moment, its first {each} rows: `rows` is shared among the moments. More of one: ask about that moment alone.)");
             foreach (var m in moments)
             {
                 var its = about.Where(r => GetCell(t, r, time) is DateTimeValue { T: var at } && at >= m - window.Before && at <= m + window.After).ToList();

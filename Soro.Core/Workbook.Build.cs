@@ -660,7 +660,11 @@ public sealed partial class Workbook
                 (t.Decl.Cell?.Formula, t.Decl.At), (t.Decl.Where, t.Decl.At)];
             foreach (var (formula, at) in said)
                 if (formula != null && Names(formula.Root).FirstOrDefault(both.Contains) is { } name)
-                    Error("SR203", $"'{name}' is both a column of '{t.Name}' and a value, and '{formula.Text}' could mean either; rename one", at, t.Name, name);
+                    // (A name a mark at the margin gives: `mark 重さ = "Error"` written there, where a mark under the table
+                    // was meant, was said as a column and a value of one name. DESIGN.md §11.144.)
+                    Error("SR203", BookMarks.FirstOrDefault(m => m.Row == name) is { } marking
+                        ? $"'{name}' is a column of '{t.Name}', and `mark {name} = …` at the margin (line {LineOf(marking.At)}) makes it the name of a row too: a mark at the margin names a row (`mark NAME = first(TABLE where …)`). To mark the rows a condition holds for, write the mark under its table, two spaces in, and take the one at the margin away"
+                        : $"'{name}' is both a column of '{t.Name}' and a value, and '{formula.Text}' could mean either; rename one", at, t.Name, name);
         }
     }
 

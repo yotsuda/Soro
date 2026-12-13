@@ -265,11 +265,14 @@ pivot 稼働 from 全体
   col 開始 = min(時刻)
   col 終了 = max(時刻)
   col 件数 = count()
-  col 止まっていた = 開始 - prev(終了 by 発信)
+  col 前の区間から = 開始 - prev(終了 by 発信)
 ```
 
 - Of one writer: `where 発信 = "UiPath.Service.UserHost"` and `rows 区間 = runs(時刻 gap 5min)`.
-- A row of it by what it is: `first(稼働 where 発信 = "…" and 止まっていた > 1h).開始`.
+- A row of it by what it is: `first(稼働 where 発信 = "…" and 前の区間から > 1h).開始`; kept by a name,
+  `value 復帰 = first(稼働 where …)` (a row of a pivot is a `value`, not a `mark`).
+- A gap between runs is when nothing was written, which is not when nothing ran: of a writer that
+  writes only when something is wrong, the gaps are the hours all was well.
 
 **What began and did not end** (a job, a request): a `pair`, as `soro_inspectFile` writes it.
 
@@ -458,6 +461,10 @@ Why the rules above are there. Each of these happened to a session that used Sor
 - **A start and an end were matched by the words of the message**: `開始されました` on one machine,
   `started` on another. The column only those rows fill is the same in any language.
 - **A 0 of a day before the log's first line** was read as "nothing happened": it was "no row left".
+- **A gap between a writer's runs was named "stopped for"**, of a writer that writes only when it
+  cannot connect: for a day and nine hours it had been connected, and had nothing to say.
+- **"Both of two" was written `has ("a", "b")`**, which is any of them: 26,887 rows where 2 held
+  both. `has all (…)`.
 
 
 ## Budget against actuals, or any data with totals to check
@@ -526,7 +533,7 @@ are and where to look.
    first(全体 where 内容 has "RegisterListenerPort timed out")` at the margin, then `{{ 最後の心拍.時刻 }}`
    at `{{ 最後の心拍.at }}` in the page, and the row starred in the preview: the page and the ★ are of
    one row. A row of a pivot by what it is, not by a number counted: `first(稼働区間 where 発信 =
-   "UiPath.Service.UserHost" and 止まっていた > 1h).開始` (when the service came back). Beside it: the tables
+   "UiPath.Service.UserHost" and 前の区間から > 1h).開始` (when the service came back). Beside it: the tables
    the findings rest on (`slow`, a pivot by source), `mark` on the rows that matter, a `check` for
    what must hold from now on, and a ```` ```md ```` under the book saying in a line what it is.
 3. **Point to it**: "open `incident.soro` and its preview (Ctrl+K V), tab *Findings*". Each table,

@@ -402,8 +402,8 @@ public sealed partial class Workbook
                 Say(new Diagnostic("SR254", Severity.Warning, v switch
                 {
                     EmptyValue => $"'{name}' finds no row: the mark marks nothing",
-                    RowValue => $"'{name}' is a row of no file, and is marked by its key under its table: mark at \"KEY\"",
-                    _ => $"'{name}' is {Kind(v)}, not a row: a mark names a row, `mark {name} = first(TABLE where …)` or `TABLE[\"FILE:LINE\"]` (a value that is no row is `value {name} = …`)",
+                    RowValue row => $"'{name}' is a row of '{row.Table}', which is of no file (a pivot's, or one written in the book): nothing is starred for it. The name for such a row is a value, `value {name} = …`, read the same (`{name}.COLUMN`)",
+                    _ => $"'{name}' is {Kind(v)}, not a row: a mark at the margin names a row, `mark {name} = first(TABLE where …)` or `TABLE[\"FILE:LINE\"]` (a value that is no row is `value {name} = …`; to mark the rows a condition holds for, the mark stands under its table, two spaces in)",
                 }, 0), m.At);
             foreach (var place in m.Named)
             {

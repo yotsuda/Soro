@@ -470,7 +470,7 @@ public sealed partial class Workbook
                     if (wrong != null) return Err("SR310", wrong);
                     v = new RowValue(table.Name, at);
                 }
-                else if (table.Keys.Count == 0) return Err("SR211", $"'{head}' has no key, so its rows cannot be named: add `key` under table {head}, or name a row of a file by its place, {head}[\"Robot.log:120\"]");
+                else if (table.Keys.Count == 0) return Err("SR211", $"'{head}' has no key, so its rows cannot be named, nor counted to (the second today is another tomorrow): take a row by what it is, first({head}), last({head}), first({head} where …); or add `key` under table {head}; or name a row of a file by its place, {head}[\"Robot.log:120\"]");
                 else
                 {
                     if (index.Keys.Count != table.Keys.Count)
