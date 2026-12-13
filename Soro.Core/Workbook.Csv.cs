@@ -321,8 +321,8 @@ public sealed partial class Workbook
     /// </summary>
     internal sealed record ReadFiles(IReadOnlyList<(string File, long Length, DateTime Written)> Files, IReadOnlyList<(string Pattern, string[] Found)> Listings);
 
-    // The patterns (full paths) that found no file: the tables of them have no rows, and a file that comes there later is
-    // a change.
+    // The patterns and the names of files (full paths) that found no file: the tables of them have no rows, and a file that
+    // comes there later is a change.
     readonly HashSet<string> _foundNothing = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>What the book read, as it was when it was read: of each table that reads files, and the patterns that found none.</summary>
@@ -386,7 +386,9 @@ public sealed partial class Workbook
             else of = File.Exists(full) ? [full] : [];
             if (of.Length == 0)
             {
-                if (part.Contains('*') || part.Contains('?')) lock (_foundNothing) _foundNothing.Add(full);
+                // (A file named whole that is not there, as a pattern that finds none: once it is there, what the book read
+                // has changed. A server that keeps the book went on saying "no file matches" of a file written since.)
+                lock (_foundNothing) _foundNothing.Add(full);
                 Error("SR222", $"no file matches '{part}' (looked in {FilesDir})", t.Decl.At, t.Name);
                 return;
             }

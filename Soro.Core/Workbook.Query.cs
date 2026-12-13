@@ -154,7 +154,7 @@ public sealed partial class Workbook
     // (The last such version is kept: the next question of the same columns asks it again.)
     string WithColumns(string table, List<(string Name, string Formula)> columns, string rest, int maxRows, bool? places)
     {
-        if (FindTable(table) is not { } t) return $"unknown table '{table}' (tables: {string.Join(", ", _tables.Keys)})";
+        if (FindTable(table) is not { } t) return $"unknown table '{table}' (tables: {TableNames()})";
         // (A book calculated on part of its files would be read whole.)
         if (Sampled.Count > 0) return $"the book was calculated on part of its files, and a question adds no column to it: write `col {columns[0].Name} = …` under '{table}' in the book";
         var lines = columns.Select(c => $"  col {c.Name} = {c.Formula}").ToList();
@@ -723,7 +723,7 @@ public sealed partial class Workbook
         if (!_tables.TryGetValue(name, out var t))
         {
             // (With columns after it, it can only be a table that was meant.)
-            if (show != null) said = $"unknown table '{name}' (tables: {string.Join(", ", _tables.Keys)})";
+            if (show != null) said = $"unknown table '{name}' (tables: {TableNames()})";
             return null;
         }
         Note(t.Rows);
@@ -1236,7 +1236,7 @@ public sealed partial class Workbook
     // (`code`: between backticks. The value as it is, on one line, and a table is no value there.)
     Answer Quoted(string question, bool code = false)
     {
-        lock (_units) { _asked = true; return Made(new LeafKey(code ? "quote as code" : "quote", question), new Green(question, Hiding), () => QuotedNow(question, code)); }
+        lock (_units) { _asked = true; return Made(new LeafKey(code ? "quote as code" : "quote", question), new Green(question, Hiding, Decl.Times, Decl.Spans == null ? null : string.Join('\u001f', Decl.Spans)), () => QuotedNow(question, code)); }
     }
 
     // (Of a claim that does not hold, in place of why a quote was not answered.)
@@ -1288,6 +1288,9 @@ public sealed partial class Workbook
             {
                 string sought = claimed.Trim('"');
                 var named = byName.Count > 0 ? byName : [.. Checks.Where(c => c.Decl.Label == sought)];
+                // (Which checks have the name, and how each came out, is read off the book as it stands, which no unit
+                // read says: asked again in every version. It is no work: the checks are made already.)
+                if (_making is { } claiming) claiming.Loose = true;
                 if (named.Count == 0)
                 {
                     // (A label a letter off: the labels there are, the nearest first.)
@@ -1331,6 +1334,8 @@ public sealed partial class Workbook
         // tab of its own: tables were quoted in a page, and a chart was "unknown name". DESIGN.md §11.162.
         if (Charts.FirstOrDefault(c => c.Name == written) is { } drawn)
         {
+            // (The chart is a unit of its own: what quotes its numbers reads it.)
+            Note(_drawn.GetValueOrDefault(written));
             if (code) return Failed($"a chart does not go between backticks: write {{{{ {written} }}}} outside them");
             var numbers = new StringBuilder("\n\n");
             numbers.Append($"**{ChartCaption}{Plain(drawn.Name)}** ({drawn.Kind}{(drawn.Unit.Length > 0 ? ", " + Plain(drawn.Unit) : "")})\n\n");
@@ -1390,7 +1395,7 @@ public sealed partial class Workbook
             if (code && about.Once is not { Values.Length: 1 }) return Failed($"rows are a table, which does not go between backticks: write {{{{ {question} }}}} outside them");
             if (about.Once is var (askedOnce, valuesOnce)) return Once(about.Table, askedOnce, valuesOnce);
             if (about.Sections.Sum(s => s.Rows.Count) == 0) return $"\n\n*{Plain(about.Table.Name)}: no rows {Plain(about.Said)}*\n\n";
-            var columns = about.Only ?? about.Table.Shown;
+            var columns = about.Only ?? ShownOf(about.Table);
             int each = Math.Max(MinQuotedAMoment, MaxQuotedRows / about.Sections.Count);
             // (No ★ where every row shown is a marked one.)
             var marked = about.Marked != null && about.Sections.Any(s => s.Rows.Any(r => !about.Marked.Contains(r))) ? about.Marked : null;
@@ -1411,7 +1416,7 @@ public sealed partial class Workbook
             if (once is var (asked, values)) return Once(t, asked, values);
             if (rows.Count == 0) return $"\n\n*{Plain(t.Name)}: no rows*\n\n";
             var table = new StringBuilder("\n\n");
-            Rows(table, t, rows, MaxQuotedRows, only ?? t.Shown, null);
+            Rows(table, t, rows, MaxQuotedRows, only ?? ShownOf(t), null);
             return table.Append('\n').ToString();
         }
         if (said != null) return Failed(said);

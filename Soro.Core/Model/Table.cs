@@ -35,7 +35,20 @@ public sealed class Column(string name, ColumnKind kind)
 {
     public string Name => name;
     public ColumnKind Kind => kind;
-    public ColType Type { get; set; } = ColType.Infer;
+    ColType _type = ColType.Infer;
+
+    /// <summary>
+    /// What its cells hold. Of a column that shows its source's and was given no type as it was made: the source's, as it
+    /// is known now. (What a column of data nobody typed holds is found when its cells are first asked for, which may be
+    /// after a table was made from its table: the column there was of no type in a book opened anew, and text or numbers
+    /// in the same book made from the version before, where the source's cells were asked for first.)
+    /// </summary>
+    public ColType Type
+    {
+        get => _type.Kind == TypeKind.Infer && kind == ColumnKind.Linked && LinkedTo is { } source ? source.Type : _type;
+        set => _type = value;
+    }
+
     public ColDecl? Decl { get; set; }
 
     /// <summary>How many of its cells are being worked out now (on any thread): DESIGN.md §11.50.</summary>
@@ -314,6 +327,9 @@ public sealed class TableData(TableDecl decl)
     /// </summary>
     internal string? Key;
 
+    /// <summary>The book whose units know the table by its <see cref="Key"/>.</summary>
+    internal Workbook? Book;
+
     /// <summary>The unit of its rows: what its cells, and whatever counts its rows, read.</summary>
     internal Calc? Rows;
 
@@ -324,7 +340,21 @@ public sealed class TableData(TableDecl decl)
     Dictionary<string, Column>? _byName;
     int _indexed = -1;
 
+    /// <summary>
+    /// The column of a name, as a formula or a line of the book looks for it. Found none, that is noted to the unit of
+    /// the calculation being made (Workbook.NoColumn): the name is then a value's or a table's or nobody's, until the
+    /// table has a column of it.
+    /// </summary>
     public Column? Find(string name)
+    {
+        var column = Lookup(name);
+        if (column == null) Workbook.NoColumn(this, name);
+        else if (RowCount == 0) Workbook.HasColumn(this, name);
+        return column;
+    }
+
+    /// <summary>The column of a name, looked up by the calculation itself: noted to nobody.</summary>
+    internal Column? Lookup(string name)
     {
         if (_byName == null || _indexed != Columns.Count)
         {

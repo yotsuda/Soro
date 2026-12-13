@@ -93,8 +93,9 @@ public sealed partial class Workbook
         }
     }
 
-    readonly Dictionary<string, TableData> _tables = new();
-    readonly Dictionary<string, ValueSlot> _values = new();
+    // (By their names: a name looked for and not found is noted to the unit being made. See ByName.)
+    readonly ByName<TableData> _tables;
+    readonly ByName<ValueSlot> _values;
 
     sealed class ValueSlot(ValueDecl decl)
     {
@@ -147,6 +148,8 @@ public sealed partial class Workbook
     Workbook(string text, string baseDir, BookSources? sources, CancellationToken stop, Workbook? previous, Action<Workbook>? begun, HashSet<string>? spoken)
     {
         _spoken = spoken;
+        _tables = new(this, TablesScope);
+        _values = new(this, ValuesScope);
         _sources = sources ?? new BookSources();
         BaseDir = baseDir;
         _stop = stop;
@@ -501,7 +504,7 @@ public sealed partial class Workbook
             return true;
         }
         if (!_tables.TryGetValue(t.Decl.SourceTable!, out var source))
-            Error("SR201", $"unknown table '{t.Decl.SourceTable}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv or .tab, for rows of JSON with .jsonl, .ndjson, .json or .log, for columns at fixed places with .txt, .dat or .prn)", t.Decl.At, t.Name);
+            Error("SR201", $"unknown table '{t.Decl.SourceTable}' (tables: {TableNames()}; a file name ends with .csv, .tsv or .tab, for rows of JSON with .jsonl, .ndjson, .json or .log, for columns at fixed places with .txt, .dat or .prn)", t.Decl.At, t.Name);
         else if (!source.Built) return false;
         // (A table joined is read while this one is made: it is made first.)
         else if (t.Decl.Joins.Any(j => _tables.TryGetValue(j.Table, out var joined) && !joined.Built && joined != t)) return false;
@@ -1061,7 +1064,7 @@ public sealed partial class Workbook
                 _tables.TryGetValue(p.Source, out var source);
                 part.Rows = Stand(new RowsKey(part.Key!), new Green(p.At), [source?.Rows]);
                 if (source == null || !source.Built || source == t)
-                    Error("SR201", source == null ? $"unknown table '{p.Source}' (tables: {string.Join(", ", _tables.Keys)}; a file name ends with .csv, .tsv, .tab, .jsonl, .log…)"
+                    Error("SR201", source == null ? $"unknown table '{p.Source}' (tables: {TableNames()}; a file name ends with .csv, .tsv, .tab, .jsonl, .log…)"
                         : $"'{p.Source}' cannot be a source of '{t.Name}': it is made from '{t.Name}'", p.At, t.Name);
                 else
                 {
@@ -1223,7 +1226,7 @@ public sealed partial class Workbook
             int slot = tables.Count;
             if (!_tables.TryGetValue(j.Table, out var right) || !right.Built || right.Decl.IsPivot && right.Groups == null)
             {
-                Error("SR201", right == null ? $"unknown table '{j.Table}' to join (tables: {string.Join(", ", _tables.Keys)})"
+                Error("SR201", right == null ? $"unknown table '{j.Table}' to join (tables: {TableNames()})"
                     : $"'{j.Table}' cannot be joined to '{t.Name}': it is made from '{t.Name}'", j.At, t.Name);
                 tables.Add(left);
                 joins.Add((j, null, [], true));
@@ -1745,9 +1748,12 @@ public sealed partial class Workbook
             _asked = true;
             try
             {
-                made = Made(key, new Green(key), () =>
+                // (And which columns the table totals: the row at the bottom adds up those, of the rows shown. A `total`
+                // written while a filter stood left the filtered table without it.)
+                made = Made(key, new Green([key, .. t.Decl.Totals]), () =>
                 {
                     Note(t.Rows);
+                    if (t.Decl.Totals.Count > 0) Note(_units.GetValueOrDefault(new LeafKey("totals", t.Key)));
                     var order = ViewedRows(t, filters, sortColumn, descending, around);
                     return new Look(order, Looked(t, order).Totals);
                 });
@@ -2222,7 +2228,7 @@ public sealed partial class Workbook
         Allocate(t);
     }
 
-    static string ColumnNames(TableData t) => string.Join(", ", t.Columns.Select(c => c.Name));
+
 
     // Of a table of several sources, the sources that have a column it has not, said with how it is named: `版` of
     // robot alone is `robot.版` there (DESIGN.md §11.108). Empty when none has (or the table has no sources).
@@ -2466,7 +2472,7 @@ public sealed partial class Workbook
             case TypeKind.Ref:
             {
                 var target = type.Table!;
-                if (target.Keys.Count != 1) return new ErrorValue("SR211", $"'{target.Name}' needs exactly one key column to be the type of '{c.Name}'");
+                if (KeysOf(target).Count != 1) return new ErrorValue("SR211", $"'{target.Name}' needs exactly one key column to be the type of '{c.Name}'");
                 int row = FindRow(target, raw);
                 return row >= 0 ? new RowValue(target.Name, row) : new ErrorValue("SR310", $"'{raw}' is not in '{target.Name}' (key '{target.Keys[0].Name}')");
             }
@@ -2562,6 +2568,8 @@ public sealed partial class Workbook
     /// <summary>The name of a row for a message: its key, or its position when the table has none.</summary>
     public string RowLabel(TableData t, int row)
     {
+        // (By its key or not: what names a row so is made again when the table comes to have a key, or to have none.)
+        Listed(FactKey.Keys, t);
         if (t.Keys.Count == 0 || t.Keys.Any(k => IsBusy(t, row, k))) return $"row {row + 1}";
         return string.Join(", ", t.Keys.Select(k => KeyText(Read(t, row, k))));
     }

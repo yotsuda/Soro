@@ -1,0 +1,778 @@
+using Soro.Syntax;
+
+namespace Soro.Tests;
+
+/// <summary>
+/// The edits a book and its files meet, kind by kind: after each, the book made from the one before is the book opened
+/// anew (what is shown, what is said, the report, each check, how a cell came to its value, what Excel is handed), and
+/// after the edit is taken back, it is what it was. Each kind with the files open in an editor (an edit replaces a part
+/// of a tree), on the disk (written by another program; and as a server keeps the book), and read in outline (as a file
+/// of many megabytes is). <see cref="RandomEditTests"/> does the same with edits nobody thought of.
+/// </summary>
+public class EditsOfEachKindTests
+{
+    public static IEnumerable<object[]> Hows() => [["open"], ["disk"], ["outline"]];
+
+    const string Items = """
+        id,day,kind,price,qty,memo
+        r1,2027-01-05,a,100,2,x
+        r2,2027-01-20,b,250,1,y
+        r3,2027-02-03,a,120,5,z
+        r4,2027-02-14,b,300,3,
+        r5,2027-03-01,a,90,4,w
+        r6,2027-12-31,b,80,2,v
+        r7,2028-01-01,a,70,1,u
+
+        """;
+
+    const string Book = """
+        book Items
+
+        ```md
+        **{{ count(items.id) }}** items, **{{ sum(items.amount) }}** in all, the dearest {{ max(items.price) }}.
+
+        {{ picked show id, price }}
+
+        {{ items }}
+
+        {{ check sum(byMonth.total) = sum(items.amount) }} and {{ check "prices" }}
+        ```
+
+        value rate = 10%
+        value floor = 100
+
+        table kinds
+          key kind
+          col label
+          - a, Apples
+          - b, Bread
+          - c, Cheese
+
+        table items from items.csv
+          key id
+          col kind : kinds
+          col price : int
+          col qty : int
+          col amount = price * qty
+          col taxed = amount * (1 + rate)
+          col month = day.yearMonth
+          col label = kind.label
+          col dear = price >= floor
+          col before = prev(price)
+          col after = next(price by kind)
+          col running = cumsum(qty)
+          col share = amount / sum(amount) : %
+          total qty, amount
+          check "prices" price > 0
+          warn qty < 5
+          mark price >= 250
+
+        table picked from items
+          where qty > 1
+          sort price desc
+
+        pivot byMonth from items
+          rows month
+          across kind
+          cell sum(amount)
+          col total = sum(amount)
+          col n = count()
+          col dearN = count(where dear)
+          total cell, total, n
+
+        pivot byKind from items
+          rows kind
+          col n = count()
+          col total = sum(amount)
+
+        table perKind from kinds
+          col n = count(items.id by kind)
+          col first = items["r1"].price
+
+        table targets
+          key month, kind
+          col target : int
+          col sold = sum(items.amount by month, kind)
+          - 2027-01, a, 100
+          - 2027-01, b, 200
+          - 2027-02, a, 150
+
+        view targetsAcross from targets
+          across month
+          show target, sold
+
+        chart trend from byMonth
+          kind line
+          y total
+
+        check sum(byMonth.total) = sum(items.amount)
+        check count(picked.id) <= count(items.id)
+        """;
+
+    /// <summary>A book and its files, edited step by step: after each step the book made from the one before is the book opened anew.</summary>
+    sealed class Edited
+    {
+        readonly RandomEditTests.Desk _desk;
+        readonly string _bookAtFirst;
+        readonly Dictionary<string, string> _filesAtFirst = [];
+        int _step;
+
+        public Edited(string how, string book, params (string Name, string Text)[] files)
+        {
+            _desk = new RandomEditTests.Desk(book, files, how);
+            _bookAtFirst = book;
+            foreach (var (name, text) in files) _filesAtFirst[name] = text;
+            if (_desk.Compare(0, twice: true, together: true) is { } wrong) Assert.Fail("as it is: " + wrong);
+        }
+
+        public Workbook Now => _desk.Last;
+        public RandomEditTests.Desk Desk => _desk;
+
+        void Calculated(string what)
+        {
+            if (_desk.Next(true, ++_step) is { } wrong) Assert.Fail($"{what}: {wrong}");
+        }
+
+        /// <summary>The book's text changed: a part of it written otherwise (it must be there).</summary>
+        public Edited Book(string was, string now)
+        {
+            Assert.True(_desk.Book.Contains(was), $"the book has no '{was}' to change");
+            _desk.Book = _desk.Book.Replace(was, now);
+            Calculated($"'{was}' → '{now}'");
+            return this;
+        }
+
+        public Edited BookIs(string text, string what)
+        {
+            _desk.Book = text;
+            Calculated(what);
+            return this;
+        }
+
+        /// <summary>A file's text changed: a part of it written otherwise (it must be there).</summary>
+        public Edited File(string name, string was, string now)
+        {
+            string text = _desk.Text(name);
+            Assert.True(was.Length == 0 || text.Contains(was), $"{name} has no '{was}' to change");
+            _desk.Put(name, was.Length == 0 ? text + now : text.Replace(was, now));
+            Calculated($"{name}: '{was}' → '{now}'");
+            return this;
+        }
+
+        public Edited FileIs(string name, string text)
+        {
+            _desk.Put(name, text);
+            Calculated($"{name} written");
+            return this;
+        }
+
+        public Edited Gone(string name)
+        {
+            _desk.Delete(name);
+            Calculated($"{name} deleted");
+            return this;
+        }
+
+        public Edited Do(Action<RandomEditTests.Desk> what, string said)
+        {
+            what(_desk);
+            Calculated(said);
+            return this;
+        }
+
+        /// <summary>The book says this (a finding of this code).</summary>
+        public Edited Says(string code)
+        {
+            Assert.True(Variants.All(Now).Any(d => d.Code == code), $"after step {_step}, {code} is not said; said: {string.Join(" | ", Variants.All(Now).Select(d => d.ToString()))}");
+            return this;
+        }
+
+        public Edited SaysNo(string code)
+        {
+            Assert.False(Variants.All(Now).Any(d => d.Code == code), $"after step {_step}, {code} is said: {string.Join(" | ", Variants.All(Now).Where(d => d.Code == code).Select(d => d.ToString()))}");
+            return this;
+        }
+
+        public Edited Clean()
+        {
+            Assert.False(Variants.All(Now).Any(d => d.Severity == Severity.Error), $"after step {_step}: {string.Join(" | ", Variants.All(Now).Where(d => d.Severity == Severity.Error).Select(d => d.ToString()))}");
+            return this;
+        }
+
+        /// <summary>A cell as it is shown.</summary>
+        public string Cell(string table, int row, string column)
+        {
+            var t = Now.FindTable(table)!;
+            return Now.Format(Now.GetCell(t, row, t.Find(column)!)).Trim();
+        }
+
+        public Edited Is(string table, int row, string column, string shown)
+        {
+            Assert.Equal(shown, Cell(table, row, column));
+            return this;
+        }
+
+        /// <summary>The book and its files as they were at first: what is shown is what was shown at first.</summary>
+        public void Back()
+        {
+            _desk.Book = _bookAtFirst;
+            foreach (var name in _desk.Names().Where(n => !_filesAtFirst.ContainsKey(n)).ToList()) _desk.Delete(name);
+            foreach (var (name, text) in _filesAtFirst) if (!_desk.Has(name) || _desk.Text(name) != text) _desk.Put(name, text);
+            Calculated("as at first");
+        }
+    }
+
+    static Edited Start(string how) => new Edited(how, Book, ("items.csv", Items)).Clean();
+
+    // ---- 1. the cells of a CSV file ----
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_cell_that_columns_totals_pivots_checks_charts_and_quotes_read(string how) =>
+        Start(how).File("items.csv", "r3,2027-02-03,a,120,5", "r3,2027-02-03,a,500,5").Is("items", 2, "amount", "2,500").Is("byKind", 0, "total", "3,130").Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_cell_that_nothing_reads(string how) =>
+        Start(how).File("items.csv", ",z\n", ",something else\n").Is("items", 2, "amount", "600").Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_cell_emptied_and_filled_again(string how) =>
+        Start(how).File("items.csv", "a,120,5", "a,,5").Says("SR301")
+            .File("items.csv", "a,,5", "a,120,5").SaysNo("SR301").Clean()
+            // (And one that only an aggregate reads.)
+            .File("items.csv", "b,300,3", "b,300,").File("items.csv", "b,300,", "b,300,3").Clean().Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_cell_that_changes_what_kind_its_column_holds(string how) =>
+        Start(how)
+            .File("items.csv", "a,120,5", "a,many,5")                    // a word where the book says a number
+            .File("items.csv", "a,many,5", "a,120,5").Clean()
+            .File("items.csv", "2027-02-03", "2027-02")                  // a month among dates: the column is text, .yearMonth fails
+            .File("items.csv", "2027-02,a", "2027-02-03,a").Clean()
+            .File("items.csv", ",z\n", ",7\n")                           // a number among words
+            .File("items.csv", ",x\n", ",1\n").File("items.csv", ",y\n", ",2\n")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_key_changed_and_said_twice(string how) =>
+        Start(how)
+            .File("items.csv", "r1,", "r9,").Says("SR310")               // items["r1"] finds no row
+            .File("items.csv", "r9,", "r1,").Clean()
+            .File("items.csv", "r2,", "r3,").Says("SR210")               // a key twice
+            .File("items.csv", "r3,2027-01-20", "r2,2027-01-20").Clean()
+            .File("items.csv", "r1,2027-01-05,a,100,2,x\nr2,2027-01-20,b,250,1,y\n", "r2,2027-01-20,b,250,1,y\nr1,2027-01-05,a,100,2,x\n")   // the key's row elsewhere
+            .Is("perKind", 0, "first", "100")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_cell_that_names_a_row_of_another_table_that_is_not_there(string how) =>
+        Start(how).File("items.csv", "r2,2027-01-20,b", "r2,2027-01-20,zz").Says("SR310")
+            .File("items.csv", "r2,2027-01-20,zz", "r2,2027-01-20,c").Clean()
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void Rows_put_in_and_taken_out(string how) =>
+        Start(how)
+            .File("items.csv", "r1,", "r0,2027-01-01,b,10,9,new\nr1,")            // at the top
+            .File("items.csv", "r4,", "r3b,2027-02-10,c,55,2,new\nr4,")          // in the middle: a kind that had no rows
+            .File("items.csv", "", "r8,2028-02-01,a,60,6,new\n")                 // at the end
+            .Is("items", 9, "running", "35")
+            .File("items.csv", "r0,2027-01-01,b,10,9,new\n", "")
+            .File("items.csv", "r5,2027-03-01,a,90,4,w\n", "")                   // the only row of its month
+            .File("items.csv", "r8,2028-02-01,a,60,6,new\n", "")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_block_pasted_over_rows_and_columns(string how) =>
+        Start(how).File("items.csv", "b,250,1,y\nr3,2027-02-03,a,120,5,z\nr4,2027-02-14,b,300,3,\n", "a,11,7,p\nr3,2027-02-03,c,22,8,q\nr4,2027-02-14,a,33,9,r\n").Clean().Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_column_of_the_file_put_in_taken_out_and_named_otherwise(string how) =>
+        Start(how)
+            .File("items.csv", "price", "cost").Says("SR201")                    // the book's `col price` names no column now
+            .File("items.csv", "cost", "price").Clean()
+            .Do(d => d.Put("items.csv", string.Join("\n", d.Text("items.csv").Split('\n').Select((l, i) => l.Length == 0 ? l : (i == 0 ? "extra," : i + ",") + l))), "a column put in before the first")
+            .Clean().Is("items", 2, "amount", "600")
+            .Do(d => d.Put("items.csv", string.Join("\n", d.Text("items.csv").Split('\n').Select(l => l.Length == 0 ? l : l[..l.LastIndexOf(',')]))), "the last column taken out")
+            .Clean()
+            .Do(d => d.Put("items.csv", string.Join("\n", d.Text("items.csv").Split('\n').Select(l => l.Length == 0 ? l : l[..l.LastIndexOf(',')]))), "the column of the quantities taken out")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_file_written_whole_emptied_and_deleted(string how) =>
+        Start(how)
+            .FileIs("items.csv", "id,day,kind,price,qty,memo\n")                 // no rows: what is added up of none
+            .Is("perKind", 0, "n", "0")
+            .FileIs("items.csv", "")
+            .FileIs("items.csv", Items.Replace("\n", "\r\n"))
+            .Gone("items.csv")
+            .Do(d => d.Put("items.csv", Items), "there again").Clean()
+            .Back();
+
+    [Fact]
+    public void A_file_typed_in_and_closed_without_saving_saved_and_written_by_another()
+    {
+        var edited = new Edited("open", Book, ("items.csv", Items)).Clean();
+        edited.File("items.csv", "a,120,5", "a,999,5").Is("items", 2, "amount", "4,995")
+            .Do(d => d.Close("items.csv"), "closed, not saved").Is("items", 2, "amount", "600")       // what the disk holds
+            .Do(d => d.Open("items.csv"), "opened again")
+            .File("items.csv", "a,120,5", "a,200,5")
+            .Do(d => d.Save("items.csv"), "saved")
+            .Do(d => d.Close("items.csv"), "closed").Is("items", 2, "amount", "1,000")
+            .Do(d => d.Put("items.csv", Items.Replace("a,120,5", "a,300,5")), "written by another program").Is("items", 2, "amount", "1,500")
+            .Do(d => d.Open("items.csv"), "opened as written")
+            .Back();
+    }
+
+    // ---- 2. what the book says ----
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_columns_formula_its_type_and_a_value(string how) =>
+        Start(how)
+            .Book("col amount = price * qty", "col amount = price * qty * 2").Is("items", 0, "amount", "400")
+            .Book("col price : int", "col price : 円").Book("col price : 円", "col price : text")
+            .Book("col price : text", "col price : int").Book("price * qty * 2", "price * qty").Clean()
+            .Book("value rate = 10%", "value rate = 25%").Is("items", 0, "taxed", "250")
+            .Book("value floor = 100", "value floor = 10000")                      // read by a column a pivot counts by
+            .Book("value floor = 10000", "value floor = \"high\"")                // of another kind: what compares with it fails
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void The_rows_a_table_keeps_and_their_order(string how) =>
+        Start(how)
+            .Book("where qty > 1", "where qty > 3")
+            .Book("where qty > 3", "where qty > 100")                              // none
+            .Book("where qty > 100", "where qty > 1")
+            .Book("sort price desc", "sort day")
+            .Book("  sort day\n", "")
+            .Book("  key id\n", "  key id\n  where kind = \"a\"\n")                // of the file's table itself: what counts, runs and groups follows
+            .Book("  where kind = \"a\"\n", "  sort price\n")
+            .Book("  sort price\n", "  top 3\n")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_join_put_in_changed_and_taken_out(string how) =>
+        new Edited(how, """
+            table orders from orders.csv
+              key no
+              col qty : int
+
+            table customers from customers.csv
+              key customer
+
+            table lines from orders
+              col double = qty * 2
+              total qty
+
+            pivot byTown from lines
+              rows no
+              col n = count()
+            """, ("orders.csv", "no,customer,qty\n1,c1,3\n2,c2,5\n3,c9,1\n4,c1,2\n"), ("customers.csv", "customer,town\nc1,Kyoto\nc2,Osaka\nc3,Nara\n")).Clean()
+            .Book("table lines from orders\n", "table lines from orders\n  join customers on customer\n").Clean()
+            .Book("  rows no\n", "  rows town\n").Clean()
+            .Book("  join customers on customer\n", "  left join customers on customer\n")      // c9 stays, its town empty
+            .File("customers.csv", "c3,Nara", "c9,Nara")
+            .File("orders.csv", "3,c9,1", "3,c2,1")
+            .Book("  left join customers on customer\n", "  join customers on customer = town\n")   // pairs nothing
+            .Book("  rows town\n", "  rows no\n")
+            .Book("  join customers on customer = town\n", "")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void Where_a_table_reads_from_and_the_files_a_pattern_finds(string how) =>
+        new Edited(how, """
+            table runs from runs/*.csv
+              col ms : int
+              col slow = ms > 100
+
+            pivot bySubject from runs
+              rows subject
+              col n = count()
+              col most = max(ms)
+
+            table one from a.csv
+
+            check count(runs.ms) > 0
+            """, ("runs/1.csv", "subject,ms\nopen,90\nsave,120\n"), ("runs/2.csv", "subject,ms\nopen,95\nsave,140\n"), ("a.csv", "x,y\n1,2\n"), ("b.csv", "x,z\n5,6\n7,8\n")).Clean()
+            .FileIs("runs/3.csv", "subject,ms\nopen,70\nclose,10\n").Is("bySubject", 0, "n", "3")
+            .File("runs/1.csv", "open,90", "open,900")
+            .Gone("runs/2.csv").Is("bySubject", 0, "n", "2")
+            .Gone("runs/1.csv").Gone("runs/3.csv")                                  // the pattern finds nothing
+            .FileIs("runs/9.csv", "subject,ms\nopen,1\n")
+            .Book("from runs/*.csv", "from runs/9.csv")
+            .Book("table one from a.csv", "table one from b.csv")
+            .Book("table one from b.csv", "table one from nothing.csv").Says("SR222")
+            .Book("table one from nothing.csv", "table one from a.csv")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void Tables_pivots_charts_and_pages_put_in_taken_out_and_named_otherwise(string how) =>
+        Start(how)
+            .Book("pivot byKind from items", "pivot perSort from items")
+            .Book("pivot perSort from items", "pivot byKind from items")
+            .Book("table picked from items", "table chosen from items").Says("SR212")   // a quote and a check still name `picked`
+            .Book("table chosen from items", "table picked from items").Clean()
+            .Book("chart trend from byMonth\n  kind line\n  y total\n", "")
+            .Book("check count(picked.id)", "page More\n  ```md\n  {{ byKind }}\n\n  {{ trend }}\n  ```\n\ncheck count(picked.id)")
+            .Book("check sum(byMonth.total)", "chart trend from byMonth\n  kind bar\n  y total\n\ncheck sum(byMonth.total)")
+            .Book("table kinds\n", "table sorts\n").Book("table sorts\n", "table kinds\n").Clean()
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void What_a_pivot_groups_by_spreads_and_adds_up(string how) =>
+        Start(how)
+            .Book("  rows month\n", "  rows kind\n")
+            .Book("  across kind\n", "  across month\n")
+            .Book("  cell sum(amount)\n", "  cell count()\n")
+            .Book("  rows kind\n  across month\n", "  rows month, kind\n")
+            .Book("  total cell, total, n\n", "  total total\n")
+            .Book("  rows month, kind\n", "  rows label\n  across dear\n")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void Checks_put_in_changed_and_taken_out(string how) =>
+        Start(how)
+            .Book("check \"prices\" price > 0", "check \"prices\" price > 100").Says("SR401")
+            .Book("check \"prices\" price > 100", "warn \"prices\" price > 100")
+            .Book("warn \"prices\" price > 100", "check \"prices\" price > 0").SaysNo("SR401")
+            .Book("check count(picked.id) <= count(items.id)", "check count(picked.id) > count(items.id)").Says("SR401")
+            .Book("check count(picked.id) > count(items.id)", "")
+            .File("items.csv", "a,120,5", "a,0,5").Says("SR401")                        // the data fails a check: the page's ✗ follows
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void Nonsense_typed_and_taken_back(string how) =>
+        Start(how)
+            .Book("col amount = price * qty", "col amount = price * (")
+            .Book("col amount = price * (", "col amount = price * qty").Clean()
+            .Book("table picked from items", "tabel picked from items")
+            .Book("tabel picked from items", "table picked from items").Clean()
+            .Book("value rate = 10%", "```md\nvalue rate = 10%")                         // a text not closed takes all that follows
+            .Book("```md\nvalue rate = 10%", "value rate = 10%").Clean()
+            .Book("  rows month\n", "")                                                  // a pivot of no rows
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void What_calculates_nothing_makes_nothing_again(string how)
+    {
+        var edited = Start(how);
+        foreach (var (was, now) in new[] { ("value rate = 10%", "// a comment\nvalue rate = 10%"), ("table items from items.csv", "\n\ntable items from items.csv"),
+            ("col amount = price * qty", "col amount = price * qty   "), ("col amount = price * qty   ", "col amount = price * qty // how much"), ("in all, the dearest", "altogether, the dearest") })
+        {
+            var before = edited.Now;
+            edited.Book(was, now);
+            // (But for what a text quotes, asked for when the preview is shown, and the looks of a reader: taken, not made.)
+            // (And but for a claim of a check by its name, asked of the checks in every version.)
+            Assert.Empty(Equivalence.Remade(before, edited.Now).Where(unit => !unit.Contains("look") && !unit.Contains("Of = check \"prices\"")));
+        }
+        edited.Back();
+    }
+
+    [Theory, MemberData(nameof(Hows))]
+    public void What_reads_itself_by_a_way_round_and_does_not_any_more(string how) =>
+        Start(how)
+            .Book("value floor = 100", "value floor = other + 1\nvalue other = floor + 1").Says("SR305")
+            .Book("value floor = other + 1\nvalue other = floor + 1", "value floor = 100").Clean()
+            .Book("col amount = price * qty", "col amount = taxed * qty").Says("SR305")
+            .Book("col amount = taxed * qty", "col amount = price * qty").Clean()
+            .Book("where qty > 1", "where qty > count(picked.id)")                       // a table whose rows read its own rows
+            .Book("where qty > count(picked.id)", "where qty > 1").Clean()
+            .Back();
+
+    // A name the book does not know, and then does; a name that comes to mean another thing. (Which name a formula reads
+    // is found each time it is read, among the columns about it, the values and the tables: what was found, or not
+    // found, is part of what was read.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_name_nothing_has_and_then_something_has(string how) =>
+        Start(how)
+            .Book("col taxed = amount * (1 + rate)", "col taxed = amount * (1 + rate) + fee").Says("SR201")
+            .Book("value floor = 100", "value floor = 100\nvalue fee = 7").Clean().Is("items", 0, "taxed", "227")        // a value of that name
+            .Book("value fee = 7\n", "").Says("SR201")
+            .Book("col qty : int\n", "col qty : int\n  col fee = qty * 2\n").Clean().Is("items", 0, "taxed", "224")      // a column of that name
+            .Book("  col fee = qty * 2\n", "").Says("SR201")
+            .File("items.csv", "memo", "fee").File("items.csv", ",x\n", ",3\n")                                          // a column of the file of that name
+            .File("items.csv", "fee", "memo")
+            .Book("check sum(byMonth.total)", "check sum(later.n) > 0\ncheck sum(byMonth.total)").Says("SR212")
+            .Book("check sum(later.n) > 0", "table later\n  col n\n  - 4\n\ncheck sum(later.n) > 0").SaysNo("SR212")     // a table of that name
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_name_that_comes_to_mean_another_thing(string how) =>
+        Start(how)
+            // `rate` is a value; then a column of the row's table has the name, and the column is nearer.
+            .Book("col qty : int\n", "col qty : int\n  col rate = 50%\n").Is("items", 0, "taxed", "300")
+            .Book("  col rate = 50%\n", "").Is("items", 0, "taxed", "220")
+            // In a pivot's column, a name of the source's columns; then a value has it no more.
+            .Book("col dearN = count(where dear)", "col dearN = count(where price >= floor)")
+            .File("items.csv", "memo", "floor").File("items.csv", ",x\n", ",1000\n")
+            .File("items.csv", "floor", "memo")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void The_names_a_finding_lists_follow_the_book(string how) =>
+        Start(how)
+            .Book("col amount = price * qty", "col amount = price * qtty").Says("SR201")
+            .Book("col qty : int\n", "col qty : int\n  col more = 1\n")                  // the columns the finding lists
+            .Book("value floor = 100", "value floor = 100\nvalue another = 1")           // the values
+            .Book("table kinds\n", "table sorts\n")                                      // the tables
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_name_said_twice_and_once_again(string how) =>
+        Start(how)
+            .Book("value floor = 100", "value floor = 100\nvalue items = 3").Says("SR203")
+            .Book("value items = 3\n", "").Clean()
+            .Book("col qty : int\n", "col qty : int\n  col qty = 3\n")
+            .Book("  col qty = 3\n", "").Clean()
+            .Book("pivot byKind from items", "pivot picked from items")
+            .Book("pivot picked from items", "pivot byKind from items").Clean()
+            .Back();
+
+    // A table of no rows: what finds a column of it reads no cell, and so no unit of the column.
+    [Theory, MemberData(nameof(Hows))]
+    public void A_column_taken_out_of_a_table_of_no_rows_and_put_back(string how) =>
+        new Edited(how, "table t from t.csv\n  col double = n * 2\n  total double\n  check double >= 0\n\npivot p from t\n  rows n\n  col most = max(double)\n  total most\n", ("t.csv", "n\n")).Clean()
+            .Book("  col double = n * 2\n", "").Says("SR205")
+            .Book("  total double\n", "  col double = n * 2\n  total double\n").Clean()
+            .Book("  col most = max(double)\n", "").Says("SR205")
+            .File("t.csv", "", "3\n")
+            .Back();
+
+    // ---- 3. in the preview ----
+
+    [Theory, MemberData(nameof(Hows))]
+    public void What_a_table_shows_hides_and_masks(string how) =>
+        Start(how)
+            .Book("  total qty, amount\n", "  total qty, amount\n  hide memo\n")                // the table quoted whole follows
+            .Book("  hide memo\n", "  show id, price, amount\n")
+            .Book("  show id, price, amount\n", "  mask price\n")                               // what reads it is calculated as before; what shows it does not show it
+            .Is("items", 0, "amount", "200")
+            .Book("  mask price\n", "  mask secrets\n")
+            .File("items.csv", ",x\n", ",password=hunter2secret\n")
+            .Book("  mask secrets\n", "")
+            .Book("book Items\n", "book Items\nmask secrets\n")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_chart_drawn_otherwise_draws_the_same_numbers(string how)
+    {
+        var edited = Start(how);
+        static string Drawn(Workbook wb) => string.Join("; ", wb.Charts.Select(c => $"{string.Join(",", c.Categories)} | {string.Join(" / ", c.Series.Select(s => $"{s.Name}={string.Join(",", s.Values)}"))}"));
+        string numbers = Drawn(edited.Now);
+        foreach (var (was, now) in new[] { ("  kind line\n", "  kind bar\n"), ("  kind bar\n", "  kind bar\n  note what was sold\n"), ("  kind bar\n", "  kind area\n") })
+        {
+            edited.Book(was, now);
+            Assert.Equal(numbers, Drawn(edited.Now));
+        }
+        edited.Back();
+    }
+
+    [Theory, MemberData(nameof(Hows))]
+    public void Marks_put_in_changed_and_taken_out(string how) =>
+        Start(how)
+            .Book("mark price >= 250", "mark price >= 100")
+            .Book("  mark price >= 100\n", "")
+            .Book("check sum(byMonth.total)", "mark at items.csv:3\n\ncheck sum(byMonth.total)")
+            .File("items.csv", "r1,", "r0,2027-01-01,b,10,9,new\nr1,")                          // the marked line is another row's now
+            .Book("mark at items.csv:3\n", "mark at items.csv:300\n")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void Values_under_a_scenario_and_a_test(string how) =>
+        Start(how)
+            .Book("check sum(byMonth.total)", "scenario dear\n  rate = 50%\n\ntest \"taxed\"\n  given\n    rate = 100%\n  expect\n    sum(items.taxed) = sum(items.amount) * 2\n\ncheck sum(byMonth.total)")
+            .Is("items", 0, "taxed", "220")                                                     // the book itself as it was
+            .Book("rate = 50%", "rate = 20%")
+            .Book("value rate = 10%", "value rate = 30%")
+            .File("items.csv", "a,120,5", "a,130,5")
+            .Book("    sum(items.taxed) = sum(items.amount) * 2", "    sum(items.taxed) = sum(items.amount) * 3")
+            .Book("scenario dear\n  rate = 20%\n", "")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void A_solve_whose_conditions_the_data_comes_to_break(string how) =>
+        new Edited(how, """
+            value price = 12
+            value sold = sum(sales.qty)
+            value income = price * sold
+            value cost = 100
+
+            table sales from sales.csv
+              col qty : int
+
+            solve even
+              vary price
+              subject to
+                income = cost
+            """, ("sales.csv", "day,qty\n1,5\n2,5\n")).Clean()
+            .Book("value price = 12", "value price = 10")                                       // as solved: 10 * 10 = 100
+            .File("sales.csv", "2,5", "2,15")                                                   // the data moves: the condition holds no more
+            .Book("value cost = 100", "value cost = 200")                                       // and holds again
+            .Book("income = cost", "income >= cost")
+            .Back();
+
+    // ---- 4. at the edges ----
+
+    [Theory, MemberData(nameof(Hows))]
+    public void What_is_added_up_of_no_rows_and_of_some(string how) =>
+        Start(how)
+            .Is("perKind", 2, "n", "0")                                                         // no row of kind c
+            .File("items.csv", "r5,2027-03-01,a", "r5,2027-03-01,c").Is("perKind", 2, "n", "1")
+            .File("items.csv", "r5,2027-03-01,c", "r5,2027-03-01,a").Is("perKind", 2, "n", "0")
+            .Book("where qty > 1", "where qty > 4").Book("where qty > 4", "where qty > 5").Book("where qty > 5", "where qty > 4")
+            .Book("  - c, Cheese\n", "").Book("  - b, Bread\n", "  - b, Bread\n  - d, Dates\n  - c, Cheese\n")   // the rows of the table the pivots' rows are of
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void The_row_before_and_the_row_after_when_rows_come_go_and_change_places(string how) =>
+        Start(how)
+            .Is("items", 2, "before", "250")
+            .File("items.csv", "r2,2027-01-20,b,250,1,y\n", "")                                 // the row before is another
+            .Is("items", 1, "before", "100")
+            .File("items.csv", "r3,2027-02-03,a,120,5,z\nr4,2027-02-14,b,300,3,\n", "r4,2027-02-14,b,300,3,\nr3,2027-02-03,a,120,5,z\n")
+            .File("items.csv", "r1,2027-01-05,a", "r1,2027-01-05,b")                            // of another group: `next(price by kind)`
+            .Book("  key id\n", "  key id\n  sort price\n")                                     // the order the book says
+            .Book("  sort price\n", "  sort price desc\n")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void Days_at_the_end_of_a_month_and_of_a_year(string how) =>
+        Start(how)
+            .File("items.csv", "r6,2027-12-31", "r6,2028-01-01")                                // over the year
+            .File("items.csv", "r7,2028-01-01", "r7,2027-12-31")
+            .File("items.csv", "r1,2027-01-05", "r1,2027-01-31").File("items.csv", "r1,2027-01-31", "r1,2027-02-01")
+            .File("items.csv", "r3,2027-02-03", "r3,2028-02-29").File("items.csv", "r3,2028-02-29", "r3,2027-02-29")     // no such day
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void Rows_of_JSON_and_a_log_that_grow_and_are_written_anew(string how) =>
+        new Edited(how, """
+            ```md
+            {{ count(web.status) }} requests, {{ count(app.level where level = "ERROR") }} errors; the slowest {{ max(web.ms) }}.
+
+            {{ app where level = "ERROR" }}
+            ```
+
+            table web from web.jsonl
+              col slow = ms > 100
+              col gap = ts - prev(ts)
+
+            table app from app.log
+              format "{time:datetime} [{level}] {message}"
+              col n = line()
+              mark level = "ERROR"
+
+            table all from app as app, web as web
+              col time
+                app = time
+                web = ts
+              col what
+                app = message
+                web = path
+              sort time
+
+            pivot byStatus from web
+              rows status
+              col n = count()
+              col most = max(ms)
+            """,
+            ("web.jsonl", "{\"ts\":\"2027-03-14T09:58:01\",\"path\":\"/a\",\"status\":200,\"ms\":12}\n{\"ts\":\"2027-03-14T09:58:05\",\"path\":\"/b\",\"status\":500,\"ms\":480}\n"),
+            ("app.log", "2027-03-14 09:58:00 [INFO] started\n2027-03-14 09:58:04 [ERROR] failed to pay\n  at Pay()\n2027-03-14 09:58:06 [INFO] done\n")).Clean()
+            .File("web.jsonl", "", "{\"ts\":\"2027-03-14T09:58:09\",\"path\":\"/c\",\"status\":200,\"ms\":30}\n")                 // grows
+            .File("app.log", "", "2027-03-14 09:58:10 [ERROR] failed again\n")
+            .File("web.jsonl", "", "{\"ts\":\"2027-03-14T09:58:11\",\"path\":\"/d\",\"status\":404,\"ms\":3,\"agent\":\"curl\"}\n")   // a column more
+            .File("app.log", "[INFO] started", "[WARN] started slowly")                                                           // written anew, a line changed
+            .File("web.jsonl", "\"ms\":480", "\"ms\":\"slow\"")                                                                    // a number that is a word now
+            .FileIs("app.log", "2027-03-15 00:00:00 [INFO] a new day\n")                                                          // turned over: shorter
+            .FileIs("web.jsonl", "")
+            .Back();
+
+    [Theory, MemberData(nameof(Hows))]
+    public void The_same_file_read_by_two_tables_and_a_table_read_by_many(string how) =>
+        new Edited(how, """
+            table a from data.csv
+              col double = n * 2
+            table b from data.csv
+              where n > 1
+              col half = n / 2
+            table both from a as a, b as b
+              col n
+                a = n
+                b = n
+            check sum(a.n) >= sum(b.n)
+            """, ("data.csv", "n,word\n1,x\n2,y\n3,z\n")).Clean()
+            .File("data.csv", "2,y", "20,y").File("data.csv", "1,x\n", "").File("data.csv", "", "4,w\n").Back();
+
+    // What the margin of the book says of every table and every text: how a time and a length of time are said where a
+    // text quotes them, the zone of the times, the folder the files are in. And a `pair`, whose rows are of two rows of
+    // its source each: one that closes as the log grows, and opens again.
+    [Theory, MemberData(nameof(Hows))]
+    public void What_the_margin_says_of_times_lengths_zones_and_folders_and_a_pair(string how) =>
+        new Edited(how, """
+            times "MM-dd HH:mm"
+
+            ```md
+            From {{ min(app.time) }}, for {{ max(app.time) - min(app.time) }}; the longest job took {{ max(jobs.took) }}.
+
+            {{ app show time, message where level = "ERROR" }}
+
+            {{ jobs }}
+            ```
+
+            table app from app.log
+              format "{time:datetime} [{level}] {job} {message}"
+
+            pair jobs from app
+              by job
+              time time
+              start began = message = "start"
+              end ended = message = "end"
+              col took = ended - began
+
+            table data from data.csv
+            """,
+            ("app.log", "2027-03-14 09:58:00 [INFO] j1 start\n2027-03-14 09:59:30 [ERROR] j1 failed\n2027-03-14 10:03:00 [INFO] j1 end\n2027-03-14 10:04:00 [INFO] j2 start\n"),
+            ("data.csv", "n\n1\n"), ("sub/data.csv", "n\n2\n3\n")).Clean()
+            .Book("times \"MM-dd HH:mm\"", "times \"HH:mm:ss\"")
+            .Book("times \"HH:mm:ss\"\n", "spans \"d日h時間m分s秒\"\n")
+            .Book("spans \"d日h時間m分s秒\"\n", "zone +09:00\n")
+            .Book("zone +09:00\n", "zone -05:00\n")
+            .Book("zone -05:00\n", "folder \"sub\"\n")                             // the log is not there, and the data is another file
+            .Book("folder \"sub\"\n", "")
+            .File("app.log", "", "2027-03-14 10:09:00 [INFO] j2 end\n")           // the pair that was open closes
+            .File("app.log", "j1 end", "j1 done")                                  // and one that was closed is open
+            .Book("  end ended = message = \"end\"\n", "  end ended = message = \"done\"\n")
+            .Book("  by job\n", "  by level\n")
+            .Back();
+
+    // ---- as the tools change a book and its files ----
+
+    [Fact]
+    public void Rows_edited_by_their_keys_and_cells_set_in_the_grid_leave_the_book_opened_anew()
+    {
+        // soro_editRows (RowEditor) and the grid of the preview (GridEditor) write the files; the book calculated after
+        // is made from the one before.
+        var dir = TestDirs.New();
+        string path = Path.Combine(dir, "book.soro");
+        File.WriteAllText(path, Book);
+        File.WriteAllText(Path.Combine(dir, "items.csv"), Items);
+        static string Seen(string path) { var wb = BookCache.Get(path).Book; lock (wb) return Equivalence.Seen(wb); }
+        string Anew() => Equivalence.Seen(new Workbook(File.ReadAllText(path), dir));
+        Assert.Equal(Anew(), Seen(path));
+
+        var (written, said) = RowEditor.Apply(path, "items", [new RowOp("set", "r3", "price", "777"), new RowOp("delete", "r5"), new RowOp("add", Values: new() { ["id"] = "r9", ["day"] = "2027-04-01", ["kind"] = "c", ["price"] = "5", ["qty"] = "2" })]);
+        Assert.True(written, said);
+        Assert.Equal(Anew(), Seen(path));
+
+        var wb = new Workbook(File.ReadAllText(path), dir);
+        var before = wb;
+        var items = wb.FindTable("items")!;
+        var change = GridEditor.Set(wb, path, wb.Text, items, 0, "qty", "40");
+        Assert.True(change.Ok, change.Message);
+        var after = wb.With(wb.Text, GridEditor.Apply(wb, change.Edits));
+        foreach (var (file, text) in GridEditor.Apply(wb, change.Edits)) File.WriteAllText(file, text);
+        Assert.Equal(Anew(), Equivalence.Seen(after));
+        Assert.Equal(Anew(), Seen(path));
+        // (And the book before the change is what it was: nothing of it was written over.)
+        Assert.Equal("2", before.Format(before.GetCell(items, 0, items.Find("qty")!)).Trim());
+    }
+}

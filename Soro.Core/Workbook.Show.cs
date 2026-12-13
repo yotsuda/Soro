@@ -61,6 +61,9 @@ public sealed partial class Workbook
             return (shown, $"the {most} largest of {count:N0} {c.X}, in their order ({c.Categories[0]} to {c.Categories[^1]}); {rest}");
         }
 
+    // The unit of each chart, by its name: what quotes a chart in a text reads it.
+    readonly Dictionary<string, Calc> _drawn = [];
+
     void Show()
     {
         var taken = new HashSet<string>(_tables.Keys);
@@ -69,13 +72,16 @@ public sealed partial class Workbook
         // asked for as they are, which notes nothing: every column of the table is noted, the few of a pivot.)
         foreach (var d in Decl.Views)
             if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t
-                && Made(new LeafKey("view", d.Name, t.Key), new Green(d.At, d.Across, string.Join("\u001f", d.Show), d.Note, d.Stripes, Hiding), () => { Note(t.Rows); foreach (var c in t.Columns) Note(t, c); return View(d, t); }) is { } view)
+                && Made(new LeafKey("view", d.Name, t.Key), new Green(d.At, d.Across, string.Join("\u001f", d.Show), d.Note, d.Stripes, Hiding), () => { Note(t.Rows); Listed(FactKey.Columns, t); Listed(FactKey.Keys, t); foreach (var c in t.Columns) Note(t, c); return View(d, t); }) is { } view)
                 Views.Add(view);
         foreach (var d in Decl.Charts)
             if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t
                 && Made(new LeafKey("chart", d.Name, t.Key), new Green(d.At, d.Kind, d.Colors ?? Decl.Colors, d.Style ?? Decl.Style, string.Join("\u001f", d.Values), d.By, d.X, d.Note, Hiding),
-                    () => { Note(t.Rows); foreach (var c in t.Columns) Note(t, c); return Draw(d, t); }) is { } chart)
+                    () => { Note(t.Rows); Listed(FactKey.Columns, t); Listed(FactKey.Keys, t); foreach (var c in t.Columns) Note(t, c); return Draw(d, t); }) is { } chart)
+            {
                 Charts.Add(chart);
+                if (_units.GetValueOrDefault(new LeafKey("chart", d.Name, t.Key)) is { } unit) _drawn[d.Name] = unit;
+            }
     }
 
     bool Named(string name, Statement? line, HashSet<string> taken)
@@ -88,7 +94,7 @@ public sealed partial class Workbook
     TableData? Source(string name, Statement? line)
     {
         if (FindTable(name) is { } t) return t;
-        Error("SR201", $"unknown table '{name}' (tables: {string.Join(", ", _tables.Keys)})", line);
+        Error("SR201", $"unknown table '{name}' (tables: {TableNames()})", line);
         return null;
     }
 

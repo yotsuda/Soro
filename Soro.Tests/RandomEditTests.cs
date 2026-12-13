@@ -1,0 +1,877 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Soro.Syntax;
+
+namespace Soro.Tests;
+
+/// <summary>
+/// Books and their files edited at random, one edit after another, each version made from the one before as an editor
+/// or a server makes it: after every edit, what is shown and said must be what the same book and the same files give
+/// when opened anew (DESIGN.md §11.4). The edits are those of a grid (a cell, a row, a column, a block), of a file
+/// written by another program, and of the book's text (a formula, a condition, a table more or less, nonsense typed and
+/// taken back).
+///
+/// A run is told by its sample, how its files are held, and a number: what fails is run again without each of its
+/// steps in turn, and the fewest steps that still fail are said.
+/// Every day one number of twelve steps for each book and each way its files are held (a minute or so). After a change to
+/// how a book is made from the one before, more: SORO_FUZZ=6 and SORO_FUZZ_STEPS=24 (a quarter of an hour), from number
+/// SORO_FUZZ_FROM; SORO_FUZZ_LOG names a file that is told how the runs go, SORO_FUZZ_TRACE=1 with the time of each step.
+/// </summary>
+public class RandomEditTests
+{
+    static readonly int Runs = int.TryParse(Environment.GetEnvironmentVariable("SORO_FUZZ"), out int n) ? n : 1;
+    static readonly int Steps = int.TryParse(Environment.GetEnvironmentVariable("SORO_FUZZ_STEPS"), out int n) ? n : 12;
+    static readonly int From = int.TryParse(Environment.GetEnvironmentVariable("SORO_FUZZ_FROM"), out int n) ? n : 0;
+
+    public static IEnumerable<object[]> Books() =>
+        from sample in Equivalence.Samples().Select(s => (string)s[0]).Append("(many rows)")
+        from how in new[] { "open", "disk", "outline" }
+        select new object[] { sample, how };
+
+    [Theory]
+    [MemberData(nameof(Books))]
+    public void Edits_at_random_give_the_book_opened_anew(string sample, string how)
+    {
+        for (int run = From; run < From + Runs; run++)
+        {
+            var steps = Enumerable.Range(0, Steps).ToList();
+            Told($"{Path.GetFileName(sample)} {how} run {run}: begun");
+            var result = Run(sample, how, run, steps);
+            Told($"{Path.GetFileName(sample)} {how} run {run}: {(result == null ? "the same at every step" : "FAILED")}");
+            if (result is not var (failed, upTo)) continue;
+            // The fewest steps that still fail: those after the one that failed are none of it; then each left out in
+            // turn, for as long as one can be (and for a minute at most: a book of many rows is slow to run again).
+            steps = steps[..(upTo + 1)];
+            var began = System.Diagnostics.Stopwatch.StartNew();
+            for (bool less = true; less && began.Elapsed < TimeSpan.FromSeconds(60);)
+            {
+                less = false;
+                for (int i = steps.Count - 1; i >= 0 && began.Elapsed < TimeSpan.FromSeconds(60); i--)
+                {
+                    var without = steps.Where((_, at) => at != i).ToList();
+                    if (Run(sample, how, run, without) is var (still, at)) { steps = without[..(at + 1)]; failed = still; less = true; i = Math.Min(i, steps.Count); }
+                }
+            }
+            string said = $"{Path.GetFileName(sample)}, files {how}, run {run}, steps {string.Join(",", steps)}:\n{failed}";
+            Told(said + "\n==========");
+            Assert.Fail(said);
+        }
+    }
+
+    // How the runs go, for one who waits for them: written to the file SORO_FUZZ_LOG names.
+    static readonly object Telling = new();
+
+    static void Told(string what)
+    {
+        if (Environment.GetEnvironmentVariable("SORO_FUZZ_LOG") is { Length: > 0 } log)
+            lock (Telling) File.AppendAllText(log, $"{DateTime.Now:HH:mm:ss} {what}\n");
+    }
+
+    // ---- a run ----
+
+    /// <summary>What went wrong in a run of these steps, with what was done, and at which of them (-1: before any); null when nothing did.</summary>
+    static (string Said, int At)? Run(string sample, string how, int run, IReadOnlyList<int> steps)
+    {
+        var desk = new Desk(sample, how);
+        var log = new List<string>();
+        string Failed(string what) => what + "\n--- done ---\n" + string.Join("\n", log) + "\n--- the book ---\n" + desk.Book
+            + string.Concat(desk.Files.Where(f => f.Value.Length < 3000).Select(f => $"\n--- {Path.GetFileName(f.Key)} ---\n{f.Value}"));
+
+        if (desk.Compare(0, twice: true) is { } first) return (Failed("as it is: " + first), -1);
+        for (int i = 0; i < steps.Count; i++)
+        {
+            int step = steps[i];
+            var rng = new Random(run * 7919 + step * 104729 + 17);
+            string what;
+            try { what = desk.Change(rng); }
+            catch (Exception e) when (e is not Xunit.Sdk.XunitException) { return (Failed($"step {step}: the edit itself failed: {e}"), i); }
+            log.Add($"{step}: {what}");
+            // (One version in five is not shown: typed over before its preview was asked for. Its quotes, marks and
+            // looks are made by none, and the next takes those of the one before it: DESIGN.md §11.32.)
+            bool shown = rng.Next(5) != 0;
+            // (One in six is given up first, typed on while it was calculated; one in six is read a second time, as a
+            // second preview of the book reads it.)
+            int giveUp = rng.Next(6) == 0 ? new[] { 0, 1, 3, 10 }[rng.Next(4)] : -1;
+            bool together = rng.Next(6) == 0;
+            if (giveUp >= 0) log.Add($"   (given up first, after {giveUp} ms)");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var wrong = desk.Next(shown, step, giveUp, together);
+            if (Environment.GetEnvironmentVariable("SORO_FUZZ_TRACE") == "1") Told($"   step {step}: {clock.ElapsedMilliseconds:#,0} ms{(shown ? "" : " (not shown)")}: {what}");
+            if (wrong != null) return (Failed($"step {step} ({what}): {wrong}"), i);
+        }
+        return null;
+    }
+
+    /// <summary>A book and its files as they stand, and the version of the book calculated last.</summary>
+    internal sealed class Desk
+    {
+        public readonly string Dir = TestDirs.New();
+        public string Book;
+        readonly string _bookAtFirst;
+        readonly List<string> _books = [];
+        /// <summary>The files beside the book, by their path: their text as it stands.</summary>
+        public readonly Dictionary<string, string> Files = new(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, string> _atFirst;
+        // The CSV files as an editor holds them (open): a tree that each edit replaces a part of.
+        readonly Dictionary<string, CsvTree> _trees = new(StringComparer.OrdinalIgnoreCase);
+        readonly bool _open;
+        readonly BookSources _sources;
+        Workbook? _last;
+        DateTime _written = new(2027, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        public Desk(string sample, string how) : this(sample == "(many rows)" ? ManyRows.Book : File.ReadAllText(sample),
+            sample == "(many rows)" ? ManyRows.Files() : null, how, sample == "(many rows)" ? null : Path.GetDirectoryName(sample)) { }
+
+        // A file over this many bytes is read in outline, where files are (`how` "outline"): its columns one by one from
+        // the disk, as a file of many megabytes is (DESIGN.md 10.8).
+        const long OutlineOver = 200;
+        readonly bool _outline;
+
+        BookSources Sources(Func<string, CsvTree?>? open = null) => _outline ? new BookSources(open) { OutlineOver = OutlineOver } : new BookSources(open);
+
+        /// <summary>
+        /// A book and the files beside it, each by its name and its text. <paramref name="how"/> the files are held: "open"
+        /// in an editor (the CSV files: trees an edit replaces a part of, saved or not), on the "disk" (written by another
+        /// program, and the book kept by a server), or on the disk and read in "outline".
+        /// </summary>
+        public Desk(string book, IEnumerable<(string Name, string Text)>? files, string how, string? folder = null)
+        {
+            bool open = _open = how == "open";
+            _outline = how == "outline";
+            _cached = how == "disk";
+            Book = book;
+            foreach (var (name, text) in files ?? [])
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(Dir, name))!);
+                File.WriteAllText(Path.Combine(Dir, name), text);
+            }
+            if (folder != null) Copy(folder, Dir);
+            _bookAtFirst = Book;
+            foreach (var file in Directory.GetFiles(Dir, "*", SearchOption.AllDirectories))
+            {
+                if (Path.GetExtension(file).ToLowerInvariant() is ".soro" or ".xlsx") continue;
+                Files[file] = File.ReadAllText(file);
+                if (open && IsCsv(file)) _trees[file] = CsvTree.Parse(Files[file]);
+            }
+            _atFirst = new(Files, StringComparer.OrdinalIgnoreCase);
+            _sources = Sources(path => _trees.GetValueOrDefault(Path.GetFullPath(path)));
+        }
+
+        // Where the book is written, for a server that keeps it calculated (BookCache, as the MCP server asks it).
+        readonly bool _cached;
+        string BookPath => Path.Combine(Dir, "the-book-of-the-desk.soro");
+
+        /// <summary>A file open in an editor closed without being saved: it is what the disk holds again.</summary>
+        public void Close(string name)
+        {
+            string file = At(name);
+            _trees.Remove(file);
+            Files[file] = File.ReadAllText(file);
+        }
+
+        /// <summary>A file open in an editor saved: the disk holds what the editor does.</summary>
+        public void Save(string name)
+        {
+            string file = At(name);
+            File.WriteAllText(file, Files[file]);
+            File.SetLastWriteTimeUtc(file, _written = _written.AddSeconds(1));
+        }
+
+        /// <summary>A file opened in an editor, as the disk holds it.</summary>
+        public void Open(string name)
+        {
+            string file = At(name);
+            _trees[file] = CsvTree.Parse(Files[file] = File.ReadAllText(file));
+        }
+
+        static bool IsCsv(string file) => Path.GetExtension(file).Equals(".csv", StringComparison.OrdinalIgnoreCase);
+
+        static void Copy(string from, string to)
+        {
+            foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var target = Path.Combine(to, Path.GetRelativePath(from, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
+            }
+        }
+
+        // ---- calculating ----
+
+        static (Workbook? Book, string? Threw) Try(Func<Workbook> make)
+        {
+            try { return (make(), null); }
+            catch (Exception e) when (e is not Xunit.Sdk.XunitException) { return (null, $"threw {e.GetType().Name}: {e.Message}\n{e.StackTrace}"); }
+        }
+
+        // The book from nothing, of the files as they stand here: a file open in an editor as its text reads anew.
+        (Workbook? Book, string? Threw) Fresh()
+        {
+            var texts = new Dictionary<string, string>(Files, StringComparer.OrdinalIgnoreCase);
+            var open = _trees.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return Try(() => new Workbook(Book, Dir, Sources(path => Path.GetFullPath(path) is var full && open.Contains(full) ? CsvTree.Parse(texts[full]) : null)));
+        }
+
+        // The book from nothing in another folder, the files written there as they stand: nothing made of a file before
+        // (what is kept on the disk of a log or of rows of JSON, MadeFiles) is the file's there.
+        (Workbook? Book, string? Threw, string Dir) Elsewhere()
+        {
+            var dir = TestDirs.New();
+            foreach (var (file, text) in Files)
+            {
+                var target = Path.Combine(dir, Path.GetRelativePath(Dir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.WriteAllText(target, text);
+            }
+            var (book, threw) = Try(() => new Workbook(Book, dir, Sources()));
+            return (book, threw, dir);
+        }
+
+        /// <summary>
+        /// The next version, made from the last; shown, it is held against the book opened anew. What differs, or null.
+        /// <paramref name="giveUp"/>: first a version that is given up (typed on while it was calculated: DESIGN.md §11.37),
+        /// at once (0) or after so many milliseconds: what it made is the next one's to take, as an editor hands it on.
+        /// </summary>
+        public string? Next(bool shown, int probe, int giveUp = -1, bool together = false)
+        {
+            if (giveUp >= 0)
+            {
+                using var stop = new CancellationTokenSource();
+                if (giveUp == 0) stop.Cancel(); else stop.CancelAfter(giveUp);
+                Workbook? begun = null;
+                try { _last = new Workbook(Book, Dir, _sources, stop.Token, _last, b => begun = b); }
+                catch (OperationCanceledException) { if (begun != null) _last = begun; }
+                catch (Exception e) when (e is not Xunit.Sdk.XunitException) { return $"given up after {giveUp} ms, it threw {e.GetType().Name}: {e.Message}\n{e.StackTrace}"; }
+            }
+            var (kept, threw) = Try(() => new Workbook(Book, Dir, _sources, default, _last));
+            if (kept != null) _last = kept;
+            if (!shown && threw == null) return null;
+            return Compare(probe, kept: (kept, threw), together: together);
+        }
+
+        public string? Compare(int probe, bool twice = false, (Workbook? Book, string? Threw)? kept = null, bool together = false)
+        {
+            var mine = kept ?? Try(() => _last = new Workbook(Book, Dir, _sources, default, _last));
+            var fresh = Fresh();
+            string a = Seen(fresh, probe, Dir);
+            string b = Seen(mine, probe, Dir);
+            if (a != b) return Parted("opened anew", a, "made from the one before", b);
+            // (Shown in a second preview: told the same again. One reader at a time, as the server hands a book out: its
+            // messages are answered one after another, and a book a server keeps is locked while it is asked.)
+            if (together && Seen(mine, probe, Dir) is var second && second != b) return Parted("read once", b, "read again", second);
+            // (What is read of it does not change it: read again, the same.)
+            if (twice && Seen(mine, probe, Dir) is var again && again != b) return Parted("read once", b, "read again", again);
+            if (twice && Seen(Fresh(), probe, Dir) is var other && other != a) return Parted("opened anew", a, "opened anew again", other);
+            var (book, threw, dir) = Elsewhere();
+            string c = Seen((book, threw), probe, dir);
+            if (c != b) return Parted("opened anew in another folder", c, "made from the one before", b);
+            // The book as a server keeps it (the MCP server): written, and asked for by its path; made from the one it kept
+            // when the text or a file changed.
+            if (!_cached) return null;
+            File.WriteAllText(BookPath, Book);
+            var cached = Try(() => BookCache.Get(BookPath).Book);
+            lock (cached.Book ?? new object())
+                return Seen(cached, probe, Dir) is var d && d != a ? Parted("opened anew", a, "as the server keeps it", d) : null;
+        }
+
+        // Everything shown and said of a book, the folder it is in aside: what Equivalence sees, the report as `soro check`
+        // prints it, each check with the rows that fail it, the state of each solve, and how a cell of each column of
+        // each table came to its value.
+        static string Seen((Workbook? Book, string? Threw) made, int probe, string dir)
+        {
+            if (made.Book is not { } wb) return made.Threw!.Split('\n')[0];
+            // (The preview first, as an editor shows a book: what its texts quote is worked out as they are put together,
+            // and what is to be said of a quote is said from then on. DESIGN.md §11.128.)
+            BookModel.Build(wb);
+            var sb = new StringBuilder(Equivalence.Seen(wb));
+            sb.Append("report:\n").Append(TextReport.Render(wb)).Append('\n');
+            foreach (var c in wb.Checks)
+                sb.Append($"check @{wb.LineOf(c.Decl.At)} {c.Table}: {c.Rows} rows, {c.Failed} failed, {c.NotEvaluated} not evaluated: {string.Join(",", c.FailedRows)}\n");
+            foreach (var s in Solver.States(wb)) sb.Append("solve ").Append(s.Decl.Name).Append(": ").Append(Solver.Describe(s)).Append('\n');
+            foreach (var t in wb.Tables)
+            {
+                if (t.RowCount == 0) continue;
+                int row = probe % t.RowCount;
+                foreach (var c in t.Columns) sb.Append("explain ").Append(t.Name).Append('.').Append(c.Name).Append('@').Append(row).Append(": ").Append(wb.ExplainCell(t, row, c)).Append('\n');
+                // As a reader sorts and filters it in the preview (a way of looking at it: nothing of the book changes).
+                if (t.Shown.Count == 0) continue;
+                int by = probe % t.Shown.Count;
+                try
+                {
+                    var sorted = wb.Viewed(t, [], by, probe % 2 == 0);
+                    sb.Append("sorted ").Append(t.Name).Append(" by ").Append(t.Shown[by].Name).Append(": ")
+                      .AppendJoin(" | ", Enumerable.Range(0, Math.Min(sorted.RowCount, 40)).Select(r => wb.Format(wb.GetCell(sorted, r, sorted.Shown[by])))).Append('\n');
+                    var only = wb.Viewed(t, [new ColumnFilter(by, "", [wb.Plain(wb.GetCell(t, row, t.Shown[by]))])]);
+                    sb.Append("filtered ").Append(t.Name).Append(": ").Append(only.RowCount).Append(" rows; ")
+                      .AppendJoin(", ", only.Totals.Select(total => $"{total.Key} = {wb.Format(total.Value)}")).Append('\n');
+                }
+                catch (ArgumentException e) { sb.Append("looked at ").Append(t.Name).Append(": ").Append(e.Message).Append('\n'); }
+            }
+            // As Excel is handed it: every sheet, its formulas and values. (Of a small book: a large one is slow to write.)
+            if (wb.Tables.Sum(t => t.RowCount) < 400)
+            {
+                string xlsx = Path.Combine(TestDirs.New(), "book.xlsx");
+                try
+                {
+                    XlsxExport.Write(wb, xlsx);
+                    using var zip = System.IO.Compression.ZipFile.OpenRead(xlsx);
+                    foreach (var entry in zip.Entries.OrderBy(e => e.FullName, StringComparer.Ordinal))
+                    {
+                        if (entry.FullName.StartsWith("docProps/")) continue;
+                        using var reader = new StreamReader(entry.Open());
+                        sb.Append("xlsx ").Append(entry.FullName).Append(": ").Append(reader.ReadToEnd()).Append('\n');
+                    }
+                }
+                catch (Exception e) when (e is not Xunit.Sdk.XunitException) { sb.Append("xlsx: ").Append(e.GetType().Name).Append(": ").Append(e.Message).Append('\n'); }
+            }
+            return sb.ToString().Replace(dir, "<dir>").Replace(dir.Replace("\\", "\\\\"), "<dir>").Replace(dir.Replace('\\', '/'), "<dir>");
+        }
+
+        static string Parted(string one, string a, string other, string b)
+        {
+            var x = a.Split('\n');
+            var y = b.Split('\n');
+            int at = 0;
+            while (at < x.Length && at < y.Length && x[at] == y[at]) at++;
+            int from = 0;
+            if (at < x.Length && at < y.Length) while (from < x[at].Length && from < y[at].Length && x[at][from] == y[at][from]) from++;
+            string Cut(string l, int i) => l.Length <= 500 ? l : i == at && from > 250 ? "…" + l[(from - 250)..Math.Min(l.Length, from + 250)] + "…" : l[..500] + "…";
+            string Near(string[] lines) => string.Join("\n", lines.Select((l, i) => (l, i)).Skip(Math.Max(0, at - 2)).Take(5).Select(p => Cut(p.l, p.i)));
+            return $"they part at line {at + 1}.\n{one}:\n{Near(x)}\n{other}:\n{Near(y)}";
+        }
+
+        // ---- changing ----
+
+        /// <summary>One edit, of a file or of the book; what it was.</summary>
+        public string Change(Random rng)
+        {
+            var csv = Files.Keys.Where(IsCsv).Order(StringComparer.Ordinal).ToList();
+            var others = Files.Keys.Where(f => !IsCsv(f)).Order(StringComparer.Ordinal).ToList();
+            int kind = rng.Next(100);
+            if (kind < 45 && csv.Count > 0)
+            {
+                var file = csv[rng.Next(csv.Count)];
+                string text = CsvEdit(Files[file], _atFirst[file], rng, out string what);
+                Write(file, text);
+                return $"{Path.GetFileName(file)}: {what}";
+            }
+            if (kind < 55 && others.Count > 0)
+            {
+                var file = others[rng.Next(others.Count)];
+                string text = LinesEdit(Files[file], _atFirst[file], rng, out string what);
+                Write(file, text);
+                return $"{Path.GetFileName(file)}: {what}";
+            }
+            _books.Add(Book);
+            Book = BookEdit(rng, out string did);
+            return "book: " + did;
+        }
+
+        /// <summary>The book calculated last.</summary>
+        public Workbook Last => _last!;
+
+        /// <summary>The text of a file beside the book, by its name.</summary>
+        public string Text(string name) => Files[At(name)];
+
+        string At(string name) => Path.GetFullPath(Path.Combine(Dir, name));
+
+        public bool Has(string name) => Files.ContainsKey(At(name));
+
+        /// <summary>The files beside the book, by their names (with `/` between a folder and a file).</summary>
+        public IEnumerable<string> Names() => Files.Keys.Select(f => Path.GetRelativePath(Dir, f).Replace('\\', '/'));
+
+        /// <summary>A file beside the book written, by its name: one that was not there is there now (on the disk: an editor has not opened it).</summary>
+        public void Put(string name, string text)
+        {
+            string file = At(name);
+            if (!Files.ContainsKey(file)) { Directory.CreateDirectory(Path.GetDirectoryName(file)!); Files[file] = ""; File.WriteAllText(file, ""); }
+            Write(file, text);
+        }
+
+        /// <summary>A file beside the book deleted.</summary>
+        public void Delete(string name)
+        {
+            string file = At(name);
+            Files.Remove(file);
+            _trees.Remove(file);
+            File.Delete(file);
+        }
+
+        // A file as it now reads: in an editor, the part of its tree that changed replaced; else written (and at another time).
+        void Write(string file, string text)
+        {
+            string was = Files[file];
+            Files[file] = text;
+            if (_trees.TryGetValue(file, out var tree))
+            {
+                var (startLine, startCharacter, endLine, endCharacter, put) = Difference(was, text);
+                var now = tree.WithChange(startLine, startCharacter, endLine, endCharacter, put);
+                Assert.True(now.Text == text, $"CsvTree.WithChange({startLine}, {startCharacter}, {endLine}, {endCharacter}, …) does not give the text edited.");
+                _trees[file] = now;
+                return;
+            }
+            File.WriteAllText(file, text);
+            File.SetLastWriteTimeUtc(file, _written = _written.AddSeconds(1));
+        }
+
+        // The one edit that makes a text of another, as an editor tells it: from a line and a character to another, the text put there.
+        static (int, int, int, int, string) Difference(string was, string now)
+        {
+            int head = 0;
+            while (head < was.Length && head < now.Length && was[head] == now[head]) head++;
+            int tail = 0;
+            while (tail < was.Length - head && tail < now.Length - head && was[^(tail + 1)] == now[^(tail + 1)]) tail++;
+            // (Not between a CR and its LF: an editor counts no character there.)
+            if (head > 0 && was[head - 1] == '\r') head--;
+            while (tail > 0 && was[^tail] == '\n' && was.Length - tail > head && was[^(tail + 1)] == '\r') tail--;
+            (int, int) Place(int offset)
+            {
+                int line = 0, start = 0;
+                for (int i = 0; i < offset; i++) if (was[i] == '\n') { line++; start = i + 1; }
+                return (line, offset - start);
+            }
+            var (sl, sc) = Place(head);
+            var (el, ec) = Place(was.Length - tail);
+            return (sl, sc, el, ec, now[head..(now.Length - tail)]);
+        }
+
+        // ---- the edits of a CSV file ----
+
+        static string CsvEdit(string text, string atFirst, Random rng, out string what)
+        {
+            string eol = text.Contains("\r\n") ? "\r\n" : "\n";
+            var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+            bool closed = lines.Count > 0 && lines[^1].Length == 0;
+            if (closed) lines.RemoveAt(lines.Count - 1);
+            string Joined() => string.Join(eol, lines) + (closed && lines.Count > 0 ? eol : "");
+            int rows = lines.Count - 1;
+            char by = lines.Count > 0 && lines[0].Contains('\t') ? '\t' : ',';
+            int Row() => 1 + rng.Next(rows);
+            string Fresh() => "n" + rng.Next(100000);
+
+            int kind = rng.Next(100);
+            if (rows < 1 || kind < 6)
+            {
+                switch (rng.Next(rows < 1 ? 2 : 6))
+                {
+                    case 0: what = "as it was at first"; return atFirst;
+                    case 1:
+                        what = "two rows more";
+                        var first = atFirst.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToList();
+                        if (lines.Count == 0 && first.Count > 0) lines.Add(first[0]);
+                        foreach (var l in first.Skip(1).Take(2)) lines.Add(l);
+                        closed = true;
+                        return Joined();
+                    case 2: what = "only its first line"; lines.RemoveRange(1, rows); return Joined();
+                    case 3: what = "nothing in it"; return "";
+                    case 4: what = closed ? "no line break at its end" : "a line break at its end"; closed = !closed; return Joined();
+                    default: what = "an empty line in it"; lines.Insert(Row(), ""); return Joined();
+                }
+            }
+            if (kind < 56)
+            {
+                int row = Row();
+                var fields = lines[row].Split(by);
+                int field = rng.Next(fields.Length);
+                string was = fields[field];
+                string now = rng.Next(10) switch
+                {
+                    0 or 1 => "",
+                    2 => "abc",
+                    3 or 4 => decimal.TryParse(was, out decimal number) ? (rng.Next(4) switch { 0 => number + 1, 1 => number * 10, 2 => -number, _ => number / 2 }).ToString(System.Globalization.CultureInfo.InvariantCulture) : "7",
+                    5 or 6 => lines[Row()].Split(by) is var other && field < other.Length ? other[field] : "x",
+                    7 => rng.Next(2) == 0 ? "2027-03-01" : "2027-03",
+                    8 => "0",
+                    _ => rng.Next(3) switch { 0 => " " + was + " ", 1 => "\"a,b\"", _ => Fresh() },
+                };
+                fields[field] = now;
+                lines[row] = string.Join(by, fields);
+                what = $"row {row}, field {field}: '{was}' → '{now}'";
+                return Joined();
+            }
+            if (kind < 64)
+            {
+                int row = Row(), at = 1 + rng.Next(rows + 1);
+                string line = lines[row];
+                if (rng.Next(2) == 0) { var fields = line.Split(by); fields[0] = Fresh(); line = string.Join(by, fields); }
+                lines.Insert(at, line);
+                what = $"a row put in at {at}: {line}";
+                return Joined();
+            }
+            if (kind < 72)
+            {
+                int row = Row();
+                int count = rng.Next(4) == 0 ? 1 + rng.Next(Math.Max(1, rows / 3)) : 1;
+                count = Math.Min(count, lines.Count - row);
+                lines.RemoveRange(row, count);
+                what = count == 1 ? $"row {row} taken out" : $"{count} rows taken out from {row}";
+                return Joined();
+            }
+            if (kind < 77)
+            {
+                int row = Row(), to = Row();
+                string line = lines[row];
+                lines.RemoveAt(row);
+                lines.Insert(Math.Min(to, lines.Count), line);
+                what = $"row {row} moved to {to}";
+                return Joined();
+            }
+            if (kind < 83)
+            {
+                int count = 1 + rng.Next(3);
+                for (int i = 0; i < count; i++)
+                {
+                    var fields = lines[Row()].Split(by);
+                    if (rng.Next(3) != 0) fields[0] = Fresh();
+                    lines.Add(string.Join(by, fields));
+                }
+                closed = true;
+                what = $"{count} rows more at the end";
+                return Joined();
+            }
+            if (kind < 88)
+            {
+                // A block pasted: some rows, two columns.
+                int row = Row(), count = Math.Min(1 + rng.Next(6), lines.Count - row);
+                int width = lines[0].Split(by).Length, field = rng.Next(width);
+                for (int r = row; r < row + count; r++)
+                {
+                    var fields = lines[r].Split(by);
+                    for (int f = field; f < Math.Min(field + 2, fields.Length); f++) fields[f] = rng.Next(3) == 0 ? "" : rng.Next(500).ToString();
+                    lines[r] = string.Join(by, fields);
+                }
+                what = $"a block pasted at row {row}, field {field}: {count} rows";
+                return Joined();
+            }
+            {
+                var head = lines[0].Split(by);
+                int field = rng.Next(head.Length);
+                switch (rng.Next(4))
+                {
+                    case 0:
+                        what = $"column {head[field]} named {head[field]}2";
+                        head[field] += "2";
+                        lines[0] = string.Join(by, head);
+                        return Joined();
+                    case 1:
+                        what = $"column {head[field]} taken out";
+                        for (int r = 0; r < lines.Count; r++)
+                        {
+                            var fields = lines[r].Split(by).ToList();
+                            if (field < fields.Count && fields.Count > 1) fields.RemoveAt(field);
+                            lines[r] = string.Join(by, fields);
+                        }
+                        return Joined();
+                    case 2:
+                        what = $"a column put in before {head[field]}";
+                        for (int r = 0; r < lines.Count; r++)
+                        {
+                            var fields = lines[r].Split(by).ToList();
+                            fields.Insert(Math.Min(field, fields.Count), r == 0 ? "extra" : (r % 7).ToString());
+                            lines[r] = string.Join(by, fields);
+                        }
+                        return Joined();
+                    default:
+                        int other = rng.Next(head.Length);
+                        what = $"the names of columns {head[field]} and {head[other]} changed about";
+                        (head[field], head[other]) = (head[other], head[field]);
+                        lines[0] = string.Join(by, head);
+                        return Joined();
+                }
+            }
+        }
+
+        // ---- the edits of another file (a log, rows of JSON, columns at fixed places): by its lines ----
+
+        static string LinesEdit(string text, string atFirst, Random rng, out string what)
+        {
+            string eol = text.Contains("\r\n") ? "\r\n" : "\n";
+            var lines = text.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+            bool closed = lines.Count > 0 && lines[^1].Length == 0;
+            if (closed) lines.RemoveAt(lines.Count - 1);
+            string Joined() => string.Join(eol, lines) + (closed && lines.Count > 0 ? eol : "");
+            if (lines.Count == 0 || rng.Next(8) == 0) { what = "as it was at first"; return atFirst; }
+            int line = rng.Next(lines.Count);
+            switch (rng.Next(6))
+            {
+                case 0 or 1:
+                    int count = 1 + rng.Next(3);
+                    for (int i = 0; i < count; i++) lines.Add(lines[rng.Next(lines.Count)]);
+                    closed = true;
+                    what = $"{count} lines more at the end";
+                    return Joined();
+                case 2: what = $"line {line + 1} taken out"; lines.RemoveAt(line); return Joined();
+                case 3: what = $"line {line + 1} twice"; lines.Insert(line, lines[line]); return Joined();
+                case 4:
+                    var digits = Enumerable.Range(0, lines[line].Length).Where(i => char.IsAsciiDigit(lines[line][i])).ToList();
+                    if (digits.Count == 0) { what = $"line {line + 1} taken out"; lines.RemoveAt(line); return Joined(); }
+                    int at = digits[rng.Next(digits.Count)];
+                    what = $"line {line + 1}: a digit changed at {at}";
+                    lines[line] = lines[line][..at] + (char)('0' + (lines[line][at] - '0' + 1 + rng.Next(8)) % 10) + lines[line][(at + 1)..];
+                    return Joined();
+                default: what = $"line {line + 1}: nonsense"; lines[line] = "nonsense " + rng.Next(100); return Joined();
+            }
+        }
+
+        // ---- the edits of the book ----
+
+        int _made;
+
+        string BookEdit(Random rng, out string what)
+        {
+            string text = Book.Replace("\r\n", "\n");
+            var lines = text.Split('\n').ToList();
+            string Joined() => string.Join("\n", lines);
+            int Line() => rng.Next(lines.Count);
+            var wb = _last;
+            // (The tables of the book as it was last calculated, with the names of their columns: what the new lines speak of.)
+            var tables = wb?.Tables.Where(t => t.Columns.Count > 0 && Regex.IsMatch(t.Name, @"^[\p{L}_][\p{L}\p{N}_]*$")).ToList() ?? [];
+            string Name(string of) => of + "_" + ++_made;
+            string Col(TableData t) => t.Columns[rng.Next(t.Columns.Count)].Name;
+
+            for (int tries = 0; ; tries++)
+            {
+                int kind = rng.Next(tries > 20 ? 30 : 100);
+                if (kind < 4) { what = "as it was at first"; return _bookAtFirst; }
+                if (kind < 9 && _books.Count > 0) { int back = rng.Next(Math.Min(4, _books.Count)); what = $"as it was {back + 1} edits ago"; return _books[^(back + 1)]; }
+                if (kind < 14)
+                {
+                    int line = Line(), other = Line();
+                    switch (rng.Next(5))
+                    {
+                        case 0: what = $"line {line + 1} taken out: {lines[line]}"; lines.RemoveAt(line); return Joined();
+                        case 1: what = $"line {line + 1} twice: {lines[line]}"; lines.Insert(line, lines[line]); return Joined();
+                        case 2:
+                            bool off = lines[line].StartsWith("//~");
+                            what = off ? $"line {line + 1} no comment any more" : $"line {line + 1} made a comment: {lines[line]}";
+                            lines[line] = off ? lines[line][3..] : "//~" + lines[line];
+                            return Joined();
+                        case 3: what = $"lines {line + 1} and {other + 1} changed about"; (lines[line], lines[other]) = (lines[other], lines[line]); return Joined();
+                        default:
+                            string nonsense = rng.Next(4) switch { 0 => "  col = = (", 1 => "tabel x", 2 => "```md", _ => "  check" };
+                            what = $"nonsense at line {line + 1}: {nonsense}";
+                            lines.Insert(line, nonsense);
+                            return Joined();
+                    }
+                }
+                if (kind < 20)
+                {
+                    int line = Line();
+                    var digits = Enumerable.Range(0, lines[line].Length).Where(i => char.IsAsciiDigit(lines[line][i])).ToList();
+                    if (digits.Count == 0) continue;
+                    int at = digits[rng.Next(digits.Count)];
+                    what = $"line {line + 1}: a digit changed in: {lines[line]}";
+                    lines[line] = lines[line][..at] + (char)('0' + (lines[line][at] - '0' + 1 + rng.Next(8)) % 10) + lines[line][(at + 1)..];
+                    return Joined();
+                }
+                if (kind < 30 && wb != null && wb.Text == Book)
+                {
+                    var edits = Equivalence.Edits(wb).ToList();
+                    var (did, edited) = edits[rng.Next(edits.Count)];
+                    what = did;
+                    return edited;
+                }
+                if (tables.Count == 0) continue;
+                var t = tables[rng.Next(tables.Count)];
+                var u = tables[rng.Next(tables.Count)];
+                string c = Col(t), c2 = Col(t), d = Col(u);
+                if (kind < 36)
+                {
+                    string now = Name(t.Name);
+                    bool everywhere = rng.Next(3) != 0;
+                    what = everywhere ? $"table {t.Name} named {now}" : $"table {t.Name} named {now} where it is written, not where it is read";
+                    if (everywhere) return Regex.Replace(text, $@"(?<![\p{{L}}\p{{N}}_]){Regex.Escape(t.Name)}(?![\p{{L}}\p{{N}}_])", now);
+                    int head = lines.FindIndex(l => Regex.IsMatch(l, $@"^(table|pivot|pair) {Regex.Escape(t.Name)}(\s|$)"));
+                    if (head < 0) continue;
+                    lines[head] = Regex.Replace(lines[head], $@"^(\w+) {Regex.Escape(t.Name)}", "$1 " + now);
+                    return Joined();
+                }
+                if (kind < 66)
+                {
+                    // A line more under a table: at the end of its block.
+                    int head = lines.FindIndex(l => Regex.IsMatch(l, $@"^(table|pivot) {Regex.Escape(t.Name)}(\s|$)"));
+                    if (head < 0) continue;
+                    int end = head + 1;
+                    while (end < lines.Count && lines[end].Length > 0 && (char.IsWhiteSpace(lines[end][0]) || lines[end].StartsWith("//"))) end++;
+                    string value = t.RowCount > 0 && t.Find(c) is { } column ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), column)) : "1";
+                    bool pivot = lines[head].StartsWith("pivot");
+                    string line = rng.Next(pivot ? 6 : 22) switch
+                    {
+                        0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} != empty)" : $"{c} = empty")}",
+                        1 => $"  sort {c}{(rng.Next(2) == 0 ? " desc" : "")}",
+                        2 => $"  top {1 + rng.Next(5)}",
+                        3 => $"  check {c} != empty",
+                        4 => $"  total {c}",
+                        5 => $"  hide {c}",
+                        6 => $"  where {c} != empty",
+                        7 => $"  where {c} = {value}",
+                        8 => $"  where {c} != {value}",
+                        9 => $"  col {Name("f")} = prev({c})",
+                        10 => $"  col {Name("f")} = next({c})",
+                        11 => $"  col {Name("f")} = cumsum({c})",
+                        12 => $"  col {Name("f")} = sum({c})",
+                        // (An aggregate under a condition is counted anew for every row: of a table of thousands of rows, a column of it takes seconds.)
+                        13 => (long)t.RowCount * t.RowCount < 250_000 ? $"  col {Name("f")} = count(where {c} = {value})" : $"  col {Name("f")} = count({c} by {c2})",
+                        14 => $"  col {Name("f")} = sum({u.Name}.{d} by {c})",
+                        15 => (long)t.RowCount * u.RowCount < 250_000 ? $"  col {Name("f")} = count({u.Name}.{d} where {d} != empty)" : $"  col {Name("f")} = count({u.Name}.{d})",
+                        16 => $"  col {Name("f")} = if({c} = {value}, {c2}, empty)",
+                        17 => $"  mark {c} = {value}",
+                        18 => $"  key {c}",
+                        19 => $"  show {c}, {c2}",
+                        20 => $"  col {Name("f")} = prev({c} by {c2})",
+                        _ => $"  col {Name("f")} = {c} ?? {c2}",
+                    };
+                    what = $"under {t.Name}: {line.Trim()}";
+                    lines.Insert(end, line);
+                    return Joined();
+                }
+                // A block more, at the end of the book or at its top.
+                string block = rng.Next(12) switch
+                {
+                    0 => $"pivot {Name("p")} from {t.Name}\n  rows {c}\n  across {c2}\n  cell count()\n  col n = count()\n  total cell, n",
+                    1 => $"pivot {Name("p")} from {t.Name}\n  rows {c}, {c2}\n  col n = count()\n  col most = max({Col(t)})",
+                    2 => $"table {Name("t")} from {t.Name}\n  where {c} != empty\n  sort {c2} desc\n  top {2 + rng.Next(6)}",
+                    3 => $"table {Name("t")} from {t.Name}\n  join {u.Name} on {c} = {d}",
+                    4 => $"table {Name("t")} from {t.Name}\n  left join {u.Name} on {c} = {d}\n  col n = count({u.Name}.{d})",
+                    5 => $"check count({t.Name}.{c}) >= {rng.Next(4)}",
+                    6 => $"value {Name("v")} = {(rng.Next(2) == 0 ? "count" : "max")}({t.Name}.{c})",
+                    7 => $"```md\nOf {t.Name}: {{{{ count({t.Name}.{c}) }}}} and {{{{ max({t.Name}.{c2}) }}}}.\n\n{{{{ {t.Name} show {c}, {c2} where {c} != empty }}}}\n```",
+                    8 => $"page {Name("g")}\n  ```md\n  {{{{ {t.Name} show {c}, count() by {c} }}}}\n\n  {{{{ check count({t.Name}.{c}) > 0 }}}}\n  ```",
+                    9 => $"chart {Name("c")} from {t.Name}\n  kind bar\n  y {c}",
+                    10 => $"table {Name("t")} from {t.Name}\n  col {Name("f")} = sum({u.Name}.{d} by {c})\n  col running = cumsum({c2})",
+                    _ => t.RowCount > 0 && wb!.PlaceName(t, rng.Next(t.RowCount)) is { } place ? $"mark at {place}" : $"check count({t.Name}.{c}) > 0",
+                };
+                what = "a block more: " + block.Replace("\n", " ⏎ ");
+                return rng.Next(4) == 0 ? block + "\n\n" + text : text.TrimEnd('\n') + "\n\n" + block + "\n";
+            }
+        }
+
+        // The table a pivot is made from, when it can be told.
+        static TableData? SourceOf(Workbook wb, TableData pivot) =>
+            pivot.Decl.SourceTable is { } source ? wb.FindTable(source) : null;
+
+        // A value as a book writes it.
+        static string Literal(Workbook wb, Value v) => v switch
+        {
+            TextValue s => "\"" + s.S.Replace("\"", "") + "\"",
+            NumberValue n when n.Unit == null || n.Unit.ToString() == "" => n.N.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            NumberValue or DateValue or MonthValue or BoolValue => wb.Plain(v),
+            _ => "empty",
+        };
+    }
+
+    /// <summary>
+    /// A book over files of some thousand rows (several chunks each): what is worked out chunk by chunk, taken from the
+    /// version before where a chunk stayed, is here to be taken wrongly.
+    /// </summary>
+    static class ManyRows
+    {
+        public const string Book = """
+            book Many rows
+
+            ```md
+            **{{ count(items.id) }}** items, **{{ sum(items.amount) }}** in all; the dearest {{ max(items.price) }}.
+
+            {{ late show id, day, amount where amount > 5000 }}
+            ```
+
+            value rate = 10%
+            value floor = 150
+
+            table kinds
+              key kind
+              col label
+              col weight : int
+              - a, Apples, 1
+              - b, Bread, 2
+              - c, Cheese, 3
+              - d, Dates, 4
+
+            table shops from shops.csv
+              key shop
+
+            table items from items.csv
+              key id
+              col kind : kinds
+              col shop : shops
+              col price : int
+              col qty : int
+              col amount = price * qty
+              col taxed = amount * (1 + rate)
+              col month = day.yearMonth
+              col dear = price >= floor
+              col label = kind.label
+              col town = shop.town
+              col before = prev(price)
+              col after = next(price by kind)
+              col running = cumsum(qty)
+              col runningByKind = cumsum(qty by kind)
+              col share = amount / sum(amount) : %
+              col ofKind = sum(amount by kind)
+              total qty, amount
+              check price > 0
+              check amount >= 0
+              warn qty < 7
+              mark price >= 5090
+
+            table late from items
+              where month >= 2027-06
+              sort amount desc
+              top 40
+
+            table sorted from items
+              sort price desc, id
+
+            table dearOnes from items
+              where dear and qty > 3
+              col again = cumsum(amount)
+              col last = prev(amount)
+
+            table withShop from items
+              join shops on shop
+              col weighted = amount * size
+              total weighted
+
+            pivot byMonth from items
+              rows month
+              across kind
+              cell sum(amount)
+              col total = sum(amount)
+              col n = count()
+              col dearN = count(where dear)
+              col most = max(price)
+              col mean = avg(price)
+              total cell, total, n
+
+            pivot byTown from withShop
+              rows town, kind
+              col total = sum(amount)
+              col n = count()
+
+            table perKind from kinds
+              col n = count(items.id by kind)
+              col total = sum(items.amount by kind)
+              col dearest = max(items.price by kind)
+
+            chart trend from byMonth
+              kind line
+              y total
+
+            check sum(byMonth.total) = sum(items.amount)
+            check sum(perKind.total) = sum(items.amount)
+            check count(late.id) <= 40
+            """;
+
+        public static IEnumerable<(string Name, string Text)> Files()
+        {
+            var items = new StringBuilder("id,day,kind,shop,price,qty\n");
+            for (int i = 0; i < 5000; i++)
+                items.Append('r').Append(i).Append(",2027-").Append((1 + i % 12).ToString("00")).Append('-').Append((1 + i * 7 % 28).ToString("00")).Append(',')
+                     .Append("abcd"[i * 13 % 4]).Append(",s").Append(i * 31 % 9).Append(',').Append(100 + i).Append(',').Append(i % 8).Append('\n');
+            yield return ("items.csv", items.ToString());
+            var shops = new StringBuilder("shop,town,size\n");
+            for (int i = 0; i < 9; i++) shops.Append('s').Append(i).Append(',').Append(new[] { "Kyoto", "Osaka", "Nara" }[i % 3]).Append(',').Append(1 + i % 4).Append('\n');
+            yield return ("shops.csv", shops.ToString());
+        }
+    }
+}

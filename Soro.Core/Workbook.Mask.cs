@@ -234,7 +234,7 @@ public sealed partial class Workbook
 
     // A row's name as it is shown: its key, with what the table masks hidden.
     internal string LabelShown(TableData t, int row) =>
-        t.Keys.Count == 0 ? PlaceName(t, row) ?? RowLabel(t, row) : string.Join(", ", t.Keys.Select(k => Masks(t, k) ? Masked : MaskOf(t).Secrets ? WithoutSecrets(KeyText(Read(t, row, k))) : KeyText(Read(t, row, k))));
+        KeysOf(t).Count == 0 ? PlaceName(t, row) ?? RowLabel(t, row) : string.Join(", ", t.Keys.Select(k => Masks(t, k) ? Masked : MaskOf(t).Secrets ? WithoutSecrets(KeyText(Read(t, row, k))) : KeyText(Read(t, row, k))));
 
     // Whether a formula gives what a masked column holds: the column itself, read of a row or by its name, and of a text
     // also what is made of it (its largest, its first letters). A number made of one (how many, their sum) is not it.

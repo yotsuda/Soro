@@ -100,6 +100,26 @@ internal sealed class Calc(object key, object green)
         CellsRead.Add((column, unit));
     }
 
+    // What it found of the book's names, the last few times (see Workbook.Missed): asked for every cell of a column, of
+    // the same few names. Each by being the same table and the same text of a name.
+    object?[]? _found;
+    int _foundNext;
+
+    public bool Found(object scope, string name)
+    {
+        if (_found is not { } found) return false;
+        for (int i = 0; i < found.Length; i += 2)
+            if (ReferenceEquals(found[i], scope) && ReferenceEquals(found[i + 1], name)) return true;
+        return false;
+    }
+
+    public void Find(object scope, string name)
+    {
+        var found = _found ??= new object?[8];
+        (found[_foundNext], found[_foundNext + 1]) = (scope, name);
+        _foundNext = (_foundNext + 2) % found.Length;
+    }
+
     Calc? _last;
     bool _lastRow;
 
@@ -170,6 +190,37 @@ internal sealed record KindKey(string Table, object What)
 
     public bool Equals(KindKey? other) =>
         ReferenceEquals(this, other) || other is not null && _hash == other._hash && Table == other.Table && Equals(What, other.What);
+}
+
+/// <summary>
+/// Which unit: something a unit found of the book as it was made that none of the units it read says. That a table has
+/// no column of a name (so the name was a value's, a table's, or nobody's); that the book has no value, or no table, of
+/// a name; which columns a table has, shows, or is keyed by; which tables and values the book has (a finding lists
+/// them). It is read as any unit is, and is this version's for as long as what it says still holds
+/// (<see cref="Workbook.Holds"/>): a name that comes to be a column's makes what looked for it, and found a value or
+/// nothing, be made again. (A column that used a name nothing had said "unknown name" after a value of that name was
+/// written; a formula typed halfway and finished left "unknown name" on every column that read its column.)
+/// </summary>
+internal sealed class FactKey
+{
+    public const string NoColumn = "no column", HasColumn = "has column", NoTable = "no table", NoValue = "no value", HasTable = "has table", HasValue = "has value",
+        Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values";
+
+    public FactKey(string kind, string of, string said)
+    {
+        (Kind, Of, Said) = (kind, of, said);
+        Unit = new Calc(this, "") { Done = true };
+    }
+
+    /// <summary>What kind of thing was found, of which table (by its key; "" of the book), and what: a name, or names.</summary>
+    public string Kind { get; }
+    public string Of { get; }
+    public string Said { get; }
+
+    /// <summary>The unit that stands for it among what a unit read.</summary>
+    public Calc Unit { get; }
+
+    public override string ToString() => $"{Kind} {Of}: {Said.Replace('\u001f', ',')}";
 }
 
 /// <summary>A green of several parts, the same when each part is (<see cref="object.Equals(object?, object?)"/>; a statement or a declaration by being the same one).</summary>
@@ -269,6 +320,7 @@ public sealed partial class Workbook
     void Keyed(TableData t, string key)
     {
         t.Key = key;
+        t.Book = this;
         _keyed[key] = t;
     }
 
@@ -340,7 +392,7 @@ public sealed partial class Workbook
         switch (key)
         {
             case CellsKey k:
-                return TableOf(k.Table) is { } t && t.Find(k.Column) is { } c ? Settle(t, c) : null;
+                return TableOf(k.Table) is { } t && t.Lookup(k.Column) is { } c ? Settle(t, c) : null;
             case RowsKey k:
                 return TableOf(k.Table)?.Rows;
             case ValueKey k:
@@ -356,12 +408,159 @@ public sealed partial class Workbook
                 lock (_kinds) if (_kinds.TryGetValue(k, out var kind)) return kind.Unit;
                 if (!TakeKind(k)) return null;
                 lock (_kinds) return _kinds.TryGetValue(k, out var taken) ? taken.Unit : null;
+            case FactKey k:
+                return Holds(k) ? k.Unit : null;
             default:
                 return _units.GetValueOrDefault(key) is { } unit && !ReferenceEquals(unit, Settling) ? unit : null;
         }
     }
 
     TableData? TableOf(string key) => _keyed.TryGetValue(key, out var t) && t.Rows != null ? t : null;
+
+    // ---- what a unit found of the book's names (FactKey) ----
+
+    // The facts noted in this version, each once (what is taken from the version before brings its own).
+    readonly System.Collections.Concurrent.ConcurrentDictionary<(string Kind, string Of, string Said), FactKey> _facts = new();
+
+    Calc Fact(string kind, string of, string said) => _facts.GetOrAdd((kind, of, said), static k => new FactKey(k.Kind, k.Of, k.Said)).Unit;
+
+    // Whether what a unit found then is so now.
+    internal bool Holds(FactKey fact) => fact.Kind switch
+    {
+        FactKey.NoColumn => _keyed.TryGetValue(fact.Of, out var t) && t.Lookup(fact.Said) == null,
+        FactKey.HasColumn => _keyed.TryGetValue(fact.Of, out var t) && t.Lookup(fact.Said) != null,
+        FactKey.NoTable => !_tables.Has(fact.Said),
+        FactKey.NoValue => !_values.Has(fact.Said),
+        FactKey.HasTable => _tables.Has(fact.Said),
+        FactKey.HasValue => _values.Has(fact.Said),
+        FactKey.Columns => _keyed.TryGetValue(fact.Of, out var t) && ColumnsSaid(t) == fact.Said,
+        FactKey.Shown => _keyed.TryGetValue(fact.Of, out var t) && ShownSaid(t) == fact.Said,
+        FactKey.Keys => _keyed.TryGetValue(fact.Of, out var t) && KeysSaid(t) == fact.Said,
+        FactKey.Tables => string.Join('\u001f', _tables.Keys) == fact.Said,
+        FactKey.Values => string.Join('\u001f', _values.Keys) == fact.Said,
+        _ => false,
+    };
+
+    static string ColumnsSaid(TableData t) => string.Join('\u001f', t.Columns.Select(c => c.Name));
+    static string ShownSaid(TableData t) => string.Join('\u001f', t.Shown.Select(c => c.Name));
+    static string KeysSaid(TableData t) => string.Join('\u001f', t.Keys.Select(c => c.Name));
+
+    // The table the units know, of a table made to look at one (no key of its own: a reader's look, the rows a
+    // question narrows to): the one under it. Null: none (a table that is being made, whose names are what it is made of).
+    TableData? KnownTable(TableData t)
+    {
+        while (t.Key == null && t.Source != null) t = t.Source;
+        // (Told by the table itself, not looked up among the book's: asked by the threads that work cells out side by side.)
+        return t.Key != null && ReferenceEquals(t.Book, this) ? t : null;
+    }
+
+    /// <summary>A name looked for among the columns of a table and not found there (<see cref="TableData.Find"/>): noted to the unit being made, by whichever book is making one on this thread.</summary>
+    internal static void NoColumn(TableData t, string name)
+    {
+        if (t_unit is not { } making || t_book is not { } book || making.Found(t, name)) return;
+        making.Find(t, name);
+        // (Of a table made to look at another: that the table under it has none either. When that one has it, the name
+        // was left out by whoever made the look, which is a part of what the unit is made from.)
+        if (book.KnownTable(t) is { } known && (ReferenceEquals(known, t) || known.Lookup(name) == null))
+            making.Read(book.Fact(FactKey.NoColumn, known.Key!, name), false);
+    }
+
+    /// <summary>
+    /// A name looked for among the columns of a table of no rows, and found: noted to the unit being made. (Of a table
+    /// with rows, what finds a column reads its cells, and so its unit, which is gone when the column is. Of no rows no
+    /// cell is read: the totals of a pivot of no rows said nothing of a column taken out of it, where a book opened anew
+    /// said the table had no such column to total.)
+    /// </summary>
+    internal static void HasColumn(TableData t, string name)
+    {
+        if (t_unit is not { } making || t_book is not { } book || making.Found(t, name)) return;
+        making.Find(t, name);
+        if (book.KnownTable(t) is { } known && known.Lookup(name) != null)
+            making.Read(book.Fact(FactKey.HasColumn, known.Key!, name), false);
+    }
+
+    static readonly object TablesScope = new(), ValuesScope = new();
+
+    // A name looked for among the tables of the book, or its values: found or not, noted to the unit being made. (Found,
+    // too: what says only that a name is a table's, and reads none of its rows, is made again when the table is gone.)
+    void LookedUp(object scope, string name, bool found)
+    {
+        if (_making is not { } making || making.Found(scope, name)) return;
+        making.Find(scope, name);
+        bool tables = ReferenceEquals(scope, TablesScope);
+        making.Read(Fact(found ? tables ? FactKey.HasTable : FactKey.HasValue : tables ? FactKey.NoTable : FactKey.NoValue, "", name), false);
+    }
+
+    /// <summary>
+    /// The tables of a book, or its values, by their names: whether a name looked for was found is noted to the unit
+    /// being made (a table or a value written later, or taken out, makes the unit again).
+    /// </summary>
+    sealed class ByName<T>(Workbook book, object scope) : Dictionary<string, T>
+    {
+        public new bool TryGetValue(string name, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T value)
+        {
+            bool found = base.TryGetValue(name, out value);
+            book.LookedUp(scope, name, found);
+            return found;
+        }
+
+        public new bool ContainsKey(string name)
+        {
+            bool found = base.ContainsKey(name);
+            book.LookedUp(scope, name, found);
+            return found;
+        }
+
+        public T? GetValueOrDefault(string name) => TryGetValue(name, out var value) ? value : default;
+
+        /// <summary>Whether there is one of the name: asked by the book itself, noted to nobody.</summary>
+        public bool Has(string name) => base.ContainsKey(name);
+    }
+
+    // What a unit says or shows lists these (the columns of a table in a finding, the columns a table quoted whole
+    // shows, the key a row is named by): noted to the unit being made.
+    void Listed(string kind, TableData t)
+    {
+        if (_making is not { } making || making.Found(t, kind)) return;
+        making.Find(t, kind);
+        if (KnownTable(t) is not { } known) return;
+        making.Read(Fact(kind, known.Key!, kind switch { FactKey.Columns => ColumnsSaid(known), FactKey.Shown => ShownSaid(known), _ => KeysSaid(known) }), false);
+    }
+
+    /// <summary>The names of a table's columns, as a finding lists them.</summary>
+    string ColumnNames(TableData t)
+    {
+        Listed(FactKey.Columns, t);
+        return string.Join(", ", t.Columns.Select(c => c.Name));
+    }
+
+    /// <summary>The names of the book's tables, as a finding lists them.</summary>
+    string TableNames()
+    {
+        if (_making is { } making) making.Read(Fact(FactKey.Tables, "", string.Join('\u001f', _tables.Keys)), false);
+        return string.Join(", ", _tables.Keys);
+    }
+
+    /// <summary>The names of the book's values, as a finding lists them.</summary>
+    string ValueNames()
+    {
+        if (_making is { } making) making.Read(Fact(FactKey.Values, "", string.Join('\u001f', _values.Keys)), false);
+        return string.Join(", ", _values.Keys);
+    }
+
+    /// <summary>The columns a table is keyed by, where what is made says how its rows are named (or that they cannot be).</summary>
+    List<Column> KeysOf(TableData t)
+    {
+        Listed(FactKey.Keys, t);
+        return t.Keys;
+    }
+
+    /// <summary>The columns a table shows, where what is made shows them all (a table quoted whole).</summary>
+    IReadOnlyList<Column> ShownOf(TableData t)
+    {
+        Listed(FactKey.Shown, t);
+        return t.Shown;
+    }
 
     // A unit made now: what is read meanwhile is noted to it, and what is said.
     Calc Make(object key, object green, Func<object?> make)
@@ -631,7 +830,7 @@ public sealed partial class Workbook
             if (unit.BlocksRead != null)
                 foreach (var (column, _) in unit.BlocksRead)
                     if (!kind.Columns.ContainsKey(column))
-                        kind.Columns[column] = TableOf(column.Table)?.Find(column.Column)?.Calc is { } c && !ReferenceEquals(c, Settling) ? c : null;
+                        kind.Columns[column] = TableOf(column.Table)?.Lookup(column.Column)?.Calc is { } c && !ReferenceEquals(c, Settling) ? c : null;
         }
     }
 
@@ -691,7 +890,7 @@ public sealed partial class Workbook
     void Carry(TableData t, KindKey at, ChunkKind before)
     {
         var stores = new Dictionary<CellsKey, CellStore?>();
-        foreach (var (column, _) in before.Columns) stores[column] = TableOf(column.Table)?.Find(column.Column)?.Cells;
+        foreach (var (column, _) in before.Columns) stores[column] = TableOf(column.Table)?.Lookup(column.Column)?.Cells;
         var said = new List<(Statement? At, int Inner, Diagnostic Said)>();
         int looked = 0;
         lock (_kinds)
@@ -740,7 +939,7 @@ public sealed partial class Workbook
                 foreach (var read in reads) kind.Reads.Add(read);
                 foreach (var (column, _) in unit.BlocksRead ?? [])
                     if (!kind.Columns.ContainsKey(column))
-                        kind.Columns[column] = TableOf(column.Table)?.Find(column.Column)?.Calc is { } c && !ReferenceEquals(c, Settling) ? c : null;
+                        kind.Columns[column] = TableOf(column.Table)?.Lookup(column.Column)?.Calc is { } c && !ReferenceEquals(c, Settling) ? c : null;
             }
             _kinds[at] = kind;
             _kindsCarried.Add(at);
@@ -764,7 +963,7 @@ public sealed partial class Workbook
     // of its cells is being worked out (a book whose columns read each other), nor beside others.
     void Settled(CellsKey column)
     {
-        if (t_beside != null || TableOf(column.Table) is not { } t || t.Find(column.Column) is not { } c || Volatile.Read(ref c.Working) > 0) return;
+        if (t_beside != null || TableOf(column.Table) is not { } t || t.Lookup(column.Column) is not { } c || Volatile.Read(ref c.Working) > 0) return;
         // (Once a version: after the first, its cells are all there, and the blocks of the version before it came back to
         // are taken. Asked again, AllCells would compare the blocks that changed once more.)
         lock (_columnsSettled) if (!_columnsSettled.Add(c)) return;
@@ -789,7 +988,7 @@ public sealed partial class Workbook
     // The block of a chunk's cells a column holds in this version (settled first: it may take the block from the one
     // before); null when it has none.
     object? BlockNow(CellsKey column, ChunkCells chunk) =>
-        Current(column) != null && TableOf(column.Table)?.Find(column.Column) is { } c ? c.Cells.BlockOf(chunk) : null;
+        Current(column) != null && TableOf(column.Table)?.Lookup(column.Column) is { } c ? c.Cells.BlockOf(chunk) : null;
 
     // Once what is known of a chunk is made: the blocks it read, of the columns it read at its rows. One it read whose
     // cells have no block there (none is kept) makes it a unit not to be taken again.
@@ -800,7 +999,7 @@ public sealed partial class Workbook
         var blocks = new List<(CellsKey Column, object Block)>(columns.Count);
         foreach (var (column, _) in columns)
         {
-            if ((TableOf(column.Table)?.Find(column.Column) is { } c ? c.Cells.BlockOf(chunk) : null) is not { } block) { unit.Loose = true; return; }
+            if ((TableOf(column.Table)?.Lookup(column.Column) is { } c ? c.Cells.BlockOf(chunk) : null) is not { } block) { unit.Loose = true; return; }
             blocks.Add((column, block));
         }
         unit.BlocksRead = blocks;
@@ -887,7 +1086,7 @@ public sealed partial class Workbook
             // (Made again now: worked out first, its blocks that came to what they were those of the version before.)
             Settled(column);
             if (read.Made is not Cells { Values: var was } || Current(column) is not { } now
-                || TableOf(column.Table)?.Find(column.Column) is not { } here) return false;
+                || TableOf(column.Table)?.Lookup(column.Column) is not { } here) return false;
             columns.Add((column, now, was, here.Cells));
         }
         // Of one that read the lines its rows stand on (`line()`): where each chunk started in its file, there and here.
