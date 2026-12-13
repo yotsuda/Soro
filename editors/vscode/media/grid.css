@@ -768,7 +768,12 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) { -
 .texts .lys-fence-note { font-style: italic; color: var(--vscode-descriptionForeground); }
 
 /* A table begun in the preview: the + after the tabs, the + beside the columns, the row under the last. */
-.tab-list { flex: none; position: sticky; left: 0; z-index: 1; align-self: center; margin: 3px 4px 0 0; padding: 1px 8px 2px; border: 1px solid var(--line); border-radius: 4px; color: var(--soft); background: var(--head); font: inherit; font-size: 0.92em; white-space: nowrap; cursor: pointer; }
+/* The tabs with, at their left, the button for the list of them all: the button stands beside what scrolls, not in it. */
+.tabs-bar { flex: none; display: flex; align-items: stretch; min-width: 0; background: var(--head); box-shadow: inset 0 -1px 0 var(--line); }
+.tabs-bar:has(> #tabs[hidden]) { display: none; }
+.tabs-bar > #tabs { flex: 1 1 auto; min-width: 0; }
+.tab-list { flex: none; align-self: center; margin: 0 0 5px 8px; padding: 1px 8px 2px; border: 1px solid var(--line); border-radius: 4px; color: var(--vscode-editor-foreground); background: var(--vscode-editor-background); font: inherit; font-size: 0.92em; white-space: nowrap; cursor: pointer; }
+.tab-list[hidden] { display: none; }
 .tab-list:hover { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
 .tab-list:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 #tabsMenu .item { display: flex; gap: 10px; justify-content: space-between; }

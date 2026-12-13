@@ -15,6 +15,12 @@
     const foot = document.getElementById('foot');
     const summary = document.getElementById('summary');
     const tabs = document.getElementById('tabs');
+    // The tabs in a row with, at their left, the button for the list of them all (see showTabs): only the tabs scroll.
+    // What stands before and after the tabs stands before and after this row.
+    const tabsBar = document.createElement('div');
+    tabsBar.className = 'tabs-bar';
+    tabs.before(tabsBar);
+    tabsBar.append(tabs);
     const tip = document.getElementById('tip');
     const sizeText = document.getElementById('size');
     const selectionText = document.getElementById('selection');
@@ -1223,12 +1229,12 @@
     // text of a page is the page itself: it stands where a table would, under the tabs.
     const tableTexts = el('div', 'texts of-table');
     tableTexts.hidden = true;
-    tabs.before(tableTexts);
+    tabsBar.before(tableTexts);
     // The line over the tabs is dragged, to give the title and the text of the book more of the frame, or less (down
     // to its title; up to where the grid keeps a few rows). Pressed twice, they have the height they had by
     // themselves. The height set stays while the preview is open.
     const headSplit = el0('div', 'headsplit');
-    tabs.before(headSplit);
+    tabsBar.before(headSplit);
     headSplit.addEventListener('pointerdown', e => {
         if (e.button !== 0) return;
         headSplit.setPointerCapture(e.pointerId);
@@ -1280,7 +1286,7 @@
         const shown = !book ? null : page ? page.texts : chart ? chart.texts : (book.tables.find(t => t.name === table) || {}).texts;
         // (A page is its texts alone: they have the room the table would have.)
         tableTexts.classList.toggle('page', !!page);
-        if (page) { if (tableTexts.previousElementSibling !== tabs) tabs.after(tableTexts); }
+        if (page) { if (tableTexts.previousElementSibling !== tabsBar) tabsBar.after(tableTexts); }
         else if (tableTexts.nextElementSibling !== headSplit) headSplit.before(tableTexts);
         tableTexts.hidden = !shown;
         // (The book is calculated again at every key: a text that is being read stays where it was scrolled to.)
@@ -1389,10 +1395,12 @@
         tabs.replaceChildren();
         // Before the first tab, where there are many: a button for the list of them all (a book of fifty tables showed
         // eight of their tabs, and the page of what was found, written after them, stood where nobody scrolled to).
-        if (all.length > MOST_TABS_SEEN) {
+        // (Beside the tabs, not among them: held at the left of what scrolls, the tabs passed under it and to its left,
+        // and its own words were lost among theirs.)
+        tabsList.hidden = all.length <= MOST_TABS_SEEN;
+        if (!tabsList.hidden) {
             tabsList.textContent = '≡ ' + all.length;
             tabsList.title = say('tabsAll', all.length);
-            tabs.append(tabsList);
         }
         for (const one of all) {
             if (one.table) {
@@ -1456,6 +1464,8 @@
     document.body.append(tabsMenu);
     const tabsList = el('button', 'tab-list');
     tabsList.type = 'button';
+    tabsList.hidden = true;
+    tabsBar.prepend(tabsList);
     tabsList.addEventListener('click', e => { e.stopPropagation(); if (tabsMenu.hidden) showTabs(); else tabsMenu.hidden = true; });
     document.addEventListener('mousedown', e => { if (!tabsMenu.hidden && !tabsMenu.contains(e.target) && e.target !== tabsList) tabsMenu.hidden = true; }, true);
     function showTabs() {
