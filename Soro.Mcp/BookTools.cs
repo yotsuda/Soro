@@ -173,6 +173,35 @@ public static class BookTools
         return Asked(path, book => TextReport.Render(book, Math.Max(rows, 0))) + "\n\n## Source\n\n```soro\n" + text + (text.EndsWith('\n') ? "" : "\n") + "```\n";
     });
 
+    /// <summary>The command that opens a file in VS Code (`code`); null: a book that is made is not opened (a test).</summary>
+    public static string? OpenInCode { get; set; }
+
+    // A book opened in VS Code, in the window open there. What the command says is kept off this server's output,
+    // which is the protocol. False: no command, or it could not be started. (As Kakiwari opens a deck it made.)
+    static bool Open(string path)
+    {
+        if (OpenInCode is not { } code) return false;
+        try
+        {
+            // (`code` is a .cmd on Windows: through cmd.exe, as a shell runs it; the whole line in one more pair of quotes.)
+            bool windows = OperatingSystem.IsWindows();
+            var start = new System.Diagnostics.ProcessStartInfo(windows ? "cmd.exe" : code)
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            };
+            string file = Path.GetFullPath(path);
+            if (windows) start.Arguments = $"/d /s /c \"\"{code}\" --reuse-window \"{file}\"\"";
+            else { start.ArgumentList.Add("--reuse-window"); start.ArgumentList.Add(file); }
+            using var process = System.Diagnostics.Process.Start(start);
+            if (process is null) return false;
+            process.StandardInput.Close();
+            _ = process.StandardOutput.ReadToEndAsync();
+            _ = process.StandardError.ReadToEndAsync();
+            return true;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException) { return false; }
+    }
+
     [McpServerTool(Name = "soro_proposeBook", Destructive = true)]
     [Description("Writes a book, or changes one. Give `text` (the whole book) to create or replace it, or `edits` to change the book as it stands. The result is calculated first: if it cannot be read (a line that does not parse, a table, column or file that is not there) nothing is written and the findings say what to fix. Otherwise it is written, and you get every table (with its first rows; of a book that was there, the tables that changed and the lines of a page that are new), the totals, the checks and the findings (after an edit of a book this server wrote: those that are new, and those that are gone). A written book may still have findings from its data (an empty cell, a check that does not hold): read them.")]
     public static async Task<string> ProposeBook(McpServer server,
@@ -180,13 +209,18 @@ public static class BookTools
         [Description("The whole text of the book. Leave out when giving `edits`.")] string? text = null,
         [Description("Changes to the existing book. Each `old` is found in the book as it stands (soro_readBook's source), not in what another edit puts there; edits that change the same text are refused. To rewrite a whole page or table, give its `block` (`page 所見`) instead of copying it into `old`. Leave out when giving `text`.")] BookEdit[]? edits = null,
         [Description("How many rows of each table to show in the answer (default 5).")] int rows = 5,
+        [Description("What the answer gives of a book that was there: `all` (the default: the tables that changed, the pages, the findings) or `findings` (the lines of the pages that are new, and the findings: for a small edit of a book you have read).")] string show = "all",
         IProgress<ProgressNotificationValue>? progress = null,
         CancellationToken cancel = default)
         => await OutsideRoots(server, path, cancel) ?? Reported("soro_proposeBook", () =>
     {
         Tell(progress);
         BookCache.Forget(path);
-        var (_, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old ?? "", e.New, e.All, e.Block)).ToList(), Math.Max(rows, 0));
+        if (show is not ("all" or "findings")) return $"`show` is `all` or `findings`, not '{show}'. Nothing was written.";
+        bool created = !File.Exists(path);
+        var (written, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old ?? "", e.New, e.All, e.Block)).ToList(), Math.Max(rows, 0), brief: show == "findings");
+        // (A book made now is opened in VS Code, where its preview is: once, as the guide asked the writer to. §11.141.)
+        if (written && created && Open(path)) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), " Opened in VS Code: do not open it yourself.", message.AsSpan(at)) : message + " Opened in VS Code: do not open it yourself.";
         return message;
     });
 

@@ -12,9 +12,10 @@ does not add up, naming the row and the reason.
    read (a line that does not parse, a name that is not there). Otherwise it is written and you get
    every table's first rows, the totals, the checks and the findings. A finding Soro knows the
    change for has `fix:` lines under it (`fix: Change 'prise' to 'price'`): one way each to right it.
-   **Then open it in VS Code** at once, without being asked: run `code "<the .soro file's full path>"`
-   in your shell, so the user sees the book and its preview as you work on it. Once for each book is
-   enough: VS Code shows what later edits change by itself.
+   A book it makes is **opened in VS Code** by itself (the answer says so: do not open it again), so
+   the user sees the book and its preview as you work on it; VS Code shows what later edits change.
+   After a small edit of a book you have read, `show: "findings"` gives the lines of the pages that
+   are new and the findings alone.
 3. **Read the numbers.** A book that is written is not yet a book that is right: look at the values,
    and at each finding. `soro_explain` shows how one cell got its value.
 4. **Write checks as you go.** Work one row out by hand and state it:

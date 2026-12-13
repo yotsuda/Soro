@@ -14,20 +14,22 @@ public static class TextReport
     /// <param name="known">The findings the book had before the edit (<see cref="KeyOf"/>): those are counted, not said
     /// again; the new ones are said, and those that are gone.</param>
     public static string Render(Workbook wb, int maxRows = 20, IReadOnlySet<string>? whole = null, IReadOnlySet<string>? same = null,
-        IReadOnlyDictionary<string, HashSet<string>>? edited = null, IReadOnlySet<string>? known = null, int? mostOfFiles = null)
+        IReadOnlyDictionary<string, HashSet<string>>? edited = null, IReadOnlySet<string>? known = null, int? mostOfFiles = null, bool brief = false)
     {
         var sb = new StringBuilder();
-        if (wb.Decl.Title != null) sb.AppendLine($"book {wb.Decl.Title}");
-        Texts(sb, wb, wb.Decl.Texts);
+        // (`brief`: the lines of the pages that are new, and the findings; the rest is worked out and not said.)
+        var rest = brief ? new StringBuilder() : sb;
+        if (wb.Decl.Title != null) rest.AppendLine($"book {wb.Decl.Title}");
+        Texts(rest, wb, wb.Decl.Texts);
 
         var values = wb.Values.ToList();
         if (values.Count > 0)
         {
-            sb.AppendLine();
+            rest.AppendLine();
             // (A row, as the book names it: its table and where it is written, `row 20305 of 全体, Robot0.log:37245`, not its
             // number alone. DESIGN.md §11.115.)
             foreach (var (name, value) in values)
-                sb.AppendLine($"value {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : ""));
+                rest.AppendLine($"value {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : ""));
         }
 
         // (Of a book changed: the tables that are as they were are named on one line, not each given by its columns. A word
@@ -35,13 +37,13 @@ public static class TextReport
         var asBefore = whole == null ? [] : wb.Tables.Where(t => !whole.Contains(t.Name)).Select(t => t.Name).ToList();
         if (asBefore.Count > 0)
         {
-            sb.AppendLine();
-            sb.AppendLine($"{(asBefore.Count == 1 ? "1 table" : $"{asBefore.Count} tables")} as before (soro_readBook gives them): {string.Join(", ", asBefore)}");
+            rest.AppendLine();
+            rest.AppendLine($"{(asBefore.Count == 1 ? "1 table" : $"{asBefore.Count} tables")} as before (soro_readBook gives them): {string.Join(", ", asBefore)}");
         }
         foreach (var t in wb.Tables)
         {
             if (asBefore.Contains(t.Name)) continue;
-            sb.AppendLine();
+            rest.AppendLine();
             var key = t.Keys.Count > 0 ? $", key {string.Join(", ", t.Keys.Select(k => k.Name))}" : "";
             var listed = wb.Listed(t);
             // (What is not listed, and why: the combinations of a pivot by two columns that no row stands behind, and the
@@ -52,15 +54,15 @@ public static class TextReport
             // (The combinations no row stands behind are not counted here: "2,128 combinations no row stands behind are
             // left out" was a number nobody asked for, and not understood. The rows listed are those there are. §11.131.)
             if (standing > listed.Count) left.Add($"the first {listed.Count:#,0} of {standing:#,0}, as `top` says");
-            sb.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}"
+            rest.AppendLine($"{(t.Decl.IsPivot ? "pivot" : t.Decl.IsPair ? "pair" : "table")} {t.Name}: {listed.Count} rows from {(t.Origin.Length > 0 ? t.Origin : "nothing")}{key}"
                 + (left.Count > 0 ? $" ({string.Join("; ", left)})" : ""));
-            Texts(sb, wb, t.Decl.Texts);
+            Texts(rest, wb, t.Decl.Texts);
             // (Of a table read by a pattern: what each group is read as, so no formula is written to make what is there:
             // a time is a datetime already. DESIGN.md §11.101.)
             // (Of the first 200 cells that hold something, wherever they are: a tag only the lines after the first 2,000
             // write was said "empty", and taken for one the format never reads. "empty" is of every row. DESIGN.md §11.115.)
             if (t.Decl.Pattern != null && t.RowCount > 0 && PatternRows.Names(t.Decl.Pattern, t.Decl.Rest).ToHashSet() is var grouped)
-                sb.AppendLine("  read as: " + string.Join(", ", t.Columns.Where(c => grouped.Contains(c.Name)).Select(c =>
+                rest.AppendLine("  read as: " + string.Join(", ", t.Columns.Where(c => grouped.Contains(c.Name)).Select(c =>
                 {
                     var held = Enumerable.Range(0, t.RowCount).Select(r => (Row: r, Value: wb.GetCell(t, r, c))).Where(x => x.Value is not EmptyValue).Take(200).ToList();
                     if (held.Count == 0) return $"{c.Name} empty";
@@ -75,34 +77,36 @@ public static class TextReport
             var hidden = t.Columns.Except(t.Shown).Except(forPivots).Select(c => c.Name)
                 .Concat(forPivots.GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Name))} (for {(wb.Tables.Any(p => p.Name == g.Key && p.Decl.IsPair) ? "pair" : "pivot")} {g.Key})")).ToList();
             // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
-            if ((maxRows == 0 || mostOfFiles != null && t.Shown.Count > MostColumnsShown && !t.Decl.IsPivot && wb.OverFile(t) != null) && t.Columns.Count > 0) { sb.AppendLine("  columns: " + string.Join(", ", t.Shown.Select(c => c.Name)) + (hidden.Count > 0 ? $" (not shown: {string.Join(", ", hidden)})" : "")); continue; }
-            if (hidden.Count > 0 && t.Columns.Count > 0) sb.AppendLine($"  not shown: {string.Join(", ", hidden)}");
+            if ((maxRows == 0 || mostOfFiles != null && t.Shown.Count > MostColumnsShown && !t.Decl.IsPivot && wb.OverFile(t) != null) && t.Columns.Count > 0) { rest.AppendLine("  columns: " + string.Join(", ", t.Shown.Select(c => c.Name)) + (hidden.Count > 0 ? $" (not shown: {string.Join(", ", hidden)})" : "")); continue; }
+            if (hidden.Count > 0 && t.Columns.Count > 0) rest.AppendLine($"  not shown: {string.Join(", ", hidden)}");
             // (A pivot with `sort` or `top`: as it is listed, with the totals of those rows.)
             if (t.Columns.Count > 0)
             {
-                if (wb.Listing(t) is { } listing) Grid(sb, wb, listing, [.. Enumerable.Range(0, Math.Min(listing.RowCount, maxRows))], listing.RowCount, totals: true);
+                if (wb.Listing(t) is { } listing) Grid(rest, wb, listing, [.. Enumerable.Range(0, Math.Min(listing.RowCount, maxRows))], listing.RowCount, totals: true);
                 // (The rows of files, and those a condition keeps of them, a few: a pivot asked to twelve rows came with
                 // twelve lines of each log under it, the same exception twenty-four times. DESIGN.md §11.131.)
-                else Grid(sb, wb, t, [.. listed.Take(mostOfFiles is { } few && !t.Decl.IsPivot && wb.OverFile(t) != null ? Math.Min(maxRows, few) : maxRows)], listed.Count, totals: true);
+                else Grid(rest, wb, t, [.. listed.Take(mostOfFiles is { } few && !t.Decl.IsPivot && wb.OverFile(t) != null ? Math.Min(maxRows, few) : maxRows)], listed.Count, totals: true);
             }
         }
 
         foreach (var v in wb.Views)
         {
-            sb.AppendLine();
-            sb.AppendLine($"view {v.Name}: {v.Rows.Count} rows from {v.Source}");
-            Plain(sb, v.Columns, v.Right, [.. v.Rows.Take(maxRows)], v.Rows.Count);
+            rest.AppendLine();
+            rest.AppendLine($"view {v.Name}: {v.Rows.Count} rows from {v.Source}");
+            Plain(rest, v.Columns, v.Right, [.. v.Rows.Take(maxRows)], v.Rows.Count);
         }
         // The scenarios side by side: the values that come out otherwise in one of them.
         if (Variants.Compared(wb) is { } compared)
         {
-            sb.AppendLine();
-            sb.AppendLine($"scenarios: {compared.Columns.Count - 2} beside the book as written, {compared.Rows.Count} values that differ");
-            Plain(sb, compared.Columns, compared.Right, [.. compared.Rows.Take(Math.Max(maxRows, 50))], compared.Rows.Count);
+            rest.AppendLine();
+            rest.AppendLine($"scenarios: {compared.Columns.Count - 2} beside the book as written, {compared.Rows.Count} values that differ");
+            Plain(rest, compared.Columns, compared.Right, [.. compared.Rows.Take(Math.Max(maxRows, 50))], compared.Rows.Count);
         }
 
         foreach (var p in wb.Decl.Pages)
         {
+            // (Brief: only the pages with lines that are new.)
+            if (brief && (same?.Contains(p.Name) == true || edited?.ContainsKey(p.Name) != true)) continue;
             sb.AppendLine();
             if (same?.Contains(p.Name) == true) { sb.AppendLine($"page {p.Name}: as it was (soro_readBook gives it)"); continue; }
             if (edited != null && edited.TryGetValue(p.Name, out var before))
@@ -139,20 +143,20 @@ public static class TextReport
         // A chart in words: what a reader of the picture sees, as numbers.
         foreach (var c in wb.Charts)
         {
-            sb.AppendLine();
-            sb.AppendLine($"chart {c.Name}: {c.Kind}, {c.Series.Count} series over {c.Categories.Count} {c.X} from {c.Source}{(c.Unit.Length > 0 ? $" ({c.Unit})" : "")}");
+            rest.AppendLine();
+            rest.AppendLine($"chart {c.Name}: {c.Kind}, {c.Series.Count} series over {c.Categories.Count} {c.X} from {c.Source}{(c.Unit.Length > 0 ? $" ({c.Unit})" : "")}");
             var names = new List<string> { c.X };
             names.AddRange(c.Series.Select(s => s.Name));
             var rows = Enumerable.Range(0, Math.Min(c.Categories.Count, maxRows))
                 .Select(i => new[] { c.Categories[i] }.Concat(c.Series.Select(s => s.Values[i] is { } n ? n.ToString("#,##0.####", System.Globalization.CultureInfo.InvariantCulture) : "")).ToArray()).ToList();
-            Plain(sb, names, [.. names.Select((_, i) => i > 0)], rows, c.Categories.Count);
+            Plain(rest, names, [.. names.Select((_, i) => i > 0)], rows, c.Categories.Count);
         }
 
         // The solves, as the book stands: what each asks for, and whether its conditions hold with the values written.
         foreach (var s in Solver.States(wb))
         {
-            sb.AppendLine();
-            sb.AppendLine(Solver.Describe(s).TrimEnd());
+            rest.AppendLine();
+            rest.AppendLine(Solver.Describe(s).TrimEnd());
         }
 
         sb.AppendLine();

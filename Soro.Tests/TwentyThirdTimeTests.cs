@@ -87,4 +87,27 @@ public class TwentyThirdTimeTests
         Assert.StartsWith("blob.dat is no text (a binary file)", blob);
         Assert.DoesNotContain('\n', blob);
     }
+
+    [Fact]
+    public void After_a_small_edit_the_answer_is_the_lines_that_are_new_and_the_findings()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), Log, new UTF8Encoding(false));
+        var path = Path.Combine(dir, "b.soro");
+        const string page = "page 所見\n  ```md\n  Jobs: {{ count(ジョブ) }}.\n\n  Old line.\n  ```\npage 別\n  ```md\n  Untouched.\n  ```\n";
+        var first = BookWriter.Propose(path, Book + page, null);
+        Assert.True(first.Written, first.Message);
+        Assert.Contains("pair ジョブ", first.Message);
+        // (Eight small edits of a page came back with every table and the page whole.)
+        var (written, said) = BookWriter.Propose(path, null, [new TextEdit("  Old line.", "  Not ended: {{ count(ジョブ where 終了 = empty) }}, and {{ 無い }}."), new TextEdit("", "value 件 = count(app)")], brief: true);
+        Assert.True(written, said);
+        said = said.Replace("\r\n", "\n");
+        Assert.Contains("page 所見: the lines that are new", said);
+        Assert.Contains("| Not ended: 1, and ⚠", said);
+        Assert.Contains("SR257", said);
+        foreach (var left in new[] { "pair ジョブ", "table app", "Jobs: 3", "page 別", "value 件", "are given with their rows" }) Assert.DoesNotContain(left, said);
+        // A book made anew has nothing to be brief against: all of it.
+        File.Delete(path);
+        Assert.Contains("pair ジョブ", BookWriter.Propose(path, Book + page, null, brief: true).Message);
+    }
 }

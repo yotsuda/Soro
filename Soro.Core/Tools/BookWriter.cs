@@ -46,10 +46,10 @@ public static partial class BookWriter
     // text find nothing there, and are told why (DESIGN.md §11.112).
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Refused = new(StringComparer.OrdinalIgnoreCase);
 
-    public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5)
+    public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5, bool brief = false)
     {
         var full = Path.GetFullPath(path);
-        var (written, message) = Proposed(path, text, edits, rows);
+        var (written, message) = Proposed(path, text, edits, rows, brief);
         if (written) Refused.TryRemove(full, out _);
         else if (text != null) Refused[full] = true;
         else if (Refused.ContainsKey(full) && message.StartsWith("Nothing was written. Edit", StringComparison.Ordinal) && (message.Contains("is not in the book") || message.Contains("no block of the book starts")))
@@ -76,7 +76,7 @@ public static partial class BookWriter
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
-    static (bool Written, string Message) Proposed(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows)
+    static (bool Written, string Message) Proposed(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows, bool brief = false)
     {
         if (!path.EndsWith(".soro", StringComparison.OrdinalIgnoreCase)) return (false, "A book's file name ends with .soro.");
         bool hasEdits = edits is { Count: > 0 };
@@ -170,11 +170,24 @@ public static partial class BookWriter
             : $"\n\nThe tables {by} changed, and those made from them, are given with their rows ({string.Join(", ", changed)}); the others are named (soro_readBook gives them).";
         // (A word on how the book is written, once, as it is written: not a finding each reading of it repeats.)
         var advice = wb.OneFolder() is { } folder ? $"\n\nOne folder: {folder}." : "";
-        string report = TextReport.Render(wb, rows, changed, same, edited, known, mostOfFiles: FileRows);
+        // (`brief`: of a book that was there, the lines of its pages that are new and the findings; the tables, the
+        // values and the pages as they were are not given. A small edit of a page of a book of twelve tables. §11.141.)
+        if (brief && before != null)
+        {
+            try
+            {
+                edited = Syntax.BookParser.Parse(before, []).Pages.GroupBy(p => p.Name)
+                    .ToDictionary(g => g.Key, g => g.First().Texts.SelectMany(t => t.Text.Split('\n')).Select(l => l.Trim()).ToHashSet());
+            }
+            catch (Exception e) when (e is Syntax.SyntaxException or InvalidOperationException) { edited ??= []; }
+            foreach (var p in wb.Decl.Pages) if (!edited!.ContainsKey(p.Name)) edited[p.Name] = [];
+        }
+        else brief = false;
+        string report = TextReport.Render(wb, rows, changed, same, edited, known, mostOfFiles: FileRows, brief: brief);
         // (Kept after the texts were put together: what they quote is said of the texts given, each time, and is not of these.)
         var quoted = wb.QuoteFindings().Select(TextReport.KeyOf).ToHashSet();
         Told[full] = (result, [.. Variants.All(wb).Select(TextReport.KeyOf).Where(k => !quoted.Contains(k))]);
-        return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}{shown}{advice}\n\n{report}");
+        return (true, $"Written: {full} {TextReport.Took(wb, took)}{trial}{(brief ? "" : shown)}{advice}\n\n{report}");
     }
 
     // The findings of each book as this process last wrote it, with its text: an edit of that text says what is other.

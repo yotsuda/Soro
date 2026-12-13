@@ -867,6 +867,7 @@ public static partial class PatternRows
             var linesOf = new SortedDictionary<int, int>();          // how many tags → how many lines write so many
             var kindsAt = new List<HashSet<string>>();               // the kinds each place holds, over every line
             var firstOf = new Dictionary<int, string[]>();           // a line's tags, the first of each number
+            var valuesAt = new List<List<string>>();                 // what each place holds, the first three there are
             foreach (var l in Lines(path))
             {
                 if (Stamp.Match(l) is not { Success: true, Groups: var g } || !g[2].Success) continue;
@@ -874,8 +875,9 @@ public static partial class PatternRows
                 linesOf[found.Count] = linesOf.GetValueOrDefault(found.Count) + 1;
                 for (int i = 0; i < found.Count; i++)
                 {
-                    if (kindsAt.Count <= i) kindsAt.Add([]);
+                    if (kindsAt.Count <= i) { kindsAt.Add([]); valuesAt.Add([]); }
                     kindsAt[i].Add(KindOf(found[i].Groups[1].Value));
+                    if (valuesAt[i].Count < 3 && found[i].Groups[1].Value is { Length: > 0 } tag && (tag.Length > 40 ? tag[..40] + "…" : tag) is var held && !valuesAt[i].Contains(held)) valuesAt[i].Add(held);
                 }
                 if (!firstOf.ContainsKey(found.Count)) firstOf[found.Count] = [.. found.Select(t => t.Groups[1].Value)];
             }
@@ -902,6 +904,12 @@ public static partial class PatternRows
                     + $" of {counted:#,0}): " + (some > 0
                         ? $"the format reads the {common} every line writes, and `[{{タグ}}]?` each of {some} more that some write (empty where a line does not); the rest of a line is 内容"
                         : $"the format reads {(common > 0 ? "the first, who wrote the line" : "none of them")}, and the rest are in 内容: past it, the same place holds one thing on one line and another on the next. `[{{x}}]?` reads a tag that some lines write");
+            // (What the columns named by their place hold, the first values there are: `タグ4` says nothing, and was
+            // never looked at; with what it holds it is given a name. DESIGN.md §11.141.)
+            var placed = Regex.Matches(tags + someTags, @"\{(タグ(\d+))\}").Select(m => (Name: m.Groups[1].Value, At: int.Parse(m.Groups[2].Value) - 1))
+                .Where(p => p.At < valuesAt.Count && valuesAt[p.At].Count > 0)
+                .Select(p => $"{p.Name}: {string.Join(", ", valuesAt[p.At])}").ToList();
+            if (placed.Count > 0) told = (told == null ? "" : told + ". ") + $"What the tags named by their place hold (give them names of what they are): {string.Join("; ", placed)}";
         }
         // (Said only when it reads every line the pattern does: else the pattern. With the tags first, then fewer, then none.)
         var byPattern = new Regex(guessed);
