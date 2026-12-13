@@ -1417,7 +1417,7 @@ public class LogReadingTests
         var said = wb.Diagnostics.Where(d => d.Code == "SR254").Select(d => d.Message).ToList();
         Assert.Contains(said, m => m.Contains("'無い' finds no row"));
         Assert.Contains(said, m => m.Contains("'数' is a plain number, not a row"));
-        Assert.Contains("value 落ちた = a.log:8 of t", TextReport.Render(wb, 0));
+        Assert.Contains("mark 落ちた = a.log:8 of t", TextReport.Render(wb, 0));
     }
 
     [Fact]

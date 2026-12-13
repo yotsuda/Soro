@@ -868,11 +868,14 @@ public sealed partial class Workbook
         var failed = new List<(int Line, string Code, Severity Severity, string Said)>();
         var result = new StringBuilder();
         int of = -1;
+        int claims = 0, held = 0;
         // What a quote comes to; and what is to be said of it with its line: that it was not answered, or that it searched
         // a text that is cut (as a question says before its answer: a page said `0` of a search, and nothing more).
         string Put(string question, bool code)
         {
             var answer = Quoted(question, code);
+            // (What the text claims, counted: said with the checks of the book. §11.153.)
+            if (Regex.IsMatch(question.TrimStart(), @"^check\s") && (answer.Unanswered == null || answer.Unanswered == NotSo)) { claims++; if (answer.Unanswered == null) held++; }
             // (What a text claims and does not hold: said as that. DESIGN.md §11.146.)
             if (answer.Unanswered is { } why)
                 failed.Add(why == NotSo ? (of, "SR264", Severity.Warning, $"a text claims what does not hold: {{{{ {question} }}}}")
@@ -942,12 +945,27 @@ public sealed partial class Workbook
         // only, and says so above it, as the answer that shows it does (DESIGN.md §11.100).
         if (quoted && Sampled.Count > 0) kept.InsertRange(0, [($"> ⚠ The numbers below are of part of the files only: {string.Join("; ", Sampled)}.", -1), ("", -1)]);
         if (failed.Count > 0) _unanswered[markdown] = failed;
+        if (claims > 0) _claims[markdown] = (held, claims);
         return (string.Join("\n", kept.Select(s => s.Line)), [.. kept.Select(s => s.Of)]);
     }
 
     // What is to be said of the quotes of a text, by the line of the text each is written on (from 0): kept with the
     // text, for the findings to say it with its line of the book.
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<(int Line, string Code, Severity Severity, string Said)>> _unanswered = new(StringComparer.Ordinal);
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int Held, int All)> _claims = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// What the texts of the book claim, `{{ check … }}`: how many, and how many hold. Of the texts that were put
+    /// together, as <see cref="QuoteFindings"/> is. (A page showed two ✓ and the answer ended `checks: 0 of 0 hold`.)
+    /// </summary>
+    public (int Held, int All) Claims()
+    {
+        var texts = Decl.Texts.Concat(Decl.Tables.SelectMany(t => t.Texts)).Concat(Decl.Pages.SelectMany(p => p.Texts)).Select(t => t.Text).Distinct();
+        int held = 0, all = 0;
+        foreach (var text in texts) if (_claims.TryGetValue(text, out var of)) { held += of.Held; all += of.All; }
+        return (held, all);
+    }
 
     /// <summary>
     /// What the texts of the book ask in `{{ }}` that could not be answered (a column that is not there, a formula that

@@ -116,7 +116,7 @@ public static partial class PatternRows
             // (A time written another way than Soro reads one, by how it is written: `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`,
             // `{時刻:datetime MMM d HH:mm:ss}`. Read by that, and kept as a time is written. DESIGN.md §11.148.)
             _ when type.StartsWith("datetime ", StringComparison.Ordinal) => "(?>" + StampShape(type["datetime ".Length..].Trim()) + ")",
-            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, text, zone, level (a time written its own way: datetime MM/dd/yyyy HH:mm:ss)"),
+            _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: datetime, date, time, int, number, word, text, zone, level (a time written its own way: datetime MM/dd/yyyy HH:mm:ss; a column of a width: {{NAME:6}}, {{NAME:level 21}})"),
         };
         static char Closing(char open) => open switch { '[' => ']', '(' => ')', '<' => '>', '{' => '}', '"' => '"', '\'' => '\'', _ => '\0' };
         var parts = new List<(string? Name, string Text)>();   // a column, or what is written
@@ -172,12 +172,34 @@ public static partial class PatternRows
                 parts[k - 1] = (null, kept);
                 parts[k + 1] = (null, after[2..]);
             }
+        // (`{発信}? {内容}`: a `?` after a column that no bracket holds was a letter no line writes there, and the format
+        // read no line at all, which was all that was said. DESIGN.md §11.153.)
+        for (int k = 0; k + 1 < parts.Count; k++)
+            if (parts[k].Name is { } maybe && optional[k] == null && parts[k + 1] is { Name: null, Text: ['?', ..] } then && (then.Text.Length == 1 || char.IsWhiteSpace(then.Text[1])))
+                throw new Syntax.SyntaxException($"`{{{maybe}}}?` reads no column that some lines leave out: a `?` goes after a bracket, `[{{{maybe}}}]?`. A column that stands at its place on every line and is blank on some has its width instead, `{{{maybe}:6}}` (six characters, empty where they are blanks)");
         var rx = new StringBuilder("^");
+        // A column of a width, `{発信:6}`, `{重さ:level 21}`: so many characters of the line, whatever they are, without
+        // the blanks around what they hold; empty where they are blanks. A log written in columns (Windows' setup and
+        // servicing logs: the level in 21 characters, who wrote in 6) leaves a column blank on some lines, and a column
+        // read to the next blank then took the first word of the message. The blanks written beside such a column are
+        // as many as are written, not any blanks. A line that ends in such a column, or before it, is read as far as it
+        // goes, the columns after it empty (a line is read without the blanks at its end). DESIGN.md §11.153.
+        var shorter = new Stack<string>();
+        bool Wide(int k) => k >= 0 && k < parts.Count && parts[k].Name != null && optional[k] == null && WidthOf(parts[k].Text) != null;
         for (int k = 0; k < parts.Count; k++)
         {
             var (name, text) = parts[k];
             // (`{_}`: read as a column is, and no column: a group without a name.)
             string group = name == Unkept ? "(?:" : $"(?<{name}>";
+            if (name != null && optional[k] == null && WidthOf(text) is var (of, width))
+            {
+                // (With a type, `{重さ:level 21}`: the first thing of that type the column holds; the rest of its room is
+                // read past.)
+                string held = of.Length == 0 ? "" : $@"(?:(?=[ \t]*{group}{Of(of)})))?";
+                rx.Append(of.Length == 0 ? $"(?:{group}.{{{width}}})" : $"(?:{held}.{{{width}}}");
+                shorter.Push(of.Length == 0 ? $"|{group}.{{0,{width}}})$)" : $"|{held}.{{0,{width}}}$)");
+                continue;
+            }
             if (optional[k] is { } blanks)
             {
                 rx.Append($@"(?:{blanks}\[{group}{(text.Length > 0 ? Of(text) : @"[^\]]*")})\])?");
@@ -189,7 +211,9 @@ public static partial class PatternRows
                 bool beforeLast = k + 1 == last && parts.Count == last + 1;
                 var runs = Regex.Split(text, @"(\s+)").Where(r => r.Length > 0).ToList();
                 for (int j = 0; j < runs.Count; j++)
-                    rx.Append(!char.IsWhiteSpace(runs[j][0]) ? Regex.Escape(runs[j]) : beforeLast && j == runs.Count - 1 ? @"\s*" : @"\s+");
+                    rx.Append(!char.IsWhiteSpace(runs[j][0]) ? Regex.Escape(runs[j])
+                        : j == 0 && Wide(k - 1) || j == runs.Count - 1 && Wide(k + 1) ? $@"[ \t]{{{runs[j].Length}}}"
+                        : beforeLast && j == runs.Count - 1 ? @"\s*" : @"\s+");
                 continue;
             }
             // (A column without a type runs to the next blank; one before a mark, `[{重さ}]`, `{a},{b}`, to the mark. Between
@@ -201,8 +225,15 @@ public static partial class PatternRows
             if (k == last && parts.Count == last + 1 && type == ".*?") type = ".*";
             rx.Append($"{group}{type})");
         }
-        return rx.Append(parts.Count == last + 1 ? "$" : @"\s*$").ToString();
+        rx.Append(parts.Count == last + 1 ? "$" : @"\s*$");
+        // (Each column of a width, closed: or the line ends in it.)
+        while (shorter.Count > 0) rx.Append(shorter.Pop());
+        return rx.ToString();
     }
+
+    // `{発信:6}`, `{重さ:level 21}`: the width of a column of a format, and its type when it has one. Null: no width.
+    static (string Type, int Width)? WidthOf(string text) =>
+        Regex.Match(text, @"^(?:(?!datetime\b)([A-Za-z]+)\s+)?(\d{1,4})$") is { Success: true } m && int.Parse(m.Groups[2].Value) > 0 ? (m.Groups[1].Value, int.Parse(m.Groups[2].Value)) : null;
 
     /// <summary>The name of what a format reads and does not keep: `[{_}]`. No column has it.</summary>
     public const string Unkept = "_";
@@ -267,7 +298,7 @@ public static partial class PatternRows
     }
 
     /// <summary>The columns a format reads as levels: `[{重さ:level}]`.</summary>
-    public static string[] Levels(string format) => Typed(format, "level");
+    public static string[] Levels(string format) => Typed(format, @"level(?:\s+\d+)?");
 
     static string[] Typed(string format, string type) =>
         [.. Regex.Matches(format.Replace("{{", "").Replace("}}", ""), @"\{\s*([^{}:]+?)\s*:\s*" + type + @"\s*\}").Select(m => m.Groups[1].Value).Where(n => n != Unkept)];
@@ -1074,9 +1105,70 @@ public static partial class PatternRows
                 .Select(p => $"{p.Name}: {string.Join(", ", valuesAt[p.At])}").ToList();
             if (placed.Count > 0) told = (told == null ? "" : told + ". ") + $"What the tags named by their place hold (give them names of what they are): {string.Join("; ", placed)}";
         }
+        // A log written in columns: after the level, the next thing begins at one of two places on every line, a word
+        // (who wrote the line) at the nearer, and where that is blank, the message at the farther. Then the level and
+        // the word are columns of a width, `{重さ:level 21} {発信:6}`: read to the next blank, the lines that leave the
+        // word blank gave the first word of their message for it. (Windows' setup and servicing logs. DESIGN.md §11.153.)
+        string? columns = null;
+        if (level && !levelBracket && !dash && tags.Length == 0)
+        {
+            var held = new List<(string Line, int Level, int At, int Wide)>();
+            foreach (var l in sample)
+            {
+                if (Stamp.Match(l) is not { Success: true } m || !m.Groups[2].Success) continue;
+                int from = m.Groups[2].Index, at = from + m.Groups[2].Length;
+                while (at < l.Length && l[at] == ' ') at++;
+                if (at >= l.Length || l[at] == '[') continue;
+                held.Add((l, from, at - from, m.Groups[2].Length));
+            }
+            // (Where the word stands on most lines, and where what follows it does.)
+            static int Next(string line, int from)
+            {
+                int end = line.IndexOf(' ', from);
+                if (end < 0) return -1;
+                while (end < line.Length && line[end] == ' ') end++;
+                return end < line.Length ? end : -1;
+            }
+            if (held.Count >= 20)
+            {
+                // (The nearer of the two places most lines begin at: the lines without a word may be the most.)
+                int near = held.GroupBy(h => h.At).OrderByDescending(g => g.Count()).Take(2).Where(g => g.Count() * 50 >= held.Count).Min(g => g.Key);
+                var worded = held.Where(h => h.At == near).ToList();
+                var follows = worded.Select(h => Next(h.Line, h.Level + near) - h.Level).Where(n => n > 0).GroupBy(n => n).OrderByDescending(g => g.Count()).FirstOrDefault();
+                int far = follows?.Key ?? 0, room = far - near - 1;
+                // (Each word in its room, with what follows at the farther place; the lines without a word begin there.
+                // And padded, the level and the word both: a level and a word of one length each on every line, a blank
+                // between, are no columns to tell.)
+                // (Nearly all: a message that begins with blanks of its own is one line in some hundreds.)
+                bool inRoom = room is >= 2 and <= 40 && near >= 3 && worded.Count(h =>
+                {
+                    int end = h.Line.IndexOf(' ', h.Level + near);
+                    if (end < 0) return h.Line.Length - (h.Level + near) <= room;
+                    int next = Next(h.Line, h.Level + near);
+                    return end - (h.Level + near) <= room && (next < 0 || next == h.Level + far);
+                }) * 20 >= worded.Count * 19;
+                bool others = held.Count(h => h.At != near && h.At != far) * 20 <= held.Count && worded.Count >= 10;
+                bool padded = worded.Any(h => near - h.Wide >= 2) && worded.Any(h => h.Line.IndexOf(' ', h.Level + near) is var end && end >= 0 && end + 1 < h.Line.Length && h.Line[end + 1] == ' ');
+                if (inRoom && others && padded)
+                {
+                    string before = head[..head.LastIndexOf("{重さ:level}", StringComparison.Ordinal)];
+                    columns = before + $"{{重さ:level {near - 1}}} {{発信:{room}}} {{内容}}";
+                }
+            }
+        }
         // (Said only when it reads every line the pattern does: else the pattern. With the tags first, then fewer, then none.)
         var byPattern = new Regex(guessed);
         var read = sample.Where(l => byPattern.IsMatch(l)).ToList();
+        if (columns != null)
+        {
+            try
+            {
+                var byColumns = new Regex(FromFormat(columns));
+                if (read.Count > 0 && read.All(l => byColumns.IsMatch(l)))
+                    return (lines, guessed, columns, "the lines are written in columns: the level and, after it, who wrote the line, each in its room (`{NAME:6}`: six characters, empty where they are blanks; a line that leaves the writer blank has its message after the room all the same). What else the level's room holds on some lines, a tag in brackets, is read past: to keep it, `{重さ欄:21}` with `col 重さ = level(重さ欄)` and `col タグ = match(重さ欄, \"\\[(.*)\\]\")`");
+            }
+            catch (Syntax.SyntaxException) { }
+        }
         foreach (var format in new[] { head + tags + someTags + "{内容}", head + tags + "{内容}", head + "{内容}" }.Distinct())
         {
             try

@@ -891,7 +891,33 @@ public static partial class BookParser
                     if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `pattern`, not both");
                     var text = rest.Trim();
                     if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the pattern in quotes: pattern \"(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)\"");
-                    table.Pattern = PatternRows.Check(text[1..^1]);
+                    // (`(?<重さ:level>\w+)`, `(?<時刻:datetime MM/dd/yyyy HH:mm:ss>…)`: what a format says of a column after its
+                    // name, said of a group: a level read as level() writes it, a time written its own way. A regular
+                    // expression has no such name, so it is taken off before the pattern is read. DESIGN.md §11.153.)
+                    var levels = new List<string>();
+                    var clocks = new List<string>();
+                    var times = new List<string>();
+                    var stamps = new List<string>();
+                    string plain = System.Text.RegularExpressions.Regex.Replace(text[1..^1], @"\(\?<([^<>:!=]+):([^<>]+)>", m =>
+                    {
+                        string name = m.Groups[1].Value.Trim(), type = m.Groups[2].Value.Trim();
+                        if (type == "level") levels.Add(name);
+                        else if (type == "time") clocks.Add(name);
+                        else if (type == "datetime") times.Add(name);
+                        else if (type.StartsWith("datetime ", StringComparison.Ordinal)) { times.Add(name); stamps.Add(name + "\t" + type["datetime ".Length..].Trim()); }
+                        else throw new SyntaxException($"'{type}' is not said of a group of a pattern: level, time, datetime, or a time written its own way (datetime MM/dd/yyyy HH:mm:ss). A number or a day is read as one from what the column holds: (?<{name}>…)");
+                        return $"(?<{name}>";
+                    });
+                    table.Pattern = PatternRows.Check(plain);
+                    if (levels.Count > 0) table.Levels = [.. levels];
+                    if (clocks.Count > 0) table.Clocks = [.. clocks];
+                    if (times.Count > 0) table.Times = [.. times];
+                    if (stamps.Count > 0) table.Stamps = [.. stamps];
+                    foreach (var stamp in stamps)
+                    {
+                        try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(stamp[(stamp.IndexOf('\t') + 1)..], System.Globalization.CultureInfo.InvariantCulture); }
+                        catch (FormatException) { throw new SyntaxException($"'{stamp[(stamp.IndexOf('\t') + 1)..]}' is no way to write a time: as text() and datetime() take it, (?<時刻:datetime MM/dd/yyyy HH:mm:ss>…)"); }
+                    }
                     return null;
                 }
                 case "format":

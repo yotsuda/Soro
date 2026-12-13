@@ -137,7 +137,15 @@ public sealed partial class Workbook
         return sb.ToString();
     }
 
-    public static string Level(string text) => LevelOfSpelling.TryGetValue(text.AsSpan().Trim(), out var level) ? level : text.Trim();
+    // (Of a text that goes on after its level, `Info       [0x0601c2]`, a column of a log that holds a tag beside it: its
+    // first word, when that is a level. DESIGN.md §11.153.)
+    public static string Level(string text)
+    {
+        var said = text.AsSpan().Trim();
+        if (LevelOfSpelling.TryGetValue(said, out var level)) return level;
+        int end = said.IndexOfAny(' ', '\t');
+        return end > 0 && LevelOfSpelling.TryGetValue(said[..end], out var first) ? first : said.ToString();
+    }
 
     // The first exception a text names, and what it says on its line: `System.TimeoutException: Connect timed out`.
     static readonly Regex Thrown = new(@"\b(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*Exception\b(?::[^\r\n]*)?", RegexOptions.CultureInvariant);

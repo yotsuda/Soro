@@ -244,6 +244,18 @@ public static class Inspector
         string Rel(FileInfo f) => Path.GetRelativePath(root.FullName, f.FullName).Replace('\\', '/');
         // (A folder named by a day or a number, a folder each run: its files are of one kind with those of the others.)
         string Dir(FileInfo f) => string.Join("/", Path.GetDirectoryName(Rel(f))!.Replace('\\', '/').Split('/').Select(part => part.Any(char.IsDigit) ? Shaped(part) : part));
+        // What may not be opened is named with why, and the rest is looked at (one file of a folder that only an
+        // administrator reads stopped the whole answer: DESIGN.md §11.153).
+        var denied = new List<(FileInfo File, string Why)>();
+        foreach (var f in all)
+        {
+            try { using var opened = new FileStream(f.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); }
+            catch (UnauthorizedAccessException) { denied.Add((f, "access denied")); }
+            catch (IOException e) { denied.Add((f, e is FileNotFoundException or DirectoryNotFoundException ? "gone" : "in use, or not to be opened")); }
+        }
+        int filesFound = all.Count;
+        long bytesFound = all.Sum(f => f.Length);
+        all = [.. all.Except(denied.Select(d => d.File))];
         // What is no text is named and left out.
         var unread = all.Where(f => f.Length == 0 || Workbook.Database(f) != null || Binary(f.FullName)).ToList();
         // (And what is named as no data and no log: the settings and sources beside them, `.inf`, `.xml`, `.ini`. A
@@ -339,6 +351,44 @@ public static class Inspector
             unknown.Add(from);
         }
 
+        // A file that holds the lines of another of its kind over again (a log of the errors alone beside the log of all:
+        // `setuperr.log` is the Error lines of `setupact.log`): left out and said. In one table with the other, each of
+        // its rows was counted twice. By the first and the last of its lines, each looked for among all the lines of the
+        // largest file of the kind. DESIGN.md §11.153.
+        var copies = new List<(string Copy, string Of)>();
+        // (Among the files of one folder, whatever table reads each: the smaller one may be read otherwise, too short
+        // for its columns to be told.)
+        foreach (var folder in kinds.SelectMany(k => k.Files).GroupBy(Dir).Where(g => g.Count() is >= 2 and <= 40).ToList())
+        {
+            var whole = folder.OrderByDescending(f => f.Length).First();
+            if (whole.Length > 1L << 30) continue;
+            HashSet<int>? held = null;
+            foreach (var small in folder.Where(f => f != whole && f.Length * 2 <= whole.Length).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Take(8))
+            {
+                try
+                {
+                    var theirs = PatternRows.AllLines(small.FullName).Select(l => l.TrimEnd()).Where(l => l.Length > 0).ToList();
+                    if (theirs.Count < 3) continue;
+                    var looked = theirs.Take(40).Concat(theirs.Skip(Math.Max(40, theirs.Count - 40))).ToList();
+                    held ??= [.. PatternRows.AllLines(whole.FullName).Select(l => string.GetHashCode(l.AsSpan().TrimEnd()))];
+                    if (!looked.All(l => held.Contains(string.GetHashCode(l.AsSpan())))) continue;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+                copies.Add((Rel(small), Rel(whole)));
+                int i = kinds.FindIndex(k => k.Files.Contains(small));
+                var kind = kinds[i];
+                var kept = kind.Files.Where(f => f != small).ToList();
+                exceptOf.Remove((kind.Dir, kind.Pattern), out var but);
+                if (kept.Count == 0) kinds.RemoveAt(i);
+                else if (kept.Count == 1) kinds[i] = (kind.Dir, kept[0].Name, kept, kind.Said, kind.Start);
+                else
+                {
+                    kinds[i] = (kind.Dir, kind.Pattern, kept, kind.Said, kind.Start);
+                    exceptOf[(kind.Dir, kind.Pattern)] = [.. (but ?? []), small.Name];
+                }
+            }
+        }
+
         // A name for each table: the words of its files' names that say what it is (not `log`, not its ending), the first
         // two, small; of files of many names, the folder's. One of several by a number after it.
         var names = new List<string>();
@@ -362,9 +412,9 @@ public static class Inspector
                 string f = format.Groups[1].Value;
                 var last = Regex.Matches(f, @"\{([^{}:]+)(?::[^{}]*)?\}").LastOrDefault();
                 // (A level the format reads as a word, `{重さ}`, where its levels are no words of letters: made one, `level(重さ)`.)
-                bool typed = Regex.IsMatch(f, @"\{[^{}:]+:level\}") || !f.Contains("{重さ}");
+                bool typed = Regex.IsMatch(f, @"\{[^{}:]+:level(?:\s+\d+)?\}") || !f.Contains("{重さ}");
                 return (Regex.Match(f, @"\{([^{}:]+):(?:datetime(?:\s[^{}]*)?|time)\}") is { Success: true } t ? t.Groups[1].Value : null,
-                    Regex.Match(f, @"\{([^{}:]+):level\}") is { Success: true } l ? l.Groups[1].Value : typed ? null : "重さ",
+                    Regex.Match(f, @"\{([^{}:]+):level(?:\s+\d+)?\}") is { Success: true } l ? l.Groups[1].Value : typed ? null : "重さ",
                     Regex.IsMatch(start, @"^\s*rest (\S+)", RegexOptions.Multiline) ? null : last?.Groups[1].Value, typed);
             }
             var columns = Regex.Matches(said, @"^([\p{L}_][\p{L}\p{Nd}_]*): (\w+)", RegexOptions.Multiline).Select(m => (Name: m.Groups[1].Value, Kind: m.Groups[2].Value)).ToList();
@@ -438,9 +488,13 @@ public static class Inspector
         finally { Workbook.SampleFiles.Value = sampled; }
 
         var sb = new StringBuilder();
-        sb.AppendLine($"{root.FullName.Replace('\\', '/')}: {all.Count:#,0} files, {all.Sum(f => f.Length) / 1048576.0:#,0.##} MB; {kinds.Count} kind(s) a table reads.");
+        sb.AppendLine($"{root.FullName.Replace('\\', '/')}: {filesFound:#,0} files, {bytesFound / 1048576.0:#,0.##} MB; {kinds.Count} kind(s) a table reads.");
         for (int i = 0; i < kinds.Count; i++)
             sb.AppendLine($"  {names[i]}: {kinds[i].Files.Count:#,0} {(kinds[i].Files.Count == 1 ? "file" : "files")}, {kinds[i].Files.Sum(f => f.Length) / 1048576.0:#,0.##} MB ({(kinds[i].Dir.Length > 0 ? kinds[i].Dir + "/" : "")}{kinds[i].Pattern})");
+        if (denied.Count > 0)
+            sb.AppendLine($"Could not be opened ({denied.Count:#,0}): {string.Join(", ", denied.Take(8).Select(d => $"{Rel(d.File)} ({d.Why})"))}{(denied.Count > 8 ? ", …" : "")}. They are in no table below{(denied.Any(d => d.Why == "access denied") ? "; to read them, run as one who may (an administrator), or copy them out" : "")}.");
+        foreach (var (copy, of) in copies)
+            sb.AppendLine($"{copy} holds lines of {of} over again (every line looked at, its first and its last, is in {of} too): it is left out of the book, where its rows would be counted twice.");
         if (unread.Count > 0)
             sb.AppendLine($"Not read ({unread.Count:#,0}): {string.Join(", ", unread.Take(6).Select(f => $"{Rel(f)} ({(f.Length == 0 ? "empty" : Workbook.Database(f) is { } db ? db + " database" : "no text")})"))}{(unread.Count > 6 ? ", …" : "")}.");
         if (others.Count > 0)

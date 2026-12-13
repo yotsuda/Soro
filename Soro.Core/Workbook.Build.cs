@@ -673,8 +673,13 @@ public sealed partial class Workbook
                 .. t.Decl.Checks.Select(k => ((Formula?)k.Formula, k.At)),
                 .. MarksUnder(t).Select(m => (m.Condition, m.At)),
                 (t.Decl.Cell?.Formula, t.Decl.At), (t.Decl.Where, t.Decl.At)];
+            // (Beside a value that is a row, a mark, the column is what the name alone means in a table's own lines: a row
+            // alone is nothing in a formula. `col 開始 = min(時刻)` and `開始 - prev(終了)` beside `mark 開始 = first(…)`. 開始, 終了, 最初, 最後 are the names of both, time and again,
+            // and one of the two was renamed each time. What could mean either is the name with more after it,
+            // `開始.時刻`: of a mark its row's column, of a column what it holds. That is still said. DESIGN.md §11.153.)
             foreach (var (formula, at) in said)
-                if (formula != null && Names(formula.Root).FirstOrDefault(both.Contains) is { } name)
+                if (formula != null && Names(formula.Root).FirstOrDefault(both.Contains) is { } name
+                    && (NamesWithMore(formula.Root).Contains(name) || !_values.TryGetValue(name, out var marked) || ReadValue(marked) is not RowValue))
                     // (A name a mark at the margin gives: `mark 重さ = "Error"` written there, where a mark under the table
                     // was meant, was said as a column and a value of one name. DESIGN.md §11.144.)
                     Error("SR203", BookMarks.FirstOrDefault(m => m.Row == name) is { } marking
@@ -1415,6 +1420,18 @@ public sealed partial class Workbook
         MemberExpr m => Names(m.Of),
         BinaryExpr b => Names(b.Left).Concat(Names(b.Right)),
         CallExpr c => c.Args.SelectMany(Names).Concat(c.Arg == null ? [] : Names(c.Arg)).Concat(c.Where == null ? [] : Names(c.Where)).Concat(c.By).Concat(c.Sort == null ? [] : [c.Sort]),
+        _ => [],
+    };
+
+    // Of those, the names with more written after them: `開始.時刻`, `表[key].列`.
+    internal static IEnumerable<string> NamesWithMore(Expr e) => e switch
+    {
+        PathExpr p => (p.Segs.Count > 1 ? new[] { ((NameSeg)p.Segs[0]).Name } : []).Concat(p.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys.SelectMany(NamesWithMore))),
+        UnaryExpr u => NamesWithMore(u.Operand),
+        MemberExpr { Of: PathExpr q } => new[] { ((NameSeg)q.Segs[0]).Name }.Concat(q.Segs.OfType<IndexSeg>().SelectMany(i => i.Keys.SelectMany(NamesWithMore))),
+        MemberExpr m => NamesWithMore(m.Of),
+        BinaryExpr b => NamesWithMore(b.Left).Concat(NamesWithMore(b.Right)),
+        CallExpr c => c.Args.SelectMany(NamesWithMore).Concat(c.Arg == null ? [] : NamesWithMore(c.Arg)).Concat(c.Where == null ? [] : NamesWithMore(c.Where)),
         _ => [],
     };
 

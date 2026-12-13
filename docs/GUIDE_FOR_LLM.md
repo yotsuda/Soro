@@ -163,7 +163,7 @@ Under `table`:
 | line | meaning |
 |---|---|
 | `format "{時刻:datetime} [{重さ:level}] {内容}"` | the line as it is written, each column in braces |
-| `pattern "REGEX"` | for a line no format says: the named groups are the columns (`pattern "^(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] (?<内容>.*)$"`) |
+| `pattern "REGEX"` | for a line no format says: the named groups are the columns (`pattern "^(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] (?<内容>.*)$"`). A group says its level or its time as a format does, after its name: `(?<重さ:level>\w+)`, `(?<時刻:datetime MM/dd/yyyy HH:mm:ss>\S+ \S+)` |
 | `day fileDate()`, `day 2026-12-01` | the day of the times read as `{NAME:time}`; a time an hour or more earlier than the line before is of the next day |
 | `rest 本文` | the lines under a row go into a column of that name, not the last column |
 | `lines "REGEX"` | only the lines this finds are read; the others are left out first |
@@ -189,6 +189,12 @@ Under `table`:
 - A `datetime` takes the offset written straight after it (`+09:00`). One written after a blank is
   its zone, under its name: `{時刻:datetime} {時刻:zone}` (one column, the time with its zone).
 - Any other name is written once. `{_}` is read and not kept (`[{_}] [{_}] {内容}`), as often as wanted.
+- **A column of a width**, for a log written in columns: `{発信:6}` is six characters of the line,
+  whatever they are, without the blanks around what they hold, and empty where they are all blanks;
+  `{重さ:level 21}` the first level in twenty-one (the rest of that room is read past: to keep it,
+  `{重さ欄:21}` with `col 重さ = level(重さ欄)`, which reads the first word). The blanks written
+  beside such a column are as many as are written. A line that ends in such a column is read as far
+  as it goes. There is no `{NAME}?`: a `?` goes after a bracket only.
 
 **The lines a format does not read** go on the row above, in its last column: a stack trace, or
 the message a log writes on the line under its time (then the format reads every [tag] of the
@@ -406,6 +412,8 @@ Of a few marks or moments, the rows of each come under it.
 | `firstLine(t)`, `body(t)` | the first line that is not empty, and the lines after it |
 | `percentile(c, 95%)` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC); clauses after it: `percentile(c, 95% where …)` |
 | `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps (`first(robot where 版 = "25.10.20.0").時刻`, `.at`, `.time`) |
+| `first(TABLE after ROW where …)`, `first(TABLE where … after ROW within 2min)` | the conditions of `first` and `last` (`where`, `after`, `before`) in either order; then `by`, then `sort` |
+| `mark 開始 = first(…)` beside a pivot's `col 開始 = min(時刻)` | allowed: in the table's own lines `開始` alone is its column. `開始.時刻` there could be either, and is refused (SR203): rename one then |
 | `min(TABLE.COLUMN where …)`, `min((TABLE where …).COLUMN)` | an aggregate of the rows a condition keeps, written either way (the second as `around` takes its moments) |
 | `first(COLUMN)`, `last(COLUMN)` | a value: that of the first, or the last, row of a group (a pivot's `col 版 = first(版)`; `last(版 sort 時刻)`) |
 | `next(c)`, `prev(c)` | the row after this one, and before (`next(時刻 by スレッド)`: of the same thread; empty at the end) |

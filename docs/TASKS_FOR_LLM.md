@@ -85,6 +85,7 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | a time without its day, the day in the file's name | `day fileDate()` and `{時刻:time}` |
 | a time written its own way (`09/11/2026 09:16:23:842`, `Dec 13 10:00:00`) | `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`, `{時刻:datetime MMM d HH:mm:ss}`: how it is written, after `datetime` |
 | a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{時刻:datetime}, {重さ:level} {内容}"` |
+| written in columns, one of them blank on some lines (Windows' setup and servicing logs: `…, Info                  CBS    text`, `…, Info                         text`) | `format "{時刻:datetime}, {重さ:level 21} {発信:6} {内容}"`: a column of a width, empty where it is blanks |
 | parts with marks between (`[37608:26292:1213/145234.444:WARNING:file.cc(748)] …`, a browser's) | `format "[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}"`: a column runs to what is written after it |
 | many files of a folder written alike, a few otherwise | `from "*.txt" except "cef_log*", "gameoverlay_*"` with the one `format`; `col 元 = stem()` |
 | no time, a level first (`3 info using npm`) | `format "{番号:int} {重さ:level} {内容}"`: rows in the order written; nothing is asked of them by time |

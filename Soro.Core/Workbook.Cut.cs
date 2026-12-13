@@ -175,7 +175,10 @@ public sealed partial class Workbook
             string carried = under.ToString(), kept = s[..mark];
             if (kept.Length == 0) whole = carried.Trim();
             // (As much of them as the cell may hold: its 500 characters, and the line breaks between, which are not counted.)
-            else for (int k = Math.Min(carried.Length, kept.Length + 1); k > 0; k--)
+            // (And the blanks the lines under begin with, where the row's own line holds nothing of the column: the cell
+            // then begins at the first letter under it. `2026-09-11 09:33:40, Info   CSI` with all it says in the lines
+            // under: counted as one character, such a row was not found again, and was said to be gone. §11.153.)
+            else for (int k = Math.Min(carried.Length, kept.Length + carried.Length - carried.AsSpan().TrimStart().Length); k > 0; k--)
             {
                 var start = carried.AsSpan(0, k).TrimStart();
                 if (start.Length == 0 || kept[^1] != start[^1] || !kept.AsSpan().EndsWith(start, StringComparison.Ordinal)) continue;

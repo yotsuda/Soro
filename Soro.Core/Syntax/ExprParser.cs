@@ -353,8 +353,11 @@ public sealed class ExprParser
             // time, by the table's time: what came next, what came last before. One more condition of the rows, with
             // `and` (DESIGN.md §11.131: written as `… and 時刻 > 印.時刻`, it was long enough to be left for a line
             // number copied by hand).
-            while (name.Text is "first" or "last" && (IsWord("after") || IsWord("before")))
+            // (`first(act after 印 where …)`: the conditions in either order, each one more `and`. With the one order,
+            // the `where` after `after` was refused in words that did not name `after`. DESIGN.md §11.153.)
+            while (name.Text is "first" or "last" && (IsWord("after") || IsWord("before") || IsWord("where")))
             {
+                if (IsWord("where")) { _pos++; var also = Coalesce(); where = where == null ? also : Binary("and", where, also); continue; }
                 var word = Take();
                 var of = Coalesce();
                 // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
@@ -372,7 +375,9 @@ public sealed class ExprParser
             }
             if (IsWord("sort")) { _pos++; sort = ExpectName(); }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
-            if (IsWord("where") || IsWord("by")) throw new SyntaxException($"in {name.Text}(…) the clauses go in this order: where, by, sort");
+            if (IsWord("where") || IsWord("by")) throw new SyntaxException(name.Text is "first" or "last"
+                ? $"in {name.Text}(…) the conditions come first (where …, after …, before …, within … after its `after`), then by, then sort: {name.Text}(TABLE where … after … by … sort …)"
+                : $"in {name.Text}(…) the clauses go in this order: where, by, sort");
         }
         else if (!IsSym(")"))
         {

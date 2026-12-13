@@ -29,7 +29,7 @@ public static class TextReport
             // (A row, as the book names it: its table and where it is written, `row 20305 of 全体, Robot0.log:37245`, not its
             // number alone. DESIGN.md §11.115.)
             foreach (var (name, value) in values)
-                rest.AppendLine($"value {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : ""));
+                rest.AppendLine($"{(wb.BookMarks.Any(m => m.Row == name) ? "mark" : "value")} {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : ""));
         }
 
         // (Of a book changed: the tables that are as they were are named on one line, not each given by its columns. A word
@@ -183,7 +183,9 @@ public static class TextReport
     public static string Findings(Workbook wb, IReadOnlySet<string>? known = null)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"checks: {wb.Checks.Count(c => c.Passed)} of {wb.Checks.Count} hold");
+        // (With what its texts claim, `{{ check … }}`, when they claim: apart, for a claim is no `check` of the book.)
+        var claims = wb.Claims();
+        sb.AppendLine($"checks: {wb.Checks.Count(c => c.Passed)} of {wb.Checks.Count} hold" + (claims.All > 0 ? $"; claims of the texts ({{{{ check … }}}}): {claims.Held} of {claims.All} hold" : ""));
         // The tests: each with what it expected, and both sides of it.
         var tests = Variants.Tests(wb);
         if (tests.Count > 0)
