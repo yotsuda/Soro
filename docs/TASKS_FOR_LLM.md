@@ -38,7 +38,9 @@ went wrong for others", after the two sections on logs.
    not ended (a job, a request): a `pair` (`soro_inspectFile` writes it for a log whose columns say so: "Its rows begin and end something").
 6. Read about what you found: `全体 around TIME within 30s`, `全体 at FILE:LINE` for a row whole.
 7. Mark the rows that carry the finding (`mark NAME = first(全体 where …)`), and write a `page` whose
-   numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand.
+   numbers and places are all quoted (`{{ NAME.時刻 }}`, `{{ NAME.at }}`), none written by hand. Where
+   the finding is when, or where things gather, one chart of the pivot that shows it; where it is a
+   row, none.
 8. Read the findings of the book after each change: SR259 (lines not read), SR261 (rows not in the order of
    time: files named one by one; a pattern's files are put together by time), SR257 (quotes not answered).
 
@@ -381,6 +383,15 @@ pivot 接続別エラー from 全体
   across 状態
   cell count()
 
+pivot 日別 from 全体
+  rows 日 = 時刻.date every day
+  col 件数 = count()
+  col エラー = count(where (状態 ?? 0) >= 400)
+
+chart 日別のエラー from 日別
+  kind bar
+  y 件数, エラー
+
 table エラー行 from 全体
   where (状態 ?? 0) >= 400
   show 日時, 接続, 内容, ファイル, 行
@@ -395,8 +406,14 @@ table 全体 from "C:/Logs/**/*.log"
    sentence claims that is no number ("no line says it shut down") with its check beside it,
    `{{ check count(robot where 内容 has "Shutdown" after 最後の心拍 within 1min) = 0 }}`: ✓, or ✗ and a
    finding when the data come to say otherwise.
-2. Pivots where things concentrate (by day and source, by source and status), a line chart of a
-   pivot by day. `soro_explain` on a cell of a pivot says which rows it counts.
+2. Pivots where things concentrate (by day and source, by source and status). `soro_explain` on a
+   cell of a pivot says which rows it counts.
+   **A chart where the finding is a shape**: when it happened, or where it gathers (all on one day,
+   more each week, a gap, every month at the same hour, nearly all of one source). One chart of the
+   pivot that shows it (`chart NAME from PIVOT`, `kind bar` or `line`, `y` the counts), and the page
+   says where to look: "tab 日別のエラー". A chart is a tab of its own: a page cannot hold one.
+   **None where the finding is a row**: which line, what it says, of which device. A chart of that
+   adds nothing, and one drawn to have a chart draws the eye from what was found.
 3. The rows that matter, narrowed by `where`, with the file and line to go back by.
 4. The table of every line, last.
 
@@ -589,6 +606,12 @@ are and where to look.
    "UiPath.Service.UserHost" and 前の区間から > 1h).開始` (when the service came back). Beside it: the tables
    the findings rest on (`slow`, a pivot by source), `mark` on the rows that matter, a `check` for
    what must hold from now on, and a ```` ```md ```` under the book saying in a line what it is.
+   **Before the reply, read the page once more**:
+   - a number, a share, a time or a place written by hand: quote it;
+   - a sentence that claims something of all the rows ("none after that day"): a `{{ check … }}` beside it;
+   - a sentence of when, or of where things gather ("all on one day", "every month", "nearly all
+     from one source"), and no chart in the book: draw the one that shows it, and name its tab. A
+     finding of a row or of what a line says needs none.
 3. **Point to it**: "open `incident.soro` and its preview (Ctrl+K V), tab *Findings*". Each table,
    pivot and chart is a tab; ★ rows are marked in the grids of the files themselves.
 4. **To hand on** to someone without VS Code: `soro_export` (an Excel workbook that calculates the
