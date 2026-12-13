@@ -12,7 +12,7 @@ public sealed partial class Workbook
     internal static readonly Regex OverviewQuery = new(@"^([\p{L}_][\p{L}\p{Nd}_]*)\s+overview$", RegexOptions.CultureInvariant);
 
     /// <summary>The most values a column has for its values to be writers (a source, a service, a version), not what each row says.</summary>
-    const int MostWriters = 40;
+    const int MostWriters = 80;
     const int MostWriterRows = 60, MostSilences = 8, FewestRowsOfARhythm = 20;
 
     string? Overview(string text, int maxRows)
@@ -30,31 +30,37 @@ public sealed partial class Workbook
         var columns = t.Shown.Where(c => !ReferenceEquals(c, time) && !masked.Contains(c.Name)).ToList();
         var values = new Dictionary<Column, HashSet<string>>();
         var lengths = new Dictionary<Column, double>();
+        var filled = new Dictionary<Column, int>();
         foreach (var c in columns)
         {
             var seen = new HashSet<string>();
             long length = 0;
             int texts = 0;
             bool allText = true;
+            int holds = 0;
             foreach (int r in rows)
             {
                 var v = GetCell(t, r, c);
                 if (v is EmptyValue) continue;
+                holds++;
                 if (v is not TextValue { S: var s }) { allText = false; break; }
                 if (texts < 500) { length += s.Length; texts++; }
                 if (seen.Count <= MostWriters) seen.Add(s);
-                else if (texts >= 500) break;
             }
             if (!allText || texts == 0) continue;
             values[c] = seen;
             lengths[c] = (double)length / texts;
+            filled[c] = holds;
         }
-        var level = columns.FirstOrDefault(c => values.TryGetValue(c, out var of) && of.Count is > 0 and <= MostWriters && of.All(IsLevel));
+        // (A column of levels: most of what it holds are levels, though a writer has one of its own, `VERBOSE1`.)
+        var level = columns.FirstOrDefault(c => values.TryGetValue(c, out var of) && of.Count is > 0 and <= MostWriters && of.Count(IsLevel) * 2 >= of.Count && of.Any(IsLevel));
         // Who wrote: the columns of a few values, the fewest first, as many as leave the writers few enough to list.
         var keys = new List<Column>();
         int writers = 1;
         // (Not a column that says something else on nearly every row: of a log of sixteen lines, what each said.)
-        foreach (var c in columns.Where(c => !ReferenceEquals(c, level) && values.TryGetValue(c, out var of) && of.Count is >= 2 and <= MostWriters && of.Count * 5 <= rows.Count).OrderBy(c => values[c].Count))
+        // (Nor one most rows leave empty: a column one source of fifty fills told of that source, and of "the rest" as one
+        // writer silent ten thousand times. DESIGN.md §11.149.)
+        foreach (var c in columns.Where(c => !ReferenceEquals(c, level) && values.TryGetValue(c, out var of) && of.Count is >= 2 and <= MostWriters && of.Count * 5 <= rows.Count && filled[c] * 2 >= rows.Count).OrderBy(c => values[c].Count))
         {
             if (keys.Count == 3 || writers * values[c].Count > 400) break;
             keys.Add(c);
@@ -66,7 +72,7 @@ public sealed partial class Workbook
         // back at the next was silent between them, which two writers of a version each do not show.)
         var writing = keys.Where(k => !values[k].All(v => Regex.IsMatch(v, @"^v?\d+(\.\d+)+$"))).ToList();
         // What each row says: the column of many values whose texts are the longest.
-        var message = columns.Where(c => values.TryGetValue(c, out var of) && of.Count > MostWriters).OrderByDescending(c => lengths[c]).FirstOrDefault();
+        var message = columns.Where(c => values.TryGetValue(c, out var of) && of.Count > 1 && !ReferenceEquals(c, level) && !keys.Contains(c)).OrderByDescending(c => lengths[c]).FirstOrDefault();
 
         var times = new long[rows.Count];
         long first = long.MaxValue, last = long.MinValue;

@@ -316,6 +316,24 @@ public sealed partial class Workbook
 
     // ---- building the tables ----
 
+    // What a book of files is left with for its reader: a page of what was found, first among its tabs. The tabs of the
+    // preview stand in the order the book is written in: a page written after fifty-two tables is the fifty-third tab,
+    // and was taken for none. And a book of tables alone leaves what was found in a conversation that ends. Said when
+    // the book is written (DESIGN.md §11.149); null: there is a page, before the tables, or the book reads no file.
+    public string? PageAdvice()
+    {
+        var read = Tables.Where(t => t.FilesRead.Count > 0 || t.Files.Count > 0).ToList();
+        if (read.Count == 0) return null;
+        if (Decl.Pages.Count == 0)
+            return "No page yet. Before you reply, write what you found as a `page` at the top of the book (the first tab of its preview), its numbers, times and places quoted (`{{ … }}`): the user reads the preview, and the next session the book, not this conversation.";
+        int first = LineOf(Decl.Pages[0].At);
+        int before = Decl.Tables.Count(t => LineOf(t.At) < first);
+        if (before == 0) return null;
+        var top = Decl.Tables.OrderBy(t => LineOf(t.At)).First();
+        string kind = top.IsPivot ? "pivot" : top.IsPair ? "pair" : "table";
+        return $"The page '{Decl.Pages[0].Name}' stands after {(before == 1 ? "1 table" : $"{before} tables")}: the tabs of the preview are in the order the book is written in, so it is tab {before + 1}, where a reader does not look. Write the page at the top of the book, before `{kind} {top.Name}` (one edit with `block: \"page {Decl.Pages[0].Name}\"` and an empty `new` takes it out; another puts its text there).";
+    }
+
     // Whole paths of one folder written again and again (`"C:/Users/…/UiPath/Logs/…"` six times): `folder` writes it once
     // (a session that had it in the guide wrote the path six times). Said when the book is written, with the folder, not
     // at each reading of it (DESIGN.md §11.109); nothing when the book says one. DESIGN.md §11.108.
@@ -973,6 +991,7 @@ public sealed partial class Workbook
             // without their day, its levels as written, and the lines under a row not into the column `rest` names.)
             Rest = d.Rest, Day = d.Day, DayAt = d.DayAt, Clocks = d.Clocks, Levels = d.Levels, Stamps = d.Stamps, Times = d.Times, Zone = d.Zone,
         };
+        decl.Except.AddRange(d.Except);
         decl.Shape.AddRange(d.Shape.Where(s => !d.WhereLines.Contains(s) && s != d.SortAt && s != d.TopAt));
         decl.Keys.AddRange(d.Keys);
         decl.Cols.AddRange(d.Cols);
@@ -1139,6 +1158,21 @@ public sealed partial class Workbook
             }
             // (A `zone` under this table: of the times of its sources written without one.)
             var each = c.Joined!.Select(j => (j.Table.PartAlias ?? j.Table.Name, Zones: ZonesOf(j.Table, j.Column) is [""] && t.Decl.Zone is { } own ? [own] : ZonesOf(j.Table, j.Column))).Where(z => z.Zones is { Length: 1 }).ToList();
+            // Each source's times in a zone of its own, every one known (written with the time, or said under the source):
+            // the times are moved to stand in one zone, the table's (`zone +09:00` under it, else the book's, else that of
+            // its first source), and they sort as the moments they are. Two logs of one machine, one written in UTC and one
+            // by the clock on the wall, were put together by `+ 9h` written by hand: which a summer time cannot be.
+            // DESIGN.md §11.149. (A source whose zone is not known is not moved, and is told, as before.)
+            static TimeSpan? OffsetOf(string zone) => zone is "Z" or "UTC" or "GMT" ? TimeSpan.Zero
+                : System.Text.RegularExpressions.Regex.Match(zone, @"^([+-])(\d{2}):?(\d{2})$") is { Success: true } m
+                    ? (m.Groups[1].Value == "-" ? -1 : 1) * new TimeSpan(int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), 0) : null;
+            var known = c.Joined!.Select(j => ZonesOf(j.Table, j.Column) is [""] && t.Decl.Zone is { } own ? own : ZonesOf(j.Table, j.Column) is [{ Length: > 0 } one] ? one : null).ToList();
+            if (known.Count(z => z != null) == c.Joined!.Count(j => ZonesOf(j.Table, j.Column) != null) && known.Where(z => z != null).Distinct().Count() > 1
+                && OffsetOf(t.Decl.Zone ?? Decl.Zone ?? known.First(z => z != null)!) is { } into && known.All(z => z == null || OffsetOf(z) != null))
+            {
+                c.Shifts = [.. known.Select(z => z == null ? TimeSpan.Zero : into - OffsetOf(z)!.Value)];
+                continue;
+            }
             if (each.Select(z => z.Zones![0]).Distinct().Count() > 1)
                 Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", each.Select(z => $"{z.Item1} {(z.Zones![0].Length == 0 ? "none" : z.Zones[0])}"))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. When those without one are of a zone, say it: zone +09:00 under the table that reads them (or at the margin, for the book)", 0, t.Name, c.Name),
                     t.Decl.Cols.FirstOrDefault(d => d.Name == c.Name)?.At ?? t.Decl.At);

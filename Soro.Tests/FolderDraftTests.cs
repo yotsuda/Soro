@@ -43,7 +43,7 @@ public class FolderDraftTests
         // The kinds: files of one name but for their day, and of names read alike, are one table's.
         Assert.Contains("8 files", said.Split('\n')[0]);
         Assert.Contains("3 kind(s) a table reads", said.Split('\n')[0]);
-        Assert.Contains("  studio: 4 files", said);
+        Assert.Contains("  app_studio: 4 files", said);
         Assert.Contains("(*_App.Studio*.log)", said);
         Assert.Contains("  execution: 1 file", said);
         Assert.Contains("  robot: 2 files", said);
@@ -54,9 +54,9 @@ public class FolderDraftTests
         // begins and ends, and one table of them all by time, each column said for the sources it differs in.
         var lines = said.Split('\n').ToList();
         string book = string.Join("\n", lines.Skip(lines.IndexOf("```soro") + 1).TakeWhile(l => l != "```")) + "\n";
-        Assert.Contains("table studio from \"*_App.Studio*.log\"\n  format \"{時刻:time} => [{重さ:level}] [{発信}] [{スレッド}] {内容}\"\n  day fileDate()\n", book);
+        Assert.Contains("table app_studio from \"*_App.Studio*.log\"\n  format \"{時刻:time} => [{重さ:level}] [{発信}] [{スレッド}] {内容}\"\n  day fileDate()\n", book);
         Assert.Contains("pair execution_pair from execution\n  by jobId\n  time timeStamp\n  start 開始 = initiatedBy != empty\n  end 終了 = totalSeconds != empty\n  col 所要 = 終了 - 開始\n", book);
-        Assert.Contains("table 全体 from studio, execution, robot\n  col 元 = source()\n  col 時刻\n    execution = timeStamp\n  col 重さ\n    execution = level(level)\n  col 内容\n    execution = message\n", book);
+        Assert.Contains("table 全体 from app_studio, execution, robot\n  col 元 = source()\n  col 時刻\n    execution = timeStamp\n  col 重さ\n    execution = level(level)\n  col 内容\n    execution = message\n", book);
         Assert.Contains("  col 発信?\n", book);
         Assert.EndsWith("  sort 時刻\n", book);
         Assert.DoesNotContain("<", book);

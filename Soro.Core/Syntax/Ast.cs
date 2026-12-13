@@ -217,6 +217,8 @@ public sealed class TableDecl(string name, Statement at)
     public List<Statement> Shape { get; } = [];
     public string? SourceFile { get; set; }
     public string? SourceTable { get; set; }
+    /// <summary>`from "*.txt" except "cef_log*"`: the files its pattern finds that it does not read, by their names or patterns.</summary>
+    public List<string> Except { get; } = [];
     /// <summary>
     /// `from web.log as web, db.csv as db`: the sources the table puts one under another, each a file or a table, with
     /// the name its columns are read by under the table (`web.timestamp`). Empty: the table has one source, or none.
@@ -299,6 +301,8 @@ public sealed class TableDecl(string name, Statement at)
     public string? Zone { get; set; }
     /// <summary>Whether the file is a text Soro reads in a way of its own (columns at fixed places, or a pattern): read, never written.</summary>
     public bool ReadsText => Widths != null || Pattern != null;
+    /// <summary>A `format` or a `pattern` was written under the table and could not be read: its file is not read another way (as fields with commas between, a finding for every line).</summary>
+    public bool Unread { get; set; }
 
     /// <summary>`names A, B, C`: the names of the columns of a file whose first line is not them (a CSV file without a line of names, a text of columns at fixed places). The first line is then a row.</summary>
     public List<string>? ColumnNames { get; set; }

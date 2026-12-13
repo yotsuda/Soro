@@ -338,6 +338,8 @@ public sealed partial class Workbook
 
     void LoadCsv(TableData t)
     {
+        // (How its lines are read was written and could not be read: said there. The file is not read as fields then.)
+        if (t.Decl.Unread) return;
         if (t.Decl.Rest is { } rest && (t.Decl.Pattern == null || PatternRows.Names(t.Decl.Pattern).Contains(rest)))
         {
             Error("SR229", t.Decl.Pattern == null ? $"`rest {rest}` is of a text read by a pattern: write `pattern` under '{t.Name}' too"
@@ -367,6 +369,12 @@ public sealed partial class Workbook
                 var infos = _sources.Found(full, folder, () => GlobFiles(full));
                 foreach (var f in infos) listed[f.FullName] = f;
                 of = [.. infos.Select(f => f.FullName)];
+                // (But those the table leaves out, `except "cef_log*"`: by their names.)
+                if (t.Decl.Except.Count > 0)
+                {
+                    var left = t.Decl.Except.Select(e => new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(e.Replace('\\', '/')).Replace(@"\*", ".*").Replace(@"\?", ".") + "$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToList();
+                    of = [.. of.Where(f => !left.Any(rx => rx.IsMatch(Path.GetFileName(f)) || rx.IsMatch(Path.GetRelativePath(folder, f).Replace('\\', '/'))))];
+                }
                 Array.Sort(of, StringComparer.Ordinal);
                 listings.Add((full, of));
                 // (The files of a log by the times they begin, when each writes its day: a log written in turn, `Robot.log`,

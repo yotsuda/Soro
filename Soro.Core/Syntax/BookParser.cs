@@ -426,6 +426,8 @@ public static partial class BookParser
             catch (SyntaxException ex)
             {
                 Say(s, "SR110", ex.Message);
+                // (A `format` or a `pattern` that cannot be read: its file is not read as fields instead.)
+                if (indent > 0 && _current is TableDecl unread && keyword is "format" or "pattern") unread.Unread = true;
             }
         }
 
@@ -545,6 +547,7 @@ public static partial class BookParser
                 {
                     var head = s.Read("table", () => Head(rest, s));
                     var table = new TableDecl(head.Name, s) { SourceFile = head.SourceFile, SourceTable = head.SourceTable };
+                    table.Except.AddRange(head.Except);
                     table.Parts.AddRange(head.Parts);
                     table.Shape.Add(s);
                     book.Tables.Add(table);
@@ -1023,7 +1026,11 @@ public static partial class BookParser
     }
 
     // What the first line of a table says: its name, and what it is made from.
-    sealed record TableHead(string Name, string? SourceFile, string? SourceTable, List<PartDecl> Parts);
+    sealed record TableHead(string Name, string? SourceFile, string? SourceTable, List<PartDecl> Parts)
+    {
+        /// <summary>`from "*.txt" except "cef_log*", "runprocess_log.txt"`: the files a pattern finds that the table does not read.</summary>
+        public List<string> Except { get; init; } = [];
+    }
 
     static TableHead Head(string rest, Statement s)
     {
@@ -1035,6 +1042,19 @@ public static partial class BookParser
         if (!tail.StartsWith("from ")) throw new SyntaxException("write: table NAME, table NAME from FILE.csv, or table NAME from TABLE");
         // (A name in quotes is as written: a path with spaces, or one that starts with a drive, C:/Logs/**/*.log.)
         static string Unquoted(string s) => s.Length >= 2 && s[0] == '"' && s[^1] == '"' ? s[1..^1] : s;
+        // (`from "*.txt" except "cef_log*", "runprocess_log.txt"`: all the files of a folder that are written alike, but
+        // for those written otherwise. Forty-five tables of one format were written, one a file. DESIGN.md §11.149.)
+        var except = new List<string>();
+        if (System.Text.RegularExpressions.Regex.Match(tail, "^(from\\s+(?:\"[^\"]*\"|\\S+))\\s+except\\s+(.+)$") is { Success: true } but)
+        {
+            foreach (var one in SplitOutside(but.Groups[2].Value, ',').Select(p => Unquoted(p.Trim())))
+            {
+                if (one.Length == 0) throw new SyntaxException("after `except`, the files left out, by their names or patterns, with commas between: from \"*.txt\" except \"cef_log*\", \"runprocess_log.txt\"");
+                except.Add(one);
+            }
+            tail = but.Groups[1].Value;
+            if (tail.IndexOfAny(['*', '?']) < 0) throw new SyntaxException("`except` leaves out some of the files a pattern finds: from \"*.txt\" except \"cef_log*\"");
+        }
         var source = Unquoted(tail[5..].Trim());
         // A file by its ending: .csv, or .tsv and .tab (tabs between the fields), or rows of JSON (.jsonl, .ndjson,
         // .json, .log: see JsonRows), or columns at fixed places (.txt, .dat, .prn, or any of these with `widths`
@@ -1074,7 +1094,7 @@ public static partial class BookParser
         // (A name in quotes is a file, whatever its ending, or none: a log is `messages`, `syslog`, `app.log.1`. No table
         // is named in quotes. DESIGN.md §11.148.)
         bool quoted = tail[5..].Trim() is ['"', .., '"'] said && said.IndexOf('"', 1) == said.Length - 1;
-        return IsFile(source) || quoted ? new TableHead(name, source, null, parts) : new TableHead(name, null, RequireName(source), parts);
+        return IsFile(source) || quoted ? new TableHead(name, source, null, parts) { Except = except } : new TableHead(name, null, RequireName(source), parts);
     }
 
     // join TABLE [as NAME] [on COLUMN | COLUMN = COLUMN, …]; `left join`, `full join` keep the rows that have none.

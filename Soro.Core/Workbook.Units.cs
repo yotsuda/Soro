@@ -826,7 +826,7 @@ public sealed partial class Workbook
     static Green GreenOf(TableData t, Column c) => new(
         c.Kind, c.Decl, c.Decl?.Formula, c.Type.Kind, c.Type.ToString(), c.CellIndex,
         c.Raw is FieldColumn field ? field.Field : -1, IsAside(t, c),
-        c.LinkedTo?.Name, c.Joined == null ? null : new Green([.. c.Joined.Select(p => (object?)$"{p.Table.Key}.{p.Column.Name}")]));
+        c.LinkedTo?.Name, c.Joined == null ? null : new Green([.. c.Joined.Select((p, i) => (object?)$"{p.Table.Key}.{p.Column.Name}{(c.Shifts is { } s && s[i] != TimeSpan.Zero ? " " + s[i] : "")}")]));
 
     // The unit of the cells of a column: the one before, when it can be taken whole (its cells are put in); else one
     // made now, row by row as its cells are asked for, that takes the cells before of the chunks of its files that stayed

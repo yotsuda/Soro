@@ -130,6 +130,7 @@ Under `table`:
 | CSV (`.csv`, `.tsv`, `.tab`) | `table NAME from FILE.csv`: the encoding and the sign between fields are found from the file |
 | a CSV file without a line of names | `names A, B, C` under it: the first line is then a row |
 | several with the same header | `from runs/*.csv`, or a list (`from A.csv, B.csv`: in that order) |
+| all the files a pattern finds but for some | `from "*.txt" except "cef_log*", "runprocess_log.txt"`: one table of the many files of a folder that are written alike (`col 元 = stem()` says which) |
 | rows of JSON (`.jsonl`, `.ndjson`, `.log`: an object on each line; `.json`: an array of objects) | `table NAME from FILE.log`: each object a row, its keys the columns, a key inside an object `outer_inner`; what stands before the `{` of a line is left out. Read only |
 | columns at fixed places | `table NAME from FILE.txt` with `widths 8, 22, 6` under it. Read only |
 | a log written as text | `format` or `pattern` under it: 3.2. Read only |
@@ -168,8 +169,12 @@ Under `table`:
 | `lines "REGEX"` | only the lines this finds are read; the others are left out first |
 
 **In a `format`**:
-- `{NAME}` runs to the next blank, the last to the end of the line. A blank is any blanks; the rest
-  is as written.
+- `{NAME}` runs to the next blank, or to what is written straight after it (`{pid}:{tid}:` to each
+  colon, `[{発信}]` to the bracket); the last to the end of the line. A blank is any blanks; the
+  rest is as written. So a line of parts with marks between needs no `pattern`:
+  `[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}`.
+- A time written without its year (`MMdd/HHmmss.fff`, `MMM d HH:mm:ss`) is of the year its file
+  was written in.
 - A time written another way than `2026-12-13 10:00:00` or `…T10:00:00+09:00`: how it is written,
   after `datetime`, as `text()` takes it: `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`,
   `{時刻:datetime MMM d HH:mm:ss}` (a syslog's: of the year its file was written in),
@@ -230,9 +235,12 @@ table 全体 from app, db.csv as db
 - A column all have by one name is there without a word (`hide` it when a column made from it says
   it better).
 - `file()` and `line()` are of the row each came from: no `col ファイル = file()` in each source.
-- **Zones**: times each source writes in a zone of its own (`+09:00`, `Z`, none) are told (SR228): a
-  time is read without its zone. `zone +09:00` (under the table, under a source, or at the margin
-  for the book; `zone local`: this machine's): the times written without one are of that zone.
+- **Zones**: a time is read as its clock shows it. `zone +09:00` (under a table that reads files, or
+  at the margin for the book; `zone local`: this machine's) says the zone of the times written
+  without one. In a table of several sources, when the zone of each is known (written with the
+  time, `{時刻:datetime} {時刻:zone}`, or said so), their times are moved to stand in one zone: the
+  table's (`zone +09:00` under it), else the book's, else its first source's. A source whose zone
+  is not known is not moved, and is told (SR228): say its zone under its table.
 - For logs of several applications looked at by time: `sort` under it.
 
 ### 3.4 Which rows: `where`, `sort`, `top`, `join`
@@ -349,7 +357,8 @@ column).
   place that marks no row is told (SR254).
 - A row a `mark at` names has ★ before it, one only a condition marks `*`. A row may be both.
 - `A has "text"`: the text holds it somewhere, large and small letters alike (a part of a word too,
-  unlike KQL's `has`); `has word "429"` only as a word of its own. Of a list, say which:
+  unlike KQL's `has`); `has word "429"` only as a word of its own, and so of several words,
+  `has word "exit code 1"` (not `exit code 1073807364`). Of a list, say which:
   `has any ("a", "b")`, `has all ("a", "b")`; `not has ("a", "b")` is none of them. A list alone,
   `has ("a", "b")`, is read as any, and is told (SR263).
 - `ROW.time`: the time of a row (a mark, `first(…)`), by the column its table goes by time with,

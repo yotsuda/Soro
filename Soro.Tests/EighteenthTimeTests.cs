@@ -56,7 +56,7 @@ public class EighteenthTimeTests
         // Nothing kept is no table.
         Assert.Contains(new Workbook("table r from Robot.log\n  format \"{_} {_}\"\n", dir).Diagnostics, d => d.Message.Contains("name the columns of a line in braces"));
         // A time and its zone are one column still, and only so: a zone twice, or after a time without its day, is said.
-        Assert.Contains("(?<時刻>(?:Z|[+-]", PatternRows.FromFormat("{時刻:datetime} {時刻:zone} {内容}"));
+        Assert.Contains("(?<時刻>(?:Z|UTC|GMT|[+-]", PatternRows.FromFormat("{時刻:datetime} {時刻:zone} {内容}"));
         Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻:time} {時刻:zone} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("a zone goes with the time written before it"));
         Assert.Contains(new Workbook("table r from Robot.log\n  format \"{時刻:datetime} {時刻:zone} {時刻:zone} {内容}\"\n", dir).Diagnostics, d => d.Message.Contains("'時刻' is written 3 times"));
     }

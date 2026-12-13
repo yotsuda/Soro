@@ -104,7 +104,7 @@ public static partial class PatternRows
             // line is read as every other line is. One written after a blank is said so: `{時刻:datetime} {時刻:zone}`.)
             "datetime" => @"(?>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)",
             // (The zone of a time written apart from it, under the time's name: the two are one column, DESIGN.md §11.107.)
-            "zone" => @"(?:Z|[+-]\d{2}:?\d{2})",
+            "zone" => @"(?:Z|UTC|GMT|[+-]\d{2}:?\d{2})",
             "date" => @"\d{4}[-/]\d{2}[-/]\d{2}",
             "time" => @"\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?",
             "int" => @"[+-]?\d+",
@@ -146,7 +146,9 @@ public static partial class PatternRows
         foreach (var twice in parts.Where(p => p.Name is not (null or Unkept)).GroupBy(p => p.Name).Where(g => g.Count() > 1))
         {
             var types = twice.Select(p => p.Text).ToList();
-            if (types is not ["datetime", "zone"])
+            // (A time written its own way, `{時刻:datetime MMM d HH:mm:ss yyyy} {時刻:zone}`, has its zone so too: it was
+            // refused with the words that say to write it so. DESIGN.md §11.149.)
+            if (types is not [var time, "zone"] || time != "datetime" && !time.StartsWith("datetime ", StringComparison.Ordinal))
                 throw new Syntax.SyntaxException(types.Contains("zone")
                     ? $"'{twice.Key}' is written {types.Count} times in the format: a zone goes with the time written before it, once, {{{twice.Key}:datetime}} {{{twice.Key}:zone}}"
                     : $"'{twice.Key}' is written {types.Count} times in the format, and a name is one column: give each its own ({{{twice.Key}}}, {{{twice.Key}2}}), or write {{{Unkept}}} for what is read and not kept");
@@ -247,6 +249,10 @@ public static partial class PatternRows
     {
         var said = Regex.Replace(text.Trim(), @"\s+", " ");
         var culture = System.Globalization.CultureInfo.InvariantCulture;
+        // (Its zone, written after it under its name: read apart, and written after the time as Soro reads one.)
+        if (Regex.Match(said, @"\s*(Z|UTC|GMT|[+-]\d{2}:?\d{2})$") is { Success: true } zone && !how.Contains('z')
+            && Stamped(said[..zone.Index], how, asOf) is var alone && alone != said[..zone.Index])
+            return alone.Replace(' ', 'T') + (zone.Groups[1].Value is "Z" or "UTC" or "GMT" ? "+00:00" : zone.Groups[1].Value.Contains(':') ? zone.Groups[1].Value : zone.Groups[1].Value.Insert(3, ":"));
         if (how.Contains('z'))
             return DateTimeOffset.TryParseExact(said, how, culture, System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var with) ? with.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz", culture) : text;
         // (A number of the thousandths of any length where the format writes one length: `fff` reads 8, 84, 842.)
@@ -884,6 +890,8 @@ public static partial class PatternRows
         }),
         (new(@"^\[?\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}(?:[.,]\d{1,7})?"), found => "yyyy/MM/dd HH:mm:ss" + (Regex.Match(found[0], @"^\[?[\d/]+ [\d:]+([.,])(\d+)") is { Success: true } m ? m.Groups[1].Value + new string('f', m.Groups[2].Length) : "")),
         (new(@"^\[?\d{1,2}-\p{L}{3}-\d{4} \d{2}:\d{2}:\d{2}(?:[.,]\d{1,7})?"), found => "dd-MMM-yyyy HH:mm:ss" + (Regex.Match(found[0], @"^\[?\S+ [\d:]+([.,])(\d+)") is { Success: true } m ? m.Groups[1].Value + new string('f', m.Groups[2].Length) : "")),
+        // (The day of the week before it, the year after the time: `Sun Dec 13 06:50:37 2026`.)
+        (new(@"^\p{L}{3} \p{L}{3} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}"), _ => "ddd MMM d HH:mm:ss yyyy"),
         // (A syslog's: no year, the day of one figure after two blanks.)
         (new(@"^\p{L}{3} [ \d]\d \d{2}:\d{2}:\d{2}"), _ => "MMM d HH:mm:ss"),
     ];
@@ -899,16 +907,34 @@ public static partial class PatternRows
             Regex rx;
             try { rx = new Regex(FromFormat(format)); } catch (Syntax.SyntaxException) { return null; }
             // (Most of the lines: the others go on the row above, as lines under a row do.)
-            return sample.Count(l => rx.IsMatch(l)) * 2 >= sample.Count ? format : null;
+            // (Three lines in ten: the others go on the row above, a stack trace, a message of many lines.)
+            return sample.Count(l => rx.IsMatch(l)) * 10 >= sample.Count * 3 ? format : null;
         }
+        // (A browser's: `[37608:26292:1213/145234.444:WARNING:chrome_main_delegate.cc(748)] …`, the process and the thread,
+        // the month and the day and the time with no year, the level, where in the source.)
+        // (Its levels have figures, `VERBOSE1`: a word to the colon, made a level where it is put with others, `level(重さ)`.)
+        if (sample.Count(l => Regex.IsMatch(l, @"^\[\d+:\d+:\d{4}/\d{6}\.\d{3}:[A-Z0-9]+:[^\]]+\]")) * 10 >= sample.Count * 3
+            && Reads("[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}") is { } browser)
+            return (lines, FromFormat(browser), browser, null);
         foreach (var (begins, how) in OtherStamps)
         {
             var found = sample.Where(l => begins.IsMatch(l)).ToList();
-            if (found.Count * 2 < sample.Count) continue;
+            if (found.Count * 10 < sample.Count * 3) continue;
             string written = how(found);
             bool bracketed = found.Count(l => l.StartsWith('[')) * 2 >= found.Count;
             string time = (bracketed ? "[" : "") + "{時刻:datetime " + written + "}" + (bracketed ? "]" : "");
             var after = found.Select(l => begins.Replace(l, "").TrimStart(']')).ToList();
+            // (Its zone after a blank, `… 2026 UTC - Current process`: under the time's name; and a dash before what it says.)
+            if (after.Count(l => Regex.IsMatch(l, @"^ (?:Z|UTC|GMT|[+-]\d{2}:?\d{2})(?:\s|$)")) * 10 >= after.Count * 9)
+            {
+                time += " {時刻:zone}";
+                after = [.. after.Select(l => Regex.Replace(l, @"^ \S+", ""))];
+            }
+            if (after.Count(l => l.StartsWith(" - ", StringComparison.Ordinal)) * 10 >= after.Count * 9)
+            {
+                time += " -";
+                after = [.. after.Select(l => l.StartsWith(" - ", StringComparison.Ordinal) ? l[2..] : l)];
+            }
             bool levelBracket = after.Count(l => Regex.IsMatch(l, @"^\s*\[(?:" + LevelWords + @")\]", RegexOptions.IgnoreCase)) * 2 >= after.Count;
             bool level = levelBracket || after.Count(l => Regex.IsMatch(l, @"^\s*(?:" + LevelWords + @")\b", RegexOptions.IgnoreCase)) * 2 >= after.Count;
             // (Tags in brackets straight after the time, `[12/03/26 06:52:01.849][Updater:core][21624:18164][…`: as many
@@ -959,7 +985,9 @@ public static partial class PatternRows
         if (timedLines.Length == 0) return Wider(lines, sample);
         if (lines.Count(l => Stamp.IsMatch(l)) * 2 < lines.Length) lines = timedLines;
         int timed = lines.Count(l => Stamp.IsMatch(l));
-        bool level = lines.Count(l => Stamp.Match(l) is { Success: true } m && m.Groups[2].Success) * 2 >= timed;
+        // (Nearly every line: where half the lines write `Warning: …` after the time and the others begin with any word,
+        // that word was read as a level, `Client` of `Client version: …`, and nothing said so. DESIGN.md §11.149.)
+        bool level = lines.Count(l => Stamp.Match(l) is { Success: true } m && m.Groups[2].Success) * 10 >= timed * 9;
         // (A time without a day: the day is then in the name of the file or its folder, `stem()`, `folder()`.)
         bool dated = lines.Any(l => Regex.IsMatch(l, @"^\[?\d{4}-\d{2}-\d{2}"));
         // (The offset with the time, when the lines write one: a datetime is read with it.)

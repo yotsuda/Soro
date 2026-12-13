@@ -261,6 +261,7 @@ public static class Inspector
         var kinds = new List<(string Dir, string Pattern, List<FileInfo> Files, string Said, string Start)>();
         var apart = new List<string>();
         var unknown = new List<string>();
+        var exceptOf = new Dictionary<(string Dir, string Pattern), List<string>>();
         foreach (var g in groups)
         {
             string from = g.Name.Contains('*') ? Path.Combine(root.FullName, g.Dir, g.Name) : g.Files[0].FullName;
@@ -297,7 +298,14 @@ public static class Inspector
             string pattern = Regex.Replace(first[..head] + "*" + first[^tail..], @"\*+", "*");
             var found = new Regex("^" + Regex.Escape(pattern).Replace(@"\*", ".*").Replace(@"\?", ".") + "$", RegexOptions.IgnoreCase);
             var both = of.SelectMany(k => k.Files).ToList();
-            if (pattern.Replace("*", "").Trim('.', '_', '-').Length < 5 || all.Any(f => Dir(f) == of[0].Dir && found.IsMatch(f.Name) != both.Contains(f))) continue;
+            // (Their names have little alike, or the pattern finds files written otherwise: all the files of the ending
+            // they share, but for those, `from "*.txt" except "cef_log*"`. Forty-five logs of one format, a name each,
+            // were forty-five tables. Not when what is left out is as much as what is read.)
+            var foreign = all.Where(f => Dir(f) == of[0].Dir && found.IsMatch(f.Name) && !both.Contains(f)).ToList();
+            if (both.Any(f => !found.IsMatch(f.Name))) continue;
+            var left = foreign.Select(f => Shaped(f.Name)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (left.Count > 0 && (left.Count > 12 || left.Count * 2 > of.Count) || left.Count == 0 && pattern.Replace("*", "").Trim('.', '_', '-').Length < 3) continue;
+            if (left.Count > 0) exceptOf[(of[0].Dir, pattern)] = left;
             // (The start that says the most: the tags some of the lines write.)
             var fullest = of.OrderByDescending(k => k.Start.Length).First();
             int at = kinds.IndexOf(of[0]);
@@ -305,12 +313,41 @@ public static class Inspector
             kinds.Insert(Math.Min(at, kinds.Count), (of[0].Dir, pattern, [.. both.OrderByDescending(f => f.Length)], fullest.Said, fullest.Start));
         }
 
-        // A name for each table: the last word of the pattern that is letters, small; one of several by a number after it.
+        // (Each kind read alone, as a proposed book is, on a few files: one that cannot be read so, or is cut at places
+        // guessed where a log was meant, is named and no table of the book. A browser's log read as fields was a table of
+        // 51,706 findings. DESIGN.md §11.149.)
+        foreach (var k in kinds.ToList())
+        {
+            string from = k.Dir.Length > 0 ? $"{k.Dir}/{k.Pattern}" : k.Pattern;
+            string shown = from + (exceptOf.TryGetValue((k.Dir, k.Pattern), out var but) ? $" (but {but.Count})" : "");
+            bool guessedWidths = Regex.IsMatch(k.Start, @"^\s*widths ", RegexOptions.Multiline) && k.Files.Any(f => f.Extension.ToLowerInvariant() is ".txt" or ".log" or "");
+            bool wrong = guessedWidths;
+            if (!wrong)
+            {
+                var before = Workbook.SampleFiles.Value;
+                Workbook.SampleFiles.Value = before ?? BookWriter.TrialFiles;
+                try
+                {
+                    string alone = $"folder \"{root.FullName.Replace('\\', '/')}\"\ntable t from \"{from}\"{(but != null ? " except " + string.Join(", ", but.Select(b => $"\"{b}\"")) : "")}\n{k.Start}\n";
+                    wrong = new Workbook(alone, root.FullName).Diagnostics.Any(d => d.Severity == Severity.Error);
+                }
+                catch (Exception e) when (e is IOException or InvalidDataException or Syntax.SyntaxException) { wrong = true; }
+                finally { Workbook.SampleFiles.Value = before; }
+            }
+            if (!wrong) continue;
+            kinds.Remove(k);
+            unknown.Add(from);
+        }
+
+        // A name for each table: the words of its files' names that say what it is (not `log`, not its ending), the first
+        // two, small; of files of many names, the folder's. One of several by a number after it.
         var names = new List<string>();
         foreach (var k in kinds)
         {
-            var words = Regex.Matches(Path.GetFileNameWithoutExtension(k.Pattern.Replace("*", "")), @"\p{L}[\p{L}\p{Nd}]*").Select(m => m.Value).ToList();
-            string name = words.Count > 0 ? words[^1].ToLowerInvariant() : "t";
+            var words = Regex.Matches(Path.GetFileNameWithoutExtension(k.Pattern.Replace("*", " ")), @"\p{L}[\p{L}\p{Nd}]*").Select(m => m.Value.ToLowerInvariant())
+                .Select(w => w == "previous" ? "prev" : w).Where(w => w is not ("log" or "logs" or "txt")).ToList();
+            if (words.Count == 0) words = [.. Regex.Matches(k.Dir.Length > 0 ? k.Dir.Split('/')[^1] : root.Name, @"\p{L}[\p{L}\p{Nd}]*").Select(m => m.Value.ToLowerInvariant())];
+            string name = words.Count > 0 ? string.Join("_", words.Count > 2 && words[^1] == "prev" ? [words[0], "prev"] : words.Take(2)) : "t";
             if (BookParser.MarginWords.Contains(name) || name is "empty" or "true" or "false") name += "s";
             string one = name;
             for (int n = 2; names.Contains(one); n++) one = name + n;
@@ -324,9 +361,11 @@ public static class Inspector
             {
                 string f = format.Groups[1].Value;
                 var last = Regex.Matches(f, @"\{([^{}:]+)(?::[^{}]*)?\}").LastOrDefault();
-                return (Regex.Match(f, @"\{([^{}:]+):(?:datetime|time)\}") is { Success: true } t ? t.Groups[1].Value : null,
-                    Regex.Match(f, @"\{([^{}:]+):level\}") is { Success: true } l ? l.Groups[1].Value : null,
-                    Regex.IsMatch(start, @"^\s*rest (\S+)", RegexOptions.Multiline) ? null : last?.Groups[1].Value, true);
+                // (A level the format reads as a word, `{重さ}`, where its levels are no words of letters: made one, `level(重さ)`.)
+                bool typed = Regex.IsMatch(f, @"\{[^{}:]+:level\}") || !f.Contains("{重さ}");
+                return (Regex.Match(f, @"\{([^{}:]+):(?:datetime(?:\s[^{}]*)?|time)\}") is { Success: true } t ? t.Groups[1].Value : null,
+                    Regex.Match(f, @"\{([^{}:]+):level\}") is { Success: true } l ? l.Groups[1].Value : typed ? null : "重さ",
+                    Regex.IsMatch(start, @"^\s*rest (\S+)", RegexOptions.Multiline) ? null : last?.Groups[1].Value, typed);
             }
             var columns = Regex.Matches(said, @"^([\p{L}_][\p{L}\p{Nd}_]*): (\w+)", RegexOptions.Multiline).Select(m => (Name: m.Groups[1].Value, Kind: m.Groups[2].Value)).ToList();
             return (columns.FirstOrDefault(c => c.Kind == "datetime").Name,
@@ -343,7 +382,7 @@ public static class Inspector
             var k = kinds[i];
             string from = k.Dir.Length > 0 ? $"{k.Dir}/{k.Pattern}" : k.Pattern;
             // (In quotes: a file whatever its ending, `messages`, `app.log.1`.)
-            book.AppendLine($"table {names[i]} from \"{from}\"");
+            book.AppendLine($"table {names[i]} from \"{from}\"" + (exceptOf.TryGetValue((k.Dir, k.Pattern), out var but) ? " except " + string.Join(", ", but.Select(b => $"\"{b}\"")) : ""));
             if (k.Start.Length > 0) book.AppendLine(k.Start);
             var of = Of(k.Said, k.Start);
             if (of.Time != null) timed.Add((names[i], of.Time, of.Level, of.Message, of.Levels));
@@ -362,13 +401,16 @@ public static class Inspector
         {
             book.AppendLine($"table 全体 from {string.Join(", ", timed.Select(t => t.Name))}");
             book.AppendLine("  col 元 = source()");
+            // (A table of files of many names: which of them, by its name.)
+            foreach (var many in Enumerable.Range(0, kinds.Count).Where(n => exceptOf.ContainsKey((kinds[n].Dir, kinds[n].Pattern)) && timed.Any(t => t.Name == names[n])))
+                book.AppendLine($"    {names[many]} = stem()");
+            // (A column some of the sources have not: `col 重さ?`, empty in those, not a line `= empty` for each of them.)
             void Column(string name, Func<(string Name, string Time, string? Level, string? Message, bool Levels), string?> of, Func<string, string>? made = null)
             {
                 if (timed.All(t => of(t) == null)) return;
-                book.AppendLine($"  col {name}");
+                book.AppendLine($"  col {name}{(timed.Any(t => of(t) == null) ? "?" : "")}");
                 foreach (var t in timed)
-                    if (of(t) is not { } theirs) book.AppendLine($"    {t.Name} = empty");
-                    else if (theirs != name || made != null && !t.Levels) book.AppendLine($"    {t.Name} = {(made != null && !t.Levels ? made(theirs) : theirs)}");
+                    if (of(t) is { } theirs && (theirs != name || made != null && !t.Levels)) book.AppendLine($"    {t.Name} = {(made != null && !t.Levels ? made(theirs) : theirs)}");
             }
             Column("時刻", t => t.Time);
             Column("重さ", t => t.Level, l => $"level({l})");

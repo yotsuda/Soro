@@ -47,6 +47,8 @@ public sealed class Column(string name, ColumnKind kind)
     /// than one for a column both tables are joined on by one name: the first that has a row (-1: none) is the cell.
     /// </summary>
     internal List<(TableData Table, int[] Rows, Column Column)>? Joined { get; set; }
+    /// <summary>Of a column of times of a table of several sources written in zones of their own: how far each source's times are moved, to stand in the table's zone (null: none is). DESIGN.md §11.149.</summary>
+    internal TimeSpan[]? Shifts { get; set; }
 
     /// <summary>For a column that came by a `join`: the name its table was joined under and its name there, so that a formula reads it as 顧客.名前.</summary>
     public string? Alias { get; set; }

@@ -243,8 +243,15 @@ public sealed partial class Workbook
     // with this one).
     Value Linked(TableData t, int row, Column c)
     {
-        foreach (var (table, rows, column) in c.Joined!)
-            if (rows[row] >= 0) return Read(table, rows[row], column);
+        var joined = c.Joined!;
+        for (int i = 0; i < joined.Count; i++)
+        {
+            var (table, rows, column) = joined[i];
+            if (rows[row] < 0) continue;
+            var v = Read(table, rows[row], column);
+            // (A time of a source written in another zone than the table's: the moment it is, by the table's clock.)
+            return c.Shifts is { } shifts && shifts[i] != TimeSpan.Zero && v is DateTimeValue at ? at with { T = at.T + shifts[i] } : v;
+        }
         return EmptyValue.Instance;
     }
 

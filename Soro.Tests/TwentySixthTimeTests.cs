@@ -1,0 +1,112 @@
+using System.Text;
+
+namespace Soro.Tests;
+
+/// <summary>What the 26th trial reported (Soro-Lab r26, DESIGN.md §11.149): the first of logs that were not UiPath's, fifty-two files of four ways of writing.</summary>
+public class TwentySixthTimeTests
+{
+    static string Dir(params (string Name, string Text)[] files)
+    {
+        var dir = TestDirs.New();
+        foreach (var (name, text) in files) File.WriteAllText(Path.Combine(dir, name), text, new UTF8Encoding(false));
+        return dir;
+    }
+
+    static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
+    static string[] Column(Workbook wb, string table, string column) => [.. Enumerable.Range(0, wb.FindTable(table)!.RowCount).Select(r => wb.Format(wb.GetCell(wb.FindTable(table)!, r, wb.FindTable(table)!.Find(column)!)))];
+
+    const string Overlay = "Sun Dec 13 06:50:37 2026 UTC - Current process: javaw.exe\nSun Dec 13 06:50:39 2026 UTC - hooked\n";
+    const string Game = "[2026-12-13 15:50:38] adding PID 1\n[2026-12-13 15:50:40] no longer tracking PID 1, exit code 1\n";
+    const string Browser = "[376:262:1213/155038.444:WARNING:chrome_main.cc(748)] This is Chrome\n  more of it\n[376:262:1213/155038.546:VERBOSE1:video.cc(91)] throttling\n[376:262:1213/155039.000:ERROR:update.cc(265)] Failed opening key\n";
+
+    [Fact]
+    public void A_time_written_its_own_way_has_its_zone_after_it_and_a_format_that_cannot_be_read_is_one_finding()
+    {
+        var dir = Dir(("overlay.txt", Overlay));
+        // (Refused, with the words that say to write it so.)
+        var wb = new Workbook("table ov from \"overlay.txt\"\n  format \"{_} {時刻:datetime MMM d HH:mm:ss yyyy} {時刻:zone} - {内容}\"\n", dir);
+        NoErrors(wb);
+        Assert.Equal(["2026-12-13 06:50:37", "2026-12-13 06:50:39"], Column(wb, "ov", "時刻"));
+        Assert.Equal("Current process: javaw.exe", Column(wb, "ov", "内容")[0]);
+        // A format that cannot be read: said, once. (The file was read as fields then, a finding for each line of it.)
+        var bad = new Workbook("table ov from \"overlay.txt\"\n  format \"{時刻:datetime} {時刻:int} {内容}\"\n", dir);
+        var said = Assert.Single(bad.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("SR110", said.Code);
+        Assert.Equal(0, bad.FindTable("ov")!.RowCount);
+    }
+
+    [Fact]
+    public void Sources_written_in_zones_of_their_own_are_put_in_one_zone_when_each_is_known()
+    {
+        var dir = Dir(("overlay.txt", Overlay), ("game.txt", Game));
+        const string tables = "table ov from \"overlay.txt\"\n  format \"{_} {時刻:datetime MMM d HH:mm:ss yyyy} {時刻:zone} - {内容}\"\ntable gp from \"game.txt\"\n  zone +09:00\n  format \"[{時刻:datetime}] {内容}\"\n";
+        // (Two logs of one machine, one in UTC: put together by `+ 9h` written by hand, and told to say a zone they had said.)
+        var wb = new Workbook(tables + "table 全体 from ov, gp\n  zone +09:00\n  col 元 = source()\n  col 時刻\n  col 内容\n  sort 時刻\n", dir);
+        NoErrors(wb);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR228");
+        Assert.Equal(["ov", "gp", "ov", "gp"], Column(wb, "全体", "元"));
+        Assert.Equal(["2026-12-13 15:50:37", "2026-12-13 15:50:38", "2026-12-13 15:50:39", "2026-12-13 15:50:40"], Column(wb, "全体", "時刻"));
+        // Where each is read, its time is as it is written.
+        Assert.Equal("2026-12-13 06:50:37", Column(wb, "ov", "時刻")[0]);
+        // Without a zone of its own, the table's is that of its first source.
+        var first = new Workbook(tables + "table 全体 from ov, gp\n  col 元 = source()\n  col 時刻\n  sort 時刻\n", dir);
+        Assert.Equal(["2026-12-13 06:50:37", "2026-12-13 06:50:38", "2026-12-13 06:50:39", "2026-12-13 06:50:40"], Column(first, "全体", "時刻"));
+        // A source whose zone is not known is not moved, and is told, as before.
+        var unknown = new Workbook(tables.Replace("  zone +09:00\n", "") + "table 全体 from ov, gp\n  col 時刻\n  sort 時刻\n", dir);
+        Assert.Contains(unknown.Diagnostics, d => d.Code == "SR228");
+        Assert.Equal("2026-12-13 06:50:37", Column(unknown, "全体", "時刻")[0]);
+    }
+
+    [Fact]
+    public void All_the_files_a_pattern_finds_but_for_some_are_one_table()
+    {
+        var dir = Dir(("a_log.txt", "[2026-12-13 10:00:00] a1\n"), ("b_log.txt", "[2026-12-13 10:00:01] b1\n"), ("cef_log.txt", Browser), ("cef_log.previous.txt", Browser), ("run.txt", "x\n"));
+        // (Forty-five tables of one format were written, a file each, and their names put in a row for the table of them all.)
+        var wb = new Workbook("table logs from \"*.txt\" except \"cef_log*\", \"run.txt\"\n  format \"[{時刻:datetime}] {内容}\"\n  col 元 = stem()\n", dir);
+        NoErrors(wb);
+        Assert.Equal(["a_log", "b_log"], Column(wb, "logs", "元"));
+        // What `except` lacks is said with how it is written.
+        string Said(string head) => string.Join(" | ", new Workbook(head + "\n  format \"[{時刻:datetime}] {内容}\"\n", dir).Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.Message));
+        Assert.Contains("`except` leaves out some of the files a pattern finds", Said("table logs from \"a_log.txt\" except \"b*\""));
+        Assert.Contains("after `except`, the files left out", Said("table logs from \"*.txt\" except \"\""));
+    }
+
+    [Fact]
+    public void A_folder_of_many_names_written_alike_is_one_table_and_what_is_not_read_is_no_table()
+    {
+        var files = Enumerable.Range(0, 8).Select(i => ($"part{(char)('a' + i)}_log.txt", $"[2026-12-13 10:00:0{i}] line of {i}\n[2026-12-13 10:01:0{i}] another\n"))
+            .Append(("cef_log.txt", Browser)).Append(("cef_log.previous.txt", Browser)).Append(("overlay_r.txt", Overlay)).Append(("overlay_ui.txt", Overlay))
+            // (Half its lines begin with a level, the others with any word: no level is read of it.)
+            .Append(("ui.txt", "[2026-12-13 10:00:00] Client version: 1\n[2026-12-13 10:00:01] Warning: stalled\n[2026-12-13 10:00:02] Warning: stalled\n[2026-12-13 10:00:03] Startup done\n")).ToArray();
+        var said = Inspector.Describe(Dir(files)).Replace("\r\n", "\n");
+        Assert.Contains("3 kind(s) a table reads", said.Split('\n')[0]);
+        Assert.Contains("with no error", said);
+        // One table of the nine written alike, by what their names have alike or by their ending and what is left out.
+        Assert.Matches("table \\w+ from \"\\*\\.txt\" except \"cef_log\\.previous\\.txt\", \"cef_log\\.txt\", \"overlay_r\\.txt\", \"overlay_ui\\.txt\"\n  format \"\\[\\{時刻:datetime\\}\\] \\{内容\\}\"\n", said);
+        // A browser's log, and a time with the day of the week before it and its zone after: read by their formats.
+        Assert.Contains("table cef from \"cef_log*.txt\"\n  format \"[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}\"\n", said);
+        Assert.Contains("table overlay from \"overlay_*.txt\"\n  format \"{時刻:datetime ddd MMM d HH:mm:ss yyyy} {時刻:zone} - {内容}\"\n", said);
+        // The table of them all: which file of the many, a column some have not as one line, a level made of a word.
+        Assert.Contains("  col 元 = source()\n    ", said);
+        Assert.Contains(" = stem()\n", said);
+        Assert.Contains("  col 重さ?\n    cef = level(重さ)\n", said);
+        Assert.DoesNotContain("= empty", said);
+    }
+
+    [Fact]
+    public void A_book_of_files_is_told_of_its_page_when_it_is_written()
+    {
+        // (A page written after fifty-two tables was the fifty-third tab, and was taken for none.)
+        var dir = Dir(("game.txt", Game));
+        const string table = "table gp from \"game.txt\"\n  format \"[{時刻:datetime}] {内容}\"\n";
+        const string page = "page 所見\n  ```md\n  Rows: {{ count(gp) }}\n  ```\n";
+        var none = BookWriter.Propose(Path.Combine(dir, "a.soro"), table, null);
+        Assert.Contains("No page yet. Before you reply, write what you found as a `page` at the top of the book", none.Message);
+        var late = BookWriter.Propose(Path.Combine(dir, "b.soro"), table + page, null);
+        Assert.Contains("The page '所見' stands after 1 table: the tabs of the preview are in the order the book is written in, so it is tab 2", late.Message);
+        var first = BookWriter.Propose(Path.Combine(dir, "c.soro"), page + table, null);
+        Assert.DoesNotContain("page", first.Message.Split("\n\n").FirstOrDefault(p => p.StartsWith("The page", StringComparison.Ordinal) || p.StartsWith("No page", StringComparison.Ordinal)) ?? "");
+        // A book of no file is not told.
+        Assert.DoesNotContain("No page yet", BookWriter.Propose(Path.Combine(dir, "d.soro"), "value a = 1\n", null).Message);
+    }
+}

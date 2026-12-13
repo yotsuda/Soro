@@ -44,7 +44,10 @@ went wrong for others", after the two sections on logs.
 
 **Traps**:
 - A number looked for with `has "429"` is found inside `14290ms` and ids too: `has word "429"`, of several
-  `has word any ("429", "503")`.
+  `has word any ("429", "503")`. Words that end in a number too: `has word "exit code 1"`, which
+  `exit code 1073807364` is not.
+- The page of what was found is written **first in the book**: the tabs of the preview are in the
+  order written, and a page after fifty tables is found by nobody.
 - "The first error after" takes one of an hour later as readily: `first(… after 時刻 within 2min)`.
 - A `.db` beside the logs is a database (SQLite, LiteDB), not a text: `soro_inspectFile` on it says which, and how to export its tables.
 - The levels lie: look at the whole first (step 3), then narrow down.
@@ -82,6 +85,8 @@ its first lines, the kinds of its lines. Copy what it gives; do not copy a forma
 | a time without its day, the day in the file's name | `day fileDate()` and `{時刻:time}` |
 | a time written its own way (`09/11/2026 09:16:23:842`, `Dec 13 10:00:00`) | `{時刻:datetime MM/dd/yyyy HH:mm:ss:fff}`, `{時刻:datetime MMM d HH:mm:ss}`: how it is written, after `datetime` |
 | a mark after the time, a level without brackets (`2026-09-11 09:32:15, Info   DISM …`) | `format "{時刻:datetime}, {重さ:level} {内容}"` |
+| parts with marks between (`[37608:26292:1213/145234.444:WARNING:file.cc(748)] …`, a browser's) | `format "[{pid}:{tid}:{時刻:datetime MMdd/HHmmss.fff}:{重さ}:{発信}] {内容}"`: a column runs to what is written after it |
+| many files of a folder written alike, a few otherwise | `from "*.txt" except "cef_log*", "gameoverlay_*"` with the one `format`; `col 元 = stem()` |
 | no time, a level first (`3 info using npm`) | `format "{番号:int} {重さ:level} {内容}"`: rows in the order written; nothing is asked of them by time |
 | columns at fixed places | `widths 8, 12, 20` (`soro_inspectFile` gives them) |
 | the Windows event log | written out as CSV first (below) |
