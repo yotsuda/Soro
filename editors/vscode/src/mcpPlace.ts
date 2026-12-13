@@ -92,9 +92,20 @@ export function placeServer(source: string, always = false): void {
     }
 }
 
-/** The place deleted. A file a running Claude Code still holds stays (Windows), and goes with the next removal. */
-export function removePlace(): void {
-    try { fs.rmSync(mcpPlace().target, { recursive: true, force: true }); } catch { /* held by a Claude Code that runs it */ }
+/**
+ * The place deleted. A file a running Claude Code still holds stays (Windows), and goes with the next removal: file by
+ * file, so that it alone stays. (Deleted as one, `rmSync` of the folder, the first file that was held ended it, and
+ * whatever came after that file stayed too, held by no one. Found in Lily#, which has the same place.)
+ */
+export function removePlace(target: string = mcpPlace().target): void {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(target, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+        const p = path.join(target, entry.name);
+        if (entry.isDirectory()) { removePlace(p); continue; }
+        try { fs.unlinkSync(p); } catch { /* held by a Claude Code that runs it */ }
+    }
+    try { fs.rmdirSync(target); } catch { /* not empty: something in it is held */ }
 }
 
 /** What running a command line came to: whether it succeeded, and what it printed. */

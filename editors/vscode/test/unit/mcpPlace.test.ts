@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { cleanUpAfterUninstall, COPIED_FROM, EXE_NAME, mcpPlace, placeServer, registeredCommand, Run, samePath } from '../../src/mcpPlace';
+import { spawn } from 'child_process';
+import { cleanUpAfterUninstall, COPIED_FROM, EXE_NAME, mcpPlace, placeServer, registeredCommand, removePlace, Run, samePath } from '../../src/mcpPlace';
 
 // Each test has a LOCALAPPDATA of its own (the place is %LOCALAPPDATA%\Soro\mcp) and a server folder to copy from.
 function scene(): { source: string; target: string; exe: string } {
@@ -68,6 +69,33 @@ test('after uninstalling, takes the registration off when it points at the place
     const { runs, ran } = claude({ ok: true, out: listed(exe.toUpperCase()) });
     assert.equal(await cleanUpAfterUninstall(runs), true);
     assert.deepEqual(ran, ['claude mcp get soro', 'claude mcp remove --scope user soro']);
+    assert.ok(!fs.existsSync(target));
+});
+
+// (Deleted as one folder, the first file that was held ended the deleting, and the files after it stayed too.)
+test('deleting the place, leaves only the files that are held', { skip: process.platform !== 'win32' }, async () => {
+    const { source, target } = scene();
+    placeServer(source);
+    fs.mkdirSync(path.join(target, 'runtimes'));
+    for (const name of ['a.dll', 'm-held.dll', 'z.dll', 'runtimes/x.dll']) fs.writeFileSync(path.join(target, name), name);
+    // Another program holds one of them open, sharing nothing, as Windows holds a program that runs.
+    const held = path.join(target, 'm-held.dll');
+    const holder = spawn('powershell', ['-NoProfile', '-Command', `$f = [IO.File]::Open('${held}', 'Open', 'Read', 'None'); 'held'; [Console]::In.ReadLine() | Out-Null; $f.Close()`], { windowsHide: true });
+    try {
+        await new Promise<void>((resolve, reject) => {
+            holder.stdout.on('data', (said: Buffer) => { if (String(said).includes('held')) resolve(); });
+            holder.on('exit', () => reject(new Error('the file was not held')));
+        });
+        removePlace();
+        assert.deepEqual(fs.readdirSync(target), ['m-held.dll']);
+    } finally {
+        holder.removeAllListeners('exit');
+        const gone = new Promise(resolve => holder.on('exit', resolve));
+        holder.stdin.end('\n');
+        await gone;
+    }
+    // Let go, it goes with the next removal, and the place with it.
+    removePlace();
     assert.ok(!fs.existsSync(target));
 });
 
