@@ -79,7 +79,7 @@ public static partial class BookParser
 
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "readonly", "mask", "colors", "style"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "spans", "readonly", "mask", "colors", "style"];
     internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
 
@@ -459,6 +459,16 @@ public static partial class BookParser
                     try { _ = new DateTime(2027, 1, 31, 13, 5, 9).ToString(format, System.Globalization.CultureInfo.InvariantCulture); }
                     catch (FormatException) { throw new SyntaxException($"'{format}' is no way to write a time: {how}"); }
                     book.Times = format;
+                    return null;
+                }
+                case "spans":
+                {
+                    // `spans "d日h時間m分s秒"`: the words a length of time is said with where a text quotes one (DESIGN.md §11.140).
+                    if (book.Spans != null) throw new SyntaxException("`spans` is said once for a book");
+                    const string how = "write the words for days, hours, minutes and seconds, each after its letter: spans \"d日h時間m分s秒\" (a length is said by its two largest parts, 5分24秒)";
+                    var said = rest.Length > 1 && rest[0] == '"' && rest[^1] == '"' ? System.Text.RegularExpressions.Regex.Match(rest[1..^1], @"^d([^dhms]+)h([^dhms]+)m([^dhms]+)s([^dhms]+)$") : null;
+                    if (said is not { Success: true }) throw new SyntaxException(how);
+                    book.Spans = [said.Groups[1].Value, said.Groups[2].Value, said.Groups[3].Value, said.Groups[4].Value];
                     return null;
                 }
                 case "readonly":

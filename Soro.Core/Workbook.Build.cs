@@ -2266,19 +2266,22 @@ public sealed partial class Workbook
     /// writes (`41ms`, `31s`, `5min 24s`, `2h 5min`, `6d 14h`). What is less than a part shown is not said: `text(…)`
     /// says a length exactly.
     /// </summary>
-    public static string SpanSaid(TimeSpan span)
+    /// <para><paramref name="words"/>: the words of a book for days, hours, minutes and seconds (`spans "d日h時間m分s秒"`), written as they stand, nothing between.</para>
+    public static string SpanSaid(TimeSpan span, string[]? words = null)
     {
         string sign = span < TimeSpan.Zero ? "-" : "";
         var s = span.Duration();
         if (s < TimeSpan.FromSeconds(1)) return s.Ticks % TimeSpan.TicksPerMillisecond == 0 ? $"{sign}{s.Ticks / TimeSpan.TicksPerMillisecond}ms" : SpanText(span);
-        static string Two(long large, string a, long small, string b) => small == 0 ? $"{large}{a}" : $"{large}{a} {small}{b}";
+        string between = words == null ? " " : "";
+        var (d, h, min, sec) = words is [var wd, var wh, var wm, var ws] ? (wd, wh, wm, ws) : ("d", "h", "min", "s");
+        string Two(long large, string a, long small, string b) => (small == 0 ? $"{large}{a}" : $"{large}{a}{between}{small}{b}").TrimEnd();
         long seconds = (long)Math.Round(s.TotalSeconds, MidpointRounding.AwayFromZero);
-        if (seconds < 60) return $"{sign}{seconds}s";
-        if (seconds < 3600) return sign + Two(seconds / 60, "min", seconds % 60, "s");
+        if (seconds < 60) return $"{sign}{seconds}{sec}".TrimEnd();
+        if (seconds < 3600) return sign + Two(seconds / 60, min, seconds % 60, sec);
         long minutes = (long)Math.Round(s.TotalMinutes, MidpointRounding.AwayFromZero);
-        if (minutes < 24 * 60) return sign + Two(minutes / 60, "h", minutes % 60, "min");
+        if (minutes < 24 * 60) return sign + Two(minutes / 60, h, minutes % 60, min);
         long hours = (long)Math.Round(s.TotalHours, MidpointRounding.AwayFromZero);
-        return sign + Two(hours / 24, "d", hours % 24, "h");
+        return sign + Two(hours / 24, d, hours % 24, h);
     }
 
     internal static bool TryMonth(string s, out MonthValue month)

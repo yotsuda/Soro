@@ -523,6 +523,8 @@ public sealed class BookDecl
     public List<MarkDecl> Marks { get; } = [];
     /// <summary>`times "MM-dd HH:mm:ss"` at the margin: how a time is written where a text quotes one alone. Null: as everywhere.</summary>
     public string? Times { get; set; }
+    /// <summary>`spans "d日h時間m分s秒"` at the margin: the words a length of time is said with where a text quotes one (days, hours, minutes, seconds), its two largest parts as ever. Null: d, h, min, s.</summary>
+    public string[]? Spans { get; set; }
     /// <summary>`readonly` at the margin: no table of the book is changed from its preview.</summary>
     public bool ReadOnly { get; set; }
     /// <summary>

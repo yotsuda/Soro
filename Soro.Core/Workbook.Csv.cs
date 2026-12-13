@@ -212,9 +212,10 @@ public sealed partial class Workbook
     {
         if (!file.Exists || file.Length < 16) return null;
         if (_databases.TryGetValue(file.FullName, out var known) && known.Length == file.Length && known.Written == file.LastWriteTimeUtc) return known.Kind;
-        Span<byte> head = stackalloc byte[16];
-        using (var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1)) stream.ReadAtLeast(head, 16, throwOnEndOfStream: false);
-        var kind = head.SequenceEqual("SQLite format 3\0"u8) ? "SQLite" : null;
+        Span<byte> head = stackalloc byte[64];
+        using (var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1)) stream.ReadAtLeast(head, 64, throwOnEndOfStream: false);
+        // (LiteDB writes its name into its first page: a `.db` of it was read as a text of columns at fixed places.)
+        var kind = head[..16].SequenceEqual("SQLite format 3\0"u8) ? "SQLite" : head.IndexOf("** This is a LiteDB file **"u8) >= 0 ? "LiteDB" : null;
         _databases[file.FullName] = (file.Length, file.LastWriteTimeUtc, kind);
         return kind;
     }

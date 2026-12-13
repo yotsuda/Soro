@@ -108,6 +108,15 @@ public sealed partial class Workbook
     internal static bool IsLevel(string text) => LevelRank(text) != null;
     static int? LevelRank(string text) => Array.FindIndex(LogLevels, l => l.Level == text) is >= 0 and var i ? i : null;
 
+    // A length of time to the smallest part its format writes, the nearest: 18.867s as `s秒` is 19秒, as a quote says it
+    // (it was 18秒, cut off, beside a 19s of the same length on the same page). DESIGN.md §11.140.
+    static TimeSpan Rounded(TimeSpan span, string format)
+    {
+        var plain = Regex.Replace(format, @"\\.|'[^']*'|""[^""]*""", "");
+        long unit = plain.IndexOfAny(['f', 'F']) >= 0 ? 0 : plain.Contains('s') ? TimeSpan.TicksPerSecond : plain.Contains('m') ? TimeSpan.TicksPerMinute : plain.Contains('h') ? TimeSpan.TicksPerHour : plain.Contains('d') ? TimeSpan.TicksPerDay : 0;
+        return unit == 0 ? span.Duration() : new TimeSpan((long)Math.Round(span.Duration().Ticks / (double)unit, MidpointRounding.AwayFromZero) * unit);
+    }
+
     // A format of a length of time as .NET writes it, with the letters that are no part of it quoted for it (`d日h時間`).
     static string SpanFormat(string format)
     {
@@ -214,7 +223,7 @@ public sealed partial class Workbook
                         DateTimeValue t when format != null => t.T.ToString(format, CultureInfo.InvariantCulture),
                         // (A length of time in words: text(再開 - 停止, "d日h時間") is 6日13時間. The letters of no part of it
                         // are written as they are, without the quotes .NET asks for. DESIGN.md §11.112.)
-                        SpanValue span when format != null => (span.S < TimeSpan.Zero ? "-" : "") + span.S.ToString(SpanFormat(format), CultureInfo.InvariantCulture),
+                        SpanValue span when format != null => (span.S < TimeSpan.Zero ? "-" : "") + Rounded(span.S, format).ToString(SpanFormat(format), CultureInfo.InvariantCulture),
                         BoolValue b => b.B ? "true" : "false",
                         var other => Format(other),
                     });

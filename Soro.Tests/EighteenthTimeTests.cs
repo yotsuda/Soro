@@ -182,7 +182,7 @@ public class EighteenthTimeTests
         Assert.True(groups.IndexOf("#SR307, v of Svc", StringComparison.Ordinal) < groups.IndexOf("In the book, as a pivot", StringComparison.Ordinal));
         // Of rows listed: once for the rows of the same mistake, with the first.
         var rows = Asked(wb, "robot show 時刻, v = if(発信 = \"Js\", 版, only(版 by 発信)) where 重さ = \"Info\" sort 発信");
-        Assert.Contains("#SR307, v of row 1 and of 4 more: only(版) is of rows", rows);
+        Assert.Contains("#SR307, v of row 'Robot.log:1' and of 4 more: only(版) is of rows", rows);
         // Nothing wrong, nothing said.
         Assert.DoesNotContain("#SR", Asked(wb, "robot show v = first(版), n = count() by 発信"));
     }
@@ -228,7 +228,7 @@ public class EighteenthTimeTests
         // Said as it was asked, its columns too; a cell of a column that fails, before the lines to keep.
         Assert.StartsWith("robot col 所要 = timespan(match(内容, \"Duration:([\\d:.]+)\")), 遅い = (所要 ?? 0s) > 1s show count() where 遅い by 版 sort 版 — 2 groups", grouped);
         var wrong = Asked(wb, "robot col 倍 = number(版) * 2 show n = count(), s = sum(倍) by 発信");
-        Assert.Contains("\n  #SR303, s of Svc: '25.9.0' is not a number\n  SR303, col 倍 = number(版) * 2: '25.9.0' is not a number [6 rows, first 1]\nIn the book, under `table robot`:\n  col 倍 = number(版) * 2\nIn the book, as a pivot:", wrong);
+        Assert.Contains("\n  #SR303, s of Svc: '25.9.0' is not a number\n  SR303, col 倍 = number(版) * 2: '25.9.0' is not a number [6 rows, first 'Robot.log:1']\nIn the book, under `table robot`:\n  col 倍 = number(版) * 2\nIn the book, as a pivot:", wrong);
         // A column of the table, not of the rows asked: a window in it is over the table whole, as the book's is.
         var window = Asked(wb, "robot col 回 = runs(時刻 gap 5min) show 時刻, 回 where 発信 = \"Js\"");
         Assert.Matches(@"10:00:20\s+1\s", window);

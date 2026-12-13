@@ -26,7 +26,9 @@ public sealed partial class Workbook
     {
         text = text.Trim();
         if (TopLevel(text, " around ") is not (>= 0 and var at) || RowParts(text[..at]) is not var (table, show, where)) return null;
-        return AroundSaid.Match(text[(at + 8)..]) is { Success: true } m ? (table, show, where, m.Groups[1].Value, m.Groups[2].Value) : null;
+        return AroundSaid.Match(text[(at + 8)..]) is { Success: true } m ? (table, show, where, m.Groups[1].Value, m.Groups[2].Value)
+            // (No length of time after the moments: said with how it is written, not as a word that cannot be read.)
+            : (table, show, where, text[(at + 8)..].Trim(), "");
     }
     static readonly Regex AroundSaid = new(@"^(.+?)\s+((?:within|before|after)\s+.+)$", RegexOptions.CultureInvariant);
 
@@ -314,12 +316,23 @@ public sealed partial class Workbook
         }
         if (TimeColumn(t) is not { } time) { said = $"'{t.Name}' has no column of times to look about those moments by"; return null; }
         var moments = new List<DateTime>();
-        foreach (var part in TopLevelParts(momentsSaid).Select(p => p.Trim().TrimStart('(').TrimEnd(')').Trim()))
+        foreach (var whole in TopLevelParts(momentsSaid).Select(p => p.Trim()))
         {
+            // (`ジョブ.開始 where 終了 = empty`, `(ジョブ where 終了 = empty).開始`: the rows of that table a condition keeps.
+            // "What did not end" was asked of a pair at once, and the times were typed by hand. DESIGN.md §11.140.)
+            string? narrowing = null;
+            string part = whole;
+            if (Regex.Match(whole, @"^\(\s*([\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)\)\s*\.\s*([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } inner)
+                (part, narrowing) = ($"{inner.Groups[1].Value}.{inner.Groups[3].Value}", inner.Groups[2].Value.Trim());
+            else if (Regex.Match(whole, @"^([\p{L}_][\p{L}\p{Nd}_]*\.[\p{L}_][\p{L}\p{Nd}_]*)\s+where\s+(.+)$") is { Success: true } after)
+                (part, narrowing) = (after.Groups[1].Value, after.Groups[2].Value.Trim());
+            part = part.TrimStart('(').TrimEnd(')').Trim();
             if (Regex.Match(part, @"^([\p{L}_][\p{L}\p{Nd}_]*)\.([\p{L}_][\p{L}\p{Nd}_]*)$") is { Success: true } of && FindTable(of.Groups[1].Value) is { } other && other.Find(of.Groups[2].Value) is { } column)
             {
                 AllCellsOf(other, column);
-                moments.AddRange(Listed(other).Select(r => GetCell(other, r, column)).OfType<DateTimeValue>().Select(v => v.T));
+                IEnumerable<int> its = Listed(other);
+                if (narrowing != null) { if (Kept(other, narrowing, its, out said) is { } kept) its = kept; else return null; }
+                moments.AddRange(its.Select(r => GetCell(other, r, column)).OfType<DateTimeValue>().Select(v => v.T));
                 continue;
             }
             if (Evaluate(part) is DateTimeValue { T: var at }) { moments.Add(at); continue; }
@@ -697,7 +710,11 @@ public sealed partial class Workbook
                 Formula formula;
                 try { formula = ExprParser.Parse(named.Success ? named.Groups[2].Value : name); }
                 catch (SyntaxException ex) { said = $"cannot read '{name}': {ex.Message}"; return false; }
-                var shown = new Column(named.Success ? named.Groups[1].Value : name, ColumnKind.Data) { Shows = formula };
+                // (What only cuts a column, `left(firstLine(内容), 150)`, is headed by the column: a table of a page was
+                // headed by the formula. Not where the column is shown beside it, or twice so. DESIGN.md §11.140.)
+                string heading = named.Success ? named.Groups[1].Value : name;
+                if (!named.Success && CutOf(formula.Root) is { } cut && t.Find(cut) != null && only.All(c => c.Name != cut) && !TopLevelParts(list).Any(n => n.Trim() == cut)) heading = cut;
+                var shown = new Column(heading, ColumnKind.Data) { Shows = formula };
                 made.Add((shown, formula));
                 only.Add(shown);
                 continue;
@@ -723,6 +740,13 @@ public sealed partial class Workbook
         }
         return true;
     }
+
+    // The column a formula only cuts: `left(内容, 150)`, `firstLine(内容)`, `trim(left(firstLine(内容), 80))`.
+    static string? CutOf(Expr e) => e switch
+    {
+        CallExpr { Name: "left" or "right" or "mid" or "firstLine" or "trim", Args: [var of, ..] } => of is PathExpr { Segs: [NameSeg name] } ? name.Name : CutOf(of),
+        _ => null,
+    };
 
     // What stands for the column `at` a question names: no formula says where a row is written; the place is asked of
     // the row (PlaceName), where the formulas of the others are worked out.
@@ -972,7 +996,7 @@ public sealed partial class Workbook
     string? Saying(Value v) => v switch
     {
         DateTimeValue { T: var at } when Decl.Times is { } times => at.ToString(times, System.Globalization.CultureInfo.InvariantCulture),
-        SpanValue { S: var span } when span != TimeSpan.Zero => SpanSaid(span),
+        SpanValue { S: var span } when span != TimeSpan.Zero => SpanSaid(span, Decl.Spans),
         _ => null,
     };
 

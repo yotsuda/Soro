@@ -25,7 +25,7 @@ public class LogReadingTests
         Assert.Equal(("全体", "日時"), (said.Table, said.Column));
         Assert.StartsWith("robot = datetime(left(時刻, 19)", said.Message);
         Assert.Contains("left needs a text, but '時刻' is a date and time", said.Message);
-        Assert.EndsWith("[3 rows of robot, first 1]", said.Message);
+        Assert.EndsWith("[3 rows of robot, first 'Robot.log:1']", said.Message);
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public class LogReadingTests
         // (ERROR of the robot and Error of Studio are one level written two ways: compared as one, by level(). DESIGN.md §11.114.)
         Assert.Contains("\"ERROR\" and \"Error\" are one level written two ways", wb.Query("u show 重さ where 重さ = \"Error\""));
         var shown = wb.Query("u show 重さ, left(内容, 10), n = len(内容) where level(重さ) = \"Error\" and 内容 has \"NU1301\"");
-        Assert.Contains("left(内容, 10)", shown);
+        Assert.Matches(@"重さ\s+内容\s+n\s+at", shown);      // (headed by the column it cuts: DESIGN.md §11.140)
         Assert.Matches(@"Error\s+NU1301 fai\s+11", shown);
         Assert.Contains("error", wb.Query("u show 重さ, left(無い, 3)"));
     }

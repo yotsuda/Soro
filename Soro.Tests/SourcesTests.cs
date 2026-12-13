@@ -208,7 +208,7 @@ public class SourcesTests
         foreach (var word in Soro.Syntax.BookParser.MarginWords) Assert.Empty(Unknown(word + "\n"));
         foreach (var word in Soro.Syntax.BookParser.TableWords) Assert.Empty(Unknown($"table t from a.csv\n  {word}\n"));
         foreach (var word in Soro.Syntax.BookParser.PivotWords) Assert.Empty(Unknown($"table t from a.csv\n\npivot p from t\n  {word}\n"));
-        Assert.Contains("folder, zone, times, readonly", Assert.Single(Unknown("fodler \"C:/logs\"\n")));
+        Assert.Contains("folder, zone, times, spans, readonly", Assert.Single(Unknown("fodler \"C:/logs\"\n")));
     }
 
     [Fact]

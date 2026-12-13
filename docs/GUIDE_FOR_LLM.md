@@ -102,6 +102,7 @@ At the left edge:
 | `test WORDS` | what the book must come to with given values (`given`, `expect`): section 8 |
 | `readonly` (under a table; at the margin for the whole book) | the reader does not change its cells from the preview (a person types into the cells of the data there; write it for data that must stay as it is) |
 | `hide A, B*` (under a table or a pivot) | columns it does not show (the shorter way when few are to be hidden); with `show`, taken from what `show` gives. They are still calculated with |
+| `spans "d日h時間m分s秒"` (at the margin) | the words a length of time is said with where a text quotes one (days, hours, minutes, seconds, each after its letter): `{{ 所要 }}` is then 5分24秒, its two largest parts, the smaller rounded. Without it: `5min 24s` |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `pair NAME from TABLE` | what the rows of a log begin and end, a row for each beginning. Under it: `start 開始 = CONDITION` (the rows that begin; the column holds their time), `end 終了 = CONDITION` (the rows that end; the column holds the time of the next that ends the row, of the same `by`, before another begins: empty where none does), `by COLUMN, …` (what the two have alike, a job's id; left out: the next row that ends), `time COLUMN` (the column of times, where the source's `format` names none as `{…:datetime}`: rows of JSON, a CSV file). `col 所要 = 終了 - 開始` is empty where it did not end. The other columns are those of the row that begins (shown: `by`, the two times, its `col`s; `show *` for all). `where`, `sort`, `top`, `show`, `hide`, `total`, `check`, `warn`, `mark`, `note` as under a table. Ends with nothing begun before them are counted (SR262) |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
@@ -114,7 +115,7 @@ Under `table`:
 |---|---|
 | `key COLUMN, …` | the column(s) that name a row; a repeated key is an error |
 | `col NAME : TYPE` | the type of a column of the data |
-| `col NAME = EXPRESSION` | a calculated column, for every row; `: TYPE` after it checks the result. A condition as a column in parentheses, so the `=` that names it is not read with the one that compares: `col RobotJS接続失敗 = (元 = "robot" and 例外 has "Connect timed out")` |
+| `col NAME = EXPRESSION` | a calculated column, for every row; `: TYPE` after it checks the result. A condition as a column: `col RobotJS接続失敗 = (元 = "robot" and 例外 has "Connect timed out")`; without the parentheses it is read the same (the first `=` names the column), they are for the reader |
 | `total COLUMN, …` | columns shown in the total row |
 | `check EXPRESSION`, `warn EXPRESSION` | checked for every row (`check "LABEL" EXPRESSION` as above) |
 | `- a, b` | a row of an inline table: the key columns first, then the `col` lines without a formula, in order |
@@ -135,7 +136,7 @@ without a type takes the narrowest one all its cells fit.
   expressions, so `予算表[月, 科目].予算` works too; a pivot's row alike, of its `rows`, a calculated one too:
   `サービス稼働["UiPath.Service.UserHost", "25.10.19.0"].最初`; `稼働[1].終了`, the first run), `COLUMN.COLUMN`
   (from a column typed as a table to a column of the row it names). In a text, a time short: `{{ text(稼働[1].終了,
-  "MM-dd HH:mm") }}`; a length of time in words: `{{ text(稼働[2].開始 - 稼働[1].終了, "d日h時間") }}` (6日13時間: each part is cut, not rounded, so 6日13時間56分 is so too; write the next part when it counts, `"d日h時間m分"`).
+  "MM-dd HH:mm") }}`; a length of time in words: `{{ text(稼働[2].開始 - 稼働[1].終了, "d日h時間") }}` (6日14時間 for 6 days 13:56: to the nearest of the smallest part written, as a quote says a length; `"d日h時間m分"` for 6日13時間56分). The words every quoted length is said with, once for the book: `spans "d日h時間m分s秒"` at the margin (then `{{ 所要 }}` is 5分24秒, its two largest parts).
 - Functions: `if(c, a, b)`, and with more ways a condition and its value each, the last what is left: `if(level has "err", "Error", level has "warn", "Warn", level)`; `round(n, digits)`, `abs(n)`.
 - Texts within a text, large and small letters alike: `内容 has "timeout"`, `内容 starts "Started "`, `内容 ends ".dll"`, each with `not` (`内容 not has "Heartbeat"`), and any of several in parentheses, `内容 has ("timed out", "refused")`, `内容 not has ("Heartbeat", "Connect timed out")` (none of them). The 内容 of a log holds the lines under its row too (a stack trace, the body of an answer): `内容 has "429"` finds those whose trace says it as well; `firstLine(内容) has "429"` the row's own line alone. A number or a short word as a word of its own, not inside another: `内容 has word "429"` (`HTTP response 429`, not `Duration 14290ms`).
 - One of several: `重さ in ("Error", "Warn")`, `重さ not in ("Info")` (as SQL). Levels are texts:

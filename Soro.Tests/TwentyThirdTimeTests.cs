@@ -1,0 +1,90 @@
+using System.Text;
+
+namespace Soro.Tests;
+
+/// <summary>What the 23rd trial reported (Soro-Lab r23, DESIGN.md §11.140).</summary>
+public class TwentyThirdTimeTests
+{
+    const string Log = "2026-12-01 10:00:00 [INFO] job a start\n2026-12-01 10:00:06 [WARN] slow\n2026-12-01 10:00:18.867 [INFO] job a end\n"
+        + "2026-12-01 10:05:00 [INFO] job b start\n2026-12-01 10:05:01 [ERROR] failed\n2026-12-01 10:10:24 [INFO] job c start\n2026-12-01 10:10:30 [INFO] job c end\n";
+    const string Book = "table app from app.log\n  format \"{時刻:datetime} [{重さ}] {内容}\"\n  col 名 = match(内容, \"job (\\w)\")\n"
+        + "pair ジョブ from app\n  by 名\n  start 開始 = 内容 ends \"start\"\n  end 終了 = 内容 ends \"end\"\n  col 所要 = 終了 - 開始\n";
+
+    static Workbook Calc(string more = "", string before = "")
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "app.log"), Log, new UTF8Encoding(false));
+        return new Workbook(before + Book + more, dir);
+    }
+
+    static string Asked(Workbook wb, string question) => wb.Query(question).Replace("\r\n", "\n").TrimEnd();
+    static string Q(Workbook wb, string text) => wb.Embed(text).Replace("\r\n", "\n").Trim();
+
+    [Fact]
+    public void The_moments_looked_about_are_the_rows_of_a_table_a_condition_keeps()
+    {
+        var wb = Calc();
+        // ("What did not end" was asked of a pair at once: `unexpected 'where'`, and five times were typed by hand.)
+        foreach (var asked in new[] { "app around ジョブ.開始 where 終了 = empty within 2s", "app around ジョブ.開始 where ジョブ.終了 = empty before 1s after 2s", "app around (ジョブ where 終了 = empty).開始 within 2s" })
+        {
+            var said = Asked(wb, asked);
+            Assert.Contains("of 1 moments", said);
+            Assert.Contains("failed", said);
+            Assert.DoesNotContain("slow", said);
+        }
+        // With a condition of the rows looked through before it, and in a page.
+        Assert.Contains("1 rows within 2s of 1 moments", Asked(wb, "app where 重さ = \"ERROR\" around ジョブ.開始 where 終了 = empty within 2s"));
+        Assert.Equal("| 内容 |\n|---|\n| job b start |\n| failed |", Q(wb, "{{ app show 内容 around ジョブ.開始 where 終了 = empty within 2s }}"));
+        // What is wrong with the condition is said; and moments with no length of time after them, with how it is written.
+        Assert.Contains("unknown name '無い'", Asked(wb, "app around ジョブ.開始 where 無い = empty within 2s"));
+        Assert.Contains("after the moments, a length of time: `within 30s`", Asked(wb, "app around ジョブ.開始 where 終了 = empty"));
+    }
+
+    [Fact]
+    public void A_length_of_time_is_said_one_way_on_a_page_with_the_words_the_book_gives()
+    {
+        // (The same 18.867 seconds stood on one page as `19s`, quoted, and as `18秒`, of text(…, "s秒"): cut off.)
+        var wb = Calc();
+        Assert.Equal("19s and 19秒", Q(wb, "{{ first(ジョブ).所要 }} and {{ text(first(ジョブ).所要, \"s秒\") }}"));
+        Assert.Contains("=> \"0分19秒\"", Asked(wb, "text(18.867s, \"m分s秒\")"));
+        Assert.Contains("=> \"18.867\"", Asked(wb, "text(18.867s, \"s\\.fff\")"));
+        // `spans`: the words a quote says a length with, its two largest parts as ever; a time as `times` says.
+        var words = Calc(before: "spans \"d日h時間m分s秒\"\n", more: "value 長 = 6d + 13h + 56min\nvalue 中 = 5min + 24s\n");
+        Assert.True(words.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", words.Diagnostics.Select(d => d.Message)));
+        Assert.Equal("19秒, 6日14時間, 5分24秒, 5分", Q(words, "{{ first(ジョブ).所要 }}, {{ 長 }}, {{ 中 }}, {{ 中 - 24s }}"));
+        Assert.Contains("| 6秒 |", Q(words, "{{ ジョブ show 所要 where 名 = \"c\" }}"));
+        // What `spans` lacks is said with how it is written.
+        Assert.Contains(Calc(before: "spans \"h時間m分\"\n").Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains("each after its letter: spans \"d日h時間m分s秒\""));
+    }
+
+    [Fact]
+    public void What_only_cuts_a_column_is_headed_by_the_column_and_a_row_of_a_log_is_named_by_its_place()
+    {
+        var wb = Calc("  warn \"始まったものは終わる\" 終了 != empty\n");
+        // (A table of a page was headed `left(firstLine(内容), 150)`.)
+        Assert.StartsWith("| 時刻 | 内容 |", Q(wb, "{{ app show 時刻, left(firstLine(内容), 5) top 1 }}"));
+        Assert.Matches(@"\n  内容\s+at\n  job a", Asked(wb, "app show trim(left(内容, 5)) top 1"));
+        // Not beside the column itself, nor twice, nor of what is made of it otherwise.
+        Assert.Contains("left(内容, 3)", Asked(wb, "app show 内容, left(内容, 3) top 1"));
+        Assert.Contains("upper(内容)", Asked(wb, "app show upper(内容) top 1"));
+        // (SR402 said `row 2` of a table made of a log: where the row is written opens it.)
+        Assert.Contains("does not hold for 1 of 3 rows: app.log:4 (終了 = empty)", Assert.Single(wb.Diagnostics, d => d.Code == "SR402").Message);
+    }
+
+    [Fact]
+    public void A_file_of_bytes_is_said_to_be_no_text_in_a_line()
+    {
+        var dir = TestDirs.New();
+        // (A LiteDB `.db` was read as a text of columns at fixed places, and 81 KB of it given back.)
+        var lite = new byte[8192];
+        Encoding.ASCII.GetBytes("** This is a LiteDB file **").CopyTo(lite, 25);
+        File.WriteAllBytes(Path.Combine(dir, "data.db"), lite);
+        var said = Inspector.Describe(Path.Combine(dir, "data.db"));
+        Assert.StartsWith("data.db is a LiteDB database, which Soro does not read", said);
+        Assert.DoesNotContain('\n', said);
+        File.WriteAllBytes(Path.Combine(dir, "blob.dat"), [.. Enumerable.Range(0, 5000).Select(i => (byte)(i % 7 == 0 ? 0 : 65 + i % 20))]);
+        var blob = Inspector.Describe(Path.Combine(dir, "blob.dat"));
+        Assert.StartsWith("blob.dat is no text (a binary file)", blob);
+        Assert.DoesNotContain('\n', blob);
+    }
+}

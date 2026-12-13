@@ -228,7 +228,8 @@ table 全体 from studio, robot, oidc, 実行
 
 - By a condition, under the table: `mark 重さ = "Error"`, `mark 内容 has "timeout"`.
 - One row, at the margin of the book: `mark at db.csv:2, web.log:2`. It marks that row in every table
-  that reads the file. Copy the place as `at` gives it, with its folder (a name found in several
+  that reads the file (a `mark NAME = first(robot where …)` too: the row is starred in `robot` and in
+  `全体`). Copy the place as `at` gives it, with its folder (a name found in several
   folders is not enough: SR235).
 - A row a finding rests on, by a name: `mark 起動失敗 = first(全体 where 内容 has "RegisterListenerPort
   timed out")` at the margin; then `起動失敗.時刻`, `起動失敗.at`. A row by its place, in a formula:
@@ -239,6 +240,7 @@ table 全体 from studio, robot, oidc, 実行
 | each marked row with the rows of every source about it | `全体 marked within 30s` (`*` on the marked ones) |
 | with so many rows before and after | `全体 marked 5` |
 | the rows about moments | `全体 around 終わらないジョブ.開始 within 30s` (a column of times: each row a moment), `全体 around 2026-11-12 14:53:22, 2026-11-13 10:19:01 within 30s` |
+| the rows of a table a condition keeps, as the moments | `全体 around ジョブ.開始 where 終了 = empty within 30s` (what did not end; or `around (ジョブ where 終了 = empty).開始`) |
 | more after than before | `… before 10s after 3min` |
 | a source left out, only the errors | `全体 where 元 != "uia" marked within 30s`, `全体 where 重さ >= "Error" around … within 30s` |
 | the columns to see | `全体 show 時刻, 元, 内容 where … around …` |
@@ -277,6 +279,11 @@ pair ジョブ from 実行
 ```
 
 - Not ended: `ジョブ where 終了 = empty`. The rest is in "Logs: lines that took long", 2.
+- The next error of each, not one of what began after it: `col 次の開始 = next(開始)` under the pair,
+  then `first(全体 where 重さ >= "Error" after 開始 before 次の開始)` (`before` with nothing: no end). A
+  length of time (`within 1min`) is a guess.
+- `after` and `before` take a row (`after 印`, a mark; `after first(ジョブ)`), a time (`after 開始`, a
+  column of this row; `after max(終わらない.開始)`), or a time written out.
 - Say what begins and ends by a column only those rows fill (`soro_inspectFile` says which), a
   state or an event's name: the words of a message are of the language of the machine.
 - Then look at every source about each: `全体 around 終わらない.開始 before 10s after 3min`. **And the

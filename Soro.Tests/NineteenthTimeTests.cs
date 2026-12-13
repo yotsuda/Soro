@@ -368,7 +368,8 @@ public class NineteenthTimeTests
         Assert.Equal(["0", "0", "1", "0", "1"], Enumerable.Range(0, 5).Select(r => Cell(wb, "日別", r, "数")));
         Assert.Equal(["", "", "1", "0", "1"], Enumerable.Range(0, 5).Select(r => Cell(wb, "日別", r, "心拍")));
         // The parts of a length of time are cut, not rounded: the next part says the rest.
-        Assert.Contains("=> \"6日13時間\"", Asked(wb, "text(2026-12-07 13:56:00 - 2026-12-01 00:00:00, \"d日h時間\")"));
+        // (To the nearest of its smallest part, as a quote says a length: cut off, `18秒` stood beside `19s`. DESIGN.md §11.140.)
+        Assert.Contains("=> \"6日14時間\"", Asked(wb, "text(2026-12-07 13:56:00 - 2026-12-01 00:00:00, \"d日h時間\")"));
         Assert.Contains("=> \"6日13時間56分\"", Asked(wb, "text(2026-12-07 13:56:00 - 2026-12-01 00:00:00, \"d日h時間m分\")"));
     }
 

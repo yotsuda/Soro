@@ -226,7 +226,9 @@ public static class Inspector
         var name = Path.GetFileName(path);
         // (A database: no rows Soro reads, said at once, not left for the reader to judge. DESIGN.md §11.109.)
         if (Workbook.Database(new FileInfo(path)) is { } database)
-            return $"{name} is a {database} database, which Soro does not read: leave it out, or export its tables to CSV (sqlite3 {name} -csv -header \"select * from TABLE\" > TABLE.csv) and read those.";
+            return $"{name} is a {database} database, which Soro does not read: leave it out, or export its tables to CSV ({(database == "LiteDB" ? "LiteDB Studio or LiteDB.Shell: each collection as JSON or CSV" : $"sqlite3 {name} -csv -header \"select * from TABLE\" > TABLE.csv")}) and read those.";
+        // (Bytes that are no text: said in a line, not read as columns at fixed places, 81 KB of it given back.)
+        if (Binary(path)) return $"{name} is no text (a binary file): Soro reads CSV, TSV, rows of JSON, logs written as text and texts of columns at fixed places. Leave it out, or export what it holds to one of those.";
         // A log whose lines mostly start with a time, with something after the time that is not an object of JSON
         // (`10:00:01.100 #0001 GET …`, the headers and bodies of answers between): a text, though some lines hold JSON.
         // Not the log of a robot, where a time and a level stand before each object.
@@ -418,6 +420,16 @@ public static class Inspector
             }
         }
         return null;
+    }
+
+    // Whether a file is bytes and no text: a NUL among its first bytes, and no mark of UTF-16 or UTF-32 before them.
+    static bool Binary(string path)
+    {
+        var head = new byte[4096];
+        int n;
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1)) n = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        if (n >= 2 && (head[0] == 0xFF && head[1] == 0xFE || head[0] == 0xFE && head[1] == 0xFF)) return false;
+        return head.AsSpan(0, n).IndexOf((byte)0) >= 0;
     }
 
     internal static string KindOf(string text) =>

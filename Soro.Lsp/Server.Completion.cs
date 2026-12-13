@@ -99,6 +99,7 @@ public sealed partial class Server
         ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
         ("folder", "folder \"C:/logs\": the folder the files a table names (from …) are found in, when their path is not whole"),
         ("zone", "zone +09:00: the zone of the book's times that are written without one (each table may say its own)"),
+        ("spans", "spans \"d日h時間m分s秒\": the words a length of time is said with where a text quotes one (5分24秒 for 5min 24s)"),
         ("times", "times \"MM-dd HH:mm:ss\": how a time is written where a text quotes one alone ({{ 印.時刻 }}); text(時刻, \"…\") says another for one quote"),
         ("mask", "mask secrets: what looks like a token or a password is hidden wherever the book is shown, its tables, values, texts and findings (a column is masked under its table)"),
         ("mark", "mark at FILE:LINE: rows of files that are bookmarked, in every table that reads them (a mark by a condition stands under its table)"),
