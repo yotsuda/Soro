@@ -1393,15 +1393,12 @@
         const all = tabsOf();
         tabs.hidden = all.length === 0 && !book;
         tabs.replaceChildren();
-        // Before the first tab, where there are many: a button for the list of them all (a book of fifty tables showed
-        // eight of their tabs, and the page of what was found, written after them, stood where nobody scrolled to).
-        // (Beside the tabs, not among them: held at the left of what scrolls, the tabs passed under it and to its left,
-        // and its own words were lost among theirs.)
-        tabsList.hidden = all.length <= MOST_TABS_SEEN;
-        if (!tabsList.hidden) {
-            tabsList.textContent = '≡ ' + all.length;
-            tabsList.title = say('tabsAll', all.length);
-        }
+        // Before the first tab, where they do not all fit: a button for the list of them all (a book of fifty tables
+        // showed eight of their tabs, and the page of what was found, written after them, stood where nobody scrolled
+        // to). (Beside the tabs, not among them: held at the left of what scrolls, the tabs passed under it and to its
+        // left, and its own words were lost among theirs.) Whether they fit is asked when they are laid out: fitTabs.
+        tabsList.textContent = '≡ ' + all.length;
+        tabsList.title = say('tabsAll', all.length);
         for (const one of all) {
             if (one.table) {
                 const t = one.table;
@@ -1450,8 +1447,9 @@
         // which could not be scrolled out from under it.)
         if (headFold.parentNode !== tabsBar) tabsBar.append(headFold);
         // (The tab shown is in sight: chosen from the list, or of a book opened at one far along.)
+        fitTabs();
         const on = tabs.querySelector('.tab.on');
-        if (on && all.length > MOST_TABS_SEEN) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (on && !tabsList.hidden) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
 
     // ---- every tab of the book, to go to one ----
@@ -1459,7 +1457,18 @@
     // The list under the button before the tabs: the pages first (what was found), then the tables, the pivots and the
     // charts, each in the order of the book; a box over it to find one by its name. One chosen is shown, and its tab
     // brought into sight. (As the list of the files a book reads: DESIGN.md §11.80, §11.150.)
-    const MOST_TABS_SEEN = 8;
+    // The button is there when the tabs do not all fit the width of the pane, and not when they do: by how many they
+    // were (more than eight), seven tabs of long names in a narrow pane had none, and nine short ones in a wide pane
+    // had one. Asked with the button away (its room is the tabs' then), each time the tabs are made and the pane is
+    // made wider or narrower. DESIGN.md §11.150.
+    function fitTabs() {
+        const was = tabsList.hidden;
+        tabsList.hidden = true;
+        const over = !tabs.hidden && tabs.childElementCount > 1 && tabs.scrollWidth > tabs.clientWidth + 1;
+        tabsList.hidden = !over;
+        if (!over && !was && !tabsMenu.hidden) closeTabs();
+    }
+    new ResizeObserver(() => fitTabs()).observe(tabs);
     const tabsMenu = el0('div', 'tabsMenu');
     tabsMenu.hidden = true;
     tabsMenu.tabIndex = -1;
