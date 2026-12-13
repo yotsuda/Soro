@@ -225,16 +225,28 @@ public static partial class BookWriter
                 if (!other.Contains(name) && Says(said[(said.IndexOf('=') + 1)..], other)) more = other.Add(name);
         }
         var changed = now.Tables.Where(b => !was.Tables.TryGetValue(b.Key, out var old) || old != b.Value || Says(b.Value, other)).Select(b => b.Key).ToHashSet();
-        var same = changed.Count > 0 || was.Tables.Count != now.Tables.Count ? []
-            : now.Pages.Where(p => was.Pages.TryGetValue(p.Key, out var old) && old == p.Value && !Says(p.Value, other)).Select(p => p.Key).ToHashSet();
-        // (A table made from a changed one: its rows are other rows now.)
+        // (A table made from a changed one: its rows are other rows now. And one whose lines say a changed one, a formula
+        // over its rows or a `join`.)
         for (bool more = true; more;)
         {
             more = false;
             foreach (var t in wb.Tables)
-                if (!changed.Contains(t.Name) && (t.Decl.SourceTable is { } from && changed.Contains(from) || t.Decl.Parts.Any(p => !p.IsFile && changed.Contains(p.Source))))
+                if (!changed.Contains(t.Name) && (t.Decl.SourceTable is { } from && changed.Contains(from) || t.Decl.Parts.Any(p => !p.IsFile && changed.Contains(p.Source))
+                        || now.Tables.TryGetValue(t.Name, out var lines) && Says(lines, changed)))
                     more = changed.Add(t.Name);
         }
+        // The pages that are as they were: their lines the same, and they say none of what is other now: a table changed
+        // (or taken away), a name changed, a name made of either. (Every page was given again, whole, when an edit changed
+        // one table and another page: what the edit did was looked for among pages that said the same as before.
+        // DESIGN.md §11.127.)
+        var moved = new HashSet<string>(changed.Concat(was.Tables.Keys.Where(t => !now.Tables.ContainsKey(t))).Concat(other));
+        for (bool more = true; more;)
+        {
+            more = false;
+            foreach (var (name, said) in now.Names)
+                if (!moved.Contains(name) && Says(said[(said.IndexOf('=') + 1)..], moved)) more = moved.Add(name);
+        }
+        var same = now.Pages.Where(p => was.Pages.TryGetValue(p.Key, out var old) && old == p.Value && !Says(p.Value, moved)).Select(p => p.Key).ToHashSet();
         return (changed, same);
     }
 

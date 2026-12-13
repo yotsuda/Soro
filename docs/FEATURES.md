@@ -204,7 +204,7 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   are the columns; a line not found goes on the row above, as a stack trace stays with its error).
   `soro inspect` tells such a file and gives a pattern to start from; of a pattern of files
   (`soro inspect "Logs/*_Execution.log"`) it says whether one table reads them all. In a `format`, a
-  name is one column (written twice, it is said), and `{_}` is what is read and not kept.
+  name is one column (written twice, it is said), and `{_}` is what is read and not kept. A format that reads none of the lines is said as that, with the first line, and the book is not written so.
 - **Text in a formula**: `text`, `number`, `date`, `datetime` (with a format), `len`, `trim`, `lower`,
   `upper`, `left`, `right`, `mid`, `replace`, `match` (a regular expression). A time is written
   `2027-01-05 10:00:00` as well as with a `T`.
@@ -215,6 +215,13 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **One of the values of a group**: `only(版)` is the one value its rows hold, and says so with the
   rows when they hold two (the version of a run that changed within it); `first(版)` and `last(版)`
   take one by the order of the rows. (`max` of texts goes by their letters: `25.9.0` above `25.10.0`.)
+- **Questions of groups and of rows**: `soro query BOOK "TABLE show n = count() by COLUMN having n > 10"`
+  keeps the groups a condition holds of, said by the names of what is shown; a list of rows is put in
+  order by a name `show` gives a formula (`show 時刻, 長 = len(内容) sort 長 desc`). `lineCount()` is how
+  many lines of its file a row is, with those under it: how much of a log one exception takes.
+- **What was not looked at is said**: a text cut at 500 characters is not searched past the cut, and a
+  question says so, be the search in a column's formula. What a page asks in `{{ }}` and is not
+  answered is a finding with its line.
 - **What can be written is offered in the order of the alphabet**, wherever it is offered.
 - **Scenarios and tests**: `scenario NAME` gives values of the book other numbers, and the scenarios
   are laid out side by side with the book as written (the table `scenarios`: the values that come

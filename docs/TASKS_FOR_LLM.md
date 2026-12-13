@@ -79,7 +79,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    out before the pattern with `lines "^\d{2}:\d{2}:\d{2}"` (it gives the line). What goes on a row is cut at
    500 characters (memory: a log's bodies would be held whole): the cell ends `… cut at 500 characters`,
    the finding SR255 says how many rows are, and a question that searches such a column says `(Not looked
-   through: …)` before its answer. **A 0 under that line is no proof of absence.** A row whole, as
+   through: …)` before its answer, be it through a column whose formula does the searching (`col 当 =
+   内容 has "…"`, of the book or of the question). **A 0 under that line is no proof of absence**, nor
+   is a "no" of such a column on a row that was cut. A row whole, as
    the file has it (a stack trace deeper than that): `soro_query` `全体 at Robot.log:69864` (the line
    the column `at` gives). A day that is only in the name of the file or its folder
    (`2025-11-30_Orch1.log`): `day fileDate()` under the table, beside a `format` that reads the time
@@ -139,7 +141,10 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    same with `[RobotService.ConnectOrchestrator] [] [00-80e1…]` after it): `[{操作}]?` reads one that
    some lines write, empty in the others. Do not copy a format of other logs: soro_inspectFile gives
    the format of these lines, its `[{タグN}]?` counted over them, and a column no line fills is said
-   (SR239: a `[{x}]?` copied from an example was empty on every row).
+   (SR239: a `[{x}]?` copied from an example was empty on every row). A format that reads no line at
+   all is refused, with the first line to hold against it (SR256); there is no `[{タグ}]*`.
+   **How much of a log a kind of row takes**: `col 行数 = lineCount()` (the row's own line and those
+   under it), then `sum(行数)` of the rows against `sum(robot.行数)`: "97% of the log is one exception".
    **Summing up the errors of several sources**: group by the source too, `by 元, 型`, or a pivot of
    each: a `top 20` of them all is the largest source's (195 of Studio's once hid an Oidc
    `AuthorizeSignIn timed out` and a Helm error that a session before had found). **An event without
@@ -189,6 +194,10 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    - the first, the last and how many of the rows a condition keeps, said once: `全体 show 最初 =
      min(時刻), 最後 = max(時刻), 数 = count() where 発信 = "Svc"` (one row, of those rows together;
      beside a column of the row, `show 時刻, …`, the rows are listed)
+   - the groups that count: `全体 show 件数 = count() by 発信 having 件数 > 1000` (`having`: of the
+     groups, by the names of what is shown; `where`, before `by`, is of the rows)
+   - the rows with the longest of something worked out: `robot show 時刻, 所要 = timespan(match(内容,
+     "Duration:([\d:.]+)")) sort 所要 desc top 3`
    - each writer's longest silence: `全体 show 最長 = max(next(時刻) - 時刻) by 発信` (in what `by`
      adds up, `next` is the next row of the same group, as in a table of that writer alone; the same
      in a pivot's `col`)
@@ -265,7 +274,9 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    weeks of `Connect timed out` for one outage; a day of the next version, running fine, stood between).
    **A day nothing happened** is no row of a question grouped `by`: a pivot of `rows 日 = 時刻.date
    every day` has it, with 0. The first line of a log written in turn (`Robot1.log` beside
-   `Robot.log`) is where the file begins, not where what it says began.
+   `Robot.log`) is where the file begins, not where what it says began. So a 0 of a day before it is
+   "no row left", not "nothing happened": in a pivot over several logs, leave such days empty,
+   `value 記録の初日 = min(robot.時刻).date` at the margin and `col 心拍 = if(日 < 記録の初日, empty, count(where 内容 has "HeartbeatV2"))`.
 7. **Large files** (millions of rows): a query with `where` and a mark by a condition go over every
    row once (seconds); `mark at` is instant. Query first, then mark the few rows found by `at`.
 8. **Leave a book that answers, not the rows.** The table of every line is what the others are

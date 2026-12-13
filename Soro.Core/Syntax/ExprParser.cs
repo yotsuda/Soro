@@ -76,7 +76,7 @@ public sealed class ExprParser
         (new(@"\(\s*\*\s*\)"), "count() counts the rows: write count(), not count(*)"),
         (new(@"\border\s+by\b", RegexOptions.IgnoreCase), "write `sort A desc` (and `top N` for so many): TABLE where … sort A desc top 10"),
         (new(@"\blimit\s+\d", RegexOptions.IgnoreCase), "write `top N`: TABLE sort A desc top 10"),
-        (new(@"\bhaving\b", RegexOptions.IgnoreCase), "there is no `having`: what each group comes to is a pivot of the book (`col n = count()`), asked as a table: PIVOT where n > 1"),
+        (new(@"\bhaving\b", RegexOptions.IgnoreCase), "`having` is of a question that groups, after its keys, by the names of what is shown: TABLE show n = count() by A having n > 1. In the book, what each group comes to is a pivot (`col n = count()`), and a table from it chooses: `table NAME from PIVOT`, `where n > 1`"),
         (new(@"\bdistinct\b", RegexOptions.IgnoreCase), "each value once, with how many: TABLE by A"),
         (new(@"^\s*[\p{L}_][\p{L}\p{Nd}_]*\s*\|"), "a question is one line, not a pipe: TABLE show A, B where … sort A desc top 10"),
     ];

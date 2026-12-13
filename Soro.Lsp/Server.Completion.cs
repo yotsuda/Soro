@@ -121,11 +121,12 @@ public sealed partial class Server
         ("last", "last(TABLE where CONDITION): the last row of a table, in its order, that the condition holds for: last(全体 where 重さ = \"Error\").at. last(COLUMN): the last value of the rows, of a group in a pivot (last(版))"),
         ("fileDate", "fileDate(): the day the name of the file says (2025-11-30_Orch1.log), or the name of a folder it is in; datetime(fileDate(), 時刻) a time of day on it"),
         ("line", "line(): the line of the file the row is written on"),
+        ("lineCount", "lineCount(): how many lines of the file the row is, its own and those under it up to the next row (a stack trace under an error): sum(lineCount()) of a group is how much of the log it is"),
         ("source", "source(): the name of the source the row is of, in a table of several (from web.log as web, db.csv as db)"),
     ];
     // What is called with nothing in its brackets, ever; and what may be called with nothing or with something (folder(),
     // folder(2); count(), count(column)).
-    static readonly HashSet<string> NoArguments = ["file", "stem", "ext", "path", "fileDate", "line", "source", "asof"];
+    static readonly HashSet<string> NoArguments = ["file", "stem", "ext", "path", "fileDate", "line", "lineCount", "source", "asof"];
     static readonly HashSet<string> MayHaveArguments = ["folder", "folderPath", "count"];
     static readonly (string Name, string For)[] Aggregates =
     [

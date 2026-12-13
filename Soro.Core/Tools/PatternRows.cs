@@ -152,6 +152,12 @@ public static partial class PatternRows
         // (`[{操作}]?`: a tag that some lines write and others do not, with the blanks before it: empty where it is not.
         // DESIGN.md §11.108.)
         var optional = new string?[parts.Count];   // of such a column, the blanks before its bracket
+        // (`[{タグ}]*`, for tags no one counted: no repeat is read so, and the `*` was a letter no line writes there, so the
+        // format read no line at all. As many tags as lines may write, each its own `[{…}]?`: a tag is then not taken
+        // from a message that begins with a bracket. DESIGN.md §11.110, §11.127.)
+        for (int k = 1; k + 1 < parts.Count; k++)
+            if (parts[k].Name is { } tag && parts[k - 1] is { Name: null, Text: [.., '['] } && parts[k + 1] is { Name: null, Text: [']', '*' or '+', ..] } repeat)
+                throw new Syntax.SyntaxException($"`[{{{tag}}}]{repeat.Text[1]}` reads no run of tags: a format has `?` alone, for a tag that some lines write and others do not, one for each such tag (`[{{{tag}}}]? [{{{tag}2}}]?`, or `[{{{Unkept}}}]?` for one not kept; soro_inspectFile says how many the lines write). A `{repeat.Text[1]}` the lines themselves write there is read by a `pattern`");
         for (int k = 1; k + 1 < parts.Count; k++)
             if (parts[k].Name != null && k != last && parts[k - 1] is { Name: null, Text: var before } && before.EndsWith('[')
                 && parts[k + 1] is { Name: null, Text: var after } && after.StartsWith("]?"))

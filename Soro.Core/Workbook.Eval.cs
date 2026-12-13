@@ -444,11 +444,24 @@ public sealed partial class Workbook
             return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)}){(ctx.Table == null ? "" : OfSources(ctx.Table, head))}");
         }
 
-        for (; next < p.Segs.Count; next++)
+        for (int first = next; next < p.Segs.Count; next++)
         {
             if (v is ErrorValue) return v;
             if (p.Segs[next] is not NameSeg seg) return Err("SR209", "[ ] follows the name of a table");
+            var before = v;
             v = Member(v, seg.Name);
+            // (A column of the name of a table, and the table was meant: `sum(量.量 where 量.量 >= 2)` of a table 量 with a
+            // column 量 said that a plain number has no `.量`, and there was no way to add the column up from outside the
+            // table. What the column holds has no such part, so it is the table's column that is named: of the row of
+            // that table the formula is on. On a row of no such table, it is said which it was read as. DESIGN.md §11.127.)
+            if (v is ErrorValue { Code: "SR209" } && next == first && first == 1 && found != null && _tables.TryGetValue(head, out var named) && named.Find(seg.Name) is { } qualified)
+            {
+                Ctx? on = null;
+                for (var c = ctx; c != null && on == null; c = c.Outer) if (c.Table == named) on = c;
+                if (on != null) { v = Read(named, on.Row, qualified); continue; }
+                return Err("SR209", $"'{head}' is read here as the column '{head}' of '{found.Table!.Name}', {Kind(before)}, not as the table '{head}': on a row, a name is a column of the row before it is a table. "
+                    + (found.Table.Find(seg.Name) != null ? $"Of this row, write the column alone (`{seg.Name}`, not `{head}.{seg.Name}`); or give" : "Give") + " the column or the table another name");
+            }
         }
         return v;
     }
@@ -715,7 +728,7 @@ public sealed partial class Workbook
     /// path), the folder it is in (its name, its path; with a number, so many folders up), the line of the file, and
     /// the name a source has in a table of several (`from web.log as web`).
     /// </summary>
-    public static readonly string[] PlaceFunctions = ["file", "stem", "ext", "path", "folder", "folderPath", "fileDate", "line", "source"];
+    public static readonly string[] PlaceFunctions = ["file", "stem", "ext", "path", "folder", "folderPath", "fileDate", "line", "lineCount", "source"];
 
     // The row of a table that reads a file which a row of a table made from it is: followed down through tables made
     // from others, joins (the table joined to) and tables of several sources (the source the row is of). With it, the
@@ -830,9 +843,13 @@ public sealed partial class Workbook
         }
         else if (c.Args.Count > 0) return Err("SR216", $"write {c.Name}() with nothing between the parentheses");
 
-        var (table, row, source) = Under(at.Table, at.Row, whole: c.Name == "line");
+        var (table, row, source) = Under(at.Table, at.Row, whole: c.Name is "line" or "lineCount");
         if (c.Name == "source") return source != null ? new TextValue(source) : Err("SR217", "source() is the name a source has in a table of several (`table NAME from FILE as NAME, FILE as NAME`): this row is of no such table");
         if (table == null || RowPlace(table, row) is not var (file, line)) return EmptyValue.Instance;
+        // (How many lines of the file the row is: its own and those under it, up to the next row; a stack trace under an
+        // error. What `next(line() by file()) - line()` came to in three columns, and not for the last row of each file.
+        // The line breaks of its record: the lines under a row are kept in it as such, read or left out. DESIGN.md §11.127.)
+        if (c.Name == "lineCount") return table.Segments.Count > 0 ? new NumberValue(Math.Max(1, table.RecordAt(row).Newlines), Unit.None) : EmptyValue.Instance;
         // (The line as the file has it: of rows of JSON, and of a text whose columns the book names, the first row is the
         // first line; of a CSV file, the line under its names.)
         // (A number that names a line, as a year does: written without a separator, 28889, as `mark at` takes it.)
@@ -890,11 +907,11 @@ public sealed partial class Workbook
     [
         "if", "round", "abs", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
         "replace", "match", "shape", "level", "exception", "firstLine", "body", "file", "stem", "ext", "path", "folder", "folderPath",
-        "fileDate", "line", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
+        "fileDate", "line", "lineCount", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next",
     ];
 
-    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, shape, level, exception, firstLine, body, file, stem, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     Value Scalar(CallExpr c, Ctx ctx)
     {

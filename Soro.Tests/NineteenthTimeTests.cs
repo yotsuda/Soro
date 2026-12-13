@@ -1,0 +1,241 @@
+using System.Text;
+
+namespace Soro.Tests;
+
+/// <summary>
+/// What the 19th session that used Soro on a log found (DESIGN.md §11.127): places where a mistake or something not
+/// looked at passed without a word (a search through a column of a formula, a `{{ }}` that is not answered, a column
+/// of the name of its table, a format that reads no line), and what a question could not say.
+/// </summary>
+public class NineteenthTimeTests
+{
+    const string Robot =
+        "2026-12-01 10:00:00 => [INFO] [Svc] [25.9.0] start\n"
+        + "2026-12-01 10:00:10 => [INFO] [Svc] [25.9.0] beat Duration:00:00:01\n"
+        + "2026-12-01 10:00:20 => [INFO] [Js] [1.0] Connect timed out\n"
+        + "2026-12-01 10:00:30 => [ERROR] [Svc] [25.9.0] beat Duration:00:00:03\n"
+        + "2026-12-01 12:00:00 => [INFO] [Svc] [25.9.0] start\n"
+        + "2026-12-01 12:00:10 => [INFO] [Svc] [25.10.0] beat Duration:00:00:02\n"
+        + "2026-12-01 12:00:20 => [INFO] [Js] [1.0] Connect timed out\n"
+        + "2026-12-01 12:00:30 => [INFO] [Svc] [25.10.0] stop\n";
+
+    const string Book = "table robot from Robot.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\n";
+
+    static string Dir(string log = Robot)
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "Robot.log"), log, new UTF8Encoding(false));
+        return dir;
+    }
+
+    static Workbook Calc(string more = "", string? dir = null) => new(Book + more, dir ?? Dir());
+    static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code} line {d.Line}: {d.Message}")));
+    static string Asked(Workbook wb, string question) => wb.Query(question).Replace("\r\n", "\n");
+    static string Cell(Workbook wb, string table, int row, string column) => wb.Format(wb.GetCell(wb.FindTable(table)!, row, wb.FindTable(table)!.Find(column)!)).Trim();
+
+    // A row with more under it than a row keeps (what is looked for stands past the cut), and a short one.
+    const string Long = "2026-12-01 10:00:00 => [INFO] [Svc] [1.0] head of the first\n";
+    static string Cut() => Dir(Long + new string('a', 400) + "\n" + new string('b', 400) + " needle\n" + "2026-12-01 10:00:20 => [INFO] [Js] [1.0] short\n");
+
+    // ---- what is not looked through is said, by whatever way the question reads it ----
+
+    [Fact]
+    public void A_search_through_a_column_of_a_formula_says_what_it_did_not_look_through()
+    {
+        var dir = Cut();
+        var wb = Calc(dir: dir);
+        const string note = "(Not looked through: what stands past the 500 characters a row keeps of the lines under it, in 1 row of robot";
+        Assert.Contains(note, Asked(wb, "robot show count() where 内容 has \"needle\""));
+        // (Every row said "無", of a text the file holds, and nothing was said: the search was in a column of the question.)
+        Assert.Contains(note, Asked(wb, "robot col 当 = if(内容 has \"needle\", \"有\", \"無\") show count() by 当"));
+        // A column of the book that searches, read by a question; one made of it; a pivot's; one of a table made of the table.
+        var book = Calc("  col 当 = 内容 has \"needle\"\n  col 逆 = not 当\npivot 別 from robot\n  rows 発信\n  col n = count(where 内容 has \"needle\")\ntable 全 from robot\n  col 例 = exception(内容)\n", dir);
+        NoErrors(book);
+        Assert.Contains(note, Asked(book, "robot show count() by 当"));
+        Assert.Contains(note, Asked(book, "robot show count() by 逆"));
+        Assert.Contains(note, Asked(book, "別 show 発信, n"));
+        Assert.Contains(note, Asked(book, "全 show count() by 例"));
+        Assert.Contains(note, Asked(book, "count(robot where 当)"));
+        // What reads no such column says nothing; nor does what looks at the start of the text, which is all there.
+        Assert.DoesNotContain("Not looked through", Asked(book, "robot show count() by 発信"));
+        Assert.DoesNotContain("Not looked through", Asked(wb, "robot col 頭 = 内容 starts \"head\" show count() by 頭"));
+    }
+
+    // ---- what a text asks and is not answered is a finding ----
+
+    [Fact]
+    public void What_a_text_asks_and_is_not_answered_is_a_finding_with_its_line()
+    {
+        var dir = Dir();
+        string page = "page 所見\n  ```md\n  All {{ count(robot) }} rows.\n\n  The last: {{ max(robot.無い) }} and `{{ first(robot).版x }}`.\n  ```\n";
+        var wb = Calc(page, dir);
+        // (It stood as a ⚠ among the lines of the page, the book was `Written`, and the findings were none.)
+        var report = TextReport.Render(wb).Replace("\r\n", "\n");
+        Assert.Contains("warning SR257 line 7: a text asks what is not answered: `{{ max(robot.無い) }}`: error SR201: 'robot' has no column '無い'", report);
+        Assert.Contains("warning SR257 line 7: a text asks what is not answered: {{ first(robot).版x }}: error SR201", report);
+        Assert.Equal(2, wb.QuoteFindings().Count);
+        // Written all the same, as a book whose data is wrong is; and said where the findings are.
+        var written = BookWriter.Propose(Path.Combine(dir, "book.soro"), Book + page, null);
+        Assert.True(written.Written, written.Message);
+        Assert.Contains("warning SR257 line 7", written.Message);
+        // Answered: none.
+        var right = Calc("page 所見\n  ```md\n  All {{ count(robot) }} rows, written \\{{ so }}.\n  ```\n", dir);
+        TextReport.Render(right);
+        Assert.Empty(right.QuoteFindings());
+        Assert.DoesNotContain("SR257", TextReport.Render(right));
+    }
+
+    [Fact]
+    public void A_page_an_edit_left_as_it_was_is_not_given_again_though_a_table_changed()
+    {
+        var dir = Dir();
+        string path = Path.Combine(dir, "book.soro");
+        string book = Book + "table 後 from robot\n  where 発信 = \"Js\"\nmark 印 = first(後)\n"
+            + "page 甲\n  ```md\n  a {{ count(robot) }}\n  ```\npage 乙\n  ```md\n  b {{ count(robot) }}\n  ```\npage 丙\n  ```md\n  c {{ count(後) }}\n  ```\npage 丁\n  ```md\n  d {{ 印.時刻 }}\n  ```\n";
+        Assert.True(BookWriter.Propose(path, book, null).Written);
+        // (An edit of one table and one page gave every page again, whole.)
+        var edited = BookWriter.Propose(path, null, [new TextEdit("where 発信 = \"Js\"", "where 発信 = \"Svc\""), new TextEdit("a {{ count(robot) }}", "a2 {{ count(robot) }}")]);
+        Assert.True(edited.Written, edited.Message);
+        string said = edited.Message.Replace("\r\n", "\n");
+        Assert.Contains("page 甲\n  | a2 8", said);
+        Assert.Contains("page 乙: as it was", said);
+        // One that quotes the table changed, or a name made of it, is given: what it says is other now.
+        Assert.Contains("page 丙\n  | c 6", said);
+        Assert.Contains("page 丁\n  | d 2026-12-01 10:00:00", said);
+    }
+
+    // ---- a column of the name of its table ----
+
+    [Fact]
+    public void A_column_of_the_name_of_a_table_read_as_the_table_says_which_it_was_read_as()
+    {
+        // (It said that a plain number has no `.量`, of the column to add up as of the condition: a column of the name of
+        // its table could not be added up from outside the table at all.)
+        const string table = "table 量\n  key k\n  col 量 : int\n  col 日 : date\n  - a, 1, 2027-01-05\n  - b, 3, 2027-02-05\n";
+        var wb = new Workbook(table + "value v = sum(量.量 where 量.量 >= 2)\nvalue w = sum(量.量 where 量 >= 0)\nvalue n = count(量 where 量.日.month = 2)\n", TestDirs.New());
+        NoErrors(wb);
+        Assert.Contains("=> 3", Asked(wb, "v"));
+        Assert.Contains("=> 4", Asked(wb, "w"));
+        Assert.Contains("=> 1", Asked(wb, "n"));
+        // On a row of another table, the name is that row's column, and what it holds has no such part: said so.
+        var other = new Workbook(table + "table 写 from 量\n  col 倍 = 量.量 * 2\n", TestDirs.New());
+        var said = Assert.Single(other.Diagnostics, d => d.Code == "SR209");
+        Assert.Contains("'量' is read here as the column '量' of '写', a plain number, not as the table '量'", said.Message);
+        Assert.Contains("write the column alone (`量`, not `量.量`)", said.Message);
+        // A part the column's value has is the value's, as before: a name is a column first.
+        var date = new Workbook("table 日\n  key k\n  col 日 : date\n  col month : int\n  - a, 2027-03-05, 7\nvalue m = sum(日.month)\ntable 写 from 日\n  col 月 = 日.month\n", TestDirs.New());
+        NoErrors(date);
+        Assert.Equal("3", Cell(date, "写", 0, "月"));
+    }
+
+    // ---- a format that reads no line ----
+
+    [Fact]
+    public void A_format_that_reads_no_line_is_one_mistake_and_the_book_is_not_written()
+    {
+        var dir = Dir();
+        // (Without the `=>` the lines write: every line was a row of its own in 内容, and four findings said a column each was empty.)
+        string book = "table robot from Robot.log\n  format \"{時刻:datetime} [{重さ:level}] [{発信}] [{版}] {内容}\"\n";
+        var wb = new Workbook(book, dir);
+        var said = Assert.Single(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("SR256", said.Code);
+        Assert.Contains("the format (or pattern) of 'robot' reads none of its 8 lines", said.Message);
+        Assert.Contains("The first: `2026-12-01 10:00:00 => [INFO] [Svc] [25.9.0] start`", said.Message);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR239");
+        var proposed = BookWriter.Propose(Path.Combine(dir, "book.soro"), book, null);
+        Assert.False(proposed.Written);
+        Assert.Contains("SR256", proposed.Message);
+        // A format that reads the lines, one column of it empty on every row: that column is said, as before.
+        var some = new Workbook("table robot from Robot.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] [{無}]? {内容}\"\n", dir);
+        NoErrors(some);
+        Assert.Contains(some.Diagnostics, d => d.Code == "SR239" && d.Column == "無");
+        // (`[{タグ}]*` was read with its `*` as a letter of the line, which no line writes: so it came to the above.)
+        foreach (var repeat in new[] { "*", "+" })
+        {
+            var run = new Workbook($"table robot from Robot.log\n  format \"{{時刻:datetime}} => [{{重さ:level}}] [{{タグ}}]{repeat} {{内容}}\"\n", dir);
+            Assert.Contains(run.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains($"`[{{タグ}}]{repeat}` reads no run of tags") && d.Message.Contains("[{タグ}]? [{タグ2}]?"));
+        }
+    }
+
+    // ---- what a question says ----
+
+    [Fact]
+    public void Rows_are_put_in_order_by_a_name_show_gives_a_formula()
+    {
+        var wb = Calc();
+        // (Refused as no column of the table; written as `robot col 長 = …` it was read.)
+        var sorted = Asked(wb, "robot show 時刻, 長 = len(内容) sort 長 desc top 2");
+        Assert.DoesNotContain("has no column", sorted);
+        Assert.Matches(@"10:00:10\s+22\s+Robot\.log:2\n\s+2026-12-01 10:00:30\s+22\s+Robot\.log:4", sorted);
+        Assert.Equal(Asked(wb, "robot col 長 = len(内容) show 時刻, 長 sort 長 desc top 2").Split("\nIn the book")[0].Split('\n')[1..], sorted.Split('\n')[1..]);
+        // Of the rows `where` keeps, and beside a column of the table.
+        Assert.Matches(@"12:00:20\s+17\s+Robot\.log:7\n\s+2026-12-01 10:00:20\s+17", Asked(wb, "robot show 時刻, 長 = len(内容) where 発信 = \"Js\" sort 長, 時刻 desc"));
+        // A name that is neither is said as before.
+        Assert.Contains("'robot' has no column '無い' to sort by", Asked(wb, "robot show 時刻, 長 = len(内容) sort 無い"));
+    }
+
+    [Fact]
+    public void Groups_are_chosen_by_what_is_shown_of_them_with_having()
+    {
+        var wb = Calc();
+        // (A `where` after `by` is not read, for what it could mean: the groups were chosen with a pivot and a table of it.)
+        var many = Asked(wb, "robot show 件数 = count(), 最後 = max(時刻) by 発信 having 件数 > 2");
+        Assert.StartsWith("robot show 件数 = count(), 最後 = max(時刻) by 発信 having 件数 > 2 — 1 groups of 2", many);
+        Assert.Matches(@"Svc\s+6\s+2026-12-01 12:00:30\n", many);
+        Assert.DoesNotMatch(@"\n\s+Js\s", many);
+        Assert.Contains("  table robot_by_発信_having from robot_by_発信\n    where 件数 > 2\n    sort 件数 desc", many);
+        // By a key, with `sort` and `top` after it, and none kept.
+        Assert.Matches(@"Js\s+2\n", Asked(wb, "robot by 発信 having 発信 = \"Js\" sort count desc top 5"));
+        Assert.Contains("— 0 groups of 2", Asked(wb, "robot show n = count() by 発信 having n > 100"));
+        // What it is not: of the rows, an aggregate of its own, after `sort`, a `where`.
+        Assert.Contains("'重さ' is a column of the rows: a condition of the rows is `where`, before `by`", Asked(wb, "robot show n = count() by 発信 having 重さ = \"Info\""));
+        Assert.Contains("adds up rows itself: name it in `show`", Asked(wb, "robot by 発信 having count() > 2"));
+        Assert.Contains("`having` comes before `sort`", Asked(wb, "robot show n = count() by 発信 sort n having n > 2"));
+        Assert.Contains("of the groups, `having` after the keys", Asked(wb, "robot show n = count() by 発信 where n > 2"));
+        Assert.Contains("write the condition of the groups after `having`", Asked(wb, "robot show n = count() by 発信 having"));
+        // Checked before the book is read.
+        Assert.Null(Workbook.Unreadable("robot show n = count() by 発信 having n > 2 sort n desc top 3"));
+        Assert.Contains("cannot read the condition after `having`", Workbook.Unreadable("robot show n = count() by 発信 having (n"));
+        // In a text of the book too.
+        Assert.Null(Workbook.UnknownNames(Book, "robot show n = count() by 発信 having n > 2"));
+    }
+
+    // ---- what the guide says to write, written ----
+
+    [Fact]
+    public void A_day_before_a_log_begins_is_left_empty_and_a_length_of_time_is_cut_at_its_parts()
+    {
+        var dir = Dir("2026-12-03 10:00:00 => [INFO] [Svc] [1.0] beat\n2026-12-05 10:00:00 => [INFO] [Svc] [1.0] beat\n");
+        File.WriteAllText(Path.Combine(dir, "Other.log"), "2026-12-01 09:00:00 => [INFO] [Ui] [2.0] open\n2026-12-05 09:00:00 => [INFO] [Ui] [2.0] open\n", new UTF8Encoding(false));
+        var wb = Calc("table other from Other.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{版}] {内容}\"\ntable 全 from robot, other\n  sort 時刻\n"
+            + "pivot 日別 from 全\n  rows 日 = 時刻.date every day\n  col 数 = count(where 内容 has \"beat\")\n  col 心拍 = if(日 < 記録の初日, empty, count(where 内容 has \"beat\"))\nvalue 記録の初日 = min(robot.時刻).date\n", dir);
+        NoErrors(wb);
+        // (Every day a 0, of days the log that writes the beats had no row left of: `every day` says no row was found.)
+        Assert.Equal(["0", "0", "1", "0", "1"], Enumerable.Range(0, 5).Select(r => Cell(wb, "日別", r, "数")));
+        Assert.Equal(["", "", "1", "0", "1"], Enumerable.Range(0, 5).Select(r => Cell(wb, "日別", r, "心拍")));
+        // The parts of a length of time are cut, not rounded: the next part says the rest.
+        Assert.Contains("=> \"6日13時間\"", Asked(wb, "text(2026-12-07 13:56:00 - 2026-12-01 00:00:00, \"d日h時間\")"));
+        Assert.Contains("=> \"6日13時間56分\"", Asked(wb, "text(2026-12-07 13:56:00 - 2026-12-01 00:00:00, \"d日h時間m分\")"));
+    }
+
+    [Fact]
+    public void How_many_lines_of_its_file_a_row_is()
+    {
+        var dir = Dir("2026-12-01 10:00:00 => [ERROR] [Svc] [1.0] failed\n   at A()\n   at B()\n"
+            + "2026-12-01 10:00:10 => [INFO] [Svc] [1.0] beat\n"
+            + "2026-12-01 10:00:20 => [ERROR] [Js] [1.0] failed\n   at C()\n");
+        var wb = Calc("  col 行数 = lineCount()\ntable 後 from robot\n  where 重さ = \"Error\"\n  col n = lineCount()\npivot 別 from robot\n  rows 重さ\n  col 行 = sum(lineCount())\n", dir);
+        NoErrors(wb);
+        // (Three columns, `next(line() by file()) - line()`, and nothing for the last row of each file.)
+        Assert.Equal(["3", "1", "2"], [Cell(wb, "robot", 0, "行数"), Cell(wb, "robot", 1, "行数"), Cell(wb, "robot", 2, "行数")]);
+        Assert.Equal(["3", "2"], [Cell(wb, "後", 0, "n"), Cell(wb, "後", 1, "n")]);
+        Assert.Matches(@"Error\s+5\n", Asked(wb, "別"));
+        Assert.Contains("=> 6", Asked(wb, "sum(robot.行数)"));
+        // How much of the log one kind of row is.
+        Assert.Matches(@"=> 83(\.\d+)?%", Asked(wb, "text(sum(robot.行数 where 重さ = \"Error\") / sum(robot.行数), \"0%\")").Replace("\"", ""));
+        // Of a row of no file: empty, as its line is.
+        var inline = new Workbook("table t\n  col a\n  col n = lineCount()\n  - x\n", TestDirs.New());
+        NoErrors(inline);
+        Assert.Equal("", Cell(inline, "t", 0, "n"));
+    }
+}

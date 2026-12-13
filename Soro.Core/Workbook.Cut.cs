@@ -94,27 +94,47 @@ public sealed partial class Workbook
     string? CutIn(string question)
     {
         var bare = Quoted().Replace(question, "\"\"");
-        // (A column looked through in its first line alone, `firstLine(内容) has "x"`: what is cut is of the lines under a
-        // row, and its first line is all there but where that one line is itself longer than a row keeps. Said of every
-        // row that was cut, the note stood before each answer and was read past where it counted. DESIGN.md §11.126.)
-        var whole = LooksThrough().Matches(InFirstLine().Replace(bare, "")).Select(m => m.Groups["name"].Value).ToHashSet();
-        var firstLine = InFirstLine().Matches(bare).Select(m => m.Groups["name"].Value).Where(n => !whole.Contains(n)).ToHashSet();
-        if (whole.Count == 0 && firstLine.Count == 0) return null;
-        List<TableData> Under(HashSet<string> columns)
+        // What is looked through: by the question itself, and by the formula of a column it reads (`robot show count() by
+        // 当`, 当 a column `if(内容 has "x", …)` of the book or of the question: every row said "no", of a text the file
+        // holds past the cut, and nothing was said. DESIGN.md §11.127).
+        var through = new List<TableData>();
+        var inFirst = new List<TableData>();
+        var seenWhole = new HashSet<Column>();
+        var seenFirst = new HashSet<Column>();
+        var followed = new HashSet<Column>();
+        void Looked(TableData t, string text)
         {
-            var found = new List<TableData>();
-            var seen = new HashSet<Column>();
-            foreach (var t in Word().Matches(bare).Select(m => FindTable(m.Value)).OfType<TableData>().Distinct())
-                foreach (var name in columns)
-                    if (t.Find(name) is { } column) CutUnder(t, column, seen, found);
-            return found;
+            // (A column looked through in its first line alone, `firstLine(内容) has "x"`: what is cut is of the lines under a
+            // row, and its first line is all there but where that one line is itself longer than a row keeps. Said of every
+            // row that was cut, the note stood before each answer and was read past where it counted. DESIGN.md §11.126.)
+            var whole = LooksThrough().Matches(InFirstLine().Replace(text, "")).Select(m => m.Groups["name"].Value).ToHashSet();
+            foreach (var name in whole)
+                if (t.Find(name) is { } column) CutUnder(t, column, seenWhole, through);
+            foreach (var name in InFirstLine().Matches(text).Select(m => m.Groups["name"].Value).Where(n => !whole.Contains(n)))
+                if (t.Find(name) is { } column) CutUnder(t, column, seenFirst, inFirst);
+            foreach (Match word in Word().Matches(text))
+                if (t.Find(word.Value) is { } read) Follow(t, read);
         }
+        void Follow(TableData t, Column c)
+        {
+            if (!followed.Add(c)) return;
+            if (c.Joined is { } joined) foreach (var (table, _, of) in joined) Follow(table, of);
+            else if (c.LinkedTo is { } linked) { if (t.Source is { } source) Follow(source, linked); }
+            else if (c.Decl?.Formula is { } formula)
+            {
+                string text = Quoted().Replace(formula.Text, "\"\"");
+                Looked(t, text);
+                // (A pivot's column is said of the rows of the table it is made of.)
+                if (t.Groups != null && t.Source is { } of) Looked(of, text);
+            }
+        }
+        foreach (var t in Word().Matches(bare).Select(m => FindTable(m.Value)).OfType<TableData>().Distinct().ToList()) Looked(t, bare);
+        if (through.Count == 0 && inFirst.Count == 0) return null;
         var said = new List<string>();
-        var through = Under(whole);
         foreach (var t in through)
             if (CutOf(t) is ({ } column, var rows and > 0, var first))
                 said.Add($"{(rows == 1 ? "1 row" : $"{rows:#,0} rows")} of {t.Name} ({t.Name} at {PlaceName(t, first)} gives {(rows == 1 ? "it" : "the first")} whole)");
-        foreach (var t in Under(firstLine).Except(through))
+        foreach (var t in inFirst.Except(through))
         {
             if (CutOf(t) is not ({ } column, > 0, _)) continue;
             int rows = 0, first = -1;

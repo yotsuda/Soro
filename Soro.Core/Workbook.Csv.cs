@@ -644,6 +644,7 @@ public sealed partial class Workbook
             else outlined.Add((file, s.FirstRow, s.FirstRow + s.Cells.Rows.Length));
         }
 
+        var empty = new List<Column>();
         foreach (var c in untyped)
         {
             int field = ((FieldColumn)c.Raw!).Field, mask = 0;
@@ -663,7 +664,7 @@ public sealed partial class Workbook
             // the line read not as was meant, or a part no line writes. Said; the last column of a log whose message is in
             // `rest` is empty as it should be. DESIGN.md §11.109.
             if (mask == 0 && t.Decl.Pattern != null && t.RowCount > 0 && !(t.Decl.Rest != null && PatternRows.Names(t.Decl.Pattern) is [.., var last] && last == c.Name))
-                Say(new Diagnostic("SR239", Severity.Info, $"'{c.Name}' is empty on every row of '{t.Name}': the format (or pattern) finds nothing there. A part no line writes (leave it out), or the line read not as meant (look at a line against it)", 0, t.Name, c.Name), t.Decl.At);
+                empty.Add(c);
             // Times written in more than one zone (+09:00 and Z, or some with one and some without): the zone is left out
             // of a datetime (DESIGN.md §11.101), so they would sort as their clocks say, not as the moments they are.
             if (c.Type.Kind == TypeKind.DateTime)
@@ -678,6 +679,20 @@ public sealed partial class Workbook
                     Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", zones.Order().Select(z => z.Length == 0 ? "none" : z))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. When those without one are of a zone, say it: zone +09:00 under the table (or at the margin, for the book)", 0, t.Name, c.Name), t.Decl.At);
             }
         }
+        // A format that reads no line of the file: every line is then a row of its own, whole in the last column, and each
+        // column before it is empty on every row. Said once, as what it is, with a line to hold against the format, and
+        // the book is not one that can be read (75,242 lines came so, the book was written, and four findings said one
+        // column each was empty. DESIGN.md §11.127). Told by the columns before the last: a pattern of one column has none.
+        if (t.Decl.Pattern != null && t.RowCount > 0 && PatternRows.Names(t.Decl.Pattern) is var groups
+            && (t.Decl.Rest != null ? groups : groups[..^1]) is { Length: > 0 } lead && lead.All(name => empty.Any(c => c.Name == name))
+            && t.Find(PatternRows.Names(t.Decl.Pattern, t.Decl.Rest)[^1]) is { } whole)
+        {
+            string line = TextReport.OneLine(whole.Raw is { Count: > 0 } raw ? raw[0] : "", 200);
+            Say(new Diagnostic("SR256", Severity.Error, $"the format (or pattern) of '{t.Name}' reads none of its {t.RowCount:#,0} lines: each stands as a row of its own, whole in '{whole.Name}'. The first: `{line}`. Every line is read the same way, from its start: what is written between the columns is on the line as it is written, a blank where the line has one. soro_inspectFile gives a format that reads the file", 0, t.Name), t.Decl.At);
+            return;
+        }
+        foreach (var c in empty)
+            Say(new Diagnostic("SR239", Severity.Info, $"'{c.Name}' is empty on every row of '{t.Name}': the format (or pattern) finds nothing there. A part no line writes (leave it out), or the line read not as meant (look at a line against it)", 0, t.Name, c.Name), t.Decl.At);
     }
 
     // The zones the times of a field are written in (`+09:00`, `Z`; "" for none), the first few: seen as the kinds are,

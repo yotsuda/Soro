@@ -551,8 +551,17 @@ public sealed partial class Workbook
             {
                 var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 if (words.Length is 0 or > 2 || words.Length == 2 && words[1] is not ("asc" or "desc")) { said = $"write the columns to sort by: {t.Name} sort A, B desc"; return null; }
-                if (t.Find(words[0]) is not { } column) { said = $"'{t.Name}' has no column '{words[0]}' to sort by (columns: {ColumnNames(t)}){MadeOf(t, words[0])}"; return null; }
-                AllCellsOf(t, column);
+                var column = t.Find(words[0]);
+                // (A name `show` gives a formula, `show 時刻, 所要 = timespan(match(内容, "…")) sort 所要 desc`: worked out for
+                // every row the condition keeps, to put them in order by; as the same written as a column, `T col 所要 = …`,
+                // was. It was refused as no column of the table. DESIGN.md §11.127.)
+                if (column == null && made.FirstOrDefault(m => m.Column.Name == words[0]) is { Column: { } shown } named)
+                {
+                    if (!Made(t, rows, [named], rows.Count, among, out said)) return null;
+                    column = shown;
+                }
+                else if (column == null) { said = $"'{t.Name}' has no column '{words[0]}' to sort by (columns: {ColumnNames(t)}){MadeOf(t, words[0])}"; return null; }
+                else AllCellsOf(t, column);
                 keys.Add((column, words.Length == 2 && words[1] == "desc"));
             }
             rows = [.. Sorted(t, rows, keys)];
@@ -774,6 +783,7 @@ public sealed partial class Workbook
     {
         // Each line is made apart (`result`), and taken, line by line, with the line it is made of (`of`).
         var shown = new List<(string Line, int Of)>();
+        var failed = new List<(int Line, string Said)>();
         var result = new StringBuilder();
         int of = -1;
         void Take()
@@ -808,7 +818,7 @@ public sealed partial class Workbook
                         if (line[j] == '\\' && string.CompareOrdinal(line, j + 1, "{{", 0, 2) == 0 && j + 3 <= close) { result.Append("{{"); j += 3; }
                         else if (line[j] == '{' && j + 1 < close && line[j + 1] == '{' && line.IndexOf("}}", j + 2, close - j - 2, StringComparison.Ordinal) is >= 0 and var shut)
                         {
-                            result.Append(Quoted(line[(j + 2)..shut].Trim(), code: true));
+                            result.Append(Unanswered(Quoted(line[(j + 2)..shut].Trim(), code: true), of, failed));
                             quoted = true;
                             j = shut + 2;
                         }
@@ -819,7 +829,7 @@ public sealed partial class Workbook
                 }
                 else if (line[i] == '{' && i + 1 < line.Length && line[i + 1] == '{' && line.IndexOf("}}", i + 2, StringComparison.Ordinal) is >= 0 and var closing)
                 {
-                    var said = Quoted(line[(i + 2)..closing].Trim());
+                    var said = Unanswered(Quoted(line[(i + 2)..closing].Trim()), of, failed);
                     // (A value of part of the files: marked where it stands, as the line above the text says.)
                     result.Append(Sampled.Count > 0 && !said.Contains('\n') ? "≈" + said : said);
                     quoted = true;
@@ -837,7 +847,41 @@ public sealed partial class Workbook
         // A book calculated on part of its files (to check it first, Sampled): what the text quotes is of those files
         // only, and says so above it, as the answer that shows it does (DESIGN.md §11.100).
         if (quoted && Sampled.Count > 0) kept.InsertRange(0, [($"> ⚠ The numbers below are of part of the files only: {string.Join("; ", Sampled)}.", -1), ("", -1)]);
+        if (failed.Count > 0) _unanswered[markdown] = failed;
         return (string.Join("\n", kept.Select(s => s.Line)), [.. kept.Select(s => s.Of)]);
+    }
+
+    // What a text asked in `{{ }}` and was not answered, by the line of the text it is written on (from 0), as it stands
+    // in the text (`⚠ {{ … }}: why`): kept with the text, for the findings to say it with its line of the book.
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, List<(int Line, string Said)>> _unanswered = new(StringComparer.Ordinal);
+
+    static string Unanswered(string said, int line, List<(int Line, string Said)> failed)
+    {
+        if (said.StartsWith("⚠ ", StringComparison.Ordinal) && said.Contains("}}", StringComparison.Ordinal)) failed.Add((line, said[2..]));
+        return said;
+    }
+
+    /// <summary>
+    /// What the texts of the book ask in `{{ }}` that could not be answered (a column that is not there, a formula that
+    /// fails), each a finding with its line: where it stands in the text it is a `⚠` among the lines of a page, and a
+    /// book written with one said `Written` and found nothing (DESIGN.md §11.127). Of the texts that were put together
+    /// (a report gives them, a preview shows them): what a text quotes is worked out when the text is asked for, not
+    /// when the book is calculated.
+    /// </summary>
+    public IReadOnlyList<Diagnostic> QuoteFindings()
+    {
+        var found = new List<Diagnostic>();
+        void Of(IEnumerable<Syntax.TextDecl> texts, string? table)
+        {
+            foreach (var text in texts)
+                if (_unanswered.TryGetValue(text.Text, out var failed))
+                    foreach (var (line, said) in failed)
+                        found.Add(new Diagnostic("SR257", Severity.Warning, $"a text asks what is not answered: {said.Replace("\\", "")}", LineOf(text.At) + 1 + line, table));
+        }
+        Of(Decl.Texts, null);
+        foreach (var t in Decl.Tables) Of(t.Texts, t.Name);
+        foreach (var p in Decl.Pages) Of(p.Texts, null);
+        return found;
     }
 
     // What stands in a text for `{{ question }}`: a unit of the book, made when a text is shown (a text that was not
@@ -945,7 +989,10 @@ public sealed partial class Workbook
     // `Around`: `around MOMENTS WINDOW`, before `by` (after `where`, which it narrows further) or at the end: the rows
     // about those moments alone are grouped, `全体 show count() by 元 around 2026-11-13 10:55:37 before 2s after 5min`
     // (DESIGN.md §11.124).
-    static (string Table, List<string> Shown, string Condition, List<string> Keys, int? Top, string? Wrong, string? Sort, (string Moments, string Window)? Around)? GroupParts(string text)
+    // `Having`: `having CONDITION` after the keys, before `sort` and `top`: the groups it holds of, said of what is shown
+    // of each by its name, `robot show 件数 = count() by 発信 having 件数 > 1000` (SQL's HAVING, where SQL has it: a
+    // `where` there could be of the rows, and is not read. DESIGN.md §11.127).
+    static (string Table, List<string> Shown, string Condition, List<string> Keys, int? Top, string? Wrong, string? Sort, (string Moments, string Window)? Around, string? Having)? GroupParts(string text)
     {
         text = text.Trim();
         int by = TopLevel(text, " by ");
@@ -965,6 +1012,8 @@ public sealed partial class Workbook
         if (Regex.Match(tail, @"\s+top\s+(\d+)\s*$") is { Success: true } topped) { top = int.Parse(topped.Groups[1].Value); tail = tail[..topped.Index].Trim(); }
         string? sort = null;
         if (TopLevel(tail, " sort ") is >= 0 and var sortAt) { sort = tail[(sortAt + 6)..].Trim(); tail = tail[..sortAt].Trim(); }
+        string? having = null;
+        if (TopLevel(tail + " ", " having ") is >= 0 and var havingAt) { having = tail[Math.Min(tail.Length, havingAt + 8)..].Trim(); tail = tail[..havingAt].Trim(); }
         int where = TopLevel(head, " where ");
         string front = (where < 0 ? head : head[..where]).Trim(), condition = where < 0 ? "" : head[(where + 7)..].Trim();
         int show = TopLevel(front, " show ");
@@ -982,11 +1031,15 @@ public sealed partial class Workbook
         }
         // (After `by`, a condition could be of the groups (SQL's HAVING, KQL's `where` after `summarize`) or of the rows:
         // not guessed. DESIGN.md §11.113.)
-        else if (TopLevel(" " + tail + " ", " where ") >= 0)
-            wrong = $"a `where` after `by` could be of the rows or of the groups, and is not read: of the rows, before `by` ({table} show count() where … by …); of the groups, a pivot of them and a table from it (`table 多い from P` with `where 件数 > 10`)";
+        else if (TopLevel(" " + tail + " ", " where ") >= 0 || having != null && TopLevel(" " + having + " ", " where ") >= 0)
+            wrong = $"a `where` after `by` could be of the rows or of the groups, and is not read: of the rows, before `by` ({table} show count() where … by …); of the groups, `having` after the keys, by the names of what is shown ({table} show n = count() by … having n > 10)";
+        else if (sort != null && TopLevel(" " + sort + " ", " having ") >= 0)
+            wrong = $"`having` comes before `sort`, as the groups are chosen before they are put in order: {table} show n = count() by … having n > 10 sort n desc";
+        else if (having is { Length: 0 })
+            wrong = $"write the condition of the groups after `having`, by the names of what is shown: {table} show n = count() by … having n > 10";
         else if (keys.Count == 0)
             wrong = $"write the columns to group by after `by`: `{table} show count() by COLUMN`";
-        return (table, shown, condition, keys, top, wrong ?? unread, sort, around);
+        return (table, shown, condition, keys, top, wrong ?? unread, sort, around, having);
     }
 
     /// <summary>
@@ -997,7 +1050,7 @@ public sealed partial class Workbook
     /// </summary>
     string? Grouped(string text, int maxRows)
     {
-        if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong, sort, around)) return null;
+        if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong, sort, around, having)) return null;
         if (FindTable(tableName) is not { } table) return null;
         if (wrong != null) return wrong;
         // (The rows about some moments: those alone are grouped.)
@@ -1102,6 +1155,35 @@ public sealed partial class Workbook
         // of many rows was among those left out: what `top` without a `sort` is read as is the largest groups. DESIGN.md §11.126.)
         int largest = Math.Max(0, columns.FindIndex(c => c.Formula.Root is CallExpr { Name: "count", Arg: null, Where: null, By.Count: 0 }));
         var names = keyed.Select(k => k.Name).Concat(columns.Select(c => c.Name)).ToList();
+        // `having`: the groups it holds of, each a row of what is shown, read by its names (the keys, and what is asked).
+        // (One that cannot be told for an empty value does not hold, as a `where` of rows.)
+        int all = results.Count;
+        if (having != null)
+        {
+            const string how = "`having` is said of what is shown of each group, by its name";
+            Formula holds;
+            try { holds = ExprParser.Parse(having); }
+            catch (SyntaxException e) { return $"cannot group so: cannot read the condition after `having`: {e.Message}"; }
+            if (Aggregate(holds.Root) != null) return $"cannot group so: {how}, and `{having}` adds up rows itself: name it in `show`, {table.Name} show n = count() by {string.Join(", ", keys)} having n > 10";
+            var shownOf = new TableData(new TableDecl(table.Name, table.Decl.At)) { RowCount = results.Count };
+            for (int c = 0; c < names.Count; c++)
+            {
+                var cells = new CellStore(results.Count);
+                for (int r = 0; r < results.Count; r++) cells.Set(r, c < keyed.Count ? results[r].Keys[c] : results[r].Values[c - keyed.Count]);
+                shownOf.Columns.Add(new Column(names[c], ColumnKind.Data) { Cells = cells, Calc = table.Rows });
+            }
+            var kept = new List<(Value[] Keys, Value[] Values)>();
+            for (int r = 0; r < results.Count; r++)
+            {
+                var v = Chooses(Eval(holds.Root, new Ctx(shownOf, r, null, holds, null)));
+                if (v is ErrorValue { Code: "SR201" } && Names(holds.Root).FirstOrDefault(n => !names.Contains(n) && table.Find(n) != null) is { } ofRows)
+                    return $"cannot group so: {how} ({string.Join(", ", names)}), and '{ofRows}' is a column of the rows: a condition of the rows is `where`, before `by`";
+                if (v is ErrorValue e) return $"cannot group so: `having {having}` of the group {string.Join(", ", results[r].Keys.Select(k => Format(k)))}: error {e.Code}: {e.Message}";
+                if (v is not BoolValue b) return $"cannot group so: the condition after `having` must come to true or false, but it is {Kind(v)}";
+                if (b.B) kept.Add(results[r]);
+            }
+            results = kept;
+        }
         var by = new List<(int At, bool Desc)>();
         if (sort != null)
             foreach (var part in TopLevelParts(sort).Where(p => p.Length > 0))
@@ -1139,7 +1221,7 @@ public sealed partial class Workbook
         var widths = Enumerable.Range(0, grid[0].Length).Select(c => grid.Max(row => TextReport.Width(TextReport.OneLine(row[c], wide[c])))).ToArray();
         var sb = new StringBuilder();
         // (The question said back as it is written, then what it came to.)
-        sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")}{aboutSaid} by {string.Join(", ", keys)}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")} — {results.Count:#,0} groups"
+        sb.AppendLine($"{table.Name} show {string.Join(", ", asked)}{(condition.Length > 0 ? $" where {condition}" : "")}{aboutSaid} by {string.Join(", ", keys)}{(having != null ? $" having {having}" : "")}{(sort != null ? $" sort {sort}" : "")}{(top is { } n ? $" top {n}" : "")} — {results.Count:#,0} groups{(having != null ? $" of {all:#,0}" : "")}"
             + (sort != null ? (shown < results.Count ? $", the first {shown:#,0} in this order" : "") : shown < results.Count ? $", the {shown:#,0} with the largest {columns[largest].Name}" : $", the largest {columns[largest].Name} first"));
         if (shown == 0) return sb.ToString().TrimEnd();
         foreach (var row in grid)
@@ -1160,6 +1242,12 @@ public sealed partial class Workbook
         // (A key named other than it is written, `実行.jobId` as jobId: by its name, `rows jobId = 実行.jobId`.)
         sb.AppendLine($"    rows {string.Join(", ", keyed.Select(k => k.Name == k.Formula.Text.Trim() ? k.Name : $"{k.Name} = {k.Formula.Text.Trim()}"))}");
         foreach (var (name, formula) in columns) sb.AppendLine($"    col {name} = {formula.Text}");
+        // (The groups `having` keeps: a table of the pivot's rows, which chooses them, then puts them in order.)
+        if (having != null)
+        {
+            sb.AppendLine($"  table {table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))}_having from {table.Name}_by_{string.Join("_", keyed.Select(k => k.Name))}");
+            sb.AppendLine($"    where {having}");
+        }
         sb.AppendLine($"    sort {sort ?? columns[largest].Name + " desc"}");
         if (top is { } most) sb.AppendLine($"    top {most}");
         return sb.ToString().TrimEnd();
@@ -1202,10 +1290,11 @@ public sealed partial class Workbook
         }
         if (WholeRowQuery.IsMatch(text)) return null;
         // (In the order the question is read in: one that groups, of the rows about moments too, before those rows listed.)
-        if (GroupParts(text) is var (_, shown, condition, keys, _, wrong, _, about))
+        if (GroupParts(text) is var (_, shown, condition, keys, _, wrong, _, about, having))
         {
             if (wrong != null) return wrong;
             if (condition.Length > 0 && Try("the condition", condition) is { } badWhere) return badWhere;
+            if (having != null && Try("the condition after `having`", having) is { } badHaving) return badHaving;
             foreach (var item in keys.Concat(shown))
             {
                 var formula = Regex.Match(item, @"^[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)\s*(.+)$") is { Success: true } named ? named.Groups[1].Value : item;
@@ -1250,7 +1339,7 @@ public sealed partial class Workbook
 
         // The formulas of the question: the condition, the keys and what is asked of a question that groups.
         var formulas = new List<string>();
-        if (GroupParts(query) is var (_, what, condition, keys, _, _, _, _))
+        if (GroupParts(query) is var (_, what, condition, keys, _, _, _, _, _))
         {
             if (condition.Length > 0) formulas.Add(condition);
             foreach (var item in keys.Concat(what))
