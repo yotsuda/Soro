@@ -27,7 +27,7 @@ public sealed partial class Workbook
                 // (Lines that begin as rows do, under a row: read by nothing. A format that read 7 lines of 10 put the other
                 // 3 on the rows above them, and said nothing.)
                 if (UnreadOf(t.Own) is ({ } under, var unread and > 0, var at))
-                    Say(new Diagnostic("SR259", Severity.Warning, $"{(unread == 1 ? "1 row" : $"{unread:#,0} rows")} of '{t.Name}' {(unread == 1 ? "has" : "have")} a line under {(unread == 1 ? "it" : "them")} that begins with a day and a time, as a row does ({(unread == 1 ? "" : "the first ")}at {PlaceName(t.Own, at)}): the format (or pattern) did not read it, so it is no row, and stands in '{under.Name}' of the row above. If it is a row, the format does not say how it is written (a tag some lines have: `[{{タグ}}]?`; soro_inspectFile counts the kinds of lines). The row with what stands under it: {t.Name} at {PlaceName(t.Own, at)}", 0, t.Name, under.Name), t.Decl.At);
+                    Say(new Diagnostic("SR259", Severity.Warning, $"{(unread == 1 ? "1 row" : $"{unread:#,0} rows")} of '{t.Name}' {(unread == 1 ? "has" : "have")} a line under {(unread == 1 ? "it" : "them")} that begins with {(t.Own.Decl.Day != null ? "a time" : "a day and a time")}, as a row does ({(unread == 1 ? "" : "the first ")}at {PlaceName(t.Own, at)}): the format (or pattern) did not read it, so it is no row, and stands in '{under.Name}' of the row above. If it is a row, the format does not say how it is written (a tag some lines have: `[{{タグ}}]?`; soro_inspectFile counts the kinds of lines). The row with what stands under it: {t.Name} at {PlaceName(t.Own, at)}", 0, t.Name, under.Name), t.Decl.At);
                 return null;
             });
     }
@@ -97,12 +97,22 @@ public sealed partial class Workbook
 
     // (Only of a log whose rows begin so themselves: their first column a day and a time, as the lines write it. Not
     // where the day is given to the times, `day fileDate()`: the lines begin with a time of day there.)
+    // (Where the day is given to the times, `day fileDate()` with `{時刻:time}` first: the lines begin with a time of
+    // day, and so does a row that was not read. A stack trace does not.)
     (Column Column, int Rows, int First)? UnreadOf(TableData t)
     {
-        if (t.Decl.Pattern == null || t.Decl.Day != null || t.RowCount == 0) return null;
-        if (t.Find(PatternRows.Names(t.Decl.Pattern)[0]) is not { Raw: { Count: > 0 } firsts } || !BeginsRow().IsMatch(firsts[0])) return null;
-        return Holding(t, _unreadRows, HoldsRowLine, HoldsRowLine);
+        if (t.Decl.Pattern == null || t.RowCount == 0 || PatternRows.Names(t.Decl.Pattern) is not [var lead, ..]) return null;
+        if (t.Find(lead) is not { Raw: { Count: > 0 } firsts } || !BeginsRow().IsMatch(firsts[0])) return null;
+        if (t.Decl.Day == null) return Holding(t, _unreadRows, HoldsRowLine, HoldsRowLine);
+        return t.Decl.Clocks.Contains(lead) ? Holding(t, _unreadClockRows, HoldsClockLine, HoldsClockLine) : null;
     }
+
+    static readonly ConditionalWeakTable<object, CutRows> _unreadClockRows = new();
+
+    [GeneratedRegex(@"\n[ \t]*\[?\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?(?=[\s\]]|$)")]
+    private static partial Regex ClockLineUnder();
+
+    static bool HoldsClockLine(string text) => text.Contains('\n') && ClockLineUnder().IsMatch(text);
 
     [GeneratedRegex(@"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}")]
     private static partial Regex BeginsRow();

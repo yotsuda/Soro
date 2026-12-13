@@ -143,7 +143,7 @@ few and writes the book (it says so); the whole is read when the book is asked, 
    the format of these lines, its `[{タグN}]?` counted over them, and a column no line fills is said
    (SR239: a `[{x}]?` copied from an example was empty on every row). A format that reads no line at
    all is refused, with the first line to hold against it (SR256); there is no `[{タグ}]*`. **Read
-   SR259**: rows with a line under them that begins with a day and a time. Such a line is most likely
+   SR259**: rows with a line under them that begins with a day and a time (a time, in a log read with `day`). Such a line is most likely
    a row the format did not read (written with a tag more, or without the `=>`), and it is counted
    nowhere: look at the row it names (`TABLE at FILE:LINE`) and widen the format.
    **How much of a log a kind of row takes**: `col 行数 = lineCount()` (the row's own line and those

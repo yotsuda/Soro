@@ -151,6 +151,29 @@ public class NineteenthTimeTests
         // Lines under a row that begin otherwise (a stack trace) are the row's: nothing is said.
         Assert.DoesNotContain(Calc(dir: Dir("2026-12-01 10:00:10 => [ERROR] [Svc] [1.0] failed\n   at A()\n   2026 was a year\n")).Diagnostics, d => d.Code == "SR259");
         Assert.DoesNotContain(Calc().Diagnostics, d => d.Code == "SR259");
+        // A log whose lines begin with a time of day, the day given by its file: a line that begins so, not read.
+        var clock = TestDirs.New();
+        File.WriteAllText(Path.Combine(clock, "2026-12-01_S.log"), "10:00:00.123 => [INFO] [Studio] start\n10:00:01.5 => [ERROR] [Studio] failed\n   at A()\n10:00:02 [WARN] no arrow\n10:00:03 => [INFO] [Studio] stop\n", new UTF8Encoding(false));
+        const string studio = "table s from \"*_S.log\"\n  day fileDate()\n  format \"{時刻:time} => [{重さ:level}] [{発信}] {内容}\"\n";
+        var timed = new Workbook(studio, clock);
+        var of = Assert.Single(timed.Diagnostics, d => d.Code == "SR259");
+        Assert.Contains("1 row of 's' has a line under it that begins with a time, as a row does (at 2026-12-01_S.log:2)", of.Message);
+    }
+
+    [Fact]
+    public void A_table_that_chooses_rows_of_its_file_reads_the_file_as_it_says()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "2026-12-01_S.log"), "10:00:00 => [INFO] [Studio]\n  the first\n10:00:01 => [WARNING] [Studio]\n  the second\n", new UTF8Encoding(false));
+        const string read = "table s from \"*_S.log\"\n  day fileDate()\n  format \"{時刻:time} => [{重さ:level}] [{発信}]\"\n  rest 本文\n";
+        // (With a `sort` under it, the table that read the file was made without its `day`, its levels and its `rest`.)
+        foreach (var chosen in new[] { "", "  sort 時刻 desc\n", "  where 重さ != \"Error\"\n", "  top 5\n" })
+        {
+            var wb = new Workbook(read + chosen, dir);
+            NoErrors(wb);
+            int warned = chosen.Contains("desc") ? 0 : 1;
+            Assert.Equal(["2026-12-01 10:00:01", "Warn", "the second"], new[] { "時刻", "重さ", "本文" }.Select(c => Cell(wb, "s", warned, c)));
+        }
     }
 
     [Fact]
@@ -282,6 +305,18 @@ public class NineteenthTimeTests
     // ---- what the guide says to write, written ----
 
     [Fact]
+    public void The_questions_the_guide_gives_are_answered_as_they_are_written()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "errors.csv"), "file,status,ms,msg\na.log,401,120,denied\na.log,500,300,server fell over\nb.log,401,90,denied\n" + string.Concat(Enumerable.Repeat("c.log,200,10,ok\n", 12)), new UTF8Encoding(false));
+        var wb = new Workbook("table errors from errors.csv\n", dir);
+        var groups = Asked(wb, "errors show n = count(), 最長 = max(ms) by file having n > 10 sort 最長 desc");
+        Assert.StartsWith("errors show n = count(), 最長 = max(ms) by file having n > 10 sort 最長 desc — 1 groups of 3", groups);
+        Assert.Matches(@"c\.log\s+12\s+10\n", groups);
+        Assert.Matches(@"a\.log\s+16\s+errors\.csv:3\n\s+a\.log\s+6\s", Asked(wb, "errors show file, 長 = len(msg) sort 長 desc top 5"));
+    }
+
+    [Fact]
     public void A_day_before_a_log_begins_is_left_empty_and_a_length_of_time_is_cut_at_its_parts()
     {
         var dir = Dir("2026-12-03 10:00:00 => [INFO] [Svc] [1.0] beat\n2026-12-05 10:00:00 => [INFO] [Svc] [1.0] beat\n");
@@ -312,6 +347,11 @@ public class NineteenthTimeTests
         Assert.Contains("=> 6", Asked(wb, "sum(robot.行数)"));
         // How much of the log one kind of row is.
         Assert.Matches(@"=> 83(\.\d+)?%", Asked(wb, "text(sum(robot.行数 where 重さ = \"Error\") / sum(robot.行数), \"0%\")").Replace("\"", ""));
+        // Written out to Excel: its values, said, as no formula of Excel's knows the lines of a file.
+        var excel = new ExcelFormula(wb, x => x.Name, v => v);
+        Assert.Throws<NotSupportedException>(() => excel.ForColumn(wb.FindTable("robot")!, wb.FindTable("robot")!.Find("行数")!));
+        var written = XlsxExport.Write(wb, Path.Combine(dir, "book.xlsx"));
+        Assert.Contains(written.Notes, n => n.Contains("行数"));
         // The last record of a file that does not end with a line break: its lines all the same.
         var csv = TestDirs.New();
         File.WriteAllText(Path.Combine(csv, "d.csv"), "a,b\n1,x\n2,\"y\nz\"", new UTF8Encoding(false));

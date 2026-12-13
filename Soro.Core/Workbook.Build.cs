@@ -821,6 +821,9 @@ public sealed partial class Workbook
         {
             SourceFile = d.SourceFile, Widths = d.Widths, Pattern = d.Pattern, Lines = d.Lines, ColumnNames = d.ColumnNames,
             MaskSecrets = d.MaskSecrets, ReadOnly = d.ReadOnly,
+            // (How its lines are read, all of it: without these a table with a `sort` under it read its times of a day
+            // without their day, its levels as written, and the lines under a row not into the column `rest` names.)
+            Rest = d.Rest, Day = d.Day, DayAt = d.DayAt, Clocks = d.Clocks, Levels = d.Levels, Zone = d.Zone,
         };
         decl.Shape.AddRange(d.Shape.Where(s => !d.WhereLines.Contains(s) && s != d.SortAt && s != d.TopAt));
         decl.Keys.AddRange(d.Keys);

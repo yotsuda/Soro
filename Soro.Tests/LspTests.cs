@@ -190,6 +190,26 @@ public class LspTests
     }
 
     [Fact]
+    public async Task What_a_text_of_a_book_asks_and_is_not_answered_is_told_on_its_line_once_the_preview_is_made()
+    {
+        // (What a text quotes is worked out when the preview puts the text together: after the findings of the book.)
+        var (rpc, client, uri, _) = await Open(Book + "\npage p\n  ```md\n  {{ sum(items.nothing) }}\n  ```\n");
+        Assert.Equal(["SR401"], Take(client.Diagnostics).GetProperty("diagnostics").EnumerateArray().Select(d => d.GetProperty("code").GetString()));
+        var page = Take(client.Previews).GetProperty("book");
+        Assert.Contains(page.GetProperty("findings").EnumerateArray(), f => f.GetProperty("code").GetString() == "SR257");
+        var again = Take(client.Diagnostics).GetProperty("diagnostics").EnumerateArray().ToList();
+        Assert.Equal(["SR401", "SR257"], again.Select(d => d.GetProperty("code").GetString()));
+        Assert.Equal(8, again[1].GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+        Assert.Equal(2, again[1].GetProperty("severity").GetInt32());
+        Assert.Contains("{{ sum(items.nothing) }}: error SR201", again[1].GetProperty("message").GetString());
+        // A text that is answered: the findings are told once.
+        var (_, plain, _, _) = await Open(Book + "\npage p\n  ```md\n  {{ sum(items.price) }}\n  ```\n");
+        Take(plain.Diagnostics);
+        Take(plain.Previews);
+        Assert.False(plain.Diagnostics.TryTake(out _, TimeSpan.FromMilliseconds(300)));
+    }
+
+    [Fact]
     public async Task Opening_a_book_sends_its_findings_on_their_lines_and_the_book_without_its_rows()
     {
         var (rpc, client, uri, _) = await Open();
