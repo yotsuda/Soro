@@ -591,8 +591,8 @@ public sealed partial class Workbook
         {
             if (DatePart(v, name) is not { } part)
                 return Err("SR209", v is DateValue
-                    ? $"a date has .year, .month (1 to 12), .day and .yearMonth (2027-01), not '.{name}'"
-                    : v is DateTimeValue ? $"a date and time has .date, .hour, .minute, .second, and .year, .month, .day and .yearMonth of its date, not '.{name}'"
+                    ? $"a date has .year, .month (1 to 12), .day, .yearMonth (2027-01) and .week (the Monday of its week), not '.{name}'"
+                    : v is DateTimeValue ? $"a date and time has .date, .hour, .minute, .second, and .year, .month, .day, .yearMonth and .week of its date, not '.{name}'"
                     : $"a month (2027-01) has .year and .month (1 to 12), not '.{name}'");
             return part;
         }
@@ -611,13 +611,16 @@ public sealed partial class Workbook
     }
 
     /// <summary>The parts a date and a month have, by the name written after the point.</summary>
-    public static readonly IReadOnlyList<string> DateParts = ["yearMonth", "year", "month", "day", "date", "hour", "minute", "second"];
+    public static readonly IReadOnlyList<string> DateParts = ["yearMonth", "week", "year", "month", "day", "date", "hour", "minute", "second"];
 
     // .year, .month and .day are the numbers every language gives (month: 1 to 12). .yearMonth is the date cut at its
     // month (2027-01): what rows are grouped by, since a month alone would put January of two years in one group.
     static Value? DatePart(Value v, string name) => (v, name) switch
     {
         (DateValue d, "yearMonth") => new MonthValue(d.D.Year, d.D.Month),
+        // (The date cut at its week: the Monday it begins with, as ISO 8601 counts weeks. A date, so that weeks stand in
+        // the order of time across a year's end, and `every week` runs them. DESIGN.md §11.165.)
+        (DateValue d, "week") => new DateValue(d.D.AddDays(-(((int)d.D.DayOfWeek + 6) % 7))),
         (DateValue d, "year") => new NumberValue(d.D.Year, Unit.None, Plain: true),
         (DateValue d, "month") => new NumberValue(d.D.Month, Unit.None, Plain: true),
         (DateValue d, "day") => new NumberValue(d.D.Day, Unit.None, Plain: true),
@@ -1034,13 +1037,13 @@ public sealed partial class Workbook
     /// </summary>
     internal static readonly string[] FunctionNames =
     [
-        "if", "round", "abs", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
-        "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
+        "if", "round", "abs", "mod", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
+        "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "secret", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "lineCount", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next",
     ];
 
-    internal const string Functions = "if, round, abs, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    internal const string Functions = "if, round, abs, mod, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -1250,6 +1253,22 @@ public sealed partial class Workbook
                 }
                 // Halves go away from zero, as on paper and in Excel.
                 return n with { N = Math.Round(n.N, digits, MidpointRounding.AwayFromZero) };
+            }
+            // What is left of a number divided by another: mod(17, 5) is 2. Of the sign of what it is divided by, as
+            // Excel's MOD: mod(-1, 7) is 6 (a day of the week counted back stays a day of the week). DESIGN.md §11.165.
+            case "mod":
+            {
+                if (c.Args.Count != 2) return Count("mod(NUMBER, BY): what is left of NUMBER divided by BY (mod(17, 5) is 2)");
+                var v = Eval(c.Args[0], ctx);
+                if (v is ErrorValue) return v;
+                if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(c.Args[0], ctx);
+                var by = Eval(c.Args[1], ctx);
+                if (by is ErrorValue) return by;
+                if (v is not NumberValue n) return Err("SR303", $"mod needs a number, but '{Text(0)}' is {Kind(v)}");
+                if (by is not NumberValue d) return Err("SR303", $"mod divides by a number, but '{Text(1)}' is {Kind(by)}");
+                if (d.N == 0) return Err("SR303", $"mod divides by '{Text(1)}', which is 0");
+                decimal left = n.N % d.N;
+                return n with { N = left != 0 && left < 0 != d.N < 0 ? left + d.N : left };
             }
             // When the files the book reads were last written (the last of them): what its numbers are as of, a log
             // being written on as it is read (DESIGN.md §11.105).

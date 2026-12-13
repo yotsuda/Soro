@@ -2046,8 +2046,8 @@ public sealed partial class Workbook
             }
             // (`every day` of what is no day runs nothing: said, with what it is of.)
             for (int k = 0; k < keys.Length; k++)
-                if (d.PivotEvery.GetValueOrDefault(d.PivotRows[k]) is { } step && groups.Sets[k].Values.FirstOrDefault(v => v is not (EmptyValue or ErrorValue) && (step == "day" ? v is not DateValue : v is not MonthValue)) is { } other)
-                    Error("SR241", $"`every {step}` runs the rows of '{d.PivotRows[k]}' a {step} after another, but it holds {Kind(other)}: of a {(step == "day" ? "date" : "month")}, `rows 日 = 時刻.date every day`", d.At, t.Name);
+                if (d.PivotEvery.GetValueOrDefault(d.PivotRows[k]) is { } step && groups.Sets[k].Values.FirstOrDefault(v => v is not (EmptyValue or ErrorValue) && (step == "day" ? v is not DateValue : step == "week" ? v is not DateValue { D.DayOfWeek: DayOfWeek.Monday } : v is not MonthValue)) is { } other)
+                    Error("SR241", $"`every {step}` runs the rows of '{d.PivotRows[k]}' a {step} after another, but it holds {(step == "week" && other is DateValue ? "days that begin no week" : Kind(other))}: of {(step == "day" ? "a date, `rows 日 = 時刻.date every day`" : step == "week" ? "the Monday of a week, `rows 週 = 時刻.week every week`" : "a month, `rows 月 = 時刻.yearMonth every month`")}", d.At, t.Name);
             long count = 1;
             foreach (var set in groups.Sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);
             if (count > MaxPivotRows)
@@ -2189,6 +2189,8 @@ public sealed partial class Workbook
             {
                 existing.Type = type;
                 existing.Decl = d;
+                // (Times counted from 1970 are told in the table's zone: known, where tables of several zones are put together.)
+                if (type.Unix != null) existing.Zones = [t.Decl.Zone ?? Decl.Zone ?? "Z"];
             }
         }
 
@@ -2241,6 +2243,26 @@ public sealed partial class Workbook
             case "text": return new ColType(TypeKind.Text);
             case "date": return new ColType(TypeKind.Date);
             case "datetime": return new ColType(TypeKind.DateTime);
+            // A column of a file that keeps each time as a number counted from 1970-01-01 00:00 UTC: `: datetime unixms`
+            // (its milliseconds), `: datetime unix` (its seconds). Read as the times they are, by the clock of the
+            // table's zone. DESIGN.md §11.165.
+            case var counted when Regex.Match(counted!, @"^datetime\s+(\S+)$") is { Success: true } how:
+                if (UnixUnit(how.Groups[1].Value) is not { } per)
+                {
+                    Error("SR218", $"'{d.TypeText}' is not a type: a column of times is `datetime`; one of numbers counted from 1970-01-01 00:00 UTC is `datetime unix` (seconds) or `datetime unixms` (milliseconds). A time written another way in a text is read by a formula: col NAME = datetime({d.Name}, \"dd/MM/yyyy HH:mm\")", d.At, t.Name, d.Name);
+                    return ColType.Infer;
+                }
+                if (d.Formula != null)
+                {
+                    Error("SR218", $"`: {d.TypeText}` is of a column of a file, how its numbers are read. What a formula makes is made a time in the formula: col {d.Name} = datetime(…, \"{how.Groups[1].Value}\")", d.At, t.Name, d.Name);
+                    return ColType.Infer;
+                }
+                if (!ZoneSaidFor(t.Decl))
+                    Say(new Diagnostic("SR269", Severity.Info, $"'{d.Name}' counts from 1970-01-01 00:00 UTC, and no zone is said: its times are told by the clock of UTC. By another clock: `zone +09:00` under the table or at the margin of the book (`zone local`: this machine's)", 0, t.Name, d.Name), d.At);
+                return new ColType(TypeKind.DateTime, Unix: new UnixTime(per, ZoneOffset(t.Decl), ZoneIsLocal(t.Decl)));
+            case "unix" or "unixms" or "unixtime" or "epoch":
+                Error("SR218", $"'{d.TypeText}' is how a time is written, not a type: col {d.Name} : datetime {(d.TypeText == "unixms" ? "unixms" : "unix")} (`unix`: seconds since 1970-01-01 00:00 UTC, `unixms`: milliseconds)", d.At, t.Name, d.Name);
+                return ColType.Infer;
             case "timespan": return new ColType(TypeKind.TimeSpan);
             case "d" or "h" or "min" or "s" or "ms":
                 Error("SR218", $"'{d.TypeText}' is how a length of time is written in a formula (250ms, 90s, 10min, 1.5h, 3d), not a unit: for a column of lengths of time (1200ms, 0:01:30) write `timespan`; for a column of plain numbers that count {d.TypeText}, leave it a number and make a length of time from it: `col took = {d.Name} * 1{d.TypeText}`", d.At, t.Name, d.Name);
@@ -2410,6 +2432,9 @@ public sealed partial class Workbook
                 return TryNumber(raw, out var q) ? new NumberValue(q, Unit.None, true) : Bad("a percentage");
             case TypeKind.Date:
                 return TryDate(raw, out var d) ? new DateValue(d) : Bad("a date like 2027-01-31");
+            case TypeKind.DateTime when type.Unix is { } unix:
+                if (!TryNumber(raw, out var count)) return Bad($"a number counted from 1970-01-01 00:00 UTC ({(unix.Unit == TimeSpan.TicksPerSecond ? "its seconds: `datetime unix`" : "its milliseconds: `datetime unixms`")})");
+                return FromUnix(count, unix, out var moment) is { } why ? new ErrorValue("SR320", $"{why} (column '{c.Name}')") : new DateTimeValue(moment);
             case TypeKind.DateTime:
                 // (A day alone is that day at its start.)
                 return TryDateTime(raw, out var at) ? new DateTimeValue(at) : TryDate(raw, out var day) ? new DateTimeValue(day.ToDateTime(TimeOnly.MinValue)) : Bad("a date and time like 2027-01-31 10:24:19");

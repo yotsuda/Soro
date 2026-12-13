@@ -160,8 +160,12 @@ public static class Inspector
         {
             draft.Add($"  col 目印行 = matchCount(内容, \"^{Regex.Escape(inner).Replace("\"", "\"\"")}\")   // lines inside a section that begin with {inner}: one that ends well may have some");
             // (And the lines that begin with one of that sign alone, `!` beside `!!!`: the lesser of the two.)
-            if (lines.Count(l => l.Length > 2 && l[0] == inner[0] && l[1] is ' ' or '\t') >= 4)
+            bool lesser = lines.Count(l => l.Length > 2 && l[0] == inner[0] && l[1] is ' ' or '\t') >= 4;
+            if (lesser)
                 draft.Add($"  col 弱い目印行 = matchCount(内容, \"^{Regex.Escape(inner[..1])}\\s\")   // and with {inner[..1]} alone");
+            // (And how grave a section is by them, a column 重さ: what `overview` counts by, and `where 重さ >= "Warn"`. The
+            // guide said to write the line, and the start did not have it. DESIGN.md §11.165.)
+            draft.Add($"  level \"^{Regex.Escape(inner).Replace("\"", "\"\"")}\" Error{(lesser ? $", \"^{Regex.Escape(inner[..1])}\\s\" Warn" : "")}   // 重さ: how grave a section is, by the gravest of its lines (check the marks against the log)");
         }
         draft.Add("  sort 時刻");
         return draft;
@@ -181,7 +185,7 @@ public static class Inspector
             written.AppendLine($"table <name> from {name}");
             foreach (var l in sections) written.AppendLine(l);
             written.AppendLine();
-            written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(内容, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `内容 line has all (\"a\", \"b\")` for a line that holds both; how grave a section is by its lines, `level \"^!!!\" Error, \"^!\\s\" Warn` (a column 重さ); the lines themselves as rows, `table NAME from <name> lines \"^!!!\"` (with the columns of the section each is in; a `format` under it for its own), and what such a line stands under, `col 装置 = above(\"\\{Update Device: ([^}]+)\\}\")`; `col 種類 = leftOf(題, \" - \")`.");
+            written.AppendLine("More of a section: `find \"TEXT {NAME:TYPE}\"` for what another of its lines holds; `col n = matchCount(内容, \"^!!!\")` for how many of its lines are written so, `matchAll` for all of them; `内容 line has all (\"a\", \"b\")` for a line that holds both; the lines themselves as rows, `table NAME from <name> lines \"^!!!\"` (with the columns of the section each is in; a `format` under it for its own), and what such a line stands under, `col 装置 = above(\"\\{Update Device: ([^}]+)\\}\")`; `col 種類 = leftOf(題, \" - \")`.");
             return written.ToString().TrimEnd();
         }
         var sb = new StringBuilder();
@@ -326,7 +330,7 @@ public static class Inspector
         FileInfo[] files;
         try { files = [.. Workbook.GlobFiles(Path.GetFullPath(path)).OrderBy(f => f.FullName, StringComparer.OrdinalIgnoreCase)]; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { return $"Cannot list {path}: {e.Message}"; }
-        if (files.Length == 0) return $"No file matches {path}.";
+        if (files.Length == 0) return $"No file matches {path}.{TwoPaths(path)}";
         if (files.Length == 1) return Describe(files[0].FullName);
         // (As a table names it: from the first part of the path that is a pattern.)
         var parts = path.Replace('\\', '/').Split('/');
@@ -560,9 +564,10 @@ public static class Inspector
             }
             // (Of sections: by the first time a `find` takes, and what they say is their lines.)
             if (Regex.IsMatch(start, "^\\s*begin \"", RegexOptions.Multiline))
-                return (Regex.Match(start, @"^\s*find "".*\{([^{}:]+):datetime[^{}]*\}", RegexOptions.Multiline) is { Success: true } found ? found.Groups[1].Value : null, null, "内容", false);
+                return (Regex.Match(start, @"^\s*find "".*\{([^{}:]+):datetime[^{}]*\}", RegexOptions.Multiline) is { Success: true } found ? found.Groups[1].Value : null, Regex.IsMatch(start, "^\\s*level \"", RegexOptions.Multiline) ? "重さ" : null, "内容", true);
             var columns = Regex.Matches(said, @"^([\p{L}_][\p{L}\p{Nd}_]*): (\w+)", RegexOptions.Multiline).Select(m => (Name: m.Groups[1].Value, Kind: m.Groups[2].Value)).ToList();
-            return (columns.FirstOrDefault(c => c.Kind == "datetime").Name,
+            // (Or the first of numbers counted from 1970, which its line in the start makes times.)
+            return (columns.FirstOrDefault(c => c.Kind == "datetime").Name ?? (Regex.Match(start, @"^\s*col (\S+) : datetime unix", RegexOptions.Multiline) is { Success: true } counted ? counted.Groups[1].Value : null),
                 columns.FirstOrDefault(c => c.Kind == "text" && c.Name.ToLowerInvariant() is "level" or "severity" or "loglevel" or "lvl").Name,
                 columns.FirstOrDefault(c => c.Kind == "text" && c.Name.ToLowerInvariant() is "message" or "msg" or "text" or "body").Name, false);
         }
@@ -682,11 +687,17 @@ public static class Inspector
         return sb.ToString();
     }
 
+    // Two paths written as one, `C:\Windows\INFC:\Users\me\x.jsonl` (two lines pasted without the break between): a
+    // drive named again inside the path. Said, with the two. DESIGN.md §11.165.
+    static string TwoPaths(string path) =>
+        Regex.Match(path, @"(?<=^[A-Za-z]:[\\/].*?)[A-Za-z]:[\\/]") is { Success: true } second
+            ? $" It names a drive twice: two paths written as one? Ask of each: {path[..second.Index]} and {path[second.Index..]}" : "";
+
     public static string Describe(string path)
     {
         if (Directory.Exists(path)) return Folder(path);
         if (!File.Exists(path) && Several(path) is { } several) return several;
-        if (!File.Exists(path)) return $"No file at {path}.";
+        if (!File.Exists(path)) return $"No file at {path}.{TwoPaths(path)}";
         var name = Path.GetFileName(path);
         // (A database: no rows Soro reads, said at once, not left for the reader to judge. DESIGN.md §11.109.)
         if (Workbook.Database(new FileInfo(path)) is { } database)
@@ -737,6 +748,7 @@ public static class Inspector
         var skeleton = new List<string>();
         string? key = null;
         bool timed = false;
+        string? counted = null;
         int? timeColumn = null;
         List<int> partly = [], repeated = [];
         // (What kind of row each is, by a column every row fills with few shapes of text (a message, `…の実行が終了しました。`):
@@ -745,14 +757,50 @@ public static class Inspector
             .Where(d => Lexer.IsName(header[d]) && data.All(r => d < r.Length && r[d].Trim().Length > 0))
             .Select(d => (Column: d, Shapes: data.Select(r => Workbook.Shape(r[d].Trim())).ToArray()))
             .Where(k => k.Shapes.Distinct().Count() is >= 2 and <= 12).ToList();
+        // Columns that are one name but for a number, eight or more, nearly all their cells empty (the items of a list few
+        // rows hold, a column for each part of each: `pastedContents__1_id` to `pastedContents__20_content`): said as
+        // one, by the first of each part, and hidden in the start. Seventy of them were seventy descriptions, each with
+        // what was pasted for an example, and eighteen lines of the start. DESIGN.md §11.165.
+        static string Numberless(string name) => Regex.Replace(name, @"\d+", "*");
+        var families = new Dictionary<int, List<int>>();
+        foreach (var alike in Enumerable.Range(0, header.Length).Where(i => Lexer.IsName(header[i]) && header[i].Any(char.IsAsciiDigit))
+            .GroupBy(i => Numberless(header[i])[..(Numberless(header[i]).IndexOf('*') + 1)]).Select(g => g.ToList()).Where(g => g.Count >= 8))
+            if (alike.Sum(i => (long)data.Count(r => i < r.Length && r[i].Trim().Length > 0)) * 10 <= (long)alike.Count * data.Count) families[alike[0]] = alike;
+        var inFamily = families.Values.SelectMany(f => f).ToHashSet();
+        var hides = new List<string>();
+        int described = 0;
         for (int c = 0; c < header.Length; c++)
         {
-            if (c == MostColumns)
+            if (inFamily.Contains(c) && !families.ContainsKey(c)) continue;
+            if (described++ == MostColumns)
             {
                 sb.AppendLine();
-                var rest = header.Skip(MostColumns).ToList();
-                sb.AppendLine($"… {rest.Count} more columns: {string.Join(", ", rest.Take(80))}{(rest.Count > 80 ? ", …" : "")}");
+                var rest = TextReport.Folded([.. Enumerable.Range(c, header.Length - c).Where(i => !inFamily.Contains(i) || families.ContainsKey(i) || i == c).Select(i => header[i])]);
+                sb.AppendLine($"… {header.Length - c} more columns: {string.Join(", ", rest.Take(80))}{(rest.Count > 80 ? ", …" : "")}");
                 break;
+            }
+            if (families.TryGetValue(c, out var family))
+            {
+                var names = family.Select(i => header[i]).ToList();
+                int filling = data.Count(r => family.Any(i => i < r.Length && r[i].Trim().Length > 0));
+                sb.AppendLine();
+                sb.AppendLine($"{string.Join(", ", TextReport.Folded(names))}: one name but for a number, and nearly all empty: {filling:N0} of {data.Count:N0} rows fill any of them (the items of a list few rows hold, a column for each part of each). The first of each:");
+                foreach (int first in family.GroupBy(i => Numberless(header[i])).Select(g => g.First()))
+                {
+                    var held = data.Where(r => first < r.Length && r[first].Trim().Length > 0).Select(r => r[first].Trim()).ToList();
+                    sb.AppendLine($"  {header[first]}: {held.GroupBy(KindOf).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty"}, {held.Count:N0} filled" + (held.Count > 0 ? $", like: {Short(held[0])}" : ""));
+                }
+                var secrets = family.SelectMany(i => data.Select((r, n) => (Column: i, Line: n + 2, Kind: i < r.Length ? Workbook.SecretIn(r[i].Trim()) : null))).Where(x => x.Kind != null).ToList();
+                if (secrets.Count > 0) sb.AppendLine($"  ! {secrets.Count} cells seem to hold {secrets[0].Kind} (the first: {header[secrets[0].Column]}, line {secrets[0].Line}): keep them out of what is shown with `mask secrets` under the table, and tell the user");
+                string stem = names[0];
+                foreach (var one in names) { int n = 0; while (n < Math.Min(stem.Length, one.Length) && stem[n] == one[n]) n++; stem = stem[..n]; }
+                stem = stem.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+                if (stem.Length > 0 && !Enumerable.Range(0, header.Length).Any(i => !family.Contains(i) && header[i].StartsWith(stem, StringComparison.Ordinal)))
+                {
+                    hides.Add($"  hide {stem}*");
+                    hides.Add($"  // {stem}*: {names.Count} columns, nearly all empty, not shown: a formula reads them all the same (without the line above, they are shown)");
+                }
+                continue;
             }
             var cells = data.Select((r, i) => (Text: c < r.Length ? r[c].Trim() : "", Line: i + 2)).ToList();
             var filled = cells.Where(x => x.Text.Length > 0).ToList();
@@ -761,6 +809,7 @@ public static class Inspector
 
             var kinds = filled.GroupBy(x => KindOf(x.Text)).OrderByDescending(g => g.Count()).ToList();
             var main = kinds.Count == 0 ? "text" : kinds[0].Key;
+            string? unix = null;
             // A column is of a kind when nearly all of it is; the rest are the cells to look at.
             bool mostly = kinds.Count > 1 && main != "text" && kinds[0].Count() >= filled.Count * 0.9;
             if (kinds.Count > 1 && !mostly) main = "text";
@@ -782,6 +831,16 @@ public static class Inspector
                 var numbers = filled.Where(x => KindOf(x.Text) == "number").Select(x => decimal.Parse(x.Text, NumberStyles.Number, CultureInfo.InvariantCulture)).ToList();
                 bool whole = numbers.All(n => n == decimal.Truncate(n));
                 sb.AppendLine($"  {(whole ? "whole numbers" : "numbers")} from {numbers.Min():#,0.####} to {numbers.Max():#,0.####}");
+                // Every one of them a moment of 2000 to 2100 counted from 1970 (Unix time), in seconds or in milliseconds:
+                // said, with the type that reads it as the times it is. (13 digits were "whole numbers, all different",
+                // and the book made them times with the hours of its machine written in. DESIGN.md §11.165.)
+                const decimal From = 946_684_800m, To = 4_102_444_800m;
+                unix = numbers.Count == 0 ? null : numbers.All(n => n is >= From and < To) ? "unix" : numbers.All(n => n is >= From * 1000 and < To * 1000) ? "unixms" : null;
+                if (unix != null)
+                {
+                    DateTime At(decimal n) => new DateTime(1970, 1, 1).AddTicks((long)(n * (unix == "unix" ? TimeSpan.TicksPerSecond : TimeSpan.TicksPerMillisecond)));
+                    sb.AppendLine($"  they look like times counted from 1970-01-01 00:00 UTC, in {(unix == "unix" ? "seconds" : "milliseconds")} (Unix time): {Workbook.DateTimeText(At(numbers.Min()))} to {Workbook.DateTimeText(At(numbers.Max()))} UTC. `col {header[c]} : datetime {unix}` reads them as times");
+                }
             }
             else if (main is "date" or "yearMonth" or "datetime")
             {
@@ -789,11 +848,11 @@ public static class Inspector
             }
             else if (distinct.Count is > 0 and <= 12)
             {
-                sb.AppendLine($"  values: {string.Join(", ", filled.GroupBy(x => x.Text).Select(g => $"{Workbook.WithoutSecrets(g.Key)} ×{g.Count()}"))}");
+                sb.AppendLine($"  values: {string.Join(", ", filled.GroupBy(x => x.Text).Select(g => $"{Short(g.Key)} ×{g.Count()}"))}");
             }
             else if (distinct.Count > 0)
             {
-                sb.AppendLine($"  {distinct.Count} different values, like: {string.Join(", ", distinct.Take(5).Select(Workbook.WithoutSecrets))}");
+                sb.AppendLine($"  {distinct.Count} different values, like: {string.Join(", ", distinct.Take(5).Select(Short))}");
             }
             // (A column some rows fill: the kind of row it is of, when the others never are of it. Then a row is told by it,
             // not by the words of a message, which are in the language of the machine that wrote it.)
@@ -817,11 +876,12 @@ public static class Inspector
             var secret = filled.Select(x => (x.Line, Kind: Workbook.SecretIn(x.Text))).Where(x => x.Kind != null).ToList();
             if (secret.Count > 0) sb.AppendLine($"  ! {secret.Count} cells seem to hold {secret[0].Kind} (the first: line {secret[0].Line}): keep them out of what is shown with `mask secrets` (or `mask {header[c]}`) under the table, and tell the user");
 
-            if (main == "datetime") timed = true;
+            if (main == "datetime" || unix != null) timed = true;
+            if (unix != null) counted ??= header[c];
             // (For what its rows begin and end: see Paired.)
             if (Lexer.IsName(header[c]))
             {
-                if (main == "datetime" && empty == 0) timeColumn ??= c;
+                if ((main == "datetime" || unix != null) && empty == 0) timeColumn ??= c;
                 if (empty > 0 && filled.Count > 0) partly.Add(c);
                 else if (empty == 0 && main == "text" && distinct.Count > 1 && distinct.Count < filled.Count) repeated.Add(c);
             }
@@ -829,7 +889,8 @@ public static class Inspector
             if (key == null && main == "text" && filled.Count > 0 && distinct.Count == filled.Count && empty == 0 && Lexer.IsName(header[c])) key = header[c];
             if (Lexer.IsName(header[c]))
             {
-                if (main == "number") skeleton.Add($"  col {header[c]} : <unit, or int / number>");
+                if (unix != null) skeleton.Add($"  col {header[c]} : datetime {unix}");
+                else if (main == "number") skeleton.Add($"  col {header[c]} : <unit, or int / number>");
                 else if (main is "date" or "yearMonth" or "datetime") skeleton.Add($"  col {header[c]} : {main}");
             }
         }
@@ -843,6 +904,8 @@ public static class Inspector
         if (key != null && (timed || JsonRows.Is(path))) { sb.AppendLine($"  // no key: the rows are events (a log), and a value may come again"); key = null; }
         if (key != null) sb.AppendLine($"  key {key}");
         foreach (var line in skeleton) sb.AppendLine(line);
+        foreach (var line in hides) sb.AppendLine(line);
+        if (counted != null) sb.AppendLine($"  // {counted} is counted from UTC: `zone local` at the margin of the book (or `zone +09:00`) tells its times by that clock; without one, by UTC's");
         if (timeColumn is { } time && Paired(header, data, partly, repeated) is var (begins, ends, joins, begun, ended))
         {
             // (After an empty line: no part of the start two files are compared by. One file of a day may end all it began.)
@@ -906,6 +969,14 @@ public static class Inspector
         : Workbook.TryDateTime(text, out _) ? "datetime"
         : text is "true" or "false" ? "true/false"
         : "text";
+
+    // A value given as an example: what looks like a secret hidden, on one line, 80 letters of it. (What was pasted into a
+    // prompt, a score or a file of code whole, was the example of its column: tens of KB of an answer.)
+    static string Short(string text)
+    {
+        var one = Regex.Replace(Workbook.WithoutSecrets(text), @"\s*[\r\n]+\s*", " ⏎ ");
+        return one.Length > 80 ? one[..80] + "…" : one;
+    }
 
     static string Lines(List<int> lines) => string.Join(", ", lines.Take(5)) + (lines.Count > 5 ? ", …" : "");
 }

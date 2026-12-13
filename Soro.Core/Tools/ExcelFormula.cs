@@ -114,6 +114,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                         "days" => text, "hours" => $"({text}*24)", "minutes" => $"({text}*1440)", "seconds" => $"({text}*86400)", "milliseconds" => $"({text}*86400000)",
                         "year" when monthText => $"VALUE(LEFT({text},4))", "month" when monthText => $"VALUE(RIGHT({text},2))",
                         "yearMonth" => $"TEXT({text},\"yyyy-mm\")", "year" => $"YEAR({text})", "month" => $"MONTH({text})", "day" => $"DAY({text})",
+                        // (The Monday of its week: WEEKDAY(…,3) counts from Monday, 0.)
+                        "week" => $"(INT({text})-WEEKDAY({text},3))",
                         "date" => $"INT({text})", "hour" => $"HOUR({text})", "minute" => $"MINUTE({text})", "second" => $"SECOND({text})",
                         _ => throw No($"'.{name}' after a bracket is a part of a date or of a length of time"),
                     };
@@ -157,6 +159,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     // (More ways: IFs one in another, as every Excel has them.)
                     ("if", >= 3) when args.Count % 2 == 1 => Enumerable.Range(0, args.Count / 2).Reverse().Aggregate(args[^1], (rest, i) => $"IF({args[2 * i]},{args[2 * i + 1]},{rest})"),
                     ("abs", 1) => $"ABS({args[0]})",
+                    ("mod", 2) => $"MOD({args[0]},{args[1]})",
                     ("round", 1) => $"ROUND({args[0]},0)",
                     ("round", 2) => $"ROUND({args[0]},{args[1]})",
                 ("len", 1) => $"LEN({args[0]})", ("trim", 1) => $"TRIM({args[0]})",
@@ -263,6 +266,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     : part.Name switch
                     {
                         "yearMonth" => $"TEXT({text},\"yyyy-mm\")", "year" => $"YEAR({text})", "month" => $"MONTH({text})", "day" => $"DAY({text})",
+                        "week" => $"(INT({text})-WEEKDAY({text},3))",
                         "date" => $"INT({text})", "hour" => $"HOUR({text})", "minute" => $"MINUTE({text})", _ => $"SECOND({text})",
                     };
                 // What a part is, for a part of it: 日付.yearMonth.year.

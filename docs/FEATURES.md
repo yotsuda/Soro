@@ -104,9 +104,11 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - Formulas are written with the names of columns, not with cell addresses, and once for the
   whole column.
 - **Units are calculated**: 人日 × 円/人日 is 円, and 円 + 人日 is an error.
-- **Dates and times have parts**: a date has `.year`, `.month`, `.day` and `.yearMonth` (to group rows by month); a day
+- **Dates and times have parts**: a date has `.year`, `.month`, `.day`, `.yearMonth` (to group rows by month) and `.week` (the
+  Monday of its week, to group them by week); a day
   and a time (`datetime`: `2027-01-31 10:24:19`, read as logs write it, `2027-01-31T10:24:19.09+09:00`) has those
-  and `.date`, `.hour`, `.minute`, `.second`.
+  and `.date`, `.hour`, `.minute`, `.second`. A column of numbers counted from 1970 (Unix time) is read as the times
+  it is, `col timestamp : datetime unixms`, by the clock of the book's `zone`.
 - **What lies between two days or two times is a length of time** (`timespan`): `ended - started` is `1:30:00`. It is
   written `90min`, `1.5h`, `3d`, `45s` in a formula, compared (`took > 10min`), added to a day or a time
   (`received + 3d`), added up and averaged, and its number is `.seconds`, `.minutes`, `.hours` or `.days`.

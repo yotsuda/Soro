@@ -4,8 +4,15 @@ namespace Soro;
 
 public enum TypeKind { Infer, Int, Number, Text, Date, Month, Bool, Percent, Unit, Ref, DateTime, TimeSpan }
 
+/// <summary>
+/// Of a column of times kept as numbers counted from 1970-01-01 00:00 UTC (`: datetime unixms`): the ticks of one of
+/// what is counted, and the zone whose clock tells the moment (<paramref name="Local"/>: this machine's, with its
+/// summer time). DESIGN.md §11.165.
+/// </summary>
+public sealed record UnixTime(long Unit, TimeSpan Offset, bool Local);
+
 /// <summary>The declared type of a column: a basic type, a unit, or a table whose rows it names.</summary>
-public sealed record ColType(TypeKind Kind, Unit? Unit = null, TableData? Table = null)
+public sealed record ColType(TypeKind Kind, Unit? Unit = null, TableData? Table = null, UnixTime? Unix = null)
 {
     public static readonly ColType Infer = new(TypeKind.Infer);
 

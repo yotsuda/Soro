@@ -1785,6 +1785,12 @@ public sealed partial class Workbook
             else if (part.Groups[2].Value == "day" && (first.Year, first.Month) != (last.Year, last.Month))
                 sb.AppendLine($"  (`{k.Formula.Text.Trim()}` is the day of any month: the rows of '{table.Name}' are of {first:yyyy-MM} to {last:yyyy-MM}, and the same day of each is one group. By the day itself: `by {k.Name} = {part.Groups[1].Value}.date`)");
         }
+        // (A column grouped by that is empty on every row asked of: said. `by 時刻, 機器`, 機器 an `above(…)` whose pattern
+        // no line over those 27 rows held, came back as groups of 時刻 with a blank beside each, and nothing said the
+        // pattern had found nothing; another pattern filled it. As SR266 says of a column empty in a whole file. §11.165.)
+        for (int i = 0; i < keyed.Count && results.Count > 0; i++)
+            if (results.All(r => r.Keys[i] is EmptyValue))
+                sb.AppendLine($"  (`{keyed[i].Name}` is empty on every row asked of here: it tells none of them apart." + (table.Find(keyed[i].Name)?.Decl?.Formula is { } made && Regex.IsMatch(made.Text, @"\b(?:above|match|bracket|rightOf)\(") ? $" It is `{made.Text.Trim()}`, which finds nothing on these rows: what they hold, or stand under, is written another way" : "") + ")");
         if (shown == 0) return sb.ToString().TrimEnd();
         foreach (var row in grid)
             sb.AppendLine("  " + string.Join("  ", row.Select((cell, c) =>

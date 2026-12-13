@@ -1599,7 +1599,7 @@ public static partial class BookParser
     static bool IsAssigned(string rest) => rest.StartsWith('=') && !rest.StartsWith("==", StringComparison.Ordinal);
 
     // (The patterns a statement is tried against each time the book is read: made once.)
-    [System.Text.RegularExpressions.GeneratedRegex(@"\s+every\s+(day|month)\s*$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s+every\s+(day|week|month)\s*$")]
     private static partial System.Text.RegularExpressions.Regex EveryStep();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"^((?:[\p{L}_][\p{L}\p{Nd}_]*\s*,\s*)+[\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)(.*)$")]

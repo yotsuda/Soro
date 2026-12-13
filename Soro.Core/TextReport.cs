@@ -5,6 +5,38 @@ namespace Soro;
 /// <summary>The whole book as text: each table with its first rows and totals, then the checks and the findings.</summary>
 public static class TextReport
 {
+    /// <summary>
+    /// Names said in short: those that are one name but for a number, four or more of them, as one
+    /// (`pastedContents__*_{id, type, content} (60 columns)`, `q*_score (12 columns)`); the others as they are, in
+    /// their order. (Rows of JSON that hold a list give a column for each part of each item: seventy names were said
+    /// with every table, each time the book was written. DESIGN.md §11.165.)
+    /// </summary>
+    public static List<string> Folded(IReadOnlyList<string> names)
+    {
+        static string Pattern(string name) => System.Text.RegularExpressions.Regex.Replace(name, @"\d+", "*");
+        var counts = names.Where(n => n.Any(char.IsAsciiDigit)).GroupBy(Pattern).Where(g => g.Count() >= 4).ToDictionary(g => g.Key, g => g.Count());
+        if (counts.Count == 0) return [.. names];
+        var said = new List<string>();
+        var done = new HashSet<string>();
+        foreach (var name in names)
+        {
+            string pattern = Pattern(name);
+            if (!counts.ContainsKey(pattern)) { said.Add(name); continue; }
+            if (!done.Add(pattern)) continue;
+            // (Those that begin alike to their number: one, with what follows the number of each in braces.)
+            string head = pattern[..(pattern.IndexOf('*') + 1)];
+            var alike = counts.Keys.Where(p => p.StartsWith(head, StringComparison.Ordinal) && !p[head.Length..].Contains('*') && (p == pattern || !done.Contains(p))).ToList();
+            if (alike.Count < 2 || alike.Any(p => p.Length == head.Length)) { said.Add($"{pattern} ({counts[pattern]} columns)"); continue; }
+            alike = [.. alike.OrderBy(p => Array.FindIndex([.. names], n => Pattern(n) == p))];
+            foreach (var p in alike) done.Add(p);
+            var tails = alike.Select(p => p[head.Length..]).ToList();
+            int same = 0;
+            while (tails.All(t => same < t.Length - 1 && t[same] == tails[0][same]) && !char.IsLetterOrDigit(tails[0][same])) same++;
+            said.Add($"{head}{tails[0][..same]}{{{string.Join(", ", tails.Select(t => t[same..]))}}} ({alike.Sum(p => counts[p])} columns)");
+        }
+        return said;
+    }
+
     /// <param name="whole">When given: the tables shown with their rows; the others by their columns alone (what an edit
     /// changed, after the edit, DESIGN.md §11.106).</param>
     /// <param name="same">The pages an edit left as they were, of a book whose tables it changed none of: named, not given
@@ -74,7 +106,7 @@ public static class TextReport
             // (The columns `show` shows, as the preview has them: the others are calculated, and named after them.
             // DESIGN.md §11.104.)
             var forPivots = t.Columns.Except(t.Shown).Where(c => t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl))).ToList();
-            var hidden = t.Columns.Except(t.Shown).Except(forPivots).Select(c => c.Name)
+            var hidden = Folded([.. t.Columns.Except(t.Shown).Except(forPivots).Select(c => c.Name)])
                 .Concat(forPivots.GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Name))} (for {(wb.Tables.Any(p => p.Name == g.Key && p.Decl.IsPair) ? "pair" : "pivot")} {g.Key})")).ToList();
             // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
             if ((maxRows == 0 || mostOfFiles != null && t.Shown.Count > MostColumnsShown && !t.Decl.IsPivot && wb.OverFile(t) != null) && t.Columns.Count > 0) { rest.AppendLine("  columns: " + string.Join(", ", t.Shown.Select(c => c.Name)) + (hidden.Count > 0 ? $" (not shown: {string.Join(", ", hidden)})" : "")); continue; }

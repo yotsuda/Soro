@@ -154,7 +154,17 @@ table 実行 from "*_Execution.log"
 | SR223: a text log named straight in `from` | it is no rows of JSON: give it a `format` |
 
 **Secrets**: `soro_inspectFile` says, by kind and line, what looks like a token or a password, never
-the value. Write `mask secrets` at the margin, once for the book, and tell the user.
+the value. Write `mask secrets` at the margin, once for the book, and tell the user. The rows that
+hold one, by what they are and not by the line a finding named (which moves as the file is written
+on): `mark 秘密の行 = first(履歴 where secret(入力) != empty)`, `{{ count(履歴 where secret(入力) != empty) }}`
+(`secret(TEXT)`: the kind of secret, `a JWT`; empty where none).
+
+**Rows of JSON that are no log** (a history of prompts, an export of an app): a table as any other.
+- A time kept as a number (13 digits, or 10): `col timestamp : datetime unixms` (`unix` for seconds),
+  as `soro_inspectFile` says. It counts from UTC: `zone local` at the margin (or `zone +09:00`) tells
+  the times by that clock. Never `1970-01-01 09:00:00 + timestamp * 1ms`: the hours of one machine.
+- Columns of one name but for a number (`pastedContents__1_id` … `__20_content`, the items of a
+  list): the start hides them, `hide pastedContents__*`. A formula reads them all the same.
 
 **The Windows event log** is no file of text. Write it out as CSV first (PowerShell): `Get-WinEvent
 -LogName Application -MaxEvents 5000 | Select-Object TimeCreated, LevelDisplayName, ProviderName,
@@ -205,7 +215,7 @@ table 全体 from studio, robot, oidc, 実行
 | the exceptions, and what the rows that name none say | `全体 show count() by 元, 例外 = exception(内容) ?? shape(firstLine(内容))` |
 | where something is concentrated | `全体 where 重さ = "Error" by file() top 5` |
 | several things of each group | `全体 show count(), 最長 = max(所要) by 元, 内容 sort 最長 desc top 10` |
-| by a formula of a row | `by 日 = 時刻.date`, `by text(時刻, "yyyy-MM-dd HH")`, `by 時刻.hour` |
+| by a formula of a row | `by 日 = 時刻.date`, `by 週 = 時刻.week` (the Monday of its week), `by text(時刻, "yyyy-MM-dd HH")`, `by 時刻.hour` |
 | the groups that count | `全体 show 件数 = count() by 発信 having 件数 > 1000` |
 | the rows that say something | `全体 show 時刻, 元, 内容 where 内容 has "timeout"` |
 | first, last and how many, of some rows | `全体 show 最初 = min(時刻), 最後 = max(時刻), 数 = count() where 発信 = "Svc"` |
@@ -216,7 +226,8 @@ table 全体 from studio, robot, oidc, 実行
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
 | what came before | `last(全体 where … before 印)` |
 | the row of this row's id, on another line (the name an id goes by, written where it was installed) | `col アプリ = first(edge where 関数 = "Installing" by アプリID).表示名` (`by`: of the rows that hold in アプリID what this row holds; of this table or another) |
-| a name for each of a few values, which the log writes nowhere | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (no `if` within an `if`) |
+| a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each (`table 話題表`, `col 語 : text`, `col 話題 : text`, `- .lys, Lily#`, `- LilySharp, Lily#`, `- .shosa, Shosa`), then `col 話題 = first(話題表 where 入力 has 語).話題 ?? "other"`: the rows are tried in the order written, the first that fits says the name |
+| a name for each of two or three values | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (no `if` within an `if`) |
 | the rows about a moment | `全体 around 2026-11-12 14:53:22 within 30s` |
 | a row whole | `全体 at Robot.log:69864`; of a long one, its lines written some way, `全体 at Robot.log:69864 lines "^!!!"`, a part, `… lines 70000..70100`, or the lines about one of them, `… at Robot.log:70050 context 25` (each with its line of the file) |
 | how many | `count(全体 where 重さ = "Error")`, `count(終わらないジョブ)` |
@@ -241,7 +252,8 @@ table 全体 from studio, robot, oidc, 実行
 - A day of a time, without `text()`: `min(節.時刻).date`, `時刻.date > 印.時刻.date`. From when to when,
   at the head of a page: `{{ min(節.時刻).date }} から {{ max(節.時刻).date }} まで`. By the month:
   `by 月 = 時刻.yearMonth` (`2026-09`). `時刻.month` is the month of any year, 1 to 12: rows of two
-  years fall into one April (the answer says so).
+  years fall into one April (the answer says so). By the week: `by 週 = 時刻.week` (the Monday it
+  begins with, a date); in a pivot with no week left out, `rows 週 = 時刻.week every week`.
 - `shape(内容)`: the same message but for its ids, times and counts (digits made 9, GUIDs `<guid>`;
   a code such as `NU1801` or `CS0246` stays).
 - `has`: the text anywhere, case ignored. `has word "429"`: a number or a word of its own. `starts`,

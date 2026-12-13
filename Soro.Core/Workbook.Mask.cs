@@ -114,7 +114,7 @@ public sealed partial class Workbook
                 if (RowPlace(t, r) is { } place) files.Add(place.File);
             }
         if (rows > 0)
-            Say(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? LabelShown(t, first)}); they are masked where the table is shown, but they are in the files: tell whoever keeps them", 0, t.Name), t.Decl.At);
+            Say(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? LabelShown(t, first)}); they are masked where the table is shown, but they are in the files: tell whoever keeps them. Which rows, of a column that holds them: `{t.Name} where secret(COLUMN) != empty`", 0, t.Name), t.Decl.At);
     }
 
     ChunkSecrets SecretsIn(List<Column> raw, int from, int count)

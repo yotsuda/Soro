@@ -113,11 +113,11 @@ public sealed partial class Server
     // What a formula calls: each with what it is given, and what it gives.
     static readonly (string Name, string For)[] Scalars =
     [
-        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"),
+        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits)"), ("abs", "abs(number): without its sign"), ("mod", "mod(number, by): what is left of the number divided by the other, mod(17, 5) is 2"),
         ("text", "text(value) or text(value, \"format\"): as a text (text(時刻, \"yyyy-MM-dd HH\"))"), ("number", "number(text): the number a text writes (\"1,200\" → 1200)"),
         ("timespan", "timespan(text): the length of time a text writes (\"4100ms\", \"2.5s\", \"0:01:30\")"),
         ("date", "date(text) or date(text, \"format\"): the date a text writes (date(日付, \"dd/MM/yyyy\"))"),
-        ("datetime", "datetime(text) or datetime(text, \"format\"): the time a text writes (datetime(when, \"dd/MM/yyyy HH:mm:ss\"))"),
+        ("datetime", "datetime(text) or datetime(text, \"format\"): the time a text writes (datetime(when, \"dd/MM/yyyy HH:mm:ss\")); of a number counted from 1970-01-01 00:00 UTC, datetime(n, \"unixms\") (milliseconds) or datetime(n, \"unix\") (seconds)"),
         ("len", "len(text): how many letters"), ("trim", "trim(text): without blanks at its ends"),
         ("lower", "lower(text): in small letters"), ("upper", "upper(text): in capital letters"),
         ("left", "left(text, count): its first letters"), ("right", "right(text, count): its last letters"), ("mid", "mid(text, from, count): letters from the from-th (from 1)"),
@@ -136,6 +136,7 @@ public sealed partial class Server
         ("shape", "shape(text): the text with each run of digits 9, each GUID <guid>, a number in hex <hex> and what a URL asks ?…, so lines that differ only by an id, a time or a count come to one (by shape(内容)); shape(text, \"pattern\"): what the pattern finds is kept as it is"),
         ("level", "level(text): a level of a log, however it is written, as one of Trace, Debug, Info, Warn, Error, Fatal (INF, Information and I are Info); another text as it is"),
         ("exception", "exception(text): the first exception a text names, with what it says (System.TimeoutException: Connect timed out); empty when it names none"),
+        ("secret", "secret(text): the kind of secret the text seems to hold (a JWT, a Bearer token), empty where none: TABLE where secret(内容) != empty"),
         ("firstLine", "firstLine(text): the first line of a text that is not empty"),
         ("body", "body(text): the lines of a text after its first that is not empty (the stack trace under an error)"),
     ];
@@ -437,14 +438,16 @@ public sealed partial class Server
                 return first switch
                 {
                     DateValue => [Item("yearMonth", 10 /* property */, "the date cut at its month: 2027-01 (to group rows by)", order: 0), Item("year", 10, "the year: 2027", order: 1),
-                        Item("month", 10, "the month of the year: 1 to 12", order: 2), Item("day", 10, "the day of the month: 15", order: 3)],
+                        Item("month", 10, "the month of the year: 1 to 12", order: 2), Item("day", 10, "the day of the month: 15", order: 3),
+                        Item("week", 10, "the date cut at its week: the Monday it begins with, 2027-01-04 (to group rows by week)", order: 4)],
                     MonthValue => [Item("year", 10, "the year: 2027", order: 0), Item("month", 10, "the month of the year: 1 to 12", order: 1)],
                     SpanValue => [Item("milliseconds", 10, "all of it in thousandths of a second: 0:00:01.500 is 1500", order: 4), Item("seconds", 10, "all of it in seconds, a number: 1:30:00 is 5400", order: 0), Item("minutes", 10, "all of it in minutes: 1:30:00 is 90", order: 1),
                         Item("hours", 10, "all of it in hours: 1:30:00 is 1.5", order: 2), Item("days", 10, "all of it in days: 36:00:00 is 1.5", order: 3)],
                     DateTimeValue => [Item("date", 10, "its day: 2027-01-31 (to group rows by day)", order: 0), Item("hour", 10, "the hour of the day: 0 to 23", order: 1),
                         Item("minute", 10, "the minute of the hour: 0 to 59", order: 2), Item("second", 10, "the second of the minute: 0 to 59", order: 3),
                         Item("yearMonth", 10, "its day cut at its month: 2027-01", order: 4), Item("year", 10, "the year: 2027", order: 5),
-                        Item("month", 10, "the month of the year: 1 to 12", order: 6), Item("day", 10, "the day of the month: 15", order: 7)],
+                        Item("month", 10, "the month of the year: 1 to 12", order: 6), Item("day", 10, "the day of the month: 15", order: 7),
+                        Item("week", 10, "its day cut at its week: the Monday it begins with, 2027-01-04", order: 8)],
                     _ => (List<object>?)null,
                 };
             }
@@ -529,14 +532,16 @@ public sealed partial class Server
         {
             // The types there are, the units the book already uses, and the tables a column can name a row of.
             var units = (book?.Decl.Tables ?? []).SelectMany(t => t.Cols).Select(c => c.TypeText?.Trim()).OfType<string>()
-                .Where(u => u.Length > 0 && u is not ("int" or "number" or "text" or "date" or "datetime" or "timespan" or "yearMonth" or "bool" or "%") && book?.FindTable(u) == null).Distinct().ToList();
+                .Where(u => u.Length > 0 && u is not ("int" or "number" or "text" or "date" or "datetime" or "timespan" or "yearMonth" or "bool" or "%") && !u.StartsWith("datetime ", StringComparison.Ordinal) && book?.FindTable(u) == null).Distinct().ToList();
             // (A unit is any name: 円 is offered in a book that has none yet, to show that one can be written.)
             var types = units.Select((u, i) => Item(u, 11 /* unit */, "a unit this book uses: amounts of it add up, and do not mix with another", order: i))
                 .Concat(units.Count == 0 ? [Item("円", 11, "a unit: any name can be one (円, USD, 個, kg). Amounts of it add up, and do not mix with another", order: 0)] : [])
                 .Concat(new (string Type, string For)[]
                 {
                     ("int", "a whole number: 12"), ("number", "a number, with decimals or not: 12.5"), ("%", "a ratio, shown in percent: 0.25 is 25%"),
-                    ("date", "a day: 2027-01-05"), ("datetime", "a day and a time: 2027-01-05 10:24:19"), ("timespan", "a length of time: 1:30:00 (in a formula 90min, 1.5h, 3d, 45s)"), ("yearMonth", "a month of a year: 2027-01"), ("text", "words, as they are"), ("bool", "true or false"),
+                    ("date", "a day: 2027-01-05"), ("datetime", "a day and a time: 2027-01-05 10:24:19"),
+                    ("datetime unixms", "of a column of numbers that count the milliseconds since 1970-01-01 00:00 UTC (1700000000000): read as the times they are, by the clock of the book's `zone`"),
+                    ("datetime unix", "the same of seconds (1700000000)"), ("timespan", "a length of time: 1:30:00 (in a formula 90min, 1.5h, 3d, 45s)"), ("yearMonth", "a month of a year: 2027-01"), ("text", "words, as they are"), ("bool", "true or false"),
                 }.Select((type, i) => Item(type.Type, 25 /* type */, type.For, order: 100 + i)))
                 .Concat((book?.Tables ?? []).Where(t => t.Name != name && !t.Decl.IsPivot).Select((t, i) => Item(t.Name, 7, "a row of this table", order: 200 + i)));
             // A unit is any name, so there is no list of them: a few are shown last, as examples of what can be written (money of

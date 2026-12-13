@@ -137,7 +137,7 @@ public class GrammarReviewTests
         var offered = await CompletionAuditTests.Offered("table stamped from items\n  col stamp = datetime(bought, \"10:00:00\")\n\ntable later from stamped\n  col at = stamp.");
         Assert.Equal(Workbook.DateParts.Order(), offered.Order());
         var ofDate = await CompletionAuditTests.Offered("table dated from items\n  col at = bought.");
-        Assert.Equal(["day", "month", "year", "yearMonth"], ofDate.Order(StringComparer.Ordinal));
+        Assert.Equal(["day", "month", "week", "year", "yearMonth"], ofDate.Order(StringComparer.Ordinal));
     }
 
     // Which percentile is a part of a hundred, written with %: Excel says 0.95 and numpy 95, and either, read as the other,

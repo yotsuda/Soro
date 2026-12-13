@@ -182,7 +182,7 @@ public class WhereSortTests
         Assert.Equal(2, wb.FindTable("byMonth")!.RowCount);
 
         // What a date does not have, and what is no date, is said with what there is.
-        Assert.Contains(Calc("table parts from all\n  col q = day.quarter\n").Book.Diagnostics, d => d.Code == "SR209" && d.Message.Contains("a date has .year, .month (1 to 12), .day and .yearMonth (2027-01), not '.quarter'"));
+        Assert.Contains(Calc("table parts from all\n  col q = day.quarter\n").Book.Diagnostics, d => d.Code == "SR209" && d.Message.Contains("a date has .year, .month (1 to 12), .day, .yearMonth (2027-01) and .week (the Monday of its week), not '.quarter'"));
         Assert.Contains(Calc("table parts from all\n  col q = month.day\n").Book.Diagnostics, d => d.Code == "SR209" && d.Message.Contains("a month (2027-01) has .year and .month (1 to 12), not '.day'"));
         Assert.Contains(Calc("table parts from all\n  col q = kind.year\n").Book.Diagnostics, d => d.Code == "SR209" && d.Message.Contains("needs a row of a table or a date before it"));
         // There are no functions for these: written, they are answered with how it is written.

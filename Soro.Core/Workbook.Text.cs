@@ -24,7 +24,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>The functions of text a formula calls.</summary>
-    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "firstLine", "body"];
+    public static readonly string[] TextFunctions = ["text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid", "replace", "match", "matchAll", "matchCount", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "hex", "shape", "level", "exception", "secret", "firstLine", "body"];
 
     // What shape() makes of a text: a GUID is <guid>, a number in hex <hex>, what a URL asks ?…, then a run of digits is 9 (as soro_inspectFile counts the kinds of a
     // log's lines). Lines that say the same but for an id, a time or a count come to one text (DESIGN.md §11.100).
@@ -158,6 +158,43 @@ public sealed partial class Workbook
         return end > 0 && LevelOfSpelling.TryGetValue(said[..end], out var first) ? first : said.ToString();
     }
 
+    // A moment kept as a number, counted from 1970-01-01 00:00 UTC (Unix time): `unix` its seconds, `unixms` its
+    // milliseconds. Written where a way a time is written is said: `col timestamp : datetime unixms` of a column of a
+    // file, `datetime(timestamp, "unixms")` in a formula. A time is kept as a clock shows it (DESIGN.md §3.25): the
+    // moment is told by the clock of the zone the table says (`zone +09:00`), else the book, else UTC. `zone local`:
+    // this machine's, with its summer time as it was at each moment. (A column of 13 digits was made a time by
+    // `1970-01-01 09:00:00 + timestamp * 1ms`, the nine hours of one machine written into the book. DESIGN.md §11.165.)
+    internal static long? UnixUnit(string how) => how switch { "unix" => TimeSpan.TicksPerSecond, "unixms" => TimeSpan.TicksPerMillisecond, _ => null };
+
+    // The zone the times of a table are told in: its own, else the book's; none said: UTC.
+    internal TimeSpan ZoneOffset(TableDecl? of) => (of?.Zone ?? Decl.Zone) is { } zone ? OffsetOfZone(zone) ?? TimeSpan.Zero : TimeSpan.Zero;
+    internal bool ZoneIsLocal(TableDecl? of) => of?.Zone != null ? of.ZoneLocal : Decl.ZoneLocal;
+    internal bool ZoneSaidFor(TableDecl? of) => (of?.Zone ?? Decl.Zone) != null;
+
+    internal static TimeSpan? OffsetOfZone(string zone) => zone is "Z" or "UTC" or "GMT" ? TimeSpan.Zero
+        : Regex.Match(zone, @"^([+-])(\d{2}):?(\d{2})$") is { Success: true } m
+            ? (m.Groups[1].Value == "-" ? -1 : 1) * new TimeSpan(int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), 0) : null;
+
+    static readonly DateTime UnixStart = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    // The time a count is, or why it is none. A count of seconds read as milliseconds is a day of January 1970, and
+    // one of milliseconds read as seconds is past the year 9999: each is said with the word that reads it.
+    internal static string? FromUnix(decimal n, UnixTime by, out DateTime at)
+    {
+        at = default;
+        bool ms = by.Unit == TimeSpan.TicksPerMillisecond;
+        if (ms && n is >= 100_000_000m and < 100_000_000_000m)
+            return $"{n:0.###} as milliseconds since 1970 is a day of {UnixStart.AddMilliseconds((double)n):yyyy-MM}: a count of seconds, which is `unix` ({UnixStart.AddSeconds((double)n):yyyy-MM-dd} so)";
+        decimal ticks = n * by.Unit;
+        if (ticks < 0 || ticks > (DateTime.MaxValue - UnixStart).Ticks - TimeSpan.TicksPerDay)
+            return !ms && n is >= 100_000_000_000m and < 100_000_000_000_000m
+                ? $"{n:0.###} as seconds since 1970 is past the year 9999: a count of milliseconds, which is `unixms` ({UnixStart.AddMilliseconds((double)n):yyyy-MM-dd} so)"
+                : $"{n:0.###} is no count of {(ms ? "milliseconds" : "seconds")} since 1970-01-01 00:00 UTC";
+        var utc = UnixStart.AddTicks((long)ticks);
+        at = DateTime.SpecifyKind(by.Local ? TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local) : utc + by.Offset, DateTimeKind.Unspecified);
+        return null;
+    }
+
     // The first exception a text names, and what it says on its line: `System.TimeoutException: Connect timed out`.
     static readonly Regex Thrown = new(@"\b(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*Exception\b(?::[^\r\n]*)?", RegexOptions.CultureInvariant);
 
@@ -217,7 +254,7 @@ public sealed partial class Workbook
         {
             s = "";
             // (What reads a text to its end, or searches it, reads a cell that was cut whole, from its file: §11.134.)
-            if (args[i] is TextValue t) { s = i == 0 && c.Name is "lineHas" or "match" or "matchAll" or "matchCount" or "rightOf" or "rightOfLast" or "bracket" or "exception" or "len" or "right" ? Whole(t.S) : t.S; return null; }
+            if (args[i] is TextValue t) { s = i == 0 && c.Name is "lineHas" or "match" or "matchAll" or "matchCount" or "rightOf" or "rightOfLast" or "bracket" or "exception" or "secret" or "len" or "right" ? Whole(t.S) : t.S; return null; }
             return Err("SR303", $"{c.Name} needs a text, but '{Written(i)}' is {Kind(args[i])}" + (args[i] is NumberValue or DateValue or DateTimeValue ? $": text({Written(i)}) makes one" : ""));
         }
         Value? WholeOf(int i, out int n)
@@ -300,6 +337,17 @@ public sealed partial class Workbook
                         ? new DateTimeValue(on.D.ToDateTime(TimeOnly.MinValue) + of)
                         : Err("SR303", $"'{clock}' is not a time of day (10:00:01.120)");
                 }
+                // A number that counts from 1970-01-01 00:00 UTC, as programs keep a moment: datetime(timestamp, "unixms")
+                // of its milliseconds, "unix" of its seconds. The moment by the clock of the book's zone. DESIGN.md §11.165.
+                if (count == 2 && args[1] is TextValue { S: var counted } && UnixUnit(counted) is { } unit)
+                {
+                    decimal n;
+                    if (args[0] is NumberValue { } moment) n = moment.N;
+                    else if (args[0] is TextValue { S: var digits } && TryNumber(digits.Trim(), out var read)) n = read;
+                    else return Err("SR303", $"{c.Name}(…, \"{counted}\") needs a number, the {(counted == "unix" ? "seconds" : "milliseconds")} since 1970-01-01 00:00 UTC, but '{Written(0)}' is {(args[0] is TextValue { S: var no } ? $"'{no}'" : Kind(args[0]))}");
+                    if (FromUnix(n, new UnixTime(unit, ZoneOffset(ctx.Table?.Decl), ZoneIsLocal(ctx.Table?.Decl)), out var at) is { } why) return Err("SR303", why);
+                    return day ? new DateValue(DateOnly.FromDateTime(at)) : new DateTimeValue(at);
+                }
                 if (TextOf(0, out var s) is { } bad) return bad;
                 s = s.Trim();
                 if (count == 2)
@@ -330,6 +378,16 @@ public sealed partial class Workbook
                 }
                 try { return new TextValue(Shape(s, keep).Trim(' ')); }
                 catch (RegexMatchTimeoutException) { return Err("SR303", $"the pattern '{pattern}' took too long on '{(s.Length > 40 ? s[..40] + "…" : s)}'"); }
+            }
+            case "secret":
+            {
+                // The kind of secret a text seems to hold (`a JWT`, `a Bearer token`: what `mask secrets` hides and a
+                // finding counts); empty where it holds none. The rows that hold one are found by what they are, not by
+                // the place a finding named, which moves as the file is written on: `first(履歴 where secret(入力) !=
+                // empty)`, `count(履歴 where secret(入力) != empty)`. Never the secret itself. DESIGN.md §11.165.
+                if (count != 1) return Usage("secret(TEXT): the kind of secret the text seems to hold (a JWT, a Bearer token, a password written out), empty where none (TABLE where secret(内容) != empty)");
+                if (TextOf(0, out var held) is { } bad) return bad;
+                return SecretIn(held) is { } kind ? new TextValue(kind) : EmptyValue.Instance;
             }
             case "level" or "exception" or "firstLine" or "body":
             {

@@ -263,6 +263,9 @@ public sealed partial class Workbook
             var filled = new List<Value>();
             if (step == "day" && days.Count > 0)
                 for (var d = days.Min(); d <= days.Max() && filled.Count <= MaxPivotRows; d = d.AddDays(1)) filled.Add(new DateValue(d));
+            // (`rows 週 = 時刻.week every week`: the Mondays between, a week nothing happened in a row of 0. DESIGN.md §11.165.)
+            else if (step == "week" && days.Count > 0)
+                for (var d = days.Min(); d <= days.Max() && filled.Count <= MaxPivotRows; d = d.AddDays(7)) filled.Add(new DateValue(d));
             else if (step == "month" && months.Count > 0)
                 for (int m = months.Min(); m <= months.Max() && filled.Count <= MaxPivotRows; m++) filled.Add(new MonthValue(m / 12, m % 12 + 1));
             else return set;
