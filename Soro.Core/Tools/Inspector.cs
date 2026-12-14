@@ -709,7 +709,14 @@ public static class Inspector
         var sb = new StringBuilder();
         sb.AppendLine($"{root.FullName.Replace('\\', '/')}: {filesFound:#,0} files, {bytesFound / 1048576.0:#,0.##} MB; {kinds.Count} kind(s) a table reads.");
         for (int i = 0; i < kinds.Count; i++)
+        {
             sb.AppendLine($"  {names[i]}: {kinds[i].Files.Count:#,0} {(kinds[i].Files.Count == 1 ? "file" : "files")}, {kinds[i].Files.Sum(f => f.Length) / 1048576.0:#,0.##} MB ({(kinds[i].Dir.Length > 0 ? kinds[i].Dir + "/" : "")}{kinds[i].Pattern})");
+            // (What its file's own description warns of, `!`: a heading that is no name, cells not of their column's
+            // kind, a value apart. Said of a file asked of alone, and not of the folder it is in. Soro-Lab F0036.)
+            var warned = kinds[i].Said.Split('\n').Select(l => l.TrimEnd()).Where(l => l.TrimStart().StartsWith("! ", StringComparison.Ordinal)).ToList();
+            foreach (var w in warned.Take(4)) sb.AppendLine($"    {w.Trim()}");
+            if (warned.Count > 4) sb.AppendLine($"    … {warned.Count - 4} more: soro_inspectFile on {(kinds[i].Dir.Length > 0 ? kinds[i].Dir + "/" : "")}{kinds[i].Pattern}");
+        }
         if (denied.Count > 0)
             sb.AppendLine($"Could not be opened ({denied.Count:#,0}): {string.Join(", ", denied.Take(8).Select(d => $"{Rel(d.File)} ({d.Why})"))}{(denied.Count > 8 ? ", …" : "")}. They are in no table below{(denied.Any(d => d.Why == "access denied") ? "; to read them, run as one who may (an administrator), or copy them out" : "")}.");
         foreach (var (copy, of) in copies)
@@ -800,6 +807,7 @@ public static class Inspector
         }
         var wide = data.Select((r, i) => (r, line: i + 2)).Where(x => x.r.Length > header.Length).Select(x => x.line).ToList();
         if (wide.Count > 0) sb.AppendLine($"  ! more fields than columns on line {Lines(wide)}");
+        foreach (var apartLine in ApartInRow(header, data)) sb.AppendLine(apartLine);
 
         var skeleton = new List<string>();
         string? key = null;
@@ -872,7 +880,9 @@ public static class Inspector
 
             sb.AppendLine();
             sb.Append($"{header[c]}: {main}");
-            if (empty > 0) sb.Append($", {empty} empty");
+            // (Where, when they are few: "3回目(s): 1 empty" did not say which row, and the file was read by eye to find
+            // it. Soro-Lab F0036.)
+            if (empty > 0) sb.Append($", {empty} empty" + (empty <= 5 && filled.Count > 0 ? $" ({(empty == 1 ? "line" : "lines")} {Lines([.. cells.Where(x => x.Text.Length == 0).Select(x => x.Line)])})" : ""));
             if (filled.Count > 0 && distinct.Count == filled.Count && empty == 0 && data.Count > 1) sb.Append(", all different");
             sb.AppendLine();
 
@@ -1067,6 +1077,54 @@ public static class Inspector
     {
         var one = Regex.Replace(Workbook.WithoutSecrets(text), @"\s*[\r\n]+\s*", " ⏎ ");
         return one.Length > 80 ? one[..80] + "…" : one;
+    }
+
+    /// <summary>
+    /// A value far from the others of its row, among three columns or more of one name but for a number (`1回目(s)`,
+    /// `2回目(s)`, `3回目(s)`: a measurement made over again): one of the row, where the others of it are close, and
+    /// farther from them than five times as far as the values of a row commonly are apart. (A 15.13 beside 16.74 and
+    /// 16.74 was within each column's least and most, and found by reading the file. Soro-Lab F0036.) Said, not
+    /// taken out: whether it is a slip is the user's to say.
+    /// </summary>
+    static IEnumerable<string> ApartInRow(string[] header, List<string[]> data)
+    {
+        var groups = Enumerable.Range(0, header.Length).Where(i => header[i].Any(char.IsAsciiDigit))
+            .GroupBy(i => Regex.Replace(header[i], @"\d+", "*")).Select(g => g.ToList()).Where(g => g.Count >= 3);
+        foreach (var g in groups)
+        {
+            var rows = new List<(int Line, List<(int Column, double Value)> Values)>();
+            bool numbers = true;
+            for (int r = 0; r < data.Count && numbers; r++)
+            {
+                var values = new List<(int, double)>();
+                foreach (int c in g)
+                {
+                    string text = c < data[r].Length ? data[r][c].Trim() : "";
+                    if (text.Length == 0) continue;
+                    if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) { numbers = false; break; }
+                    values.Add((c, v));
+                }
+                if (values.Count >= 3) rows.Add((r + 2, values));
+            }
+            if (!numbers || rows.Count < 3) continue;
+            static double Median(IEnumerable<double> xs) { var s = xs.Order().ToList(); return s.Count % 2 == 1 ? s[s.Count / 2] : (s[s.Count / 2 - 1] + s[s.Count / 2]) / 2; }
+            // How far apart the values of a row commonly are: of each row, the most any is from the row's middle.
+            var spread = rows.Select(r => { double m = Median(r.Values.Select(v => v.Value)); return r.Values.Max(v => Math.Abs(v.Value - m)); }).ToList();
+            double common = Median(spread);
+            if (common <= 0) continue;
+            var found = new List<string>();
+            foreach (var (line, values) in rows)
+            {
+                double m = Median(values.Select(v => v.Value));
+                var far = values.OrderByDescending(v => Math.Abs(v.Value - m)).ToList();
+                // (One apart, the others close: of two apart, which is the slip is not to be told.)
+                if (Math.Abs(far[0].Value - m) > 5 * common && Math.Abs(far[1].Value - m) <= 2 * common)
+                    found.Add($"line {line}, {header[far[0].Column]} {far[0].Value.ToString(CultureInfo.InvariantCulture)} (the others {string.Join(", ", far.Skip(1).OrderBy(v => v.Column).Select(v => v.Value.ToString(CultureInfo.InvariantCulture)))})");
+            }
+            if (found.Count == 0) continue;
+            string common3 = common.ToString("G3", CultureInfo.InvariantCulture);
+            yield return $"  ! a value far from the others of its row, among {string.Join(", ", g.Select(c => header[c]))} (in a row they are commonly within {common3} of their middle): {string.Join("; ", found.Take(3))}{(found.Count > 3 ? $"; and {found.Count - 3} more" : "")}. Ask the user before leaving one out; in the book, `if(CONDITION, empty, COLUMN)` makes it empty, and `avg(a, b, c)` leaves out what is empty";
+        }
     }
 
     static string Lines(List<int> lines) => string.Join(", ", lines.Take(5)) + (lines.Count > 5 ? ", …" : "");

@@ -162,6 +162,58 @@ public class SmallThingsOfMeasuringTests
         Assert.Equal((1, 2), wb.Claims());
     }
 
+    const string Pendulum = "長さ(cm),1回目(s),2回目(s),3回目(s)\n20,9.00,8.96,9.04\n30,10.92,11.03,11.03\n40,12.73,12.60,12.83\n50,14.17,14.21,14.14\n60,15.59,15.61,15.58\n70,16.74,15.13,16.74\n80,17.87,18.01,17.91\n90,19.17,18.96,\n100,20.13,20.13,20.04\n";
+
+    [Fact]
+    public void Inspect_says_the_line_of_an_empty_cell_and_a_value_far_from_the_others_of_its_row()
+    {
+        var dir = TestDirs.New();
+        string file = Path.Combine(dir, "振り子.csv");
+        File.WriteAllText(file, Pendulum);
+        string said = Inspector.Describe(file);
+        Assert.Contains("3回目(s): number, 1 empty (line 9)", said);
+        Assert.Contains("! a value far from the others of its row, among 1回目(s), 2回目(s), 3回目(s)", said);
+        Assert.Contains("line 7, 2回目(s) 15.13 (the others 16.74, 16.74)", said);
+        // (Only that one: the others of a row are close.)
+        Assert.DoesNotContain("line 4,", said);
+
+        // (Asked of the folder: what the file's description warns of, under its table.)
+        string folder = Inspector.Describe(dir);
+        Assert.Contains("! not usable as names in a formula", folder);
+        Assert.Contains("line 7, 2回目(s) 15.13", folder);
+
+        // (Two apart in one row, or columns that are not numbers: nothing said.)
+        File.WriteAllText(file, Pendulum.Replace("70,16.74,15.13,16.74", "70,16.74,15.13,18.40"));
+        Assert.DoesNotContain("far from the others", Inspector.Describe(file));
+        File.WriteAllText(file, "a1,a2,a3\nx,y,z\np,q,r\ns,t,u\n");
+        Assert.DoesNotContain("far from the others", Inspector.Describe(file));
+    }
+
+    [Fact]
+    public void Numbers_typed_in_a_page_of_measurements_are_said_as_such_a_book_would_quote_them()
+    {
+        var wb = new Workbook("value g = 9.7936m/s2\nvalue L = 0.5m\n\npage p\n  ```md\n  g は 9.80 m/s² で、糸は 0.5 m、{{ \"20 倍\" }} と 20 倍、差は 0.3 s。\n  ```\n", TestDirs.New());
+        var count = Assert.Single(wb.Diagnostics, d => d.Code == "SR268");
+        var length = Assert.Single(wb.Diagnostics, d => d.Code == "SR270");
+        var measure = Assert.Single(wb.Diagnostics, d => d.Code == "SR272");
+        // (A book of no times is not told of marks and times.)
+        Assert.DoesNotContain("時刻", count.Message + length.Message);
+        Assert.Contains("max(TABLE.COLUMN) - min(TABLE.COLUMN)", length.Message);
+        // (What it is said of, and how a number that is none of the data is left alone, in the sentence's letters.)
+        Assert.Contains("Said of a number before a word that counts", count.Message);
+        Assert.Contains("{{ \"20 倍\" }}", count.Message);
+        Assert.Contains("(line 6: `20 倍`)", count.Message);
+        Assert.Contains("`9.80 m/s²`, `0.5 m`", measure.Message);
+        // (Quoted as a text, nothing is said of it, and it stands as written.)
+        Assert.Contains("20 倍 と 20 倍", wb.Embed(wb.Decl.Pages[0].Texts[0].Text));
+        // (A row named by its key, `70 cm の 2 回目`: not said. Another number in cm is.)
+        var keyed = new Workbook("table t\n  key L\n  col L : cm\n  col T\n  - 70, 1.6\n  - 80, 1.8\n\npage p\n  ```md\n  70 cm の 2 回目は除いた。\n  ```\n", TestDirs.New());
+        Assert.DoesNotContain(keyed.Diagnostics, d => d.Code == "SR272");
+        Assert.Contains(new Workbook("table t\n  key L\n  col L : cm\n  col T\n  - 70, 1.6\n\npage p\n  ```md\n  75 cm\n  ```\n", TestDirs.New()).Diagnostics, d => d.Code == "SR272");
+        // (A book of no units: no SR272.)
+        Assert.DoesNotContain(new Workbook("value a = 3\n\npage p\n  ```md\n  0.5 m\n  ```\n", TestDirs.New()).Diagnostics, d => d.Code == "SR272");
+    }
+
     [Fact]
     public void Several_values_are_asked_with_commas_between_them()
     {

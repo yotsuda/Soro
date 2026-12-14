@@ -432,7 +432,9 @@ number, a time or a length copied from a table.
   `2026-12-04 00:17:30.627`), in a sentence and in a quoted table alike. A time typed to its second
   in a page is a finding (SR260), and so is a count typed (`2 回`, `5 件`, `93%`, `3 times`: SR268)
   and a length of time (`21 秒`, `約 5 分`, `19s`: SR270; `{{ B.時刻 - A.時刻 }}` of two marks):
-  quote them. On how many days: `{{ countDistinct(表.時刻.date) }}`.
+  quote them; and a number in a unit the book's data is in (`9.80 m/s²` where `g` is in m/s²: SR272),
+  `{{ g }}`. On how many days: `{{ countDistinct(表.時刻.date) }}`. A number that is none of the data
+  (`dilute it 20 倍`), written as a text quoted, `{{ "20 倍" }}`, stands as it is and is not said.
 - A value of part of the files (a book checked on some of them) is marked `≈`.
 - What cannot be answered is said in its place (a `⚠`), and is a finding with its line (SR257):
   read the findings after writing a page.

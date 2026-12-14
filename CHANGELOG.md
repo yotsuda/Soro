@@ -34,6 +34,12 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[book]` A `mark` that reads a column that cannot be calculated leaves the finding to that column's line.
 - `[export]` A page written out: a claim that holds, `{{ check … }}`, is its sentence without the ✓ (the preview
   keeps it); the pictures of charts the page quotes no more are taken away from `PAGE.files`.
+- `[mcp]` `soro_inspectFile` says the lines of a few empty cells, a value far from the others of its row among
+  columns of one name but for a number (a measurement made over again), and, of a folder, what each file's
+  description warns of.
+- `[book]` Numbers typed in a page: what to quote in their place fits a book of no times; what each finding is said
+  of is said; a number that is none of the data is written `{{ "20 倍" }}`; a number in a unit of the book's data
+  (`9.80 m/s²`) is SR272, not one that names a row by its key (`70 cm`).
 - `[mcp]` `soro_query` answers several expressions with commas between them (`傾き, g`). The claims of the texts
   are counted when an answer showed only the lines that changed.
 - `[mcp]` **`soro_editRows` took out the next row too** when the same row was deleted twice in a call (and more

@@ -1237,11 +1237,23 @@ public sealed partial class Workbook
 
     void SayTypedTimes()
     {
+        if (Decl.Pages.Count == 0) return;
+        // (What to quote in its place is said as this book would: a book of times by its marks and its times, one of none
+        // by its values and cells. "{{ 後の印.時刻 - 前の印.時刻 }}" was said to a book of a pendulum's periods, which has
+        // no time and no mark. Soro-Lab F0035.)
+        bool timed = Tables.Any(t => TimeOf(t) != null);
+        var (measured, rowNames) = MeasuredUnits();
+        Regex? inUnits = measured.Count == 0 ? null
+            : new Regex(@"(?<![A-Za-z\p{Nd}.,:/_#第-])(?<n>\d[\d,]*(?:\.\d+)?)\s?(?<u>" + string.Join("|", measured.OrderByDescending(u => u.Length).Select(Regex.Escape)) + @")(?![\p{L}\p{Nd}²³/])");
+        // (A row named by its key, "70 cm の 2 回目": the name of a row, not a number of the data that may change.)
+        bool NamesARow(Match m) => decimal.TryParse(m.Groups["n"].Value.Replace(",", ""), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var n)
+            && rowNames.Contains($"{n.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture)} {m.Groups["u"].Value.Replace('2', '²').Replace('3', '³')}");
         foreach (var page in Decl.Pages)
         {
             var typed = new List<(TextDecl Text, int Line, int Count)>();
             var counted = new List<(TextDecl Text, int Line, string[] Written)>();
             var lasting = new List<(TextDecl Text, int Line, string[] Written)>();
+            var measures = new List<(TextDecl Text, int Line, string[] Written)>();
             foreach (var text in page.Texts)
             {
                 bool block = false;
@@ -1253,13 +1265,23 @@ public sealed partial class Workbook
                     // (What is quoted, put as a sign that is no letter: `{{ n }} 回` is not a number before 回, nor part of one.)
                     string plain = Regex.Replace(Regex.Replace(lines[i], @"\{\{.*?\}\}", "\u0001"), "`[^`]*`", "\u0001");
                     if (TimeTyped().Count(plain) is > 0 and var count) typed.Add((text, i, count));
-                    if (CountTyped().Matches(plain) is { Count: > 0 } counts) counted.Add((text, i, [.. counts.Select(m => m.Value)]));
+                    var counts = CountTyped().Matches(plain);
+                    if (counts.Count > 0) counted.Add((text, i, [.. counts.Select(m => m.Value)]));
                     // (Not the seconds of a time of day, which SR260 says: its digits stand after a colon.)
-                    if (LengthTyped().Matches(plain) is { Count: > 0 } lengths) lasting.Add((text, i, [.. lengths.Select(m => m.Value)]));
+                    var lengths = LengthTyped().Matches(plain);
+                    if (lengths.Count > 0) lasting.Add((text, i, [.. lengths.Select(m => m.Value)]));
+                    // (Not one said already as a count or a length.)
+                    if (inUnits?.Matches(plain).Where(m => !NamesARow(m) && !counts.Concat(lengths).Any(o => o.Index < m.Index + m.Length && m.Index < o.Index + o.Length)).Select(m => m.Value).ToArray() is { Length: > 0 } units)
+                        measures.Add((text, i, units));
                 }
             }
             string Lines<T>(List<T> of, Func<T, (TextDecl Text, int Line)> at) =>
                 $"{(of.Count == 1 ? "line" : "lines")} {string.Join(", ", of.Take(MostLinesSaid).Select(t => LineOf(at(t).Text.At) + 1 + at(t).Line))}{(of.Count > MostLinesSaid ? $" and {of.Count - MostLinesSaid} more" : "")}";
+            // (A number that is none of the data, said as written without a word for it: quoted as a text, it stands in
+            // the sentence as it is, in its letters. Between backticks it was left alone too, but in the letters of code,
+            // which a report to be handed in cannot have. Soro-Lab F0035.)
+            static string Leave(string example, string sentence) =>
+                $" (A number that is none of the data, the {example} of \"{sentence}\": write it as a text quoted, {{{{ \"{example}\" }}}}, and it stands in the sentence as it is, and is not said.)";
             if (typed.Count > 0)
             {
                 int times = typed.Sum(t => t.Count);
@@ -1269,16 +1291,56 @@ public sealed partial class Workbook
             if (counted.Count > 0)
             {
                 var written = counted.SelectMany(c => c.Written).ToList();
-                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. Quote it: how many, {{{{ count(TABLE where …) }}}}; on how many days, {{{{ countDistinct(TABLE.時刻.date) }}}}; a share, {{{{ text(count(A) / count(B), \"0%\") }}}}. (A number that is none of the data, the 3 of \"retried 3 times at most\": between backticks it is left alone.)", 0);
+                string how = timed
+                    ? "how many, {{ count(TABLE where …) }}; on how many days, {{ countDistinct(TABLE.時刻.date) }}; a share, {{ text(count(A) / count(B), \"0%\") }}"
+                    : "how many, {{ count(TABLE where …) }}; a share, {{ text(count(A) / count(B), \"0%\") }}; how many times one value is another, {{ text(a / b, \"0.0\") }}";
+                var said = new Diagnostic("SR268", Severity.Info, $"{(written.Count == 1 ? "A count is" : $"{written.Count} counts are")} typed in the page '{page.Name}' ({Lines(counted, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. Quote it: {how}. (Said of a number before a word that counts: 回, 件, 行, 個, 日間, 割, 倍, %, times, rows, lines, files.)" + Leave("20 倍", "dilute it 20 倍"), 0);
                 lock (_said) _said.Add((counted[0].Text.At, 1 + counted[0].Line, said));
             }
             if (lasting.Count > 0)
             {
                 var written = lasting.SelectMany(c => c.Written).ToList();
-                var said = new Diagnostic("SR270", Severity.Info, $"{(written.Count == 1 ? "A length of time is" : $"{written.Count} lengths of time are")} typed in the page '{page.Name}' ({Lines(lasting, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, how long does not follow the data (and taken by eye from two rows, it may be of the wrong two). Quote it: between two rows, {{{{ 後の印.時刻 - 前の印.時刻 }}}} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); how often something is written, {{{{ TABLE show median(next(時刻) - 時刻) where … }}}}; what a check holds something to, a value of the book (`value 窓 = 1min`, `check … <= 窓`) and {{{{ 窓 }}}}. (A length that is none of the data, the 30 of \"times out after 30 秒\": between backticks it is left alone.)", 0);
+                string how = timed
+                    ? "between two rows, {{ 後の印.時刻 - 前の印.時刻 }} (a mark for each: `mark 印 = first(TABLE where …)`, `first(TABLE where … after 印)`); how often something is written, {{ TABLE show median(next(時刻) - 時刻) where … }}"
+                    : "a cell, {{ TABLE[KEY].COLUMN }}; the largest of a column, {{ max(TABLE.COLUMN) }}; how far apart its values are, {{ max(TABLE.COLUMN) - min(TABLE.COLUMN) }}";
+                var said = new Diagnostic("SR270", Severity.Info, $"{(written.Count == 1 ? "A length of time is" : $"{written.Count} lengths of time are")} typed in the page '{page.Name}' ({Lines(lasting, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, how long does not follow the data (and taken by eye, it may be of the wrong rows). Quote it: {how}; what a check holds something to, a value of the book (`value 許容差 = 0.5s`, `check … <= 許容差`) and {{{{ 許容差 }}}}. (Said of a number before a unit of time: 秒, 分, 時間, ms, s, min, h, days.)" + Leave("30 秒", "it times out after 30 秒"), 0);
                 lock (_said) _said.Add((lasting[0].Text.At, 1 + lasting[0].Line, said));
             }
+            if (measures.Count > 0)
+            {
+                var written = measures.SelectMany(c => c.Written).ToList();
+                var said = new Diagnostic("SR272", Severity.Info, $"{(written.Count == 1 ? "A number in a unit of the book's data is" : $"{written.Count} numbers in units of the book's data are")} typed in the page '{page.Name}' ({Lines(measures, c => (c.Text, c.Line))}: {string.Join(", ", written.Take(4).Select(w => $"`{w}`"))}{(written.Count > 4 ? ", …" : "")}): typed, a number does not follow the data. Quote the value or the cell it is: {{{{ NAME }}}}, {{{{ TABLE[KEY].COLUMN }}}}, as many places as it is to have, {{{{ text(NAME, \"0.00\") }}}}. (Said of a number before a unit that the values and the columns of the book are in: {string.Join(", ", measured.Take(8))}{(measured.Count > 8 ? ", …" : "")}.)" + Leave($"1 {measured[0]}", $"read to 1 {measured[0]}") + " (A row named by its key, `70 cm`, is not said.)", 0);
+                lock (_said) _said.Add((measures[0].Text.At, 1 + measures[0].Line, said));
+            }
         }
+    }
+
+    // The units the book's data and values are in, as a page writes them (`m/s²`, `mg/L`; `m2` too): of its values, and
+    // of the first row of each of its tables. Not the units of time (SR270 says those), nor a share.
+    // And the keys of rows in those units, `70 cm` (a number and its unit, `70 cm`), of tables of a few rows.
+    (List<string> Units, HashSet<string> RowNames) MeasuredUnits()
+    {
+        var units = new SortedSet<string>(StringComparer.Ordinal);
+        string? Take(Value v)
+        {
+            if (v is not NumberValue { Percent: false } n || n.Unit.IsNone) return null;
+            string u = n.Unit.ToString();
+            if (u.Length == 0 || u is "ms" or "s" or "min" or "h" or "d") return null;
+            units.Add(u);
+            if (u.Contains('²') || u.Contains('³')) units.Add(u.Replace('²', '2').Replace('³', '3'));
+            return u;
+        }
+        foreach (var (_, v) in Values) Take(v);
+        var rowNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var t in Tables.Where(t => t.RowCount > 0))
+        {
+            foreach (var c in t.Shown) Take(GetCell(t, 0, c));
+            if (t.RowCount <= 1000)
+                foreach (var key in t.Keys)
+                    for (int r = 0; r < t.RowCount; r++)
+                        if (GetCell(t, r, key) is NumberValue n && Take(n) is { } u) rowNames.Add($"{n.N.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture)} {u}");
+        }
+        return ([.. units], rowNames);
     }
 
     // A time or a length of time as a text of the book says it, in a sentence and in a table it quotes alike: a time as

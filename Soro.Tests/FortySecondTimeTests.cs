@@ -114,6 +114,6 @@ public class FortySecondTimeTests
         Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR270");
         Assert.Equal("警告は始まりから 1min 以内 ✓", Q(wb, "警告は始まりから {{ 窓 }} 以内 {{ check 近い }}"));
         var typed = Calc("page 所見\n  ```md\n  警告は始まりから 1 分以内\n  ```\n");
-        Assert.Contains("a value of the book (`value 窓 = 1min`", Assert.Single(typed.Diagnostics, d => d.Code == "SR270").Message);
+        Assert.Contains("a value of the book (`value 許容差 = 0.5s`", Assert.Single(typed.Diagnostics, d => d.Code == "SR270").Message);
     }
 }
