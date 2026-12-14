@@ -870,7 +870,10 @@ scenario 楽観                    test 通常の利益計算
       総額 = 100万円
   ```
 - **Ask inside a scenario or a test**: `soro_explain` and `soro_query` take `in` (the scenario's name
-  or the test's title) and answer for the book as it is there. A failing test is reported with how
+  or the test's title) and answer for the book as it is there; a page quotes a scenario's so,
+  `{{ g in 外れ値も入れた場合 }}`. A check of the book that does not hold in a scenario is said as that
+  (SR252, information: often what the scenario shows), and the table `scenarios` has a row `checks hold`
+  when they differ: do not weaken a check to quiet it. A failing test is reported with how
   the left side of what it expected came out, so read that first.
 - `test WORDS`: "with these values the book must come to this". `given` with values under it,
   `expect` with what must hold under it (`A = B`, `A <= B`, `A >= B`). A test that fails is an error

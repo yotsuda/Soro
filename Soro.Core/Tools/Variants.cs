@@ -145,6 +145,15 @@ public static class Variants
             cells.AddRange(others.Select(o => o == null ? "✗" : o.GetValueOrDefault(value.Name, "")));
             if (cells.Skip(2).Any(c => c != cells[1])) rows.Add([.. cells]);
         }
+        // How many of the book's checks hold in each, when that differs: what a scenario does to them, in the table that
+        // shows it, beside the values. (Soro-Lab F0033.)
+        static string Held(Workbook b) { var checks = b.Checks.Where(c => !c.Decl.Warn).ToList(); return $"{checks.Count(c => c.Passed)} of {checks.Count}"; }
+        if (wb.Checks.Any(c => !c.Decl.Warn))
+        {
+            var cells = new List<string> { "checks hold", Held(wb) };
+            cells.AddRange(scenarios.Select(s => s.Book == null ? "✗" : Held(s.Book)));
+            if (cells.Skip(2).Any(c => c != cells[1])) rows.Add([.. cells]);
+        }
         var table = new ViewTable(Table, scenarios[0].Decl.At, "", null, names, [.. names.Select((_, i) => i > 0)], 1, rows);
         table.Plain.AddRange(rows);
         return table;
@@ -169,8 +178,17 @@ public static class Variants
         foreach (var s in Scenarios(wb))
         {
             if (s.Wrong != null) found.Add(new Diagnostic("SR251", Severity.Error, $"scenario '{s.Decl.Name}': {s.Wrong}", wb.LineOf(s.Decl.At)));
-            else if (s.Book!.Diagnostics.FirstOrDefault(d => d.Severity == Severity.Error && !wb.Diagnostics.Any(own => own.Code == d.Code && own.Line == d.Line && own.Message == d.Message)) is { } broken)
-                found.Add(new Diagnostic("SR252", Severity.Warning, $"scenario '{s.Decl.Name}': with its values the book does not calculate: {broken.Message}", wb.LineOf(s.Decl.At)));
+            else
+            {
+                var errors = s.Book!.Diagnostics.Where(d => d.Severity == Severity.Error && !wb.Diagnostics.Any(own => own.Code == d.Code && own.Line == d.Line && own.Message == d.Message)).ToList();
+                // (A check that does not hold with the scenario's values is what the scenario shows, often what it was
+                // written to show: said as that, for the reader, not as a book that does not calculate. It was a
+                // warning, and a check of the book was made weaker to quiet it. Soro-Lab F0033.)
+                if (errors.FirstOrDefault(d => d.Code != "SR401") is { } broken)
+                    found.Add(new Diagnostic("SR252", Severity.Warning, $"scenario '{s.Decl.Name}': with its values the book does not calculate: {broken.Message}", wb.LineOf(s.Decl.At)));
+                else if (errors.Count > 0)
+                    found.Add(new Diagnostic("SR252", Severity.Info, $"scenario '{s.Decl.Name}': in it, {(errors.Count == 1 ? "a check of the book does" : $"{errors.Count} checks of the book do")} not hold: {errors[0].Message}{(errors.Count > 1 ? $"; and {errors.Count - 1} more" : "")} (the table '{Table}' has the checks of each)", wb.LineOf(s.Decl.At)));
+            }
         }
         foreach (var t in Tests(wb))
         {

@@ -8251,3 +8251,14 @@ F0038 の 10 項目。
 
 テスト: `SmallThingsOfMeasuringTests`、`FortySecondTimeTests`（SR270 の文面の例の値を `許容差` に）。
 
+
+### 11.197 scenario で成り立たない check、ページから scenario の値（Soro-Lab F0033、r45。2026-12-15）
+
+- **SR252 の言い方**: scenario の値で本の check が成り立たないことは、その scenario が見せたいこと（多くは書いた目的そのもの）。前は「with its values the book does not calculate」の警告で、r45 は本体の check を 0.999 から 0.99 に弱めて黙らせた。いまは、scenario の本の新しい誤りが check（SR401）だけなら、**情報**で「in it, a check of the book does not hold: …」（数が 2 つ以上なら「and N more」）。計算できない誤り（SR401 以外）が 1 つでもあれば、今までどおり警告で「does not calculate」。warn（SR402）は前から誤りに数えていない。
+- **scenarios の表に `checks hold` の行**: 本と各 scenario で成り立つ check の数（`1 of 1`・`0 of 1`）。違うときだけ（値の行と同じ決まり）。warn は数えない（§11.195 と同じ）。
+- **`{{ EXPR in SCENARIO }}`**: ページが scenario の本の値を引く（`soro_query` の `in` と同じ）。`{{ check … in S }}` も。`in` の後が本の scenario の名前のときだけ。そうでなければ今までどおり（`長さ in m` は単位の換算、`x in (…)`）。**test の名前は取らない**: test の題は文で、`in` の後に書けない。scenario と同じ名前の単位はあり得る（Soro の単位は任意の語）が、`in` の後の名前は scenario を先に読む（換算の単位は SI などの決まった語で、scenario の名前にする理由がない）。
+- **見送った: `expect not` のような「この scenario では成り立たなくてよい」の書き方**: 情報にしたので、黙らせる理由が無くなった。書き方を増やさない。
+- **見送った: scenarios の表の見出し `as written` を本の言葉に**: Soro が付ける見出し・語（`value`・`total`・`checks hold`）は英語で揃えている。1 つだけ日本語にすると、どの語が本の言葉かが分からなくなる。
+
+テスト: `SmallThingsOfMeasuringTests`。
+

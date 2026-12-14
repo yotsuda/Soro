@@ -1389,6 +1389,16 @@ public sealed partial class Workbook
             return code ? $"⚠ {{{{ {question.Replace('`', '\'')} }}}}: {Plain(why)}" : $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
         }
         if (question.Length == 0) return Failed("nothing is asked: write a table, a table with its columns (`TABLE show A, B`) or with `where`, or an expression");
+        // `{{ g in 外れ値も入れた場合 }}`: what it is in a scenario of the book, as a question asks with `in` (a page could
+        // not say "without leaving it out, g is 9.87", and gave the number to no reader. Soro-Lab F0033). By the name of
+        // a scenario; `長さ in m`, of a unit, is not one.
+        if (Regex.Match(written, @"^(?<q>.+?)\s+in\s+(?<n>[\p{L}_][\p{L}\p{Nd}_]*)$", RegexOptions.Singleline) is { Success: true } inScenario
+            && Decl.Scenarios.Any(s => s.Name == inScenario.Groups["n"].Value))
+        {
+            if (_making is { } other) other.Loose = true;
+            var (book, wrong) = Variants.BookOf(this, inScenario.Groups["n"].Value);
+            return book == null ? Failed(wrong!) : book.QuotedText(inScenario.Groups["q"].Value.Trim(), code, unanswered);
+        }
         // `{{ check EXPRESSION }}`, `{{ check "LABEL" }}`: what a sentence claims, held against the data: ✓ where it
         // holds, ✗ where it does not (a finding then, SR264). The numbers of a page were quoted and its sentences were
         // not: "no line says it shut down" was asked once, and written. DESIGN.md §11.146.

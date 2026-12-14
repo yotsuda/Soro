@@ -214,6 +214,34 @@ public class SmallThingsOfMeasuringTests
         Assert.DoesNotContain(new Workbook("value a = 3\n\npage p\n  ```md\n  0.5 m\n  ```\n", TestDirs.New()).Diagnostics, d => d.Code == "SR272");
     }
 
+    const string Scenario = "value 除く = 1\nvalue g = if(除く = 1, 9.79, 9.87)\ncheck \"g は 9.8 に近い\" abs(g - 9.8) < 0.05\n\nscenario 外れ値も入れた場合\n  除く = 0\n\npage p\n  ```md\n  除かないと g = {{ g in 外れ値も入れた場合 }}、除くと {{ g }}。\n  ```\n";
+
+    [Fact]
+    public void A_check_that_does_not_hold_in_a_scenario_is_said_as_that()
+    {
+        var wb = new Workbook(Scenario, TestDirs.New());
+        var said = Assert.Single(Variants.All(wb), d => d.Code == "SR252");
+        Assert.Equal(Severity.Info, said.Severity);
+        Assert.Contains("in it, a check of the book does not hold: check \"g は 9.8 に近い\"", said.Message);
+        Assert.DoesNotContain("does not calculate", said.Message);
+        // (And the scenarios side by side say how many checks hold in each.)
+        var compared = Variants.Compared(wb)!;
+        Assert.Contains(compared.Plain, r => r[0] == "checks hold" && r[1] == "1 of 1" && r[2] == "0 of 1");
+        // (A book that does not calculate in it is said as before, a warning.)
+        var broken = new Workbook("value d = 1\nvalue x = 1 / d\n\nscenario 無し\n  d = 0\n", TestDirs.New());
+        Assert.Contains(Variants.All(broken), d => d.Code == "SR252" && d.Severity == Severity.Warning && d.Message.Contains("does not calculate"));
+    }
+
+    [Fact]
+    public void A_page_quotes_a_value_as_a_scenario_has_it()
+    {
+        var wb = new Workbook(Scenario, TestDirs.New());
+        Assert.Equal("除かないと g = 9.87、除くと 9.79。", wb.Embed(wb.Decl.Pages[0].Texts[0].Text));
+        // (`in` of a unit is as it was: no scenario of that name.)
+        var units = new Workbook("value 長さ = 150cm\n\npage p\n  ```md\n  {{ 長さ in m }}\n  ```\n", TestDirs.New());
+        Assert.Equal("1.5 m", units.Embed(units.Decl.Pages[0].Texts[0].Text));
+    }
+
     [Fact]
     public void Several_values_are_asked_with_commas_between_them()
     {
