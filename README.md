@@ -171,7 +171,7 @@ to its row in the CSV file. A book can be exported to **an Excel workbook of for
 structured references, named cells) that calculates the same by itself.
 
 **Charts** are a few lines: `chart NAME from TABLE`, then `kind bar` and `y COLUMN, …`. The kinds
-are `bar`, `barh`, `stack`, `line`, `area` and `pie`; the other lines are the same for every kind.
+are `bar`, `barh`, `stack`, `line`, `area`, `scatter` and `pie`; the other lines are the same for every kind.
 You can change the kind with one word, a button in the preview, or Ctrl+Shift+Up and Down. A chart
 can be exported as a PNG or SVG picture.
 

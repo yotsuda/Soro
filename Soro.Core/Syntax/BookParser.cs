@@ -466,12 +466,25 @@ public static partial class BookParser
                             chart.KindAt = s;
                             break;
                         case "note": chart.Note = rest; break;
+                        // (Under a scatter: columns drawn as a line through the points. They are drawn, so they are of `y` too.)
+                        case "line":
+                            if (rest.Trim().Length == 0) throw new SyntaxException("write: line COLUMN, … (the columns a scatter draws as a line through its points; the kind of a chart of lines is `kind line`)");
+                            chart.Lines.AddRange(Names(rest));
+                            break;
+                        case "title" or "xlabel" or "ylabel":
+                        {
+                            string said = rest.Trim();
+                            if (said.Length >= 2 && said[0] == '"' && said[^1] == '"') said = said[1..^1].Replace("\"\"", "\"");
+                            if (said.Length == 0) throw new SyntaxException($"write: {keyword} \"WHAT IT SAYS\"");
+                            if (keyword == "title") chart.Title = said; else if (keyword == "xlabel") chart.XLabel = said; else chart.YLabel = said;
+                            break;
+                        }
                         case "colors": chart.Colors = ChartLooks.Named("colors", rest); break;
                         case "style": chart.Style = ChartLooks.Named("style", rest); break;
                         // (`line タイムアウト`: a kind and what it draws on one line. Said as two, written out: DESIGN.md §11.110.)
                         default: throw new SyntaxException(ChartDecl.Kinds.Contains(keyword)
                             ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : " (and `y COLUMN, …` under it, or without it every column of numbers is drawn)")}"
-                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, colors, style, note)");
+                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, title, xlabel, ylabel, colors, style, note)");
                     }
                 }
                 else if (_current is ScenarioDecl scenario)

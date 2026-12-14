@@ -46,6 +46,7 @@
   "Bars, lying": "横棒",
   "Bars, stacked": "積み上げ棒",
   "An area": "面",
+  "Points": "点",
   "A pie": "円",
   "other ({0})": "その他（{0}）",
   "{0} rows of nothing or less are not drawn.": "0 以下の {0} 行は描いていません。",

@@ -28,6 +28,17 @@ public sealed record Chart(string Name, Statement At, string Source, string? Not
     /// <summary>The colors it is drawn in and the shapes it is drawn with: its own, else the book's, else `standard`.</summary>
     public string Colors { get; init; } = ChartLooks.Standard;
     public string Style { get; init; } = ChartLooks.Standard;
+    /// <summary>
+    /// Where each place along the bottom is, when what is along it is one column of numbers and the chart is of lines or
+    /// points (`line`, `area`, `scatter`): they are drawn as far apart as their numbers are, not one beside the next.
+    /// Null: one beside the next (bars; names, days). DESIGN.md §11.186.
+    /// </summary>
+    public double?[]? Places { get; init; }
+    /// <summary>Of a scatter: the series drawn as a line through the points of the others.</summary>
+    public List<string> Lined { get; init; } = [];
+    public string? Title { get; init; }
+    public string? XLabel { get; init; }
+    public string? YLabel { get; init; }
 }
 
 // What a book shows besides its tables: views and charts. Both are read off tables that are
@@ -189,7 +200,16 @@ public sealed partial class Workbook
         var x = d.X == null ? null : ColumnOf(t, d.X, d.At);
         // (Without `y`: every column of numbers the table shows, but its keys and what goes along the bottom, as a pivot of
         // counts is drawn whole. DESIGN.md §11.114.)
-        var values = d.Values.Count > 0 ? d.Values.Select(v => ColumnOf(t, v, d.At)).ToList()
+        // (A column a scatter draws as a line is drawn: one of `y`, said there or not.)
+        var named = d.Values.Count > 0 ? d.Values.Concat(d.Lines.Where(l => !d.Values.Contains(l))).ToList() : [];
+        if (d.Lines.Count > 0 && d.Kind != "scatter")
+            // (`line タイムアウト` for a chart of lines: a kind and what it draws on one line. Said as two: DESIGN.md §11.110.)
+            Error("SR233", d.KindAt == null
+                ? $"the kind and the columns are two lines under a chart: `kind line`, then `y {string.Join(", ", d.Lines)}` (`line COLUMN` alone is of a `kind scatter`: the columns it draws as a line through its points)"
+                : $"`line {string.Join(", ", d.Lines)}` is of a `kind scatter` (the columns it draws as a line through its points): a chart of lines is `kind line`, its columns under `y`", d.At, t.Name);
+        if (d.Lines.Count > 0 && d.Values.Count == 0)
+            Error("SR233", $"a scatter with `line {string.Join(", ", d.Lines)}` names its points too: `y COLUMN, …`", d.At, t.Name);
+        var values = named.Count > 0 ? named.Select(v => ColumnOf(t, v, d.At)).ToList()
             : t.Columns.Where(c => c != by && c != x && !t.Keys.Contains(c) && Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue).Cast<Column?>().ToList();
         if (values.Count == 0)
         {
@@ -227,10 +247,16 @@ public sealed partial class Workbook
         var rows = Listed(t);
         var categories = new List<string>();
         var series = new List<ChartSeries>();
+        // Lines and points over one column of numbers: each place where its number is (0, 0.5, 1, 2, 3, 4 were drawn one
+        // beside the next, and a straight line bent at 1). Soro-Lab F0020, DESIGN.md §11.186.
+        bool measured = d.Kind is "line" or "area" or "scatter" && along.Count == 1 && !rows.Take(1).Any(r => Shown(t, r, along[0]) == Masked)
+            && rows.Select(r => GetCell(t, r, along[0])).Where(v => v is not EmptyValue).ToList() is { Count: > 0 } there && there.All(v => v is NumberValue);
+        var places = measured ? new List<double?>() : null;
         if (by == null)
         {
             var drawn = rows.Take(MostCategories).ToList();
             foreach (int r in drawn) categories.Add(LabelDrawn(r));
+            if (places != null) foreach (int r in drawn) places.Add(Number(GetCell(t, r, along[0])));
             foreach (var c in values) series.Add(new ChartSeries(c!.Name, [.. drawn.Select(r => Number(GetCell(t, r, c)))]));
             if (rows.Count > drawn.Count)
             {
@@ -255,7 +281,12 @@ public sealed partial class Workbook
             // one series for each value of the column the chart is split by.
             var place = new Dictionary<string, int>();
             var names = new List<string>();
-            foreach (int r in rows) if (place.TryAdd(Label(r), place.Count)) names.Add(LabelDrawn(r));
+            foreach (int r in rows)
+                if (place.TryAdd(Label(r), place.Count))
+                {
+                    names.Add(LabelDrawn(r));
+                    if (places != null && places.Count < MostCategories) places.Add(Number(GetCell(t, r, along[0])));
+                }
             categories.AddRange(names.Take(MostCategories));
             var each = Distinct(t, by);
             var lines = each.ToDictionary(e => e.Key, _ => new double?[categories.Count]);
@@ -278,6 +309,7 @@ public sealed partial class Workbook
         return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
         {
             Colors = d.Colors ?? Decl.Colors ?? ChartLooks.Standard, Style = d.Style ?? Decl.Style ?? ChartLooks.Standard,
+            Places = places?.ToArray(), Lined = [.. d.Lines], Title = d.Title, XLabel = d.XLabel, YLabel = d.YLabel,
         };
     }
 

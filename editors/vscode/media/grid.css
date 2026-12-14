@@ -444,6 +444,7 @@ body.vscode-dark, body.vscode-high-contrast:not(.vscode-high-contrast-light) {
 :is(#chart, .page-chart) .legend .key { display: inline-flex; gap: 6px; align-items: center; }
 :is(#chart, .page-chart) i, #charttip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
 :is(#chart, .page-chart) i.line, #charttip i.line { height: 2px; width: 14px; border-radius: 1px; }
+:is(#chart, .page-chart) i.point, #charttip i.point { height: 8px; width: 8px; border-radius: 50%; }
 :is(#chart, .page-chart) svg { display: block; }
 :is(#chart, .page-chart) .grid { stroke: var(--line); stroke-width: 1; }
 :is(#chart, .page-chart) .base { stroke: var(--soft); stroke-width: 1; }

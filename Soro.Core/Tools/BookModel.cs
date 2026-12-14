@@ -99,7 +99,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             var rows = v.Rows.Take(maxRows).Select(r => new RowModel(string.Join(", ", r.Take(v.KeyColumns)), [.. r.Select(text => new CellModel(text, null))], null, null, null)).ToList();
             tables.Add(new TableModel(v.Name, false, v.Source, wb.LineOf(v.At), v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true, Stripes: v.Stripes, Texts: TextsOf(wb, wb.Decl.Views.FirstOrDefault(d => d.Name == v.Name)?.Texts)));
         }
-        var charts = wb.Charts.Select(c => new ChartModel(c.Name, wb.LineOf(c.At), c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts)) { Colors = c.Colors, Style = c.Style }).ToList();
+        var charts = wb.Charts.Select(c => new ChartModel(c.Name, wb.LineOf(c.At), c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts)) { Colors = c.Colors, Style = c.Style, Places = c.Places, Lined = c.Lined, Title = c.Title, XLabel = c.XLabel, YLabel = c.YLabel }).ToList();
         var texts = TextsOf(wb, wb.Decl.Texts);
         List<PageModel>? pages = wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, wb.LineOf(p.At), p.Note, TextsOf(wb, p.Texts) ?? []))];
         // (The findings last: what the texts quote is worked out as they are put together, and what is to be said of it,
@@ -158,6 +158,12 @@ public sealed record ChartModel(string Name, int Line, string Source, string? No
 {
     public string Colors { get; init; } = Soro.Syntax.ChartLooks.Standard;
     public string Style { get; init; } = Soro.Syntax.ChartLooks.Standard;
+    /// <summary>As <see cref="Chart.Places"/>, <see cref="Chart.Lined"/> and the words of the chart.</summary>
+    public double?[]? Places { get; init; }
+    public List<string> Lined { get; init; } = [];
+    public string? Title { get; init; }
+    public string? XLabel { get; init; }
+    public string? YLabel { get; init; }
 }
 
 /// <summary>A text of the book or of a table, as it is written (Markdown), with the line of the fence that opens it. <see cref="Html"/>: as a screen draws it, when someone has made that of it.</summary>

@@ -8,6 +8,12 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[book]` **A chart of lines or points over a column of numbers is drawn with each place where its number is.**
+  Numbers at 0, 0.5, 1, 2, 3, 4 were drawn one beside the next, and a straight line bent at 1, without a word.
+  **`kind scatter`** draws points, and `line COLUMN` under it a column as a line through them (a fitted line);
+  `title "…"`, `xlabel "…"` and `ylabel "…"` say what the chart, its bottom and its side are of. In the preview and
+  in the pictures a page is written out with. **What a book shows changes** where a `line` or an `area` has a
+  column of numbers along its bottom whose steps are not all the same.
 - `[book]` **`col NAME from "THE NAME IN THE FILE"`** names a column of a file by a name a formula can write, where
   the file's own cannot be (`長さ(cm)`, `unit price`, `1回目`): `col 長さ from "長さ(cm)" : cm`. `soro_inspectFile`
   writes these lines in its start, with the unit a name says in brackets; the findings that met such a name say

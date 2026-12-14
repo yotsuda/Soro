@@ -248,7 +248,10 @@ public static class ChartPicture
         var shape = Shapes.GetValueOrDefault(c.Style) ?? Shapes["standard"];
         int most = look.Series.Length;
         var series = c.Series.Take(most).ToList();
-        bool lined = c.Kind is "line" or "area";
+        bool lined = c.Kind is "line" or "area" or "scatter";
+        // (Of a scatter, which of its series is a line and which its points: the mark beside its name says it.)
+        bool AsLine(string name) => c.Kind == "scatter" ? c.Lined.Contains(name) : lined;
+        string title = c.Title ?? c.Name;
         const float pad = 16, size = 13;
         string about = string.Join(" · ", new[] { c.Unit, c.Note }.Where(s => !string.IsNullOrEmpty(s)));
 
@@ -265,19 +268,19 @@ public static class ChartPicture
         float[] columns = [.. Enumerable.Range(0, 3).Select(i => rows.Count == 0 ? 0 : rows.Max(row => Wide(row.Cells[i], size, row.Sum)))];
         float listW = rows.Count > 0 ? 18 + columns[0] + 18 + columns[1] + 14 + columns[2] : 0;
         float keysW = keys.Sum(k => (lined ? 20 : 16) + Wide(k.Name, size) + 18);
-        float fullW = Math.Max(Math.Max(c.Kind == "pie" ? pad + bodyW + 32 + listW + pad : width, pad * 2 + Wide(c.Name, size * 1.15f, true) + 12 + Wide(about, size)), pad * 2 + keysW);
+        float fullW = Math.Max(Math.Max(c.Kind == "pie" ? pad + bodyW + 32 + listW + pad : width, pad * 2 + Wide(title, size * 1.15f, true) + 12 + Wide(about, size)), pad * 2 + keysW);
         float fullH = head + Math.Max(bodyH, rows.Count * 22) + pad;
 
         int w = (int)Math.Ceiling(fullW), h = (int)Math.Ceiling(fullH);
         void Paint(Pen pen)
         {
             pen.Rect(0, 0, w, h, look.Ground);
-            pen.Text(c.Name, pad, 26, look.Ink, size * 1.15f, bold: true);
-            if (about.Length > 0) pen.Text(about, pad + Wide(c.Name, size * 1.15f, true) + 12, 26, look.Soft, size);
+            pen.Text(title, pad, 26, look.Ink, size * 1.15f, bold: true);
+            if (about.Length > 0) pen.Text(about, pad + Wide(title, size * 1.15f, true) + 12, 26, look.Soft, size);
             float at = pad;
             foreach (var (name, color) in keys)
             {
-                if (lined) pen.Rect(at, 45, 14, 2, color, 1); else pen.Rect(at, 41, 10, 10, color, 2);
+                if (AsLine(name)) pen.Rect(at, 45, 14, 2, color, 1); else if (c.Kind == "scatter") pen.Circle(at + 7, 46, 4, color, look.Ground, 1.5f); else pen.Rect(at, 41, 10, 10, color, 2);
                 pen.Text(name, at + (lined ? 20 : 16), 50, look.Soft, size);
                 at += (lined ? 20 : 16) + Wide(name, size) + 18;
             }
@@ -335,11 +338,15 @@ public static class ChartPicture
     static (float, float, Action<Pen>, List<PieRow>) Upright(Chart c, List<ChartSeries> series, Look look, Shape shape, float width, float height, bool lined)
     {
         int n = c.Categories.Count;
-        bool stacked = c.Kind == "stack";
+        bool stacked = c.Kind == "stack", scatter = c.Kind == "scatter";
+        // Lines and points over a column of numbers: each place where its number is (see Chart.Places). A row without
+        // one has no place, and is not drawn.
+        var places = lined && c.Places is { Length: var has } && has == n ? c.Places : null;
+        if (places != null) series = [.. series.Select(s => new ChartSeries(s.Name, [.. s.Values.Select((v, i) => places[i] == null ? null : v)]))];
         var all = series.SelectMany(s => s.Values).Where(v => v != null).Select(v => v!.Value).ToList();
         double low = Math.Min(0, all.DefaultIfEmpty(0).Min()), high = Math.Max(0, all.DefaultIfEmpty(0).Max());
         // Bars stand on zero. Lines need not: when they are all far from it, the axis starts near them.
-        if (c.Kind == "line" && all.Count > 0 && all.Min() > 0 && all.Min() > all.Max() * 0.6) low = all.Min();
+        if (c.Kind is "line" or "scatter" && all.Count > 0 && all.Min() > 0 && all.Min() > all.Max() * 0.6) low = all.Min();
         if (stacked)
         {
             double Sum(int i, int sign) => series.Sum(s => sign * (s.Values[i] ?? 0) > 0 ? s.Values[i]!.Value : 0);
@@ -350,8 +357,16 @@ public static class ChartPicture
         (low, high) = (ticks[0], ticks[^1]);
         bool compact = Math.Max(Math.Abs(low), Math.Abs(high)) >= 10000;
         // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
-        var ends = lined && series.Count <= 4 ? series.Select(s => Array.FindLastIndex(s.Values, v => v != null)).ToList() : [];
-        float left = ticks.Max(v => Wide(Tick(v, compact))) + 14, bottom = 26, topGap = 14, right = 16;
+        var ends = lined && places == null && !scatter && series.Count <= 4 ? series.Select(s => Array.FindLastIndex(s.Values, v => v != null)).ToList() : [];
+        // What the bottom and the side are of, in words: as the chart says, and of a column of numbers its name.
+        string? xLabel = c.XLabel ?? (places != null ? c.X : null), yLabel = c.YLabel;
+        float left = ticks.Max(v => Wide(Tick(v, compact))) + 14, bottom = 26 + (xLabel != null ? 18 : 0), topGap = 14 + (yLabel != null ? 18 : 0), right = 16;
+        if (yLabel != null) left = Math.Max(left, 14);
+        // Along a column of numbers: from its least to its most. Few of them: each named where it is. Many: steps, as up the side.
+        var there = places?.Where(p => p != null).Select(p => p!.Value).Distinct().Order().ToList() ?? [];
+        var steps = there.Count > 12 ? TicksOver(there[0], there[^1]) : null;
+        double xLow = steps?[0] ?? there.FirstOrDefault(), xHigh = steps?[^1] ?? there.LastOrDefault();
+        bool xCompact = Math.Max(Math.Abs(xLow), Math.Abs(xHigh)) >= 10000;
         float plotH = height - topGap - bottom;
         float Y(double v) => (float)(topGap + plotH - (v - low) / (high - low) * plotH);
         bool labelEnds = ends.Count > 0 && ends.All(e => e == n - 1);
@@ -363,10 +378,14 @@ public static class ChartPicture
         if (labelEnds) right = series.Max(s => Wide(s.Name)) + 18;
         float plotW = width - left - right, band = plotW / n;
         // Bars stand in the middle of their share of the width; the points of a line go from edge to edge.
-        float X(int i) => lined ? left + 12 + (n == 1 ? (plotW - 24) / 2 : (plotW - 24) * i / (n - 1)) : left + band * (i + 0.5f);
+        float Along(double v) => left + 12 + (xHigh == xLow ? (plotW - 24) / 2 : (float)((plotW - 24) * (v - xLow) / (xHigh - xLow)));
+        float X(int i) => places != null ? Along(places[i] ?? xLow)
+            : lined ? left + 12 + (n == 1 ? (plotW - 24) / 2 : (plotW - 24) * i / (n - 1)) : left + band * (i + 0.5f);
 
         void Draw(Pen pen)
         {
+            if (yLabel != null) pen.Text(yLabel, 8, 12, look.Soft);
+            if (xLabel != null) pen.Text(xLabel, left + plotW / 2, height - 6, look.Soft, anchor: "middle");
             // The grid and the axis: hairlines.
             foreach (double v in ticks)
             {
@@ -376,14 +395,49 @@ public static class ChartPicture
             // The names along the bottom: every one when they fit side by side, else every second, third…
             float widest = c.Categories.Max(name => Wide(name));
             int every = Math.Max((int)Math.Ceiling((widest + 10) / (lined && n > 1 ? (plotW - 24) / (n - 1) : band)), 1);
-            for (int i = 0; i < n; i += every) pen.Text(c.Categories[i], X(i), height - 8, look.Soft, anchor: "middle");
+            float names = height - bottom + 18;
+            if (steps != null)
+                foreach (double v in steps) pen.Text(Tick(v, xCompact), Along(v), names, look.Soft, anchor: "middle");
+            else if (places != null)
+            {
+                // Each number where it is, from the left: one that would stand on the one before is left out.
+                float end = float.NegativeInfinity;
+                foreach (int i in Enumerable.Range(0, n).Where(i => places[i] != null).DistinctBy(i => places[i]).OrderBy(i => places[i]))
+                {
+                    float half = Wide(c.Categories[i]) / 2;
+                    if (X(i) - half < end + 8) continue;
+                    pen.Text(c.Categories[i], X(i), names, look.Soft, anchor: "middle");
+                    end = X(i) + half;
+                }
+            }
+            else
+                for (int i = 0; i < n; i += every) pen.Text(c.Categories[i], X(i), names, look.Soft, anchor: "middle");
 
             if (lined)
             {
-                for (int k = 0; k < series.Count; k++)
+                // (Of a scatter the lines first: the points stand on them.)
+                foreach (int k in Enumerable.Range(0, series.Count).OrderBy(k => scatter && !c.Lined.Contains(series[k].Name) ? 1 : 0))
                 {
                     var s = series[k];
                     var color = look.Series[k];
+                    // Of a scatter: its points alone, or (a column it draws as a line) a straight line from the least
+                    // along the bottom to the most, without points.
+                    if (scatter)
+                    {
+                        var drawn = Enumerable.Range(0, n).Where(i => s.Values[i] != null);
+                        if (c.Lined.Contains(s.Name))
+                        {
+                            var path = string.Concat((places != null ? drawn.OrderBy(i => places[i]) : drawn).Select((i, at) => $"{(at == 0 ? "M" : "L")}{F(X(i))},{F(Y(s.Values[i]!.Value))}"));
+                            if (path.Length > 0) pen.Stroke(path, color, shape.Line);
+                        }
+                        else
+                            foreach (int i in drawn)
+                            {
+                                if (shape.Dots == "square") pen.Rect(X(i) - 3.6f, Y(s.Values[i]!.Value) - 3.6f, 7.2f, 7.2f, color, edge: look.Ground, edgeWidth: 1.5f);
+                                else pen.Circle(X(i), Y(s.Values[i]!.Value), 4, color, look.Ground, 1.5f);
+                            }
+                        continue;
+                    }
                     // A line through the numbers that are there; where one is missing, the line stops and starts again.
                     // (Straight from point to point, or, in a style of round shapes, a curve that leaves and arrives level.)
                     string To(int i, int from)

@@ -52,7 +52,7 @@
       }
     },
     {
-      "match": "^\\s*(check|warn|key|total|rows|cell|across|kind|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|given|expect|readonly|mark|mask|top|lines|rest|zone|times|spans|day|format|pattern|begin|find|by|start|end|gap|time|around|x|y)\\b",
+      "match": "^\\s*(check|warn|key|total|rows|cell|across|kind|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|given|expect|readonly|mark|mask|top|lines|rest|zone|times|spans|day|format|pattern|begin|find|by|start|end|gap|time|around|x|y|line|title|xlabel|ylabel)\\b",
       "captures": { "1": { "name": "keyword.control.soro" } }
     },
     {

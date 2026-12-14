@@ -93,7 +93,7 @@ At the left edge:
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `pair NAME from TABLE` | what the rows of a log begin and end, a row for each beginning: 3.9 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
-| `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `line`, `area`, `pie`) and `y COLUMN, …` under it: section 6 |
+| `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
 | `page NAME` | a tab of text alone, a report of the book: 3.5 |
 | ```` ```md ```` … ```` ``` ```` | a text in Markdown, with `{{ … }}` that quotes the book: 3.5 |
 | `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check "LABEL" EXPRESSION` says what it is where it is shown; `check NAME "LABEL" EXPRESSION` gives it a name a page says it by, `{{ check NAME }}` |
@@ -712,6 +712,22 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
   row of the table, in the order it lists them: a pivot's `sort` and `top` too; left out, every column of numbers but the keys), `x COLUMN` what they are drawn along (left out: the key), `by COLUMN` one
   series for each value of that column, of one column drawn. Chart a pivot, not raw rows: at most
   500 places along the bottom are drawn.
+- Over a column of numbers (`x 濃度`), a `line`, an `area` and a `scatter` are drawn with each place
+  where its number is (0, 0.5, 1, 2 are not one beside the next); bars, and names or days along the
+  bottom, stand one beside the next. `kind scatter` draws points; `line COLUMN, …` under it draws
+  those columns as a line through them (a fitted line: `col 回帰線 = 切片 + 傾き * 濃度`). What the
+  chart says of itself: `title "検量線"` (in place of its name), `xlabel "濃度 / mg/L"`,
+  `ylabel "吸光度"`.
+
+  ```
+  chart 検量線の図 from 検量線
+    kind scatter
+    x 濃度
+    y 吸光度
+    line 回帰線
+    xlabel "濃度 / mg/L"
+    ylabel "吸光度"
+  ```
 - `colors NAME` and `style NAME`, at the margin for every chart of the book or under one chart for
   that chart: what the charts are drawn in, and with what shapes. Colors: `standard` (Soro's own,
   on the ground of the editor) or a set of Kakiwari's by its name (`paper`, `field`, `classic`,

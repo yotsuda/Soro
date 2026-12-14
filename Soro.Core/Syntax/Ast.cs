@@ -386,6 +386,12 @@ public sealed class PageDecl(string name, Statement at)
     public Statement At => at;
     public string? Note { get; set; }
     public List<TextDecl> Texts { get; } = [];
+    /// <summary>`line 回帰線` under a `kind scatter`: the columns drawn as a line through the points of the others (a fitted line). DESIGN.md §11.186.</summary>
+    public List<string> Lines { get; } = [];
+    /// <summary>`title "…"`, `xlabel "…"`, `ylabel "…"`: what stands over the chart in place of its name, along its bottom and up its side.</summary>
+    public string? Title { get; set; }
+    public string? XLabel { get; set; }
+    public string? YLabel { get; set; }
 }
 
 /// <summary>A value given another formula: `売上 = 1200万円`, in a scenario or under a test's `given`.</summary>
@@ -627,7 +633,7 @@ public sealed class ChartDecl(string name, string source, Statement at)
     public Statement At => at;
     /// <summary>The kinds of chart there are, in the order a reader turns through them: said under the chart, `kind bar` (bars when none is).</summary>
     /// (Those that draw alike stand together: bars side by side and stacked, a line and the area under it, then the pie.)
-    public static readonly string[] Kinds = ["bar", "barh", "stack", "line", "area", "pie"];
+    public static readonly string[] Kinds = ["bar", "barh", "stack", "line", "area", "scatter", "pie"];
     public string Kind { get; set; } = "bar";
     /// <summary>The `kind` line, when the chart has one.</summary>
     public Statement? KindAt { get; set; }
@@ -639,4 +645,10 @@ public sealed class ChartDecl(string name, string source, Statement at)
     public string? X { get; set; }
     public string? Note { get; set; }
     public List<TextDecl> Texts { get; } = [];
+    /// <summary>`line 回帰線` under a `kind scatter`: the columns drawn as a line through the points of the others (a fitted line). DESIGN.md §11.186.</summary>
+    public List<string> Lines { get; } = [];
+    /// <summary>`title "…"`, `xlabel "…"`, `ylabel "…"`: what stands over the chart in place of its name, along its bottom and up its side.</summary>
+    public string? Title { get; set; }
+    public string? XLabel { get; set; }
+    public string? YLabel { get; set; }
 }

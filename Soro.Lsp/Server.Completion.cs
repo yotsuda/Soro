@@ -70,6 +70,7 @@ public sealed partial class Server
         ["stack"] = "bars, one on another: the parts of each whole, and the wholes",
         ["line"] = "a line: how a number goes along days or months",
         ["area"] = "a line with what is under it filled: how much, along days or months",
+        ["scatter"] = "points, each where its two numbers are (`x`, `y`); `line COLUMN` draws a column as a line through them (a fitted line)",
         ["pie"] = "a pie: the parts of one whole (one column, a slice for each row)",
     };
     static readonly (string Word, string For)[] SolveWords =
@@ -91,8 +92,8 @@ public sealed partial class Server
         ["sharp"] = "square: square bars, square marks on a line",
         ["fine"] = "thin and bare: thin bars, a thin line, no lines across",
     };
-    static readonly (string Word, string For)[] ChartWords = [("kind", "what is drawn: bar, barh, stack, line, area or pie (bars when it says none)"), ("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"),
-        ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
+    static readonly (string Word, string For)[] ChartWords = [("kind", "what is drawn: bar, barh, stack, line, area, scatter or pie (bars when it says none)"), ("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"),
+        ("line", "under `kind scatter`: the columns drawn as a line through the points (a fitted line)"), ("title", "title \"…\": what stands over the chart in place of its name"), ("xlabel", "xlabel \"…\": what is along the bottom, in words (濃度 / mg/L)"), ("ylabel", "ylabel \"…\": what is up the side, in words"), ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
     static readonly (string Word, string For)[] TopWords =
     [
         ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("pair", "pair NAME from TABLE: a row for each row that begins something, with the time of the row that ends it"), ("view", "view NAME from TABLE"),

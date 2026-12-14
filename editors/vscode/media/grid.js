@@ -457,8 +457,8 @@
     // The marks of the charts in their tabs: one for each family of shapes, not for each kind of chart (at the size of a
     // tab few shapes can be told apart: bars lying or stacked are bars, an area is a line). A kind with no family of its
     // own is of the bars; a new family is one line in each of these.
-    const CHART_FAMILY = { bar: 'bar', barh: 'barh', stack: 'stack', line: 'line', area: 'area', pie: 'pie' };
-    const CHART_KINDS = ['bar', 'barh', 'stack', 'line', 'area', 'pie'];        // every kind, in the order a reader turns through them (as the server has them)
+    const CHART_FAMILY = { bar: 'bar', barh: 'barh', stack: 'stack', line: 'line', area: 'area', scatter: 'scatter', pie: 'pie' };
+    const CHART_KINDS = ['bar', 'barh', 'stack', 'line', 'area', 'scatter', 'pie'];        // every kind, in the order a reader turns through them (as the server has them)
     // Whether a chart can be drawn as a kind: a pie is of one column (the book refuses a pie of more, SR233).
     const canBe = (c, kind) => kind !== 'pie' || c.series.length <= 1;
     const CHART_MARKS = {
@@ -467,6 +467,7 @@
         barh: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="2" width="7" height="3"/><rect x="2" y="6.5" width="12" height="3"/><rect x="2" y="11" width="9" height="3"/></svg>',
         stack: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="10" width="3" height="4"/><rect x="2" y="7" width="3" height="2" opacity="0.55"/><rect x="6.5" y="8" width="3" height="6"/><rect x="6.5" y="3" width="3" height="4" opacity="0.55"/><rect x="11" y="9" width="3" height="5"/><rect x="11" y="5" width="3" height="3" opacity="0.55"/></svg>',
         area: '<svg viewBox="0 0 16 16"><path d="M1.5 14V11l4-4.5 3.5 3 5.5-6V14z" fill="currentColor" opacity="0.45"/><path d="M1.5 11l4-4.5 3.5 3 5.5-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>',
+        scatter: '<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="11" r="1.5"/><circle cx="7" cy="7.5" r="1.5"/><circle cx="10" cy="9.5" r="1.5"/><circle cx="12.5" cy="4" r="1.5"/><rect x="1" y="14" width="14" height="1"/></svg>',
         pie: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 8V2a6 6 0 0 1 5.2 9z" fill="currentColor"/></svg>',
     };
 
@@ -1841,18 +1842,25 @@
         chartIn.replaceChildren();
         const most = mostSeries(c), shape = CHART_SHAPES[c.style] || CHART_SHAPES.standard;
         applyLook(c);
-        const series = c.series.slice(0, most), n = c.categories.length;
-        const lined = c.kind === 'line' || c.kind === 'area', stacked = c.kind === 'stack';
+        const n = c.categories.length;
+        const lined = c.kind === 'line' || c.kind === 'area' || c.kind === 'scatter', stacked = c.kind === 'stack', scatter = c.kind === 'scatter';
+        // Lines and points over a column of numbers: each place where its number is (the server's Chart.Places). A row
+        // without one has no place, and is not drawn. (As Soro.Charts/ChartPicture.cs draws it: the two are kept alike.)
+        const places = lined && Array.isArray(c.places) && c.places.length === n ? c.places : null;
+        const none = v => v === null || v === undefined;
+        const series = c.series.slice(0, most).map(s => places ? { name: s.name, values: s.values.map((v, i) => none(places[i]) ? null : v) } : s);
+        // (Of a scatter, which of its series is a line and which its points: the mark beside its name says it.)
+        const asLine = name => scatter ? (c.lined || []).includes(name) : lined;
 
-        // The name, and what the numbers are of.
+        // The name (or what the chart says in its place), and what the numbers are of.
         const top = el('div', 'top');
-        top.append(el('span', 'name', c.name), el('span', 'about', [c.unit, c.note].filter(Boolean).join(' · ')));
+        top.append(el('span', 'name', c.title || c.name), el('span', 'about', [c.unit, c.note].filter(Boolean).join(' · ')));
         // More than one series: a legend, always (the color alone names nothing). One series: the name says it.
         if (series.length > 1) {
             const legend = el('span', 'legend');
             series.forEach((s, i) => {
                 const key = el('span', 'key');
-                key.append(el('i', 's' + (i + 1) + (lined ? ' line' : '')), s.name);
+                key.append(el('i', 's' + (i + 1) + (asLine(s.name) ? ' line' : scatter ? ' point' : '')), s.name);
                 legend.append(key);
             });
             if (c.series.length > most) legend.append(el('span', 'more', `+${c.series.length - most}`));
@@ -1914,7 +1922,7 @@
         let low = Math.min(0, ...all), high = Math.max(0, ...all);
         // Bars stand on zero. Lines need not: when they are all far from it, the axis starts near them.
         // (An area is how much: it stands on zero as bars do. Bars stacked reach as high as their parts come to.)
-        if (c.kind === 'line' && all.length > 0 && Math.min(...all) > 0 && Math.min(...all) > Math.max(...all) * 0.6) low = Math.min(...all);
+        if ((c.kind === 'line' || scatter) && all.length > 0 && Math.min(...all) > 0 && Math.min(...all) > Math.max(...all) * 0.6) low = Math.min(...all);
         if (stacked) {
             const sums = sign => c.categories.map((_, i) => series.reduce((sum, s) => sum + (sign * (s.values[i] || 0) > 0 ? s.values[i] : 0), 0));
             [low, high] = [Math.min(0, ...sums(-1)), Math.max(0, ...sums(1))];
@@ -1930,12 +1938,20 @@
         const wide = text => measure.measureText(text).width;
         if (c.kind === 'barh') { chartAxis = null; drawAcross(c, svg, series, ticks, low, high, tick, full, wide, width, height); return; }
         // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
-        const ends = lined && series.length <= 4 ? series.map(s => {
+        const ends = lined && !places && !scatter && series.length <= 4 ? series.map(s => {
             let last = n - 1;
             while (last >= 0 && (s.values[last] === null || s.values[last] === undefined)) last--;
             return last;
         }) : [];
-        const left = Math.max(...ticks.map(v => wide(tick(v)))) + 14, bottom = 26, topGap = 14;
+        // What the bottom and the side are of, in words: as the chart says, and of a column of numbers its name.
+        const xLabel = c.xLabel || (places ? c.x : null), yLabel = c.yLabel || null;
+        const left = Math.max(...ticks.map(v => wide(tick(v)))) + 14, bottom = 26 + (xLabel ? 18 : 0), topGap = 14 + (yLabel ? 18 : 0);
+        // Along a column of numbers: from its least to its most. Few of them: each named where it is. Many: steps, as up the side.
+        const there = places ? [...new Set(places.filter(p => p !== null && p !== undefined))].sort((a, b) => a - b) : [];
+        const steps = there.length > 12 ? ticksOver(there[0], there[there.length - 1]) : null;
+        const xLow = steps ? steps[0] : (there[0] || 0), xHigh = steps ? steps[steps.length - 1] : (there.length ? there[there.length - 1] : 0);
+        const xCompact = Math.max(Math.abs(xLow), Math.abs(xHigh)) >= 10000;
+        const xTick = v => xCompact ? v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString(undefined, { maximumFractionDigits: 4 });
         let right = 16;
         const plotH = height - topGap - bottom;
         const y = v => topGap + plotH - (v - low) / (high - low) * plotH;
@@ -1951,10 +1967,14 @@
         const plotW = width - left - right, inner = plotW * (wider ? wider.k : 1);
         const off = wider ? Math.min(Math.max(wider.off, 0), inner - plotW) : 0, band = inner / n;
         // Bars stand in the middle of their share of the width; the points of a line go from edge to edge.
-        const x = lined ? i => left - off + 12 + (n === 1 ? (inner - 24) / 2 : (inner - 24) * i / (n - 1)) : i => left - off + band * (i + 0.5);
+        const along = v => left - off + 12 + (xHigh === xLow ? (inner - 24) / 2 : (inner - 24) * (v - xLow) / (xHigh - xLow));
+        const x = places ? i => along(places[i] === null || places[i] === undefined ? xLow : places[i])
+            : lined ? i => left - off + 12 + (n === 1 ? (inner - 24) / 2 : (inner - 24) * i / (n - 1)) : i => left - off + band * (i + 0.5);
 
-        const root = svg('svg', { width, height, role: 'img', 'aria-label': `${c.name}: ${c.kind}, ${series.map(s => s.name).join(', ')}` });
+        const root = svg('svg', { width, height, role: 'img', 'aria-label': `${c.title || c.name}: ${c.kind}, ${series.map(s => s.name).join(', ')}` });
         chartAxis = { name: c.name, root, left, plotW, n };
+        if (yLabel) root.append(svg('text', { x: 8, y: 12, class: 'tick axis' }, yLabel));
+        if (xLabel) root.append(svg('text', { x: left + plotW / 2, y: height - 6, class: 'tick axis', 'text-anchor': 'middle' }, xLabel));
         // The grid and the axis: hairlines, a step off the surface.
         for (const v of ticks) {
             if (v === 0 || shape.grid) root.append(svg('line', { x1: left, x2: left + plotW, y1: y(v), y2: y(v), class: v === 0 ? 'base' : 'grid' }));
@@ -1964,14 +1984,45 @@
         const widest = Math.max(...c.categories.map(wide));
         chartAxis.need = Math.max(widest + 10, 24);
         const every = Math.max(Math.ceil((widest + 10) / (lined && n > 1 ? (inner - 24) / (n - 1) : band)), 1);
-        c.categories.forEach((name, i) => {
-            if (i % every === 0) root.append(svg('text', { x: x(i), y: height - 8, class: 'tick', 'text-anchor': 'middle' }, name));
+        const namesAt = height - bottom + 18;
+        if (steps) {
+            for (const v of steps) root.append(svg('text', { x: along(v), y: namesAt, class: 'tick', 'text-anchor': 'middle' }, xTick(v)));
+        } else if (places) {
+            // Each number where it is, from the left: one that would stand on the one before is left out.
+            let end = -Infinity;
+            const seen = new Set();
+            c.categories.map((_, i) => i).filter(i => places[i] !== null && places[i] !== undefined && !seen.has(places[i]) && seen.add(places[i]))
+                .sort((a, b) => places[a] - places[b]).forEach(i => {
+                    const half = wide(c.categories[i]) / 2;
+                    if (x(i) - half < end + 8) return;
+                    root.append(svg('text', { x: x(i), y: namesAt, class: 'tick', 'text-anchor': 'middle' }, c.categories[i]));
+                    end = x(i) + half;
+                });
+        } else c.categories.forEach((name, i) => {
+            if (i % every === 0) root.append(svg('text', { x: x(i), y: namesAt, class: 'tick', 'text-anchor': 'middle' }, name));
         });
 
         const hover = svg('rect', { class: 'hover', x: 0, y: topGap, width: 0, height: plotH, visibility: 'hidden' });
         root.append(hover);
         if (lined) {
-            series.forEach((s, k) => {
+            // (Of a scatter the lines first: the points stand on them.)
+            series.map((s, k) => k).sort((a, b) => (scatter && !asLine(series[a].name) ? 1 : 0) - (scatter && !asLine(series[b].name) ? 1 : 0)).forEach(k => {
+                const s = series[k];
+                // Of a scatter: its points alone, or (a column it draws as a line) a straight line from the least along
+                // the bottom to the most, without points.
+                if (scatter) {
+                    let drawn = s.values.map((_, i) => i).filter(i => !none(s.values[i]));
+                    if ((c.lined || []).includes(s.name)) {
+                        if (places) drawn = drawn.sort((a, b) => places[a] - places[b]);
+                        const d = drawn.map((i, at) => `${at === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(s.values[i]).toFixed(1)}`).join('');
+                        if (d) root.append(svg('path', { d, class: 'line s' + (k + 1), style: `stroke-width: ${shape.line}` }));
+                    } else for (const i of drawn) {
+                        root.append(shape.dots === 'square'
+                            ? svg('rect', { x: x(i) - 3.6, y: y(s.values[i]) - 3.6, width: 7.2, height: 7.2, class: 'dot s' + (k + 1) })
+                            : svg('circle', { cx: x(i), cy: y(s.values[i]), r: 4, class: 'dot s' + (k + 1) }));
+                    }
+                    return;
+                }
                 // A line through the numbers that are there; where one is missing, the line stops and starts again.
                 // (Straight from point to point, or, in a style of round shapes, a curve that leaves and arrives level.)
                 const to = (i, from) => {
@@ -2053,14 +2104,17 @@
         const over = svg('rect', { x: left, y: topGap, width: plotW, height: plotH, fill: 'transparent' });
         over.addEventListener('mousemove', e => {
             const at = drawingPoint(root, e).x;
-            const i = Math.min(Math.max(lined && n > 1 ? Math.round((at - left + off - 12) / ((inner - 24) / (n - 1))) : Math.floor((at - left + off) / band), 0), n - 1);
+            // (Over a column of numbers: the place nearest the pointer.)
+            const i = places ? places.reduce((best, p, k) => none(p) || (best >= 0 && Math.abs(x(k) - at) >= Math.abs(x(best) - at)) ? best : k, -1)
+                : Math.min(Math.max(lined && n > 1 ? Math.round((at - left + off - 12) / ((inner - 24) / (n - 1))) : Math.floor((at - left + off) / band), 0), n - 1);
+            if (i < 0) return;
             if (lined) { cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('visibility', 'visible'); }
             else { hover.setAttribute('x', left - off + band * i); hover.setAttribute('width', band); hover.setAttribute('visibility', 'visible'); }
             chartTip.replaceChildren(el('div', 'at', c.categories[i]));
             series.forEach((s, k) => {
                 const row = el('div', 'row');
                 const v = s.values[i];
-                row.append(el('i', 's' + (k + 1) + (lined ? ' line' : '')), el('span', 'name', s.name), el('span', 'value', v === null || v === undefined ? '—' : full(v)));
+                row.append(el('i', 's' + (k + 1) + (asLine(s.name) ? ' line' : scatter ? ' point' : '')), el('span', 'name', s.name), el('span', 'value', v === null || v === undefined ? '—' : full(v)));
                 chartTip.append(row);
             });
             if (stacked && series.length > 1) {
