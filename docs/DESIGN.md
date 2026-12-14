@@ -7848,7 +7848,8 @@ Soro-Lab の `feedback/open/` に残っていた 4 件（F0004、F0008 の 2、F
 - 絵の上にも、Soro が書いたのでないファイルの上には書かない決まりが掛かる（1 つでもそうなら、ページも書かない）。
 - **プレビューとの違い**: 数字の短い書き方は英語（`12.3K`、`4M`。プレビューは VS Code の言語のもの）。`standard` の色は白地（プレビューはエディタの地）。円の「その他」は `other (N)`。横棒は、何本あっても全部を描く（絵はスクロールしない）。広げた（Ctrl＋ホイール）状態は無い。
 - **プレビューの Export ボタンでページを書き出すとき**（`soro/exportTab`）も、同じ絵が付く（2026-12-14、利用者:「プレビューからも絵付きで」）。言語サーバーが `Soro.Charts` を読んで描く。プレビューが自分の描いた絵を渡す形にはしなかった: 渡す絵は、開いているテーマの色（`standard` はエディタの地）と VS Code の言語の数字になり、同じページが入口によって違う絵になる。人に渡すファイルは、どこから書いても同じ。VSIX は、言語サーバーと MCP サーバーを 1 つのフォルダに置くので、Skia は 1 度しか入らない（MCP サーバーのために、すでに入っていた）。答えに `pictures`（書いた絵の場所）を足した。
-- **残り**: VSIX と zip の大きさがどれだけ増えたかは、リリースの workflow を回して見る。THIRD-PARTY-NOTICES.md に SkiaSharp と Skia を足した。実物の VS Code（`tools/Test-Extension.ps1`）では通していない: 配布の形でも Skia が読めることは、そこで確かめる。
+- **大きさ**: SkiaSharp のパッケージは、ネイティブの隣にそのシンボル（`libSkiaSharp.pdb`、Windows で 96 MB）を置く。そのまま publish すると VSIX と zip に入る。`Directory.Build.targets` で、ビルドと publish の両方から外した。外した後、手元で publish して見た増え方（展開した大きさ）: win-x64 で 13 MB（`libSkiaSharp.dll` 12.7 MB＋`SkiaSharp.dll` 0.6 MB）、linux-x64 で 12 MB、osx-arm64 で 16 MB、linux-arm で 9 MB。
+- **確かめたこと**: e2e（実物の VS Code、47 項目）に「ページを書き出すとグラフの絵が付く」を足して通した（言語サーバーが Skia を読んで描く）。**残り**: e2e は Debug のビルドで走る。配布の形（自己完結の publish、8 つのプラットフォーム）で Skia が読めることは、リリースの workflow と、入れた拡張で確かめる。macOS と Linux での字の見た目は見ていない。THIRD-PARTY-NOTICES.md に SkiaSharp と Skia を足した。
 
 
 ### 11.180 ランダム編集に残っていた 2 つ（番号 66 と 73）と、新しい番号で出た 2 つ（75 と 79）（2026-12-14、利用者:「ランダム編集の食い違いを直して」）

@@ -1,0 +1,16 @@
+<Project>
+  <!-- SkiaSharp's packages carry the symbols of its native library beside it (libSkiaSharp.pdb, 96 MB on Windows):
+       nothing Soro ships needs them, and a VSIX and a zip for each platform would carry them. Left out of what is
+       built and of what is published. (DESIGN.md §11.179.) -->
+  <Target Name="SoroLeavesOutSkiaSymbols" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Extension)' == '.pdb' And $([System.String]::Copy('%(Filename)').StartsWith('libSkiaSharp'))" />
+      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)" Condition="'%(Extension)' == '.pdb' And $([System.String]::Copy('%(Filename)').StartsWith('libSkiaSharp'))" />
+    </ItemGroup>
+  </Target>
+  <Target Name="SoroPublishesNoSkiaSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb' And $([System.String]::Copy('%(Filename)').StartsWith('libSkiaSharp'))" />
+    </ItemGroup>
+  </Target>
+</Project>

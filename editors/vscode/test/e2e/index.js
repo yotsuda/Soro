@@ -1040,6 +1040,32 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     });
 
+    await step('a page that quotes a chart is exported as Markdown with the chart as a picture beside it', async () => {
+        // (Drawn by the server, as soro-mcp draws it, not by the preview: the same picture whichever way the page is
+        // written. Here it is seen that the server as the extension runs it has what draws. DESIGN.md §11.179.)
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-page-'));
+        fs.writeFileSync(path.join(place, 'items.csv'), 'id,price\na,100\nb,200\nc,150\n');
+        fs.writeFileSync(path.join(place, 'told.soro'), 'table items from items.csv\n  key id\nchart prices from items\n  kind bar\n  y price\npage report\n  ```md\n  Sum: {{ sum(items.price) }}\n\n  {{ prices }}\n  ```\n');
+        const uri = vscode.Uri.file(path.join(place, 'told.soro'));
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), vscode.ViewColumn.One);
+        await vscode.commands.executeCommand('soro.openPreview', uri);
+        await (await until('the preview of the book', () => api.preview(uri.toString()))).ready();
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        const written = await vscode.commands.executeCommand('soro.export', undefined, 'md', 'report');
+        assert.strictEqual(written.toLowerCase(), path.join(place, 'told-report.md').toLowerCase());
+        const text = fs.readFileSync(written, 'utf8');
+        assert.ok(text.includes('Sum: 450'), 'what the page quotes is put in');
+        assert.ok(text.includes('![prices](told-report.files/prices.png)'), `the page shows the picture: ${text}`);
+        assert.ok(text.includes('**chart: prices**'), 'and its numbers stay under it');
+        const png = fs.readFileSync(path.join(place, 'told-report.files', 'prices.png'));
+        assert.deepStrictEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], 'a PNG file');
+        assert.ok(png.length > 3000, `a picture with something in it (${png.length} bytes)`);
+        const svg = fs.readFileSync(path.join(place, 'told-report.files', 'prices.svg'), 'utf8');
+        assert.ok(svg.includes('<svg') && svg.includes('prices'), 'and an SVG of it');
+        if (process.env.SORO_E2E_KEEP) fs.copyFileSync(path.join(place, 'told-report.files', 'prices.png'), path.join(process.env.SORO_E2E_KEEP, 'told-report.prices.png'));
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    });
+
 
     await step('typed in a book: on the first line of a chart or its kind line, the kind is turned to the one before and the one after, and stays at the ends', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-kind-'));
