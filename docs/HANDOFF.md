@@ -35,7 +35,12 @@
 **次にすること**
 
 - **2 回目のコードレビュー（Lab の `reviews/20261214-2nd/`）の A・B・D〜I は済み**（2026-12-15、DESIGN §11.191、CHANGELOG の 0.2.1）。A・B（editRows がデータを壊す）、D（`-` で終わる文字クラス）、E（`within` が尋ねる行の列）、F（偽の SR215）、G（読み直した文字コード）、H（`mask` の漏れ 3 つ: 誤りの文、`upper(pin)` の列、伏せた鍵の行）を直し、I（`OfAsker` を `Find` に）を揃えた（I の食い違いは再現できなかった）。テストは 1,533 件が通った。ランダム編集は 110〜115（A〜G の後）と 116〜121（F・H・I の後、結果は下）。**次は 122 から**。`ScalingProbeTests` は回していない（E は速い道の判定を狭めたので、静かな窓で回す）。Lab の status.md は更新した。
-  - **残り**: J（正規表現のタイムアウト、FIFO、一時ファイル名、`Exported` のパス、LSP の `Look()`、/tmp、release.yml、`in` の 250 個）と「前回の残り」。どちらも確かめていない。
+  - **残り（次のセッションの最初に）**: レビュー本文の「J. その他」と「3. 前回の指摘の残り」。どちらもまだ 1 つも確かめていない（レビューの行番号は 0.2.0 のもの。いまのコードで探し直す）。勧める順:
+    1. データを失いうるもの: 一時ファイル名が固定（`Exported.cs`・`BookWriter.cs`・`RowEditor.PutBack` の `.soro-saving`。同時に書くと混ざる、`Flush(true)` が無い）、`Exported.Record` が Linux で相対パスになりうる（`SpecialFolderOption.DoNotVerify`）。
+    2. 止まるもの: 正規表現のタイムアウトが無い所（`PatternRows.cs` の 3 か所、`Inspector.cs`。ほかは 1 秒で SR303）、`Workbook.Text.cs` の DigitRun の後読み（O(k²)）、フォルダの検査で FIFO を開く（`Inspector.cs`、要確認）。
+    3. その他: LSP の `Look()` のロック（`Soro.Lsp/Server.Table.cs`）、開発ビルドの /tmp（`editors/vscode/src/serverPath.ts`）、`release.yml`（`VSCE_PAT` をコマンドラインに載せない。ジョブを分ける: 変えるならタグを打つ利用者に先に言う）、`in (…)` が 250 個で断られる（演算子の上限 500 の数え方）。
+    4. 「前回の残り」（桁あふれ、`2027-13`、グリッドのフィルタの `"1,5"`、壊れたバイト、`00123` ほか）: DESIGN §11.176 の「直していないもの」と照らしてから。
+    - 直したら Lab の status.md と DESIGN（§11.192）。ほかに: `ScalingProbeTests` を静かな窓で（E は速い道の判定を狭めた）。
 
 - **kit を回して fit を確かめた（Lab の r46、2026-12-15、DESIGN §11.189）**: 数は answers.md と同じ。r44・r45 の回り道は消えた。F0026 は閉じた。r46 の指摘で直したもの: `xAtError`・`inRange`（F0043、閉じた）、消えた所見の `line 0`（F0042、閉じた）、SR302 が換算の式を言う（F0040 の一部）、数の軸の単位を軸に 1 度（F0044 の一部）。
 - **単位の換算 `長さ in m` と行の中の集計 `avg(a, b, c)` を入れた**（2026-12-15、利用者が勧めの案を選んだ。DESIGN §11.190、F0040・F0027）。型は今も換算しない（SR302 が `in` を言う）。unpivot は作っていない。
