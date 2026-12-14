@@ -64,6 +64,13 @@ public static class TextReport
                 rest.AppendLine($"{(wb.BookMarks.Any(m => m.Row == name) ? "mark" : "value")} {name} = {wb.Shown(value, name)}" + (value is RowValue row && wb.FindTable(row.Table) is { } of ? $" of {of.Name}{(wb.PlaceName(of, row.Row) is { } place && place != wb.Shown(value, name) ? ", " + place : "")}" : ""));
         }
 
+        // A fit: its line as it is read, and under it what a report quotes of it, each with its error.
+        foreach (var f in wb.Fits)
+        {
+            rest.AppendLine();
+            rest.Append(wb.FitSaid(f, Math.Max(maxRows, 1)));
+        }
+
         // (Of a book changed: the tables that are as they were are named on one line, not each given by its columns. A word
         // changed in a page came back with sixty lines of them. DESIGN.md §11.133.)
         var asBefore = whole == null ? [] : wb.Tables.Where(t => !whole.Contains(t.Name)).Select(t => t.Name).ToList();

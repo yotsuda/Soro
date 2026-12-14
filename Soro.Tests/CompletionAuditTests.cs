@@ -74,7 +74,7 @@ public class CompletionAuditTests
     [InlineData("chart c from byKind\n  kind bar\n  y ", "all")]                                  // a bar is as long as a number
     [InlineData("chart c from byKind\n  kind bar\n  x ", "kind all")]
     // Too little before:
-    [InlineData("", "table pivot pair view chart value check warn book page solve scenario test colors style readonly folder zone spans times mask mark ```md")]              // an empty line at the margin
+    [InlineData("", "table pivot pair fit view chart value check warn book page solve scenario test colors style readonly folder zone spans times mask mark ```md")]              // an empty line at the margin
     [InlineData("value x ", "=")]
     [InlineData("chart c from ", "kinds items byKind")]                                 // a chart of a pivot (it left out the block before the line)
     [InlineData("view v from ", "kinds items byKind")]
@@ -301,7 +301,7 @@ public class CompletionAuditTests
         }
         Assert.Equal("standard soft sharp fine", await Offered(book + "style "));
         Assert.StartsWith("standard paper field classic calm vivid ocean", await Offered(book + "chart c from byKind\n  kind bar\n  colors "));
-        Assert.Equal("kind x y by line title xlabel ylabel colors style note ```md", await Offered(book + "chart c from byKind\n  "));
+        Assert.Equal("kind x y by line fit title xlabel ylabel colors style note ```md", await Offered(book + "chart c from byKind\n  "));
         Assert.Equal("bar barh stack line area scatter pie", await Offered(book + "chart c from byKind\n  kind "));
     }
 

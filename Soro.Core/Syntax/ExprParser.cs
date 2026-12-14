@@ -357,8 +357,24 @@ public sealed class ExprParser
             if (IsSym("."))
             {
                 _pos++;
-                end = Cur.End;
-                segs.Add(new NameSeg(ExpectName()));
+                int nameEnd = Cur.End;
+                string name = ExpectName();
+                // `検量線.at(濃度)`, `装置別["A"].xAt(吸光度)`: what a fit calculates of a number given it, the y of its
+                // line at an x and the x its line is at a y. Read as a call of what stands before the point and the
+                // number (DESIGN.md §11.188).
+                if (IsSym("("))
+                {
+                    if (!FitDecl.Calls.Contains(name)) throw new SyntaxException($"'.{name}(…)' is not something a name calculates: of a fit, NAME.at(X) is the y of its line at an x, and NAME.xAt(Y) the x where its line is at a y");
+                    var of = new PathExpr(segs, head.Start, end);
+                    _pos++;
+                    if (IsSym(")")) throw new SyntaxException(name == "at" ? "write NAME.at(X): the y of the fit's line at that x" : "write NAME.xAt(Y): the x where the fit's line is at that y");
+                    var given = Coalesce();
+                    int closed = Cur.End;
+                    Expect(")");
+                    return Members(new CallExpr("." + name, false, [of, given], null, null, [], null, head.Start, closed), head.Start);
+                }
+                end = nameEnd;
+                segs.Add(new NameSeg(name));
             }
             else if (IsSym("["))
             {

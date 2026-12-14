@@ -33,9 +33,25 @@ public static partial class XlsxExport
         var names = new Names();
         var tableNames = wb.Tables.ToDictionary(t => t, t => names.Defined(t.Name));
         var valueNames = wb.Decl.Values.Select(v => v.Name).Distinct().ToDictionary(n => n, n => names.Defined(n));
+        // The name of each column in its table of the workbook: its own, but where another of the table has it in other
+        // capitals (t2 and T2), which Excel takes for one and so does not open the file: then `T2 (2)`.
+        var columnNames = wb.Tables.ToDictionary(t => t, t =>
+        {
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var named = new Dictionary<string, string>();
+            foreach (var c in t.Columns)
+            {
+                string name = c.Name;
+                for (int n = 2; !taken.Add(name); n++) name = $"{c.Name} ({n})";
+                named.TryAdd(c.Name, name);
+                if (name != c.Name) notes.Add($"'{t.Name}.{c.Name}' is '{name}' in the workbook: Excel takes names that differ only in capitals for one.");
+            }
+            return named;
+        });
+        string ColumnName(TableData t, string column) => columnNames.TryGetValue(t, out var named) && named.TryGetValue(column, out var name) ? name : column;
         // (A table without a name, which the book makes on the way to one it names, is no table of the workbook: a formula
         // that would read it cannot be written, and the column is written as values.)
-        var formulas = new ExcelFormula(wb, t => tableNames.TryGetValue(t, out var name) ? name : throw new NotSupportedException("it reads rows the book puts together on the way (several sources, `where`, `sort`), which no table of the workbook holds"), n => valueNames[n]);
+        var formulas = new ExcelFormula(wb, t => tableNames.TryGetValue(t, out var name) ? name : throw new NotSupportedException("it reads rows the book puts together on the way (several sources, `where`, `sort`), which no table of the workbook holds"), n => valueNames[n], ColumnName);
         var styles = new Styles();
         var sheets = new List<(string Name, string Xml, string? TableXml)>();
         // The tabs of the preview, by the line each is written on: the sheets are in the order the preview has them (a
@@ -68,7 +84,7 @@ public static partial class XlsxExport
                     else if (column.Kind == ColumnKind.Linked && t.Source != null && !tableNames.ContainsKey(t.Source))
                         throw new NotSupportedException("the table puts together the rows of several sources, which a formula of a table cannot say");
                     else if (column.Kind == ColumnKind.Linked && t.Source != null)
-                        columnFormulas[c] = $"INDEX({tableNames[t.Source]}[{ExcelFormula.Name(column.LinkedTo!.Name)}],ROW()-ROW({tableNames[t]}[[#Headers],[{ExcelFormula.Name(column.Name)}]]))";
+                        columnFormulas[c] = $"INDEX({tableNames[t.Source]}[{ExcelFormula.Name(ColumnName(t.Source, column.LinkedTo!.Name))}],ROW()-ROW({tableNames[t]}[[#Headers],[{ExcelFormula.Name(ColumnName(t, column.Name))}]]))";
                 }
                 catch (NotSupportedException e)
                 {
@@ -76,7 +92,7 @@ public static partial class XlsxExport
                 }
             }
 
-            sheet.Row(t.Columns.Select(c => Cell.Text(c.Name, Styles.Header)));
+            sheet.Row(t.Columns.Select(c => Cell.Text(ColumnName(t, c.Name), Styles.Header)));
             bool totals = t.Totals.Count > 0;
             // (A sheet holds 1,048,576 rows, the header and the total among them: the rows past that are not written.)
             // (Of a pivot by two columns or more, the combinations that have rows: what a formula over it adds up, and
@@ -105,7 +121,7 @@ public static partial class XlsxExport
                     if (t.Totals.TryGetValue(column.Name, out var total))
                     {
                         formulaCount++;
-                        return Cell.Of(wb, total, styles.Bold(formats[c]), $"SUBTOTAL(109,{tableNames[t]}[{ExcelFormula.Name(column.Name)}])");
+                        return Cell.Of(wb, total, styles.Bold(formats[c]), $"SUBTOTAL(109,{tableNames[t]}[{ExcelFormula.Name(ColumnName(t, column.Name))}])");
                     }
                     return c == 0 ? Cell.Text("total", Styles.Header) : Cell.Blank;
                 }));
@@ -114,7 +130,7 @@ public static partial class XlsxExport
             int dataRows = Math.Max(fits, 1);
             var widths = t.Columns.Select((column, c) => Math.Clamp(
                 Enumerable.Range(0, Math.Min(t.RowCount, 100)).Select(r => TextReport.Width(wb.Format(wb.GetCell(t, r, column)))).Append(TextReport.Width(column.Name) + 2).Max() + 3, 8, 60)).ToList();
-            var tableXml = TableXml(++tableId, tableNames[t], t, dataRows, totals);
+            var tableXml = TableXml(++tableId, tableNames[t], t, dataRows, totals, c => ColumnName(t, c));
             // A column the table does not show is there (formulas use it), hidden as a spreadsheet hides a column.
             var hidden = t.Shown.Count == t.Columns.Count ? null : t.Columns.Select((column, c) => (column, c)).Where(x => !t.Shown.Contains(x.column)).Select(x => x.c).ToHashSet();
             tabs.Add((wb.LineOf(t.Decl.At), (names.Sheet(t.Name), sheet.Xml(widths, tablePart: true, freeze: true, hidden), tableXml)));
@@ -548,7 +564,7 @@ public static partial class XlsxExport
         return name;
     }
 
-    static string TableXml(int id, string name, TableData t, int dataRows, bool totals)
+    static string TableXml(int id, string name, TableData t, int dataRows, bool totals, Func<string, string> columnName)
     {
         string last = ColumnName(t.Columns.Count);
         int end = 1 + dataRows + (totals ? 1 : 0);
@@ -559,7 +575,7 @@ public static partial class XlsxExport
         for (int c = 0; c < t.Columns.Count; c++)
         {
             var column = t.Columns[c];
-            sb.Append($"<tableColumn id=\"{c + 1}\" name=\"{Escaped(column.Name)}\"");
+            sb.Append($"<tableColumn id=\"{c + 1}\" name=\"{Escaped(columnName(column.Name))}\"");
             if (totals && t.Totals.ContainsKey(column.Name)) sb.Append(" totalsRowFunction=\"sum\"");
             else if (totals && c == 0) sb.Append(" totalsRowLabel=\"total\"");
             sb.Append("/>");

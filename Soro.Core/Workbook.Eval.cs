@@ -91,6 +91,7 @@ public sealed partial class Workbook
         MonthValue => "a month of a year (yearMonth)",
         BoolValue => "true/false",
         RowValue r => $"a row of '{r.Table}'",
+        FitValue f => $"the fit '{f.Fit}' (a line: its parts are read after a point, {f.Fit}.slope)",
         EmptyValue => "empty",
         _ => "an error",
     };
@@ -564,6 +565,37 @@ public sealed partial class Workbook
             }
             next = Math.Max(next, 2);
         }
+        // 3. A fit: the line it found, whose parts follow after a point; of a fit `by` a column, the line of a value
+        // of the column, 装置別["A"] (DESIGN.md §11.188).
+        else if (_fits.TryGetValue(head, out var fitted))
+        {
+            var (fit, wrong) = ReadFit(fitted);
+            if (wrong != null) return wrong;
+            bool keyed = p.Segs.Count > 1 && p.Segs[1] is IndexSeg;
+            if (fit!.By.Count == 0)
+            {
+                if (keyed) return Err("SR209", $"'{head}' is one line, of all its rows: [ ] names the line of a value of a fit that has `by COLUMN` under it. Write {head}.slope, {head}.at(X)");
+                v = new FitValue(head, -1);
+            }
+            else
+            {
+                string how = $"{head}[{string.Join(", ", fit.By.Select(b => $"<{b}>"))}]";
+                if (!keyed) return Err("SR206", $"'{head}' is a line for each value of {string.Join(", ", fit.By)}: say which, {how}.slope, {how}.at(X)");
+                var index = (IndexSeg)p.Segs[1];
+                if (index.Keys.Count != fit.By.Count) return Err("SR211", $"'{head}' is by {fit.By.Count} column(s) ({string.Join(", ", fit.By)}), but {index.Keys.Count} were given: {how}");
+                var parts = new List<string>();
+                foreach (var k in index.Keys)
+                {
+                    var kv = Eval(k, ctx.Quiet());
+                    if (kv is ErrorValue) return kv;
+                    parts.Add(KeyText(kv));
+                }
+                if (!fit.Places.TryGetValue(string.Join('\u001f', parts), out int at))
+                    return Err("SR310", $"'{string.Join(", ", parts)}' is not a value '{head}' has a line for ({string.Join(", ", fit.By)}: {string.Join("; ", fit.Lines.Take(8).Select(l => string.Join(", ", l.By.Select(KeyText))))}{(fit.Lines.Count > 8 ? "; …" : "")})");
+                v = new FitValue(head, at);
+                next = 2;
+            }
+        }
         else
         {
             var source = ctx.Table?.Source;
@@ -632,6 +664,7 @@ public sealed partial class Workbook
                     : $"a month (2027-01) has .year and .month (1 to 12), not '.{name}'");
             return part;
         }
+        if (v is FitValue line) return FitPart(line, name);
         if (v is not RowValue rv)
             return Err("SR209", $"'.{name}' needs a row of a table or a date before it, but what stands there is {Kind(v)}; give the column a table as its type (col NAME : TABLE)");
         var of = Of(rv);
@@ -2172,6 +2205,7 @@ public sealed partial class Workbook
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count == 2) return AfterOrBefore(c, ctx);
         if (c.Name == "during" && (c.Args.Count == 1 || c.Args is [_, TextLit { Value: "next" }])) return During(c, ctx);
+        if (c.Name is ".at" or ".xAt") return FitAt(c, ctx);
         if (c.Name == "rowOf") return RowAround(c, ctx);
         if (c.Name == "above") return LineAbove(c, ctx);
         // (`内容 line has all ("a", "b")`: see the parser.)

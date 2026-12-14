@@ -8,6 +8,16 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[book]` **`fit NAME from TABLE`: the straight line nearest the rows** (least squares), `y` against `x`, each a
+  column or a formula of the row. Read by its name: `NAME.slope` (in the unit of y over that of x),
+  `.intercept`, `.r`, `.r2`, `.n`, `.skipped`, `.slopeError`, `.interceptError`, `.xMin`, `.xMax`;
+  `NAME.at(x)` the line at an x, `NAME.xAt(y)` the x of a y; `NAME` alone, the line in words (`{{ 直線 }}`).
+  Under it `where`, `through origin`, `weight` and `by COLUMN` (a line for each value, `NAME["A"].slope`). A row
+  whose x or y is empty is left out and counted. No line (one row, one x) is SR308; a line asked beyond its
+  points is SR309, a warning, with the range it is made of. A `kind scatter` draws it with `fit NAME`. To Excel,
+  SLOPE, INTERCEPT, CORREL, RSQ and LINEST where they find the same line. The sample `samples/measure`.
+- `[export]` A table with two columns whose names differ only in capitals (`t2` and `T2`) made a workbook Excel
+  would not open: the later one is `T2 (2)` there, and the export says so.
 - `[book]` **Seconds are a unit of a number, and a power of a unit is one unit however it is written.** `col t : s`
   (and `ms`, `min`, `h`, `d`) is a column of numbers, shown as `16.74 s` and squared to s²: it was refused. Such a
   number is the length of time it is wherever it meets one or a day (`took > 2s` of a column in ms, `開始 + 時間`),

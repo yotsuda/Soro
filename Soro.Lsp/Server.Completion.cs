@@ -61,6 +61,13 @@ public sealed partial class Server
         ("mask", "kept out of what is shown: mask secrets, or mask COLUMN"),
         ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("show", "the columns shown, in this order"), ("hide", "columns not shown"), ("note", "what the pivot is"),
     ];
+    static readonly (string Word, string For)[] FitWords =
+    [
+        ("y", "what is fitted: a column, or a formula of the row (y 周期 * 周期)"), ("x", "what it is fitted against: one column, or a formula of the row"),
+        ("where", "only the rows this holds for (a row whose x or y is empty is left out, and counted: NAME.skipped)"),
+        ("weight", "how much each row counts (weight 1 / (誤差 * 誤差))"), ("through origin", "the line goes through 0, 0: no intercept is found"),
+        ("by", "a line for each value of this column (NAME[\"A\"].slope)"), ("note", "what the fit is"),
+    ];
     static readonly (string Word, string For)[] ViewWords = [("across", "the key column whose values go across"), ("show", "the columns under each of them"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"), ("note", "what the view is")];
     static readonly Dictionary<string, string> ChartKindSays = new()
@@ -93,10 +100,10 @@ public sealed partial class Server
         ["fine"] = "thin and bare: thin bars, a thin line, no lines across",
     };
     static readonly (string Word, string For)[] ChartWords = [("kind", "what is drawn: bar, barh, stack, line, area, scatter or pie (bars when it says none)"), ("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several"), ("by", "a series for each value of this column"),
-        ("line", "under `kind scatter`: the columns drawn as a line through the points (a fitted line)"), ("title", "title \"…\": what stands over the chart in place of its name"), ("xlabel", "xlabel \"…\": what is along the bottom, in words (濃度 / mg/L)"), ("ylabel", "ylabel \"…\": what is up the side, in words"), ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
+        ("line", "under `kind scatter`: the columns drawn as a line through the points"), ("fit", "under `kind scatter`: the line of a fit through the points (fit 検量線)"), ("title", "title \"…\": what stands over the chart in place of its name"), ("xlabel", "xlabel \"…\": what is along the bottom, in words (濃度 / mg/L)"), ("ylabel", "ylabel \"…\": what is up the side, in words"), ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
     static readonly (string Word, string For)[] TopWords =
     [
-        ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("pair", "pair NAME from TABLE: a row for each row that begins something, with the time of the row that ends it"), ("view", "view NAME from TABLE"),
+        ("table", "table NAME from FILE.csv, or from another table"), ("pivot", "pivot NAME from TABLE"), ("pair", "pair NAME from TABLE: a row for each row that begins something, with the time of the row that ends it"), ("fit", "fit NAME from TABLE, and under it y COLUMN and x COLUMN: the straight line nearest the rows (NAME.slope, NAME.intercept, NAME.r, NAME.at(x), NAME.xAt(y))"), ("view", "view NAME from TABLE"),
         ("chart", "chart NAME from TABLE, and under it kind bar (or line, pie…) and y COLUMN"), ("value", "value NAME = FORMULA"), ("check", "what must hold"), ("warn", "what should hold: a warning when it does not"), ("book", "the title of the book"),
         ("page", "page NAME: a tab of text alone, written under it between ```md and ```"),
         ("solve", "solve NAME: values to be found, so that conditions hold and something is as large or as small as it can be"),
@@ -308,7 +315,7 @@ public sealed partial class Server
         TableData? Source() => kind switch
         {
             "pivot" or "pair" => table?.Decl.SourceTable is { } s ? book!.FindTable(s) : null,
-            "view" or "chart" => block.Length > 3 ? book?.FindTable(block[3]) : null,
+            "view" or "chart" or "fit" => block.Length > 3 ? book?.FindTable(block[3]) : null,
             _ => table,
         };
 
@@ -340,11 +347,11 @@ public sealed partial class Server
             (of?.Columns ?? []).Where(c => !taken.Contains(c.Name) && (Lexer.IsName(c.Name) || c.Alias != null) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
 
         // After the name of a block: `from`.
-        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|pair|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
+        if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|pair|fit|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))
             return new List<object> { Item("from", 14, "what it is made from", "from ", again: true) };
 
         // After `from `: the tables of the book, and for a table the CSV files beside it.
-        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|pair|view|chart)\s+(?<own>\S+)\s+from\s+(\S*)$");
+        var from = System.Text.RegularExpressions.Regex.Match(before, @"^(table|pivot|pair|fit|view|chart)\s+(?<own>\S+)\s+from\s+(\S*)$");
         if (from.Success)
         {
             // (What is typed so far may lead into a folder: `runs/`, `../data/`. The list is of that folder, and what is put in is the name alone.)
@@ -642,7 +649,7 @@ public sealed partial class Server
         if (kind == "table" && System.Text.RegularExpressions.Regex.IsMatch(typed, @"^(left|full)\s+\p{L}*$"))
             return new List<object> { Item("join", 14, "join TABLE on COLUMN", "join ", again: true) };
         if (typed.All(Lexer.IsNameChar))
-            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "pair" => Words(PairWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "test" => Words([("given", "the values the test is made with, one a line under it: NAME = NUMBER"), ("expect", "what must hold then, one a line under it: A = B")]), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
+            return (kind switch { "table" => Words(TableWords), "pivot" => Words(PivotWords), "pair" => Words(PairWords), "fit" => Words(FitWords), "view" => Words(ViewWords), "chart" => Words(ChartWords), "solve" => Words(SolveWords), "test" => Words([("given", "the values the test is made with, one a line under it: NAME = NUMBER"), ("expect", "what must hold then, one a line under it: A = B")]), "page" => Words([("note", "what the page is")]), _ => (IEnumerable<object>)[] })
                 .Concat(kind is "table" or "pivot" or "pair" or "view" or "chart" or "page" ? [Text()] : []).ToList();
 
         // After `stripes `: the shades.
@@ -705,6 +712,9 @@ public sealed partial class Server
             ("pivot", _) => Columns(table, listed),
             // (A bar and a line are as long as a number is.)
             ("chart", "y") => Columns(source, listed, c => Sample(source, c) is NumberValue),
+            // (A fit: what it is made of is columns of its table, of numbers.)
+            ("fit", "y" or "x") => Columns(source, listed, c => Sample(source, c) is NumberValue or SpanValue),
+            ("fit", "by") => Columns(source, listed),
             ("view" or "chart", _) => Columns(source, listed),
             _ => [],
         }).ToList();
@@ -778,6 +788,10 @@ public sealed partial class Server
 
         string? text = null;
         if (book.Decl.Values.FirstOrDefault(v => book.LineOf(v.At) == line) is { } value) text = book.Explain(value.Name);
+        // (On a fit's line, or a line under it: the line it found, with its errors.)
+        else if (book.Decl.Fits.Where(f => book.LineOf(f.At) <= line).MaxBy(f => book.LineOf(f.At)) is { } fit && book.Fits.FirstOrDefault(f => f.Name == fit.Name) is { } found
+            && (book.LineOf(fit.At) == line || Enumerable.Range(book.LineOf(fit.At), line - book.LineOf(fit.At) + 1).All(l => l == book.LineOf(fit.At) || doc.Text.Split('\n') is var all && l - 1 < all.Length && all[l - 1].StartsWith(' '))))
+            text = book.FitSaid(found).TrimEnd();
         else
         {
             foreach (var t in book.Tables)

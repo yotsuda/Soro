@@ -79,7 +79,8 @@ public static partial class BookParser
 
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "spans", "readonly", "mask", "colors", "style"];
+    internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "spans", "readonly", "mask", "colors", "style"];
     internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
 
@@ -471,6 +472,11 @@ public static partial class BookParser
                             if (rest.Trim().Length == 0) throw new SyntaxException("write: line COLUMN, … (the columns a scatter draws as a line through its points; the kind of a chart of lines is `kind line`)");
                             chart.Lines.AddRange(Names(rest));
                             break;
+                        // (Under a scatter: the line of a fit through its points. DESIGN.md §11.188.)
+                        case "fit":
+                            if (rest.Trim().Length == 0) throw new SyntaxException("write: fit NAME (the fit whose line a scatter draws through its points: `fit NAME from TABLE` at the margin, with `y` and `x` under it)");
+                            chart.Fits.AddRange(rest.Split(',').Select(n => RequireName(n.Trim())));
+                            break;
                         case "title" or "xlabel" or "ylabel":
                         {
                             string said = rest.Trim();
@@ -484,7 +490,41 @@ public static partial class BookParser
                         // (`line タイムアウト`: a kind and what it draws on one line. Said as two, written out: DESIGN.md §11.110.)
                         default: throw new SyntaxException(ChartDecl.Kinds.Contains(keyword)
                             ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : " (and `y COLUMN, …` under it, or without it every column of numbers is drawn)")}"
-                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, title, xlabel, ylabel, colors, style, note)");
+                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, title, xlabel, ylabel, colors, style, note)");
+                    }
+                }
+                else if (_current is FitDecl fit)
+                {
+                    const string one = "a fit is of one `y` against one `x`: write each once (a column, or a formula of the row: `y 周期 * 周期`)";
+                    switch (keyword)
+                    {
+                        case "y":
+                            if (fit.Y != null) throw new SyntaxException(one);
+                            fit.Y = s.Read("formula", () => ExprParser.Parse(rest));
+                            break;
+                        case "x":
+                            if (fit.X != null) throw new SyntaxException(one);
+                            // (`x 濃度, 温度`: a line through several is another thing, and `.slope` would be of which.)
+                            try { fit.X = s.Read("formula", () => ExprParser.Parse(rest)); }
+                            catch (SyntaxException e) when (e.Message.Contains("unexpected ','")) { throw new SyntaxException("a fit is a straight line against one `x` (several, `x A, B`, are not fitted): write one column or formula"); }
+                            break;
+                        case "where":
+                        {
+                            var condition = s.Read("formula", () => ExprParser.Parse(rest));
+                            fit.Where = fit.Where is { } before ? ExprParser.Parse($"({before.Text}) and ({condition.Text})") : condition;
+                            break;
+                        }
+                        case "weight":
+                            if (fit.Weight != null) throw new SyntaxException("a fit has one `weight`: how much each row counts (1 / its error squared: weight 1 / (誤差 * 誤差))");
+                            fit.Weight = s.Read("formula", () => ExprParser.Parse(rest));
+                            break;
+                        case "through":
+                            if (rest.Trim() != "origin") throw new SyntaxException("write: through origin (the line goes through 0, 0: no intercept is found)");
+                            fit.Origin = true;
+                            break;
+                        case "by": fit.By.AddRange(Names(rest)); break;
+                        case "note": fit.Note = rest; break;
+                        default: throw new SyntaxException($"unknown keyword '{keyword}' under fit ({string.Join(", ", FitWords)})");
                     }
                 }
                 else if (_current is ScenarioDecl scenario)
@@ -754,6 +794,16 @@ public static partial class BookParser
                     var view = new ViewDecl(RequireName(parts[0]), RequireName(parts[2]), s);
                     book.Views.Add(view);
                     return view;
+                }
+
+                // fit NAME from TABLE, and under it `y` and `x`: the straight line nearest the rows (DESIGN.md §11.188).
+                case "fit":
+                {
+                    var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException("write: fit NAME from TABLE, and under it `y COLUMN` and `x COLUMN` (the straight line nearest the rows: NAME.slope, NAME.intercept, NAME.r, NAME.at(x), NAME.xAt(y))");
+                    var fit = new FitDecl(RequireName(parts[0]), RequireName(parts[2]), s);
+                    book.Fits.Add(fit);
+                    return fit;
                 }
 
                 // chart NAME from TABLE, and under it `kind bar` (bars when it says none), `y`, `x`, `by`: what a chart is is

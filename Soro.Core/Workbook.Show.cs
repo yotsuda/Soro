@@ -87,7 +87,9 @@ public sealed partial class Workbook
                 Views.Add(view);
         foreach (var d in Decl.Charts)
             if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t
-                && Made(new LeafKey("chart", d.Name, t.Key), new Green(d.At, d.Kind, d.Colors ?? Decl.Colors, d.Style ?? Decl.Style, string.Join("\u001f", d.Values), d.By, d.X, d.Note, Hiding),
+                // (All it says under it: a title changed, or the column a line is drawn of, left the chart of the version before.)
+                && Made(new LeafKey("chart", d.Name, t.Key), new Green(d.At, d.Kind, d.Colors ?? Decl.Colors, d.Style ?? Decl.Style, string.Join("\u001f", d.Values), d.By, d.X, d.Note, Hiding,
+                        string.Join("\u001f", d.Lines), string.Join("\u001f", d.Fits), d.Title, d.XLabel, d.YLabel),
                     () => { Note(t.Rows); Listed(FactKey.Columns, t); Listed(FactKey.Keys, t); foreach (var c in t.Columns) Note(t, c); return Draw(d, t); }) is { } chart)
             {
                 Charts.Add(chart);
@@ -97,8 +99,8 @@ public sealed partial class Workbook
 
     bool Named(string name, Statement? line, HashSet<string> taken)
     {
-        if (taken.Add(name) && !_values.ContainsKey(name)) return true;
-        Error("SR203", $"the name '{name}' is used twice: a table, a pivot, a view, a chart and a value each need a name of their own", line);
+        if (taken.Add(name) && !_values.ContainsKey(name) && !_fits.Has(name)) return true;
+        Error("SR203", $"the name '{name}' is used twice: a table, a pivot, a fit, a view, a chart and a value each need a name of their own", line);
         return false;
     }
 
@@ -252,11 +254,13 @@ public sealed partial class Workbook
         bool measured = d.Kind is "line" or "area" or "scatter" && along.Count == 1 && !rows.Take(1).Any(r => Shown(t, r, along[0]) == Masked)
             && rows.Select(r => GetCell(t, r, along[0])).Where(v => v is not EmptyValue).ToList() is { Count: > 0 } there && there.All(v => v is NumberValue);
         var places = measured ? new List<double?>() : null;
+        // (The numbers themselves, for the line of a fit: a place is where a number is drawn, a percentage a hundred times it.)
+        var numbers = measured ? new List<decimal?>() : null;
         if (by == null)
         {
             var drawn = rows.Take(MostCategories).ToList();
             foreach (int r in drawn) categories.Add(LabelDrawn(r));
-            if (places != null) foreach (int r in drawn) places.Add(Number(GetCell(t, r, along[0])));
+            if (places != null) foreach (int r in drawn) { places.Add(Number(GetCell(t, r, along[0]))); numbers!.Add((GetCell(t, r, along[0]) as NumberValue)?.N); }
             foreach (var c in values) series.Add(new ChartSeries(c!.Name, [.. drawn.Select(r => Number(GetCell(t, r, c)))]));
             if (rows.Count > drawn.Count)
             {
@@ -285,7 +289,7 @@ public sealed partial class Workbook
                 if (place.TryAdd(Label(r), place.Count))
                 {
                     names.Add(LabelDrawn(r));
-                    if (places != null && places.Count < MostCategories) places.Add(Number(GetCell(t, r, along[0])));
+                    if (places != null && places.Count < MostCategories) { places.Add(Number(GetCell(t, r, along[0]))); numbers!.Add((GetCell(t, r, along[0]) as NumberValue)?.N); }
                 }
             categories.AddRange(names.Take(MostCategories));
             var each = Distinct(t, by);
@@ -306,10 +310,51 @@ public sealed partial class Workbook
         // The unit of the numbers drawn: that of the first of them (a calculated column has no declared type to ask).
         var first = rows.Select(r => GetCell(t, r, values[0]!)).OfType<NumberValue>().FirstOrDefault();
         var unit = first == null ? "" : first.Percent ? "%" : first.Unit.ToString();
+
+        // `fit 検量線`: the line of a fit through the points, its y at each place along the bottom (DESIGN.md §11.188).
+        var lined = d.Lines.ToList();
+        foreach (var name in d.Fits)
+        {
+            // (Looked for as a formula looks for a name: a fit written after makes the chart again.)
+            if (!_fits.TryGetValue(name, out var slot))
+            {
+                Error("SR201", $"unknown fit '{name}' under the chart '{d.Name}'{(_fits.Count > 0 ? $" (fits: {string.Join(", ", _fits.Keys)})" : ": a fit is written at the margin, `fit NAME from TABLE`, with `y` and `x` under it")}{(t.Find(name) != null ? $"; a column drawn as a line is `line {name}`" : "")}", d.At, t.Name);
+                continue;
+            }
+            // (One that could not be made says so at its own line.)
+            if (ReadFit(slot) is not ({ } fit, null)) continue;
+            if (d.Kind != "scatter" || numbers == null)
+            {
+                Error("SR233", $"`fit {name}` is of a `kind scatter` over a column of numbers (`x {fit.X}`): the line of the fit through the points", d.At, t.Name);
+                continue;
+            }
+            if (fit.Source != t.Name || fit.X.Trim() != along[0].Name)
+            {
+                Error("SR233", $"the fit '{name}' is of `x {fit.X}` of '{fit.Source}', and the chart is over '{along[0].Name}' of '{t.Name}': the line of a fit is drawn over its own x, in a chart of its own table"
+                    + (fit.Source == t.Name && t.Find(fit.X.Trim()) == null ? $" (a formula there is given a column: col NAME = {fit.X}, then `x NAME` under both)" : ""), d.At, t.Name);
+                continue;
+            }
+            decimal times = first is { Percent: true } ? 100 : 1;
+            double?[] Along(FitLine line) => [.. numbers.Select(x => x is { } at && line.Wrong == null ? (double?)(double)((line.Slope * at + line.Intercept) * times) : null)];
+            if (fit.By.Count == 0)
+            {
+                series.Add(new ChartSeries(name, Along(fit.Lines[0])));
+                lined.Add(name);
+            }
+            else if (by == null || fit.By.Count != 1 || fit.By[0] != by.Name)
+                Error("SR233", $"the fit '{name}' is a line for each value of {string.Join(", ", fit.By)}: the chart is split the same way, `by {fit.By[0]}`{(fit.By.Count > 1 ? " (a chart is split by one column)" : "")}", d.At, t.Name);
+            else
+                foreach (var line in fit.Lines)
+                {
+                    string said = $"{Shown(t, line.By[0], by)} ({name})";
+                    series.Add(new ChartSeries(said, Along(line)));
+                    lined.Add(said);
+                }
+        }
         return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
         {
             Colors = d.Colors ?? Decl.Colors ?? ChartLooks.Standard, Style = d.Style ?? Decl.Style ?? ChartLooks.Standard,
-            Places = places?.ToArray(), Lined = [.. d.Lines], Title = d.Title, XLabel = d.XLabel, YLabel = d.YLabel,
+            Places = places?.ToArray(), Lined = lined, Title = d.Title, XLabel = d.XLabel, YLabel = d.YLabel,
         };
     }
 

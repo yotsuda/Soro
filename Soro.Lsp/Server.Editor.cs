@@ -246,7 +246,7 @@ public sealed partial class Server
         // The block the line is in: a table, or a view or a chart of one.
         var tops = decl.Tables.Select(t => (book.LineOf(t.At), Table: (TableDecl?)t))
             .Concat(decl.Views.Select(v => (book.LineOf(v.At), Table(v.Source)))).Concat(decl.Charts.Select(c => (book.LineOf(c.At), Table(c.Source))))
-            .Concat(decl.Values.Select(v => (book.LineOf(v.At), (TableDecl?)null))).Concat(decl.Checks.Select(c => (book.LineOf(c.At), (TableDecl?)null)))
+            .Concat(decl.Fits.Select(f => (book.LineOf(f.At), Table(f.Source)))).Concat(decl.Values.Select(v => (book.LineOf(v.At), (TableDecl?)null))).Concat(decl.Checks.Select(c => (book.LineOf(c.At), (TableDecl?)null)))
             .Where(t => t.Item1 <= at + 1).OrderBy(t => t.Item1).ToList();
         var around = tops.Count > 0 && (text.Length == 0 || char.IsWhiteSpace(text[0]) || tops[^1].Item1 == at + 1) ? tops[^1].Item2 : null;
         bool indented = text.Length > 0 && char.IsWhiteSpace(text[0]);
@@ -263,7 +263,7 @@ public sealed partial class Server
         }
         if (indented && Column(around, word) is { } under) return Is(under);
         if (Line(Table(word)?.At ?? decl.Views.FirstOrDefault(v => v.Name == word)?.At ?? decl.Charts.FirstOrDefault(c => c.Name == word)?.At
-                ?? decl.Values.FirstOrDefault(v => v.Name == word)?.At) is { } named) return named;
+                ?? decl.Values.FirstOrDefault(v => v.Name == word)?.At ?? decl.Fits.FirstOrDefault(f => f.Name == word)?.At) is { } named) return named;
         if (Column(around, word) is { } near) return Is(near);
         // A column's name alone, outside a table: when one table only has it, that one's.
         return decl.Tables.Select(t => Column(t, word)).OfType<(Place, TableDecl)>().DistinctBy(c => c.Item1).ToList() is [var only] ? Is(only) : null;

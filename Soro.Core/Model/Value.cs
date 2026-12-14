@@ -52,6 +52,12 @@ public sealed record EmptyValue : Value
 public sealed record RowValue(string Table, int Row) : Value;
 
 /// <summary>
+/// A line a `fit` found: the fit by its name, and which of its lines (<see cref="Group"/>: of a fit `by` a column, the
+/// place of the value among those the column takes; -1 of a fit of all its rows). Named, not held, as a row is.
+/// </summary>
+public sealed record FitValue(string Fit, int Group) : Value;
+
+/// <summary>
 /// A failed calculation. <see cref="Propagated"/> marks an error that was read from another cell,
 /// so only the cell where it started reports it.
 /// </summary>

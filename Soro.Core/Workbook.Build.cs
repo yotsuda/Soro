@@ -150,6 +150,7 @@ public sealed partial class Workbook
         _spoken = spoken;
         _tables = new(this, TablesScope, found: true);
         _values = new(this, ValuesScope, found: false);
+        _fits = new(this, FitsScope, found: false);
         _sources = sources ?? new BookSources();
         BaseDir = baseDir;
         _stop = stop;
@@ -537,12 +538,17 @@ public sealed partial class Workbook
         // with `mark 途絶 = first(沈黙 where …)` reads 沈黙 while this table is made. Not followed, the table was made
         // before 沈黙 when it stood before it in the book, and was told "read before it is made: it reads, in turn, what
         // reads it here" of a ring there was none of. Soro-Lab F0011.)
-        var through = new Queue<string>(named.Where(_values.Has));
+        // (And the table of a fit it names, with what the fit's formulas name: `where 吸光度 > 検量線.at(濃度)`.)
+        var through = new Queue<string>(named.Where(n => _values.Has(n) || _fits.Has(n)));
         var seen = new HashSet<string>(through);
         while (through.Count > 0)
-            if (_values.TryGetValue(through.Dequeue(), out var slot))
-                foreach (var name in Names(slot.Decl.Formula.Root))
-                    if (named.Add(name) && _values.Has(name) && seen.Add(name)) through.Enqueue(name);
+        {
+            string one = through.Dequeue();
+            IEnumerable<string> reads = _values.TryGetValue(one, out var slot) ? Names(slot.Decl.Formula.Root)
+                : _fits.Quietly(one) is { Decl: var fit } ? new[] { fit.Y, fit.X, fit.Where, fit.Weight }.OfType<Formula>().SelectMany(f => Names(f.Root)).Append(fit.Source) : [];
+            foreach (var name in reads)
+                if (named.Add(name) && (_values.Has(name) || _fits.Has(name)) && seen.Add(name)) through.Enqueue(name);
+        }
         return [.. named.Select(n => _tables.GetValueOrDefault(n)).OfType<TableData>().Where(r => !under.Contains(r.Decl)).Distinct()];
     }
 
@@ -561,9 +567,17 @@ public sealed partial class Workbook
             Tables.Add(t);
         }
 
+        // A fit is read by its name, as a value and a table are: its name is its own.
+        foreach (var d in Decl.Fits)
+        {
+            if (_fits.Has(d.Name)) { Error("SR202", $"fit '{d.Name}' is defined twice", d.At); continue; }
+            if (_values.Has(d.Name) || _tables.Has(d.Name)) Error("SR203", $"'{d.Name}' names both a fit and a {(_values.Has(d.Name) ? "value" : "table")}; rename one", d.At);
+            _fits[d.Name] = new FitSlot(d);
+        }
+
         // A page is a tab beside the tables: its name is its own.
         foreach (var p in Decl.Pages)
-            if (Decl.Pages.TakeWhile(other => other != p).Any(other => other.Name == p.Name) || _tables.ContainsKey(p.Name) || _values.ContainsKey(p.Name)
+            if (Decl.Pages.TakeWhile(other => other != p).Any(other => other.Name == p.Name) || _tables.ContainsKey(p.Name) || _values.ContainsKey(p.Name) || _fits.Has(p.Name)
                 || Decl.Views.Any(v => v.Name == p.Name) || Decl.Charts.Any(c => c.Name == p.Name))
                 Error("SR202", $"'{p.Name}' is defined twice: a page needs a name no table, view, chart, value or other page has", p.At);
 
@@ -2643,6 +2657,7 @@ public sealed partial class Workbook
         // (A row of a file, of a table without a key: where it is written, `Robot.log:75177`, as `.at` gives it and `mark at`
         // takes it. "row 4" named nothing a reader could go to. DESIGN.md §11.133.)
         RowValue r => Of(r) is { Keys.Count: 0 } of && PlaceName(of, r.Row) is { } place ? place : RowLabel(Of(r), r.Row),
+        FitValue f => FitText(f),
         ErrorValue => "#error",
         _ => "",
     };

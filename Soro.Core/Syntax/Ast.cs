@@ -386,12 +386,6 @@ public sealed class PageDecl(string name, Statement at)
     public Statement At => at;
     public string? Note { get; set; }
     public List<TextDecl> Texts { get; } = [];
-    /// <summary>`line 回帰線` under a `kind scatter`: the columns drawn as a line through the points of the others (a fitted line). DESIGN.md §11.186.</summary>
-    public List<string> Lines { get; } = [];
-    /// <summary>`title "…"`, `xlabel "…"`, `ylabel "…"`: what stands over the chart in place of its name, along its bottom and up its side.</summary>
-    public string? Title { get; set; }
-    public string? XLabel { get; set; }
-    public string? YLabel { get; set; }
 }
 
 /// <summary>A value given another formula: `売上 = 1200万円`, in a scenario or under a test's `given`.</summary>
@@ -594,6 +588,7 @@ public sealed class BookDecl
 
     public List<ViewDecl> Views { get; } = [];
     public List<ChartDecl> Charts { get; } = [];
+    public List<FitDecl> Fits { get; } = [];
     public List<PageDecl> Pages { get; } = [];
     public List<SolveDecl> Solves { get; } = [];
     public List<ScenarioDecl> Scenarios { get; } = [];
@@ -622,6 +617,39 @@ public sealed class ViewDecl(string name, string source, Statement at)
 }
 
 /// <summary>
+/// `fit NAME from TABLE`: the straight line that lies nearest the rows of a table (least squares), `y` against `x`,
+/// each a column or a formula of the row. Read by its name: `NAME.slope`, `NAME.intercept`, `NAME.r`, `NAME.at(x)`,
+/// `NAME.xAt(y)`; with `by COLUMN`, a line for each value of the column, `NAME["A"].slope`. DESIGN.md §11.188.
+/// <code>
+/// fit 検量線 from 標準液
+///   y 吸光度
+///   x 濃度
+/// </code>
+/// </summary>
+public sealed class FitDecl(string name, string source, Statement at)
+{
+    public string Name => name;
+    public string Source => source;
+    public Statement At => at;
+    public Formula? Y { get; set; }
+    public Formula? X { get; set; }
+    /// <summary>`where CONDITION`: only those rows (several lines: all of them hold).</summary>
+    public Formula? Where { get; set; }
+    /// <summary>`weight FORMULA`: how much each row counts (1 / its error squared).</summary>
+    public Formula? Weight { get; set; }
+    /// <summary>`through origin`: the line goes through 0, 0 (no intercept is found).</summary>
+    public bool Origin { get; set; }
+    /// <summary>`by COLUMN, …`: a line for each value of these columns.</summary>
+    public List<string> By { get; } = [];
+    public string? Note { get; set; }
+
+    /// <summary>What a fit is read by, after a point: each a number (or empty, where it cannot be told).</summary>
+    public static readonly string[] Parts = ["slope", "intercept", "r", "r2", "n", "skipped", "slopeError", "interceptError", "xMin", "xMax"];
+    /// <summary>What a fit calculates of a number given it: `NAME.at(x)` the y of the line there, `NAME.xAt(y)` the x where the line is at that y.</summary>
+    public static readonly string[] Calls = ["at", "xAt"];
+}
+
+/// <summary>
 /// `chart NAME from TABLE`: columns of a table drawn as bars or as lines (`bar 金額`, `line 実績, 予算`),
 /// one mark for each row, or with `by 科目` one series for each value of a column. `x 月` names the
 /// column along the bottom when the table's key is not it.
@@ -647,6 +675,8 @@ public sealed class ChartDecl(string name, string source, Statement at)
     public List<TextDecl> Texts { get; } = [];
     /// <summary>`line 回帰線` under a `kind scatter`: the columns drawn as a line through the points of the others (a fitted line). DESIGN.md §11.186.</summary>
     public List<string> Lines { get; } = [];
+    /// <summary>`fit 検量線` under a `kind scatter`: the fits whose lines are drawn through the points. DESIGN.md §11.188.</summary>
+    public List<string> Fits { get; } = [];
     /// <summary>`title "…"`, `xlabel "…"`, `ylabel "…"`: what stands over the chart in place of its name, along its bottom and up its side.</summary>
     public string? Title { get; set; }
     public string? XLabel { get; set; }

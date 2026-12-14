@@ -16,7 +16,7 @@ namespace Soro;
 /// <see cref="NotSupportedException"/> with the reason: that column is then written as values, and
 /// the export says so.
 /// </summary>
-sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<string, string> valueName)
+sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<string, string> valueName, Func<TableData, string, string>? columnName = null)
 {
     // Where a formula stands: on a row of a table (`Array` false: its columns are cells of that
     // row), or over a table's rows at once (`Array` true: its columns are whole columns). Outer:
@@ -103,6 +103,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 if (column == null && rest is [NameSeg named, ..] && wb.FindTable(head.Name) is { } table && table.Find(named.Name) is { } qualified)
                     (of, column, rest) = (table, qualified, rest.Skip(1).ToList());
                 (Time Kind, decimal Per) kind;
+                // (A part of a fit: a number in its unit.)
+                if (column == null && rest is [NameSeg fitPart] && wb.Fits.FirstOrDefault(f => f.Name == head.Name) is { Wrong: null, By.Count: 0 } fit)
+                    return KindOf(new NumberValue(0, fitPart.Name switch { "slope" or "slopeError" => fit.SlopeUnit, "intercept" or "interceptError" => fit.YUnit, "xMin" or "xMax" => fit.XUnit, _ => Unit.None }));
                 if (column != null) kind = KindOf(of!, column);
                 else if (wb.Values.FirstOrDefault(v => v.Name == head.Name) is { } value) kind = KindOf(value.Value);
                 else return (Time.Unknown, 0);
@@ -144,6 +147,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 return ways.Count == 1 ? ways[0] : (Time.Unknown, 0);
             }
             case CallExpr { Name: "count" or "countn" or "countDistinct" or "len" or "mod" or "pi" }: return (Time.Plain, 0);
+            case CallExpr { Name: ".at" or ".xAt", Args: [PathExpr { Segs: [NameSeg named] }, _] } c when wb.Fits.FirstOrDefault(f => f.Name == named.Name) is { Wrong: null } fit:
+                return KindOf(new NumberValue(0, c.Name == ".at" ? fit.YUnit : fit.XUnit));
             default: return (Time.Unknown, 0);
         }
     }
@@ -224,8 +229,44 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     // As a file holds them, not as Excel shows them: on the screen a cell of the same row is [@金額],
     // in the file it is 明細[[#This Row],[金額]], and Excel does not open a file that says it the short way.
-    string Whole(TableData t, string column) => $"{tableName(t)}[{Name(column)}]";
-    string Ref(Scope s, Column c) => s.Array ? Whole(s.Table!, c.Name) : $"{tableName(s.Table!)}[[#This Row],[{Name(c.Name)}]]";
+    // (A column by the name its table has it by in the workbook: Excel does not tell t2 from T2, and one of them is named anew.)
+    string Col(TableData t, string column) => columnName?.Invoke(t, column) ?? column;
+    string Whole(TableData t, string column) => $"{tableName(t)}[{Name(Col(t, column))}]";
+
+    // ---- a fit (DESIGN.md §11.188) ----
+
+    // A part of a fit as Excel finds it: SLOPE, INTERCEPT, CORREL, RSQ, and LINEST for the errors and for a line through
+    // the origin. Only of a fit Excel's functions are of: one line of a table of the workbook, its x and its y columns
+    // of it, every row a point (no `where`, no weight, no empty cell: Excel's functions take no such thing). Else the
+    // number is written.
+    string FitPart(Fit fit, string part)
+    {
+        if (fit.Wrong != null || fit.By.Count > 0) throw No($"the fit '{fit.Name}' is {(fit.Wrong != null ? "not made" : "a line for each value of a column")}, which Excel's functions do not find");
+        if (fit.Narrowed || fit.Weighted) throw No($"the fit '{fit.Name}' is of {(fit.Weighted ? "rows weighted" : "the rows a `where` keeps")}, which Excel's functions do not find");
+        var line = fit.Lines[0];
+        if (line.Skipped > 0) throw No($"the fit '{fit.Name}' leaves out rows whose x or y is empty, which Excel's LINEST does not");
+        if (wb.FindTable(fit.Source) is not { } t || t.Find(fit.Y) is not { } y || t.Find(fit.X) is not { } x)
+            throw No($"the fit '{fit.Name}' is of formulas ({fit.Y}, {fit.X}), not of columns: give them columns (col NAME = …) and fit those");
+        if (KindOf(t, y).Kind is Time.Span or Time.Moment || KindOf(t, x).Kind is Time.Span or Time.Moment) throw No($"the fit '{fit.Name}' is of times or lengths of time, which Excel holds as days");
+        string ys = Whole(t, y.Name), xs = Whole(t, x.Name), origin = fit.Origin ? "FALSE" : "TRUE";
+        // (The errors are of the rows left over: none, of two points and a line through both.)
+        int free = line.N - (fit.Origin ? 1 : 2);
+        return part switch
+        {
+            "slope" => fit.Origin ? $"INDEX(LINEST({ys},{xs},FALSE),1)" : $"SLOPE({ys},{xs})",
+            "intercept" => fit.Origin ? "0" : $"INTERCEPT({ys},{xs})",
+            "r" => $"CORREL({ys},{xs})",
+            "r2" => $"RSQ({ys},{xs})",
+            "n" => $"COUNT({xs})",
+            "skipped" => "0",
+            "slopeError" when free > 0 => $"INDEX(LINEST({ys},{xs},{origin},TRUE),2,1)",
+            "interceptError" when free > 0 => fit.Origin ? "0" : $"INDEX(LINEST({ys},{xs},TRUE,TRUE),2,2)",
+            "xMin" => $"MIN({xs})",
+            "xMax" => $"MAX({xs})",
+            _ => throw No($"'{fit.Name}.{part}' has no Excel formula here"),
+        };
+    }
+    string Ref(Scope s, Column c) => s.Array ? Whole(s.Table!, c.Name) : $"{tableName(s.Table!)}[[#This Row],[{Name(Col(s.Table!, c.Name))}]]";
 
     /// <summary>A value of the book as Excel writes it in a formula; a month is the text 2027-01, as its cells are.</summary>
     public string Literal(Value v) => v switch
@@ -312,6 +353,17 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
             case CallExpr c when c.IsAggregate:
                 return Aggregate(c, s);
+
+            // 検量線.at(濃度), 検量線.xAt(吸光度): the line at an x, the x of a y.
+            case CallExpr { Name: ".at" or ".xAt", Args: [PathExpr { Segs: [NameSeg named] }, var given] } c when wb.Fits.FirstOrDefault(f => f.Name == named.Name) is { } fit:
+            {
+                string slope = FitPart(fit, "slope"), intercept = FitPart(fit, "intercept"), number = Expr(given, s);
+                // (A length of time is given as its seconds, as the book takes it: in Excel it is days.)
+                var kind = TimeOf(given, s).Kind;
+                if (kind == Time.Span) number = $"({number}*86400)";
+                else if (kind is not (Time.Plain or Time.United or Time.Counted)) throw No("what is given the fit is not known to be a number");
+                return c.Name == ".at" ? $"({slope}*{number}+{intercept})" : $"(({number}-{intercept})/{slope})";
+            }
 
             case CallExpr c:
             {
@@ -407,6 +459,12 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 next = 2;
             }
             else throw No($"'{head}' is a table");
+        }
+        // 検量線.slope: a part of a fit, as Excel's own functions find it.
+        else if (wb.Fits.FirstOrDefault(f => f.Name == head) is { } fit)
+        {
+            if (p.Segs is not [_, NameSeg part]) throw No($"'{head}' is a fit: one of its parts is written in a formula (`{head}.slope`)");
+            return FitPart(fit, part.Name);
         }
         else throw No($"the name '{head}' is not known");
 

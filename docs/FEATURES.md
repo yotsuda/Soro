@@ -240,6 +240,13 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   table its rows (`TABLE show COLUMN, COLUMN` and `- a, b` lines), so the formulas of columns are tested
   on a few rows; and `soro explain` and `soro query` answer `--in NAME`, in the book as a scenario or
   a test has it.
+- **A straight line through measurements**: `fit 直線 from 振り子` with `y 周期二乗` and `x L` under it is the line
+  nearest the rows (least squares). `直線.slope` is in the unit of y over that of x (s²/m), so `4 * pi() ^ 2 /
+  直線.slope` is in m/s²; `.intercept`, `.r`, `.slopeError`, `.interceptError` and the rest, `直線.at(L)` the line at
+  an x and `検量線.xAt(吸光度)` the x of a y (a sample read off a calibration line). `where`, `through origin`,
+  `weight` and `by 装置` (a line for each instrument) under it. A row with an empty x or y is left out and
+  counted; a line read beyond its points is said (SR309), as extrapolated. A scatter draws it (`fit 直線`), a page
+  quotes it in words (`{{ 直線 }}`), and Excel gets SLOPE, INTERCEPT, CORREL and LINEST.
 - **Views and charts** are read off the tables: a table laid out across its months; its columns
   as bars (standing, lying or stacked), a line, an area or a pie, the kind said on a line under the
   chart (`kind bar`) and turned in the preview, in the book's CodeLens, or by Ctrl+Shift+Up and Down.

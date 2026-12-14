@@ -59,6 +59,86 @@ public class ExportTests
         Assert.Contains(result.Notes, n => n.Contains("'ログ'") && n.Contains("32,767"));
     }
 
+    static (ExportResult Result, Dictionary<string, XDocument> Parts) ExportBook(string book)
+    {
+        var dir = TestDirs.New();
+        var target = Path.Combine(dir, "book.xlsx");
+        var result = XlsxExport.Write(new Workbook(book, dir), target);
+        using var zip = ZipFile.OpenRead(target);
+        return (result, zip.Entries.ToDictionary(e => e.FullName, e => { using var s = e.Open(); return XDocument.Load(s); }));
+    }
+
+    const string Fitted = """
+        table 点
+          col x : m
+          col y : s
+          col 残差 = y - 線.at(x)
+          - 1, 2
+          - 2, 4
+          - 3, 5
+          - 4, 8
+
+        fit 線 from 点
+          y y
+          x x
+
+        fit 原点 from 点
+          y y
+          x x
+          through origin
+
+        fit 一部 from 点
+          y y
+          x x
+          where x > 1m
+
+
+        """;
+
+    // A fit's parts are Excel's own functions over the columns of its table (they agree with Excel: tools/Check-Xlsx.ps1,
+    // DESIGN.md §11.188); a fit Excel's functions are not of is written as its numbers, and said.
+    [Fact]
+    public void A_fit_is_written_as_the_functions_of_Excel_that_find_it()
+    {
+        var (result, parts) = ExportBook(Fitted + """
+            value 傾き = 線.slope
+            value 切片 = 線.intercept
+            value 相関 = 線.r
+            value 誤差 = 線.slopeError
+            value 原点の傾き = 原点.slope
+            value 原点の切片の誤差 = 原点.interceptError
+            value 逆 = 線.xAt(3s)
+            value 一部の傾き = 一部.slope
+            value 線そのもの = 線
+            """);
+        var values = Formulas(Sheet(parts, "values")).Values.ToList();
+        Assert.Equal([
+            "SLOPE(点[y],点[x])", "INTERCEPT(点[y],点[x])", "CORREL(点[y],点[x])", "INDEX(LINEST(点[y],点[x],TRUE,TRUE),2,1)",
+            "INDEX(LINEST(点[y],点[x],FALSE),1)", "0"], values.Take(6));
+        // (3s is a length of time, days in Excel: given the fit as its seconds, as the book takes it.)
+        Assert.Matches(@"^\(\(\([\d.]+\*86400\)-INTERCEPT\(点\[y\],点\[x\]\)\)/SLOPE\(点\[y\],点\[x\]\)\)$", values[6]);
+        Assert.Equal(7, values.Count);
+        Assert.Equal("(点[[#This Row],[y]]-(SLOPE(点[y],点[x])*点[[#This Row],[x]]+INTERCEPT(点[y],点[x])))", Formulas(Sheet(parts, "点")).Values.First());
+        Assert.Contains(result.Notes, n => n.Contains("'一部の傾き'") && n.Contains("the rows a `where` keeps"));
+        Assert.Contains(result.Notes, n => n.Contains("'線そのもの'"));
+        // (The fit as words, where it is a value of its own.)
+        Assert.Contains("y = 1.9 s/m × x + 0 s (r = 0.9812, n = 4)", Sheet(parts, "values").Descendants(Main + "t").Select(t => t.Value));
+    }
+
+    // Excel takes column names that differ only in capitals for one, and did not open a workbook with t2 and T2.
+    [Fact]
+    public void Columns_whose_names_differ_only_in_capitals_are_two_in_the_workbook()
+    {
+        var (result, parts) = ExportBook("table 点\n  col t2 : number\n  col T2 = t2 * 2\n  total T2\n  - 1\n  - 2\n");
+        var columns = parts["xl/tables/table1.xml"].Descendants(Main + "tableColumn").Select(c => c.Attribute("name")!.Value).ToList();
+        Assert.Equal(["t2", "T2 (2)"], columns);
+        Assert.Equal(["t2", "T2 (2)"], Sheet(parts, "点").Descendants(Main + "c").Where(c => c.Attribute("r")!.Value.EndsWith("1") && c.Attribute("r")!.Value.Length == 2).Select(c => c.Value));
+        var formulas = Formulas(Sheet(parts, "点"));
+        Assert.Equal("(点[[#This Row],[t2]]*2)", formulas["B2"]);
+        Assert.Equal("SUBTOTAL(109,点[T2 (2)])", formulas["B4"]);
+        Assert.Contains(result.Notes, n => n.Contains("'点.T2' is 'T2 (2)' in the workbook"));
+    }
+
     [Fact]
     public void A_code_written_with_a_0_before_its_digits_stays_text_on_the_sheet_of_a_view()
     {

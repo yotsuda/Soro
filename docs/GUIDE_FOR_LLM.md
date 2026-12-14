@@ -92,6 +92,7 @@ At the left edge:
 | `table NAME from A, B` | sources of different shapes, one under another: 3.3 |
 | `pivot NAME from TABLE` | a summary: section 5 |
 | `pair NAME from TABLE` | what the rows of a log begin and end, a row for each beginning: 3.9 |
+| `fit NAME from TABLE` | the straight line nearest the rows (least squares), `y` and `x` under it; `NAME.slope`, `NAME.r`, `NAME.at(x)`: section 6.1 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
 | `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
 | `page NAME` | a tab of text alone, a report of the book: 3.5 |
@@ -722,7 +723,7 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
 - Over a column of numbers (`x 濃度`), a `line`, an `area` and a `scatter` are drawn with each place
   where its number is (0, 0.5, 1, 2 are not one beside the next); bars, and names or days along the
   bottom, stand one beside the next. `kind scatter` draws points; `line COLUMN, …` under it draws
-  those columns as a line through them (a fitted line: `col 回帰線 = 切片 + 傾き * 濃度`). What the
+  those columns as a line through them; `fit NAME` under it draws the line of a fit (6.1). What the
   chart says of itself: `title "検量線"` (in place of its name), `xlabel "濃度 / mg/L"`,
   `ylabel "吸光度"`.
 
@@ -731,7 +732,7 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
     kind scatter
     x 濃度
     y 吸光度
-    line 回帰線
+    fit 検量線
     xlabel "濃度 / mg/L"
     ylabel "吸光度"
   ```
@@ -748,6 +749,48 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
   the chart shows): the preview draws it there. Read back, and written out as Markdown, it is a
   line `chart: NAME` and the numbers under it.
 
+### 6.1 `fit`: a straight line through the rows
+
+A calibration, a pendulum, anything measured against something else: the line nearest the points
+(least squares), with its slope, intercept, correlation and their errors. Do not write the sums of
+x·y and x² by hand, nor `var`/`stdev` to make a slope: write a `fit`.
+
+```
+fit 直線 from 振り子
+  y 周期二乗            // a column, or a formula of the row: y 周期 ^ 2
+  x L
+
+value g = 4 * pi() ^ 2 / 直線.slope
+value gの誤差 = g * 直線.slopeError / 直線.slope
+check 直線.r > 0.999
+```
+
+- What it gives, after a point: `.slope` (in the unit of y over that of x: s²/m), `.intercept` (in y's
+  unit), `.r` (the correlation of the points), `.r2`, `.n` (the rows it is made of), `.skipped`,
+  `.slopeError`, `.interceptError` (standard errors; empty of two points, where nothing is left over
+  to tell them), `.xMin`, `.xMax`. `NAME.at(X)`: the line's y at an x; `NAME.xAt(Y)`: the x where the
+  line is at a y (a sample's concentration read off a calibration line). What is given is checked for
+  its unit: `直線.at(2)` of a line in m is SR302 (`直線.at(2m)`).
+- `NAME` alone is the line in words, `周期二乗 = 4.031 s²/m × L + 0.00014 s² (r = 0.99996, n = 9)`:
+  `{{ 直線 }}` in a page; `{{ 直線.slope }}` for one number.
+- Under it, when wanted: `where CONDITION` (only those rows), `through origin` (no intercept is found:
+  when theory says the line goes through 0, 0), `weight EXPRESSION` (how much each row counts:
+  `weight 1 / (誤差 * 誤差)`), `by COLUMN` (a line for each value: `装置別["A"].slope`, and on a row
+  `装置別[装置].xAt(吸光度)` reads the line of that row's own value).
+- A row whose x or y is empty is left out, and counted: `.skipped`, and `(…, 1 skipped)` in the line
+  in words; `check 直線.skipped = 0` says none may be. A measurement that is wrong is left out of what
+  makes y (`col 使う二回目 = if(数え間違い, empty, 二回目)`), or its row with `where`: say why in a
+  text.
+- One row, every x the same, no row at all: there is no line, SR308 at the fit, and what reads it is
+  that error. Of a fit `by` a column, the values that have no line are said in one SR308.
+- Asked beyond its points, `.at(X)` and `.xAt(Y)` give the number all the same, and SR309 says which
+  column or value asked, how many rows, and the range the line is made of (a sample of 5.2 mg/L off a
+  calibration of 0 to 4 mg/L). Say in the report that the number is extrapolated.
+- Residuals: `col 残差 = 周期二乗 - 直線.at(L)` under the table.
+- Drawn: a `kind scatter` with `x` and `y` of the fit's columns and `fit NAME` under it (6). Of a fit
+  `by` a column, the chart is split `by` the same column.
+- To Excel: SLOPE, INTERCEPT, CORREL, RSQ and LINEST over the table's columns, when the fit is of two
+  columns of its table and every row (no `where`, `weight`, `by`, empty cell); else its numbers.
 ## 7. Solve
 
 When values are to be found rather than given (what price breaks even, how to share out a budget),

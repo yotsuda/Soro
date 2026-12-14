@@ -203,7 +203,7 @@ internal sealed record KindKey(string Table, object What)
 /// </summary>
 internal sealed class FactKey
 {
-    public const string NoColumn = "no column", HasColumn = "has column", NoTable = "no table", NoValue = "no value", HasTable = "has table", HasValue = "has value",
+    public const string NoColumn = "no column", HasColumn = "has column", NoTable = "no table", NoValue = "no value", HasTable = "has table", HasValue = "has value", NoFit = "no fit", HasFit = "has fit",
         Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values";
 
     public FactKey(string kind, string of, string said)
@@ -397,6 +397,8 @@ public sealed partial class Workbook
                 return TableOf(k.Table)?.Rows;
             case ValueKey k:
                 return _values.TryGetValue(k.Name, out var slot) ? Settle(slot) : null;
+            case FitKey k:
+                return _fits.Quietly(k.Name) is { } fit ? Settle(fit) : null;
             case IndexKey k:
                 return TableOf(k.Table) is { } keyed && keyed.Keys.Count > 0 ? IndexOf(keyed) : null;
             case ChunkKey k:
@@ -433,6 +435,8 @@ public sealed partial class Workbook
         FactKey.NoValue => !_values.Has(fact.Said),
         FactKey.HasTable => _tables.Has(fact.Said),
         FactKey.HasValue => _values.Has(fact.Said),
+        FactKey.NoFit => !_fits.Has(fact.Said),
+        FactKey.HasFit => _fits.Has(fact.Said),
         FactKey.Columns => _keyed.TryGetValue(fact.Of, out var t) && ColumnsSaid(t) == fact.Said,
         FactKey.Shown => _keyed.TryGetValue(fact.Of, out var t) && ShownSaid(t) == fact.Said,
         FactKey.Keys => _keyed.TryGetValue(fact.Of, out var t) && KeysSaid(t) == fact.Said,
@@ -480,7 +484,7 @@ public sealed partial class Workbook
             making.Read(book.Fact(FactKey.HasColumn, known.Key!, name), false);
     }
 
-    static readonly object TablesScope = new(), ValuesScope = new();
+    static readonly object TablesScope = new(), ValuesScope = new(), FitsScope = new();
 
     // A name looked for among the tables of the book, or its values: found or not, noted to the unit being made. (Found,
     // too: what says only that a name is a table's, and reads none of its rows, is made again when the table is gone.)
@@ -488,8 +492,9 @@ public sealed partial class Workbook
     {
         if (t_unit is not { } making || making.Found(scope, name) || !ReferenceEquals(t_book, this)) return;
         making.Find(scope, name);
-        bool tables = ReferenceEquals(scope, TablesScope);
-        making.Read(Fact(found ? tables ? FactKey.HasTable : FactKey.HasValue : tables ? FactKey.NoTable : FactKey.NoValue, "", name), false);
+        var (has, none) = ReferenceEquals(scope, TablesScope) ? (FactKey.HasTable, FactKey.NoTable)
+            : ReferenceEquals(scope, FitsScope) ? (FactKey.HasFit, FactKey.NoFit) : (FactKey.HasValue, FactKey.NoValue);
+        making.Read(Fact(found ? has : none, "", name), false);
     }
 
     /// <summary>
@@ -519,6 +524,9 @@ public sealed partial class Workbook
 
         /// <summary>Whether there is one of the name: asked by the book itself, noted to nobody.</summary>
         public bool Has(string name) => base.ContainsKey(name);
+
+        /// <summary>The one of the name, or none: asked by the book itself, noted to nobody.</summary>
+        public T? Quietly(string name) => base.TryGetValue(name, out var value) ? value : default;
     }
 
     // What a unit says or shows lists these (the columns of a table in a finding, the columns a table quoted whole
@@ -579,7 +587,11 @@ public sealed partial class Workbook
         var having = new List<string>();
         foreach (var other in _tables.Values)
         {
-            if (other == here || !other.Built) continue;
+            // (Of the tables made first, before any formula is worked out: those of a file or written in the book. Which
+            // of the others were made when a cell said it hung on the order the cells were worked out in, and a book
+            // changed said "of '商品表'" where the same book opened anew said "of '商品表', '商品別'". Random edits, run 96.
+            // The column of a table made from another is that one's, which is among these.)
+            if (other == here || !other.Built || other.Decl.SourceTable != null || other.Decl.Parts.Count > 0 || Chooses(other)) continue;
             Listed(FactKey.Columns, other);
             if (other.Columns.Any(c => c.Name == name)) having.Add($"'{other.Name}'");
         }

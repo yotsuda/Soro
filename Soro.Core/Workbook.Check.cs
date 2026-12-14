@@ -24,6 +24,8 @@ public sealed partial class Workbook
     {
         Logic();
         foreach (var slot in _values.Values) ReadValue(slot);
+        foreach (var slot in _fits.Values)
+            if (ReadFit(slot).Fit is { } fit) Fits.Add(fit);
 
         var told = Progress.Value;
         foreach (var t in Tables)
@@ -47,6 +49,7 @@ public sealed partial class Workbook
         foreach (var t in Tables) Failed(t);
         foreach (var t in Tables) OddLevels(t);
         ZonesApart();
+        BeyondFits();
 
         foreach (var t in Tables) Totals(t);
 
