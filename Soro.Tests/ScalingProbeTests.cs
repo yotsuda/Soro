@@ -122,6 +122,7 @@ public class ScalingProbeTests
         ("big asks big: equal on two columns", "", "table other from big2.csv\n  col k2 = kind\n  col w2 = who\n  col n = count(t.id where kind = k2 and who = w2)\n"),
         ("sum after", "  col a = sum(qty after at)\n  col b = avg(price before at)\n", ""),
         ("sum after within", "  col a = sum(qty after at within 1h)\n  col b = max(price before at within 1h)\n", ""),
+        ("a formula added up after", "  col a = sum(price * qty after at)\n  col b = max(price * qty before at within 1h)\n  col c = avg(price - qty after at)\n", ""),
         ("min max after", "  col a = max(price after at)\n  col b = min(price before at)\n", ""),
         ("big asks big: sum over", "", "table other from big2.csv\n  col least = price\n  col s = sum(t.qty where price > least)\n  col m = max(t.qty where price <= least)\n"),
         ("pair: sum during", "", "pair jobs from t\n  by who\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col s = sum(t.price during jobs to next)\n"),

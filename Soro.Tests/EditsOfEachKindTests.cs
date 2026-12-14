@@ -599,6 +599,25 @@ public class EditsOfEachKindTests
             .FileIs("few.csv", "id,at,kind,price\n")                                    // no rows in the file
             .Back();
 
+    // A table read while the tables are made, before it is made (a join on a column that adds up another table): said,
+    // and no more once the join is taken out. (Whether a table was made yet when it was read is of that moment.)
+    [Theory, MemberData(nameof(Hows))]
+    public void A_table_read_before_it_is_made_and_then_not(string how) =>
+        new Edited(how, """
+            table rows from actual.csv
+              col amount : int
+
+            table months from budget.csv
+              key month
+              col budget : int
+              col spent = sum(rows.amount by month)
+              check spent <= budget * 2
+            """, ("actual.csv", "month,amount\n2027-01,280\n2027-01,260\n2027-02,450\n"), ("budget.csv", "month,budget\n2027-01,500\n2027-02,500\n")).Clean()
+            .Book("  check spent <= budget * 2", "  check spent <= budget * 2\n\ntable twice from months\n  join months on budget = spent")
+            .Book("\n\ntable twice from months\n  join months on budget = spent", "").Clean()
+            .File("actual.csv", "2027-02,450", "2027-01,450")
+            .Back();
+
     // ---- 3. in the preview ----
 
     [Theory, MemberData(nameof(Hows))]

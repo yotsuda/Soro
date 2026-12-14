@@ -4,6 +4,73 @@ Notable changes to Soro are recorded here, newest first. Release notes are taken
 the topmost section is the version being tagged, and the release workflow attaches that section
 to the GitHub Release as it is.
 
+## 0.2.0
+
+Logs, mostly: twenty-seven more trials of reading real ones (a robot's, Windows' own, a game client's) each left
+something a book could not say, or said wrong without a word. And a book that is typed on now stays what it would be opened anew.
+
+- `[book]` **What began and what ended**: `pair NAME from TABLE` makes a row of each beginning with its end
+  (`by`, `time`, `start`, `end`; one that did not end has no end, and `end.COLUMN` reads the row that ended it).
+  `gap BEFORE to AFTER over usual` under it makes a row of each silence of a writer. `during ROW` is the time such a
+  row stands for (`count(log where level = "Error" during job)`), `during ROW to next` until the next begins.
+- `[book]` **After, before, within**: `first(log where … after ROW within 2min)`, `count(log before 開始)`,
+  `sum(ms after 開始 before 終了)`, in any aggregate and at the end of the `where` of a table, a pivot or a question.
+  A row is said by a mark, a column of the row that asks, or its place (`after "Robot0.log:37245"`).
+- `[book]` **More logs are read as they are written**: columns of a width in a `format` (`{発信:6}`), a time in any
+  writing (`{時刻:datetime MM/dd/yyyy HH:mm:ss}`), times counted from 1970 (`: datetime unixms`), a log written in
+  sections (`begin`, `find`, `end`: a section a row, and `table 行 from 節 lines "^!!!"` its lines as rows of their
+  own, each with its section's columns), `from "*.txt" except "cef_log*"`, folders by name
+  (`folder inf "C:/Windows/INF"`, `from inf "setupapi*.log"`). Files written over the same hours are put together
+  by time; the zones of several sources are made one; a row too long to keep whole is searched whole, from its file.
+- `[book]` **A page holds what it claims against the data**: `{{ check EXPRESSION }}` is ✓ or ✗ where the
+  sentence stands (`{{ check count(errors) = 0 show "件" }}`: `0 件 ✓`), `{{ check NAME }}` a check of the book by
+  its name. A page quotes a chart (`{{ trend }}`, drawn there), a question that groups, and the rows about a moment
+  or a mark. A length of time reads as a sentence says it (`5min 24s`; `times "…"` and `spans "…"` at the margin say
+  how). A number, a time or a length typed into a page by hand is pointed out: typed, it does not follow the data.
+- `[book]` **More to ask of rows**: `any(TABLE where …)` and `all(TABLE where …, CONDITION)`,
+  `first(TABLE where … by COLUMN)` (the row that holds what this row holds), `first(TABLE sort COLUMN desc)`,
+  `has any (…)` and `has all (…)`, `内容 line has all (…)`, `bracket(text, 2)`, `find(text, "FORMAT")`,
+  `leftOf`, `rightOf`, `matchAll`, `matchCount`, `above("PATTERN")`, `hex()`, `mod()`, `secret()`, `lineCount()`,
+  `series()`, `.week` and `every week`. Levels of a log are compared by how grave they are (`重さ >= "Warn"`).
+- `[book]` **`mask secrets` at the margin** hides what looks like a secret wherever the book is shown: its tables,
+  values, texts and findings.
+- `[book]` **A finding carries the change that rights it** (a quick fix in the editor), and says more of what was
+  meant: the formula it took the line for, the names there are, the source that lacks a column.
+- `[book]` **A book typed on is the book opened anew.** What was calculated before is used again only where nothing
+  it found has changed, and several things it found were not counted: a name nothing had and then something has (a
+  formula typed halfway and finished left "unknown name" on every column that read it), a column that comes to hide
+  a value, a table that comes to have a key, the columns a table quoted whole shows, a check a page claims by its
+  name (the page said ✓ after the check failed), `total` under a filtered preview, a file that was not there when a
+  server read the book. Edits at random, each held against the book opened anew, now run with the tests.
+- `[book]` **Faster where every row asked every row**: an aggregate under a condition in a column
+  (`count(where price > floor)`: 14 seconds over 5,000 rows, now counted once), a condition with an average in it,
+  `after`, `before` and `during` asked for each row, a column held equal to, over or under what another table's
+  row holds. Seconds over 4,000 rows are tens of milliseconds, and grow with the rows, not with their square.
+- `[grid]` **The preview lists its tabs** where a book has more than fit. A named bookmark shows its name by its
+  row and is renamed from its menu. A double click on a column's edge fits every column selected. A file another
+  program wrote meanwhile is not saved over; a character the file's encoding cannot write is refused; a file whose
+  lines end with CR alone is read.
+- `[ai]` **A log is looked at in two steps**: `soro_inspectFile` on a folder gives its files by their kinds and a
+  book to start from that reads them all (a log's `format`, its pairs, its sections), and `TABLE overview` says who
+  wrote when, how often, the silences, the levels and the commonest lines. A question groups with `having`, sorts
+  by a name it shows, adds columns of its own (`TABLE col n = len(内容) show …`), and says what it did not look
+  through. `soro_proposeBook` answers with what changed, not the whole book, and does not put a whole text over a
+  book it has not read. The guide has a part for logs alone (`tasks:logs`).
+
+Answers that change in a book written for 0.1.0:
+
+- A pivot by two or more columns: a combination no row stands behind is no row wherever the pivot is read by its
+  rows (`count(PIVOT)`, a table or a pivot made from it, its sheet in Excel). By its key it is still there, as zeros.
+- In a pivot, a window or an aggregate inside an aggregate (`max(next(時刻) - 時刻)`, `count(where 金額 > avg(金額))`)
+  is of the rows of the group, not of the table.
+- A `format` that names a column twice, or reads no line of its file, is an error (it joined the two, or made rows
+  of text, without a word).
+- A table that reads a file and chooses rows of it (`where`, `sort`, `top`) reads the file as its `day`, `level`,
+  `zone` and `rest` say.
+- Levels sort by how grave they are; lengths of time by how long; a quote of one value stands in its sentence, not
+  as a table of one cell.
+
+
 ## 0.1.0
 
 The first release, as a preview.

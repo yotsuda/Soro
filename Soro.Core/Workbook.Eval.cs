@@ -2126,7 +2126,16 @@ public sealed partial class Workbook
 
     // A table read while the tables are made, before it is: each that can be is made after those it reads, so this one
     // reads one that reads it (Build). It is said, not read as having no rows.
-    static Value Unmade(TableData t) =>
+    // (What read it so is of when it was read, among the tables being made, which nothing it read says: made again in the
+    // next version, not taken. A column that read a table a join had kept from being made yet went on saying so after
+    // the join was taken out of the book.)
+    Value Unmade(TableData t)
+    {
+        if (_making is { } making) making.Loose = true;
+        return UnmadeSaid(t);
+    }
+
+    static Value UnmadeSaid(TableData t) =>
         Err("SR215", $"'{t.Name}' is read while the tables are made, before it is made: it reads, in turn, what reads it here (a `where`, or a column a `where` or a pivot reads)");
 
     // `first(全体 where 内容 has "UserHost.dll")`, `last(…)`: the first or the last row of a table, in its order, that the
@@ -2570,11 +2579,13 @@ public sealed partial class Workbook
         if (call.Name == "count" && call.Arg == null) return new NumberValue(rows.Count, Unit.None);
         // Rows found by where a time or a value falls among the rows in order (KeptInTime, KeptByOrder): what a column of
         // them adds up to, and its least and most, are told from the rows in that order, with no cell of them read.
-        if (direct != null && rows.Count > 0 && call.Name is "count" or "sum" or "avg" or "min" or "max"
-            && (rows is ArraySegment<int> or RowsApart) && (rows is RowsApart apart ? apart.Found : (ArraySegment<int>)rows) is { Array: { } all } found)
+        // (Of a formula of the rows too, `sum(price * qty after 時刻)`: worked out for each row once, and told as a column is.)
+        if (rows.Count > 0 && call.Name is "count" or "sum" or "avg" or "min" or "max"
+            && (rows is ArraySegment<int> or RowsApart) && (rows is RowsApart apart ? apart.Found : (ArraySegment<int>)rows) is { Array: { } all } found
+            && (direct != null || call.Arg != null && OfItsRows(source, call.Arg, ctx)))
         {
-            if (call.Name == "count") { if (Full(source, direct)) return new NumberValue(rows.Count, Unit.None); }
-            else if (Along(source, direct, all) is { } along)
+            if (call.Name == "count") { if (direct != null ? Full(source, direct) : Along(source, null, call.Arg, ctx, all) != null) return new NumberValue(rows.Count, Unit.None); }
+            else if (Along(source, direct, call.Arg, ctx, all) is { } along)
             {
                 string text = ctx.Formula.Slice(call.Arg!);
                 int from = found.Offset, to = found.Offset + found.Count;
@@ -2585,7 +2596,10 @@ public sealed partial class Workbook
                     return Combine(call.Name, [along.Sample! with { N = call.Name == "sum" ? total : total / found.Count }], text, 50);
                 }
                 if (call.Name is "min" or "max" && along.Least != null)
-                    return Combine(call.Name, [Read(source, all[Extreme(call.Name == "min" ? along.Least : along.Most!, along.Keys!, from, to, call.Name == "min")], direct)], text, 50);
+                {
+                    int row = all[Extreme(call.Name == "min" ? along.Least : along.Most!, along.Keys!, from, to, call.Name == "min")];
+                    return Combine(call.Name, [direct != null ? Read(source, row, direct) : Eval(call.Arg!, ctx.Inner(source, row))], text, 50);
+                }
             }
         }
         return AggregateOver(call, ctx, source, rows, direct);
@@ -2597,10 +2611,11 @@ public sealed partial class Workbook
     // read says. Found once for the rows and the column. DESIGN.md §11.175.
     sealed record AlongRows(decimal[]? Sums, NumberValue? Sample, decimal[]? Keys, int[]? Least, int[]? Most);
 
-    AlongRows? Along(TableData t, Column c, int[] rows)
+    AlongRows? Along(TableData t, Column? c, Expr? formula, Ctx ctx, int[] rows)
     {
+        object of = (object?)c ?? formula!;
         Calc? known;
-        lock (_along) _along.TryGetValue((rows, c), out known);
+        lock (_along) _along.TryGetValue((rows, of), out known);
         if (known == null)
         {
             known = Remember(() =>
@@ -2613,7 +2628,7 @@ public sealed partial class Workbook
                 for (int i = 0; i < n; i++)
                 {
                     Alive();
-                    var cell = Read(t, rows[i], c);
+                    var cell = c != null ? Read(t, rows[i], c) : Eval(formula!, ctx.Inner(t, rows[i]));
                     if (cell is EmptyValue or ErrorValue) return null;
                     first ??= cell;
                     if (keys != null)
@@ -2646,13 +2661,13 @@ public sealed partial class Workbook
                 }
                 return new AlongRows(sums, sample, keys, least, most);
             });
-            lock (_along) _along[(rows, c)] = known;
+            lock (_along) _along[(rows, of)] = known;
         }
         else Recall(known);
         return known.Made as AlongRows;
     }
 
-    readonly Dictionary<(int[] Rows, Column Column), Calc> _along = new();
+    readonly Dictionary<(int[] Rows, object Of), Calc> _along = new();
 
     static int Better(int a, int b, decimal[] keys, bool least) =>
         keys[a] == keys[b] ? Math.Min(a, b) : keys[a] < keys[b] == least ? a : b;

@@ -208,6 +208,9 @@ public class RowsInTimeTests
             ("sum(t.n", "n > num", ""), ("avg(t.n", "n <= num", ""), ("max(t.at", "n > num", ""), ("min(t.n", "n >= num", ""), ("count(t.at", "n > num", ""),
             ("count(t.id", "kind = mine and n > num", ""), ("sum(t.n", "kind = mine and n >= num and n < top", ""), ("count(t.id", "n > num and at > when", ""),
             ("count(t.id", "kind = mine", "after when within 30min"), ("max(t.n", "n > num", "after when"), ("count(t.id", "kind = mine and n = num", ""),
+            // (A formula of the rows, added up: worked out for each row once.)
+            ("sum(t.n * price", "", "after when within 10min"), ("max(t.n + price", "n > num", ""), ("avg(t.n * 2", "kind = mine and n > num", ""), ("count(t.n * 2", "", "before when"),
+            ("min(t.price - t.n", "", "after when"),
             ("count(where", "price > avg(price)", ""),
         ];
         var book = new System.Text.StringBuilder("value limit = 2027-01-01 02:00:00\n\ntable t from t.csv\n  col n : int\n  col price = n * 3\n\ntable asks from asks.csv\n  col num : int\n  col top = num + 4\n");
