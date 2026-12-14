@@ -65,6 +65,12 @@ public sealed partial class Server(JsonRpc rpc)
         /// <summary>The calculation of the book that is going on or was last asked for: given up when the book is to be calculated anew.</summary>
         public Calculation? Calculating { get; set; }
 
+        /// <summary>
+        /// What reads the whole book away from where the messages are read, while it does (an export): the book is read
+        /// by one at a time, so what else asks for the book waits for it (see Server.Long). Null: nothing does.
+        /// </summary>
+        public volatile Task? Busy;
+
         /// <summary>The editor closed it: what was being calculated of it is given up, and nothing more is said of it.</summary>
         public volatile bool Closed;
 

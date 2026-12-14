@@ -1056,7 +1056,7 @@ async function run(clipboardWorks) {
         const text = fs.readFileSync(written, 'utf8');
         assert.ok(text.includes('Sum: 450'), 'what the page quotes is put in');
         assert.ok(text.includes('![prices](told-report.files/prices.png)'), `the page shows the picture: ${text}`);
-        assert.ok(text.includes('**chart: prices**'), 'and its numbers stay under it');
+        assert.ok(text.includes('| id | price |') && !text.includes('**chart: prices**'), 'and its numbers stay under it, without the line that says it is a chart');
         const png = fs.readFileSync(path.join(place, 'told-report.files', 'prices.png'));
         assert.deepStrictEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], 'a PNG file');
         assert.ok(png.length > 3000, `a picture with something in it (${png.length} bytes)`);

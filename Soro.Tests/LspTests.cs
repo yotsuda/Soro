@@ -1541,6 +1541,40 @@ public class LspTests
     }
 
     [Fact]
+    public async Task While_a_book_is_exported_other_messages_are_answered_and_what_asks_for_the_book_waits()
+    {
+        // (A review of 0.2.0: a book was written out where the messages are read. Now away from there, and the book
+        // read by one at a time: what asks for it meanwhile is answered when the export is done. DESIGN.md §11.183.)
+        var dir = TestDirs.New();
+        using (var writer = new StreamWriter(Path.Combine(dir, "big.csv")))
+        {
+            writer.Write("id,name,price\n");
+            for (int i = 0; i < 150_000; i++) writer.Write($"{i},name {i},{i % 97}\n");
+        }
+        File.WriteAllText(Path.Combine(dir, "small.csv"), "id,price\na,1\n");
+        string uri = UriOf(Path.Combine(dir, "big.soro")), other = UriOf(Path.Combine(dir, "small.soro"));
+        var (rpc, _) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = "table big from big.csv\n  col twice = price * 2\n" } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = other, languageId = "soro", version = 1, text = "table small from small.csv\n" } });
+        async Task<JsonElement> Rows(string of, string table) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri = of, table, from = 0, count = 1 });
+        Assert.Equal(150_000, (await Rows(uri, "big").WaitAsync(TimeSpan.FromSeconds(60))).GetProperty("total").GetInt32());
+        Assert.Equal(1, (await Rows(other, "small").WaitAsync(TimeSpan.FromSeconds(60))).GetProperty("total").GetInt32());
+
+        var exporting = rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/export", new { uri });
+        var same = Rows(uri, "big");
+        var elsewhere = Rows(other, "small");
+        // The other book is answered while the export goes on; the book being written out, when it is done.
+        Assert.Same(elsewhere, await Task.WhenAny(exporting, elsewhere).WaitAsync(TimeSpan.FromSeconds(120)));
+        await same.WaitAsync(TimeSpan.FromSeconds(120));
+        Assert.True(exporting.IsCompleted, "the rows of the book were answered before its export was done");
+        var written = await exporting;
+        Assert.True(File.Exists(written.GetProperty("path").GetString()!), written.GetRawText());
+        Assert.Equal(150_000, (await same).GetProperty("total").GetInt32());
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task The_tab_a_preview_shows_is_written_a_table_as_csv_and_a_page_as_markdown()
     {
         var (rpc, _, uri, csv) = await Open(Book + "\n\npage 報告\n  ```md\n  上限は {{ limit }}。\n  ```\n\nchart 値段 from items\n  y price\n\npage 絵\n  ```md\n  {{ 値段 }}\n  ```\n");
@@ -1561,7 +1595,7 @@ public class LspTests
         var pictures = drawn.GetProperty("pictures").EnumerateArray().Select(f => f.GetString()!).ToList();
         Assert.Equal(["値段.png", "値段.svg"], pictures.Select(Path.GetFileName));
         Assert.All(pictures, f => Assert.True(new FileInfo(f).Length > 200, f));
-        Assert.StartsWith("![値段](book-絵.files/値段.png)\n\n**chart: 値段**", File.ReadAllText(drawn.GetProperty("path").GetString()!));
+        Assert.StartsWith("![値段](book-絵.files/値段.png)\n\n| id | price |", File.ReadAllText(drawn.GetProperty("path").GetString()!));
         rpc.Dispose();
     }
 

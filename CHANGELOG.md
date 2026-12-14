@@ -51,6 +51,9 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[cli]` An option a command does not have is refused (`check --jsoon` ended well without JSON, `export BOOK --forc`
   wrote a file named `--forc`); `export` writes an `.xlsx` and nothing else; `--help`, `--version`.
 - `[lsp]` Findings are sent with the version of the text they are of; a book closed while it is calculated is given up.
+- `[lsp]` While a book is written out (a workbook, a tab), the editor goes on being answered too; what asks for that
+  book meanwhile is answered when the export is done. In a page written out, the picture of a chart stands in the
+  place of the line that said it was a chart, its numbers under it.
 - `[lsp]` While a large file is saved, a `solve` runs or a CSV file is written as a workbook, the editor goes on being
   answered: a book typed in, another file's grid, the server told to end. What is asked of the file being saved waits
   its turn. A book typed in while it is solved is not written to: solve again.

@@ -39,6 +39,9 @@ public class ToolTests
     {
         // (Soro-Lab F0017: a book of logs took 15 seconds to write, and 15 more for the first question after.)
         var (book, csv) = Items();
+        // (The books kept are two, for every test that runs beside this one: more of them here, so that none of those
+        // puts this one out between its being written and its being asked.)
+        BookCache.Most = Math.Max(BookCache.Most, 200);
         var (written, _) = BookWriter.Propose(book, ItemsBook + "\n  col thrice = price * 3\n", null, replace: true);
         Assert.True(written);
         Assert.Contains("from the book as calculated", BookTools.Query(book, "count(items)"));
@@ -88,12 +91,13 @@ public class ToolTests
         string written = File.ReadAllText(file);
         Assert.Contains("合わせて **300 円**、2 件 ✓。", written);
         Assert.Contains("| id | price |", written);
-        Assert.Contains("**chart: 値段**", written);
+
         Assert.DoesNotContain("{{ sum(items.price)", written);
         // (The answer ends with the page as it was written, and says what in it was not answered.)
         Assert.EndsWith(written, said);
         // (The chart it quotes: a picture beside the page, shown over its numbers. DESIGN.md §11.179.)
-        Assert.Contains("![値段](book-所見.files/値段.png)\n\n**chart: 値段**", written);
+        Assert.Contains("![値段](book-所見.files/値段.png)\n\n| id | price |", written);
+        Assert.DoesNotContain("**chart: 値段**", written);
         string picture = Path.Combine(dir, "book-所見.files", "値段.png");
         Assert.Contains(picture, said);
         Assert.Equal([0x89, (byte)'P', (byte)'N', (byte)'G'], File.ReadAllBytes(picture).Take(4));

@@ -185,6 +185,8 @@ public sealed partial class Server
     {
         if (!p.TryGetProperty("uri", out var uri) || !_documents.TryGetValue(uri.GetString() ?? "", out var doc)) return null;
         doc.Calculating?.Settled.Wait(Patience);
+        // (And for what reads the whole book away from here, an export: the book is read by one at a time. See Long.)
+        if (doc.Busy is { IsCompleted: false } busy) try { busy.Wait(); } catch (AggregateException) { }
         return doc;
     }
 
@@ -201,6 +203,8 @@ public sealed partial class Server
         long until = Environment.TickCount64 + (long)Patience.TotalMilliseconds;
         while (doc.Calculating is { Settled: { IsCompleted: false } going } && until - Environment.TickCount64 is > 0 and var left)
             await Task.WhenAny(going, Task.Delay((int)left)).ConfigureAwait(false);
+        // (And until what reads the whole book away from here is done, an export: see Long.)
+        while (doc.Busy is { IsCompleted: false } busy) await Task.WhenAny(busy).ConfigureAwait(false);
         return doc;
     }
 
@@ -352,21 +356,36 @@ public sealed partial class Server
     /// at `path`). Answers with where, and what had to be written as values.
     /// </summary>
     [JsonRpcMethod("soro/export")]
-    public object Export(JsonElement p)
+    public async Task<object> Export(JsonElement p)
     {
-        if (Find(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
+        if (await Asked(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
         var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : Path.ChangeExtension(doc.Path, ".xlsx");
         if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
-        try
+        return await Long(doc, () =>
         {
-            var result = XlsxExport.Write(book, path);
-            return new { path = result.Path, sheets = result.Sheets, formulas = result.Formulas, notes = result.Notes };
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            // A workbook that is open in Excel cannot be written over: say so, instead of failing.
-            return new { error = e.Message };
-        }
+            try
+            {
+                var result = XlsxExport.Write(book, path);
+                return (object)new { path = result.Path, sheets = result.Sheets, formulas = result.Formulas, notes = result.Notes };
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                // A workbook that is open in Excel cannot be written over: say so, instead of failing.
+                return new { error = e.Message };
+            }
+        });
+    }
+
+    // What reads the whole of a book and takes a while (an export of every table of it), away from where the messages
+    // are read: the editor goes on being answered, a letter typed, another book, a file's grid, the server told to end.
+    // A book is read by one at a time: what else asks for this book meanwhile waits until this is done (Find, Settled),
+    // and is answered then, in the order asked. (Written where the messages are read, every message waited for the
+    // export: a review of 0.2.0. DESIGN.md §11.183.)
+    Task<T> Long<T>(Document doc, Func<T> read)
+    {
+        var reading = Task.Run(read);
+        doc.Busy = reading;
+        return reading;
     }
 
     /// <summary>
@@ -377,13 +396,16 @@ public sealed partial class Server
     /// tabs there are to choose from.
     /// </summary>
     [JsonRpcMethod("soro/exportTab")]
-    public object ExportTab(JsonElement p)
+    public async Task<object> ExportTab(JsonElement p)
     {
-        if (Find(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
+        if (await Asked(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
         var asked = p.TryGetProperty("tab", out var named) ? named.GetString() : null;
         if (string.IsNullOrEmpty(asked)) return new { tabs = TabExport.Tabs(book) };
         bool guard = p.TryGetProperty("guardFormulas", out var g) && g.ValueKind == JsonValueKind.True;
-        var written = TabExport.Write(book, doc.Path, asked, p.TryGetProperty("path", out var given) ? given.GetString() : null, Overwrite(p), guard, Soro.Charts.ChartPicture.Paint);
+        string? to = p.TryGetProperty("path", out var given) ? given.GetString() : null;
+        bool over = Overwrite(p);
+        // (A table of many rows as CSV, a page with its charts drawn: away from where the messages are read. See Long.)
+        var written = await Long(doc, () => TabExport.Write(book, doc.Path, asked, to, over, guard, Soro.Charts.ChartPicture.Paint));
         if (written.Error != null) return new { error = written.Error };
         if (written.Exists != null) return new { exists = written.Exists };
         return written.Page ? new { path = written.Path, pictures = written.Pictures } : (object)new { path = written.Path, rows = written.Rows };

@@ -138,6 +138,8 @@ public sealed partial class Server
 
     async Task Republish(Document doc)
     {
+        // (Not while the book is read whole elsewhere, an export: see Long.)
+        while (doc.Busy is { IsCompleted: false } busy) await Task.WhenAny(busy);
         if (doc.Book is { } book) await SendPreview(doc, book);
     }
 

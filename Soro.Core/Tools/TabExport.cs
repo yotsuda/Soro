@@ -27,7 +27,7 @@ public static class TabExport
     public delegate (byte[] Png, string Svg)? Painter(Chart chart);
 
     // The line that says a chart, in a page with what it quotes put in (Workbook.ChartCaption): the name as Markdown has it.
-    static readonly System.Text.RegularExpressions.Regex ChartLine = new(@"^\*\*chart: (.+?)\*\* \(", System.Text.RegularExpressions.RegexOptions.Multiline);
+    static readonly System.Text.RegularExpressions.Regex ChartLine = new(@"^\*\*chart: (.+?)\*\* \([^\n]*\)[ \t]*$", System.Text.RegularExpressions.RegexOptions.Multiline);
 
     /// <summary>The name of a chart as the name of a file: without what a file's name cannot hold.</summary>
     static string FileName(string chart) => System.Text.RegularExpressions.Regex.Replace(chart, @"[\\/:*?""<>|\s]+", "-");
@@ -46,7 +46,8 @@ public static class TabExport
     /// <summary>
     /// <paramref name="painter"/>: of a page, each chart it quotes is written as a picture beside it, in the folder
     /// `PAGE.files` (PNG, and SVG), and the page shows it there, `![NAME](PAGE.files/NAME.png)`, over its numbers (which
-    /// stay: for one who cannot see the picture). Without it, a chart is its numbers alone.
+    /// stay: for one who cannot see the picture), in the place of the line that says it is a chart. Without it, a
+    /// chart is that line and its numbers.
     /// </summary>
     public static Written Write(Workbook book, string bookPath, string tab, string? output = null, bool overwrite = false, bool guardFormulas = false, Painter? painter = null)
     {
@@ -83,10 +84,12 @@ public static class TabExport
                         Exported.Write(file + ".svg", stream => stream.Write(new System.Text.UTF8Encoding(false).GetBytes(svg)));
                         pictures.Add(file + ".png");
                         pictures.Add(file + ".svg");
-                        // (Where the page says the chart: the picture over that line. A path with a blank in it, in angle brackets.)
+                        // (Where the page says the chart, `**chart: NAME** (bar, 円)`: the picture in the place of that line, which
+                        // says what the picture shows itself, its name, its unit and what its colors are; the numbers stay
+                        // under it. A path with a blank in it, in angle brackets. Soro-Lab F0018.)
                         string link = $"{said}/{FileName(chart.Name)}.png";
                         if (link.Contains(' ')) link = $"<{link}>";
-                        markdown = ChartLine.Replace(markdown, m => System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1") == chart.Name ? $"![{m.Groups[1].Value}]({link})\n\n{m.Value}" : m.Value);
+                        markdown = ChartLine.Replace(markdown, m => System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1") == chart.Name ? $"![{m.Groups[1].Value}]({link})" : m.Value);
                     }
                 }
                 Exported.Write(path, stream => { using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), leaveOpen: true); writer.Write(markdown); });
