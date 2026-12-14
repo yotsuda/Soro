@@ -54,14 +54,21 @@ public static class Exported
 
     static List<Entry> Read()
     {
-        try
+        // (Another that notes a file now holds the record for itself, for a moment: waited for, as `Note` waits. Read as
+        // empty at once, a file Soro had written was said to be made otherwise: one export beside another, and a test
+        // among the others, twice in some thousands of runs.)
+        for (int tries = 0; ; tries++)
         {
-            if (!File.Exists(Record)) return [];
-            using var stream = new FileStream(Record, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream);
-            return Parse(reader.ReadToEnd());
+            try
+            {
+                if (!File.Exists(Record)) return [];
+                using var stream = new FileStream(Record, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                return Parse(reader.ReadToEnd());
+            }
+            catch (IOException) when (tries < 20) { Thread.Sleep(50); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
     static List<Entry> Parse(string text)

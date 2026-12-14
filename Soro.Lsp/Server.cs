@@ -65,6 +65,9 @@ public sealed partial class Server(JsonRpc rpc)
         /// <summary>The calculation of the book that is going on or was last asked for: given up when the book is to be calculated anew.</summary>
         public Calculation? Calculating { get; set; }
 
+        /// <summary>The editor closed it: what was being calculated of it is given up, and nothing more is said of it.</summary>
+        public volatile bool Closed;
+
         /// <summary>How the reader looks at the book's tables in the preview: filtered and sorted, by table. Nothing of the book.</summary>
         public System.Collections.Concurrent.ConcurrentDictionary<string, TableFilter> Views { get; } = [];
 
@@ -304,7 +307,12 @@ public sealed partial class Server(JsonRpc rpc)
             // Inside the brackets of what a formula calls: what it is given.
             signatureHelpProvider = new { triggerCharacters = new[] { "(", "," } },
         },
-        serverInfo = new { name = "soro-lsp", version = "0.1" },
+        // (The version the release built it as, from its tag; written here by hand, it stayed at the first one.)
+        serverInfo = new
+        {
+            name = "soro-lsp",
+            version = (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Server).Assembly)?.InformationalVersion ?? "").Split('+')[0],
+        },
     };
 
     [JsonRpcMethod("initialized")]
@@ -411,7 +419,14 @@ public sealed partial class Server(JsonRpc rpc)
                 rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri, diagnostics = Array.Empty<object>() }),
                 DataChanged());
         }
-        _documents.TryRemove(uri, out _);
+        // (What is being calculated of it is given up: it went on to the end, and its findings were said of a file that
+        // was open no more, after the empty ones below.)
+        if (_documents.TryRemove(uri, out var closed))
+            lock (closed)
+            {
+                closed.Closed = true;
+                closed.Calculating?.Stop.Cancel();
+            }
         // (The rows it marked in the grids of its files are marked no more.)
         if (_fileMarks.TryRemove(uri, out var gone)) _ = MarksChanged(gone.Keys);
         return rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri, diagnostics = Array.Empty<object>() });

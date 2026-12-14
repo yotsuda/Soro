@@ -1132,7 +1132,10 @@ public static partial class PatternRows
         bool offset = lines.Any(l => Stamp.Match(l) is { Success: true } m && Regex.IsMatch(m.Groups[1].Value, Offset + "$"));
         string zone = offset ? Offset + "?" : "";
         string time = dated ? @"(?<時刻>\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?" + zone + ")" : @"(?<時刻>\d{2}:\d{2}:\d{2}(?:[.,]\d+)?" + zone + ")";
-        bool bracketed = lines.Any(l => l.StartsWith('['));
+        // (Of the lines with a time: a log that writes what it says on the line under the time, a robot's, has lines among
+        // the first that begin with `[` and are no time, `[Workflow] started`, and its times were looked for in brackets,
+        // which no line of it has. Soro-Lab F0002.)
+        bool bracketed = lines.Count(l => l.StartsWith('[') && Stamp.IsMatch(l)) * 2 > timed;
         string start = bracketed ? @"^\[" + time + @"\]" : "^" + time;
         // (`2026-12-08T18:06:01.47+09:00 => [INFO] …`: the arrow between the time and the level.)
         bool arrow = lines.Count(l => Stamp.Match(l) is { Success: true } m && l[(m.Groups[1].Index + m.Groups[1].Length)..].TrimStart(']', ' ').StartsWith("=>")) * 2 >= timed;

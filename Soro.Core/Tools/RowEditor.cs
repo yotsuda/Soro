@@ -17,14 +17,15 @@ public sealed record RowOp(string Op, string? Row = null, string? Column = null,
 /// </summary>
 public static class RowEditor
 {
-    public static (bool Written, string Message) Apply(string bookPath, string tableName, IReadOnlyList<RowOp> ops)
+    /// <param name="refused">Asked of each file before any is written: why it may not be (then nothing is written), or null.</param>
+    public static (bool Written, string Message) Apply(string bookPath, string tableName, IReadOnlyList<RowOp> ops, Func<string, string?>? refused = null)
     {
         var full = Path.GetFullPath(bookPath);
-        return Apply(File.ReadAllText(full), Path.GetDirectoryName(full)!, tableName, ops);
+        return Apply(File.ReadAllText(full), Path.GetDirectoryName(full)!, tableName, ops, refused);
     }
 
     /// <summary>The same for a book that is open in an editor: its text as it stands there, and its folder.</summary>
-    public static (bool Written, string Message) Apply(string bookText, string baseDir, string tableName, IReadOnlyList<RowOp> ops)
+    public static (bool Written, string Message) Apply(string bookText, string baseDir, string tableName, IReadOnlyList<RowOp> ops, Func<string, string?>? refused = null)
     {
         var wb = new Workbook(bookText, baseDir);
         var t = wb.FindTable(tableName)?.Own;       // (its rows are changed in the table that reads its file: §11.47)
@@ -87,6 +88,9 @@ public static class RowEditor
                     return (false, Refuse("the change must be `set`, `add` or `delete`."));
             }
         }
+
+        // (The files are where the book's `from` says, which may be anywhere: the one who calls says where not.)
+        if (refused != null && changes.Keys.Select(refused).FirstOrDefault(why => why != null) is { } elsewhere) return (false, elsewhere);
 
         var before = changes.Keys.ToDictionary(f => f, File.ReadAllBytes);
         var stores = new List<CsvStore>();

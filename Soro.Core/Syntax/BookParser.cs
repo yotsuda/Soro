@@ -103,7 +103,11 @@ public static partial class BookParser
         // name. Made once for the same lines (as a column with a note is).
         ColDecl BySource(TableDecl table, ColDecl over)
         {
-            var key = $"col by source\u0001{over.Maybe}\u0001{over.TypeText}\u0001{over.Note}\u0001{over.Formula?.Text}\u0001" + string.Join("\u0002", _bySource.Select(b => $"{b.Source}={b.Formula.Text}"));
+            // (The sources too, in their order: the column is a formula for each of them. With the table's first line
+            // changed and the column's lines as they were, the one made for the sources there had been was taken: a source
+            // more threw, the sources the other way round read each other's formula.)
+            var key = $"col by source\u0001{over.Maybe}\u0001{over.TypeText}\u0001{over.Note}\u0001{over.Formula?.Text}\u0001" + string.Join("\u0002", _bySource.Select(b => $"{b.Source}={b.Formula.Text}"))
+                + "\u0001" + string.Join("\u0002", table.Parts.Select(p => p.Alias));
             var said = _bySource.ToList();
             return over.At.Read(key, () => new ColDecl(over.Name, over.At)
             {

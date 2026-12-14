@@ -53,6 +53,19 @@ public class ToolTests
         Assert.Contains("  col when : date", text);
     }
 
+    [Fact]
+    public void A_log_that_says_what_it_says_on_the_line_under_the_time_is_read_by_its_time_though_those_lines_begin_with_a_bracket()
+    {
+        // (A robot's log. Soro-Lab F0002: the times were looked for in brackets, `^\[(?<時刻>…`, which no line has.)
+        var log = string.Concat(Enumerable.Range(0, 12).Select(i =>
+            $"2026-11-27T11:12:{i + 10}.2395822+09:00 => [{(i == 5 ? "ERROR" : "INFO")}] [UiPath.Service.UserHost] [{i % 3 + 1}] [24.10.15.0]\n[Robot] step {i} of the job\n"));
+        var dir = Folder(("UserMode-Robot.log", log));
+        var said = Inspector.Describe(Path.Combine(dir, "UserMode-Robot.log"));
+        Assert.Contains("format \"{時刻:datetime} => [{重さ:level}]", said);
+        Assert.DoesNotContain("^\\[(?<時刻>", said);
+        Assert.DoesNotContain("no time Soro knows", Inspector.Describe(dir));
+    }
+
     // ---- query ----
 
     [Fact]
@@ -201,6 +214,21 @@ public class ToolTests
         Assert.Contains("is calculated (line 4", RowEditor.Apply(book, "items", [new RowOp("set", "a", "twice", "1")]).Message);
         Assert.Contains("no row 'z'", RowEditor.Apply(book, "items", [new RowOp("set", "z", "price", "1")]).Message);
         Assert.Equal(ItemsCsv, File.ReadAllText(csv));
+    }
+
+    [Fact]
+    public void Rows_of_a_file_the_caller_refuses_are_not_changed_and_the_reason_is_said()
+    {
+        // (The book is in the folders an MCP client works in, its `from` names a file outside them.)
+        var outside = Folder(("items.csv", ItemsCsv));
+        var csv = Path.Combine(outside, "items.csv");
+        var work = Folder(("book.soro", ItemsBook.Replace("items.csv", "\"" + csv.Replace('\\', '/') + "\"")));
+        var book = Path.Combine(work, "book.soro");
+        var (written, message) = RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "250")], file => BookTools.Outside(file, [work]));
+        Assert.False(written);
+        Assert.Contains("outside the folders", message);
+        Assert.Equal(ItemsCsv, File.ReadAllText(csv));
+        Assert.True(RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "250")], file => BookTools.Outside(file, [work, outside])).Written);
     }
 
     // ---- writing the book ----

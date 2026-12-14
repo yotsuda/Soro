@@ -34,6 +34,9 @@ public static partial class Lexer
     /// <summary>Said of a number of more digits than a number holds, a length of time of more years than a time holds.</summary>
     public const string TooLarge = "a number in the formula is too large: a number holds 28 digits, a length of time some 29,000 years";
 
+    /// <summary>Said where a formula holds `\"` and cannot be read: how a quote inside a text is written (DESIGN.md §11.107).</summary>
+    const string NotBackslash = "a quote inside a text is written twice, \"Started \"\"\" (not \\\"); in a pattern, \\x22 finds one too";
+
     static readonly string[] TwoChar = ["??", "!=", "<=", ">="];
     const string OneChar = "()[],.+-*/=<>";
 
@@ -64,10 +67,10 @@ public static partial class Lexer
                     if (close + 1 < s.Length && s[close + 1] == '"') { text.Append('"'); close++; continue; }
                     break;
                 }
+                // (`\"` anywhere before: the text ended there, and what is not closed is the one that the next quote opened,
+                // `"([^\"]+)"`. Said of the whole formula, not of the text left open alone.)
                 if (close >= s.Length)
-                    throw new SyntaxException(text.ToString().Contains("\\\"")
-                        ? "a string is not closed with \": a quote inside a text is written twice, \"Started \"\"\" (not \\\")"
-                        : "a string is not closed with \"");
+                    throw new SyntaxException("a string is not closed with \"" + (s.Contains("\\\"") ? ": " + NotBackslash : ""));
                 tokens.Add(new Token(Tok.String, text.ToString(), i, close + 1));
                 i = close + 1;
                 continue;
@@ -86,7 +89,8 @@ public static partial class Lexer
             if (TwoChar.Contains(two)) { tokens.Add(new Token(Tok.Sym, two, i, i + 2)); i += 2; continue; }
             if (OneChar.Contains(c)) { tokens.Add(new Token(Tok.Sym, c.ToString(), i, i + 1)); i++; continue; }
 
-            throw new SyntaxException($"unexpected character '{c}'");
+            // (`"(\"key\"[\s\S]*)"`: the text ended at the first `\"`, and the `\` of the second stands outside any.)
+            throw new SyntaxException($"unexpected character '{c}'" + (s.Contains("\\\"") ? ": " + NotBackslash : ""));
         }
         tokens.Add(new Token(Tok.End, "", n, n));
         return tokens;

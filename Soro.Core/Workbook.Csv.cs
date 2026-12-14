@@ -647,7 +647,11 @@ public sealed partial class Workbook
         // read. (To calculate with it, the book names it: `col NAME : number`, or uses it in a formula.)
         foreach (var c in untyped.Where(c => t.Aside.Contains(((FieldColumn)c.Raw!).Field))) c.Type = new ColType(TypeKind.Text);
         untyped.RemoveAll(c => t.Aside.Contains(((FieldColumn)c.Raw!).Field));
-        int[] fields = [.. untyped.Select(c => ((FieldColumn)c.Raw!).Field)];
+        // (The columns the book says are times: their zones are looked for as those of the columns it found to be times
+        // are. `col timestamp : datetime` over times written with Z stood beside times of +09:00 by its clock, nine hours
+        // off, and nothing was said: only a column without a type was looked at.)
+        var timed = t.Columns.Where(c => c.Raw is FieldColumn of && c.Type is { Kind: TypeKind.DateTime, Unix: null } && !t.Aside.Contains(of.Field)).ToList();
+        int[] fields = [.. untyped.Concat(timed).Select(c => ((FieldColumn)c.Raw!).Field)];
         // (The chunks side by side, each knowing its own: 1.46 million rows of 609 logs took 3.2 seconds read one chunk
         // after another.) A file read in outline knows it of all its rows (its chunks are an outline, without text).
         if (fields.Length > 0)
@@ -685,7 +689,16 @@ public sealed partial class Workbook
                 empty.Add(c);
             // Times written in more than one zone (+09:00 and Z, or some with one and some without): the zone is left out
             // of a datetime (DESIGN.md §11.101), so they would sort as their clocks say, not as the moments they are.
-            if (c.Type.Kind == TypeKind.DateTime)
+            if (c.Type.Kind == TypeKind.DateTime) Zoned(c, field);
+        }
+        foreach (var c in timed)
+        {
+            int field = ((FieldColumn)c.Raw!).Field;
+            foreach (var (file, from, to) in outlined) KindsOf(t.RecordOf!, from, to, file, field);
+            Zoned(c, field);
+        }
+        void Zoned(Column c, int field)
+        {
             {
                 var zones = new HashSet<string>();
                 foreach (var (file, _, _) in outlined) zones.UnionWith(ZonesOf(file, field));

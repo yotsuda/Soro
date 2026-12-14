@@ -32,15 +32,14 @@
 
 1. `CHANGELOG.md` のいちばん上に `## <版>` の節を書く（`[grid]` `[book]` などの印をつけた箇条）。
 2. `editors/vscode/package.json` の `version` は、タグから自動で合わせるので直さなくてよい。
-3. 公開したら、`README.md` の「Marketplace にはまだ無い」という 2 か所（冒頭の注と Installing）を直す。
-4. コミットして push し、タグを打って push する:
+3. コミットして push し、タグを打って push する（`<版>` は `CHANGELOG.md` の節と同じ）:
 
    ```
-   git tag v0.1.0
-   git push origin main v0.1.0
+   git tag v<版>
+   git push origin main v<版>
    ```
 
-5. Actions の Release を見る。vsix の 8 つは 1 つずつ順に走る（初回に同時に走ると、Marketplace に
+4. Actions の Release を見る。vsix の 8 つは 1 つずつ順に走る（初回に同時に走ると、Marketplace に
    拡張を作る競争で 1 つ以外が落ちる。Lily# 0.4.0 の教訓）。
 
 ## 気をつけること

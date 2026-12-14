@@ -272,11 +272,13 @@ public static class BookTools
 
     [McpServerTool(Name = "soro_solve", Destructive = true)]
     [Description("Solves a `solve` block of a book: finds numbers for the values it varies so that its conditions hold and, when it says `maximize` or `minimize`, that is as large or as small as it can be; then writes them into the book (the lines `value NAME = NUMBER`). Write the block first with soro_proposeBook: `solve NAME`, under it `vary VALUE, …` (values that are numbers written in the book), optionally `maximize FORMULA` or `minimize FORMULA`, and `subject to` with one condition a line under it (`A <= B`, `A >= B`, `A = B`, with units as anywhere). Answers with its standing: `optimal` (nothing better there is: for what is linear in the values), `found` (the conditions are met; nothing was to be made large or small, or one value makes one equation hold that is not linear), `as it was`, `infeasible` (no values meet the conditions), `unbounded` (a condition that holds it is missing), `not linear` (Soro cannot solve it: change the model or try values yourself with soro_proposeBook), `wrong` (what to fix). With it: each value found and what it was, the objective, and every condition with both its sides. Use it instead of trying values yourself.")]
-    public static string Solve(
+    public static async Task<string> Solve(McpServer server,
         [Description("The book's absolute path (.soro).")] string path,
         [Description("The solve's name. May be left out when the book has one.")] string? name = null,
-        [Description("Write the values found into the book (default true). False: show them only.")] bool write = true)
-        => Reported("soro_solve", () =>
+        [Description("Write the values found into the book (default true). False: show them only.")] bool write = true,
+        CancellationToken cancel = default)
+        // (It writes the book, as soro_proposeBook does: where that one may not write, neither may this.)
+        => (write ? await OutsideRoots(server, path, cancel) : null) ?? Reported("soro_solve", () =>
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         if (write) BookCache.Forget(path);
@@ -313,14 +315,21 @@ public static class BookTools
 
     [McpServerTool(Name = "soro_editRows", Destructive = true)]
     [Description("Changes the data of a table that reads a CSV file: sets cells, adds rows, deletes rows. Only the rows touched change in the file. All the changes are written or none: an unknown row or column, or a change that would repeat a key, writes nothing. Returns how the book's checks and findings stand afterwards.")]
-    public static string EditRows(
+    public static async Task<string> EditRows(McpServer server,
         [Description("The book's absolute path (.soro).")] string path,
         [Description("The table, as named in the book. It must read a CSV file.")] string table,
-        [Description("The changes, applied together.")] RowChange[] changes)
-        => Reported("soro_editRows", () =>
+        [Description("The changes, applied together.")] RowChange[] changes,
+        CancellationToken cancel = default)
     {
-        if (!File.Exists(path)) return $"No book at {path}.";
-        var (_, message) = RowEditor.Apply(path, table, [.. changes.Select(c => new RowOp(c.Op, c.Row, c.Column, c.Value, c.Values))]);
-        return message;
-    });
+        // (What is written is the file the table reads, which the book's `from` may put anywhere: each file is asked
+        // about, not the book. A book in the client's folders wrote a CSV outside them.)
+        var folders = await Roots(server, cancel);
+        return Reported("soro_editRows", () =>
+        {
+            if (!File.Exists(path)) return $"No book at {path}.";
+            var (_, message) = RowEditor.Apply(path, table, [.. changes.Select(c => new RowOp(c.Op, c.Row, c.Column, c.Value, c.Values))],
+                folders == null ? null : file => Outside(file, folders));
+            return message;
+        });
+    }
 }

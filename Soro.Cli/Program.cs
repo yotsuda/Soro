@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 using Soro;
 
@@ -13,69 +14,127 @@ const string usage = """
     soro export BOOK.soro [OUT.xlsx]    an Excel workbook that calculates the same: formulas, not results
                                         (--force: write over a file there that Soro did not write as it is)
     soro solve BOOK.soro [NAME] [--dry]  solve a `solve` block: the values found are written into the book (--dry: shown only)
+    soro --version
     """;
 
-if (args.Length < 2 || args[0] is not ("check" or "explain" or "query" or "inspect" or "export" or "solve"))
+if (args is ["--help" or "-h" or "help"])
+{
+    Console.WriteLine(usage);
+    return 0;
+}
+if (args is ["--version"])
+{
+    Console.WriteLine("soro " + (typeof(Workbook).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "").Split('+')[0]);
+    return 0;
+}
+
+// What each command takes after its name: so many things in order (a file first), and its options, each with or without
+// a value. An option it does not know is said, not passed over: `check --jsoon` ended well without JSON, and
+// `export BOOK --forc` wrote a file named `--forc`.
+(int Least, int Most, (string Name, bool Takes)[] Options)? known = args.Length == 0 ? null : args[0] switch
+{
+    "check" => (1, 1, [("--rows", true), ("--json", false)]),
+    "explain" => (2, 2, [("--in", true)]),
+    "query" => (2, 2, [("--in", true), ("--places", false)]),
+    "inspect" => (1, 1, []),
+    "export" => (1, 2, [("--force", false)]),
+    "solve" => (1, 2, [("--dry", false)]),
+    _ => null,
+};
+if (known is not var (least, most, options))
 {
     Console.Error.WriteLine(usage);
     return 2;
 }
-if (!File.Exists(args[1]) && !(args[0] == "inspect" && (args[1].IndexOfAny(['*', '?']) >= 0 || Directory.Exists(args[1]))))
-{
-    Console.Error.WriteLine($"no such file: {args[1]}");
-    return 2;
-}
 
-if (args[0] == "inspect")
+var given = new List<string>();
+var said = new Dictionary<string, string?>();
+for (int i = 1; i < args.Length; i++)
 {
-    Console.WriteLine(Inspector.Describe(args[1]));
-    return 0;
-}
-
-if (args[0] == "solve")
-{
-    var named = args.Skip(2).FirstOrDefault(a => a != "--dry");
-    var (solved, report) = Solver.SolveFile(args[1], named, write: !args.Contains("--dry"));
-    Console.WriteLine(report);
-    return solved.Solved ? 0 : 1;
-}
-
-var book = Workbook.Load(args[1]);
-
-if (args[0] == "export")
-{
-    var target = args.Skip(2).FirstOrDefault(a => a != "--force") ?? Path.ChangeExtension(args[1], ".xlsx");
-    if (!args.Contains("--force") && !Exported.MayWrite(target)) { Console.Error.WriteLine(Exported.NotOurs(target) + " Give --force to write over it."); return 1; }
-    var result = XlsxExport.Write(book, target);
-    Console.WriteLine($"{result.Path}: {result.Sheets} sheets, {result.Formulas} formulas");
-    foreach (var note in result.Notes) Console.WriteLine("note: " + note);
-    return 0;
-}
-
-if (args[0] is "explain" or "query")
-{
-    if (args.Length < 3) { Console.Error.WriteLine(usage); return 2; }
-    // `--in NAME`: asked of the book as a scenario or a test has it.
-    int within = Array.IndexOf(args, "--in");
-    var asked = book;
-    if (within >= 0)
+    if (!args[i].StartsWith("--", StringComparison.Ordinal) || args[i].Length == 2) { given.Add(args[i]); continue; }
+    var option = options.FirstOrDefault(o => o.Name == args[i]);
+    if (option.Name == null)
     {
-        if (within + 1 >= args.Length) { Console.Error.WriteLine("--in takes the name of a scenario or the title of a test"); return 2; }
-        var (other, wrong) = Variants.BookOf(book, args[within + 1]);
-        if (other == null) { Console.Error.WriteLine(wrong); return 1; }
-        asked = other;
+        Console.Error.WriteLine($"soro {args[0]} has no option {args[i]}{(options.Length == 0 ? "" : $" (it has: {string.Join(", ", options.Select(o => o.Name))})")}");
+        return 2;
     }
-    Console.WriteLine(args[0] == "explain" ? asked.Explain(args[2]) : asked.Query(args[2], places: args.Contains("--places")));
-    return 0;
+    if (!option.Takes) said[option.Name] = null;
+    else if (i + 1 < args.Length) said[option.Name] = args[++i];
+    else
+    {
+        Console.Error.WriteLine(option.Name == "--in" ? "--in takes the name of a scenario or the title of a test" : "--rows takes a number, 0 or more");
+        return 2;
+    }
 }
-
-int rows = 20;
-int at = Array.IndexOf(args, "--rows");
-if (at >= 0 && (at + 1 >= args.Length || !int.TryParse(args[at + 1], out rows) || rows < 0))
+if (given.Count < least || given.Count > most)
 {
-    Console.Error.WriteLine("--rows takes a number, 0 or more");
+    Console.Error.WriteLine(usage);
+    return 2;
+}
+string file = given[0];
+if (!File.Exists(file) && !(args[0] == "inspect" && (file.IndexOfAny(['*', '?']) >= 0 || Directory.Exists(file))))
+{
+    Console.Error.WriteLine($"no such file: {file}");
     return 2;
 }
 
-Console.Write(args.Contains("--json") ? BookModel.Build(book, rows).ToJson() : TextReport.Render(book, rows));
-return Variants.All(book).Any(d => d.Severity == Severity.Error) ? 1 : 0;
+// What goes wrong past this (a file held by another program, a folder that may not be written in) is said in a line.
+try
+{
+    if (args[0] == "inspect")
+    {
+        Console.WriteLine(Inspector.Describe(file));
+        return 0;
+    }
+
+    if (args[0] == "solve")
+    {
+        var (solved, report) = Solver.SolveFile(file, given.ElementAtOrDefault(1), write: !said.ContainsKey("--dry"));
+        Console.WriteLine(report);
+        return solved.Solved ? 0 : 1;
+    }
+
+    if (args[0] == "export")
+    {
+        // (What is written is a workbook, and only a workbook is written over: `export book.soro data.csv --force` put one
+        // where the data was.)
+        var target = Path.GetFullPath(given.ElementAtOrDefault(1) ?? Path.ChangeExtension(file, ".xlsx"));
+        if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) { Console.Error.WriteLine($"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)}."); return 2; }
+        if (!said.ContainsKey("--force") && !Exported.MayWrite(target)) { Console.Error.WriteLine(Exported.NotOurs(target) + " Give --force to write over it."); return 1; }
+        var result = XlsxExport.Write(Workbook.Load(file), target);
+        Console.WriteLine($"{result.Path}: {result.Sheets} sheets, {result.Formulas} formulas");
+        foreach (var note in result.Notes) Console.WriteLine("note: " + note);
+        return 0;
+    }
+
+    var book = Workbook.Load(file);
+
+    if (args[0] is "explain" or "query")
+    {
+        // `--in NAME`: asked of the book as a scenario or a test has it.
+        var asked = book;
+        if (said.TryGetValue("--in", out var within))
+        {
+            var (other, wrong) = Variants.BookOf(book, within!);
+            if (other == null) { Console.Error.WriteLine(wrong); return 1; }
+            asked = other;
+        }
+        Console.WriteLine(args[0] == "explain" ? asked.Explain(given[1]) : asked.Query(given[1], places: said.ContainsKey("--places")));
+        return 0;
+    }
+
+    int rows = 20;
+    if (said.TryGetValue("--rows", out var count) && (!int.TryParse(count, out rows) || rows < 0))
+    {
+        Console.Error.WriteLine("--rows takes a number, 0 or more");
+        return 2;
+    }
+
+    Console.Write(said.ContainsKey("--json") ? BookModel.Build(book, rows).ToJson() : TextReport.Render(book, rows));
+    return Variants.All(book).Any(d => d.Severity == Severity.Error) ? 1 : 0;
+}
+catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
+{
+    Console.Error.WriteLine($"soro {args[0]}: {e.Message}");
+    return 1;
+}

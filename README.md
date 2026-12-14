@@ -5,7 +5,7 @@
 <p align="center"><b>A CSV file of any size, as a spreadsheet in VS Code. Logs and JSON too, read as tables.<br>
 And a spreadsheet as code beside them, for you and your AI.</b></p>
 
-> Soro is an early preview (0.1). Install it from the
+> Soro is an early preview. Install it from the
 > [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=yotsuda.soro).
 
 ![A CSV file of a million rows, open as a spreadsheet](editors/vscode/media/screenshots/grid.png)

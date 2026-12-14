@@ -532,10 +532,58 @@ public sealed partial class Workbook
     }
 
     /// <summary>The names of a table's columns, as a finding lists them.</summary>
-    string ColumnNames(TableData t)
+    /// Of a table of many columns (rows of JSON: 401 of them, some thousands of letters in every finding), those whose
+    /// names are nearest the one asked for, the first few, and how many there are.
+    string ColumnNames(TableData t, string? wanted = null)
     {
         Listed(FactKey.Columns, t);
-        return string.Join(", ", t.Columns.Select(c => c.Name));
+        const int all = 40, first = 12, alike = 5;
+        if (t.Columns.Count <= all) return string.Join(", ", t.Columns.Select(c => c.Name));
+        var names = t.Columns.Select(c => c.Name).ToList();
+        List<string> near = wanted == null ? [] : [.. names.Select((n, i) => (n, i, far: Far(wanted, n))).Where(x => x.far >= 0).OrderBy(x => x.far).ThenBy(x => x.i).Take(alike).Select(x => x.n)];
+        return (near.Count > 0 ? $"like '{wanted}': {string.Join(", ", near)}; " : "")
+            + $"the first of {names.Count:#,0}: {string.Join(", ", names.Where(n => !near.Contains(n)).Take(first))}, …";
+    }
+
+    // How far a name is from the one asked for: 0 when one holds the other, else the letters to change, up to a third of
+    // them (two at least); -1: not alike.
+    static int Far(string wanted, string name)
+    {
+        if (wanted.Length == 0 || name.Length == 0) return -1;
+        if (name.Contains(wanted, StringComparison.OrdinalIgnoreCase) || wanted.Contains(name, StringComparison.OrdinalIgnoreCase)) return 0;
+        int most = Math.Max(2, wanted.Length / 3);
+        if (Math.Abs(wanted.Length - name.Length) > most) return -1;
+        var row = new int[name.Length + 1];
+        for (int j = 0; j <= name.Length; j++) row[j] = j;
+        for (int i = 1; i <= wanted.Length; i++)
+        {
+            int diagonal = row[0];
+            row[0] = i;
+            for (int j = 1; j <= name.Length; j++)
+            {
+                int above = row[j];
+                row[j] = Math.Min(Math.Min(row[j] + 1, row[j - 1] + 1), diagonal + (char.ToLowerInvariant(wanted[i - 1]) == char.ToLowerInvariant(name[j - 1]) ? 0 : 1));
+                diagonal = above;
+            }
+        }
+        return row[name.Length] <= most ? row[name.Length] : -1;
+    }
+
+    /// <summary>Said after a name a table does not have: its sources that have it (with how to read it here), else the other tables that do.</summary>
+    string Elsewhere(TableData here, string name) => OfSources(here, name) is { Length: > 0 } ofSources ? ofSources : InOthers(here, name);
+
+    /// <summary>Said after a name a table does not have: the other tables that have a column of that name.</summary>
+    string InOthers(TableData? here, string name)
+    {
+        _ = TableNames();
+        var having = new List<string>();
+        foreach (var other in _tables.Values)
+        {
+            if (other == here || !other.Built) continue;
+            Listed(FactKey.Columns, other);
+            if (other.Columns.Any(c => c.Name == name)) having.Add($"'{other.Name}'");
+        }
+        return having.Count == 0 ? "" : $"; '{name}' is a column of {string.Join(", ", having.Take(4))}{(having.Count > 4 ? $" and {having.Count - 4} more" : "")}";
     }
 
     /// <summary>The names of the book's tables, as a finding lists them.</summary>

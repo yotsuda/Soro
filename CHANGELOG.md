@@ -4,6 +4,31 @@ Notable changes to Soro are recorded here, newest first. Release notes are taken
 the topmost section is the version being tagged, and the release workflow attaches that section
 to the GitHub Release as it is.
 
+## 0.2.1
+
+What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
+
+- `[book]` **Times of two zones in one table of several sources**: a column the book says is a `datetime` is looked
+  at for its zones as one without a type is. Times written with `Z` in such a column stood beside times of `+09:00` by
+  their own clock, nine hours off, and nothing said so. **A book's answers change** where it put such columns
+  together (and one that added `+ 9h` by hand now adds it twice: take it out).
+- `[book]` `countDistinct` counts apart what `=` does not call the same: the text `1` and the number 1, 1 円 and 1 ドル.
+  A sum, an average and the like no longer add up two units after a sum of nothing.
+- `[book]` A table of several sources whose first line is changed (a source more, the sources in another order) while
+  the book is open is what it is opened anew: it threw, or read each source by another's formula. So is a cell that
+  names a row by a key that is a mistake, when the table's key column goes.
+- `[book]` Findings that say more, or less: a name a table of many columns does not have is answered with the names like
+  it and the tables that have it, not all 401 columns; `\"` in a text with how a quote is written (`""`, `\x22` in a
+  pattern); `where SOURCE.COLUMN` that is empty in the rows of the other sources with what to write (`?? false`);
+  `col` written twice in a question with the comma.
+- `[mcp]` `soro_solve` and `soro_editRows` write only in the folders the client works in, as `soro_proposeBook` and
+  `soro_export` do: `soro_editRows` by the file it writes, which a book's `from` may put anywhere.
+- `[mcp]` `soro_inspectFile` reads a robot's log whose lines under the time begin with `[`.
+- `[cli]` An option a command does not have is refused (`check --jsoon` ended well without JSON, `export BOOK --forc`
+  wrote a file named `--forc`); `export` writes an `.xlsx` and nothing else; `--help`, `--version`.
+- `[lsp]` Findings are sent with the version of the text they are of; a book closed while it is calculated is given up.
+- An export beside another no longer says, now and then, that a file Soro wrote was made otherwise.
+
 ## 0.2.0
 
 Logs, mostly: twenty-seven more trials of reading real ones (a robot's, Windows' own, a game client's) each left

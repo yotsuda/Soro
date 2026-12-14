@@ -1540,7 +1540,7 @@ public sealed partial class Workbook
                     : "";
                 Error("SR233", failed.Error is { } e
                     ? $"`where {where.Text}` cannot be told for {which}: {e}{after}"
-                    : $"`where {where.Text}` must come to true or false for each row, but it is {failed.Kind} for {which}", t.Decl.WhereAt, t.Name);
+                    : $"`where {where.Text}` must come to true or false for each row, but it is {failed.Kind} for {which}{EmptyOfOthers(where, source, failed.Kind)}", t.Decl.WhereAt, t.Name);
             }
         }
         else for (int r = 0; r < source.RowCount; r++) rows.Add(r);
@@ -2234,11 +2234,39 @@ public sealed partial class Workbook
 
 
 
+    // `where combined.失敗` over a table of several sources: a column of one source is empty in the rows of the others,
+    // and an empty cell is neither true nor false. What to write is said (four columns `= combined.失敗 ?? false` were
+    // made to get round it); that it is not so there is for the book to say, not read into it.
+    string EmptyOfOthers(Formula where, TableData source, string? kind)
+    {
+        if (kind != "empty") return "";
+        string? found = null;
+        void Visit(Expr? e)
+        {
+            switch (e)
+            {
+                case PathExpr { Segs: [NameSeg alias, NameSeg column] } when found == null && source.Decl.Parts.Any(p => p.Alias == alias.Name): found = $"{alias.Name}.{column.Name}"; break;
+                case UnaryExpr u: Visit(u.Operand); break;
+                case BinaryExpr b: Visit(b.Left); Visit(b.Right); break;
+            }
+        }
+        Visit(where.Root);
+        return found == null ? ": to count an empty one as not so, `A ?? false`"
+            : $": '{found}' is empty in the rows of the other sources of '{source.Name}'; to count those as not so, `{found} ?? false`";
+    }
+
     // Of a table of several sources, the sources that have a column it has not, said with how it is named: `版` of
     // robot alone is `robot.版` there (DESIGN.md §11.108). Empty when none has (or the table has no sources).
     string OfSources(TableData t, string name)
     {
-        var having = t.Decl.Parts.Where(p => _keyed.TryGetValue($"{t.Key}/part {p.Alias}", out var part) && part.Find(name) != null).Select(p => p.Alias).ToList();
+        // (Which of the sources have it is of their columns, and no cell of theirs is read for it: noted, or with the
+        // column gone from one of them (its line under `col` made a comment) that source went on being named.)
+        bool Has(TableData part)
+        {
+            Listed(FactKey.Columns, part);
+            return part.Lookup(name) != null;
+        }
+        var having = t.Decl.Parts.Where(p => _keyed.TryGetValue($"{t.Key}/part {p.Alias}", out var part) && Has(part)).Select(p => p.Alias).ToList();
         return having.Count == 0 ? "" : $"; '{name}' is a column of {string.Join(", ", having)}: `{having[0]}.{name}` here (empty in the rows of the others), or `col {name}?`, a column here too";
     }
 

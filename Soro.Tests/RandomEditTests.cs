@@ -731,9 +731,37 @@ public class RandomEditTests
                     lines.Insert(end, line);
                     return Joined();
                 }
-                // A block more, at the end of the book or at its top.
-                string block = rng.Next(12) switch
+                // The first line of a table of several sources, the lines under it as they were: its sources the other way
+                // round, their names changed about, one less, one more. (None in the book yet: such a table is written.)
+                int more = rng.Next(14);
+                if (more == 13)
                 {
+                    var heads = Enumerable.Range(0, lines.Count).Where(i => Regex.IsMatch(lines[i], @"^table \S+ from \S+ as \S+(, \S+ as \S+)+$")).ToList();
+                    if (heads.Count > 0)
+                    {
+                        int head = heads[rng.Next(heads.Count)];
+                        int from = lines[head].IndexOf(" from ", StringComparison.Ordinal) + 6;
+                        var parts = lines[head][from..].Split(", ").ToList();
+                        switch (rng.Next(4))
+                        {
+                            case 0: parts.Reverse(); break;
+                            case 1:
+                                string[] a = parts[0].Split(" as "), b = parts[1].Split(" as ");
+                                (parts[0], parts[1]) = ($"{a[0]} as {b[1]}", $"{b[0]} as {a[1]}");
+                                break;
+                            case 2: parts.RemoveAt(rng.Next(parts.Count)); break;
+                            default: parts.Insert(rng.Next(parts.Count + 1), $"{u.Name} as {Name("s")}"); break;
+                        }
+                        what = $"line {head + 1}: the sources of the table are now {string.Join(", ", parts)}";
+                        lines[head] = lines[head][..from] + string.Join(", ", parts);
+                        return Joined();
+                    }
+                    more = 12;
+                }
+                // A block more, at the end of the book or at its top.
+                string block = more switch
+                {
+                    12 => $"table {Name("t")} from {t.Name} as p, {u.Name} as q\n  col k\n    p = {c}\n    q = {d}\n  col {Name("f")}\n    q = {d} != empty",
                     0 => $"pivot {Name("p")} from {t.Name}\n  rows {c}\n  across {c2}\n  cell count()\n  col n = count()\n  total cell, n",
                     1 => $"pivot {Name("p")} from {t.Name}\n  rows {c}, {c2}\n  col n = count()\n  col most = max({Col(t)})",
                     2 => $"table {Name("t")} from {t.Name}\n  where {c} != empty\n  sort {c2} desc\n  top {2 + rng.Next(6)}",

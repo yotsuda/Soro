@@ -141,6 +141,9 @@ public sealed partial class Workbook
         foreach (var part in TopLevelParts(after[..end]))
         {
             if (Regex.Match(part, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$") is not { Success: true } named) return (head.Groups[1].Value, columns, "", $"cannot read `{part}`: {ColHow}");
+            // (`col A = … col B = …`: the second `col` was read into the formula of the first, "unexpected 'col'".)
+            if (TopLevel(" " + part + " ", " col ") >= 0 && Regex.IsMatch(part, @"\scol\s+[\p{L}_][\p{L}\p{Nd}_]*\s*=(?!=)"))
+                return (head.Groups[1].Value, columns, "", $"`col` is written once, and a comma stands between its columns: {ColHow}");
             columns.Add((named.Groups[1].Value, named.Groups[2].Value.Trim()));
         }
         return (head.Groups[1].Value, columns, after[end..].TrimEnd(), null);

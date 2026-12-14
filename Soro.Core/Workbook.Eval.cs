@@ -457,7 +457,7 @@ public sealed partial class Workbook
         // inside an aggregate over a table of that name, as 1b found: there it is that table's rows.)
         else if (!within && p.Segs.Count > 1 && p.Segs[1] is NameSeg ofPart && FromPart(ctx, head) is var (part, partRow))
         {
-            if (part.Find(ofPart.Name) is not { } partColumn) return Err("SR201", $"'{head}' has no column '{ofPart.Name}' (columns: {ColumnNames(part)})");
+            if (part.Find(ofPart.Name) is not { } partColumn) return Err("SR201", $"'{head}' has no column '{ofPart.Name}' (columns: {ColumnNames(part, ofPart.Name)})");
             v = partRow < 0 ? EmptyValue.Instance : Read(part, partRow, partColumn);
             next = 2;
         }
@@ -488,7 +488,10 @@ public sealed partial class Workbook
                     foreach (var k in index.Keys)
                     {
                         var kv = Eval(k, ctx.Quiet());
-                        if (kv is ErrorValue) return kv;
+                        // (A key that cannot be worked out is said before the index is read, and it is said because the
+                        // table has a key: noted, or with the key gone (its column taken out of the file) the cell went
+                        // on saying this, where the book opened anew says the table has no key.)
+                        if (kv is ErrorValue) { KeysOf(table); return kv; }
                         parts.Add(KeyText(kv));
                     }
                     int row = FindRow(table, string.Join('\u001f', parts));
@@ -508,13 +511,13 @@ public sealed partial class Workbook
                     if (row == null)
                         return Err("SR207", $"'{head}.{name}.{ofSource.Name}' is a whole column: put it in an aggregate like max({head}.{name}.{ofSource.Name})");
                     var (of, ofRow) = PartOf(table, row.Row, name)!.Value;
-                    if (of.Find(ofSource.Name) is not { } ofColumn) return Err("SR201", $"'{name}' has no column '{ofSource.Name}' (columns: {ColumnNames(of)})");
+                    if (of.Find(ofSource.Name) is not { } ofColumn) return Err("SR201", $"'{name}' has no column '{ofSource.Name}' (columns: {ColumnNames(of, ofSource.Name)})");
                     v = ofRow < 0 ? EmptyValue.Instance : Read(of, ofRow, ofColumn);
                     next = 3;
                 }
                 else
                 {
-                    if (col == null) return Err("SR201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table)})");
+                    if (col == null) return Err("SR201", $"'{head}' has no column '{name}' (columns: {ColumnNames(table, name)}){InOthers(table, name)}");
                     Ctx? at = null;
                     for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
                     if (at == null)
@@ -539,13 +542,13 @@ public sealed partial class Workbook
             // it, in a condition too, when no column is called so. DESIGN.md §11.154.)
             if (head == "at" && p.Segs.Count == 1 && ctx.Table != null) return PlaceName(ctx.Table, ctx.Row) is { Length: > 0 } place ? new TextValue(place) : EmptyValue.Instance;
             var known = new List<string>();
-            if (ctx.Table != null) known.Add($"columns of '{ctx.Table.Name}': {ColumnNames(ctx.Table)}");
+            if (ctx.Table != null) known.Add($"columns of '{ctx.Table.Name}': {ColumnNames(ctx.Table, head)}");
             // (Asked whether there are any or not: the first value written is one the finding lists from then on.)
             if (ValueNames() is { Length: > 0 } values) known.Add($"values: {values}");
             known.Add($"tables: {TableNames()}");
             // (What other languages call nothing is `empty` here: DESIGN.md §11.95.)
             if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"an empty cell is `empty` in Soro: A = empty, A != empty, A ?? 0");
-            return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)}){(ctx.Table == null ? "" : OfSources(ctx.Table, head))}");
+            return Err("SR201", $"unknown name '{head}' ({string.Join("; ", known)}){(ctx.Table == null ? "" : Elsewhere(ctx.Table, head))}");
         }
 
         for (int first = next; next < p.Segs.Count; next++)
@@ -608,7 +611,7 @@ public sealed partial class Workbook
         // first column of times), whatever it is named there: `時刻` in one table and `timeStamp` in another were two
         // ways to write one thing on a page of marks of both. DESIGN.md §11.143.
         if (col == null && name == "time") return TimeOf(of) is { } time ? Read(of, rv.Row, time) : Err("SR201", $"'{of.Name}' has no column of times for `.time` (columns: {ColumnNames(of)}): say which with `time COLUMN` under it");
-        if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}' (columns: {ColumnNames(of)}){OfSources(of, name)}");
+        if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}' (columns: {ColumnNames(of, name)}){Elsewhere(of, name)}");
         return Read(of, rv.Row, col);
     }
 
@@ -2045,6 +2048,8 @@ public sealed partial class Workbook
             // (Of a pair: what was found of the row that ends, or no row, where nothing was. DESIGN.md §11.135.)
             case "ended":
             {
+                // (The lines of a `pair` write it; written by hand without its one value, it threw.)
+                if (c.Args.Count != 1) return Count("ended(VALUE)");
                 var v = Eval(c.Args[0], ctx);
                 return v is EmptyValue ? EmptyValue.NoRow : v;
             }
@@ -3150,8 +3155,9 @@ public sealed partial class Workbook
         // How many of them are numbers: a cell that is empty or holds a text is not one, and is no mistake here.
         if (call.Name == "countn") return new NumberValue(values.Count(v => v is NumberValue), Unit.None);
         // How many different values there are (on how many days, in how many jobs): an empty cell is none of them, as for
-        // count; 1 and 1.0 are one, as `=` says (DESIGN.md §11.101).
-        if (call.Name == "countDistinct") return new NumberValue(values.Select(KeyText).Distinct().Count(), Unit.None);
+        // count; 1 and 1.0 are one, as `=` says (DESIGN.md §11.101). What `=` does not call the same are two, as `only`
+        // has them: the text "1" and the number 1, 1 円 and 1 ドル.
+        if (call.Name == "countDistinct") return new NumberValue(values.Select(v => Kind(v) + "\u001d" + KeyText(v)).Distinct(StringComparer.Ordinal).Count(), Unit.None);
 
         var text = ctx.Formula.Slice(call.Arg!);
         // What picks one of the values (the largest, the middle one, the 95th in a hundred) picks among those there are: an
@@ -3316,12 +3322,16 @@ public sealed partial class Workbook
             })));
         }
 
+        // (Each against the first that says a unit: against the first of them all, a zero that came from adding nothing,
+        // which agrees with every unit, let 円 and ドル after it be added up.)
         var numbers = new List<NumberValue>();
+        NumberValue? said = null;
         foreach (var v in values)
         {
             if (v is not NumberValue n) return Err("SR303", $"{name} needs numbers, but '{text}' is {Kind(v)}");
-            if (numbers.Count > 0 && !Unit.Compatible(numbers[0].Unit, n.Unit))
-                return Err("SR302", $"{name} cannot mix {Kind(numbers[0])} and {Kind(n)} in '{text}'");
+            if (said != null && !Unit.Compatible(said.Unit, n.Unit))
+                return Err("SR302", $"{name} cannot mix {Kind(said)} and {Kind(n)} in '{text}'");
+            if (!n.Unit.IsAny) said ??= n;
             numbers.Add(n);
         }
 

@@ -30,7 +30,12 @@ public sealed partial class Server
         {
             if (version is { } v && v != doc.Version) return;
             if (mine.Stop.IsCancellationRequested) return;       // asked for anew since: that one calculates it
-            var text = doc.Text;
+            // (The text with its version, the two of one moment: the findings are said of the version they are of. With
+            // the version asked for when they were sent, those of a text typed on meanwhile were said of the new one.)
+            string text;
+            int asOf;
+            lock (doc) (text, asOf) = (doc.Text, doc.Version);
+            if (doc.Closed) return;
             // The CSV files open in the editor are read as they stand there, saved or not. The book is calculated from the
             // one before: what neither its lines nor the files it read changed is taken as it was (DESIGN.md §11.3), a mark
             // or a word of a text in a moment, a cell typed in a file with the rows about it.
@@ -77,7 +82,7 @@ public sealed partial class Server
                     string said = $"Calculating this book was given up after {CalculationLimit.TotalSeconds:N0} seconds. Something in it makes very much: a pivot over a column of very many values, a join that pairs every row with every row, a file of very many rows read whole. Take the last change back, make it smaller, or calculate it again with no time limit.";
                     await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new
                     {
-                        uri = doc.Uri, version = doc.Version,
+                        uri = doc.Uri, version = asOf,
                         diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "SR190", source = "Soro", message = said } },
                     });
                     // The notice holds a button for it: the editor waits for no answer, and the gate is not held while it is shown.
@@ -92,12 +97,13 @@ public sealed partial class Server
                     string said = $"Soro could not calculate this book ({e.GetType().Name}: {e.Message}). What is shown is the book as it was before. This is a fault of Soro, not of the book.";
                     await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new
                     {
-                        uri = doc.Uri, version = doc.Version,
+                        uri = doc.Uri, version = asOf,
                         diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "SR191", source = "Soro", message = said } },
                     });
                     return;
                 }
             }
+            if (doc.Closed) return;
             doc.Rewritten(doc.Book, book);
             doc.Book = book;
             doc.Unfinished = null;
@@ -119,7 +125,7 @@ public sealed partial class Server
                     source = "Soro",
                     message = d.Table == null ? d.Message : $"{d.Message} ({(d.Column == null ? d.Table : $"{d.Table}.{d.Column}")})",
                 }).ToArray();
-                return rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri = doc.Uri, version = doc.Version, diagnostics });
+                return rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri = doc.Uri, version = asOf, diagnostics });
             }
             await Findings();
             // The preview, at once. (Typed fast, the versions in between are not shown one by one: each letter gives the

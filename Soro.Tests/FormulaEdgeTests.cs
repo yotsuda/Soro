@@ -119,6 +119,129 @@ public class FormulaEdgeTests
     }
 
 
+    [Theory]
+    [InlineData("match(a, \"With exception: ([^\\\"]+)\")")]            // the text ends at \", and the last quote opens one
+    [InlineData("match(a, \"(\\\"key\\\"[\\s\\S]{0,700})\")")]          // the \ of the second \" stands outside any text
+    public void A_quote_written_with_a_backslash_is_answered_with_how_a_quote_is_written(string formula)
+    {
+        var said = Assert.Throws<SyntaxException>(() => ExprParser.Parse(formula));
+        Assert.Contains("written twice", said.Message);
+        Assert.Contains("\\x22", said.Message);
+    }
+
+    [Fact]
+    public void A_name_a_table_of_many_columns_does_not_have_is_said_with_the_names_like_it_and_the_tables_that_have_it()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "wide.csv"), string.Join(",", Enumerable.Range(1, 60).Select(i => $"n{i}")) + ",content_text\n" + string.Join(",", Enumerable.Repeat("1", 61)) + "\n");
+        var wb = new Workbook("table wide from wide.csv\ntable all\n  col content\n  - x\n", dir);
+        var said = wb.Query("wide show n1 where content has \"x\"");
+        Assert.Contains("like 'content': content_text", said);
+        Assert.Contains("the first of 61: n1, n2,", said);
+        Assert.DoesNotContain("n40", said);
+        Assert.Contains("'content' is a column of 'all'", said);
+        // (A table of few columns lists them all, as it did.)
+        Assert.Contains("columns of 'all': content", wb.Query("all show content where nothing = 1"));
+    }
+
+    [Fact]
+    public void Times_of_a_column_the_book_says_is_a_datetime_are_moved_to_the_zone_of_a_table_of_several_sources_too()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "ts,msg\n2026-12-08T09:44:21.551Z,utc\n");
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "ts,msg\n2026-12-08T18:44:21.000+09:00,jst\n");
+        // (With and without the type: the same.)
+        foreach (var typed in new[] { "  col ts : datetime\n", "" })
+        {
+            var wb = new Workbook("table a from a.csv\n" + typed + "table b from b.csv\ntable all from a as a, b as b\n  zone +09:00\n  sort ts\n", dir);
+            Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error || d.Code == "SR228");
+            var said = wb.Query("all show ts, msg");
+            Assert.Contains("18:44:21.551", said);
+            Assert.DoesNotContain("09:44:21", said);
+            Assert.True(said.IndexOf("jst", StringComparison.Ordinal) < said.IndexOf("utc", StringComparison.Ordinal), said);
+        }
+        // (In one table, times of two zones are said, whether the book says the type or not.)
+        File.WriteAllText(Path.Combine(dir, "c.csv"), "ts\n2026-12-08T09:44:21Z\n2026-12-08T18:44:22+09:00\n");
+        Assert.Contains(new Workbook("table c from c.csv\n  col ts : datetime\n", dir).Diagnostics, d => d.Code == "SR228");
+    }
+
+    [Fact]
+    public void A_condition_of_one_source_s_column_empty_in_the_rows_of_the_others_is_said_with_what_to_write()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "id,bad\n1,true\n2,false\n");
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "id\n3\n");
+        const string book = "table a from a.csv\ntable b from b.csv\ntable all from a as a, b as b\ntable those from all\n";
+        var said = new Workbook(book + "  where a.bad\n", dir).Diagnostics.Single(d => d.Code == "SR233").Message;
+        Assert.Contains("'a.bad' is empty in the rows of the other sources of 'all'", said);
+        Assert.Contains("`a.bad ?? false`", said);
+        var so = new Workbook(book + "  where a.bad ?? false\n", dir);
+        Assert.DoesNotContain(so.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(1, so.FindTable("those")!.RowCount);
+    }
+
+    [Fact]
+    public void After_and_before_of_an_aggregate_within_an_aggregate_are_told_by_the_row_that_asks()
+    {
+        // (Soro-Lab F0003 took `時刻` here for the row looked at, each row held against itself. It is the row of robot
+        // that asks: one timeout has a cancel within a second of it, the other has none.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "robot.csv"), "時刻,内容\n2027-01-01 10:00:00,timeout\n2027-01-01 11:00:00,timeout\n2027-01-01 12:00:00,other\n");
+        File.WriteAllText(Path.Combine(dir, "uw.csv"), "時刻,内容\n2027-01-01 10:00:00.500,cancel\n2027-01-01 12:30:00,cancel\n");
+        var wb = new Workbook("table robot from robot.csv\ntable uw from uw.csv\n", dir);
+        Assert.EndsWith("=> 1", wb.Query("count(robot where 内容 has \"timeout\" and not any(uw where 内容 has \"cancel\" after 時刻 - 1s before 時刻 + 1s))"));
+    }
+
+    [Fact]
+    public void The_columns_of_a_question_written_with_col_twice_are_answered_with_the_comma()
+    {
+        var wb = Book("table t\n  col a\n  - 1\n");
+        Assert.Contains("a comma stands between its columns", wb.Query("t col x = a * 2 col y = a * 3 show x, y"));
+        Assert.Contains("3", wb.Query("t col x = a * 2, y = a * 3 show x, y"));
+    }
+
+    [Fact]
+    public void Ended_written_by_hand_without_its_value_is_a_finding_and_nothing_is_thrown()
+    {
+        var wb = Book("value a = ended()\nvalue b = ended(1, 2)\nvalue c = 1");
+        Assert.Equal(2, wb.Diagnostics.Count(d => d.Code == "SR216" && d.Message.Contains("ended(VALUE)")));
+        Assert.Equal(new NumberValue(1, Unit.None), wb.Evaluate("c"));
+    }
+
+    [Fact]
+    public void Values_that_are_not_equal_are_counted_apart_one_yen_and_one_dollar()
+    {
+        var wb = Book("""
+            table 払い
+              col 円払い : 円
+              col ドル払い : ドル
+              col 額 = if(円払い != empty, 円払い, ドル払い)
+              - 1,
+              - , 1
+              - 1,
+            value 何通り = countDistinct(払い.額)
+            """);
+        Assert.Equal(new NumberValue(2, Unit.None), wb.Evaluate("何通り"));
+    }
+
+    [Fact]
+    public void A_sum_of_nothing_before_them_does_not_let_two_units_be_added_up()
+    {
+        var wb = Book("""
+            table 無
+              col n
+            table 払い
+              col 円払い : 円
+              col ドル払い : ドル
+              col 額 = if(円払い != empty, 円払い, if(ドル払い != empty, ドル払い, sum(無.n)))
+              - ,
+              - 1,
+              - , 1
+            value 合計 = sum(払い.額)
+            """);
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR302" && d.Message.Contains("cannot mix"));
+    }
+
     [Fact]
     public void A_formula_of_a_column_declared_int_that_gives_no_whole_number_is_an_error()
     {

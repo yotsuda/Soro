@@ -783,6 +783,60 @@ public class EditsOfEachKindTests
             """, ("data.csv", "n,word\n1,x\n2,y\n3,z\n")).Clean()
             .File("data.csv", "2,y", "20,y").File("data.csv", "1,x\n", "").File("data.csv", "", "4,w\n").Back();
 
+    // The first line of a table of several sources, with the lines of its columns as they were: a source more, the
+    // sources the other way round, one alone. (A column made for the sources there were was kept for those there are.)
+    [Theory, MemberData(nameof(Hows))]
+    public void The_sources_of_a_table_of_several_one_more_another_order_one_less(string how) =>
+        new Edited(how, """
+            table a from a.csv
+            table b from b.csv
+            table c from c.csv
+            table all from a as a, b as b
+              col n = n * 2
+              col word
+                b = upper(word)
+              col side
+                a = "A"
+                b = "B"
+            pivot bySide from all
+              rows side
+              col sum = sum(n)
+            """, ("a.csv", "n,word\n1,x\n2,y\n"), ("b.csv", "n,word\n10,p\n20,q\n"), ("c.csv", "n,word\n100,s\n")).Clean()
+            .Book("from a as a, b as b\n", "from a as a, b as b, c as c\n")
+            .Book("from a as a, b as b, c as c\n", "from b as b, a as a\n")
+            .Book("from b as b, a as a\n", "from c as b, b as a\n")
+            .Book("from c as b, b as a\n", "from a as a\n")
+            .Back();
+
+    // A row named by a key that cannot be worked out, of a table whose key column is then taken out of its file.
+    [Theory, MemberData(nameof(Hows))]
+    public void The_key_of_a_table_gone_where_a_row_was_named_by_a_key_that_is_a_mistake(string how) =>
+        new Edited(how, """
+            table orders from orders.csv
+            table targets from targets.csv
+              key region
+            pivot byProduct from orders
+              rows product
+              col target = targets[region].target
+            """, ("orders.csv", "region,product,qty\nEast,Pen,1\nWest,Pen,2\nEast,Desk,3\n"), ("targets.csv", "region,target\nEast,10\nWest,20\n")).Says("SR208")
+            .FileIs("targets.csv", "target\n10\n20\n").Says("SR211")
+            .Back();
+
+    // The lines that say where a section of a text begins and ends, the others as they were.
+    [Theory, MemberData(nameof(Hows))]
+    public void The_line_a_section_begins_with_and_the_line_it_ends_with(string how) =>
+        new Edited(how, """
+            table 節 from setup.log
+              begin ">>>  [{題}]"
+              end "<<<  [Exit"
+              col 行数 = lineCount()
+            value 節の数 = count(節)
+            """, ("setup.log", ">>>  [A]\none\n###  [B]\ntwo\n<<<  [Exit status: 0]\nbetween\n===  [Done]\n>>>  [C]\nthree\n<<<  [Exit status: 1]\n")).Clean()
+            .Book("begin \">>>  [{題}]\"", "begin \"###  [{題}]\"")
+            .Book("end \"<<<  [Exit\"", "end \"===  [Done\"")
+            .Book("  end \"===  [Done\"\n", "")
+            .Back();
+
     // What the margin of the book says of every table and every text: how a time and a length of time are said where a
     // text quotes them, the zone of the times, the folder the files are in. And a `pair`, whose rows are of two rows of
     // its source each: one that closes as the log grows, and opens again.

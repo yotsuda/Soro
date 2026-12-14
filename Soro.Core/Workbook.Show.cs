@@ -101,7 +101,7 @@ public sealed partial class Workbook
     Column? ColumnOf(TableData t, string name, Statement? line)
     {
         if (t.Find(name) is { } c) return c;
-        Error("SR201", $"unknown column '{name}' in '{t.Name}' (columns: {string.Join(", ", t.Columns.Select(x => x.Name))})", line, t.Name);
+        Error("SR201", $"unknown column '{name}' in '{t.Name}' (columns: {ColumnNames(t, name)})", line, t.Name);
         return null;
     }
 
