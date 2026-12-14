@@ -696,14 +696,17 @@ result with its error, and what does not fit said.
 1. `soro_inspectFile` each file. A heading with a unit, `長さ(cm)`, is named in the book with its unit:
    `col 長さ from "長さ(cm)" : cm` (the draft writes these lines). Give every column its unit, seconds
    too (`: s`): what is calculated of them then has its unit (`周期 ^ 2` is in s², a slope in s²/m). Into
-   another unit of its kind with `in`: `col L = 長さ in m`.
+   another unit of its kind with `in`: `col L = 長さ in m`. A value of seconds to set beside such a
+   column (a tolerance), `value 許容差 = 0.5s in s`: a number of seconds, shown `0.5 s` as the column's are
+   (`0.5s` alone is a length of time, shown `0:00:00.500` and `500ms`; it compares the same).
 2. What is measured several times on one row: `avg(一回目, 二回目, 三回目)`, which leaves out what is
    empty (a measurement not made); `countn(一回目, 二回目, 三回目)` says how many there were. Say in the
    report what was missing.
 3. A measurement that is wrong (counted 9 for 10): find it with a column (`col 数え間違い = abs(二回目 -
    median(一回目, 二回目, 三回目)) > 1s`), make it empty (`col 使う二回目 = if(数え間違い, empty, 二回目)`)
    and average what is left, or leave its row out of the fit (`where not 数え間違い`); say so in the
-   report. Ask the user before you leave out a measurement on your own judgment.
+   report. Ask the user before you leave out a measurement on your own judgment. `soro_inspectFile`
+   says a value far from the others of its row, and the lines of empty cells.
 4. `fit NAME from TABLE` with `y` and `x` (section 6.1 of `write`): `.slope`, `.intercept`, `.r`, their
    errors, `.at(x)`, `.xAt(y)`. Not sums written by hand. A result of the slope as a `value` with
    its error (`value g = 4 * pi() ^ 2 / 直線.slope`, `value gの誤差 = g * 直線.slopeError / 直線.slope`),
@@ -711,7 +714,11 @@ result with its error, and what does not fit said.
 5. Read off a line beyond its points, the number comes with SR309: say in the report that it is
    extrapolated, or ask for a measurement further out.
 6. A `kind scatter` with `fit NAME` under it, `xlabel` and `ylabel` with the units, and a `page` that
-   quotes the line (`{{ 直線 }}`), the result (`{{ g }} ± {{ gの誤差 }}`) and the chart.
+   quotes the line (`{{ 直線 }}`), the result (`{{ g }} ± {{ gの誤差 }}`) and the chart. A table quoted
+   is headed as the report wants it, `{{ 振り子 show "糸の長さ L / m" = text(L, "0.00"), "T² / s²" = T2 }}`.
+   What leaving a measurement out changes: a `scenario` with the switch the other way, and in the page
+   `{{ g in 外れ値も入れた場合 }}`. A number in the page is quoted, not typed (SR268, SR270, SR272); one
+   that is none of the data, `{{ "20 倍" }}`.
 
 The sample `samples/measure` is such a book.
 
