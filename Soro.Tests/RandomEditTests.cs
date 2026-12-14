@@ -696,7 +696,7 @@ public class RandomEditTests
                     while (end < lines.Count && lines[end].Length > 0 && (char.IsWhiteSpace(lines[end][0]) || lines[end].StartsWith("//"))) end++;
                     string value = t.RowCount > 0 && t.Find(c) is { } column ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), column)) : "1";
                     bool pivot = lines[head].StartsWith("pivot");
-                    string line = rng.Next(pivot ? 6 : 25) switch
+                    string line = rng.Next(pivot ? 6 : 27) switch
                     {
                         0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} != empty)" : $"{c} = empty")}",
                         1 => $"  sort {c}{(rng.Next(2) == 0 ? " desc" : "")}",
@@ -723,6 +723,8 @@ public class RandomEditTests
                         22 => $"  col {Name("f")} = count({u.Name}.{d} where {d} = {c})",
                         23 => $"  col {Name("f")} = count({u.Name}.{d} where {d} > {c})",
                         24 => $"  col {Name("f")} = first({u.Name} where {d} != empty after {c}).{d}",
+                        25 => $"  col {Name("f")} = sum({u.Name}.{d} where {d} >= {c} and {Col(u)} = {c2})",
+                        26 => $"  col {Name("f")} = count(where {c} > avg({c}))",
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
                     };
                     what = $"under {t.Name}: {line.Trim()}";
@@ -815,6 +817,8 @@ public class RandomEditTests
               col rank = count(where price > floor)
               col nextDear = first(items where dear after at).id
               col earlier = count(items before at within 30min)
+              col soonSum = sum(qty after at within 2h)
+              col above = count(where price > avg(price by kind))
               col dearSum = sum(amount where dear)
               total qty, amount
               check price > 0
@@ -861,6 +865,9 @@ public class RandomEditTests
               col total = sum(items.amount by kind)
               col dearest = max(items.price by kind)
               col heavier = count(items.id where qty > weight)
+              col heavySum = sum(items.amount where qty >= weight)
+              col ofLabel = count(items.id where label = label2 and qty > weight)
+              col dearest2 = max(items.price where qty <= weight and label = label2)
               col light = first(items where qty <= weight and dear).id
               col named = count(items.id where label = label2)
               col label2 = label

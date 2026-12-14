@@ -1321,6 +1321,8 @@ public sealed partial class Workbook
             }
         }
         public int Count => found.Count;
+        /// <summary>As they were found: in the order of what they were found by.</summary>
+        public ArraySegment<int> Found => found;
         public int this[int index] => InOrder[index];
         /// <summary>The first of them in the table's order, and the last (there is one).</summary>
         public int First => found.Min();
@@ -1505,6 +1507,353 @@ public sealed partial class Workbook
         if (from >= to) return [];
         var found = new ArraySegment<int>(rows.Rows, from, to - from);
         return rows.InOrder ? found : new RowsApart(found);
+    }
+
+    // The rows of a table a condition keeps that holds its rows against the row that asks in more than one way: a column
+    // equal to something of it and another over something of it, two columns equal to two of its, a column and the
+    // time (`count(t.id where kind = mine and price > least)`, `first(t where gid = id and qty >= few after began)`).
+    // Found by one of them (a column that equals, when there is one: the fewest rows), and the others held against each
+    // row found, cell against value, with no formula read. DESIGN.md §11.175.
+    // Null: not told so (one way alone is KeptByMatch, KeptByOrder, KeptInTime), and what makes those null.
+    IReadOnlyList<int>? KeptByAsker(Expr where, Ctx ctx, TableData t)
+    {
+        if (t.Groups != null) return null;
+        List<(Column Column, Expr Asked)>? equals = null;
+        List<(Column Column, string Op, Expr Asked)>? bounds = null;
+        List<CallExpr>? moments = null;
+        List<Expr>? rest = null;
+        bool OfAsker(Expr e) => e switch
+        {
+            PathExpr { Segs: [NameSeg head, ..] } p => head.Name != "at" && head.Name != t.Name && t.Lookup(head.Name) == null && p.Segs.All(s => s is NameSeg)
+                && !t.Columns.Any(c => c.Alias == head.Name) && !HasPart(t, head.Name),
+            MemberExpr m => OfAsker(m.Of),
+            _ => false,
+        };
+        Column? OfRows(Expr e) => e is PathExpr { Segs: [NameSeg name] } && !_values.Has(name.Name) ? t.Lookup(name.Name) : null;
+        static string Turned(string op) => op switch { "<" => ">", "<=" => ">=", ">" => "<", _ => "<=" };
+        void Parts(Expr e)
+        {
+            if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
+            else if (e is BinaryExpr { Op: "=" } same && OfRows(same.Left) is { } left && OfAsker(same.Right)) (equals ??= []).Add((left, same.Right));
+            else if (e is BinaryExpr { Op: "=" } other && OfRows(other.Right) is { } right && OfAsker(other.Left)) (equals ??= []).Add((right, other.Left));
+            else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } over && OfRows(over.Left) is { } of && OfAsker(over.Right)) (bounds ??= []).Add((of, over.Op, over.Right));
+            else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } under && OfRows(under.Right) is { } by && OfAsker(under.Left)) (bounds ??= []).Add((by, Turned(under.Op), under.Left));
+            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } moment) (moments ??= []).Add(moment);
+            else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && (lasting.Args.Count == 1 || lasting.Args is [_, TextLit { Value: "next" }])) (moments ??= []).Add(lasting);
+            else (rest ??= []).Add(e);
+        }
+        Parts(where);
+        int ways = (equals?.Count ?? 0) + (bounds?.Select(b => b.Column).Distinct().Count() ?? 0) + (moments == null ? 0 : 1);
+        if (ways < 2) return null;
+        if (rest != null) foreach (var e in rest) if (!OfItsRows(t, e, ctx)) return null;
+        var time = moments == null ? null : TimeOf(t);
+        if (moments != null && time == null) return null;
+        Note(t.Rows);
+
+        // What the row that asks holds against each. (Read as each row would read it: see KeptByMatch.)
+        var quiet = ctx.Quiet();
+        var matched = new List<List<int>>();
+        var wanted = new List<Value>();
+        foreach (var (column, asked) in equals ?? [])
+        {
+            var here = Eval(asked, quiet);
+            if (here is ErrorValue or EmptyValue or TextValue { S.Length: 0 }) return null;
+            if (Matching(t, column, here) is not ({ } rows, _)) return null;
+            if (rows.Count == 0) return [];
+            matched.Add(rows);
+            wanted.Add(MatchKey(here));
+        }
+        // (Of each column held over or under: its cells as numbers, and from where to where they may be.)
+        var ranges = new List<(decimal?[] Cells, decimal From, bool FromToo, decimal To, bool ToToo)>();
+        foreach (var of in bounds?.GroupBy(b => b.Column) ?? [])
+        {
+            if (PlacedCells(t, of.Key) is not { } placed) return null;
+            decimal from = decimal.MinValue, to = decimal.MaxValue;
+            bool fromToo = true, toToo = true;
+            foreach (var (_, op, asked) in of)
+            {
+                var than = Eval(asked, quiet);
+                if (than is ErrorValue) return null;
+                if (than is EmptyValue) return ReferenceEquals(than, EmptyValue.Instance) ? [] : null;
+                if (placed.Sample == null) return [];
+                if (Order(placed.Sample, than) == null || Placed(than) is not { } at) return null;
+                if (op is ">" or ">=") { if (at > from || at == from && op == ">") (from, fromToo) = (at, op == ">="); }
+                else if (at < to || at == to && op == "<") (to, toToo) = (at, op == "<=");
+            }
+            ranges.Add((placed.Cells, from, fromToo, to, toToo));
+        }
+        // (Of the time: from which tick to which, both among them.)
+        long since = long.MinValue, until = long.MaxValue;
+        long[]? ticks = null;
+        if (moments != null)
+        {
+            if (TicksOf(t, time!) is not { } times) return null;
+            ticks = times;
+            foreach (var said in moments)
+            {
+                if (said.Name == "during")
+                {
+                    if (Lasting(said, ctx, out var atOnce) is not var (began, ended, next)) { if (atOnce is ErrorValue) return null; return []; }
+                    since = Math.Max(since, began.Ticks);
+                    if (ended is { } end) until = Math.Min(until, end.Ticks);
+                    else if (next is { } following) until = Math.Min(until, following.Ticks - 1);
+                    continue;
+                }
+                var than = Eval(said.Args[0], ctx);
+                if (than is EmptyValue) return [];
+                DateTime? moment = than is RowValue row && Of(row) is var named ? TimeOf(named) is { } column ? Moment(Read(named, row.Row, column)) : null : Moment(than);
+                if (moment is not { } at) return null;
+                long within = -1;
+                if (said.Args.Count == 2)
+                {
+                    if (Eval(said.Args[1], ctx) is not SpanValue { S: var span } || span < TimeSpan.Zero) return null;
+                    within = span.Ticks;
+                }
+                if (said.Name == "after")
+                {
+                    if (at.Ticks == long.MaxValue) return [];
+                    since = Math.Max(since, at.Ticks + 1);
+                    if (within >= 0 && at.Ticks <= long.MaxValue - within) until = Math.Min(until, at.Ticks + within);
+                }
+                else
+                {
+                    if (at.Ticks == long.MinValue) return [];
+                    until = Math.Min(until, at.Ticks - 1);
+                    if (within >= 0 && at.Ticks >= long.MinValue + within) since = Math.Max(since, at.Ticks - within);
+                }
+            }
+            if (since > until) return [];
+        }
+        bool[]? holds = null;
+        if (rest != null)
+        {
+            if (RestHolds(where, t, rest, ctx) is not { } kept) return null;
+            holds = kept;
+        }
+
+        // Columns that equal, and at most one thing more (a column over or under, or the time): the rows that hold the
+        // same in those columns are kept together, in the order of the other, once for the condition; those asked for
+        // are found among them by where the value falls. (By the column that equals alone, a column of five values
+        // left a fifth of the table to hold against every row that asked.)
+        if (matched.Count > 0 && ranges.Count + (ticks != null ? 1 : 0) <= 1)
+        {
+            var columns = equals!.Select(of => of.Column).ToArray();
+            var cells = ranges.Count == 1 ? ranges[0].Cells : null;
+            var groups = Together(where, t, columns, cells, cells == null ? ticks : null, holds);
+            if (!groups.TryGetValue([.. wanted], out var group)) return [];
+            int first = 0, end = group.Rows.Length;
+            if (cells != null)
+            {
+                var (_, from, fromToo, to, toToo) = ranges[0];
+                if (from != decimal.MinValue || !fromToo) first = Over(group.At, from, among: fromToo);
+                if (to != decimal.MaxValue || !toToo) end = Over(group.At, to, among: !toToo);
+            }
+            else if (ticks != null)
+            {
+                if (since != long.MinValue) first = Over(group.At, since, among: true);
+                if (until != long.MaxValue) end = Over(group.At, until, among: false);
+            }
+            if (first >= end) return [];
+            var some = new ArraySegment<int>(group.Rows, first, end - first);
+            return group.InOrder ? some : new RowsApart(some);
+        }
+
+        // The rows to look at: those of the column that equals with the fewest of them; with none that equals, those of
+        // the time asked for, found among the rows in the order of their times; else every row.
+        IReadOnlyList<int> among = matched.Count > 0 ? matched.MinBy(m => m.Count)! : new AllRows(t.RowCount);
+        bool apart = false;
+        if (matched.Count == 0 && ticks != null && InTimeOrder(t, ticks) is var (inOrder, theirs))
+        {
+            int first = Upto(inOrder, since), end = until == long.MaxValue ? inOrder.Length : Past(inOrder, until);
+            // (Rows with no time stand first there, at the least tick there is: none of them is asked for.)
+            first = Math.Max(first, Past(inOrder, long.MinValue));
+            if (first >= end) return [];
+            among = new ArraySegment<int>(theirs, first, end - first);
+            apart = true;
+        }
+        var others = matched.Where(m => !ReferenceEquals(m, among)).Select(m => new HashSet<int>(m)).ToList();
+        var found = new List<int>();
+        foreach (int r in among)
+        {
+            if (holds != null && !holds[r]) continue;
+            bool so = true;
+            foreach (var other in others) if (!other.Contains(r)) { so = false; break; }
+            if (!so) continue;
+            foreach (var (cells, from, fromToo, to, toToo) in ranges)
+                if (cells[r] is not { } cell || cell < from || cell == from && !fromToo || cell > to || cell == to && !toToo) { so = false; break; }
+            if (!so) continue;
+            if (ticks != null && (ticks[r] == long.MinValue || ticks[r] < since || ticks[r] > until)) continue;
+            found.Add(r);
+        }
+        if (apart) found.Sort();
+        return found;
+    }
+
+    // The rows of a table in the order of their times (of one time, in the table's), with the times. Found once for the table.
+    (long[] Ticks, int[] Rows) InTimeOrder(TableData t, long[] ticks)
+    {
+        lock (_inTimeOrder)
+        {
+            if (_inTimeOrder.TryGetValue(ticks, out var known)) return known;
+            var rows = Enumerable.Range(0, ticks.Length).ToArray();
+            var keys = (long[])ticks.Clone();
+            Array.Sort(keys, rows);     // (not stable; the rows found are put in the table's order after)
+            _inTimeOrder.Add(ticks, (keys, rows));
+            return (keys, rows);
+        }
+    }
+
+    readonly Dictionary<long[], (long[] Ticks, int[] Rows)> _inTimeOrder = new(ReferenceEqualityComparer.Instance);
+
+    // The rows a condition keeps together by what some of their columns hold (as what equals them is matched), each such
+    // group in the order of another column of theirs or of their times (of one value, in the table's order; with neither,
+    // in the table's order). Rows the rest of the condition leaves out, or with an empty cell among those, are in none.
+    // Made once for the condition.
+    Dictionary<Value[], RowsInOrder> Together(Expr where, TableData t, Column[] columns, decimal?[]? cells, long[]? ticks, bool[]? holds)
+    {
+        Calc? known;
+        lock (_together) _together.TryGetValue((where, t), out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                Note(t.Rows);
+                var groups = new Dictionary<Value[], List<(decimal At, int Row)>>(new SameValues());
+                for (int r = 0; r < t.RowCount; r++)
+                {
+                    Alive();
+                    if (holds != null && !holds[r]) continue;
+                    decimal at = 0;
+                    if (cells != null) { if (cells[r] is { } cell) at = cell; else continue; }
+                    else if (ticks != null) { if (ticks[r] == long.MinValue) continue; at = ticks[r]; }
+                    var key = new Value[columns.Length];
+                    bool whole = true;
+                    for (int i = 0; i < key.Length && whole; i++)
+                    {
+                        var held = Read(t, r, columns[i]);
+                        if (held is EmptyValue or ErrorValue) whole = false; else key[i] = MatchKey(held);
+                    }
+                    if (!whole) continue;
+                    if (!groups.TryGetValue(key, out var group)) groups[key] = group = [];
+                    group.Add((at, r));
+                }
+                var made = new Dictionary<Value[], RowsInOrder>(groups.Count, new SameValues());
+                foreach (var (key, group) in groups)
+                {
+                    bool inOrder = true;
+                    for (int i = 1; i < group.Count && inOrder; i++) inOrder = group[i].At >= group[i - 1].At;
+                    if (!inOrder) group.Sort();
+                    made[key] = new RowsInOrder([.. group.Select(g => g.At)], [.. group.Select(g => g.Row)], inOrder, null);
+                }
+                return made;
+            });
+            lock (_together) _together[(where, t)] = known;
+        }
+        else Recall(known);
+        return (Dictionary<Value[], RowsInOrder>)known.Made!;
+    }
+
+    readonly Dictionary<(Expr Where, TableData Table), Calc> _together = new();
+
+    // What is put in one order whatever is asked: a number, a moment, a length of time, a month, each as a number.
+    static decimal? Placed(Value v) => v switch
+    {
+        NumberValue n => n.N,
+        DateValue or DateTimeValue => Moment(v)!.Value.Ticks,
+        SpanValue s => s.S.Ticks,
+        MonthValue m => m.Year * 12 + m.Month,
+        _ => null,
+    };
+
+    static string PlacedAs(Value v) => v switch { NumberValue n => "number " + n.Unit, DateValue or DateTimeValue => "moment", SpanValue => "span", MonthValue => "month", _ => "" };
+
+    // The cells of a column as numbers to hold a value against (null: an empty cell), and one of them to tell what may be
+    // held against them (null: all empty). Null: a cell failed, or they are not all of one kind. Found once for the column.
+    (decimal?[] Cells, Value? Sample)? PlacedCells(TableData t, Column c)
+    {
+        Calc? known;
+        lock (_placedCells) _placedCells.TryGetValue((t, c), out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                Note(t.Rows);
+                var cells = new decimal?[t.RowCount];
+                Value? sample = null;
+                for (int r = 0; r < cells.Length; r++)
+                {
+                    Alive();
+                    var cell = Read(t, r, c);
+                    if (cell is EmptyValue) continue;
+                    if (Placed(cell) is not { } at || sample != null && PlacedAs(cell) != PlacedAs(sample)) return null;
+                    sample ??= cell;
+                    cells[r] = at;
+                }
+                return new Tuple<decimal?[], Value?>(cells, sample);
+            });
+            lock (_placedCells) _placedCells[(t, c)] = known;
+        }
+        else Recall(known);
+        return known.Made is Tuple<decimal?[], Value?> made ? (made.Item1, made.Item2) : null;
+    }
+
+    readonly Dictionary<(TableData Table, Column Column), Calc> _placedCells = new();
+
+    // The time of each row of a table, by its column of times, as ticks (the least there is: a row with no time).
+    long[]? TicksOf(TableData t, Column time)
+    {
+        Calc? known;
+        lock (_placedCells) _ticksOf.TryGetValue(t, out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                Note(t.Rows);
+                var ticks = new long[t.RowCount];
+                for (int r = 0; r < ticks.Length; r++)
+                {
+                    Alive();
+                    ticks[r] = Moment(Read(t, r, time)) is { } at ? at.Ticks : long.MinValue;
+                }
+                return ticks;
+            });
+            lock (_placedCells) _ticksOf[t] = known;
+        }
+        else Recall(known);
+        return (long[]?)known.Made;
+    }
+
+    readonly Dictionary<TableData, Calc> _ticksOf = new(ReferenceEqualityComparer.Instance);
+
+    // What the part of a condition that reads only the rows keeps of them, asked of each once for the condition. Null:
+    // on some row it is neither true nor false.
+    bool[]? RestHolds(Expr where, TableData t, List<Expr> rest, Ctx ctx)
+    {
+        Calc? known;
+        lock (_keptInTime) _keptByRest.TryGetValue((where, t), out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                Note(t.Rows);
+                var holds = new bool[t.RowCount];
+                for (int r = 0; r < holds.Length; r++)
+                {
+                    Alive();
+                    var on = ctx.Inner(t, r);
+                    holds[r] = true;
+                    foreach (var e in rest)
+                    {
+                        if (Chooses(Eval(e, on)) is not BoolValue { B: var so }) return null;
+                        if (!so) { holds[r] = false; break; }
+                    }
+                }
+                return holds;
+            });
+            lock (_keptInTime) _keptByRest[(where, t)] = known;
+        }
+        else Recall(known);
+        return known.Made as bool[];
     }
 
     // The rows a condition's rest keeps, by what a column of theirs holds, in order (of one value, by their place); a
@@ -1846,7 +2195,8 @@ public sealed partial class Workbook
 
     // Whether a condition of first() or last() reads nothing but the row of its table it is asked of: its columns, by
     // their names (none of them a column of a row asking around it), the values of the book, and what is written in
-    // it. Else (an aggregate, a column of the row asking) it may come to another row for each row that asks.
+    // it, and what is added up of the table's own rows. Else (a column of the row asking, another table) it may come to
+    // another row for each row that asks.
     bool OfItsRows(TableData t, Expr e, Ctx ctx) => e switch
     {
         NumberLit or TextLit or DateLit or DateTimeLit or SpanLit or MonthLit or BoolLit or EmptyLit => true,
@@ -1862,6 +2212,13 @@ public sealed partial class Workbook
         CallExpr { Name: "after" or "before", IsAggregate: false, Args: [var than, ..] } => than is DateLit or DateTimeLit,
         CallExpr { Name: "during", IsAggregate: false } => false,
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
+        // (What is added up of the table's own rows, `price > avg(price)`, `avg(price by kind)`, `prev(price)`: of the row
+        // it is asked of and the rows about it, whatever row asks. Not of another table, whose rows may read the row that
+        // asks; nor `first(TABLE …)`, which names one. Counted on each row, a condition with an average in it took the
+        // rows times the rows: 4,000 rows were not done in 25 seconds. DESIGN.md §11.175.)
+        CallExpr { IsAggregate: true, Name: not ("first" or "last") } inner =>
+            (inner.Arg == null || OfItsRows(t, inner.Arg, ctx)) && (inner.Where == null || OfItsRows(t, inner.Where, ctx))
+            && inner.By.All(by => t.Lookup(by) != null) && (inner.Sort == null || t.Lookup(inner.Sort) != null) && inner.Args.All(a => OfItsRows(t, a, ctx)),
         _ => false,
     };
 
@@ -1904,6 +2261,8 @@ public sealed partial class Workbook
             return inTime.Count == 0 ? EmptyValue.NoRow : new RowValue(t.Name, inTime is RowsApart apart ? c.Name == "first" ? apart.First : apart.Last : inTime[c.Name == "first" ? 0 : inTime.Count - 1]);
         if (among == null && c.Where != null && KeptByMatch(c.Where, ctx, t) is { } matched)
             return matched.Count == 0 ? EmptyValue.NoRow : new RowValue(t.Name, matched[c.Name == "first" ? 0 : matched.Count - 1]);
+        if (among == null && c.Where != null && KeptByAsker(c.Where, ctx, t) is { } asked)
+            return asked.Count == 0 ? EmptyValue.NoRow : new RowValue(t.Name, asked[c.Name == "first" ? 0 : asked.Count - 1]);
         if (among == null && c.Where != null && KeptByOrder(c.Where, ctx, t) is { } ordered)
             return ordered.Count == 0 ? EmptyValue.NoRow : new RowValue(t.Name, ordered is RowsApart some ? c.Name == "first" ? some.First : some.Last : ordered[c.Name == "first" ? 0 : ordered.Count - 1]);
         for (int i = 0; i < rows.Count; i++)
@@ -2206,9 +2565,109 @@ public sealed partial class Workbook
 
     readonly Dictionary<(CallExpr Call, TableData Table, string Group), Calc> _ofGroups = new();
 
-    Value OverRows(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct) =>
-        call.Name == "count" && (call.Arg == null || direct != null && rows is RowsApart or ArraySegment<int> && Full(source, direct))
-            ? new NumberValue(rows.Count, Unit.None) : AggregateOver(call, ctx, source, rows, direct);
+    Value OverRows(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
+    {
+        if (call.Name == "count" && call.Arg == null) return new NumberValue(rows.Count, Unit.None);
+        // Rows found by where a time or a value falls among the rows in order (KeptInTime, KeptByOrder): what a column of
+        // them adds up to, and its least and most, are told from the rows in that order, with no cell of them read.
+        if (direct != null && rows.Count > 0 && call.Name is "count" or "sum" or "avg" or "min" or "max"
+            && (rows is ArraySegment<int> or RowsApart) && (rows is RowsApart apart ? apart.Found : (ArraySegment<int>)rows) is { Array: { } all } found)
+        {
+            if (call.Name == "count") { if (Full(source, direct)) return new NumberValue(rows.Count, Unit.None); }
+            else if (Along(source, direct, all) is { } along)
+            {
+                string text = ctx.Formula.Slice(call.Arg!);
+                int from = found.Offset, to = found.Offset + found.Count;
+                // (What it comes to is put through what adds values up, as one value: its unit and how it is shown are that one's.)
+                if (call.Name is "sum" or "avg" && along.Sums is { } sums)
+                {
+                    decimal total = sums[to] - sums[from];
+                    return Combine(call.Name, [along.Sample! with { N = call.Name == "sum" ? total : total / found.Count }], text, 50);
+                }
+                if (call.Name is "min" or "max" && along.Least != null)
+                    return Combine(call.Name, [Read(source, all[Extreme(call.Name == "min" ? along.Least : along.Most!, along.Keys!, from, to, call.Name == "min")], direct)], text, 50);
+            }
+        }
+        return AggregateOver(call, ctx, source, rows, direct);
+    }
+
+    // A column of rows in an order they were found in: what its cells add up to before each place (numbers of one unit,
+    // shown one way), and the place of the least and of the most of any stretch of them (a tree over the places; of one
+    // kind, none empty). Null where the cells do not allow it; null whole: a cell is empty or failed, which each row
+    // read says. Found once for the rows and the column. DESIGN.md §11.175.
+    sealed record AlongRows(decimal[]? Sums, NumberValue? Sample, decimal[]? Keys, int[]? Least, int[]? Most);
+
+    AlongRows? Along(TableData t, Column c, int[] rows)
+    {
+        Calc? known;
+        lock (_along) _along.TryGetValue((rows, c), out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                Note(t.Rows);
+                int n = rows.Length;
+                decimal[]? sums = new decimal[n + 1], keys = new decimal[n];
+                NumberValue? sample = null;
+                Value? first = null;
+                for (int i = 0; i < n; i++)
+                {
+                    Alive();
+                    var cell = Read(t, rows[i], c);
+                    if (cell is EmptyValue or ErrorValue) return null;
+                    first ??= cell;
+                    if (keys != null)
+                    {
+                        if (Placed(cell) is { } key && cell.GetType() == first.GetType() && PlacedAs(cell) == PlacedAs(first)) keys[i] = key;
+                        else keys = null;
+                    }
+                    if (sums != null)
+                    {
+                        if (cell is NumberValue number && (sample == null || number.Unit.Equals(sample.Unit) && number.Percent == sample.Percent && number.Plain == sample.Plain))
+                        {
+                            sample ??= number;
+                            try { sums[i + 1] = checked(sums[i] + number.N); } catch (OverflowException) { sums = null; }
+                        }
+                        else sums = null;
+                    }
+                    if (keys == null && sums == null) return null;
+                }
+                int[]? least = null, most = null;
+                if (keys != null && n > 0)
+                {
+                    // (A tree over the places, each node the place of the least, and of the most, under it: of two alike, the first.)
+                    (least, most) = (new int[2 * n], new int[2 * n]);
+                    for (int i = 0; i < n; i++) least[n + i] = most[n + i] = i;
+                    for (int i = n - 1; i >= 1; i--)
+                    {
+                        least[i] = Better(least[2 * i], least[2 * i + 1], keys, true);
+                        most[i] = Better(most[2 * i], most[2 * i + 1], keys, false);
+                    }
+                }
+                return new AlongRows(sums, sample, keys, least, most);
+            });
+            lock (_along) _along[(rows, c)] = known;
+        }
+        else Recall(known);
+        return known.Made as AlongRows;
+    }
+
+    readonly Dictionary<(int[] Rows, Column Column), Calc> _along = new();
+
+    static int Better(int a, int b, decimal[] keys, bool least) =>
+        keys[a] == keys[b] ? Math.Min(a, b) : keys[a] < keys[b] == least ? a : b;
+
+    // The place of the least (the most) of the places from one to before another, from the tree over them.
+    static int Extreme(int[] tree, decimal[] keys, int from, int to, bool least)
+    {
+        int n = keys.Length, best = from;
+        for (int lo = from + n, hi = to + n; lo < hi; lo >>= 1, hi >>= 1)
+        {
+            if ((lo & 1) == 1) best = Better(best, tree[lo++], keys, least);
+            if ((hi & 1) == 1) best = Better(best, tree[--hi], keys, least);
+        }
+        return best;
+    }
 
     // Whether every cell of a column holds something, and none failed: then `count(COLUMN)` of some of its rows is how
     // many rows they are, with no cell of them read. Asked of rows found by where a value falls among them (KeptInTime,
@@ -2284,6 +2743,8 @@ public sealed partial class Workbook
         if (rows is AllRows && KeptByMatch(call.Where, ctx, source) is { } matched) { rows = matched; return null; }
         // (`count(t.id where price > least)`: the rows over what the row asking holds, by the column put in order.)
         if (rows is AllRows && KeptByOrder(call.Where, ctx, source) is { } ordered) { rows = ordered; return null; }
+        // (`count(t.id where price > least and kind = mine)`: by one of them, and the others held against each row found.)
+        if (rows is AllRows && KeptByAsker(call.Where, ctx, source) is { } asked) { rows = asked; return null; }
         var chosen = new List<int>();
         foreach (int r in rows)
         {

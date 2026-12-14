@@ -186,6 +186,55 @@ public class RowsInTimeTests
         }
     }
 
+    // What is asked of the rows found so (how many, what a column of them adds up to, its least and most, the first and
+    // the last of them), and rows held against the row asking in two ways or more: each beside the same thing written so
+    // that every row is asked (one more condition, of the row asking, that always holds and is told by no index). The
+    // two must say the same on every row. Times in order and out of it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_is_found_among_the_rows_in_order_is_what_asking_every_row_gives(bool inOrder)
+    {
+        var rows = Rows(700, inOrder);
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), Csv(rows));
+        var start = new DateTime(2027, 1, 1);
+        File.WriteAllText(Path.Combine(dir, "asks.csv"), "num,when,mine\n" + string.Concat(Enumerable.Range(0, 260).Select(i => $"{i % 14 - 1},{start.AddSeconds(i * 53):yyyy-MM-dd HH:mm:ss},{"abcx"[i % 4]}\n")));
+        // (What is asked, where its conditions go, and the conditions; `after` and `before` stand after them.)
+        (string Asked, string Where, string InTime)[] cases =
+        [
+            ("sum(t.n", "", "after when"), ("avg(t.n", "", "before when within 10min"), ("max(t.n", "", "after when within 5min"), ("min(t.n", "", "before when"),
+            ("count(t.id", "", "after when"), ("count(t.at", "n > 2", "before when"), ("sum(t.n", "kind = \"a\"", "after when before limit"),
+            ("sum(t.n", "n > num", ""), ("avg(t.n", "n <= num", ""), ("max(t.at", "n > num", ""), ("min(t.n", "n >= num", ""), ("count(t.at", "n > num", ""),
+            ("count(t.id", "kind = mine and n > num", ""), ("sum(t.n", "kind = mine and n >= num and n < top", ""), ("count(t.id", "n > num and at > when", ""),
+            ("count(t.id", "kind = mine", "after when within 30min"), ("max(t.n", "n > num", "after when"), ("count(t.id", "kind = mine and n = num", ""),
+            ("count(where", "price > avg(price)", ""),
+        ];
+        var book = new System.Text.StringBuilder("value limit = 2027-01-01 02:00:00\n\ntable t from t.csv\n  col n : int\n  col price = n * 3\n\ntable asks from asks.csv\n  col num : int\n  col top = num + 4\n");
+        for (int i = 0; i < cases.Length; i++)
+        {
+            var (asked, where, inTime) = cases[i];
+            if (asked == "count(where") { book.Append($"  col f{i} = count(t.id where {where})\n  col s{i} = count(t.id where {where} and num + 0 = num)\n"); continue; }
+            string fast = (where.Length > 0 ? " where " + where : "") + (inTime.Length > 0 ? " " + inTime : "");
+            string slow = " where " + (where.Length > 0 ? where + " and " : "") + "num + 0 = num" + (inTime.Length > 0 ? " " + inTime : "");
+            book.Append($"  col f{i} = {asked}{fast})\n  col s{i} = {asked}{slow})\n");
+        }
+        book.Append("  col r1 = first(t where kind = mine and n > num).id\n  col q1 = first(t where kind = mine and n > num and num + 0 = num).id\n");
+        book.Append("  col r2 = last(t where n > num after when).id\n  col q2 = last(t where n > num and num + 0 = num after when).id\n");
+        var wb = new Workbook(book.ToString(), dir);
+        var asks = wb.FindTable("asks")!;
+        string Cell(int r, string column) => wb.Format(wb.GetCell(asks, r, asks.Find(column)!));
+        for (int r = 0; r < asks.RowCount; r++)
+        {
+            for (int i = 0; i < cases.Length; i++) Assert.True(Cell(r, "s" + i) == Cell(r, "f" + i), $"row {r}, {cases[i]}: asked of every row {Cell(r, "s" + i)}, found {Cell(r, "f" + i)}");
+            Assert.Equal(Cell(r, "q1"), Cell(r, "r1"));
+            Assert.Equal(Cell(r, "q2"), Cell(r, "r2"));
+        }
+        // (And they say something: not an error on every row.)
+        for (int i = 0; i < cases.Length; i++)
+            Assert.Contains(Enumerable.Range(0, asks.RowCount), r => wb.GetCell(asks, r, asks.Find("f" + i)!) is not ErrorValue);
+    }
+
     [Fact]
     public void A_table_with_no_column_of_times_says_so_of_a_column_that_asks_after_a_row()
     {

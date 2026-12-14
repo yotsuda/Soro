@@ -114,6 +114,17 @@ public class ScalingProbeTests
         ("pivot row asks the log", "", "pivot p from t\n  rows gid\n  col began = min(at)\n  col before = count(t before began)\n  col soon = any(t where msg has \"failed\" after began within 1min)\n"),
         ("marks named", "", "mark worst = first(t where price > 990)\nvalue since = count(t after worst)\n```md\n{{ t show id, msg around worst within 1min }}\n\n{{ first(t where msg has \"failed\" after worst).at - worst.at }}\n```\n"),
         ("questions", "  mark price > 990\n", string.Concat(new[] { "t overview", "t show who, count(), median(price) by who", "t show gid, n = count() by gid having n > 9", "t show id, msg around 2027-01-01 03:00:00 within 5min", "t show id, price where msg has \"failed\" sort price desc top 20", "t show count() by shape(msg)", "t show day = at.date, count() by day", "t marked 3" }.Select(q => "// ask: " + q + "\n"))),
+        ("a condition with an aggregate in it", "  col a = count(where price > avg(price))\n  col b = sum(qty where price >= median(price))\n", ""),
+        ("a condition with an aggregate by a column in it", "  col a = count(where price > avg(price by kind))\n", ""),
+        ("a condition with a window in it", "  col a = count(where price > prev(price))\n", ""),
+        ("big asks big: an aggregate in the condition", "", "table other from big2.csv\n  col n = count(t.id where price > avg(price))\n"),
+        ("big asks big: two columns of the row asking", "", "table other from big2.csv\n  col least = price\n  col mine = kind\n  col n = count(t.id where price > least and kind = mine)\n  col f = first(t where gid = gid2 and qty >= few).id\n  col gid2 = gid\n  col few = qty\n"),
+        ("big asks big: equal on two columns", "", "table other from big2.csv\n  col k2 = kind\n  col w2 = who\n  col n = count(t.id where kind = k2 and who = w2)\n"),
+        ("sum after", "  col a = sum(qty after at)\n  col b = avg(price before at)\n", ""),
+        ("sum after within", "  col a = sum(qty after at within 1h)\n  col b = max(price before at within 1h)\n", ""),
+        ("min max after", "  col a = max(price after at)\n  col b = min(price before at)\n", ""),
+        ("big asks big: sum over", "", "table other from big2.csv\n  col least = price\n  col s = sum(t.qty where price > least)\n  col m = max(t.qty where price <= least)\n"),
+        ("pair: sum during", "", "pair jobs from t\n  by who\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col s = sum(t.price during jobs to next)\n"),
         ("value over the table", "", "value a = sum(t.price where kind = \"a\")\nvalue b = count(t.id where price > floor)\nvalue c = max(t.at) - min(t.at)\nvalue d = countDistinct(t.who)\n"),
     ];
 
