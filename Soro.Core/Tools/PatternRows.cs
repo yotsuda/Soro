@@ -24,7 +24,9 @@ public static partial class PatternRows
     }
 
     // (A space a pattern writes finds any kind of space, a no-break space among them: DESIGN.md §11.166.)
-    static Regex Compiled(string pattern) => new(AnySpace.Pattern(pattern), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+    static Regex Compiled(string pattern) => new(AnySpace.Pattern(pattern), RegexOptions.CultureInvariant, Patience);
+    /// <summary>How long a pattern may take on one line before it is given up, here as in a book (SR303).</summary>
+    internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
     // (For reading every line of a large file: compiled, once for a pattern.)
     // (One for each thread: a Regex keeps one runner, and the threads that read the pieces of a file side by side, asking
     // one Regex, made a runner each for every line.)
@@ -946,7 +948,7 @@ public static partial class PatternRows
         DateTime? at = null;
         try
         {
-            var reading = new Regex(AnySpace.Pattern(pattern));
+            var reading = new Regex(AnySpace.Pattern(pattern), RegexOptions.None, Patience);
             int[] groups = [.. reading.GetGroupNumbers().Where(n => n > 0)];
             foreach (var line in Lines(file.FullName).Take(1000))
             {
@@ -956,7 +958,7 @@ public static partial class PatternRows
                 break;
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or RegexMatchTimeoutException) { }
         _firstTimes[(file.FullName, pattern)] = (file.Length, file.LastWriteTimeUtc, at);
         return at;
     }
@@ -1017,10 +1019,14 @@ public static partial class PatternRows
         string? Reads(string format, string? said = null)
         {
             Regex rx;
-            try { rx = new Regex(FromFormat(format)); } catch (Syntax.SyntaxException) { return null; }
-            // (Most of the lines: the others go on the row above, as lines under a row do.)
-            // (Three lines in ten: the others go on the row above, a stack trace, a message of many lines.)
-            return sample.Count(l => rx.IsMatch(l)) * 10 >= sample.Count * 3 ? format : null;
+            try
+            {
+                rx = new Regex(FromFormat(format), RegexOptions.None, Patience);
+                // (Most of the lines: the others go on the row above, as lines under a row do.)
+                // (Three lines in ten: the others go on the row above, a stack trace, a message of many lines.)
+                return sample.Count(l => rx.IsMatch(l)) * 10 >= sample.Count * 3 ? format : null;
+            }
+            catch (Exception e) when (e is Syntax.SyntaxException or RegexMatchTimeoutException) { return null; }
         }
         // (A browser's: `[37608:26292:1213/145234.444:WARNING:chrome_main_delegate.cc(748)] …`, the process and the thread,
         // the month and the day and the time with no year, the level, where in the source.)
@@ -1281,26 +1287,33 @@ public static partial class PatternRows
             }
         }
         // (Said only when it reads every line the pattern does: else the pattern. With the tags first, then fewer, then none.)
-        var byPattern = new Regex(guessed);
-        var read = sample.Where(l => byPattern.IsMatch(l)).ToList();
+        // (Each pattern here is made of the file's own lines, and is given a second on each, as one a book writes is: a line
+        // that keeps one longer is a guess given up, not a reading that never ends.)
+        List<string> read;
+        try
+        {
+            var byPattern = new Regex(guessed, RegexOptions.None, Patience);
+            read = sample.Where(l => byPattern.IsMatch(l)).ToList();
+        }
+        catch (RegexMatchTimeoutException) { return (lines, guessed, null, told); }
         if (columns != null)
         {
             try
             {
-                var byColumns = new Regex(FromFormat(columns));
+                var byColumns = new Regex(FromFormat(columns), RegexOptions.None, Patience);
                 if (read.Count > 0 && read.All(l => byColumns.IsMatch(l)))
                     return (lines, guessed, columns, "the lines are written in columns: the level and, after it, who wrote the line, each in its room (`{NAME:6}`: six characters, empty where they are blanks; a line that leaves the writer blank has its message after the room all the same). What else the level's room holds on some lines, a tag in brackets, is read past: to keep it, `{重さ欄:21}` with `col 重さ = level(重さ欄)` and `col タグ = match(重さ欄, \"\\[(.*)\\]\")`");
             }
-            catch (Syntax.SyntaxException) { }
+            catch (Exception e) when (e is Syntax.SyntaxException or RegexMatchTimeoutException) { }
         }
         foreach (var format in new[] { head + tags + someTags + "{内容}", head + tags + "{内容}", head + "{内容}" }.Distinct())
         {
             try
             {
-                var byFormat = new Regex(FromFormat(format));
+                var byFormat = new Regex(FromFormat(format), RegexOptions.None, Patience);
                 if (read.Count > 0 && read.All(l => byFormat.IsMatch(l))) return (lines, guessed, format, told);
             }
-            catch (Syntax.SyntaxException) { }
+            catch (Exception e) when (e is Syntax.SyntaxException or RegexMatchTimeoutException) { }
         }
         return (lines, guessed, null, told);
     }

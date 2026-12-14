@@ -40,6 +40,16 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[book]` **What `mask` hides was shown in three places**: an error that quotes the value it could not read
   (`number(pin)`), a text column made of a masked one (`upper(pin)`; a number made of it, `len(pin)`, is shown),
   and a row of a table keyed by a masked column (`first(log)`).
+- `[export]` **Writing a workbook could end the process** (the command line, the language server, the MCP
+  server) on a long formula: a chain of 300 `+` or `or` used up the stack. Such a formula is written as values,
+  and said. A run of `or` (or `and`) is one `OR(…)` in Excel, not one inside another (Excel takes 64 deep); a
+  formula longer than the 8,192 characters Excel takes is written as values, and said.
+- `[book]` `in (…)` takes 500 values (251 were refused as too long: its `or`s were counted as well).
+- `[book]` `shape()` of a text with a long run of ideographic spaces before a number took minutes.
+- `[grid]` Two that saved the same file at once (two windows; the language server and the MCP server) wrote into
+  one file beside it, and what took the file's place could be half of each. A book, a workbook, a CSV file and
+  what is put back are now written to the disk itself before they take the file's place.
+- `[mcp]` Asked of a folder on Linux or macOS, `soro_inspectFile` waited for ever on a pipe in it.
 - `[export]` A table with two columns whose names differ only in capitals (`t2` and `T2`) made a workbook Excel
   would not open: the later one is `T2 (2)` there, and the export says so.
 - `[book]` **Seconds are a unit of a number, and a power of a unit is one unit however it is written.** `col t : s`

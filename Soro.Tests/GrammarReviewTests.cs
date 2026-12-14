@@ -230,6 +230,51 @@ public class GrammarReviewTests
     }
 
     [Fact]
+    public void A_list_in_in_is_one_operator_for_each_value_and_Excel_has_it_as_one_OR()
+    {
+        static string List(int n) => string.Join(", ", Enumerable.Range(1, n).Select(i => $"\"v{i}\""));
+        // (Its `or`s were counted too: 251 values were "too long".)
+        ExprParser.Parse($"k in ({List(500)})");
+        Assert.Contains("too long", Assert.Throws<SyntaxException>(() => ExprParser.Parse($"k in ({List(501)})")).Message);
+        ExprParser.Parse($"k has ({List(500)})");
+
+        // In Excel, one OR of them all (OR(OR(…)) 69 deep is past the 64 Excel takes); and a formula past the 8,192
+        // characters Excel takes is written as values, and said.
+        var wb = new Workbook($"table t\n  key k\n  col n : number\n  - v3, 1\n  - x, 2\n  col a = k in ({List(70)})\n  col b = k in ({List(500)})\n  col c = n > 1 and n < 5 and k != \"y\"\n", TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var t = wb.FindTable("t")!;
+        var excel = new ExcelFormula(wb, x => x.Name, v => v);
+        var a = excel.ForColumn(t, t.Find("a")!);
+        Assert.StartsWith("OR((t[[#This Row],[k]]=\"v1\"),(t[[#This Row],[k]]=\"v2\"),", a);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(a, @"OR\("));
+        Assert.Contains("8,192", Assert.Throws<NotSupportedException>(() => excel.ForColumn(t, t.Find("b")!)).Message);
+        Assert.Equal("AND((t[[#This Row],[n]]>1),(t[[#This Row],[n]]<5),(t[[#This Row],[k]]<>\"y\"))", excel.ForColumn(t, t.Find("c")!));
+    }
+
+    [Fact]
+    public void A_formula_of_as_many_operators_as_a_book_takes_is_calculated_and_exported_on_a_stack_of_one_megabyte()
+    {
+        // (The workbook was made by going into the formula a step for each operator: 300 of them used up the stack, and
+        // the process that wrote it ended, as the language server or the MCP server would have.)
+        var dir = TestDirs.New();
+        string sum = string.Join(" + ", Enumerable.Repeat("n", 500));
+        string ors = string.Join(" or ", Enumerable.Range(1, 250).Select(i => $"k = \"v{i}\""));
+        File.WriteAllText(Path.Combine(dir, "book.soro"), $"table t\n  key k\n  col n : number\n  - v3, 1\n  - x, 2\n  col s = {sum}\n  col o = {ors}\n");
+        Exception? failed = null;
+        ExportResult? written = null;
+        var thread = new Thread(() =>
+        {
+            try { var wb = Workbook.Load(Path.Combine(dir, "book.soro")); written = XlsxExport.Write(wb, Path.Combine(dir, "book.xlsx")); }
+            catch (Exception e) { failed = e; }
+        }, 1 << 20);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failed);
+        Assert.NotNull(written);
+        Assert.True(File.Exists(Path.Combine(dir, "book.xlsx")));
+    }
+
+    [Fact]
     public void The_groups_of_a_question_are_put_in_the_order_sort_says_by_the_names_of_what_is_shown()
     {
         var wb = Errors();
@@ -256,6 +301,14 @@ public class GrammarReviewTests
         Assert.Equal("HRESULT <hex> trace <hex> GET https://x/api/Jobs?… ok? added", Workbook.Shape("HRESULT 0x80004005 trace 37d7e0737a90cc84f079c03672a4884d GET https://x/api/Jobs?$filter=State%20eq%201&top=5 ok? added"));
         var wb = new Workbook("table t\n  key k\n  col m : text\n  - a, \"retry 1 of 3\"\n  - b, \"retry 2 of 3\"\n  - c, done\n", TestDirs.New());
         Assert.Matches(@"retry 9 of 9\s+2", wb.Query("t show n = count() by s = shape(m)"));
+        // An answer's status after the word keeps its digits, blanks and a colon between or not; and a long run of blanks
+        // before digits is looked back over once, not once for every way to cut it in two (blanks not made one first,
+        // ideographic spaces: 100,000 of them took minutes).
+        Assert.Equal("status: 404 response 9", Workbook.Shape("status: 404 response 4040"));
+        Assert.Equal("code = 500 code　=　500 code　:500", Workbook.Shape("code  =  500 code　=　500 code　:500"));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal("a" + new string('　', 100_000) + "9", Workbook.Shape("a" + new string('　', 100_000) + "12"));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{watch.Elapsed}");
     }
 
     [Fact]

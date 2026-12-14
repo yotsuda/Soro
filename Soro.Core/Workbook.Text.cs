@@ -46,7 +46,7 @@ public sealed partial class Workbook
     // (Nor the three digits of an answer of HTTP, after `status`, `response`, `HTTP` or `code`: `Unsuccessful HTTP response
     // 429` came to `response 9`, and a table of errors did not say which. A status is a kind, not a number that differs
     // from row to row. DESIGN.md §11.133.)
-    [GeneratedRegex(@"(?<![A-Za-z\d])(?!(?<=\b(?i:status|response|https?|code)\s*[:=]?\s*)\d{3}(?!\d))\d+|(?<=[A-Za-z])(?:(?<!(?<![A-Za-z0-9_])[A-Z]+)\d{4,}|\d{6,}|\d{4,5}(?=[A-Za-z_]))|(?<=[A-Za-z])(?<!(?<![A-Za-z0-9_])[A-Z]+)\d{1,3}(?=:)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![A-Za-z\d])(?!(?<=\b(?i:status|response|https?|code)\s*(?:[:=]\s*)?)\d{3}(?!\d))\d+|(?<=[A-Za-z])(?:(?<!(?<![A-Za-z0-9_])[A-Z]+)\d{4,}|\d{6,}|\d{4,5}(?=[A-Za-z_]))|(?<=[A-Za-z])(?<!(?<![A-Za-z0-9_])[A-Z]+)\d{1,3}(?=:)", RegexOptions.CultureInvariant)]
     private static partial Regex DigitRun();
     // (Also a number in hex, 0x80004005, which digits alone made 9x9D9; a long run of hex, a trace's id; and what a URL
     // asks after its `?`, which differs at every request: DESIGN.md §11.102.)

@@ -157,13 +157,8 @@ public sealed partial class CsvStore
     public static CsvStore Open(string path, string? backup = null, Action<long>? read = null)
     {
         // What a save that was cut off (the process was killed while it wrote) left beside the file: nobody's any more.
-        // (Not one a minute old or less: another window may be saving the file right now.)
-        try
-        {
-            var cut = System.IO.Path.GetFullPath(path) + ".soro-saving";
-            if (File.Exists(cut) && File.GetLastWriteTimeUtc(cut) < DateTime.UtcNow.AddMinutes(-1)) File.Delete(cut);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        // (Not one of a process still running: another window may be saving the file right now.)
+        PutInPlace.Sweep(path);
         // Rows of JSON: read from the CSV made of them, and only read.
         if (JsonRows.Is(path)) return new CsvStore(CsvFile.Open(JsonRows.Csv(path), progress: read), System.IO.Path.GetFullPath(path)) { ReadOnly = true, OfJson = true };
         if (backup == null)
@@ -844,10 +839,10 @@ public sealed partial class CsvStore
     public void SaveChanges(string path)
     {
         var target = System.IO.Path.GetFullPath(path);
-        var temp = target + ".soro-saving";
+        var temp = PutInPlace.Beside(target);
         try
         {
-            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
             using (var w = new BinaryWriter(stream, System.Text.Encoding.UTF8))
             {
                 w.Write(ChangesMark);
@@ -949,15 +944,15 @@ public sealed partial class CsvStore
     int Write(string target, Action<long>? written = null, string? aside = null)
     {
         // (Written beside the target and deleted below whatever happens; one left by a process that was killed while it
-        // saved is written over by the next save of the file.)
-        var temp = target + ".soro-saving";
+        // saved is swept by the next save of the file, or when the file is next opened.)
+        var temp = PutInPlace.Beside(target);
         var encoding = _file.Encoding;
         var lineBreak = encoding.GetBytes(LineBreak);
         try
         {
             // (Let go before the new file takes its place, below.)
             using (_file.Held())
-            using (var file = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20))
+            using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20))
             using (var apart = aside == null ? null : new FileStream(aside, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
             {
                 Stream output = written == null ? file : new Counted(file, written);

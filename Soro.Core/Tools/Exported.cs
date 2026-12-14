@@ -13,7 +13,7 @@ public static class Exported
     /// own, and shared by the language server, the MCP server and the command line. (Settable: the tests note elsewhere.)
     /// </summary>
     public static string Record { get; set; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Soro", "exported.tsv");
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "Soro", "exported.tsv");
 
     const int Kept = 500;       // the most noted: the latest
 
@@ -36,17 +36,7 @@ public static class Exported
     {
         var full = Path.GetFullPath(path);
         if (Path.GetDirectoryName(full) is { } directory) Directory.CreateDirectory(directory);
-        var temp = full + ".soro-saving";
-        try
-        {
-            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20)) write(stream);
-            PutInPlace.Of(temp, full);
-        }
-        catch
-        {
-            try { File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            throw;
-        }
+        PutInPlace.Write(full, write);
         Note(full);
     }
 

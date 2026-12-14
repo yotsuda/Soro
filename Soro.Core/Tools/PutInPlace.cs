@@ -3,6 +3,77 @@ namespace Soro;
 /// <summary>A file written beside another takes its place: how a book and the data of one are saved.</summary>
 static class PutInPlace
 {
+    const string Suffix = ".soro-saving";
+
+    /// <summary>
+    /// Writes the file beside the target, to the disk itself (not only to the system's cache: a power cut after the move
+    /// leaves the new file, not an empty one), then puts it in the target's place. What was written beside is gone
+    /// whatever happens.
+    /// </summary>
+    public static void Write(string target, Action<Stream> write)
+    {
+        var temp = Beside(target);
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 20))
+            {
+                write(stream);
+                stream.Flush(true);
+            }
+            Of(temp, target);
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>
+    /// A name to write beside the target, its own: two that save the same file at once (two windows, the language server
+    /// and the MCP server) do not write into one file. It carries the process's number, so that one a process left when it
+    /// was killed is known to be nobody's: those are swept here.
+    /// </summary>
+    public static string Beside(string target)
+    {
+        Sweep(target);
+        return $"{target}.{Environment.ProcessId}-{Guid.NewGuid():N}{Suffix}";
+    }
+
+    /// <summary>Deletes what saves of the target cut off left beside it: those of a process that is not running any more.</summary>
+    public static void Sweep(string target)
+    {
+        try
+        {
+            var full = Path.GetFullPath(target);
+            var directory = Path.GetDirectoryName(full);
+            if (directory == null || !Directory.Exists(directory)) return;
+            var name = Path.GetFileName(full);
+            foreach (var file in Directory.EnumerateFiles(directory, name + ".*" + Suffix))
+            {
+                var own = Path.GetFileName(file);
+                if (own.Length <= name.Length + 1 + Suffix.Length) continue;
+                var middle = own[(name.Length + 1)..^Suffix.Length];
+                int dash = middle.IndexOf('-');
+                if (dash <= 0 || !int.TryParse(middle[..dash], out var pid) || Running(pid)) continue;
+                try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static bool Running(int pid)
+    {
+        if (pid == Environment.ProcessId) return true;
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException) { return false; }
+        catch (InvalidOperationException) { return false; }
+        catch (System.ComponentModel.Win32Exception) { return true; }   // there, and not ours to look at
+    }
+
     /// <summary>
     /// The new file takes the old one's place. Windows may refuse for a moment when something else has the old file open
     /// (a virus scanner looking at what was just written, an indexer): that passes, so it is tried again for a second

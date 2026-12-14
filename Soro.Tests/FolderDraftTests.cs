@@ -70,6 +70,18 @@ public class FolderDraftTests
     }
 
     [Fact]
+    public async Task A_pipe_in_a_folder_is_not_opened_and_the_answer_comes()
+    {
+        // (Opening a pipe waits until something writes into it: the folder's answer never came.)
+        if (OperatingSystem.IsWindows()) return;
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 INFO started\n2026-12-01 10:00:01 INFO done\n");
+        using (var made = System.Diagnostics.Process.Start("mkfifo", Path.Combine(dir, "pipe.log"))!) made.WaitForExit();
+        var answer = await Task.Run(() => Inspector.Describe(dir)).WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.Contains("a.log", answer);
+    }
+
+    [Fact]
     public void A_folder_of_nothing_to_read_says_so()
     {
         var dir = TestDirs.New();

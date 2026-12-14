@@ -70,10 +70,14 @@ public static class Inspector
     // [25.10.20.0]` after a format that reads only the first): then the lines under a row are better apart from them.
     static bool TagsLeft(string path, string pattern)
     {
-        var reading = new Regex(pattern);
+        var reading = new Regex(pattern, RegexOptions.None, PatternRows.Patience);
         if (PatternRows.Names(pattern) is not [.., var last]) return true;
-        foreach (var line in PatternRows.AllLines(path).Take(SampleLines))
-            if (reading.Match(line) is { Success: true } m && Regex.IsMatch(m.Groups[last].Value, @"^\s*(?:\[[^\]]*\]\s*)+$")) return true;
+        try
+        {
+            foreach (var line in PatternRows.AllLines(path).Take(SampleLines))
+                if (reading.Match(line) is { Success: true } m && Regex.IsMatch(m.Groups[last].Value, @"^\s*(?:\[[^\]]*\]\s*)+$")) return true;
+        }
+        catch (RegexMatchTimeoutException) { return true; }   // (as when it cannot tell: the lines under a row apart)
         return false;
     }
 
@@ -295,7 +299,7 @@ public static class Inspector
         int of = 0, read = 0;
         try
         {
-            var marked = new Regex(mark);
+            var marked = new Regex(mark, RegexOptions.None, PatternRows.Patience);
             var labelled = new Regex(@"^\s*(?:\w{2,4}:\s+)?(\p{Lu}[\p{L} ]{2,30}):\s+(\S.*)$");
             foreach (var file in files)
             {
@@ -320,7 +324,7 @@ public static class Inspector
                 if (read > 400_000) break;
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or RegexMatchTimeoutException) { }
         // (Not a label that says the same over every line, `Flags: 0x00000000`: it tells no line from another.)
         return [.. over.Where(o => o.Value.Said.Count > 1 || o.Value.Over < 3).OrderByDescending(o => o.Value.Over).ThenBy(o => o.Key, StringComparer.Ordinal).Take(4)
             .Select(o => (Regex.Escape(o.Key).Replace("\\ ", " "), o.Value.Over, of, o.Value.Example.Length > 40 ? o.Value.Example[..40] + "…" : o.Value.Example))];
@@ -397,7 +401,9 @@ public static class Inspector
         // What may not be opened is named with why, and the rest is looked at (one file of a folder that only an
         // administrator reads stopped the whole answer: DESIGN.md §11.153).
         var denied = new List<(FileInfo File, string Why)>();
-        foreach (var f in all)
+        // (Not one of no length: it is named as empty below, unopened. A pipe or a device in the folder is no file of
+        // data and has no length, and opening a pipe waits until something writes into it: the answer never came.)
+        foreach (var f in all.Where(f => f.Length > 0))
         {
             try { using var opened = new FileStream(f.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); }
             catch (UnauthorizedAccessException) { denied.Add((f, "access denied")); }

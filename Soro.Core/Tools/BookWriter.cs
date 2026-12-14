@@ -102,14 +102,9 @@ public static partial class BookWriter
         text = text.Replace("\r\n", "\n");
         if (File.Exists(full) && File.ReadAllText(full).Contains("\r\n")) text = text.Replace("\n", "\r\n");
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-        var temp = full + ".soro-saving";
-        try
-        {
-            File.WriteAllText(temp, text, new System.Text.UTF8Encoding(false));
-            PutInPlace.Of(temp, full);
-            Saw(full);
-        }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
+        var bytes = new System.Text.UTF8Encoding(false).GetBytes(text);
+        PutInPlace.Write(full, stream => stream.Write(bytes));
+        Saw(full);
     }
 
     // (`fresh`: the whole text stands where a book was that was not read, and is answered as a book made now.)

@@ -47,6 +47,23 @@ public class ExportedTests
     }
 
     [Fact]
+    public void Writes_of_one_file_at_once_do_not_mix_each_leaves_the_file_whole()
+    {
+        // (Each wrote beside the file under one name: two at once wrote into one file, and what took the file's place
+        // was the one's start and the other's end.)
+        var dir = TestDirs.New();
+        var target = Path.Combine(dir, "t.csv");
+        var texts = Enumerable.Range(0, 8).Select(i => new string((char)('a' + i), 200_000)).ToArray();
+        Parallel.ForEach(texts, new ParallelOptions { MaxDegreeOfParallelism = 8 }, text =>
+        {
+            try { Exported.Write(target, stream => { foreach (var c in text.Chunk(1000)) { stream.Write(System.Text.Encoding.ASCII.GetBytes(c)); Thread.Yield(); } }); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }   // the place taken by another for longer than a second
+        });
+        Assert.Contains(File.ReadAllText(target), texts);
+        Assert.Equal(["t.csv"], Directory.GetFiles(dir).Select(Path.GetFileName));
+    }
+
+    [Fact]
     public void A_CSV_file_guards_a_text_Excel_would_run_as_a_formula_only_when_asked()
     {
         var dir = TestDirs.New();

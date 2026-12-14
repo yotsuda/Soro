@@ -142,12 +142,7 @@ public static class RowEditor
     // The files as they were, each written beside itself and then put in its place, as a save writes it.
     static void PutBack(Dictionary<string, byte[]> before)
     {
-        foreach (var (file, bytes) in before)
-        {
-            var aside = file + ".soro-saving";
-            File.WriteAllBytes(aside, bytes);
-            PutInPlace.Of(aside, file);
-        }
+        foreach (var (file, bytes) in before) PutInPlace.Write(file, stream => stream.Write(bytes));
     }
 
     static int Locate(Workbook wb, TableData t, string? name, out string problem)

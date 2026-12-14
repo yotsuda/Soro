@@ -45,9 +45,15 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // (The cells of a pivot of `every day` are empty before the first row of their column and after its last, where a
         // formula of Excel says 0: written as values.)
         c.CellIndex >= 0 && t.Decl.PivotEvery.Count > 0 ? throw No("the cells of a pivot of `every` are empty outside the days their column has rows of, which a formula does not say")
-        : Typed(c, Start(c.Decl!.Formula!.Root, new Scope(t, false, null, c.CellIndex >= 0 ? c : null)), new Scope(t, false, null, c.CellIndex >= 0 ? c : null));
+        : Fits(Typed(c, Start(c.Decl!.Formula!.Root, new Scope(t, false, null, c.CellIndex >= 0 ? c : null)), new Scope(t, false, null, c.CellIndex >= 0 ? c : null)));
 
-    public string ForValue(Formula f) => Start(f.Root, new Scope(null, false));
+    public string ForValue(Formula f) => Fits(Start(f.Root, new Scope(null, false)));
+
+    // (Excel takes a formula of 8,192 characters at most, and does not open a workbook with a longer one: a list of
+    // hundreds of values in `in (…)` comes to that. Written as values, and said.)
+    const int Longest = 8192;
+    static string Fits(string formula) =>
+        formula.Length < Longest ? formula : throw No($"the formula would be {formula.Length:#,0} characters long, and Excel takes {Longest:#,0} at most");
 
     // ---- a number of seconds and a length of time ----
     //
@@ -84,6 +90,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     (Time Kind, decimal Per) TimeOf(Expr e, Scope s)
     {
+        Deep();
         switch (e)
         {
             case NumberLit n: return KindOf(new NumberValue(n.Value, n.Unit));
@@ -224,7 +231,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     /// <summary>A check as one cell that is TRUE when it holds: for a check on a table, when no row fails it.</summary>
     public string ForCheck(TableData? t, Formula f) =>
-        t == null ? Start(f.Root, new Scope(null, false)) : $"SUMPRODUCT(--NOT({Start(f.Root, new Scope(t, true))}))=0";
+        Fits(t == null ? Start(f.Root, new Scope(null, false)) : $"SUMPRODUCT(--NOT({Start(f.Root, new Scope(t, true))}))=0");
 
     // ---- pieces ----
 
@@ -316,8 +323,17 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     // A length of time is days in Excel (a part of a day, for less): what lies between two of its days and times.
     static string Days(TimeSpan span) => Number((decimal)span.Ticks / TimeSpan.TicksPerDay);
 
+    // (A formula is made by going into it, a step for each operator: `a + b + c + …` of 300 used up the stack and ended
+    // the process that wrote the workbook, the language server or the MCP server among them. Written as values instead.)
+    static void Deep()
+    {
+        if (!System.Runtime.CompilerServices.RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            throw No("the formula is too long to be written as one formula of Excel: calculate it in parts, as columns");
+    }
+
     string Expr(Expr e, Scope s)
     {
+        Deep();
         switch (e)
         {
             case NumberLit n: return Number(n.Value);
@@ -358,6 +374,21 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 // (Levels are compared by how grave they are, `重さ >= "Warn"`: Excel compares the letters. Written as values.)
                 if (b.Op is "<" or "<=" or ">" or ">=" && (b.Left as TextLit ?? b.Right as TextLit) is { Value: var level } && Workbook.IsLevel(level))
                     throw No("levels are compared by how grave they are, where Excel compares their letters");
+                // (A run of `or`, or of `and`, is one OR(…) or AND(…): `重さ in (…)` of 70 values was OR(OR(OR(…))) 69 deep,
+                // and Excel takes 64 functions inside one another at most. 255 to one OR at most, as Excel takes.)
+                if (b.Op is "or" or "and" && !s.Array)
+                {
+                    var parts = new List<string>();
+                    void Gather(Expr e)
+                    {
+                        if (e is BinaryExpr { Op: var op } inner && op == b.Op) { Gather(inner.Left); Gather(inner.Right); }
+                        else parts.Add(Expr(e, s));
+                    }
+                    Gather(b);
+                    string fn = b.Op == "or" ? "OR" : "AND";
+                    while (parts.Count > 255) parts = [.. parts.Chunk(255).Select(c => c.Length == 1 ? c[0] : $"{fn}({string.Join(",", c)})")];
+                    return $"{fn}({string.Join(",", parts)})";
+                }
                 var (l, r) = (Expr(b.Left, s), Expr(b.Right, s));
                 (l, r) = Timed(b, l, r, s);
                 return b.Op switch

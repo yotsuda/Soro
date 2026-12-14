@@ -217,13 +217,7 @@ public sealed partial class Server
         return new { ok = true, message = "", edits = new object[] { new { startLine = head, endLine = head, text = indent + sort + "\n" } } };
     }
 
-    // A table looked at with no filter and in its own order is the table: nothing is kept of it.
-    static void Look(Document doc, TableData table, TableFilter view)
-    {
-        doc.Forget(table.Name);
-        doc.Held.TryRemove(table.Name, out _);
-        if (view.Filters.Count == 0 && view.SortColumn == null && view.Around == null) doc.Views.TryRemove(table.Name, out _); else doc.Views[table.Name] = view;
-    }
+    static void Look(Document doc, TableData table, TableFilter view) => doc.Look(table.Name, view);
 
     /// <summary>What a column of a table of the book holds, for the list its filter chooses from: of the rows the other columns' filters let through.</summary>
     [JsonRpcMethod("soro/table/values")]

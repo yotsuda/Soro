@@ -115,6 +115,22 @@ public sealed partial class Server(JsonRpc rpc)
         public void Forget(string table) { lock (_gate) { _viewed.Remove(table); _outlined.Remove(table); } }
 
         /// <summary>
+        /// The reader looks at a table anew (filters it, sorts it): what was kept of the look before goes, and the new look
+        /// is kept, at once. (In three steps, a table asked for between them was made of the look before, and kept.)
+        /// A look with no filter and in the table's own order is the table: nothing is kept of it.
+        /// </summary>
+        public void Look(string table, TableFilter view)
+        {
+            lock (_gate)
+            {
+                _viewed.Remove(table);
+                _outlined.Remove(table);
+                Held.TryRemove(table, out _);
+                if (view.Filters.Count == 0 && view.SortColumn == null && view.Around == null) Views.TryRemove(table, out _); else Views[table] = view;
+            }
+        }
+
+        /// <summary>
         /// The book calculated anew: a table whose own order or rows were written otherwise (its `sort`, `where` or `top`)
         /// is shown as the book has it again. The reader who rewrote them wants to see what the book does now, and a look
         /// left over it hid that (DESIGN.md §11.63). Other lines rewritten leave the look as it is.

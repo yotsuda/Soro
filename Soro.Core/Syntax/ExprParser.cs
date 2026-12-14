@@ -32,9 +32,11 @@ public sealed class ExprParser
         try { return read(); } finally { _depth--; }
     }
 
-    BinaryExpr Binary(string op, Expr left, Expr right)
+    // (`counted: false`: the `or` that joins the values of a list, `重さ in ("A", "B", …)`: the list is one operator for
+    // each value. Counted, its `or` and its `=` both, a list of 251 values was refused as "too long".)
+    BinaryExpr Binary(string op, Expr left, Expr right, bool counted = true)
     {
-        if (++_operators > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
+        if (counted && ++_operators > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
         return new BinaryExpr(op, left, right, left.Start, right.End);
     }
 
@@ -201,7 +203,7 @@ public sealed class ExprParser
             }
             else { parts.Add(Add()); end = parts[0].End; }
             Expr held = any
-                ? parts.Select(p => (Expr)new CallExpr("lineHas", false, [left, p], null, null, [], null, left.Start, end)).Aggregate((a, b) => Binary("or", a, b)) is BinaryExpr or ? or with { End = end } : new CallExpr("lineHas", false, [left, parts[0]], null, null, [], null, left.Start, end)
+                ? parts.Select(p => (Expr)new CallExpr("lineHas", false, [left, p], null, null, [], null, left.Start, end)).Aggregate((a, b) => Binary("or", a, b, counted: false)) is BinaryExpr or ? or with { End = end } : new CallExpr("lineHas", false, [left, parts[0]], null, null, [], null, left.Start, end)
                 : new CallExpr("lineHas", false, [left, .. parts], null, null, [], null, left.Start, end);
             left = not ? new UnaryExpr("not", held, left.Start, end) : held;
         }
@@ -226,7 +228,7 @@ public sealed class ExprParser
             }
             else { parts.Add(Add()); end = parts[0].End; }
             var any = parts.Select(p => (Expr)Binary(textOp, left, p))
-                .Aggregate((a, b) => Binary(all ? "and" : "or", a, b));
+                .Aggregate((a, b) => Binary(all ? "and" : "or", a, b, counted: false));
             if (any is BinaryExpr { Op: "or" or "and" } or && parts.Count > 1) any = or with { End = end };
             left = not ? new UnaryExpr("not", any, left.Start, end) : any;
         }
@@ -242,7 +244,7 @@ public sealed class ExprParser
             int end = Cur.End;
             Expect(")");
             var any = values.Select(v => (Expr)Binary("=", left, v))
-                .Aggregate((a, b) => Binary("or", a, b));
+                .Aggregate((a, b) => Binary("or", a, b, counted: false));
             left = not ? new UnaryExpr("not", any, left.Start, end) : any is BinaryExpr or ? or with { End = end } : any;
         }
         return left;

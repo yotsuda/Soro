@@ -207,13 +207,22 @@ public class CsvStoreShapeTests
         store.Close();
         Assert.False(File.Exists(copy));
 
-        // What a save that was cut off left beside a file is deleted when the file is next opened (not one just written).
-        File.WriteAllText(data + ".soro-saving", "half");
+        // What a save that was cut off left beside a file is deleted when the file is next opened: that of a process that
+        // is not running any more, not that of one that is (another window saving the file now).
+        int gone;
+        using (var ended = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("dotnet", "--version") { RedirectStandardOutput = true })!)
+        {
+            ended.WaitForExit();
+            gone = ended.Id;
+        }
+        var cut = $"{data}.{gone}-0123.soro-saving";
+        var running = $"{data}.{Environment.ProcessId}-4567.soro-saving";
+        File.WriteAllText(cut, "half");
+        File.WriteAllText(running, "half");
         CsvStore.Open(data).Close();
-        Assert.True(File.Exists(data + ".soro-saving"));
-        File.SetLastWriteTimeUtc(data + ".soro-saving", DateTime.UtcNow.AddMinutes(-5));
-        CsvStore.Open(data).Close();
-        Assert.False(File.Exists(data + ".soro-saving"));
+        Assert.False(File.Exists(cut));
+        Assert.True(File.Exists(running));
+        File.Delete(running);
     }
 
     [Fact]
