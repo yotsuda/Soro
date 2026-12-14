@@ -7841,11 +7841,12 @@ Soro-Lab の `feedback/open/` に残っていた 4 件（F0004、F0008 の 2、F
 §11.177 の F0009 の残り。ページを Markdown で書き出すとき、`{{ CHART }}` で引いたグラフは数字の表だけだった。Slack へ送るには絵が要る。
 
 - **`Soro.Charts`**（新しいプロジェクト）: グラフ 1 つを PNG と SVG にする（`ChartPicture.Draw`）。プレビューの `grid.js` の描き方を、種類ごとに同じ場所・同じ形・同じ色で移した（棒・横棒・積み上げ・線・面・円、色の組 13、形 4）。絵は、プレビューの Export が作る絵と同じ作り: 上に名前と単位と凡例、その下に本体。PNG は画面の 1 点につき 2 点。
-- **依存は SkiaSharp**（MIT）と、Linux 用の `SkiaSharp.NativeAssets.Linux.NoDependencies`（fontconfig の無い機械でも動く）。`Soro.Core` には入れない（核は何にも依らない）。`Soro.Charts` を読むのは `soro-mcp` と `soro`。言語サーバーは読まない（プレビューが自分で描く）。
+- **依存は SkiaSharp**（MIT）と、Linux 用の `SkiaSharp.NativeAssets.Linux.NoDependencies`（fontconfig の無い機械でも動く）。`Soro.Core` には入れない（核は何にも依らない）。`Soro.Charts` を読むのは `soro-mcp`、`soro`、言語サーバー（ページを書き出すときだけ。プレビューの中のグラフは、今までどおりプレビューが自分で描く）。
 - **文字**: システムの既定のフォントで描き、そのフォントに無い字（欧文フォントの中の日本語）は、その字を持つフォントを探して、字の並びごとに切り替える。幅もその同じフォントで測る。
 - **書き出す場所**: `所見.md` の隣の `所見.files/グラフ名.png` と `.svg`。Markdown には、グラフの数字の表の上に `![グラフ名](所見.files/グラフ名.png)` を入れる。**数字の表は残す**（絵を見られない読み手と、絵を読めない AI のため）。
 - 入口は F0009 と同じ（`soro_export` の `tab`、`soro export --tab`）。`TabExport.Write` に「描くもの」（`Painter`）を渡す形で、核は描かない。MCP の答えは、書いた PNG の場所を並べる（Slack へは、その PNG をページと一緒に上げる）。
 - 絵の上にも、Soro が書いたのでないファイルの上には書かない決まりが掛かる（1 つでもそうなら、ページも書かない）。
 - **プレビューとの違い**: 数字の短い書き方は英語（`12.3K`、`4M`。プレビューは VS Code の言語のもの）。`standard` の色は白地（プレビューはエディタの地）。円の「その他」は `other (N)`。横棒は、何本あっても全部を描く（絵はスクロールしない）。広げた（Ctrl＋ホイール）状態は無い。
-- **残り**: プレビューの Export ボタンでページを書き出すとき（`soro/exportTab`）は、絵を付けない（言語サーバーは `Soro.Charts` を読まない）。付けるなら、プレビューが自分の描いた絵を渡す形。VSIX と zip の大きさがどれだけ増えたかは、リリースの workflow を回して見る。THIRD-PARTY-NOTICES.md に SkiaSharp と Skia を足した。
+- **プレビューの Export ボタンでページを書き出すとき**（`soro/exportTab`）も、同じ絵が付く（2026-12-14、利用者:「プレビューからも絵付きで」）。言語サーバーが `Soro.Charts` を読んで描く。プレビューが自分の描いた絵を渡す形にはしなかった: 渡す絵は、開いているテーマの色（`standard` はエディタの地）と VS Code の言語の数字になり、同じページが入口によって違う絵になる。人に渡すファイルは、どこから書いても同じ。VSIX は、言語サーバーと MCP サーバーを 1 つのフォルダに置くので、Skia は 1 度しか入らない（MCP サーバーのために、すでに入っていた）。答えに `pictures`（書いた絵の場所）を足した。
+- **残り**: VSIX と zip の大きさがどれだけ増えたかは、リリースの workflow を回して見る。THIRD-PARTY-NOTICES.md に SkiaSharp と Skia を足した。実物の VS Code（`tools/Test-Extension.ps1`）では通していない: 配布の形でも Skia が読めることは、そこで確かめる。
 

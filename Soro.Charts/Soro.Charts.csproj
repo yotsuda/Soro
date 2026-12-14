@@ -4,8 +4,8 @@
     <RootNamespace>Soro.Charts</RootNamespace>
   </PropertyGroup>
 
-  <!-- A chart of a book as a picture (PNG, SVG), for what has no preview to draw it: soro-mcp and soro. Apart from
-       Soro.Core, which depends on nothing: the language server draws in its preview, and does not carry this. -->
+  <!-- A chart of a book as a picture (PNG, SVG), drawn without a preview: for a page written out, by soro-mcp, soro
+       and the language server. Apart from Soro.Core, which depends on nothing. -->
   <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <!-- Linux without fontconfig and the rest installed (a container, a server): Skia with what it needs inside it. -->

@@ -372,7 +372,9 @@ public sealed partial class Server
     /// <summary>
     /// Writes a tab of the book's preview, the book as it stands in the editor, beside the book (`BOOK-TAB.csv`, or at
     /// `path`): a table or a view as a CSV file of its values, the columns it shows; a page as Markdown (`BOOK-PAGE.md`),
-    /// what its texts quote put in. Without `tab`, answers with the tabs there are to choose from.
+    /// what its texts quote put in, each chart it quotes a picture beside it (`BOOK-PAGE.files/CHART.png`, and `.svg`:
+    /// the ones soro-mcp writes, on their own ground, whatever the theme of the editor). Without `tab`, answers with the
+    /// tabs there are to choose from.
     /// </summary>
     [JsonRpcMethod("soro/exportTab")]
     public object ExportTab(JsonElement p)
@@ -381,10 +383,10 @@ public sealed partial class Server
         var asked = p.TryGetProperty("tab", out var named) ? named.GetString() : null;
         if (string.IsNullOrEmpty(asked)) return new { tabs = TabExport.Tabs(book) };
         bool guard = p.TryGetProperty("guardFormulas", out var g) && g.ValueKind == JsonValueKind.True;
-        var written = TabExport.Write(book, doc.Path, asked, p.TryGetProperty("path", out var given) ? given.GetString() : null, Overwrite(p), guard);
+        var written = TabExport.Write(book, doc.Path, asked, p.TryGetProperty("path", out var given) ? given.GetString() : null, Overwrite(p), guard, Soro.Charts.ChartPicture.Paint);
         if (written.Error != null) return new { error = written.Error };
         if (written.Exists != null) return new { exists = written.Exists };
-        return written.Page ? new { path = written.Path } : (object)new { path = written.Path, rows = written.Rows };
+        return written.Page ? new { path = written.Path, pictures = written.Pictures } : (object)new { path = written.Path, rows = written.Rows };
     }
 
     /// <summary>

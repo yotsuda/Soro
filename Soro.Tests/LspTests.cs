@@ -1501,10 +1501,10 @@ public class LspTests
     [Fact]
     public async Task The_tab_a_preview_shows_is_written_a_table_as_csv_and_a_page_as_markdown()
     {
-        var (rpc, _, uri, csv) = await Open(Book + "\n\npage 報告\n  ```md\n  上限は {{ limit }}。\n  ```\n");
+        var (rpc, _, uri, csv) = await Open(Book + "\n\npage 報告\n  ```md\n  上限は {{ limit }}。\n  ```\n\nchart 値段 from items\n  y price\n\npage 絵\n  ```md\n  {{ 値段 }}\n  ```\n");
         async Task<JsonElement> Export(string? tab) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/exportTab", new { uri, tab });
         // The tabs to choose from: the tables, then the pages.
-        Assert.Equal(["items", "報告"], (await Export(null)).GetProperty("tabs").EnumerateArray().Select(t => t.GetString()));
+        Assert.Equal(["items", "報告", "絵"], (await Export(null)).GetProperty("tabs").EnumerateArray().Select(t => t.GetString()));
         var table = (await Export("items")).GetProperty("path").GetString()!;
         Assert.Equal(Path.Combine(Path.GetDirectoryName(csv)!, "book-items.csv"), table, ignoreCase: true);
         Assert.StartsWith("id,price,note,twice\r\na,100,", File.ReadAllText(table).TrimStart('﻿'));
@@ -1514,6 +1514,12 @@ public class LspTests
         Assert.Equal("上限は 250 円。\n", File.ReadAllText(page));
         Assert.NotEqual(0xEF, File.ReadAllBytes(page)[0]);
         Assert.Contains("no table, view or page", (await Export("無い")).GetProperty("error").GetString());
+        // A page that quotes a chart: the chart as a picture beside it, shown over its numbers (DESIGN.md §11.179).
+        var drawn = await Export("絵");
+        var pictures = drawn.GetProperty("pictures").EnumerateArray().Select(f => f.GetString()!).ToList();
+        Assert.Equal(["値段.png", "値段.svg"], pictures.Select(Path.GetFileName));
+        Assert.All(pictures, f => Assert.True(new FileInfo(f).Length > 200, f));
+        Assert.StartsWith("![値段](book-絵.files/値段.png)\n\n**chart: 値段**", File.ReadAllText(drawn.GetProperty("path").GetString()!));
         rpc.Dispose();
     }
 

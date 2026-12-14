@@ -38,8 +38,8 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[mcp]` `[cli]` **A page as Markdown**: `soro_export` with `tab` (`soro export BOOK --tab NAME`) writes one tab
   alone, a page as Markdown with what it quotes put in, a table or a view as CSV; the answer gives the page as written.
   **Each chart the page quotes is written as a picture** beside it (`BOOK-PAGE.files/CHART.png`, and `.svg`), drawn as
-  the preview draws it, and the page shows it over the chart's numbers. (`soro-mcp` and `soro` now carry SkiaSharp for
-  this; the language server does not.)
+  the preview draws it, and the page shows it over the chart's numbers. The preview's Export of a page writes them
+  too. (The programs now carry SkiaSharp for this.)
 - `[cli]` An option a command does not have is refused (`check --jsoon` ended well without JSON, `export BOOK --forc`
   wrote a file named `--forc`); `export` writes an `.xlsx` and nothing else; `--help`, `--version`.
 - `[lsp]` Findings are sent with the version of the text they are of; a book closed while it is calculated is given up.

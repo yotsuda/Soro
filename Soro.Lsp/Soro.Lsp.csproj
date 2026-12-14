@@ -16,6 +16,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Soro.Core\Soro.Core.csproj" />
+    <!-- A page written out from the preview shows its charts as pictures, the same ones soro-mcp writes. (The two
+         servers are published into one folder, so the extension carries Skia once, and did already.) -->
+    <ProjectReference Include="..\Soro.Charts\Soro.Charts.csproj" />
   </ItemGroup>
 
 </Project>

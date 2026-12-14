@@ -149,7 +149,7 @@ export async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'pn
         const ofTab = tab === undefined
             ? { label: '$(table) ' + t('One tab: a table as CSV, a page as Markdown…'), detail: t('A table or a view as its values in a CSV file; a page as Markdown, what it quotes put in.'), id: 'tab' as const }
             : page
-                ? { label: '$(markdown) ' + t('Markdown of the page {0}', tab), detail: t('Its text, what it quotes put in as it is shown here.'), id: 'tab' as const }
+                ? { label: '$(markdown) ' + t('Markdown of the page {0}', tab), detail: t('Its text, what it quotes put in as it is shown here; each chart it quotes as a picture beside it.'), id: 'tab' as const }
                 : { label: '$(table) ' + t('CSV file of the table {0}', tab), detail: t('Its rows as values: what a calculated column came to, a log or a text of columns as plain CSV.'), id: 'tab' as const };
         const whole = { label: '$(soro-export) ' + t('Excel workbook (.xlsx)'), detail: t('Every tab of the book; its tables calculated in Excel as they are here.'), id: 'xlsx' as const };
         const kind = as === 'xlsx' ? 'xlsx' : as === 'csv' || as === 'md' ? 'tab'

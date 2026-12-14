@@ -167,7 +167,7 @@
   "One tab: a table as CSV, a page as Markdown…": "タブを 1 つ選んで書き出す（表は CSV、page は Markdown）…",
   "A table or a view as its values in a CSV file; a page as Markdown, what it quotes put in.": "表とビューは値を CSV ファイルに、page は式を展開して Markdown に書き出します。",
   "Markdown of the page {0}": "page {0} の Markdown",
-  "Its text, what it quotes put in as it is shown here.": "文章を、式を展開してプレビューと同じ内容で書き出します。",
+  "Its text, what it quotes put in as it is shown here; each chart it quotes as a picture beside it.": "文章を、式を展開してプレビューと同じ内容で書き出します。引いているグラフは、隣のフォルダに画像（PNG・SVG）で書き出します。",
   "Every tab of the book; its tables calculated in Excel as they are here.": "本の全部のタブを書き出します。表は Excel の中でも、ここと同じに計算されます。",
   "Its rows as values: what a calculated column came to, a log or a text of columns as plain CSV.": "行を値として書き出します。計算の列は結果の値に、ログや列のそろった文字のファイルはふつうの CSV になります。",
   "Soro: which tab?": "Soro: どのタブを書き出しますか",
