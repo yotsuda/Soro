@@ -49,7 +49,13 @@ public static class MadeFiles
     /// </summary>
     public static string Of(FileInfo source, string kind, string how, string ending, Action<string> make)
     {
-        var made = Path.Combine(Root, Name(source, kind, how) + ending);
+        // (How long the file is and when it was written, read once for all who ask of this FileInfo: it reads them from
+        // the disk when first asked, and of several asking at once, side by side, one could be told a length of nothing
+        // while another was reading. That one made the file again, under another name: 8 times in 400.)
+        long length;
+        DateTime written;
+        lock (source) { length = source.Length; written = source.LastWriteTimeUtc; }
+        var made = Path.Combine(Root, Name(source, length, written, kind, how) + ending);
         // (Made once in this process, whoever asks: the files of a table are asked for side by side, and each of them for
         // the keys of all.)
         lock (Making.GetOrAdd(made, _ => new object()))
@@ -76,7 +82,7 @@ public static class MadeFiles
                 catch { Delete(temp); Delete(temp + Beside); throw; }
             }
         }
-        Given[made] = (source.Length, source.LastWriteTimeUtc);
+        Given[made] = (length, written);
         return made;
     }
 
@@ -92,11 +98,11 @@ public static class MadeFiles
         return info.Exists && Given.TryGetValue(made, out var of) && of.Length == info.Length && of.Written == info.LastWriteTimeUtc && File.Exists(made);
     }
 
-    static string Name(FileInfo source, string kind, string how)
+    static string Name(FileInfo source, long length, DateTime written, string kind, string how)
     {
         // (The same file, however its path is written: on Windows, in any case.)
         var path = OperatingSystem.IsWindows() ? source.FullName.ToUpperInvariant() : source.FullName;
-        var said = $"{Version}\n{kind}\n{path}\n{source.Length}\n{source.LastWriteTimeUtc.Ticks}\n{how}";
+        var said = $"{Version}\n{kind}\n{path}\n{length}\n{written.Ticks}\n{how}";
         return $"{kind}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(said)).AsSpan(0, 16))}";
     }
 

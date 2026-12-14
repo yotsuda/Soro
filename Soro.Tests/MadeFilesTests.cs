@@ -11,6 +11,24 @@ public class MadeFilesTests
     }
 
     [Fact]
+    public void Many_times_side_by_side_each_is_made_once()
+    {
+        // (A file's length and time are read when first asked for, and sixteen that ask at once of one FileInfo could
+        // each read them while another was reading: one was told a length of nothing, and made the file under
+        // another name.)
+        int twice = 0;
+        for (int round = 0; round < 400; round++)
+        {
+            var source = Source("10:00:00 one\n");
+            int made = 0;
+            var all = new string[16];
+            Parallel.For(0, all.Length, i => all[i] = MadeFiles.Of(source, "test", "many" + round, ".csv", to => { Interlocked.Increment(ref made); File.WriteAllText(to, "whole"); }));
+            if (made != 1 || all.Distinct().Count() != 1) twice++;
+        }
+        Assert.Equal(0, twice);
+    }
+
+    [Fact]
     public void What_is_made_of_a_file_is_made_once_and_again_when_the_file_changes()
     {
         var source = Source("10:00:00 one\n");
