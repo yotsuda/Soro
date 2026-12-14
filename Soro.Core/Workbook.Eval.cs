@@ -117,6 +117,7 @@ public sealed partial class Workbook
         var cells = c.Cells;
         cells.Begin(row);
         Interlocked.Increment(ref c.Working);
+        int meanwhile = t_foundMeanwhile;
         // What the cell reads is noted to its column's unit. (A column of a table without a key has none: what it reads is
         // of whoever asked.)
         Making? before = c.Calc is { Done: false } unit && !ReferenceEquals(unit, Settling) ? Enter(unit, t, row) : null;
@@ -146,7 +147,8 @@ public sealed partial class Workbook
         }
 
         // (Asked for while its column is looked at, by a way round: not kept, as nothing noted what it read.)
-        if (ReferenceEquals(c.Calc, Settling)) cells.Abandon(row);
+        // (Or while a column of times is being found, having met what is so only meanwhile: see t_foundMeanwhile.)
+        if (ReferenceEquals(c.Calc, Settling) || t_foundMeanwhile != meanwhile && FindingTime) cells.Abandon(row);
         else cells.Set(row, v);
         return v;
     }
@@ -222,7 +224,11 @@ public sealed partial class Workbook
     Value Through(TableData t, int row, Column c)
     {
         if (Home(ref t, ref row, ref c) is { } none) return none;
-        if (!IsAside(t, c) && c.Cells.IsBusy(row)) return Err("SR305", $"'{t.Name}.{c.Name}' depends on itself");
+        if (!IsAside(t, c) && c.Cells.IsBusy(row))
+        {
+            if (FindingTime) t_foundMeanwhile++;
+            return Err("SR305", $"'{t.Name}.{c.Name}' depends on itself");
+        }
         var v = GetCell(t, row, c);
         return v is ErrorValue e ? e with { Propagated = true } : v;
     }
@@ -264,7 +270,11 @@ public sealed partial class Workbook
     Value Read(TableData t, int row, Column c)
     {
         Note(t, row, c);
-        if (IsBusy(t, row, c)) return Err("SR305", $"'{t.Name}.{c.Name}' depends on itself");
+        if (IsBusy(t, row, c))
+        {
+            if (FindingTime) t_foundMeanwhile++;
+            return Err("SR305", $"'{t.Name}.{c.Name}' depends on itself");
+        }
         var v = GetCell(t, row, c);
         return v is ErrorValue e ? e with { Propagated = true } : v;
     }
@@ -2016,7 +2026,7 @@ public sealed partial class Workbook
     {
         if (_timeOf.TryGetValue(t, out var known)) return known.Item1;
         var finding = t_findingTime ??= new(ReferenceEqualityComparer.Instance);
-        if (!finding.Add(t)) return null;
+        if (!finding.Add(t)) { t_foundMeanwhile++; return null; }
         try
         {
             var found = TimeColumn(t);
@@ -2027,6 +2037,14 @@ public sealed partial class Workbook
     }
 
     [ThreadStatic] static HashSet<TableData>? t_findingTime;
+    // How often, on this thread, something was answered as it is only while a column of times is being found: that
+    // there is none yet (asked again of the table it is being found for), or that a cell depends on itself (the cell
+    // whose formula asked for the column, read again by the cells looked at to find it). A cell worked out meanwhile
+    // that met one is not kept: asked for again once the column is found, it is what it is by then, whichever cell was
+    // asked for first. (Kept, a cell of a table made from the one that asked said "depends on itself" for good when the
+    // table that asked was calculated first, and "no column of times" when its own was. Random edits, number 66.)
+    [ThreadStatic] static int t_foundMeanwhile;
+    static bool FindingTime => t_findingTime is { Count: > 0 };
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, Tuple<Column?>> _timeOf = new();
 
     Value Scalar(CallExpr c, Ctx ctx)

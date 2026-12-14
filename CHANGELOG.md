@@ -44,6 +44,11 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   wrote a file named `--forc`); `export` writes an `.xlsx` and nothing else; `--help`, `--version`.
 - `[lsp]` Findings are sent with the version of the text they are of; a book closed while it is calculated is given up.
 - An export beside another no longer says, now and then, that a file Soro wrote was made otherwise.
+- `[book]` A cell read while a table's column of times is looked for no longer keeps what it was only meanwhile: a
+  column that asks `after` of a table made from its own said "depends on itself" in some rows, by the order the tables
+  were written in. A pivot of a table that was made from the pivot for a while has its rows again once that is undone.
+  A pivot that names a column twice in `rows`, or in `rows` and `across`, is refused. A table whose key is of the
+  table itself (`col 科目 : 科目表` under 科目表) no longer says its keys are repeated.
 
 ## 0.2.0
 

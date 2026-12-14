@@ -600,7 +600,11 @@ public sealed partial class Workbook
         {
             Error("SR215", t.Decl.Parts.Count > 0 ? $"table '{t.Name}' is made from a table that is made from '{t.Name}'"
                 : $"table '{t.Name}' is made from '{t.Decl.SourceTable}', which is made from '{t.Name}'", t.Decl.At, t.Name);
-            t.Rows = Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape]), []);
+            // (Its rows, which are none, are of the ring it stands in, not of its statements alone: by another name than the
+            // rows it has when it is made. Else the table written the same once the ring is undone took these, which read
+            // nothing and so had not changed: a pivot stayed of no rows and without its `rows` columns until the book was
+            // opened anew. Random edits, number 73.)
+            t.Rows = Stand(new RowsKey(t.Key!), new Green([.. t.Decl.Shape, "in a ring"]), []);
             t.Built = true;
         }
 
@@ -2047,6 +2051,20 @@ public sealed partial class Workbook
             return;
         }
 
+        // (A column named twice in `rows`, or in `rows` and `across`: the pivot would have two columns of one name, a row
+        // for every pair of its values though only the pairs of a value with itself have rows, and a name that says
+        // one or the other by how the columns were looked up. Refused. Random edits, number 75.)
+        if (d.PivotRows.GroupBy(n => n).FirstOrDefault(g => g.Count() > 1) is { } again)
+        {
+            Error("SR225", $"`rows` of pivot '{t.Name}' names '{again.Key}' twice: once makes its rows", d.At, t.Name);
+            return;
+        }
+        if (d.PivotCols != null && d.PivotRows.Contains(d.PivotCols))
+        {
+            Error("SR225", $"pivot '{t.Name}' names '{d.PivotCols}' in `rows` and in `across`: a column makes the rows or is spread into columns, not both", d.At, t.Name);
+            return;
+        }
+
         Column? Need(string name, string purpose)
         {
             var c = source.Find(name);
@@ -2551,7 +2569,13 @@ public sealed partial class Workbook
     {
         if (t.Index is { } known) return known;
         var green = new Green([.. t.Keys.Select(k => (object?)k.Name)]);
-        string KeyOf(int r) => t.Keys.Count == 1 ? KeyText(Read(t, r, t.Keys[0])) : string.Join('\u001f', t.Keys.Select(c => KeyText(Read(t, r, c))));
+        // (A key column that is of a table, `col 科目 : 科目表`: its key is what is written in it, which is the key of the row
+        // it names when it names one. Not read as a cell: the cell is found by the index of that table, and of a table
+        // whose key is of itself, or of one whose key is of it, by this very index, which was begun again from within
+        // itself as deep as the cells let it, a key said twice at each depth, and deeper when made from the version
+        // before. Random edits, number 79.)
+        string Key(Column c, int r) => c is { Kind: ColumnKind.Data, Raw: { } written, Type.Kind: TypeKind.Ref } && !IsThrough(c) ? written[r] : KeyText(Read(t, r, c));
+        string KeyOf(int r) => t.Keys.Count == 1 ? Key(t.Keys[0], r) : string.Join('\u001f', t.Keys.Select(c => Key(c, r)));
         void Twice(string k) => Error("SR210", $"the key '{k.Replace("\u001f", ", ")}' appears more than once in '{t.Name}'", t.Decl.At, t.Name);
         KeyIndex Index()
         {
@@ -2609,7 +2633,9 @@ public sealed partial class Workbook
         // (By its key or not: what names a row so is made again when the table comes to have a key, or to have none.)
         Listed(FactKey.Keys, t);
         if (t.Keys.Count == 0 || t.Keys.Any(k => IsBusy(t, row, k))) return $"row {row + 1}";
-        return string.Join(", ", t.Keys.Select(k => KeyText(Read(t, row, k))));
+        // (A key that is of a table is said as it is written: the row it names is named by its key in turn, which of a
+        // table keyed by its own rows is this very row, without end.)
+        return string.Join(", ", t.Keys.Select(k => Read(t, row, k) is var v && v is RowValue && k is { Kind: ColumnKind.Data, Raw: { } written, Type.Kind: TypeKind.Ref } && !IsThrough(k) ? written[row] : KeyText(v)));
     }
 
     /// <summary>How a value is shown to a reader.</summary>

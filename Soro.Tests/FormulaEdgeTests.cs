@@ -195,6 +195,81 @@ public class FormulaEdgeTests
     }
 
     [Fact]
+    public void A_pivot_names_a_column_once_in_its_rows_and_not_in_its_across_too()
+    {
+        // (Random edits, number 75: `rows total, total` made two columns of one name, and the preview sorted by one
+        // and showed the other, by how the book had come to be.)
+        const string t = "table t\n  col a : text\n  col n : int\n  - x, 1\n  - y, 2\n\n";
+        var twice = Book(t + "pivot p from t\n  rows a, a\n  col s = sum(n)\n");
+        Assert.Contains("names 'a' twice", Assert.Single(twice.Diagnostics, d => d.Code == "SR225").Message);
+        Assert.Equal(0, twice.FindTable("p")!.RowCount);
+        var both = Book(t + "pivot p from t\n  rows a\n  across a\n  cell sum(n)\n");
+        Assert.Contains("in `rows` and in `across`", Assert.Single(both.Diagnostics, d => d.Code == "SR225").Message);
+        Assert.DoesNotContain(Book(t + "pivot p from t\n  rows a\n  col s = sum(n)\n").Diagnostics, d => d.Severity == Severity.Error);
+    }
+
+    [Fact]
+    public void A_key_that_is_of_its_own_table_is_what_is_written_in_it()
+    {
+        // (Random edits, number 79: `key 科目` with `col 科目 : 科目表` under 科目表 itself. Its index read its keys as
+        // cells, which are found by the index: begun again from within itself, "the key '#error' appears more than
+        // once" said at each depth, and once more when the book was made from the version before.)
+        const string book = "table 科目表\n  key 科目\n  col 科目 : 科目表\n  col 区分\n  - 原価, 費用\n  - 販管費, 費用\n\ntable 取引\n  col 科目 : 科目表\n  col 額 : int\n  - 原価, 10\n  - 交際費, 3\n";
+        var wb = Book(book);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Code == "SR210");
+        // (A row is found by its key, and one that names no row says so, by what is written.)
+        Assert.Equal("費用", wb.Format(wb.Evaluate("科目表[\"販管費\"].区分")).Trim());
+        Assert.Contains("'交際費' is not in '科目表'", Assert.Single(wb.Diagnostics, d => d.Code == "SR310").Message);
+        // (Two tables each keyed by the other's rows: no deeper.)
+        var each = Book("table a\n  key k\n  col k : b\n  - x\n  - y\n\ntable b\n  key k\n  col k : a\n  - x\n  - z\n");
+        Assert.DoesNotContain(each.Diagnostics, d => d.Code == "SR210");
+        // (Made from the version before, after a change elsewhere: as opened anew.)
+        var dir = TestDirs.New();
+        var first = new Workbook(book, dir, null, default, null);
+        string then = book + "\nvalue v = 1\n";
+        Assert.Equal(Equivalence.Seen(new Workbook(then, dir)), Equivalence.Seen(new Workbook(then, dir, null, default, first)));
+    }
+
+    [Fact]
+    public void A_table_in_a_ring_is_made_again_once_the_ring_is_undone()
+    {
+        // (Random edits, number 73: a pivot of a table that was then made from the pivot; written back as it was, the
+        // pivot kept the rows of the ring, none, which had read nothing and so had not changed.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "id,kind\n1,x\n2,y\n3,x\n");
+        File.WriteAllText(Path.Combine(dir, "b.csv"), "id,kind\n4,y\n");
+        const string pivot = "\npivot p from all\n  rows kind\n  col n = count()\n";
+        string straight = "table all from a.csv as a, b.csv as b\n" + pivot, ring = "table all from a.csv as a, b.csv as b, p as c\n" + pivot;
+        var first = new Workbook(straight, dir, null, default, null);
+        Assert.Equal(2, first.FindTable("p")!.RowCount);
+        var inRing = new Workbook(ring, dir, null, default, first);
+        Assert.Contains(inRing.Diagnostics, d => d.Code == "SR215");
+        var undone = new Workbook(straight, dir, null, default, inRing);
+        Assert.Equal(Equivalence.Seen(new Workbook(straight, dir)), Equivalence.Seen(undone));
+        Assert.Equal(2, undone.FindTable("p")!.RowCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_a_cell_is_while_a_column_of_times_is_looked_for_is_not_kept(bool askerFirst)
+    {
+        // (Random edits, number 66: a column that asks `after` of a table made from its own, which has no column of
+        // times. The cells of the table made from it, read to find one, read the cell that asked, "depends on itself",
+        // and kept that when the table that asked was calculated first: SR305 or SR216 by the order of the tables.)
+        const string stock = "table stock\n  col 品番 : text\n  col 数 : int\n  col f = first(u where 品番 != empty after 品番).品番\n  - A, 1\n  - B, 2\n  - C, 3\n";
+        const string made = "table t from stock as p, stock as q\ntable u from t\n";
+        // (No value of the book reads the column: a value is worked out before the tables, and would ask from the far end.)
+        var wb = new Workbook(askerFirst ? stock + made : made + stock, TestDirs.New());
+        Assert.Equal("SR216", Assert.IsType<ErrorValue>(wb.Evaluate("max(u.f)")).Code);
+        foreach (var name in new[] { "stock", "t", "u" })
+        {
+            var table = wb.FindTable(name)!;
+            for (int r = 0; r < table.RowCount; r++) Assert.Equal("SR216", Assert.IsType<ErrorValue>(wb.GetCell(table, r, table.Find("f")!)).Code);
+        }
+    }
+
+    [Fact]
     public void Times_written_in_two_zones_are_told_by_the_one_clock_the_book_says_and_said_when_it_says_none()
     {
         // (Soro-Lab F0003: a robot's log in +09:00 and a service's in Z. The cancel half a second after the first timeout
