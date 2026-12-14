@@ -2426,6 +2426,10 @@ public sealed partial class Workbook
     // A column nobody typed takes the narrowest type all its cells fit. A code like 007 stays text.
     static ColType InferType(IReadOnlyList<string> raw)
     {
+        // (Of no rows, nothing tells what it holds: not yet of any type, whenever it is asked. It was text once its
+        // cells were asked for, which a book made from the one before does of a column that one read, and a book opened
+        // anew does not: the same table of no rows showed its column as text in the one and untyped in the other.)
+        if (raw.Count == 0) return ColType.Infer;
         var filled = raw.Where(s => s.Length > 0).ToList();
         if (filled.Count == 0) return new ColType(TypeKind.Text);
         static bool IsCode(string s) => s.Length > 1 && s[0] == '0' && char.IsAsciiDigit(s[1]);
