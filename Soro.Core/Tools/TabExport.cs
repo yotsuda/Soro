@@ -16,7 +16,21 @@ public static class TabExport
     /// why else not. Of a page: its <paramref name="Markdown"/> as written, and what it quotes that was not answered or
     /// does not hold (<paramref name="Findings"/>). Of a table or a view: how many <paramref name="Rows"/>.
     /// </summary>
-    public sealed record Written(string? Path, bool Page = false, int? Rows = null, string? Markdown = null, IReadOnlyList<Diagnostic>? Findings = null, string? Exists = null, string? Error = null);
+    public sealed record Written(string? Path, bool Page = false, int? Rows = null, string? Markdown = null, IReadOnlyList<Diagnostic>? Findings = null, string? Exists = null, string? Error = null)
+    {
+        /// <summary>Of a page: the pictures of the charts it quotes, written beside it (`PAGE.files/CHART.png`, and `.svg`).</summary>
+        public IReadOnlyList<string> Pictures { get; init; } = [];
+    }
+
+    /// <summary>A chart as a picture: its PNG, and its SVG. What draws one is handed over (Soro.Charts): the core draws nothing.</summary>
+    /// <summary>Null: no picture could be made here (the library that draws is not for this machine): the chart is then its numbers alone, as it reads anywhere.</summary>
+    public delegate (byte[] Png, string Svg)? Painter(Chart chart);
+
+    // The line that says a chart, in a page with what it quotes put in (Workbook.ChartCaption): the name as Markdown has it.
+    static readonly System.Text.RegularExpressions.Regex ChartLine = new(@"^\*\*chart: (.+?)\*\* \(", System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    /// <summary>The name of a chart as the name of a file: without what a file's name cannot hold.</summary>
+    static string FileName(string chart) => System.Text.RegularExpressions.Regex.Replace(chart, @"[\\/:*?""<>|\s]+", "-");
 
     /// <summary>The tabs there are to write out: the tables, the views, the pages.</summary>
     public static string[] Tabs(Workbook book) =>
@@ -29,7 +43,12 @@ public static class TabExport
     public static string PathOf(Workbook book, string bookPath, string tab) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(bookPath)) ?? ".", $"{Path.GetFileNameWithoutExtension(bookPath)}-{tab}.{(book.Decl.Pages.Any(g => g.Name == tab) ? "md" : "csv")}");
 
-    public static Written Write(Workbook book, string bookPath, string tab, string? output = null, bool overwrite = false, bool guardFormulas = false)
+    /// <summary>
+    /// <paramref name="painter"/>: of a page, each chart it quotes is written as a picture beside it, in the folder
+    /// `PAGE.files` (PNG, and SVG), and the page shows it there, `![NAME](PAGE.files/NAME.png)`, over its numbers (which
+    /// stay: for one who cannot see the picture). Without it, a chart is its numbers alone.
+    /// </summary>
+    public static Written Write(Workbook book, string bookPath, string tab, string? output = null, bool overwrite = false, bool guardFormulas = false, Painter? painter = null)
     {
         var table = book.FindTable(tab);
         var view = table == null ? Variants.Views(book).FirstOrDefault(v => v.Name == tab) : null;
@@ -45,12 +64,37 @@ public static class TabExport
             if (page != null)
             {
                 string markdown = CsvExport.Page(book, page);
+                var pictures = new List<string>();
+                if (painter != null)
+                {
+                    string folder = System.IO.Path.ChangeExtension(path, null) + ".files", said = System.IO.Path.GetFileName(folder);
+                    var quoted = ChartLine.Matches(markdown).Select(m => System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1")).Distinct()
+                        .Select(name => book.Charts.FirstOrDefault(c => c.Name == name)).OfType<Chart>().ToList();
+                    // (Asked before anything is written: a picture there that is not Soro's stops the page too.)
+                    foreach (var chart in quoted)
+                        foreach (var kind in new[] { ".png", ".svg" })
+                            if (!overwrite && !Exported.MayWrite(System.IO.Path.Combine(folder, FileName(chart.Name) + kind))) return new Written(null, Exists: System.IO.Path.Combine(folder, FileName(chart.Name) + kind));
+                    if (quoted.Count > 0) Directory.CreateDirectory(folder);
+                    foreach (var chart in quoted)
+                    {
+                        if (painter(chart) is not var (png, svg)) continue;
+                        string file = System.IO.Path.Combine(folder, FileName(chart.Name));
+                        Exported.Write(file + ".png", stream => stream.Write(png));
+                        Exported.Write(file + ".svg", stream => stream.Write(new System.Text.UTF8Encoding(false).GetBytes(svg)));
+                        pictures.Add(file + ".png");
+                        pictures.Add(file + ".svg");
+                        // (Where the page says the chart: the picture over that line. A path with a blank in it, in angle brackets.)
+                        string link = $"{said}/{FileName(chart.Name)}.png";
+                        if (link.Contains(' ')) link = $"<{link}>";
+                        markdown = ChartLine.Replace(markdown, m => System.Text.RegularExpressions.Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1") == chart.Name ? $"![{m.Groups[1].Value}]({link})\n\n{m.Value}" : m.Value);
+                    }
+                }
                 Exported.Write(path, stream => { using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), leaveOpen: true); writer.Write(markdown); });
                 // (What the page quotes that is said in its place, a `⚠` or a `✗` among its lines: told with the page, to
                 // the one who sends it on.)
                 var lines = page.Texts.Select(t => (From: book.LineOf(t.At) + 1, To: book.LineOf(t.At) + 1 + t.Text.Count(ch => ch == '\n'))).ToList();
                 var findings = book.QuoteFindings().Where(d => d.Severity != Severity.Info && lines.Any(l => d.Line >= l.From && d.Line <= l.To)).ToList();
-                return new Written(path, Page: true, Markdown: markdown, Findings: findings);
+                return new Written(path, Page: true, Markdown: markdown, Findings: findings) { Pictures = pictures };
             }
             int rows = table != null ? CsvExport.Write(book, table, path, guardFormulas) : CsvExport.Write(view!, path, guardFormulas);
             return new Written(path, Rows: rows);

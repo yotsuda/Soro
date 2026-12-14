@@ -677,6 +677,16 @@ public static class Inspector
                 draft = draft[..(under + 1)] + $"  zone {zone}\n  // some of these logs write their zone ({zone}) and the others none: those are taken to be of the same clock. Were one of them written in UTC: `zone Z` under its table\n" + draft[(under + 1)..];
                 wb = new Workbook(draft, root.FullName);
             }
+            // Logs written in zones of their own (one in +09:00, one in Z), and no zone said: the zone at the margin, so
+            // that every time of the book is told by one clock, whichever tables are held against each other. (Within
+            // the table of them all they are moved anyway; a row of one log held against the rows of another was not.
+            // DESIGN.md §11.178.)
+            if (wb.Diagnostics.FirstOrDefault(d => d.Code == "SR228" && d.Message.Contains("at the margin: zone ", StringComparison.Ordinal)) is { } zonesApart
+                && Regex.Match(zonesApart.Message, @"at the margin: zone (\S+)") is { Success: true } margin)
+            {
+                draft = $"zone {margin.Groups[1].Value}\n// these logs write their times in more than one zone: each is told by this one's clock (a time written with another zone is moved to it)\n\n" + draft;
+                wb = new Workbook(draft, root.FullName);
+            }
             var wrong = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
             checkedSaid = wrong.Count == 0 ? "It was read, on a few files of each table, with no error." : $"Read on a few files of each table, it has {wrong.Count} error(s) to put right first:\n" + string.Join("\n", wrong.Take(8).Select(TextReport.Finding));
         }

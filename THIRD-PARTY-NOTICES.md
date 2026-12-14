@@ -16,6 +16,7 @@ one, UTF.Unknown.
 | StreamJsonRpc and its dependencies (MessagePack, Nerdbank.Streams, Nerdbank.MessagePack, PolyType, Newtonsoft.Json, Microsoft.VisualStudio.Threading, Microsoft.VisualStudio.Validation, Microsoft.NET.StringTools) | MIT | The language server's JSON-RPC |
 | ModelContextProtocol, ModelContextProtocol.Core | Apache-2.0 | The MCP server |
 | Microsoft.Extensions.Hosting and its dependencies | MIT | Hosting the MCP server |
+| SkiaSharp 4.159.0, with its native library `libSkiaSharp` (SkiaSharp.NativeAssets.Win32, .macOS, .Linux.NoDependencies) | MIT (SkiaSharp: Copyright (c) 2015-2016 Xamarin, Inc., Copyright (c) 2017-2018 Microsoft Corporation). The native library is Skia (BSD-3-Clause, Copyright (c) Google Inc.) built with other libraries (libpng, libjpeg-turbo, ICU, the DNG SDK, ANGLE and others), each under its own license: the notices of them all are the `THIRD-PARTY-NOTICES.txt` in each SkiaSharp.NativeAssets package (https://github.com/mono/SkiaSharp). Used unchanged, as its own files beside the programs | Drawing a chart as a picture, PNG and SVG, where no preview draws it (`Soro.Charts`: beside `soro-mcp` and `soro`, not the language server) |
 
 The tests also use xunit (Apache-2.0) and Microsoft.NET.Test.Sdk (MIT); they are not shipped.
 

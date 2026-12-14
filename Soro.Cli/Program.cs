@@ -106,10 +106,11 @@ try
             bool page = TabExport.Pages(of).Contains(tab!);
             var to = Path.GetFullPath(given.ElementAtOrDefault(1) ?? TabExport.PathOf(of, file, tab!));
             if (!to.EndsWith(page ? ".md" : ".csv", StringComparison.OrdinalIgnoreCase)) { Console.Error.WriteLine($"Not exported: '{tab}' is a {(page ? "page: the output must be an .md file" : "table: the output must be a .csv file")}, not {Path.GetFileName(to)}."); return 2; }
-            var written = TabExport.Write(of, file, tab!, to, said.ContainsKey("--force"));
+            var written = TabExport.Write(of, file, tab!, to, said.ContainsKey("--force"), painter: Soro.Charts.ChartPicture.Paint);
             if (written.Exists != null) { Console.Error.WriteLine(Exported.NotOurs(written.Exists) + " Give --force to write over it."); return 1; }
             if (written.Path == null) { Console.Error.WriteLine($"Not exported: {written.Error}"); return 1; }
             Console.WriteLine(written.Page ? $"{written.Path}: the page '{tab}' as Markdown" : $"{written.Path}: {written.Rows:N0} rows of '{tab}'");
+            foreach (var picture in written.Pictures) Console.WriteLine(picture);
             foreach (var finding in written.Findings ?? []) Console.WriteLine("note: " + TextReport.Finding(finding));
             return 0;
         }

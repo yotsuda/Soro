@@ -1076,7 +1076,7 @@ public sealed partial class Workbook
     // What the cells of a column are made from: its kind and declaration, its type, and where its cells come from.
     static Green GreenOf(TableData t, Column c) => new(
         c.Kind, c.Decl, c.Decl?.Formula, c.Type.Kind, c.Type.ToString(), c.CellIndex,
-        c.Raw is FieldColumn field ? field.Field : -1, IsAside(t, c),
+        c.Raw is FieldColumn field ? field.Field : -1, IsAside(t, c), c.Into?.ToString(),
         c.LinkedTo?.Name, c.Joined == null ? null : new Green([.. c.Joined.Select((p, i) => (object?)$"{p.Table.Key}.{p.Column.Name}{(c.Shifts is { } s && s[i] != TimeSpan.Zero ? " " + s[i] : "")}")]));
 
     // The unit of the cells of a column: the one before, when it can be taken whole (its cells are put in); else one

@@ -313,8 +313,8 @@ public sealed class TableDecl(string name, Statement at)
     public string[] Stamps { get; set; } = [];        // of those, the ones written their own way, `{時刻:datetime MM/dd/yyyy HH:mm:ss}`: `NAME<tab>FORMAT`
     /// <summary>
     /// `zone +09:00` under a table: the zone its times are of when they are written without one (a log of the clock of
-    /// the machine), so that they are not said to be of another zone than those written with it (SR228). Nothing is
-    /// changed of a time: a time is read as its clock shows it. Null: the book's, else none. DESIGN.md §11.102.
+    /// the machine). The clock its times are told by, when the book says none; else the book's is, and these are moved
+    /// to it, as those written with a zone of their own are. Null: the book's, else none. DESIGN.md §11.102, §11.178.
     /// </summary>
     public string? Zone { get; set; }
     /// <summary>Whether the file is a text Soro reads in a way of its own (columns at fixed places, or a pattern): read, never written.</summary>
@@ -569,7 +569,7 @@ public sealed class BookDecl
     public Dictionary<string, string> Folders { get; } = [];
     /// <summary>What is written before a file's path of a named folder, until the folder is known: the name between two of these.</summary>
     public const char InFolder = '\u0002';
-    /// <summary>`zone +09:00` at the margin: the zone of the times of the book that are written without one (each table may say its own). DESIGN.md §11.102.</summary>
+    /// <summary>`zone +09:00` at the margin: the clock every time of the book is told by. Those written without a zone are of it (each table may say its own), those written with another are moved to it. DESIGN.md §11.102, §11.178.</summary>
     public string? Zone { get; set; }
     /// <summary>The zone was said as `zone local`: this machine's, whatever it comes to.</summary>
     public bool ZoneLocal { get; set; }

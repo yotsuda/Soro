@@ -167,8 +167,9 @@ public sealed partial class Workbook
     internal static long? UnixUnit(string how) => how switch { "unix" => TimeSpan.TicksPerSecond, "unixms" => TimeSpan.TicksPerMillisecond, _ => null };
 
     // The zone the times of a table are told in: its own, else the book's; none said: UTC.
-    internal TimeSpan ZoneOffset(TableDecl? of) => (of?.Zone ?? Decl.Zone) is { } zone ? OffsetOfZone(zone) ?? TimeSpan.Zero : TimeSpan.Zero;
-    internal bool ZoneIsLocal(TableDecl? of) => of?.Zone != null ? of.ZoneLocal : Decl.ZoneLocal;
+    // (The book's first: the clock every time of the book is told by. DESIGN.md §11.178.)
+    internal TimeSpan ZoneOffset(TableDecl? of) => (Decl.Zone ?? of?.Zone) is { } zone ? OffsetOfZone(zone) ?? TimeSpan.Zero : TimeSpan.Zero;
+    internal bool ZoneIsLocal(TableDecl? of) => Decl.Zone != null ? Decl.ZoneLocal : of?.ZoneLocal == true;
     internal bool ZoneSaidFor(TableDecl? of) => (of?.Zone ?? Decl.Zone) != null;
 
     internal static TimeSpan? OffsetOfZone(string zone) => zone is "Z" or "UTC" or "GMT" ? TimeSpan.Zero

@@ -23,6 +23,13 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   `col` written twice in a question with the comma.
 - `[mcp]` `soro_solve` and `soro_editRows` write only in the folders the client works in, as `soro_proposeBook` and
   `soro_export` do: `soro_editRows` by the file it writes, which a book's `from` may put anywhere.
+- `[book]` **`zone` is the clock of the whole book.** With `zone +09:00` at the margin, a time written with another
+  zone (`…Z`, `…+01:00`) is moved to it as it is read, in every table: a log in UTC and one in local time are then
+  the moments they are wherever their rows are held against each other (`after`, `before`, a difference), not only in
+  a table of both. A `zone` under a table says what its times written without one are of; a book that says another
+  moves them too (times counted from 1970 with them). **A book's answers change** where it says a zone and reads
+  times written with another. A book that says none, with tables written in two zones, is told so (SR228), and
+  nothing is moved.
 - `[mcp]` `soro_inspectFile` reads a robot's log whose lines under the time begin with `[`. It says when lines with a
   time end in `{` alone, the JSON under them: by its first line every such row is `{`.
 - `[book]` **`around ROW within 100ms`** in an aggregate: the rows no further than that from a row or a time, before it
@@ -30,6 +37,9 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   with `before`.
 - `[mcp]` `[cli]` **A page as Markdown**: `soro_export` with `tab` (`soro export BOOK --tab NAME`) writes one tab
   alone, a page as Markdown with what it quotes put in, a table or a view as CSV; the answer gives the page as written.
+  **Each chart the page quotes is written as a picture** beside it (`BOOK-PAGE.files/CHART.png`, and `.svg`), drawn as
+  the preview draws it, and the page shows it over the chart's numbers. (`soro-mcp` and `soro` now carry SkiaSharp for
+  this; the language server does not.)
 - `[cli]` An option a command does not have is refused (`check --jsoon` ended well without JSON, `export BOOK --forc`
   wrote a file named `--forc`); `export` writes an `.xlsx` and nothing else; `--help`, `--version`.
 - `[lsp]` Findings are sent with the version of the text they are of; a book closed while it is calculated is given up.

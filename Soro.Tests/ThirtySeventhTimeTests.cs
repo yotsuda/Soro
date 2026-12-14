@@ -43,9 +43,12 @@ public class ThirtySeventhTimeTests
         Assert.Equal("2023-11-14 22:13:20", Column(utc, "h", "timestamp")[0]);
         Assert.Contains(utc.Diagnostics, d => d.Code == "SR269" && d.Severity == Severity.Info && d.Message.Contains("`zone +09:00`"));
 
-        // The zone of the table before the book's.
+        // The book's zone is the clock of the whole book, whatever a table says under it (it was the table's first: two
+        // tables of one book were then told by two clocks. DESIGN.md §11.178). A table's own, when the book says none.
         var own = new Workbook(book.Replace("  col timestamp", "  zone -05:00\n  col timestamp"), Dir());
-        Assert.Equal("2023-11-14 17:13:20", Column(own, "h", "timestamp")[0]);
+        Assert.Equal("2023-11-15 07:13:20", Column(own, "h", "timestamp")[0]);
+        var alone = new Workbook(book.Replace("zone +09:00\n", "").Replace("  col timestamp", "  zone -05:00\n  col timestamp"), Dir());
+        Assert.Equal("2023-11-14 17:13:20", Column(alone, "h", "timestamp")[0]);
     }
 
     [Fact]

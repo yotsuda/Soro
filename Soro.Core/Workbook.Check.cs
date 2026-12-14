@@ -46,6 +46,7 @@ public sealed partial class Workbook
 
         foreach (var t in Tables) Failed(t);
         foreach (var t in Tables) OddLevels(t);
+        ZonesApart();
 
         foreach (var t in Tables) Totals(t);
 
@@ -249,6 +250,36 @@ public sealed partial class Workbook
                     DataErrors.Add((t, r, c, cells.Values.FailedAt(r)!));
                 }
         }
+    }
+
+    // Two tables of the book whose times are written in zones of their own (a robot's log in `+09:00`, a service's in
+    // `Z`), in a book that says no zone: a time is read as its clock shows it, so where a row of the one is held against
+    // the rows of the other (`after`, `before`, `around`, a comparison, a difference) the two are hours apart, and the
+    // row found is another, or none. Said once, with the line that puts it right: with `zone` said, each time written
+    // with a zone is moved to it as it is read. (Within one table of several sources they are moved already, which is why
+    // the rows looked right there. Soro-Lab F0003, DESIGN.md §11.178.) A unit that reads the tables' rows.
+    void ZonesApart()
+    {
+        if (Decl.Zone != null) return;
+        var tables = Tables.Where(t => t.Key != null && t.Decl.Parts.Count == 0 && t.Columns.Any(c => c.Zones != null)).ToList();
+        if (tables.Count < 2) return;
+        Made(new LeafKey("zonesApart", "book"), new Green([.. tables.Select(t => (object?)t.Key)]), () =>
+        {
+            var each = new List<(TableData Table, Column Column, string Zone, TimeSpan Offset)>();
+            foreach (var t in tables)
+            {
+                Note(t.Rows);
+                Listed(FactKey.Columns, t);
+                // (The column its rows are in time by, when a file holds it; else the first of times a file holds.)
+                var time = TimeOf(t) is { Zones: not null } told ? told : t.Columns.First(c => c.Zones != null);
+                if (time.Zones is [{ Length: > 0 } zone] && OffsetWritten(zone) is { } offset) each.Add((t, time, zone, offset));
+            }
+            if (each.Select(z => z.Offset).Distinct().Count() < 2) return false;
+            var (first, other) = (each[0], each.First(z => z.Offset != each[0].Offset));
+            var apart = (first.Offset - other.Offset).Duration();
+            Say(new Diagnostic("SR228", Severity.Warning, $"the times of '{first.Table.Name}' are written in {first.Zone} and those of '{other.Table.Name}' in {other.Zone}{(each.Count > 2 ? $" ({string.Join(", ", each.Skip(1).Where(z => z != other).Select(z => $"'{z.Table.Name}' {z.Zone}"))})" : "")}: a time is read as its clock shows it, so a row of the one held against the rows of the other (`after`, `before`, `around`, a comparison, a difference) is {(apart.Minutes == 0 ? $"{apart.TotalHours:0} hours" : $"{(int)apart.TotalHours}:{apart.Minutes:00}")} from the moment it is. Say the zone to tell them all in, at the margin: zone {Tables.Select(t => t.Decl.Zone).FirstOrDefault(z => z != null) ?? (OffsetWritten(first.Zone) == TimeSpan.Zero ? other.Zone : first.Zone)} (each time written with another is then moved to it)", 0, other.Table.Name, other.Column.Name), other.Table.Decl.At);
+            return true;
+        });
     }
 
     // What level() could make no level of (`UiPath.Studio.Helm`: a line read a column off, or a level it does not

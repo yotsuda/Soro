@@ -61,6 +61,19 @@ public sealed class Column(string name, ColumnKind kind)
     public Column? LinkedTo { get; set; }
     /// <summary>Of a column of times read from a file: the zones they are written in (`+09:00`, `Z`, "" for none), the first few. DESIGN.md §11.101.</summary>
     public string[]? Zones { get; set; }
+    /// <summary>
+    /// Of a column of times read from a file, in a table (or a book) that says its zone: the zone a time written with
+    /// one of its own is moved to as its cell is read, so that every time of the table is by one clock (`Local`: this
+    /// machine's, with its summer time as it was at that moment). Null: no zone is said, or none is written. DESIGN.md §11.178.
+    /// </summary>
+    internal ZoneMove? Into { get; set; }
+
+    /// <summary>
+    /// The zone the times of a column are told in (<paramref name="Offset"/>; <paramref name="Local"/>: this machine's,
+    /// with its summer time), and, when those written without a zone are of another (the table says one, the book
+    /// another), which: <paramref name="Unzoned"/>.
+    /// </summary>
+    internal readonly record struct ZoneMove(TimeSpan Offset, bool Local, TimeSpan? Unzoned, bool UnzonedLocal);
 
     /// <summary>
     /// For a column of a table with `join`: where each of its cells is, the row of a table and the column there. More

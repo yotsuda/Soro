@@ -216,7 +216,8 @@ public class LogReadingTests
         Assert.DoesNotContain(new Workbook(RobotRest + Studio + union + "  zone +09:00\n", dir).Diagnostics, d => d.Code == "SR228");
         // Of another zone than those written with one, each known: the times are put in one zone, and nothing is to say
         // (it was said yet, with the advice to say a zone. DESIGN.md §11.149).
-        Assert.DoesNotContain(new Workbook(RobotRest + Studio + "  zone Z\n" + union, dir).Diagnostics, d => d.Code == "SR228");
+        // (Of the table of both. The two tables by themselves are of two zones, and the book says none: that is said.)
+        Assert.Contains("at the margin: zone Z", Assert.Single(new Workbook(RobotRest + Studio + "  zone Z\n" + union, dir).Diagnostics, d => d.Code == "SR228").Message);
         Assert.Contains(new Workbook("zone 9時\n" + RobotRest, dir).Diagnostics, d => d.Message.Contains("zone +09:00"));
     }
 

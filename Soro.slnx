@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="Soro.Bench/Soro.Bench.csproj" />
+  <Project Path="Soro.Charts/Soro.Charts.csproj" />
   <Project Path="Soro.Cli/Soro.Cli.csproj" />
   <Project Path="Soro.Core/Soro.Core.csproj" />
   <Project Path="Soro.Lsp/Soro.Lsp.csproj" />

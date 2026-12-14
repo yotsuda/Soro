@@ -1188,7 +1188,7 @@ public sealed partial class Workbook
                     ? (m.Groups[1].Value == "-" ? -1 : 1) * new TimeSpan(int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), 0) : null;
             var known = c.Joined!.Select(j => ZonesOf(j.Table, j.Column) is [""] && t.Decl.Zone is { } own ? own : ZonesOf(j.Table, j.Column) is [{ Length: > 0 } one] ? one : null).ToList();
             if (known.Count(z => z != null) == c.Joined!.Count(j => ZonesOf(j.Table, j.Column) != null) && known.Where(z => z != null).Distinct().Count() > 1
-                && OffsetOf(t.Decl.Zone ?? Decl.Zone ?? known.First(z => z != null)!) is { } into && known.All(z => z == null || OffsetOf(z) != null))
+                && OffsetOf(Decl.Zone ?? t.Decl.Zone ?? known.First(z => z != null)!) is { } into && known.All(z => z == null || OffsetOf(z) != null))
             {
                 c.Shifts = [.. known.Select(z => z == null ? TimeSpan.Zero : into - OffsetOf(z)!.Value)];
                 continue;
@@ -2219,7 +2219,7 @@ public sealed partial class Workbook
                 existing.Type = type;
                 existing.Decl = d;
                 // (Times counted from 1970 are told in the table's zone: known, where tables of several zones are put together.)
-                if (type.Unix != null) existing.Zones = [t.Decl.Zone ?? Decl.Zone ?? "Z"];
+                if (type.Unix != null) existing.Zones = [Decl.Zone ?? t.Decl.Zone ?? "Z"];
             }
         }
 
@@ -2498,7 +2498,7 @@ public sealed partial class Workbook
                 return FromUnix(count, unix, out var moment) is { } why ? new ErrorValue("SR320", $"{why} (column '{c.Name}')") : new DateTimeValue(moment);
             case TypeKind.DateTime:
                 // (A day alone is that day at its start.)
-                return TryDateTime(raw, out var at) ? new DateTimeValue(at) : TryDate(raw, out var day) ? new DateTimeValue(day.ToDateTime(TimeOnly.MinValue)) : Bad("a date and time like 2027-01-31 10:24:19");
+                return TryDateTime(raw, out var at) ? new DateTimeValue(c.Into is { } into ? InZone(raw, at, into) : at) : TryDate(raw, out var day) ? new DateTimeValue(day.ToDateTime(TimeOnly.MinValue)) : Bad("a date and time like 2027-01-31 10:24:19");
             case TypeKind.TimeSpan:
                 return TrySpan(raw, out var span) ? new SpanValue(span) : Bad("a length of time like 1:30:00, 3d 04:00:00 or 90s");
             case TypeKind.Month:

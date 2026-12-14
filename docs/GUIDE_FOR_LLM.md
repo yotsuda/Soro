@@ -96,7 +96,7 @@ At the left edge:
 | `mark at FILE:LINE`, `mark NAME = ROW` | rows bookmarked: 3.6 |
 | `mask secrets` | what looks like a secret is kept out of whatever is shown: 3.7 |
 | `folder "C:/Data/Logs"`, `folder NAME "C:/…"` | the folder every `from` is found in; one of several, by a name (`from NAME "FILES"`): 3.1 |
-| `zone +09:00` | the zone of the times written without one: 3.3 |
+| `zone +09:00` | the zone the times are told in: those written without one are of it, those written with another are moved to it: 3.3 |
 | `times "MM-dd HH:mm:ss"`, `spans "d日h時間m分s秒"` | how a quote says a time, and a length of time: 3.5 |
 | `readonly` | no cell is changed from the preview (under a table: that table's) |
 | `solve NAME` | values to be found, by soro_solve: section 7 |
@@ -328,12 +328,17 @@ table 全体 from app, db.csv as db
 - A column all have by one name is there without a word (`hide` it when a column made from it says
   it better).
 - `file()` and `line()` are of the row each came from: no `col ファイル = file()` in each source.
-- **Zones**: a time is read as its clock shows it. `zone +09:00` (under a table that reads files, or
-  at the margin for the book; `zone local`: this machine's) says the zone of the times written
-  without one. In a table of several sources, when the zone of each is known (written with the
-  time, `{時刻:datetime} {時刻:zone}`, or said so), their times are moved to stand in one zone: the
-  table's (`zone +09:00` under it), else the book's, else its first source's. A source whose zone
-  is not known is not moved, and is told (SR228): say its zone under its table.
+- **Zones**: a time is told by one clock, and holds no zone. `zone +09:00` (at the margin for the
+  book, or under a table that reads files; `zone local`: this machine's) says which: a time
+  written without a zone is of it, and a time written with another (`…Z`, `…+01:00`) is moved to
+  it as it is read. **Say it at the margin whenever the files of a book write more than one zone**
+  (a log in `+09:00`, another in `Z`): without it each time is read as its own clock shows it, and
+  a row of one table held against the rows of another (`after`, `before`, `around`, a comparison,
+  a difference) is hours from the moment it is. That is told (SR228), not put right. In a table of
+  several sources, when the zone of each is known (written with the time,
+  `{時刻:datetime} {時刻:zone}`, or said so), their times are moved to stand in one zone even so:
+  the table's (`zone +09:00` under it), else the book's, else its first source's. A source whose
+  zone is not known is not moved, and is told: say its zone under its table.
 - For logs of several applications looked at by time: `sort` under it.
 
 ### 3.4 Which rows: `where`, `sort`, `top`, `join`

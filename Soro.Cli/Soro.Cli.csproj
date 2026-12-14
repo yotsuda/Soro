@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Soro.Core\Soro.Core.csproj" />
+    <ProjectReference Include="..\Soro.Charts\Soro.Charts.csproj" />
   </ItemGroup>
 
 </Project>

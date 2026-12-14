@@ -704,10 +704,30 @@ public sealed partial class Workbook
                 foreach (var (file, _, _) in outlined) zones.UnionWith(ZonesOf(file, field));
                 foreach (var s in t.Segments) if (s.Outlined == null) zones.UnionWith(ZonesOf(s.Cells, field));
                 // (Those written without a zone are of the zone the table says, or the book: `zone +09:00`.)
-                if ((t.Decl.Zone ?? Decl.Zone) is { } said && zones.Remove("")) zones.Add(said);
+                // (And those written with another are moved to it, each as its cell is read: every time of the table
+                // is then by the one clock, and stands rightly beside the times of every other table of the book. A log
+                // in `Z` beside one in `+09:00` was nine hours from it wherever the two tables were held against each
+                // other, `after`, `before`, a difference, without a word. DESIGN.md §11.178.)
+                // (The zone under a table says what its times written without one are of; the book's, by which clock
+                // every time of the book is told. A table that says another than the book: its times are moved too.)
+                c.Into = null;
+                string? written = t.Decl.Zone ?? Decl.Zone, told = Decl.Zone ?? t.Decl.Zone;
+                if (told != null)
+                {
+                    bool none = zones.Remove("");
+                    bool toldLocal = Decl.Zone != null ? Decl.ZoneLocal : t.Decl.ZoneLocal, writtenLocal = t.Decl.Zone != null ? t.Decl.ZoneLocal : Decl.ZoneLocal;
+                    if (OffsetOfZone(told) is { } into && zones.All(z => OffsetWritten(z) != null))
+                    {
+                        TimeSpan? unzoned = none && (written != told || writtenLocal != toldLocal) ? OffsetOfZone(written!) : null;
+                        if (unzoned != null || zones.Any(z => toldLocal || OffsetWritten(z) != into)) c.Into = new Column.ZoneMove(into, toldLocal, unzoned, writtenLocal);
+                        zones.Clear();
+                        zones.Add(told);
+                    }
+                    else if (none) zones.Add(written!);
+                }
                 c.Zones = [.. zones];
                 if (zones.Count > 1)
-                    Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", zones.Order().Select(z => ZoneSaid(z, t.Decl)))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. When those without one are of a zone, say it: zone +09:00 under the table (or at the margin, for the book)", 0, t.Name, c.Name), t.Decl.At);
+                    Say(new Diagnostic("SR228", Severity.Warning, $"'{c.Name}' holds times written in more than one zone ({string.Join(", ", zones.Order().Select(z => ZoneSaid(z, t.Decl)))}): a time is read as its clock shows it, without its zone, so these do not sort as the moments they are. Say the zone to tell them in, zone +09:00 under the table (or at the margin, for the book): those written without one are of it, and those written with another are moved to it", 0, t.Name, c.Name), t.Decl.At);
             }
         }
         // A format that reads no line of the file: every line is then a row of its own, whole in the last column, and each
@@ -751,6 +771,36 @@ public sealed partial class Workbook
             foreach (char c in part) if (!char.IsDigit(c)) return false;
             return true;
         }
+    }
+
+    // How far from UTC a zone written at the end of a time is: `Z`, `+09:00`, `+0900`, `+09`. Null: none of those.
+    static TimeSpan? OffsetWritten(ReadOnlySpan<char> zone)
+    {
+        if (zone.Length == 1 && zone[0] == 'Z') return TimeSpan.Zero;
+        if (zone.Length < 3 || zone[0] is not ('+' or '-') || !int.TryParse(zone.Slice(1, 2), out int hours)) return null;
+        int minutes = 0;
+        if (zone.Length > 3 && !int.TryParse(zone[(zone[3] == ':' ? 4 : 3)..], out minutes)) return null;
+        var offset = new TimeSpan(hours, minutes, 0);
+        return zone[0] == '-' ? -offset : offset;
+    }
+
+    // A time read as its clock shows it (`at`, of the text `raw`), told by the clock of the zone the table says: moved
+    // by how far the zone it is written with is from that. One written with no zone is of the table's already.
+    static DateTime InZone(string raw, DateTime at, Column.ZoneMove into)
+    {
+        long utc;
+        if (OffsetWritten(ZoneOf(raw.AsSpan().Trim())) is { } written) utc = at.Ticks - written.Ticks;
+        else if (into.Unzoned is not { } of) return at;
+        else if (!into.UnzonedLocal) utc = at.Ticks - of.Ticks;
+        else
+        {
+            // (By this machine's clock: with its summer time as it was then. An hour that clock skipped is told by the offset of now.)
+            try { utc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(at, DateTimeKind.Unspecified), TimeZoneInfo.Local).Ticks; }
+            catch (ArgumentException) { utc = at.Ticks - of.Ticks; }
+        }
+        if (utc < DateTime.MinValue.Ticks + TimeSpan.TicksPerDay || utc > DateTime.MaxValue.Ticks - TimeSpan.TicksPerDay) return at;
+        return into.Local ? DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(new DateTime(utc, DateTimeKind.Utc), TimeZoneInfo.Local), DateTimeKind.Unspecified)
+            : new DateTime(utc + into.Offset.Ticks);
     }
 
     // (Each zone once, the first three: a few strings for a column, not one for each row.)

@@ -35,7 +35,7 @@ public static class BookTools
         + "Write and change a book only with soro_proposeBook, which writes it only if it can be read, and returns every table, total, check and finding; read one with soro_readBook. "
         + "soro_explain shows how one cell got its value, soro_query answers a question without changing anything, and soro_editRows changes cells and rows of the CSV files by key. "
         + "soro_solve finds values for a `solve` block of the book (what price breaks even, how to share out a budget: conditions to meet, something to make as large or small as it can be) and says whether what it found is the best there is: use it instead of trying values yourself. "
-        + "soro_export hands the book on as an Excel workbook that calculates the same things itself: formulas, not results; or, with `tab`, one page of it as Markdown with what it quotes put in, to send to someone without Soro.";
+        + "soro_export hands the book on as an Excel workbook that calculates the same things itself: formulas, not results; or, with `tab`, one page of it as Markdown with what it quotes put in and its charts as pictures, to send to someone without Soro.";
 
     // What went wrong in a tool, said to the AI that called it: thrown, the SDK said only that an error occurred, and the
     // AI could tell neither why nor what to do (a file held by another program, a path it may not read). Said on stderr too.
@@ -286,7 +286,7 @@ public static class BookTools
     });
 
     [McpServerTool(Name = "soro_export", Destructive = true)]
-    [Description("Writes a book as an Excel workbook (.xlsx) that calculates the same things itself: each table is a sheet with an Excel table, calculated columns and pivots are formulas over the columns by name, each `value` is a named cell, each `check` a cell that is TRUE when it holds. Returns the path, and names any column that had to be written as values because its formula has no plain Excel form. With `tab`, writes one tab alone, for someone without Soro: a page as Markdown (.md), what it quotes put in (the numbers, the tables, each `check` with its ✓), and returns that Markdown as it was written, to send on as it is; a table or a view as a CSV file of its values.")]
+    [Description("Writes a book as an Excel workbook (.xlsx) that calculates the same things itself: each table is a sheet with an Excel table, calculated columns and pivots are formulas over the columns by name, each `value` is a named cell, each `check` a cell that is TRUE when it holds. Returns the path, and names any column that had to be written as values because its formula has no plain Excel form. With `tab`, writes one tab alone, for someone without Soro: a page as Markdown (.md), what it quotes put in (the numbers, the tables, each `check` with its ✓), and returns that Markdown as it was written, to send on as it is, with each chart the page quotes drawn as a picture beside it (BOOK-TAB.files/CHART.png and .svg; the page shows it over the chart's numbers); a table or a view as a CSV file of its values.")]
     public static async Task<string> Export(McpServer server,
         [Description("The book's absolute path (.soro).")] string path,
         [Description("Where to write it. Default: beside the book, with the extension .xlsx; of a tab, BOOK-TAB.md (a page) or BOOK-TAB.csv (a table, a view).")] string? output = null,
@@ -334,12 +334,14 @@ public static class BookTools
         string extension = page ? ".md" : ".csv";
         if (!target.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
             return $"Not exported: '{tab}' is a {(page ? "page, written as Markdown: the output must be an .md file" : "table, written as its values: the output must be a .csv file")}, not {Path.GetFileName(target)}.";
-        var written = TabExport.Write(book, path, tab, target, overwrite);
+        var written = TabExport.Write(book, path, tab, target, overwrite, painter: Soro.Charts.ChartPicture.Paint);
         if (written.Exists != null) return $"Not exported: {Exported.NotOurs(written.Exists)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.";
         if (written.Path == null) return $"Not exported: {written.Error}";
         if (!written.Page) return $"Written: {written.Path} ({written.Rows:N0} rows of '{tab}', as values)";
         var said = new System.Text.StringBuilder($"Written: {written.Path} (the page '{tab}' as Markdown, what it quotes put in)");
-        if (written.Markdown!.Contains("**" + Workbook.ChartCaption, StringComparison.Ordinal)) said.Append("\nA chart it quotes is written as its numbers, under `chart: NAME`: the picture is not in the file.");
+        if (written.Pictures.Count > 0)
+            said.Append("\nThe charts it quotes, as pictures beside it (the page shows each over its numbers; send the PNG with the page where a picture is not followed by its path, as in a chat):")
+                .AppendJoin("", written.Pictures.Where(p => p.EndsWith(".png", StringComparison.OrdinalIgnoreCase)).Select(p => $"\n- {p} (and .svg)"));
         foreach (var finding in written.Findings ?? []) said.Append("\n! ").Append(TextReport.Finding(finding));
         if (written.Findings is { Count: > 0 }) said.Append("\nThose stand in the page as ⚠ or ✗: put them right in the book before the page is sent on.");
         return said.Append("\n\nThe page as written (send it on as it is):\n\n").Append(written.Markdown).ToString();

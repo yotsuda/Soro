@@ -766,13 +766,16 @@ are and where to look.
 4. **To hand on** to someone without VS Code: `soro_export` with `tab: "Findings"` writes the page
    as Markdown, what it quotes put in, and gives it back as written: send that on as it is (to a
    chat, a ticket), not a copy of it made by hand. Without `tab`, an Excel workbook that calculates
-   the same; with the name of a table, that table as CSV. A chart the page quotes is its numbers
-   there; its picture, PNG or SVG, is from the preview's export.
+   the same; with the name of a table, that table as CSV. A chart the page quotes is written as a
+   picture beside the page (`BOOK-PAGE.files/CHART.png`; the answer says where), and the page shows
+   it over the chart's numbers: where the page is pasted as text (a chat), send the PNG with it.
 
 ## Handing a book on
 
 - `soro_export`: an Excel workbook that calculates the same (formulas, not results).
 - `soro_export` with `tab`: one tab alone. A page as Markdown (`BOOK-PAGE.md`), its `{{ … }}` put in
-  as the preview shows them, and the Markdown in the answer; a table or a view as CSV, its values.
+  as the preview shows them, and the Markdown in the answer; each chart it quotes as a picture beside
+  it (`BOOK-PAGE.files/CHART.png`, and `.svg`), shown in the page over its numbers. A table or a view
+  as CSV, its values.
 - The book itself (`.soro`) is the plain-text record: what was asked, how it is calculated, what
   was found (`check`, `mark`, `note`). Point the user to its preview in VS Code.
