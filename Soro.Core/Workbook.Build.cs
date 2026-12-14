@@ -329,7 +329,9 @@ public sealed partial class Workbook
         var read = Tables.Where(t => t.FilesRead.Count > 0 || t.Files.Count > 0).ToList();
         if (read.Count == 0) return null;
         if (Decl.Pages.Count == 0)
-            return "No page yet. Before you reply, write what you found as a `page` at the top of the book (the first tab of its preview), its numbers, times and places quoted (`{{ … }}`): the user reads the preview, and the next session the book, not this conversation.";
+            // (Not "before you reply" alone: one who stops to ask the user first, which datum to leave out, has no findings
+            // to write yet; what is asked, and what it rests on, is a page too. Soro-Lab F0038.)
+            return "No page yet. Before you reply with what you found, write it as a `page` at the top of the book (the first tab of its preview), its numbers, times and places quoted (`{{ … }}`): the user reads the preview, and the next session the book, not this conversation. Stopping to ask the user something first? The page can hold the question and the numbers it rests on, so that the answer finds them there.";
         int first = LineOf(Decl.Pages[0].At);
         int before = Decl.Tables.Count(t => LineOf(t.At) < first);
         if (before == 0) return null;

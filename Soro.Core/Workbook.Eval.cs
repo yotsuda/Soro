@@ -2399,9 +2399,61 @@ public sealed partial class Workbook
                 // (`長さ(cm) / 100`: the file's column of that name, which a formula cannot write. DESIGN.md §11.185.)
                 if (ctx.Table?.Columns.FirstOrDefault(x => x.Kind == ColumnKind.Data && x.Name.StartsWith(c.Name + "(", StringComparison.Ordinal)) is { } file)
                     return Err("SR216", $"'{file.Name}' is a column of the file, and a formula cannot write its name (it reads '{c.Name}(…)' as a function): give it a name under the table, col {c.Name} from \"{file.Name}\", and write {c.Name}");
-                return Err("SR216", $"unknown function '{c.Name}' (functions: {Functions})");
+                return Err("SR216", UnknownFunction(c.Name));
         }
     }
+
+    /// <summary>
+    /// What is said of a function that is not one: what to write in its place when it is one of another language
+    /// (`power` is `^`), else the names near it, and the functions there are. (`unknown function 'sqrt'` with the list
+    /// alone left the next step to be found. Soro-Lab F0038.)
+    /// </summary>
+    internal static string UnknownFunction(string name)
+    {
+        if (Instead.TryGetValue(name.ToLowerInvariant(), out var instead)) return $"unknown function '{name}': {instead}";
+        var near = FunctionNames.Where(n => n != name).Select(n => (Name: n, Apart: QuickFixes.Apart(name, n)))
+            .Where(p => p.Apart <= Math.Max(1, Math.Min(name.Length, p.Name.Length) / 3)).OrderBy(p => p.Apart).ThenBy(p => p.Name, StringComparer.Ordinal).Select(p => p.Name).Take(3).ToList();
+        return $"unknown function '{name}'{(near.Count > 0 ? $": did you mean {string.Join(" or ", near)}?" : "")} (functions: {Functions})";
+    }
+
+    // The functions of other languages (Excel, SQL, Python) an AI or a person writes first, and what Soro writes for each.
+    static readonly Dictionary<string, string> Instead = new()
+    {
+        ["power"] = "a power is written a ^ b (x ^ 0.5 is sqrt(x))",
+        ["pow"] = "a power is written a ^ b (x ^ 0.5 is sqrt(x))",
+        ["log"] = "write ln(x) for the natural logarithm, log10(x) for that of 10 (of another base b: ln(x) / ln(b))",
+        ["log2"] = "write ln(x) / ln(2)",
+        ["average"] = "write avg(COLUMN), or avg(a, b, c) of values side by side",
+        ["mean"] = "write avg(COLUMN), or avg(a, b, c) of values side by side",
+        ["stddev"] = "write stdev(COLUMN) (of a sample), stdevp(COLUMN) (of all there is)",
+        ["std"] = "write stdev(COLUMN) (of a sample), stdevp(COLUMN) (of all there is)",
+        ["variance"] = "write var(COLUMN) (of a sample), varp(COLUMN) (of all there is)",
+        ["iif"] = "write if(CONDITION, THEN, ELSE)",
+        ["ifnull"] = "write a ?? b: b where a is empty",
+        ["nvl"] = "write a ?? b: b where a is empty",
+        ["coalesce"] = "write a ?? b ?? c: the first that is not empty",
+        ["isblank"] = "write x = empty",
+        ["isempty"] = "write x = empty",
+        ["isnull"] = "write x = empty",
+        ["sumif"] = "write sum(TABLE.COLUMN where CONDITION)",
+        ["sumifs"] = "write sum(TABLE.COLUMN where CONDITION and CONDITION)",
+        ["countif"] = "write count(TABLE where CONDITION)",
+        ["countifs"] = "write count(TABLE where CONDITION and CONDITION)",
+        ["averageif"] = "write avg(TABLE.COLUMN where CONDITION)",
+        ["concat"] = "texts are put together with +: a + \" \" + b",
+        ["concatenate"] = "texts are put together with +: a + \" \" + b",
+        ["substr"] = "write mid(TEXT, START, LENGTH) (from 1), left(TEXT, N), right(TEXT, N)",
+        ["substring"] = "write mid(TEXT, START, LENGTH) (from 1), left(TEXT, N), right(TEXT, N)",
+        ["length"] = "write len(TEXT)",
+        ["today"] = "a book does not read the clock: asof() is when the files it reads were last written",
+        ["now"] = "a book does not read the clock: asof() is when the files it reads were last written",
+        ["slope"] = "a line through points is a fit: fit NAME from TABLE, y COLUMN and x COLUMN on the lines under it, then NAME.slope",
+        ["intercept"] = "a line through points is a fit: fit NAME from TABLE, y COLUMN and x COLUMN on the lines under it, then NAME.intercept",
+        ["correl"] = "a line through points is a fit: fit NAME from TABLE, y COLUMN and x COLUMN on the lines under it, then NAME.r",
+        ["rsq"] = "a line through points is a fit: fit NAME from TABLE, y COLUMN and x COLUMN on the lines under it, then NAME.r2",
+        ["vlookup"] = "a row of another table is first(TABLE where KEY = …).COLUMN, or TABLE[KEY].COLUMN by its key",
+        ["xlookup"] = "a row of another table is first(TABLE where KEY = …).COLUMN, or TABLE[KEY].COLUMN by its key",
+    };
 
     Calc? _asOf;
 

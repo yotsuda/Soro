@@ -98,6 +98,8 @@ public static partial class QuickFixes
     {
         if (d.Fixes.Count > 0 || written == null || Missing().Match(d.Message) is not { Success: true } m) return d;
         bool function = m.Groups["f"].Success;
+        // (A function of another language is said what to write in its place, `power`: `a ^ b`; not `lower`.)
+        if (function && !d.Message.Contains("(functions:", StringComparison.Ordinal)) return d;
         var name = function ? m.Groups["f"].Value : m.Groups["n"].Value;
         if (!Occurrences(written, name).Any()) return d;
         // (Of a function, the functions of a formula; else the names the finding lists.)

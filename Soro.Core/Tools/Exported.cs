@@ -27,6 +27,9 @@ public static class Exported
             && e.Length == info.Length && e.Written == info.LastWriteTimeUtc.Ticks);
     }
 
+    /// <summary>Whether the file is there and is as Soro last wrote it: one Soro may take away when it is not wanted any more.</summary>
+    public static bool Ours(string path) => File.Exists(path) && MayWrite(path);
+
     /// <summary>Said when a file is there that Soro did not write, or that was changed since.</summary>
     public static string NotOurs(string path) =>
         $"{Path.GetFileName(path)} is there already, and is not as Soro wrote it (made otherwise, or changed since): it is not written over without being asked.";

@@ -190,7 +190,9 @@ public static class Solver
     public static (SolveResult Result, string Report) SolveFile(string path, string? name = null, bool write = true)
     {
         string text = File.ReadAllText(path);
-        var result = Solve(text, Path.GetDirectoryName(Path.GetFullPath(path))!, name);
+        string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        if (name == null && new Workbook(text, dir).Decl.Solves is { Count: > 1 } solves) return SolveAll(path, text, dir, solves, write);
+        var result = Solve(text, dir, name);
         bool written = false;
         if (result.Solved && result.Text != null && write)
         {
@@ -198,6 +200,58 @@ public static class Solver
             written = true;
         }
         return (result, Report(result, written));
+    }
+
+    /// <summary>
+    /// Every solve of a book, asked without a name: each in the order the book has them, on the book as the one before
+    /// left it (soro_solve without a name answered "say which" of a book of two; one who asks for none means them all.
+    /// Soro-Lab F0038). Two that vary one value are not solved together: the second would undo the first. A solve
+    /// whose conditions a later one has undone is said. The result is the first that was not solved, or the last.
+    /// </summary>
+    static (SolveResult Result, string Report) SolveAll(string path, string text, string dir, List<SolveDecl> solves, bool write)
+    {
+        if (solves.SelectMany(s => s.Vary.Distinct().Select(v => (Value: v, Solve: s.Name))).GroupBy(p => p.Value).FirstOrDefault(g => g.Count() > 1) is { } shared)
+        {
+            var refused = new SolveResult("", "wrong", $"the book has {solves.Count} solves, and {string.Join(" and ", shared.Select(p => p.Solve))} both vary {shared.Key}: solved one after the other, the second would undo the first. Say which ({string.Join(", ", solves.Select(s => s.Name))})", [], null, null, null);
+            return (refused, Report(refused, false));
+        }
+        var results = new List<SolveResult>();
+        string now = text;
+        foreach (var s in solves)
+        {
+            var r = Solve(now, dir, s.Name);
+            results.Add(r);
+            if (r.Solved && r.Text != null) now = r.Text;
+        }
+        bool changed = now != text, written = false;
+        if (changed && write)
+        {
+            BookWriter.WriteBook(path, now);
+            written = true;
+        }
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"The book has {solves.Count} solves: each is solved in turn, on the book as the one before left it.");
+        foreach (var r in results)
+        {
+            sb.AppendLine();
+            // (Each without the line on the book being written: said once, at the end, of them all.)
+            sb.AppendLine(string.Join('\n', Report(r, written).Split('\n').Where(l => !l.StartsWith("The book is written", StringComparison.Ordinal) && !l.StartsWith("Not written", StringComparison.Ordinal) && !l.StartsWith("Nothing is written", StringComparison.Ordinal))).TrimEnd());
+        }
+        // How each stands on the book as it is at the end: one solved first that a later one has undone is said.
+        if (changed)
+        {
+            var end = new Workbook(now, dir);
+            foreach (var r in results.Where(r => r.Solved))
+                if (end.Decl.Solves.FirstOrDefault(d => d.Name == r.Name) is { } d && State(end, d) is { Holds: false } after)
+                {
+                    sb.AppendLine();
+                    sb.Append($"! solve {r.Name} does not hold any more, with the values the solves after it found:\n{Describe(after).TrimEnd()}\n");
+                }
+        }
+        sb.AppendLine();
+        sb.AppendLine(!changed ? "Nothing is written: the book is as it was." : written ? "The book is written with these values." : "Not written (asked to show only): the book is as it was.");
+        var first = results.FirstOrDefault(r => !r.Solved) ?? results[^1];
+        return (first with { Text = changed ? now : null }, sb.ToString().TrimEnd());
     }
 
     public static SolveResult Solve(string text, string baseDir, string? name = null, BookSources? sources = null)

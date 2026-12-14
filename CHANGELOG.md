@@ -25,6 +25,17 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   (`: m` of a column in cm) says the factor to write (`長さ / 1cm * 0.01m`): units are still not changed by a type.
   Along a column of numbers a chart says the unit once, at its axis (`L / m`), not at every mark.
 - `[mcp]` A finding gone after an edit is said without a line (it said `line 0`).
+- `[book]` A `warn` is counted apart from the checks: `checks: 6 of 6 hold; warns: 0 of 1 hold` (it said `6 of 7`),
+  and in the grid a warning raised is said beside the checks.
+- `[mcp]` `soro_solve` (and `soro solve`) without a name solves every solve of the book, in turn; two that vary one
+  value are refused, and one a later solve has undone is said.
+- `[book]` A function of another language is said what to write in Soro (`power`: `a ^ b`; `countif`:
+  `count(TABLE where …)`), a misspelt one the name near it; the functions there are are listed once in an answer.
+- `[book]` A `mark` that reads a column that cannot be calculated leaves the finding to that column's line.
+- `[export]` A page written out: a claim that holds, `{{ check … }}`, is its sentence without the ✓ (the preview
+  keeps it); the pictures of charts the page quotes no more are taken away from `PAGE.files`.
+- `[mcp]` `soro_query` answers several expressions with commas between them (`傾き, g`). The claims of the texts
+  are counted when an answer showed only the lines that changed.
 - `[mcp]` **`soro_editRows` took out the next row too** when the same row was deleted twice in a call (and more
   rows when two runs of rows overlapped); in the book's preview as well. Each row is taken out once.
 - `[mcp]` **`soro_editRows` wrote an older file over what another program had written**: a save refused because

@@ -61,10 +61,11 @@ public static class CsvExport
 
     /// <summary>
     /// A page of the book as Markdown: its texts, what each quotes (`{{ … }}`) put in as the preview shows it, an empty
-    /// line between them. A text that quotes nothing is as it is written.
+    /// line between them. A text that quotes nothing is as it is written. For its reader: a claim that holds is the
+    /// sentence alone, without its ✓ (<see cref="Workbook.EmbedForReaders"/>).
     /// </summary>
     public static string Page(Workbook wb, Syntax.PageDecl page) =>
-        string.Join("\n\n", page.Texts.Select(t => wb.Embed(t.Text).Trim('\n'))) + "\n";
+        string.Join("\n\n", page.Texts.Select(t => wb.EmbedForReaders(t.Text).Trim('\n'))) + "\n";
 
     // A value as a cell of a CSV file: as a book reads it back. (A ratio as a number, 0.25: `25%` is how it is shown.)
     static string Text(Workbook wb, Value v) => v switch

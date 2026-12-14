@@ -89,7 +89,8 @@ public class ToolTests
         string file = Path.Combine(dir, "book-所見.md");
         Assert.StartsWith($"Written: {file}", said);
         string written = File.ReadAllText(file);
-        Assert.Contains("合わせて **300 円**、2 件 ✓。", written);
+        // (A claim that holds, without its ✓ for the reader: DESIGN.md §11.195.)
+        Assert.Contains("合わせて **300 円**、2 件。", written);
         Assert.Contains("| id | price |", written);
 
         Assert.DoesNotContain("{{ sum(items.price)", written);

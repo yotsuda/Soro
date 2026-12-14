@@ -615,6 +615,8 @@ export function words(): Record<string, string> {
         open: t('Open a book (.soro) to see its tables.'),
         allHold: t('All {0} checks hold'),
         someHold: t('{0} of {1} checks hold'),
+        oneWarning: t('1 warning'),
+        warnings: t('{0} warnings'),
         total: t('total'),
         line: t('line {0}'),
     };

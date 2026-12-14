@@ -93,6 +93,19 @@ public static class TabExport
                     }
                 }
                 Exported.Write(path, stream => { using var writer = new StreamWriter(stream, new System.Text.UTF8Encoding(false), leaveOpen: true); writer.Write(markdown); });
+                // The pictures of charts the page quotes no more, as Soro wrote them: taken away once the page is written,
+                // and the folder when nothing is left in it. (A chart taken out of the book left its old picture, a
+                // calibration line bent at 1.0, beside the page. Soro-Lab F0038.) A file changed since, or not Soro's,
+                // stays; what cannot be taken away now stays too, and the page is not failed for it.
+                string pictureFolder = System.IO.Path.ChangeExtension(path, null) + ".files";
+                if (painter != null && Directory.Exists(pictureFolder))
+                    try
+                    {
+                        foreach (var old in Directory.EnumerateFiles(pictureFolder).Where(f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)).ToList())
+                            if (!pictures.Contains(old, StringComparer.OrdinalIgnoreCase) && Exported.Ours(old)) File.Delete(old);
+                        if (!Directory.EnumerateFileSystemEntries(pictureFolder).Any()) Directory.Delete(pictureFolder);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 // (What the page quotes that is said in its place, a `⚠` or a `✗` among its lines: told with the page, to
                 // the one who sends it on.)
                 var lines = page.Texts.Select(t => (From: book.LineOf(t.At) + 1, To: book.LineOf(t.At) + 1 + t.Text.Count(ch => ch == '\n'))).ToList();

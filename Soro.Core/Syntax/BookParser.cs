@@ -1532,7 +1532,7 @@ public static partial class BookParser
     }
 
     // The parts of a text between a sign, where the sign stands outside quotes, parentheses and brackets.
-    static List<string> SplitOutside(string text, char sign)
+    internal static List<string> SplitOutside(string text, char sign)
     {
         var parts = new List<string>();
         int depth = 0, from = 0;

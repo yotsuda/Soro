@@ -449,7 +449,13 @@ public sealed partial class Workbook
                 // mark is given at the margin, and it is said so. DESIGN.md §11.115.)
                 if (v is ErrorValue { Code: "SR201" } unknown && Syntax.BookParser.NamedMarkName(m.Condition.Text) is { } name && t.Find(name) == null)
                     Error("SR201", $"mark: {unknown.Message}. A mark with a name is written at the margin of the book, not under a table: mark {name} = {t.Name}[\"FILE:LINE\"], or mark {name} = first({t.Name} where …)", m.At, t.Name);
-                else if (v is ErrorValue e) Error(e.Code, $"mark: {e.Message}", m.At, t.Name);
+                // (Not of a calculated column it reads that cannot be calculated itself: that column says it, on its own
+                // line, where it is put right. "mark: '-' needs numbers, but in 't1 - t2'…" sent one to the `mark`. Soro-Lab F0038.)
+                else if (v is ErrorValue e)
+                {
+                    if (!t.Columns.Any(c => c.Kind != ColumnKind.Data && System.Text.RegularExpressions.Regex.IsMatch(m.Condition.Text, $@"(?<![\w]){System.Text.RegularExpressions.Regex.Escape(c.Name)}(?![\w])") && GetCell(t, 0, c) is ErrorValue own && own.Message == e.Message))
+                        Error(e.Code, $"mark: {e.Message}", m.At, t.Name);
+                }
                 else if (v is not BoolValue) Error("SR303", $"a mark is a condition (true or false for each row), but '{m.Condition.Text}' is {Kind(v)}: write, say, {m.Condition.Text} has \"text\", or mark at FILE:LINE", m.At, t.Name);
             }
     }

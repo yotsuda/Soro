@@ -1024,13 +1024,19 @@
     }
 
     function drawSummary() {
-        const all = book.checks.length;
-        const held = book.checks.filter(c => c.failed === 0 && c.notEvaluated === 0).length;
+        // (A `warn` is not counted as a check: "6 of 7 checks hold" for a warning read as a check that failed. Soro-Lab
+        // F0038. The warnings raised are said beside it.)
+        const holds = c => c.failed === 0 && c.notEvaluated === 0;
+        const all = book.checks.filter(c => !c.warn).length;
+        const held = book.checks.filter(c => !c.warn && holds(c)).length;
+        const raised = book.checks.filter(c => c.warn && !holds(c)).length;
         const title = el('div', 'title');
         title.append(el('span', 'name', book.title || ''));
         // (A book of no checks says nothing of them: "No checks yet" at the head of every such book said nothing.)
         if (all > 0)
             title.append(el('span', 'checks ' + (held === all ? 'ok' : 'bad'), held === all ? say('allHold', all) : say('someHold', held, all)));
+        if (raised > 0)
+            title.append(el('span', 'checks warn', raised === 1 ? say('oneWarning') : say('warnings', raised)));
         // The CSV files the book reads, opened beside it: in another pane than this one.
         // The button says what it opens: the file by its name when the book reads one, else how many (and names them
         // when the mouse is over it). "Open the Data" told neither what nor where.

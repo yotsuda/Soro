@@ -104,7 +104,7 @@ public class TwentySixthTimeTests
         const string table = "table gp from \"game.txt\"\n  format \"[{時刻:datetime}] {内容}\"\n";
         const string page = "page 所見\n  ```md\n  Rows: {{ count(gp) }}\n  ```\n";
         var none = BookWriter.Propose(Path.Combine(dir, "a.soro"), table, null);
-        Assert.Contains("No page yet. Before you reply, write what you found as a `page` at the top of the book", none.Message);
+        Assert.Contains("No page yet. Before you reply with what you found, write it as a `page` at the top of the book", none.Message);
         var late = BookWriter.Propose(Path.Combine(dir, "b.soro"), table + page, null);
         Assert.Contains("The page '所見' stands after 1 table: the tabs of the preview are in the order the book is written in, so it is tab 2", late.Message);
         var first = BookWriter.Propose(Path.Combine(dir, "c.soro"), page + table, null);

@@ -230,7 +230,12 @@ public static class TextReport
         var sb = new StringBuilder();
         // (With what its texts claim, `{{ check … }}`, when they claim: apart, for a claim is no `check` of the book.)
         var claims = wb.Claims();
-        sb.AppendLine($"checks: {wb.Checks.Count(c => c.Passed)} of {wb.Checks.Count} hold" + (claims.All > 0 ? $"; claims of the texts ({{{{ check … }}}}): {claims.Held} of {claims.All} hold" : ""));
+        // (A `warn` apart from the `check`s: "checks: 6 of 7 hold" for a warning read as a check that failed. Soro-Lab F0038.)
+        var checks = wb.Checks.Where(c => !c.Decl.Warn).ToList();
+        var warns = wb.Checks.Where(c => c.Decl.Warn).ToList();
+        sb.AppendLine($"checks: {checks.Count(c => c.Passed)} of {checks.Count} hold"
+            + (warns.Count > 0 ? $"; warns: {warns.Count(c => c.Passed)} of {warns.Count} hold" : "")
+            + (claims.All > 0 ? $"; claims of the texts ({{{{ check … }}}}): {claims.Held} of {claims.All} hold" : ""));
         // The tests: each with what it expected, and both sides of it.
         var tests = Variants.Tests(wb);
         if (tests.Count > 0)
@@ -266,14 +271,25 @@ public static class TextReport
             sb.AppendLine($"findings: {all.Count - fresh.Count:#,0} as before the edit (soro_readBook gives them), {fresh.Count:#,0} new or of the texts given, {gone.Count:#,0} gone");
             foreach (var d in fresh) sb.AppendLine(Finding(d));
             foreach (var k in gone) sb.AppendLine("gone: " + OneLine(k, 200));
-            return sb.ToString();
+            return OnceListed(sb.ToString());
         }
         if (all.Count > 0)
         {
             sb.AppendLine();
             foreach (var d in all) sb.AppendLine(Finding(d));
         }
-        return sb.ToString();
+        return OnceListed(sb.ToString());
+    }
+
+    // The functions there are, said by a finding of a function that is not one: once in an answer, the rest point to
+    // it. (Every `sqrt(…)` of a book said all seventy of them again. Soro-Lab F0038.)
+    static string OnceListed(string said)
+    {
+        string list = $"(functions: {Workbook.Functions})";
+        int first = said.IndexOf(list, StringComparison.Ordinal);
+        if (first < 0) return said;
+        int after = first + list.Length;
+        return said[..after] + said[after..].Replace(list, "(functions: as above)", StringComparison.Ordinal);
     }
 
     /// <summary>

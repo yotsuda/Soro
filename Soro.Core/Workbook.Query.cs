@@ -705,7 +705,20 @@ public sealed partial class Workbook
 
         Formula formula;
         try { formula = ExprParser.Parse(text); }
-        catch (SyntaxException ex) { return $"cannot read '{text}': {ex.Message}"; }
+        catch (SyntaxException ex)
+        {
+            // (Several, with commas between them, `振り子の傾き, g`: each answered in turn. Values alone were asked so by
+            // showing them on every row of a table, nine rows of the same number. Soro-Lab F0038.)
+            if (Syntax.BookParser.SplitOutside(text, ',') is { Count: > 1 } several && several.All(p => p.Trim().Length > 0) && !Regex.IsMatch(text, @"\d,\d"))
+            {
+                var each = several.Select(p => p.Trim()).ToList();
+                foreach (var one in each)
+                    try { ExprParser.Parse(one); }
+                    catch (SyntaxException) { return $"cannot read '{text}': {ex.Message}"; }
+                return string.Join("\n\n", each.Select(one => Asked(one, maxRows, places)));
+            }
+            return $"cannot read '{text}': {ex.Message}";
+        }
 
         var trace = new List<(string Text, Value Value)>();
         var result = Eval(formula.Root, new Ctx(null, 0, null, formula, trace));
@@ -1013,6 +1026,21 @@ public sealed partial class Workbook
     public string Embed(string markdown) => Embedded(markdown).Text;
 
     /// <summary>
+    /// <see cref="Embed"/> for a reader of the page away from the book (it is written out as Markdown): a claim that
+    /// holds, `{{ check … }}`, is the sentence alone, with what it came to when it says `show`, not the ✓ that tells the
+    /// writer the data bears it out. One that does not hold keeps its ✗. (A ✓ stood in the middle of the sentences of a
+    /// report to be handed in, and was taken out by hand. Soro-Lab F0038.)
+    /// </summary>
+    public string EmbedForReaders(string markdown)
+    {
+        if (!markdown.Contains("{{", StringComparison.Ordinal)) return markdown;
+        Embedded(markdown);         // (what is said of its quotes, among the findings, is of the page as the book shows it)
+        return _forReaders.GetOrAdd(markdown, m => EmbedNow(m, marks: false).Item1);
+    }
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _forReaders = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// <see cref="Embed"/>, and for each line of what it makes, the line of <paramref name="markdown"/> it comes from
     /// (from 0; -1 for a line no line of it wrote: the warning over a book calculated on part of its files). A table
     /// quoted is several lines of one, and empty lines are taken away. Lines is null when nothing is quoted: each line
@@ -1030,7 +1058,9 @@ public sealed partial class Workbook
 
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string, int[]?)> _embedded = new(StringComparer.Ordinal);
 
-    (string, int[]?) EmbedNow(string markdown)
+    (string, int[]?) EmbedNow(string markdown) => EmbedNow(markdown, marks: true);
+
+    (string, int[]?) EmbedNow(string markdown, bool marks)
     {
         // Each line is made apart (`result`), and taken, line by line, with the line it is made of (`of`).
         var shown = new List<(string Line, int Of)>();
@@ -1050,6 +1080,9 @@ public sealed partial class Workbook
                 failed.Add(why == NotSo ? (of, "SR264", Severity.Warning, $"a text claims what does not hold: {{{{ {question} }}}}")
                     : (of, "SR257", Severity.Warning, $"a text asks what is not answered: {{{{ {question} }}}}: {why}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
+            // (For a reader: a claim that holds without its ✓, and the space before it with it.)
+            if (!marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && answer.Text.EndsWith('✓'))
+                return answer.Text[..^1].TrimEnd();
             return answer.Text;
         }
         void Take()
@@ -1096,6 +1129,9 @@ public sealed partial class Workbook
                 else if (line[i] == '{' && i + 1 < line.Length && line[i + 1] == '{' && line.IndexOf("}}", i + 2, StringComparison.Ordinal) is >= 0 and var closing)
                 {
                     var said = Put(line[(i + 2)..closing].Trim(), code: false);
+                    // (A claim written out as nothing, for a reader: one blank of the two around it.)
+                    if (said.Length == 0 && result.Length > 0 && result[^1] == ' ' && (closing + 2 >= line.Length || line[closing + 2] is ' ' or '.' or ',' or ';' or ':' or ')' or '。' or '、'))
+                        result.Length--;
                     // (A value of part of the files: marked where it stands, as the line above the text says.)
                     result.Append(Sampled.Count > 0 && !said.Contains('\n') ? "≈" + said : said);
                     quoted = true;
@@ -1113,8 +1149,8 @@ public sealed partial class Workbook
         // A book calculated on part of its files (to check it first, Sampled): what the text quotes is of those files
         // only, and says so above it, as the answer that shows it does (DESIGN.md §11.100).
         if (quoted && Sampled.Count > 0) kept.InsertRange(0, [($"> ⚠ The numbers below are of part of the files only: {string.Join("; ", Sampled)}.", -1), ("", -1)]);
-        if (failed.Count > 0) _unanswered[markdown] = failed;
-        if (claims > 0) _claims[markdown] = (held, claims);
+        if (marks && failed.Count > 0) _unanswered[markdown] = failed;
+        if (marks && claims > 0) _claims[markdown] = (held, claims);
         return (string.Join("\n", kept.Select(s => s.Line)), [.. kept.Select(s => s.Of)]);
     }
 
@@ -1132,7 +1168,13 @@ public sealed partial class Workbook
     {
         var texts = Decl.Texts.Concat(Decl.Tables.SelectMany(t => t.Texts)).Concat(Decl.Pages.SelectMany(p => p.Texts)).Select(t => t.Text).Distinct();
         int held = 0, all = 0;
-        foreach (var text in texts) if (_claims.TryGetValue(text, out var of)) { held += of.Held; all += of.All; }
+        // (A text that claims is put together to be counted, if nothing has asked for it yet: an answer that showed only
+        // the lines of a page that changed counted no claim, and its line `claims of the texts` was gone. Soro-Lab F0038.)
+        foreach (var text in texts)
+        {
+            if (!_claims.ContainsKey(text) && Regex.IsMatch(text, @"\{\{\s*check\s")) Embedded(text);
+            if (_claims.TryGetValue(text, out var of)) { held += of.Held; all += of.All; }
+        }
         return (held, all);
     }
 
@@ -2069,7 +2111,11 @@ public sealed partial class Workbook
         if (AroundParts(text) is var (_, _, aroundWhere, aroundMoments, aroundWindow)) return TryWhere(aroundWhere) ?? TryAround(aroundMoments, aroundWindow);
         if (MarkedParts(text) is var (_, _, markedWhere, _, markedWindow)) return TryWhere(markedWhere) ?? (markedWindow != null ? TryWindow(markedWindow, "marked") : null);
         if (RowParts(SortTop(text).Asked) is var (_, _, where)) return TryWhere(where);
-        return Try($"'{text}'", text);
+        // (Several with commas between them, as Asked answers them: each read.)
+        if (Try($"'{text}'", text) is { } unread)
+            return BookParser.SplitOutside(text, ',') is { Count: > 1 } several && several.All(p => p.Trim().Length > 0) && !Regex.IsMatch(text, @"\d,\d")
+                && several.All(p => Try("", p.Trim()) == null) ? null : unread;
+        return null;
     }
 
 
