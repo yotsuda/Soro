@@ -927,6 +927,11 @@ public static class Inspector
             }
             if (filled.Any(x => x.Text.Length > 1 && x.Text[0] == '0' && char.IsAsciiDigit(x.Text[1]) && Workbook.TryNumber(x.Text, out _)))
                 sb.AppendLine("  codes that start with 0: kept as text, so 007 stays 007");
+            // (An id of 16 digits or more is a number to the book, exact there, and rounded by Excel to 15. Said here, where
+            // the book is not yet written: `: text` keeps it as it is everywhere. Not made text without being said: a
+            // time in nanoseconds is as long, and is calculated with. DESIGN.md §11.194.)
+            if (main == "number" && filled.FirstOrDefault(x => Workbook.TryNumber(x.Text, out var v) && Workbook.PastExcelDigits(v)) is { Text: { Length: > 0 } pastExcel })
+                sb.AppendLine($"  numbers of more than 15 digits ({pastExcel}): Excel keeps 15, so a workbook shows them rounded; if they are ids, `col {header[c]} : text` keeps them as written");
 
             // What looks like a secret (a token, a password written out): said by kind and line, never shown.
             var secret = filled.Select(x => (x.Line, Kind: Workbook.SecretIn(x.Text))).Where(x => x.Kind != null).ToList();

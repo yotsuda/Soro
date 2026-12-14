@@ -2413,6 +2413,17 @@ public sealed partial class Workbook
         return CommasInThrees(s) && decimal.TryParse(s, Numeric, CultureInfo.InvariantCulture, out n);
     }
 
+    /// <summary>
+    /// Whether Excel, which keeps 15 significant digits, would change a whole number: an id of 18 digits comes out there
+    /// with its last three 0. (Soro keeps 28.) Not a fraction: a share, 0.2403846153846…, rounded at 15 digits is the
+    /// same share to anyone, and every table of shares was said to lose digits.
+    /// </summary>
+    internal static bool PastExcelDigits(decimal n)
+    {
+        if (n != decimal.Truncate(n) || n > -1_000_000_000_000_000m && n < 1_000_000_000_000_000m) return false;
+        return decimal.Truncate(Math.Abs(n)).ToString(CultureInfo.InvariantCulture).TrimEnd('0').Length > 15;
+    }
+
     /// <summary>Whether the commas of a number, if it has any, put its digits in threes: "1,200" yes, "1,5" no.</summary>
     internal static bool CommasInThrees(ReadOnlySpan<char> s) => !s.Contains(',') || InThrees().IsMatch(s);
     internal static bool TryDate(string s, out DateOnly d) => DateOnly.TryParseExact(s, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out d);

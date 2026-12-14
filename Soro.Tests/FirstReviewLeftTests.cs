@@ -110,6 +110,35 @@ public class FirstReviewLeftTests
     }
 
     [Fact]
+    public void Numbers_of_more_digits_than_Excel_keeps_are_said_where_the_book_is_written_and_where_it_is_exported()
+    {
+        // (Not made text: a time in nanoseconds is as long, and is calculated with. Said, with what keeps an id whole.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), "id,n,ns\n123456789012345678,1,1765843200000000000\n223456789012345678,2,1765843200000000001\n");
+        var inspected = Inspector.Describe(Path.Combine(dir, "t.csv"));
+        Assert.Contains("numbers of more than 15 digits (123456789012345678)", inspected);
+        Assert.Contains("`col id : text` keeps them as written", inspected);
+
+        File.WriteAllText(Path.Combine(dir, "book.soro"), "table t from t.csv\n  key id\n");
+        var wb = Workbook.Load(Path.Combine(dir, "book.soro"));
+        Assert.Equal("223,456,789,012,345,678", wb.Format(wb.GetCell(wb.FindTable("t")!, 1, wb.FindTable("t")!.Find("id")!)));   // exact in the book
+        var notes = XlsxExport.Write(wb, Path.Combine(dir, "book.xlsx")).Notes;
+        Assert.Contains(notes, n => n.StartsWith("'t.id' has numbers of more than 15 digits (123456789012345678)") && n.Contains("`col id : text`"));
+        Assert.Contains(notes, n => n.StartsWith("'t.ns' has numbers of more than 15 digits"));
+        Assert.DoesNotContain(notes, n => n.StartsWith("'t.n' "));
+
+        // Typed as text, it is written as it is, and nothing is said.
+        File.WriteAllText(Path.Combine(dir, "book.soro"), "table t from t.csv\n  key id\n  col id : text\n");
+        Assert.DoesNotContain(XlsxExport.Write(Workbook.Load(Path.Combine(dir, "book.soro")), Path.Combine(dir, "typed.xlsx")).Notes, n => n.StartsWith("'t.id' "));
+
+        Assert.False(Workbook.PastExcelDigits(123456789012345m));
+        Assert.False(Workbook.PastExcelDigits(1_000_000_000_000_000_000m));      // 1 and zeros: Excel holds it
+        Assert.False(Workbook.PastExcelDigits(0.000123m));
+        Assert.False(Workbook.PastExcelDigits(0.24038461538461538461538m));     // a share: rounded, the same share
+        Assert.True(Workbook.PastExcelDigits(-1234567890123456m));
+    }
+
+    [Fact]
     public void A_CSV_file_that_guards_formulas_guards_a_cell_starting_with_a_tab_or_a_carriage_return()
     {
         Assert.Equal("'\t=1+1", CsvExport.Guarded("\t=1+1"));

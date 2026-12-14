@@ -39,7 +39,7 @@ public static partial class XlsxExport
     {
         if (p.Length > 1 && p[0] == '0' && char.IsAsciiDigit(p[1])) return null;
         if (!Workbook.CommasInThrees(p) || !decimal.TryParse(p, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var n)) return null;
-        return p.Count(char.IsAsciiDigit) - p.TakeWhile(c => c is '0' or '-' or '+' or '.' or ',').Count(char.IsAsciiDigit) > 15 ? null : n;
+        return Workbook.PastExcelDigits(n) ? null : n;
     }
 
     public static ExportResult Write(Workbook wb, string path)
@@ -116,6 +116,8 @@ public static partial class XlsxExport
             int rowCount = written?.Count ?? t.RowCount;
             int fits = Math.Min(rowCount, Sheet.MaxRows - 1 - (totals ? 1 : 0));
             if (fits < rowCount) notes.Add($"'{t.Name}' has {rowCount:N0} rows, more than a sheet holds: the first {fits:N0} are written.");
+            // (A number of more digits than Excel keeps, the first of each column: said, not changed. DESIGN.md §11.194.)
+            var rounded = new string?[t.Columns.Count];
             for (int i = 0; i < fits; i++)
             {
                 int r = written?[i] ?? i;
@@ -123,9 +125,13 @@ public static partial class XlsxExport
                 {
                     var value = wb.GetCell(t, r, column);
                     if (columnFormulas[c] != null) formulaCount++;
+                    if (rounded[c] == null && value is NumberValue n && Workbook.PastExcelDigits(n.N)) rounded[c] = n.N.ToString(CultureInfo.InvariantCulture);
                     return Cell.Of(wb, value, formats[c], columnFormulas[c]);
                 }));
             }
+            for (int c = 0; c < t.Columns.Count; c++)
+                if (rounded[c] is { } one)
+                    notes.Add($"'{t.Name}.{t.Columns[c].Name}' has numbers of more than 15 digits ({one}): Excel keeps 15, and shows them rounded. If they are ids, `col {t.Columns[c].Name} : text` in the book writes them as they are.");
             // An Excel table has at least one row of data.
             if (rowCount == 0) sheet.Row(t.Columns.Select(_ => Cell.Blank));
 

@@ -61,6 +61,8 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[export]` A cell of a table of a page written as `00123`, or with more than 15 digits, is a text in Excel (it
   came out 123, or rounded); `1,200` is a number there.
 - `[export]` A workbook too large for memory is said, and the language server or the MCP server goes on.
+- `[mcp]` A whole number of more than 15 digits (an id) is said by `soro_inspectFile` and by the export: Excel
+  keeps 15 and rounds it; `col NAME : text` keeps it as written. The column is not changed without being said.
 - `[export]` A table with two columns whose names differ only in capitals (`t2` and `T2`) made a workbook Excel
   would not open: the later one is `T2 (2)` there, and the export says so.
 - `[book]` **Seconds are a unit of a number, and a power of a unit is one unit however it is written.** `col t : s`
