@@ -65,7 +65,7 @@ public class SolverTests
         // (a tenth of a yen of millions) is not the condition failing. The book says so too, as it stands.
         string odd = "value 単価 = 12万円\nvalue 売上 = 35 * 単価\nvalue 費用 = 290万円\nvalue 利益 = 売上 - 費用\n\nsolve 損益分岐\n  vary 単価\n  subject to\n    利益 = 0円\n";
         var cut = Solver.Solve(odd, dir);
-        Assert.Equal(("found", "82857.142857円"), (cut.Status, cut.Values.Single().Now));
+        Assert.Equal(("found", "82857.1428571429円"), (cut.Status, cut.Values.Single().Now));
         Assert.True(Solver.States(new Workbook(cut.Text!, dir)).Single().Holds);
         Assert.False(Solver.States(new Workbook(odd, dir)).Single().Holds);
         // Not linear in the value (it is multiplied with itself): found by halving. A rate, written as a rate.
@@ -88,7 +88,7 @@ public class SolverTests
         Assert.Contains("with whole numbers", whole.Message);
         // One whole, one not: the whole one is whole, the other takes what is left.
         var mixed = Solver.Solve(book.Replace("a : int, b : int", "a, b : int"), dir);
-        Assert.Equal(("optimal", "3.33333, 1"), (mixed.Status, string.Join(", ", mixed.Values.Select(v => v.Now))));
+        Assert.Equal(("optimal", "3.333333, 1"), (mixed.Status, string.Join(", ", mixed.Values.Select(v => v.Now))));
         // People: as few as do the work. And no whole number that meets an equation is said.
         var people = Solver.Solve("value 人数 = 1人\nvalue 月数 = 20\n\nsolve 体制\n  vary 人数 : int\n  minimize 人数\n  subject to\n    人数 * 月数 >= 47人\n", dir);
         Assert.Equal(("optimal", "3人"), (people.Status, people.Values.Single().Now));

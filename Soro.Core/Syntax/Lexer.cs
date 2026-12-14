@@ -38,7 +38,7 @@ public static partial class Lexer
     const string NotBackslash = "a quote inside a text is written twice, \"Started \"\"\" (not \\\"); in a pattern, \\x22 finds one too";
 
     static readonly string[] TwoChar = ["??", "!=", "<=", ">="];
-    const string OneChar = "()[],.+-*/=<>";
+    const string OneChar = "()[],.+-*/^=<>";
 
     public static List<Token> Tokenize(string s)
     {

@@ -272,10 +272,20 @@ public sealed class ExprParser
 
     Expr Unary()
     {
-        if (!IsSym("-")) return Primary();
+        if (!IsSym("-")) return Power();
         int start = Take().Start;
         var operand = Deeper(Unary);
         return new UnaryExpr("-", operand, start, operand.End);
+    }
+
+    // `x ^ 2`, `x ^ 0.5`: a power, before `*` and `/` and before the sign in front of it (`-x ^ 2` is -(x ^ 2), as on
+    // paper), from the right (`2 ^ 3 ^ 2` is 2 ^ 9). What it is raised to may have a sign: `10 ^ -3`. DESIGN.md §11.184.
+    Expr Power()
+    {
+        var left = Primary();
+        if (!IsSym("^")) return left;
+        Take();
+        return Binary("^", left, Deeper(Unary));
     }
 
     Expr Primary()

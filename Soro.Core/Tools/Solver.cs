@@ -77,7 +77,10 @@ public static class Solver
             var (left, right, apart) = (wb.Evaluate(c.Left), wb.Evaluate(c.Right), wb.Evaluate($"({c.Left}) - ({c.Right})"));
             if (apart is NumberValue n && left is NumberValue l && right is NumberValue r)
             {
-                double scale = Math.Max(1, Math.Max(Magnitude(wb, c.Left, 0), Magnitude(wb, c.Right, 0)));
+                // (Of small numbers too: a variance of 0.0000877 held "to a ten-millionth of 1", and its root was written
+                // with four digits. Where both sides are made of nothing, of 1. DESIGN.md §11.184.)
+                double scale = Math.Max(Magnitude(wb, c.Left, 0), Magnitude(wb, c.Right, 0));
+                if (scale == 0) scale = 1;
                 conditions.Add(new SolveConditionState(c, (double)n.N, Holds(c.Op, (double)n.N, scale), $"{wb.Format(left)} {c.Op} {wb.Format(right)}"));
             }
             else
@@ -352,14 +355,16 @@ public static class Solver
         {
             int j = equations[0] + 1;
             double? Apart(double v) => At([v])?[j];
-            double a = x0[0], fa = g0[j], reach = Math.Max(1, Math.Abs(a));
+            double a = x0[0], fa = g0[j], reach = Math.Max(1, Math.Abs(a)) / (1L << 40);
             double? b = null; double fb = 0;
-            // (Looked for on both sides, further and further out.)
-            for (int k = 0; k < 60 && b == null; k++, reach *= 2)
+            // (Looked for on both sides, further and further out, from close by: the book's 0.01 beside a root at
+            // 0.009365 was stepped over by a first step of 1, and the equation was said to have no answer. §11.184.)
+            for (int k = 0; k < 100 && b == null; k++, reach *= 2)
                 foreach (double candidate in new[] { a + reach, a - reach })
                     if (Apart(candidate) is { } f && Math.Sign(f) != Math.Sign(fa)) { (b, fb) = (candidate, f); break; }
             if (fa == 0) b = a;
-            if (b == null) return Stop("infeasible", $"no value of {d.Vary[0]} was found that makes `{d.Conditions[equations[0]].Text}` hold (it was looked for between {a - reach:G6} and {a + reach:G6})", before);
+            // (Not `infeasible`, which says that the conditions cannot be met: here none was found, and one may be there.)
+            if (b == null) return Stop("not found", $"no value of {d.Vary[0]} was found that makes `{d.Conditions[equations[0]].Text}` hold (it was looked for between {a - reach:G6} and {a + reach:G6}, in steps from the book's {a:G6}): it may have none, or one that lies between two steps. Write a value nearer to it in the book and ask again", before);
             double lo = a, hi = b.Value, flo = fa;
             for (int k = 0; k < 200 && Math.Abs(hi - lo) > 1e-12 * Math.Max(1, Math.Abs(hi)); k++)
             {

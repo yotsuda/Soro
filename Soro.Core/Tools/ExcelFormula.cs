@@ -160,6 +160,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     ("if", >= 3) when args.Count % 2 == 1 => Enumerable.Range(0, args.Count / 2).Reverse().Aggregate(args[^1], (rest, i) => $"IF({args[2 * i]},{args[2 * i + 1]},{rest})"),
                     ("abs", 1) => $"ABS({args[0]})",
                     ("mod", 2) => $"MOD({args[0]},{args[1]})",
+                    ("sqrt", 1) => $"SQRT({args[0]})", ("pi", 0) => "PI()",
+                    ("exp", 1) => $"EXP({args[0]})", ("ln", 1) => $"LN({args[0]})", ("log10", 1) => $"LOG10({args[0]})",
                     ("round", 1) => $"ROUND({args[0]},0)",
                     ("round", 2) => $"ROUND({args[0]},{args[1]})",
                 ("len", 1) => $"LEN({args[0]})", ("trim", 1) => $"TRIM({args[0]})",

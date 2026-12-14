@@ -40,7 +40,7 @@ public class OutlineFilterTests
         // The products that sold for 100 USD or more.
         var look = wb.Outline(pivot, [new ColumnFilter(all, ">=100", null)])!;
         var shown = Enumerable.Range(0, pivot.RowCount).Except(look.Hidden).Select(r => Row(wb, pivot, r)).ToList();
-        Assert.Equal(["East|pen|100 USD|50 USD|150 USD|0.1016", "East|ink|300 USD|0 USD|300 USD|0.2031", "North|ink|0 USD|1,000 USD|1,000 USD|0.677"], shown);
+        Assert.Equal(["East|pen|100 USD|50 USD|150 USD|0.1016", "East|ink|300 USD|0 USD|300 USD|0.2031", "North|ink|0 USD|1,000 USD|1,000 USD|0.67705"], shown);
         // The totals: of the rows shown (West's 27 USD are not in them).
         Assert.Equal("1,450 USD", wb.Format(look.Totals["all"]));
         Assert.Equal("400 USD", wb.Format(look.Totals["new"]));
@@ -55,7 +55,7 @@ public class OutlineFilterTests
 
         // Filtered by a name: East's pen and West's pen; a region is then its pens only.
         var pens = wb.Outline(pivot, [new ColumnFilter(1, "=pen", null)])!;
-        Assert.Equal(["East|pen|100 USD|50 USD|150 USD|0.1016", "West|pen|20 USD|0 USD|20 USD|0.0135"], Enumerable.Range(0, pivot.RowCount).Except(pens.Hidden).Select(r => Row(wb, pivot, r)));
+        Assert.Equal(["East|pen|100 USD|50 USD|150 USD|0.1016", "West|pen|20 USD|0 USD|20 USD|0.01354"], Enumerable.Range(0, pivot.RowCount).Except(pens.Hidden).Select(r => Row(wb, pivot, r)));
         Assert.Equal("170 USD", wb.Format(pens.Totals["all"]));
         var east = wb.CoarserShown(pivot, 1, pens, Enumerable.Range(0, whole.RowCount).First(r => wb.Format(wb.GetCell(whole, r, whole.Columns[0])) == "East"))!.Value;
         Assert.Equal("150 USD", wb.Format(wb.GetCell(east.Over, east.Row, east.Over.Find("all")!)));

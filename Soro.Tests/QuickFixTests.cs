@@ -64,7 +64,7 @@ public class QuickFixTests
     {
         // (The fixes take the names from a list of their own: the same as the finding of an unknown function says.)
         var said = Workbook.Functions.Replace("first and last", "first, last");
-        var words = System.Text.RegularExpressions.Regex.Matches(said, @"(?<![(.])\b[a-z][A-Za-z]*\b(?!\()").Select(m => m.Value)
+        var words = System.Text.RegularExpressions.Regex.Matches(said, @"(?<![(.])\b[a-z][A-Za-z0-9]*\b(?!\()").Select(m => m.Value)
             .Except(["and", "the", "aggregates", "a", "row", "where", "at"]);
         Assert.Equal(words.Order(), Workbook.FunctionNames.Order());
     }

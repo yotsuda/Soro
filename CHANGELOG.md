@@ -8,6 +8,17 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[book]` **A calculator's functions**: `sqrt(x)` (its unit halved: the root of m2 is m), a power `x ^ 2` (before `*`
+  and `/`; `-x ^ 2` is -(x ^ 2)), `pi()`, `exp`, `ln`, `log10`. Formulas of Excel too (`SQRT`, `^`, `PI()`, …).
+- `[book]` **A number is shown with more than four digits after the point where four would say another number**: a
+  small one with four digits that tell (0.00014, not 0.0001), one beside a round one with the digits that part it
+  (0.99996, not 1). What a formula was made of (`soro_explain`, a check that does not hold) is said with ten digits,
+  so that a calculator gets the same from it. **What a book shows changes** for such numbers; what it calculates does not.
+- `[mcp]` `soro_solve`: one value of one equation that is not linear is looked for from close by the book's value (a
+  root beside it was stepped over, and `infeasible` was said); where none is met it says `not found`, not that there
+  is none. A condition between small numbers holds to a ten-millionth of them, not of 1: a root of 0.0000877 is
+  written with seven digits, not four. `soro_explain` of a cell of a table that leaves rows out (`where`) gives its
+  formula.
 - `[book]` **Times of two zones in one table of several sources**: a column the book says is a `datetime` is looked
   at for its zones as one without a type is. Times written with `Z` in such a column stood beside times of `+09:00` by
   their own clock, nine hours off, and nothing said so. **A book's answers change** where it put such columns

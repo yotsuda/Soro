@@ -51,6 +51,23 @@ public sealed class Unit : IEquatable<Unit>
         return dims.Count == 0 ? None : new Unit(dims);
     }
 
+    /// <summary>
+    /// The unit of a value raised to a power: each of its units so many times (m to the 2nd is m2, m2 to the half is m).
+    /// Null where a unit would be left with a part of itself (the root of 円, m to the 1.5th).
+    /// </summary>
+    public Unit? Power(decimal power)
+    {
+        if (IsAny || _dims.Count == 0) return this;
+        var dims = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (name, has) in _dims)
+        {
+            decimal now = has * power;
+            if (now != decimal.Truncate(now) || Math.Abs(now) > 64) return null;
+            if (now != 0) dims[name] = (int)now;
+        }
+        return dims.Count == 0 ? None : new Unit(dims);
+    }
+
     /// <summary>Whether two values may be added or compared.</summary>
     public static bool Compatible(Unit a, Unit b) => a.IsAny || b.IsAny || a.Equals(b);
 

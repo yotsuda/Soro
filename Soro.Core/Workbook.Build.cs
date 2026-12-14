@@ -2658,13 +2658,36 @@ public sealed partial class Workbook
         return string.Join(", ", t.Keys.Select(k => Read(t, row, k) is var v && v is RowValue && k is { Kind: ColumnKind.Data, Raw: { } written, Type.Kind: TypeKind.Ref } && !IsThrough(k) ? written[row] : KeyText(v)));
     }
 
+    /// <summary>
+    /// How many digits after the point a number is shown with: four, and more where four would say something else than
+    /// the number is. A small number has four digits that tell (0.00014, not 0.0001: a slope's error, an intercept);
+    /// and where the digit cut is a zero, the ones after it are shown (0.99996, not 1: a correlation of 1 is a claim;
+    /// 4.03103, not 4.031). To seven digits that tell: what is left of a division (1.9999999999999999999999999998) is still 2.
+    /// (A check that did not hold was shown as `0.0001 = 0.0001` and `1 = 1`, and an explanation gave 3.1416 and 4.031
+    /// for a result that a calculator does not get from them. DESIGN.md §11.184.)
+    /// </summary>
+    internal static int Decimals(decimal n)
+    {
+        const int Most = 12;
+        decimal size = Math.Abs(n);
+        if (size == 0) return 4;
+        int digits = 4;
+        if (size < 0.1m) digits = Math.Min(Most, 3 - (int)Math.Floor(Math.Log10((double)size)));
+        // (To seven digits that tell, as a `solve` holds its conditions to: 4,499,999.99997 円 is 4,500,000 円.)
+        int most = Math.Clamp(6 - (int)Math.Floor(Math.Log10((double)size)), digits, Most);
+        int shown = digits;
+        while (shown < most && Math.Round(n, shown) != n && Math.Round(n, shown) == Math.Round(n, shown - 1)) shown++;
+        // (Zeros all the way: the number is the round one to seven digits, and is shown as it.)
+        return Math.Round(n, shown) == Math.Round(n, digits) ? digits : shown;
+    }
+
     /// <summary>How a value is shown to a reader.</summary>
     public string Format(Value v) => v switch
     {
         NumberValue { Percent: true } n => (n.N * 100).ToString("#,##0.#", CultureInfo.InvariantCulture) + "%",
-        NumberValue { Plain: true } n when n.Unit.IsNone || n.Unit.IsAny => n.N.ToString("0.####", CultureInfo.InvariantCulture),
-        NumberValue n when n.Unit.IsNone || n.Unit.IsAny => n.N.ToString("#,##0.####", CultureInfo.InvariantCulture),
-        NumberValue n => n.N.ToString("#,##0.####", CultureInfo.InvariantCulture) + " " + n.Unit,
+        NumberValue { Plain: true } n when n.Unit.IsNone || n.Unit.IsAny => n.N.ToString("0." + new string('#', Decimals(n.N)), CultureInfo.InvariantCulture),
+        NumberValue n when n.Unit.IsNone || n.Unit.IsAny => n.N.ToString("#,##0." + new string('#', Decimals(n.N)), CultureInfo.InvariantCulture),
+        NumberValue n => n.N.ToString("#,##0." + new string('#', Decimals(n.N)), CultureInfo.InvariantCulture) + " " + n.Unit,
         ErrorValue e => "#" + e.Code,
         EmptyValue => "",
         DateTimeValue t => DateTimeText(t.T),       // (to the thousandth: a key has it to the tick)

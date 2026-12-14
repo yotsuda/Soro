@@ -591,8 +591,22 @@ public sealed partial class Workbook
         EmptyValue => "empty",
         ErrorValue e => $"error {e.Code}",
         TextValue when Shown(v, of, t) is var text => text == Masked ? text : $"\"{text.Replace("\"", "\"\"")}\"",
+        // (What a formula was made of is said with the digits to make it again by hand: from `円周率 = 3.1416` and
+        // `傾き = 4.031` a calculator gets 9.7945, and the answer was 9.7936. DESIGN.md §11.184.)
+        NumberValue n when Shown(v, of, t) is var text => text == Format(v) ? Closely(n) : text,
         _ => Shown(v, of, t),
     };
+
+    /// <summary>A number with ten digits that tell, where it is shown with fewer: for what is calculated on from it.</summary>
+    string Closely(NumberValue n)
+    {
+        decimal shown = n.Percent ? n.N * 100 : n.N;
+        int usual = n.Percent ? 1 : Decimals(shown);
+        if (shown == 0 || Math.Round(shown, usual) == shown) return Format(n);
+        int digits = Math.Clamp(9 - (int)Math.Floor(Math.Log10((double)Math.Abs(shown))), usual, 12);
+        string text = shown.ToString((n.Plain ? "0." : "#,##0.") + new string('#', digits), System.Globalization.CultureInfo.InvariantCulture);
+        return n.Percent ? text + "%" : n.Unit.IsNone || n.Unit.IsAny ? text : text + " " + n.Unit;
+    }
 
     // ---- explaining one cell ----
 
@@ -642,6 +656,13 @@ public sealed partial class Workbook
         var label = table.Keys.Count == 0 ? $"{head} row {row + 1}, {column.Name}"
             : $"{head}[{string.Join(", ", table.Keys.Select(k => Seen(Read(table, row, k), k.Name, table)))}].{column.Name}";
         var result = GetCell(table, row, column);
+        // (A column that stands in another table, where that one calculates it: said as it is calculated there, not
+        // only where it stands. `振り子["70"].T` gave "is 'T' of '振り子' ["70"]" and no formula. DESIGN.md §11.184.)
+        if (column.Kind == ColumnKind.Linked && Home(table, row, column) is var (at, atRow, atColumn) && atColumn.Kind is ColumnKind.Computed or ColumnKind.Cell or ColumnKind.Linked && !ReferenceEquals(at, table))
+        {
+            string there = ExplainCell(at, atRow, atColumn);
+            return at.Name == table.Name ? there : $"{label} is '{atColumn.Name}' of '{at.Name}':\n{there}";
+        }
         switch (column.Kind)
         {
             case ColumnKind.Computed or ColumnKind.Cell:

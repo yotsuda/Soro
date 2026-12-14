@@ -813,12 +813,55 @@ public sealed partial class Workbook
                     return new NumberValue(b.Op == "+" ? x.N + y.N : x.N - y.N, Unit.Pick(x.Unit, y.Unit), x.Percent && y.Percent, x.Plain || y.Plain);   // 日付.year + 1 is a year too
                 case "*":
                     return new NumberValue(x.N * y.N, x.Unit.Multiply(y.Unit));
+                case "^":
+                {
+                    if (!(y.Unit.IsNone || y.Unit.IsAny)) return Err("SR302", $"a number is raised to a plain number, but in '{ctx.Formula.Slice(b)}' the right is {Kind(y)}");
+                    if (x.Unit.Power(y.N) is not { } unit) return Err("SR302", $"{Kind(x)} raised to {Plain(y.N)} has no unit in '{ctx.Formula.Slice(b)}': each unit is taken so many times (m ^ 2 is m2, m2 ^ 0.5 is m)");
+                    return Raised(x.N, y.N) is { } to ? new NumberValue(to, unit)
+                        : Err("SR304", x.N == 0 ? $"'{ctx.Formula.Slice(b.Left)}' is zero, and zero has no power below nothing" : $"'{ctx.Formula.Slice(b.Left)}' is less than nothing ({Plain(x.N)}), and has no power of {Plain(y.N)}");
+                }
                 default:
                     if (y.N == 0) return Err("SR304", $"'{ctx.Formula.Slice(b.Right)}' is zero, and nothing divides by zero");
                     return new NumberValue(x.N / y.N, x.Unit.Divide(y.Unit));
             }
         }
         catch (OverflowException) { return Err("SR303", $"'{ctx.Formula.Slice(b)}' is too large a number"); }
+    }
+
+    static string Plain(decimal n) => n.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// A number raised to another, or null where there is none (zero to less than nothing, less than nothing to a part).
+    /// To a whole number it is multiplied out, with every digit a number holds; to a half it is the root; to another
+    /// part, as a calculator has it (fifteen digits).
+    /// </summary>
+    internal static decimal? Raised(decimal x, decimal to)
+    {
+        if (to == 0) return 1;
+        if (x == 0) return to > 0 ? 0 : null;
+        if (to == decimal.Truncate(to) && Math.Abs(to) <= 256)
+        {
+            decimal made = 1, by = x;
+            for (int n = (int)Math.Abs(to); n > 0; n >>= 1, by = n > 0 ? by * by : by)
+                if ((n & 1) == 1) made *= by;
+            return to > 0 ? made : 1 / made;
+        }
+        if (x < 0) return null;
+        if (to == 0.5m) return Root(x);
+        double d = Math.Pow((double)x, (double)to);
+        if (double.IsNaN(d) || double.IsInfinity(d)) throw new OverflowException();
+        return (decimal)d;
+    }
+
+    /// <summary>The square root of a number that is not less than nothing: to every digit a number holds, and exactly where it has one (the root of 6.25 is 2.5).</summary>
+    internal static decimal Root(decimal n)
+    {
+        if (n <= 0) return 0;
+        decimal r = (decimal)Math.Sqrt((double)n);
+        if (r == 0) return 0;
+        for (int i = 0; i < 3; i++) r = (r + n / r) / 2;
+        decimal near = Math.Round(r, 13);
+        return near * near == n ? near : r;
     }
 
     /// <summary>Whether two values are the same; null when they are of kinds that cannot be compared.</summary>
@@ -1063,13 +1106,13 @@ public sealed partial class Workbook
     /// </summary>
     internal static readonly string[] FunctionNames =
     [
-        "if", "round", "abs", "mod", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
+        "if", "round", "abs", "mod", "sqrt", "pi", "exp", "ln", "log10", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
         "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "secret", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "lineCount", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next",
     ];
 
-    internal const string Functions = "if, round, abs, mod, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    internal const string Functions = "if, round, abs, mod, sqrt, pi, exp, ln, log10, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -2157,6 +2200,34 @@ public sealed partial class Workbook
                 if (d.N == 0) return Err("SR303", $"mod divides by '{Text(1)}', which is 0");
                 decimal left = n.N % d.N;
                 return n with { N = left != 0 && left < 0 != d.N < 0 ? left + d.N : left };
+            }
+            // The square root, with the unit halved (the root of m2 is m): a standard deviation from a variance, a period
+            // from its square. What a calculator has beside it: pi(), exp, ln, log10. DESIGN.md §11.184.
+            case "sqrt":
+            {
+                if (c.Args.Count != 1) return Count("sqrt(NUMBER): the square root");
+                var v = Eval(c.Args[0], ctx);
+                if (v is ErrorValue) return v;
+                if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(c.Args[0], ctx);
+                if (v is not NumberValue n) return Err("SR303", $"sqrt needs a number, but '{Text(0)}' is {Kind(v)}");
+                if (n.N < 0) return Err("SR304", $"'{Text(0)}' is less than nothing ({Plain(n.N)}), and has no square root");
+                if (n.Unit.Power(0.5m) is not { } unit) return Err("SR302", $"the square root of {Kind(v)} has no unit: a root halves each unit (the root of m2 is m)");
+                return new NumberValue(Root(n.N), unit);
+            }
+            case "pi":
+                return c.Args.Count == 0 ? new NumberValue(3.1415926535897932384626433833m, Unit.None) : Count("pi(): 3.14159…");
+            case "exp" or "ln" or "log10":
+            {
+                if (c.Args.Count != 1) return Count(c.Name switch { "exp" => "exp(NUMBER): e raised to it", "ln" => "ln(NUMBER): the natural logarithm", _ => "log10(NUMBER): the logarithm to base 10" });
+                var v = Eval(c.Args[0], ctx);
+                if (v is ErrorValue) return v;
+                if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(c.Args[0], ctx);
+                if (v is not NumberValue n) return Err("SR303", $"{c.Name} needs a number, but '{Text(0)}' is {Kind(v)}");
+                if (!(n.Unit.IsNone || n.Unit.IsAny)) return Err("SR302", $"{c.Name} takes a plain number, but '{Text(0)}' is {Kind(v)}: divide it by one of its unit first");
+                if (c.Name != "exp" && n.N <= 0) return Err("SR304", $"'{Text(0)}' is {(n.N == 0 ? "zero" : $"less than nothing ({Plain(n.N)})")}, and has no logarithm");
+                double d = c.Name switch { "exp" => Math.Exp((double)n.N), "ln" => Math.Log((double)n.N), _ => Math.Log10((double)n.N) };
+                try { return new NumberValue((decimal)d, Unit.None); }
+                catch (OverflowException) { return Err("SR303", $"'{c.Name}({Text(0)})' is too large a number"); }
             }
             // When the files the book reads were last written (the last of them): what its numbers are as of, a log
             // being written on as it is read (DESIGN.md §11.105).
