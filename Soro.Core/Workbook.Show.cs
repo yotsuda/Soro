@@ -307,6 +307,16 @@ public sealed partial class Workbook
             foreach (var (key, value) in each) series.Add(new ChartSeries(Shown(t, value, by), lines[key]));
         }
 
+        // Along a column of numbers, the unit is said once, by the axis (`L / m`), not at every mark (`0.2 m`, `0.3 m`, …):
+        // what it says when `xlabel` says nothing. Soro-Lab F0044, DESIGN.md §11.189.
+        string? xLabel = d.XLabel;
+        if (measured && rows.Select(r => GetCell(t, r, along[0])).OfType<NumberValue>().FirstOrDefault() is { Percent: false, Unit: { IsNone: false, IsAny: false } alongUnit })
+        {
+            string suffix = " " + alongUnit;
+            for (int i = 0; i < categories.Count; i++) if (categories[i].EndsWith(suffix, StringComparison.Ordinal)) categories[i] = categories[i][..^suffix.Length];
+            xLabel ??= $"{along[0].Name} / {alongUnit}";
+        }
+
         // The unit of the numbers drawn: that of the first of them (a calculated column has no declared type to ask).
         var first = rows.Select(r => GetCell(t, r, values[0]!)).OfType<NumberValue>().FirstOrDefault();
         var unit = first == null ? "" : first.Percent ? "%" : first.Unit.ToString();
@@ -354,7 +364,7 @@ public sealed partial class Workbook
         return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
         {
             Colors = d.Colors ?? Decl.Colors ?? ChartLooks.Standard, Style = d.Style ?? Decl.Style ?? ChartLooks.Standard,
-            Places = places?.ToArray(), Lined = lined, Title = d.Title, XLabel = d.XLabel, YLabel = d.YLabel,
+            Places = places?.ToArray(), Lined = lined, Title = d.Title, XLabel = xLabel, YLabel = d.YLabel,
         };
     }
 

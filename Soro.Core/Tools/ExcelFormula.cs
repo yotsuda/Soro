@@ -365,6 +365,16 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 return c.Name == ".at" ? $"({slope}*{number}+{intercept})" : $"(({number}-{intercept})/{slope})";
             }
 
+            case CallExpr { Name: ".inRange", Args: [PathExpr { Segs: [NameSeg named] }, var x] } when wb.Fits.FirstOrDefault(f => f.Name == named.Name) is { } fit:
+            {
+                string low = FitPart(fit, "xMin"), high = FitPart(fit, "xMax"), number = Expr(x, s);
+                if (fit.Origin) (low, high) = ($"MIN(0,{low})", $"MAX(0,{high})");
+                if (TimeOf(x, s).Kind is not (Time.Plain or Time.United or Time.Counted)) throw No("what is given the fit is not known to be a number");
+                return $"AND({number}>={low},{number}<={high})";
+            }
+            case CallExpr { Name: ".xAtError" }:
+                throw No("the error of an x read off a fit has no plain formula of Excel's");
+
             case CallExpr c:
             {
                 var args = c.Args.Select(a => Expr(a, s)).ToList();

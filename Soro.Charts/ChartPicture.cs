@@ -253,7 +253,8 @@ public static class ChartPicture
         bool AsLine(string name) => c.Kind == "scatter" ? c.Lined.Contains(name) : lined;
         string title = c.Title ?? c.Name;
         const float pad = 16, size = 13;
-        string about = string.Join(" · ", new[] { c.Unit, c.Note }.Where(s => !string.IsNullOrEmpty(s)));
+        // (The unit of what is drawn, beside the name: not where the side says it, `ylabel "T² / s²"`.)
+        string about = string.Join(" · ", new[] { c.YLabel == null ? c.Unit : null, c.Note }.Where(s => !string.IsNullOrEmpty(s)));
 
         // What is drawn of the numbers: how wide and high, and how.
         var (bodyW, bodyH, body, rows) = c.Categories.Count == 0 ? (width, 40f, (Action<Pen>)(_ => { }), new List<PieRow>())

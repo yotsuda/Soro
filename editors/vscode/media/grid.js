@@ -1854,7 +1854,8 @@
 
         // The name (or what the chart says in its place), and what the numbers are of.
         const top = el('div', 'top');
-        top.append(el('span', 'name', c.title || c.name), el('span', 'about', [c.unit, c.note].filter(Boolean).join(' · ')));
+        // (The unit beside the name, but where the side says it: ylabel "T² / s²". As Soro.Charts draws it.)
+        top.append(el('span', 'name', c.title || c.name), el('span', 'about', [c.yLabel ? null : c.unit, c.note].filter(Boolean).join(' · ')));
         // More than one series: a legend, always (the color alone names nothing). One series: the name says it.
         if (series.length > 1) {
             const legend = el('span', 'legend');
@@ -2274,7 +2275,7 @@
             const bodyW = drawn.width.baseVal.value, bodyH = drawn.height.baseVal.value;
 
             // Over it: the name, what the numbers are of, and (two series or more) what each color names.
-            const pad = 16, about = [c.unit, c.note].filter(Boolean).join(' · ');
+            const pad = 16, about = [c.yLabel ? null : c.unit, c.note].filter(Boolean).join(' · ');
             const keys = c.kind === 'pie' ? [] : [...chartBox.querySelectorAll('.legend .key')].map(key => ({ name: key.textContent, color: getComputedStyle(key.querySelector('i')).backgroundColor, line: key.querySelector('i').classList.contains('line') }));
             const head = keys.length > 0 ? 62 : 40;
             // Beside a pie: every part with its number and its share (they are a list on the page, and letters here).

@@ -645,8 +645,8 @@ public sealed class FitDecl(string name, string source, Statement at)
 
     /// <summary>What a fit is read by, after a point: each a number (or empty, where it cannot be told).</summary>
     public static readonly string[] Parts = ["slope", "intercept", "r", "r2", "n", "skipped", "slopeError", "interceptError", "xMin", "xMax"];
-    /// <summary>What a fit calculates of a number given it: `NAME.at(x)` the y of the line there, `NAME.xAt(y)` the x where the line is at that y.</summary>
-    public static readonly string[] Calls = ["at", "xAt"];
+    /// <summary>What a fit calculates of a number given it: `NAME.at(x)` the y of the line there, `NAME.xAt(y)` the x where the line is at that y, `NAME.xAtError(y, m)` the standard error of that x (y the mean of m measurements), `NAME.inRange(x)` whether x is among the points.</summary>
+    public static readonly string[] Calls = ["at", "xAt", "xAtError", "inRange"];
 }
 
 /// <summary>

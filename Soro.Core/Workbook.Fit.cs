@@ -10,7 +10,15 @@ namespace Soro;
 /// <paramref name="Wrong"/>: why there is no line (too few rows, every x the same); the numbers are then nothing.
 /// </summary>
 public sealed record FitLine(IReadOnlyList<Value> By, int N, int Skipped, decimal Slope, decimal Intercept, decimal? R,
-    decimal? SlopeError, decimal? InterceptError, decimal XMin, decimal XMax, ErrorValue? Wrong);
+    decimal? SlopeError, decimal? InterceptError, decimal XMin, decimal XMax, ErrorValue? Wrong)
+{
+    /// <summary>What the error of an x read off the line is worked out from: the spread of the points about it (null: none left over to tell it), the weights' sum, the mean of y, and the sums of x² about its mean and about 0.</summary>
+    public decimal? Spread { get; init; }
+    public decimal Weights { get; init; }
+    public decimal MeanY { get; init; }
+    public decimal Sxx { get; init; }
+    public decimal Sx2 { get; init; }
+}
 
 /// <summary>
 /// A `fit`, calculated: the straight line nearest the rows of a table, y against x (least squares), or one for each
@@ -133,15 +141,22 @@ public sealed partial class Workbook
         if (given is ErrorValue) return given;
         if (given is EmptyValue) return given == EmptyValue.NoStep ? given : EmptyOperand(c.Args[1], ctx);
         if (given is SpanValue span) given = Seconds(span);
-        bool at = call == "at";
+        bool at = call is "at" or "inRange";
         var (unit, what, written) = at ? (fit!.XUnit, "x", fit.X) : (fit!.YUnit, "y", fit.Y);
         string text = ctx.Formula.Slice(c.Args[1]);
         if (given is not NumberValue n) return Err("SR303", $"{said}.{call}(…) takes a number (the fit's {what}, {written}), but '{text}' is {Kind(given)}");
         if (!Unit.Compatible(n.Unit, unit))
             return Err("SR302", $"{said}.{call}(…) takes {(unit.IsNone ? "a plain number" : $"a number in {unit}")} (the fit's {what}, {written}), but '{text}' is {Kind(n)}");
+        // `検量線.inRange(x)`: whether x is among the points, as SR309 tells (DESIGN.md §11.189).
+        if (call == "inRange")
+        {
+            var (low, high) = Reach(fit, line!);
+            return BoolValue.Of(n.N >= low && n.N <= high);
+        }
         Value v;
         try
         {
+            if (call == "xAtError") return XAtError(c, ctx, fit, line!, n);
             if (at) v = new NumberValue(line!.Slope * n.N + line.Intercept, fit.YUnit);
             else if (line!.Slope == 0) return Err("SR304", $"the line of '{fit.Name}' is level (its slope is 0): no x is told by a y");
             else v = new NumberValue((n.N - line.Intercept) / line.Slope, fit.XUnit);
@@ -156,6 +171,27 @@ public sealed partial class Workbook
         }
         Trace(ctx, c, v);
         return v;
+    }
+
+    // `検量線.xAtError(y, m)`: the standard error of the x read off the line at y, the mean of m measurements: of the
+    // spread of y (s / |slope|, over m), and of the line itself (its height and its slope), as a calibration is read:
+    // s/|b| · √(1/m + 1/n + (y − ȳ)² / (b² Sxx)); through the origin, s/|b| · √(1/m + y² / (b² Σx²)). Weighted, n is
+    // the weights' sum. Empty where nothing is left over to tell the spread (two points). DESIGN.md §11.189.
+    Value XAtError(CallExpr c, Ctx ctx, Fit fit, FitLine line, NumberValue y)
+    {
+        decimal m = 1;
+        if (c.Args.Count == 3)
+        {
+            var times = Eval(c.Args[2], ctx);
+            if (times is ErrorValue) return times;
+            if (times is not NumberValue { Unit.IsNone: true } count || count.N < 1 || count.N != decimal.Truncate(count.N))
+                return Err("SR303", $"the second of {ctx.Formula.Slice(c.Args[0])}.xAtError(Y, M) is how many measurements y is the mean of, a whole number from 1, but '{ctx.Formula.Slice(c.Args[2])}' is {Kind(times)}");
+            m = count.N;
+        }
+        if (line.Slope == 0) return Err("SR304", $"the line of '{fit.Name}' is level (its slope is 0): no x is told by a y");
+        if (line.Spread is not { } s) return EmptyValue.Instance;
+        decimal b = line.Slope, gone = fit.Origin ? y.N * y.N / (b * b * line.Sx2) : 1 / line.Weights + (y.N - line.MeanY) * (y.N - line.MeanY) / (b * b * line.Sxx);
+        return new NumberValue(s / Math.Abs(b) * Root(1 / m + gone), fit.XUnit);
     }
 
     // From where to where a line is known: the least and the largest x of its points, and 0 when it is said to go through it.
@@ -427,7 +463,7 @@ public sealed partial class Workbook
             // How nearly the points lie on a line: of the points themselves, whichever line is drawn through them.
             decimal? r = null;
             if (n >= 2 && sxx > 0 && syy > 0 && Root(sxx) * Root(syy) is > 0 and var both) r = Math.Clamp(sxy / both, -1, 1);
-            decimal? slopeError = null, interceptError = null;
+            decimal? slopeError = null, interceptError = null, spreadOf = null;
             int free = n - (d.Origin ? 1 : 2);
             if (free > 0)
             {
@@ -438,10 +474,11 @@ public sealed partial class Workbook
                     left2 += w * off * off;
                 }
                 decimal spread = left2 / free;
+                spreadOf = Root(spread);
                 slopeError = Root(spread / (d.Origin ? sx2 : sxx));
                 interceptError = d.Origin ? 0 : Root(spread * (1 / sw + mx * mx / sxx));
             }
-            return new FitLine(by, n, skipped, slope, intercept, r, slopeError, interceptError, xMin, xMax, null);
+            return new FitLine(by, n, skipped, slope, intercept, r, slopeError, interceptError, xMin, xMax, null) { Spread = spreadOf, Weights = sw, MeanY = my, Sxx = sxx, Sx2 = sx2 };
         }
         catch (OverflowException) { return None("its numbers are too large to put a line through"); }
     }

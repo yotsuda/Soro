@@ -209,7 +209,8 @@ public static class TextReport
     }
 
     /// <summary>A finding without its line: the same finding, wherever the lines above it have moved it to.</summary>
-    public static string KeyOf(Diagnostic d) => (d with { Line = 0 }).ToString();
+    /// (Said as it is, without a line: "gone: error SR302 line 0 (振り子.L)" named a line there is none of. Soro-Lab F0042.)
+    public static string KeyOf(Diagnostic d) => System.Text.RegularExpressions.Regex.Replace((d with { Line = 0 }).ToString(), @"^(\w+ \S+) line 0", "$1");
 
     // A grid of cells that are text already (a view, a chart's numbers), lined up as a table's is.
     internal static void Plain(StringBuilder sb, List<string> names, List<bool> right, List<string[]> rows, int total)

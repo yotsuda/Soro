@@ -322,7 +322,7 @@ public sealed partial class Workbook
                     : Err("SR302", $"'{name}' is declared %, but its formula gives {Kind(n)}");
             case TypeKind.Unit:
                 return Unit.Compatible(n.Unit, c.Type.Unit!) ? n with { Unit = c.Type.Unit! }
-                    : Err("SR302", $"'{name}' is declared {c.Type.Unit}, but its formula gives {Kind(n)}");
+                    : Err("SR302", $"'{name}' is declared {c.Type.Unit}, but its formula gives {Kind(n)}{Converted(n.Unit, c.Type.Unit!, c.Decl?.Formula?.Text)}");
             case TypeKind.Int or TypeKind.Number:
                 if (!(n.Unit.IsNone || n.Unit.IsAny)) return Err("SR302", $"'{name}' is declared {c.Type}, but its formula gives {Kind(n)}");
                 // (`: int` says a whole number, of a formula as of a column a file holds: 合計 / 3 is no count of people.)
@@ -333,6 +333,32 @@ public sealed partial class Workbook
                 return n;
         }
     }
+
+    // Of a number in one unit declared another that is the same but for its prefix (cm and m, mg and g, ms and s): how
+    // to write it, with the factor. Soro does not change one unit into another by itself (a declared unit is checked,
+    // not applied); the factor written is the one the prefixes say, nothing guessed. Soro-Lab F0040.
+    static string Converted(Unit given, Unit declared, string? formula)
+    {
+        if (given.Single is not { } from || declared.Single is not { } to || from == to) return "";
+        static (string Base, decimal Times)? Prefixed(string unit)
+        {
+            foreach (var (prefix, times) in Prefixes)
+                if (unit.Length > prefix.Length && unit.StartsWith(prefix, StringComparison.Ordinal)) return (unit[prefix.Length..], times);
+            return null;
+        }
+        // (Of time, the words of a length: so many seconds each.)
+        decimal? Of(string unit, string base_) => base_ == "s" && SpanSeconds(unit) is { } seconds ? seconds
+            : unit == base_ ? 1 : Prefixed(unit) is var (b, t) && b == base_ ? t : null;
+        foreach (var base_ in new[] { from, to, Prefixed(from)?.Base, Prefixed(to)?.Base, "s" }.OfType<string>().Distinct())
+            if (Of(from, base_) is { } f && Of(to, base_) is { } t)
+            {
+                string factor = Plain(f / t), written = formula == null ? "it" : ExprParser.Parse(formula).Root is PathExpr ? formula : $"({formula})";
+                return $". Soro does not change one unit into another: write the factor, {written} / 1{from} * {factor}{to}";
+            }
+        return "";
+    }
+
+    static readonly (string Prefix, decimal Times)[] Prefixes = [("k", 1000m), ("c", 0.01m), ("m", 0.001m), ("µ", 0.000001m), ("u", 0.000001m), ("n", 0.000000001m), ("d", 0.1m)];
 
     // ---- expressions ----
 
@@ -2205,7 +2231,7 @@ public sealed partial class Workbook
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count == 2) return AfterOrBefore(c, ctx);
         if (c.Name == "during" && (c.Args.Count == 1 || c.Args is [_, TextLit { Value: "next" }])) return During(c, ctx);
-        if (c.Name is ".at" or ".xAt") return FitAt(c, ctx);
+        if (c.Name is ".at" or ".xAt" or ".xAtError" or ".inRange") return FitAt(c, ctx);
         if (c.Name == "rowOf") return RowAround(c, ctx);
         if (c.Name == "above") return LineAbove(c, ctx);
         // (`内容 line has all ("a", "b")`: see the parser.)

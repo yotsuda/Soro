@@ -364,14 +364,23 @@ public sealed class ExprParser
                 // number (DESIGN.md §11.188).
                 if (IsSym("("))
                 {
-                    if (!FitDecl.Calls.Contains(name)) throw new SyntaxException($"'.{name}(…)' is not something a name calculates: of a fit, NAME.at(X) is the y of its line at an x, and NAME.xAt(Y) the x where its line is at a y");
+                    if (!FitDecl.Calls.Contains(name)) throw new SyntaxException($"'.{name}(…)' is not something a name calculates: of a fit, NAME.at(X) is the y of its line at an x, NAME.xAt(Y) the x where its line is at a y, NAME.xAtError(Y, M) that x's error, NAME.inRange(X) whether an x is among its points");
                     var of = new PathExpr(segs, head.Start, end);
                     _pos++;
-                    if (IsSym(")")) throw new SyntaxException(name == "at" ? "write NAME.at(X): the y of the fit's line at that x" : "write NAME.xAt(Y): the x where the fit's line is at that y");
-                    var given = Coalesce();
+                    string how = name switch
+                    {
+                        "at" => "write NAME.at(X): the y of the fit's line at that x",
+                        "xAt" => "write NAME.xAt(Y): the x where the fit's line is at that y",
+                        "xAtError" => "write NAME.xAtError(Y) or NAME.xAtError(Y, M): the standard error of the x read off the line at y, the mean of M measurements (1 if not said)",
+                        _ => "write NAME.inRange(X): whether an x is among the points the line is made of",
+                    };
+                    if (IsSym(")")) throw new SyntaxException(how);
+                    var given = new List<Expr> { of, Coalesce() };
+                    while (IsSym(",")) { _pos++; given.Add(Coalesce()); }
+                    if (given.Count > (name == "xAtError" ? 3 : 2)) throw new SyntaxException(how);
                     int closed = Cur.End;
                     Expect(")");
-                    return Members(new CallExpr("." + name, false, [of, given], null, null, [], null, head.Start, closed), head.Start);
+                    return Members(new CallExpr("." + name, false, given, null, null, [], null, head.Start, closed), head.Start);
                 }
                 end = nameEnd;
                 segs.Add(new NameSeg(name));

@@ -131,6 +131,8 @@ public class NineteenthTimeTests
         Assert.Contains("new or of the texts given", warned.Message);
         var back = BookWriter.Propose(path, null, [new TextEdit("  check 発信 = \"Js\"\n", "")]);
         Assert.Matches(@"0 new or of the texts given, [1-9]\d* gone\ngone: ", back.Message.Replace("\r\n", "\n"));
+        // (Without a line: the one it was on may be gone with it. Soro-Lab F0042.)
+        Assert.Matches(@"\ngone: error SR\d+ \(後\): ", back.Message.Replace("\r\n", "\n"));
         Assert.Contains("page 乙: as it was", said);
         // One that quotes the table changed, or a name made of it, is given: what it says is other now.
         Assert.Contains("page 丙\n  | c 6", said);

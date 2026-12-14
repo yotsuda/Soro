@@ -659,7 +659,7 @@ digit. `x ^ 2` of a number in m is in m², `sqrt` of it in m again. **Seconds ar
 a number is the length of time it is wherever it meets one or a day (`時間 > 12s`, `開始 + 時間`,
 `timespan(時間)`), and a length of time is its seconds among numbers of units: `距離 / (終了 - 開始)` is
 in m/s, `(終了 - 開始) ^ 2` in s². A length of time as a number of seconds for a column: `col T = 終了 -
-開始 : s`. (Numbers of two units of time are not added, `s + ms`: say one a length first, `timespan(a) + b`.) Numbers are decimal:
+開始 : s`. (Numbers of two units of time are not added, `s + ms`: say one a length first, `timespan(a) + b`.) Nor is a unit changed into another by its type: `col L = 長さ : m` of a column in cm is SR302, which says the factor to write, `長さ / 1cm * 0.01m`. Numbers are decimal:
 0.1 + 0.2 is 0.3.
 
 ## 5. Pivot
@@ -769,8 +769,10 @@ check 直線.r > 0.999
   unit), `.r` (the correlation of the points), `.r2`, `.n` (the rows it is made of), `.skipped`,
   `.slopeError`, `.interceptError` (standard errors; empty of two points, where nothing is left over
   to tell them), `.xMin`, `.xMax`. `NAME.at(X)`: the line's y at an x; `NAME.xAt(Y)`: the x where the
-  line is at a y (a sample's concentration read off a calibration line). What is given is checked for
-  its unit: `直線.at(2)` of a line in m is SR302 (`直線.at(2m)`).
+  line is at a y (a sample's concentration read off a calibration line); `NAME.xAtError(Y, M)`: the
+  standard error of that x, Y the mean of M measurements (1 if left out), the line's own uncertainty
+  in it; `NAME.inRange(X)`: whether an x is among the points (as SR309 tells). What is given is checked
+  for its unit: `直線.at(2)` of a line in m is SR302 (`直線.at(2m)`).
 - `NAME` alone is the line in words, `周期二乗 = 4.031 s²/m × L + 0.00014 s² (r = 0.99996, n = 9)`:
   `{{ 直線 }}` in a page; `{{ 直線.slope }}` for one number.
 - Under it, when wanted: `where CONDITION` (only those rows), `through origin` (no intercept is found:
@@ -787,7 +789,7 @@ check 直線.r > 0.999
   column or value asked, how many rows, and the range the line is made of (a sample of 5.2 mg/L off a
   calibration of 0 to 4 mg/L). Say in the report that the number is extrapolated.
 - Residuals: `col 残差 = 周期二乗 - 直線.at(L)` under the table.
-- Drawn: a `kind scatter` with `x` and `y` of the fit's columns and `fit NAME` under it (6). Of a fit
+- Drawn: a `kind scatter` with `x` and `y` of the fit's columns and `fit NAME` under it (6); along a column of numbers the marks are numbers and the unit is in the axis's words (`L / m`, or `xlabel`). Of a fit
   `by` a column, the chart is split `by` the same column.
 - To Excel: SLOPE, INTERCEPT, CORREL, RSQ and LINEST over the table's columns, when the fit is of two
   columns of its table and every row (no `where`, `weight`, `by`, empty cell); else its numbers.

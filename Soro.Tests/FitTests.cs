@@ -194,6 +194,48 @@ public class FitTests
         Assert.Contains(wb.Diagnostics, d => d.Code == code && d.Message.Contains(says));
     }
 
+    // What a calibration is read for: the error of an x read off the line (of the spread of y, over the measurements
+    // its mean is of, and of the line itself), and whether an x is among the points. Worked by hand: s = √(0.7 / 2),
+    // ȳ = 4.75, Sxx = 5. Soro-Lab F0043.
+    [Fact]
+    public void The_error_of_an_x_read_off_the_line_and_whether_one_is_among_the_points()
+    {
+        var wb = Book(Points + Values("線.xAtError(3.8s)", "線.xAtError(3.8s, 3)", "線.inRange(2.5m)", "線.inRange(5m)", "線.inRange(線.xAt(9s))"));
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Near(0.355019, V(wb, "v0"), "m");
+        Near(0.247797, V(wb, "v1"), "m");
+        Assert.Equal(BoolValue.True, V(wb, "v2"));
+        Assert.Equal(BoolValue.False, V(wb, "v3"));
+        Assert.Equal(BoolValue.False, V(wb, "v4"));
+        // (Of two points nothing is left over to tell the spread: empty, as the slope's error is.)
+        Assert.IsType<EmptyValue>(V(Book(Points.Replace("  x x\n", "  x x\n  where x <= 2m\n") + Values("線.xAtError(3s)")), "v0"));
+        // (How many measurements is a whole number from 1; what is not is said.)
+        Assert.Contains(Book(Points + Values("線.xAtError(3s, 0.5)")).Diagnostics, d => d.Code == "SR303" && d.Message.Contains("a whole number from 1"));
+        Assert.Contains(Book(Points + Values("線.xAtError(3s, 2, 1)")).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("NAME.xAtError(Y, M)"));
+    }
+
+    // A column of cm declared m: not changed into m (a declared unit is checked), but the factor to write is said, where the
+    // prefixes say it. Soro-Lab F0040.
+    [Theory]
+    [InlineData("col 長さ : cm", "col L = 長さ : m", "write the factor, 長さ / 1cm * 0.01m")]
+    [InlineData("col 長さ : mg", "col L = 長さ * 2 : g", "write the factor, (長さ * 2) / 1mg * 0.001g")]
+    [InlineData("col 長さ : min", "col L = 長さ : s", "write the factor, 長さ / 1min * 60s")]
+    [InlineData("col 長さ : km", "col L = 長さ : m", "write the factor, 長さ / 1km * 1000m")]
+    [InlineData("col 長さ : 円", "col L = 長さ : 人日", "")]
+    public void A_unit_declared_that_is_another_says_the_factor_to_write(string data, string column, string says)
+    {
+        var wb = Book($"table t\n  {data}\n  {column}\n  - 20\n");
+        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR302");
+        if (says.Length > 0) Assert.Contains(says, said.Message);
+        else Assert.DoesNotContain("factor", said.Message);
+        // (What it says to write is what is meant.)
+        if (says.Length > 0 && !says.Contains("* 2"))
+        {
+            var written = Book($"table t\n  {data}\n  {column.Split('=')[0]}= {says[(says.IndexOf(", ") + 2)..]}{column[column.LastIndexOf(" :")..]}\n  - 20\n");
+            Assert.DoesNotContain(written.Diagnostics, d => d.Severity == Severity.Error);
+        }
+    }
+
     [Fact]
     public void Two_points_have_a_line_and_no_error_to_tell()
     {

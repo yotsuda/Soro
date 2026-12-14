@@ -16,6 +16,11 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   whose x or y is empty is left out and counted. No line (one row, one x) is SR308; a line asked beyond its
   points is SR309, a warning, with the range it is made of. A `kind scatter` draws it with `fit NAME`. To Excel,
   SLOPE, INTERCEPT, CORREL, RSQ and LINEST where they find the same line. The sample `samples/measure`.
+- `[book]` Of a fit, `NAME.xAtError(Y, M)` is the standard error of an x read off its line (Y the mean of M
+  measurements), and `NAME.inRange(X)` whether an x is among its points. A unit declared that is another
+  (`: m` of a column in cm) says the factor to write (`長さ / 1cm * 0.01m`): units are still not changed by a type.
+  Along a column of numbers a chart says the unit once, at its axis (`L / m`), not at every mark.
+- `[mcp]` A finding gone after an edit is said without a line (it said `line 0`).
 - `[export]` A table with two columns whose names differ only in capitals (`t2` and `T2`) made a workbook Excel
   would not open: the later one is `T2 (2)` there, and the export says so.
 - `[book]` **Seconds are a unit of a number, and a power of a unit is one unit however it is written.** `col t : s`
