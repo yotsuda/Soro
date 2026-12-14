@@ -147,4 +147,22 @@ public class CsvTreeTests
         Assert.Equal(fresh.Newlines, tree.Newlines);
         for (int i = 0; i < fresh.RecordCount; i += 97) Assert.Equal(fresh.LineOf(i), tree.LineOf(i));
     }
+
+    [Fact]
+    public void What_is_typed_after_a_file_that_ends_in_an_open_quote_is_still_of_the_quote()
+    {
+        // The last record has a quote that is not closed, and ends with a line break all the same: a row typed after it
+        // is read into the quote by one who reads the file anew, and so by the tree that takes the edit.
+        const string text = "a,b\n1,\"x\n2,y\n";
+        var tree = CsvTree.Parse(text);
+        Assert.Equal(2, tree.RecordCount);
+        var typed = tree.WithChange(3, 0, 3, 0, "3,z\n");
+        Assert.Equal(text + "3,z\n", typed.Text);
+        Assert.Equal(CsvTree.Parse(text + "3,z\n").RecordCount, typed.RecordCount);
+        // (And once the quote is closed there, the rows after it are rows again.)
+        var closed = typed.WithChange(1, 4, 1, 4, "\"");
+        Assert.Equal(CsvTree.Parse(closed.Text).RecordCount, closed.RecordCount);
+        Assert.Equal(4, closed.RecordCount);
+    }
+
 }

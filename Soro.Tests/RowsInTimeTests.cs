@@ -1,0 +1,229 @@
+using System.Globalization;
+using System.Text;
+
+namespace Soro.Tests;
+
+/// <summary>
+/// `after`, `before` and `within` in a column: each row asks of the rows of a table after or before its own time. They
+/// are found among the rows in the order of their times, put so once (DESIGN.md §11.174), and are the rows that asking
+/// every row would keep: held here against rows counted one by one, of a table whose times are in no order, with times
+/// that are the same and cells that are empty.
+/// </summary>
+public class RowsInTimeTests
+{
+    sealed record Row(string Id, DateTime? At, string Kind, int N);
+
+    static List<Row> Rows(int count, bool inOrder)
+    {
+        var start = new DateTime(2027, 1, 1);
+        var rows = new List<Row>();
+        for (int i = 0; i < count; i++)
+        {
+            // (Every seventh at the time of the row before it; every thirteenth with no time; out of order, by a step that goes back and forth.)
+            int at = inOrder ? i - (i % 7 == 6 ? 1 : 0) : i * 37 % count - (i % 7 == 6 ? 1 : 0);
+            rows.Add(new Row("r" + i, i % 13 == 12 ? null : start.AddSeconds(at * 20), "abc"[i * 5 % 3].ToString(), i % 11));
+        }
+        return rows;
+    }
+
+    static string Csv(List<Row> rows) => "id,at,kind,n\n" + string.Concat(rows.Select(r =>
+        $"{r.Id},{r.At?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)},{r.Kind},{r.N}\n"));
+
+    const string Book = """
+        value limit = 2027-01-01 00:40:00
+
+        table t from t.csv
+          col n : int
+          col nextB = first(t where kind = "b" after at).id
+          col lastB = last(t where kind = "b" before at).id
+          col soon = first(t after at within 1min).id
+          col later = count(t after at)
+          col near = count(t after at within 1min)
+          col justBefore = count(t before at within 30s)
+          col between = count(t where kind = "a" after at before limit)
+          col added = sum(n after at within 2min)
+          col most = max(t.n where n > 3 before at within 5min)
+
+        table asks
+          col when : datetime
+          col after = count(t after when)
+          col first = first(t where kind = "c" after when within 10min).id
+          - 2027-01-01 00:00:00
+          - 2027-01-01 00:33:20
+          - 2030-01-01 00:00:00
+        """;
+
+    [Theory]
+    [InlineData(300, true)]
+    [InlineData(300, false)]
+    [InlineData(2500, false)]
+    public void Rows_after_and_before_a_rows_time_are_those_asking_every_row_keeps(int count, bool inOrder)
+    {
+        var rows = Rows(count, inOrder);
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), Csv(rows));
+        var wb = new Workbook(Book, dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var t = wb.FindTable("t")!;
+        string Cell(TableData table, int r, string column) => wb.Format(wb.GetCell(table, r, table.Find(column)!)).Trim();
+        var limit = new DateTime(2027, 1, 1, 0, 40, 0);
+        static string Number(IEnumerable<Row> of) => of.Count().ToString("#,##0", CultureInfo.InvariantCulture);
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var at = rows[i].At;
+            // (A row with no time is after nothing and before nothing, and asks of none.)
+            IEnumerable<Row> After(TimeSpan? within = null) => at == null ? [] : rows.Where(r => r.At > at && (within == null || r.At <= at + within));
+            IEnumerable<Row> Before(TimeSpan? within = null) => at == null ? [] : rows.Where(r => r.At < at && (within == null || r.At >= at - within));
+            Assert.Equal(After().FirstOrDefault(r => r.Kind == "b")?.Id ?? "", Cell(t, i, "nextB"));
+            Assert.Equal(Before().LastOrDefault(r => r.Kind == "b")?.Id ?? "", Cell(t, i, "lastB"));
+            Assert.Equal(After(TimeSpan.FromMinutes(1)).FirstOrDefault()?.Id ?? "", Cell(t, i, "soon"));
+            Assert.Equal(Number(After()), Cell(t, i, "later"));
+            Assert.Equal(Number(After(TimeSpan.FromMinutes(1))), Cell(t, i, "near"));
+            Assert.Equal(Number(Before(TimeSpan.FromSeconds(30))), Cell(t, i, "justBefore"));
+            Assert.Equal(Number(After().Where(r => r.Kind == "a" && r.At < limit)), Cell(t, i, "between"));
+            Assert.Equal(After(TimeSpan.FromMinutes(2)).Sum(r => r.N).ToString("#,##0", CultureInfo.InvariantCulture), Cell(t, i, "added"));
+            var over = Before(TimeSpan.FromMinutes(5)).Where(r => r.N > 3).ToList();
+            Assert.Equal(over.Count == 0 ? "" : over.Max(r => r.N).ToString(), Cell(t, i, "most"));
+        }
+
+        // Asked from another table, by a column of the row that asks.
+        var asks = wb.FindTable("asks")!;
+        DateTime[] whens = [new(2027, 1, 1), new(2027, 1, 1, 0, 33, 20), new(2030, 1, 1)];
+        for (int i = 0; i < whens.Length; i++)
+        {
+            Assert.Equal(Number(rows.Where(r => r.At > whens[i])), Cell(asks, i, "after"));
+            Assert.Equal(rows.FirstOrDefault(r => r.Kind == "c" && r.At > whens[i] && r.At <= whens[i].AddMinutes(10))?.Id ?? "", Cell(asks, i, "first"));
+        }
+    }
+
+    // `count(t.id where kind = mine)` in a column of another table: the rows whose column holds what the row asking
+    // holds, looked up in the index of the column. The rows asking every row keeps.
+    [Fact]
+    public void Rows_whose_column_equals_what_the_row_asking_holds_are_those_asking_every_row_keeps()
+    {
+        var rows = Rows(900, false);
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), Csv(rows));
+        var asking = Enumerable.Range(0, 400).Select(i => (Mine: "abcx"[i % 4].ToString(), Num: i % 13, Blank: "")).ToList();
+        File.WriteAllText(Path.Combine(dir, "asks.csv"), "mine,num,blank\n" + string.Concat(asking.Select(a => $"{a.Mine},{a.Num},{a.Blank}\n")));
+        var wb = new Workbook("""
+            table t from t.csv
+              col n : int
+
+            table asks from asks.csv
+              col num : int
+              col count = count(t.id where kind = mine)
+              col turned = count(t.id where mine = kind)
+              col added = sum(t.n where kind = mine and n > 3)
+              col first = first(t where kind = mine).id
+              col last = last(t where n = num and kind = "a").id
+              col none = count(t.id where kind = blank)
+              col wrong = count(t.id where n = mine)
+            """, dir);
+        var asks = wb.FindTable("asks")!;
+        string Cell(int r, string column) => wb.Format(wb.GetCell(asks, r, asks.Find(column)!)).Trim();
+        for (int i = 0; i < asking.Count; i++)
+        {
+            var (mine, num, _) = asking[i];
+            Assert.Equal(rows.Count(r => r.Kind == mine).ToString("#,##0", CultureInfo.InvariantCulture), Cell(i, "count"));
+            Assert.Equal(Cell(i, "count"), Cell(i, "turned"));
+            Assert.Equal(rows.Where(r => r.Kind == mine && r.N > 3).Sum(r => r.N).ToString("#,##0", CultureInfo.InvariantCulture), Cell(i, "added"));
+            Assert.Equal(rows.FirstOrDefault(r => r.Kind == mine)?.Id ?? "", Cell(i, "first"));
+            Assert.Equal(rows.LastOrDefault(r => r.N == num && r.Kind == "a")?.Id ?? "", Cell(i, "last"));
+            Assert.Equal("0", Cell(i, "none"));
+            // (A number held against a text: said, as each row says it.)
+            Assert.IsType<ErrorValue>(wb.GetCell(asks, i, asks.Find("wrong")!));
+        }
+    }
+
+    // `count(t.id where n > num)` in a column of another table: the rows whose column is over (under, between) what the
+    // row asking holds, found among the rows in the order of the column. The rows asking every row keeps.
+    [Fact]
+    public void Rows_whose_column_is_over_or_under_what_the_row_asking_holds_are_those_asking_every_row_keeps()
+    {
+        var rows = Rows(900, false);
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), Csv(rows));
+        var start = new DateTime(2027, 1, 1);
+        var asking = Enumerable.Range(0, 300).Select(i => (Num: i % 14 - 1, When: start.AddSeconds(i * 61))).ToList();
+        File.WriteAllText(Path.Combine(dir, "asks.csv"), "num,when,blank\n" + string.Concat(asking.Select(a => $"{a.Num},{a.When:yyyy-MM-dd HH:mm:ss},\n")));
+        var wb = new Workbook("""
+            table t from t.csv
+              col n : int
+
+            table asks from asks.csv
+              col num : int
+              col top = num + 3
+              col over = count(t.id where n > num)
+              col atLeast = count(t.id where n >= num)
+              col turned = count(t.id where num > n)
+              col between = count(t.id where n > num and n <= top)
+              col ofA = sum(t.n where n < num and kind = "a")
+              col first = first(t where n > num).id
+              col last = last(t where n <= num).id
+              col later = count(t.id where at > when)
+              col none = count(t.id where n > blank)
+              col wrong = count(t.id where kind > num)
+            """, dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error && d.Column != "wrong");
+        var asks = wb.FindTable("asks")!;
+        string Cell(int r, string column) => wb.Format(wb.GetCell(asks, r, asks.Find(column)!)).Trim();
+        static string Number(int n) => n.ToString("#,##0", CultureInfo.InvariantCulture);
+        for (int i = 0; i < asking.Count; i++)
+        {
+            var (num, when) = asking[i];
+            Assert.Equal(Number(rows.Count(r => r.N > num)), Cell(i, "over"));
+            Assert.Equal(Number(rows.Count(r => r.N >= num)), Cell(i, "atLeast"));
+            Assert.Equal(Number(rows.Count(r => num > r.N)), Cell(i, "turned"));
+            Assert.Equal(Number(rows.Count(r => r.N > num && r.N <= num + 3)), Cell(i, "between"));
+            Assert.Equal(Number(rows.Where(r => r.N < num && r.Kind == "a").Sum(r => r.N)), Cell(i, "ofA"));
+            Assert.Equal(rows.FirstOrDefault(r => r.N > num)?.Id ?? "", Cell(i, "first"));
+            Assert.Equal(rows.LastOrDefault(r => r.N <= num)?.Id ?? "", Cell(i, "last"));
+            Assert.Equal(Number(rows.Count(r => r.At > when)), Cell(i, "later"));
+            Assert.Equal("0", Cell(i, "none"));
+            Assert.IsType<ErrorValue>(wb.GetCell(asks, i, asks.Find("wrong")!));
+        }
+    }
+
+    [Fact]
+    public void A_table_with_no_column_of_times_says_so_of_a_column_that_asks_after_a_row()
+    {
+        // The column of times is found by reading cells, and the cell of a column that asks `after` asks for it in
+        // turn: as deep as the rows looked at, until every such cell said its formulas were too deep.
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), "id,day,n\n" + string.Concat(Enumerable.Range(0, 3000).Select(i => $"r{i},2027-01-{1 + i % 28:00},{i % 7}\n")));
+        var wb = new Workbook("table t from t.csv\n  col next = first(t where n > 3 after day).id\n  col through = next\n  col earlier = count(t before day)\n", dir);
+        var t = wb.FindTable("t")!;
+        for (int r = 0; r < t.RowCount; r += 97)
+            foreach (var column in new[] { "next", "earlier" })
+                Assert.Equal("SR216", Assert.IsType<ErrorValue>(wb.GetCell(t, r, t.Find(column)!)).Code);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Message.Contains("too deep"));
+    }
+
+    [Fact]
+    public void The_book_of_many_rows_that_edits_at_random_are_made_to_says_nothing_wrong()
+    {
+        var desk = new RandomEditTests.Desk("(many rows)", "disk");
+        var wb = new Workbook(desk.Book, desk.Dir);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error).Select(d => d.ToString()));
+    }
+
+    [Fact]
+    public void What_the_rest_of_the_condition_says_of_a_row_is_said_as_before()
+    {
+        // A condition that fails on a row (text held against a number) is an error, as when each row was asked; and one
+        // that reads the row that asks is asked of each row.
+        var rows = Rows(200, false);
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), Csv(rows));
+        var wb = new Workbook("""
+            table t from t.csv
+              col n : int
+              col wrong = count(t where kind > 3 after at)
+              col own = count(t where n > n after at)
+            """, dir);
+        var t = wb.FindTable("t")!;
+        Assert.IsType<ErrorValue>(wb.GetCell(t, 0, t.Find("wrong")!));
+    }
+}

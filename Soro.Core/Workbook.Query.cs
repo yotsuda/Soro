@@ -204,8 +204,14 @@ public sealed partial class Workbook
         // (Said: `time COLUMN` under the table; of a pair, the time its rows begin at.)
         if ((t.Decl.IsPair || t.Decl.PairStart != null ? t.Decl.PairStart?.Name : t.Decl.PairTime) is { } said && t.Find(said) is { } named) return named;
         if (t.Decl.Sort is [var (first, _), ..] && t.Find(first) is { } sorted && Times(sorted)) return sorted;
-        return t.Columns.FirstOrDefault(Times);
+        // (A column that itself asks for the table's time, `after`, `before` or `during` in its formula, last: it is no
+        // column to tell them by, and read first it would be told there is none before the others were looked at.)
+        static bool Asks(Column c) => c.Decl?.Formula is { } formula && AsksTime().IsMatch(formula.Text);
+        return t.Columns.FirstOrDefault(c => !Asks(c) && Times(c)) ?? t.Columns.FirstOrDefault(c => Asks(c) && Times(c));
     }
+
+    [GeneratedRegex(@"\b(after|before|during)\b")]
+    private static partial Regex AsksTime();
 
     // The questions that are no formula, as the question is read and as it is checked before the book is (`Unreadable`):
     // one pattern for both, so the check never refuses what the question reads (DESIGN.md §11.107).

@@ -1,0 +1,165 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace Soro.Tests;
+
+/// <summary>
+/// How the time of each way of writing grows with the rows: every kind of column, table, pivot, pair and question, over
+/// 4,000 rows and over 16,000. Four times the rows should take about four times as long; sixteen times is a way of
+/// writing worked out for every row over every row (DESIGN.md §11.173, §11.174 were found so). Not run with the
+/// tests (times are no test): SORO_PROBE_LOG names a file, and each line of it is a way of writing, how many times
+/// longer the larger took, and the two times.
+/// </summary>
+public class ScalingProbeTests
+{
+    static string Csv(int rows)
+    {
+        var sb = new StringBuilder("id,at,kind,who,gid,price,qty,msg\n");
+        var start = new DateTime(2027, 1, 1);
+        string[] words = ["started", "failed to connect", "timed out after 30s", "done", "retry 3 of 5"];
+        for (int i = 0; i < rows; i++)
+            sb.Append('r').Append(i).Append(',').Append(start.AddSeconds(i * 7).ToString("yyyy-MM-dd HH:mm:ss")).Append(',').Append("abcde"[i * 7 % 5]).Append(",w").Append(i * 13 % 50)
+              .Append(",g").Append(i / 10).Append(',').Append(1 + i * 37 % 997).Append(',').Append(i % 9).Append(',').Append(words[i * 3 % 5]).Append(' ').Append(i % 100).Append('\n');
+        return sb.ToString();
+    }
+
+    const string Head = """
+        value floor = 500
+        table kinds
+          key kind
+          col label
+          col weight : int
+          - a, Apples, 1
+          - b, Bread, 2
+          - c, Cheese, 3
+          - d, Dates, 4
+          - e, Eggs, 5
+
+        table t from big.csv
+          key id
+          col price : int
+          col qty : int
+
+        """;
+
+    // Each: a name, lines under `table t`, and blocks after it.
+    static readonly (string Name, string Under, string After)[] Cases =
+    [
+        ("(the table alone)", "", ""),
+        ("own row", "  col a = price * qty\n  col b = if(price > floor, \"dear\", \"cheap\")\n", ""),
+        ("prev next cumsum", "  col a = prev(price)\n  col b = next(price)\n  col c = cumsum(qty)\n", ""),
+        ("prev next cumsum by kind", "  col a = prev(price by kind)\n  col b = next(at by kind)\n  col c = cumsum(qty by kind)\n", ""),
+        ("prev next cumsum by gid (many groups)", "  col a = prev(price by gid)\n  col b = next(at by gid)\n  col c = cumsum(qty by gid)\n", ""),
+        ("cumsum by kind sort price", "  col c = cumsum(qty by kind sort price)\n", ""),
+        ("prev sort price", "  col c = prev(id sort price)\n", ""),
+        ("next where", "  col a = next(at where kind = \"a\")\n  col b = prev(price where qty > 4)\n", ""),
+        ("next where by who", "  col a = next(at where kind = \"a\" by who)\n", ""),
+        ("next minus own", "  col a = next(at) - at\n  col b = at - prev(at by who)\n", ""),
+        ("whole column aggregates", "  col a = price / sum(price)\n  col b = avg(price)\n  col c = median(price)\n  col d = max(at)\n", ""),
+        ("countDistinct percentile", "  col a = countDistinct(who)\n  col b = percentile(price, 95%)\n", ""),
+        ("aggregates by kind", "  col a = sum(price by kind)\n  col b = avg(price by kind)\n  col c = median(price by kind)\n", ""),
+        ("aggregates by gid (many groups)", "  col a = sum(price by gid)\n  col b = max(at by gid)\n  col c = count(id by gid)\n", ""),
+        ("aggregates by two columns", "  col a = sum(price by kind, who)\n  col b = count(id by who, gid)\n", ""),
+        ("aggregate where", "  col a = sum(price where kind = \"a\")\n  col b = count(where price > floor)\n", ""),
+        ("aggregate where by kind", "  col a = count(where price > floor by kind)\n  col b = sum(price where qty > 4 by who)\n", ""),
+        ("aggregate of a formula", "  col a = sum(price * qty)\n  col b = max(price * qty by kind)\n", ""),
+        ("aggregate of a formula by gid", "  col a = sum(price * qty by gid)\n", ""),
+        ("lookup by type", "  col kind : kinds\n  col a = kind.label\n  col b = price * kind.weight\n", ""),
+        ("lookup by key", "  col a = kinds[kind].label\n  col b = t[id].price\n", ""),
+        ("first of a table", "  col a = first(t where kind = \"a\").price\n  col b = last(t where price > floor).id\n", ""),
+        ("first by", "  col a = first(t where kind = \"a\" by who).price\n  col b = last(t by gid).id\n", ""),
+        ("first after", "  col a = first(t where kind = \"b\" after at).at\n", ""),
+        ("first after within", "  col a = first(t where kind = \"b\" after at within 1min).at\n", ""),
+        ("count before", "  col a = count(t before at)\n", ""),
+        ("count after within", "  col a = count(t after at within 1min)\n", ""),
+        ("any all", "  col a = any(t where price > 990)\n", "check all(t where price > 0, qty >= 0)\n"),
+        ("text", "  col a = msg has \"failed\"\n  col b = len(msg)\n  col c = match(msg, \"(\\d+)$\")\n  col d = shape(msg)\n  col e = leftOf(msg, \" \")\n", ""),
+        ("count distinct shapes", "  col s = shape(msg)\n  col n = count(id by s)\n", ""),
+        ("date parts", "  col d = at.date\n  col h = at.hour\n  col n = count(id by d)\n", ""),
+        ("check warn mark total", "  col a = price * qty\n  total a, qty\n  check price > 0\n  warn qty < 9\n  mark price > 990\n", ""),
+        ("where sort top", "", "table u from t\n  where price > floor\n  sort price desc, id\n  col n = cumsum(qty)\n\ntable v from t\n  sort at desc\n  top 100\n"),
+        ("where on a computed column", "  col big = price * qty > 2000\n", "table u from t\n  where big\n  col r = prev(price)\n"),
+        ("join small", "", "table j from t\n  join kinds on kind\n  col w = price * weight\n"),
+        ("join groups", "", "pivot g from t\n  rows gid\n  col n = count()\n\ntable j from t\n  join g on gid\n  col share = 1 / n\n"),
+        ("join same size", "", "table other from big2.csv\n  key id\n\ntable j from t\n  join other on id\n"),
+        ("left join same size", "", "table other from big2.csv\n  key id\n\ntable j from t\n  left join other on id\n"),
+        ("another table added up by a column", "", "table per from kinds\n  col n = count(t.id by kind)\n  col s = sum(t.price by kind)\n  col m = max(t.at by kind)\n"),
+        ("another table: a condition of the row asking", "", "table per from kinds\n  col n = count(t.id where qty > weight)\n"),
+        ("big asks big by a column", "", "table other from big2.csv\n  col n = count(t.id by gid)\n  col s = sum(t.price by who)\n"),
+        ("big asks big: first by", "", "table other from big2.csv\n  col p = first(t where kind = \"a\" by gid).price\n"),
+        ("pivot few", "", "pivot p from t\n  rows kind\n  across who\n  cell sum(price)\n  col n = count()\n  col med = median(price)\n  col d = countDistinct(gid)\n  total cell, n\n"),
+        ("pivot many groups", "", "pivot p from t\n  rows gid\n  col n = count()\n  col s = sum(price)\n  col m = max(at)\n  col med = median(price)\n  col f = first(id)\n"),
+        ("pivot two keys", "", "pivot p from t\n  rows who, kind\n  col n = count()\n  col s = sum(price)\n"),
+        ("pivot conditions", "", "pivot p from t\n  rows who\n  col n = count(where price > floor)\n  col s = sum(price where kind = \"a\")\n  col w = max(next(at) - at)\n"),
+        ("pivot many groups conditions", "", "pivot p from t\n  rows gid\n  col n = count(where price > floor)\n  col w = max(next(at) - at)\n  col above = count(where price > avg(price))\n"),
+        ("pivot by a formula every day", "", "pivot p from t\n  rows day = at.date every day\n  across kind\n  cell count()\n"),
+        ("pivot of a pivot", "", "pivot p from t\n  rows gid\n  col n = count()\n  col s = sum(price)\n\npivot q from p\n  rows n\n  col groups = count()\n  col most = max(s)\n"),
+        ("pivot sort top", "", "pivot p from t\n  rows gid\n  col s = sum(price)\n  sort s desc\n  top 20\n"),
+        ("table from a pivot's rows", "", "pivot p from t\n  rows gid\n  col s = sum(price)\n\ntable big from p\n  where s > 4000\n  col r = cumsum(s)\n"),
+        ("pair", "", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col took = ended - began\n"),
+        ("gap", "", "pair quiet from t\n  by who\n  time at\n  gap before to after over 10min\n"),
+        ("several sources", "", "table other from big2.csv\n\ntable all from t as a, other as b\n  col when\n    a = at\n    b = at\n  col n\n    a = price\n    b = price\n  sort when\n  col gap = when - prev(when)\n"),
+        ("quotes", "", "```md\n{{ count(t.id) }} {{ sum(t.price where kind = \"a\") }}\n\n{{ t show id, price where price > 990 }}\n\n{{ t show who, count() by who }}\n\n{{ t show gid, count() by gid }}\n\n{{ t show id, msg around 2027-01-01 01:00:00 within 1min }}\n```\n"),
+        ("view and chart", "", "pivot p from t\n  rows who\n  across kind\n  cell sum(price)\n  col s = sum(price)\n\nchart c from p\n  kind bar\n  y s\n"),
+        ("big asks big: where a column equals the asking row's", "", "table other from big2.csv\n  col mine = gid\n  col n = count(t.id where gid = mine)\n"),
+        ("big asks big: where a column is over the asking row's", "", "table other from big2.csv\n  col least = price\n  col n = count(t.id where price > least)\n"),
+        ("same table: where a column equals a formula of the row", "  col half = qty\n  col n = count(where qty = half)\n", ""),
+        ("first sort", "  col a = first(t where kind = \"a\" sort price).id\n  col b = last(t by who sort price).id\n", ""),
+        ("has any, in", "  col a = msg has any (\"failed\", \"timed\")\n  col b = kind in (\"a\", \"b\")\n  col n = count(where kind in (\"a\", \"b\"))\n", ""),
+        ("only, countDistinct by", "  col a = countDistinct(who by kind)\n  col b = only(kind by gid)\n", ""),
+        ("during a pair's row", "", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col n = count(t during jobs)\n  col bad = count(t where msg has \"failed\" during jobs)\n"),
+        ("during to next", "", "pair jobs from t\n  by who\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col n = count(t during jobs to next)\n"),
+        ("pair end column, after the start", "", "pair jobs from t\n  by gid\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col firstFail = first(t where msg has \"failed\" after began).at\n  col before = count(t before began within 1min)\n"),
+        ("runs", "", "pivot p from t\n  rows who, run = runs(at gap 5min)\n  col n = count()\n  col from = min(at)\n"),
+        ("pivot row asks the log", "", "pivot p from t\n  rows gid\n  col began = min(at)\n  col before = count(t before began)\n  col soon = any(t where msg has \"failed\" after began within 1min)\n"),
+        ("marks named", "", "mark worst = first(t where price > 990)\nvalue since = count(t after worst)\n```md\n{{ t show id, msg around worst within 1min }}\n\n{{ first(t where msg has \"failed\" after worst).at - worst.at }}\n```\n"),
+        ("questions", "  mark price > 990\n", string.Concat(new[] { "t overview", "t show who, count(), median(price) by who", "t show gid, n = count() by gid having n > 9", "t show id, msg around 2027-01-01 03:00:00 within 5min", "t show id, price where msg has \"failed\" sort price desc top 20", "t show count() by shape(msg)", "t show day = at.date, count() by day", "t marked 3" }.Select(q => "// ask: " + q + "\n"))),
+        ("value over the table", "", "value a = sum(t.price where kind = \"a\")\nvalue b = count(t.id where price > floor)\nvalue c = max(t.at) - min(t.at)\nvalue d = countDistinct(t.who)\n"),
+    ];
+
+    static readonly string[] Asked = ["t overview", "t show who, count(), median(price) by who", "t show gid, n = count() by gid having n > 9", "t show id, msg around 2027-01-01 03:00:00 within 5min", "t show id, price where msg has \"failed\" sort price desc top 20", "t show count() by shape(msg)", "t show day = at.date, count() by day", "t marked 3"];
+
+    static (double Ms, string Wrong) Timed(string book, string dir)
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            var wb = new Workbook(book, dir, stop: stop.Token);
+            foreach (var t in wb.Tables)
+                foreach (var c in t.Columns)
+                    for (int r = 0; r < t.RowCount; r++) { if (watch.Elapsed.TotalSeconds > 40) return (-1, "over 40 s reading cells"); wb.GetCell(t, r, c); }
+            BookModel.Build(wb);
+            foreach (var t in wb.Tables) wb.MarkedRows(t);
+            foreach (var q in Asked) if (book.Contains("// ask: " + q)) { var said = wb.Query(q); if (said.Contains("error") || said.Contains("unknown") || said.Contains("cannot")) return (watch.Elapsed.TotalMilliseconds, "query: " + said.Replace("\n", " ")[..Math.Min(160, said.Length)]); }
+            var wrong = Variants.All(wb).FirstOrDefault(d => d.Severity == Severity.Error);
+            return (watch.Elapsed.TotalMilliseconds, wrong == null ? "" : wrong.ToString()[..Math.Min(150, wrong.ToString().Length)]);
+        }
+        catch (OperationCanceledException) { return (-1, "given up after 25 s"); }
+    }
+
+    [Fact]
+    public void How_the_time_of_each_way_of_writing_grows_with_the_rows()
+    {
+        string log = Environment.GetEnvironmentVariable("SORO_PROBE_LOG") ?? "";
+        if (log.Length == 0) return;
+        int[] sizes = [4000, 16000];
+        var dirs = sizes.Select(n =>
+        {
+            var dir = TestDirs.New();
+            File.WriteAllText(Path.Combine(dir, "big.csv"), Csv(n));
+            File.WriteAllText(Path.Combine(dir, "big2.csv"), Csv(n));
+            return dir;
+        }).ToArray();
+        Timed(Head + Cases[1].Under, dirs[0]);      // (warm)
+        foreach (var (name, under, after) in Cases)
+        {
+            string book = Head + under + "\n" + after;
+            var small = Timed(book, dirs[0]);
+            small = Timed(book, dirs[0]) is var again && again.Ms >= 0 && (small.Ms < 0 || again.Ms < small.Ms) ? again : small;
+            var large = small.Ms < 0 || small.Ms > 8000 ? (-1, "not run") : Timed(book, dirs[1]);
+            string ratio = small.Ms > 0 && large.Item1 > 0 ? (large.Item1 / small.Ms).ToString("F1") : "?";
+            File.AppendAllText(log, $"{ratio,6}x  {small.Ms,9:F0} ms  {large.Item1,9:F0} ms  {name}{(small.Wrong.Length > 0 ? "   !! " + small.Wrong : "")}{(large.Item2.Length > 0 && large.Item2 != small.Wrong ? "   !! " + large.Item2 : "")}\n");
+        }
+    }
+}

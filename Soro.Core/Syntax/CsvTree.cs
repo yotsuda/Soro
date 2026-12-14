@@ -173,13 +173,30 @@ public sealed class CsvTree
         return line;
     }
 
+    // Whether the last record has not ended: no line break at its end, or a quote in it that is not closed. Found once.
+    int _lastOpen = -1;
+    bool LastIsOpen
+    {
+        get
+        {
+            if (_lastOpen < 0)
+            {
+                Lex(this[RecordCount - 1].Text, Delimiter, out bool closed);
+                _lastOpen = closed ? 0 : 1;
+            }
+            return _lastOpen > 0;
+        }
+    }
+
     /// <summary>The record a line (from 0) belongs to, and the line that record starts on. Past the last record: <see cref="RecordCount"/>.</summary>
     public (int Record, int StartLine) RecordAtLine(int line)
     {
         if (line >= Newlines)
         {
-            // The last record may have no line break: the line after the last break is its line.
-            if (RecordCount > 0 && this[RecordCount - 1].Newlines == 0 && line == Newlines) return (RecordCount - 1, Newlines);
+            // The last record may have no line break: the line after the last break is its line. Or a quote of it is not
+            // closed, and what is typed after its last line break is still of it (a row typed after a file that ends in an
+            // open quote was a row of its own, where the file read anew takes it into the quote).
+            if (RecordCount > 0 && line == Newlines && LastIsOpen) return (RecordCount - 1, Newlines - this[RecordCount - 1].Newlines);
             return (RecordCount, Newlines);
         }
         int c = ChunkOf(_linesBefore, line);

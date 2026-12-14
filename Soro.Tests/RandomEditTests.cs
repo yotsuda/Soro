@@ -696,7 +696,7 @@ public class RandomEditTests
                     while (end < lines.Count && lines[end].Length > 0 && (char.IsWhiteSpace(lines[end][0]) || lines[end].StartsWith("//"))) end++;
                     string value = t.RowCount > 0 && t.Find(c) is { } column ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), column)) : "1";
                     bool pivot = lines[head].StartsWith("pivot");
-                    string line = rng.Next(pivot ? 6 : 22) switch
+                    string line = rng.Next(pivot ? 6 : 25) switch
                     {
                         0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} != empty)" : $"{c} = empty")}",
                         1 => $"  sort {c}{(rng.Next(2) == 0 ? " desc" : "")}",
@@ -719,6 +719,10 @@ public class RandomEditTests
                         18 => $"  key {c}",
                         19 => $"  show {c}, {c2}",
                         20 => $"  col {Name("f")} = prev({c} by {c2})",
+                        // (Asked of another table by what this row holds: equal to it, over it, after its time.)
+                        22 => $"  col {Name("f")} = count({u.Name}.{d} where {d} = {c})",
+                        23 => $"  col {Name("f")} = count({u.Name}.{d} where {d} > {c})",
+                        24 => $"  col {Name("f")} = first({u.Name} where {d} != empty after {c}).{d}",
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
                     };
                     what = $"under {t.Name}: {line.Trim()}";
@@ -809,6 +813,8 @@ public class RandomEditTests
               col share = amount / sum(amount) : %
               col ofKind = sum(amount by kind)
               col rank = count(where price > floor)
+              col nextDear = first(items where dear after at).id
+              col earlier = count(items before at within 30min)
               col dearSum = sum(amount where dear)
               total qty, amount
               check price > 0
@@ -854,6 +860,10 @@ public class RandomEditTests
               col n = count(items.id by kind)
               col total = sum(items.amount by kind)
               col dearest = max(items.price by kind)
+              col heavier = count(items.id where qty > weight)
+              col light = first(items where qty <= weight and dear).id
+              col named = count(items.id where label = label2)
+              col label2 = label
 
             chart trend from byMonth
               kind line
@@ -866,10 +876,11 @@ public class RandomEditTests
 
         public static IEnumerable<(string Name, string Text)> Files()
         {
-            var items = new StringBuilder("id,day,kind,shop,price,qty\n");
+            var items = new StringBuilder("id,day,kind,shop,price,qty,at\n");
             for (int i = 0; i < 5000; i++)
                 items.Append('r').Append(i).Append(",2027-").Append((1 + i % 12).ToString("00")).Append('-').Append((1 + i * 7 % 28).ToString("00")).Append(',')
-                     .Append("abcd"[i * 13 % 4]).Append(",s").Append(i * 31 % 9).Append(',').Append(100 + i).Append(',').Append(i % 8).Append('\n');
+                     .Append("abcd"[i * 13 % 4]).Append(",s").Append(i * 31 % 9).Append(',').Append(100 + i).Append(',').Append(i % 8)
+                     .Append(',').Append(new DateTime(2027, 1, 1).AddMinutes(i * 37 % 5000 * 3).ToString("yyyy-MM-dd HH:mm:ss")).Append('\n');
             yield return ("items.csv", items.ToString());
             var shops = new StringBuilder("shop,town,size\n");
             for (int i = 0; i < 9; i++) shops.Append('s').Append(i).Append(',').Append(new[] { "Kyoto", "Osaka", "Nara" }[i % 3]).Append(',').Append(1 + i % 4).Append('\n');
