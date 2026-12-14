@@ -2349,9 +2349,9 @@ public sealed partial class Workbook
                 Error("SR218", $"'{d.TypeText}' is how a time is written, not a type: col {d.Name} : datetime {(d.TypeText == "unixms" ? "unixms" : "unix")} (`unix`: seconds since 1970-01-01 00:00 UTC, `unixms`: milliseconds)", d.At, t.Name, d.Name);
                 return ColType.Infer;
             case "timespan": return new ColType(TypeKind.TimeSpan);
-            case "d" or "h" or "min" or "s" or "ms":
-                Error("SR218", $"'{d.TypeText}' is how a length of time is written in a formula (250ms, 90s, 10min, 1.5h, 3d), not a unit: for a column of lengths of time (1200ms, 0:01:30) write `timespan`; for a column of plain numbers that count {d.TypeText}, leave it a number and make a length of time from it: `col took = {d.Name} * 1{d.TypeText}`", d.At, t.Name, d.Name);
-                return ColType.Infer;
+            // (`: s`, `: ms`, `: min`, `: h`, `: d` are units as any other: a number of seconds, shown as 16.74 s, squared
+            // to s². It was refused, for a length of time is written with these words; a number in one of them is now
+            // the length of time it is wherever it meets one. DESIGN.md §11.187.)
             // A month of a year (2027-01), named as what makes one: 日付.yearMonth (DESIGN.md §11.99).
             case "yearMonth": return new ColType(TypeKind.Month);
             case "bool": return new ColType(TypeKind.Bool);

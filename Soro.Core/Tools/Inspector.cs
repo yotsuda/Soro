@@ -1047,9 +1047,9 @@ public static class Inspector
         name = Regex.Replace(name.Trim(), @"[^\p{L}\p{Nd}_]+", "_").Trim('_');
         if (name.Length == 0) name = "c";
         if (!Lexer.IsNameStart(name[0])) name = "_" + name;
-        string unit = inBrackets.Replace("²", "2").Replace("³", "3").Replace("^", "").Replace("·", "").Replace(" ", "");
-        // (Not d, h, min, s, ms alone: in a formula those write a length of time, and a column is not typed by them. Not one with a power, m/s²: how a power of a unit is written is not settled.)
-        return (name, unit.Length > 0 && unit is not ("d" or "h" or "min" or "s" or "ms") && !unit.Any(char.IsDigit) && Soro.Unit.TryParse(unit, out _) ? unit : null);
+        // (As Soro writes the unit: m/s^2 and m/s2 are m/s².)
+        string unit = inBrackets.Replace("^", "").Replace(" ", "");
+        return (name, unit.Length > 0 && Soro.Unit.TryParse(unit, out var read) && !read.IsNone ? read.ToString() : null);
     }
 
     static string Short(string text)

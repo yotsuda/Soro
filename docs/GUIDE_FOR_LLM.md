@@ -613,7 +613,7 @@ without a type takes the narrowest one all its cells fit.
   ```
 - Parts of a date, after a point: `日付.year` (2027), `日付.month` (1 to 12), `日付.day`; of a month, `月.year` and `月.month`. `日付.yearMonth` is the date cut at its month (`2027-01`): group rows by it, not by `.month`, which puts January of two years together. `日付.week` is the date cut at its week, the Monday it begins with (`2027-01-04`, a date): group rows by it for weeks (`rows 週 = 時刻.week every week`). There is no `month(…)` or `year(…)`.
 - Parts of a date and time (`datetime`): `時刻.date` (its day: group rows by it), `時刻.hour` (0 to 23), `時刻.minute`, `時刻.second`, and the parts of its date (`.year`, `.month`, `.day`, `.yearMonth`, `.week`). It is compared with another and with a date (`時刻 >= 2027-01-31`, `時刻 < 2027-01-31T10:30`), and one less another is a length of time (below). One day: `時刻.date = 2026-12-04`; several: `時刻.date in (2026-12-04, 2026-12-05)`; a span: `時刻 >= 2026-12-04 and 時刻 < 2026-12-11`. Where it was written (`Z`, `+09:00`) is left out: the time is as it stands in the file.
-- A length of time (`timespan`): what a date or a time less another is (`終了 - 開始` → `1:30:00`; from a day on `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (these five words are not units: `col x : ms` is refused; a column of lengths is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `所要 > 10min`, `受付日 + 3d` (a date), `開始 - 90min`, `所要 * 2`, `所要 / 2`, `a / b` of two lengths (a number), `sum`/`avg`/`min`/`max` of them. A part follows a bracket or a call as it follows a name: `(終了 - 開始).minutes`, `max(時刻).date`, `fileDate().year`. A CSV column is read as lengths only when typed `: timespan`.
+- A length of time (`timespan`): what a date or a time less another is (`終了 - 開始` → `1:30:00`; from a day on `3d 04:00:00`). It is not a number: write one as `250ms`, `90s`, `10min`, `1.5h`, `3d` (a column of lengths written so, or as `0:01:30`, is `: timespan`), and take its number with `.milliseconds`, `.seconds`, `.minutes`, `.hours`, `.days` (all of it: 90s is 1.5 minutes). `所要 > 10min`, `受付日 + 3d` (a date), `開始 - 90min`, `所要 * 2`, `所要 / 2`, `a / b` of two lengths (a number), `sum`/`avg`/`min`/`max` of them. A part follows a bracket or a call as it follows a name: `(終了 - 開始).minutes`, `max(時刻).date`, `fileDate().year`. A CSV column is read as lengths only when typed `: timespan`.
 - Aggregates: `sum`, `count`, `avg`, `min`, `max`, `median`, `product`, `countn` (how many are numbers), `countDistinct` (how many different values: on how many days, `countDistinct(日)`; in how many jobs), `stdev` and `var` (of a sample), `stdevp` and `varp` (of all there is), and for one of the values: `only` (the one value the rows hold, the version of a run, `only(版)`; rows that hold two are said, SR307), `first` and `last` (by the order of the rows; `last(版 sort 時刻)` by a column's; of texts `max` goes by the letters, `"25.9.0"` above `"25.10.0"`), written `sum(EXPRESSION where CONDITION by COLUMN, …)` (`count(TABLE where …)`, a table named alone: its rows; `count()`, of this table or a pivot's group; in a formula of a row a name is the row's column first, so a pivot may be named as the column it groups by):
   - `sum(取引.金額)`: a column with its table's name runs over every row of that table, wherever it is written;
   - `sum(金額)`: in a pivot, the rows behind this row (within another aggregate there too:
@@ -651,7 +651,14 @@ without a type takes the narrowest one all its cells fit.
   1s)` in a table of those rows, and `max(T.事象)` is how many times it happened.
 - A time is written as a log writes it, anywhere in a formula: `if(時刻 < 2026-12-02 15:08:38, "前", "後")`.
 
-Units are calculated: `人日 × 円/人日` is `円`, and `円 + 人日` is an error. Numbers are decimal:
+Units are calculated: `人日 × 円/人日` is `円`, and `円 + 人日` is an error. A power of a unit is written
+with a digit or small, `m2` or `m²`, `m/s2` or `m/s²` (shown as m², m/s²): so no unit's name ends in a
+digit. `x ^ 2` of a number in m is in m², `sqrt` of it in m again. **Seconds are a unit**: `col 時間 : s`
+(`ms`, `min`, `h`, `d` too) is a column of numbers, shown as `16.74 s`, and `時間 * 時間` is in s². Such
+a number is the length of time it is wherever it meets one or a day (`時間 > 12s`, `開始 + 時間`,
+`timespan(時間)`), and a length of time is its seconds among numbers of units: `距離 / (終了 - 開始)` is
+in m/s, `(終了 - 開始) ^ 2` in s². A length of time as a number of seconds for a column: `col T = 終了 -
+開始 : s`. (Numbers of two units of time are not added, `s + ms`: say one a length first, `timespan(a) + b`.) Numbers are decimal:
 0.1 + 0.2 is 0.3.
 
 ## 5. Pivot

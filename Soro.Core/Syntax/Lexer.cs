@@ -159,11 +159,13 @@ public static partial class Lexer
         else if (j < n && IsNameStart(s[j]))
         {
             int u = j;
-            while (j < n && IsNameChar(s[j])) j++;
+            // (A unit's own letters beside a name's: a power written small, m², and the point between two, N·m.)
+            bool InUnit(int k) => k < n && (IsNameChar(s[k]) || Unit.IsPowerOrPoint(s[k]) && (s[k] != '·' || k + 1 < n && IsNameStart(s[k + 1])));
+            while (InUnit(j)) j++;
             while (j + 1 < n && s[j] == '/' && IsNameStart(s[j + 1]))
             {
                 j++;
-                while (j < n && IsNameChar(s[j])) j++;
+                while (InUnit(j)) j++;
             }
             // A length of time: 250ms, 90s, 10min, 1.5h, 3d (these five words are not units). Its number is its seconds.
             if (!percent && Workbook.SpanSeconds(s[u..j]) is { } seconds)

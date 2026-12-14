@@ -45,9 +45,170 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // (The cells of a pivot of `every day` are empty before the first row of their column and after its last, where a
         // formula of Excel says 0: written as values.)
         c.CellIndex >= 0 && t.Decl.PivotEvery.Count > 0 ? throw No("the cells of a pivot of `every` are empty outside the days their column has rows of, which a formula does not say")
-        : Start(c.Decl!.Formula!.Root, new Scope(t, false, null, c.CellIndex >= 0 ? c : null));
+        : Typed(c, Start(c.Decl!.Formula!.Root, new Scope(t, false, null, c.CellIndex >= 0 ? c : null)), new Scope(t, false, null, c.CellIndex >= 0 ? c : null));
 
     public string ForValue(Formula f) => Start(f.Root, new Scope(null, false));
+
+    // ---- a number of seconds and a length of time ----
+    //
+    // In Excel a length of time is days, and a number in s is that number. Where Soro takes the one for the other
+    // (Workbook.Operate: 所要 > 2s of a column in ms, 距離 / 2s in m/s, T * T in s²; DESIGN.md §11.187) the formula
+    // says what makes them the same. For that, what each side is has to be known as it is written: of a column, by a
+    // value it holds; of the rest, by how it is put together. Where it is not known and seconds may be in it, there
+    // is no formula (the column is written as values), not one that may be wrong.
+
+    enum Time { Plain, Span, Moment, Counted, United, Unknown }
+
+    static (Time Kind, decimal Per) KindOf(Value v) => v switch
+    {
+        SpanValue => (Time.Span, 0),
+        DateValue or DateTimeValue => (Time.Moment, 0),
+        NumberValue { Unit: var u } when u.IsNone || u.IsAny => (Time.Plain, 0),
+        NumberValue { Unit: var u } => Workbook.SecondsPer(u) is { } per ? (Time.Counted, per) : (Time.United, 0),
+        _ => (Time.Plain, 0),
+    };
+
+    (Time Kind, decimal Per) KindOf(TableData t, Column c)
+    {
+        for (int r = 0; r < Math.Min(t.RowCount, 50); r++)
+            if (wb.GetCell(t, r, c) is var v && v is not (EmptyValue or ErrorValue)) return KindOf(v);
+        return c.Type.Kind switch
+        {
+            TypeKind.TimeSpan => (Time.Span, 0),
+            TypeKind.Date or TypeKind.DateTime => (Time.Moment, 0),
+            TypeKind.Unit => Workbook.SecondsPer(c.Type.Unit!) is { } per ? (Time.Counted, per) : (Time.United, 0),
+            TypeKind.Int or TypeKind.Number or TypeKind.Percent or TypeKind.Text or TypeKind.Bool => (Time.Plain, 0),
+            _ => (Time.Unknown, 0),
+        };
+    }
+
+    (Time Kind, decimal Per) TimeOf(Expr e, Scope s)
+    {
+        switch (e)
+        {
+            case NumberLit n: return KindOf(new NumberValue(n.Value, n.Unit));
+            case SpanLit: return (Time.Span, 0);
+            case DateLit or DateTimeLit: return (Time.Moment, 0);
+            case TextLit or BoolLit or MonthLit or EmptyLit: return (Time.Plain, 0);
+            case UnaryExpr u: return u.Op == "not" ? (Time.Plain, 0) : TimeOf(u.Operand, s);
+            case MemberExpr m:
+                return m.Names[^1] is "date" or "week" ? (Time.Moment, 0) : (Time.Plain, 0);
+            case PathExpr path when path.Segs[0] is NameSeg head:
+            {
+                var rest = path.Segs.Skip(1).ToList();
+                Column? column = null;
+                TableData? of = null;
+                for (var scope = s; scope != null && column == null; scope = scope.Outer)
+                    if (scope.Table?.Find(head.Name) is { } c) (of, column) = (scope.Table, c);
+                if (column == null && rest is [NameSeg named, ..] && wb.FindTable(head.Name) is { } table && table.Find(named.Name) is { } qualified)
+                    (of, column, rest) = (table, qualified, rest.Skip(1).ToList());
+                (Time Kind, decimal Per) kind;
+                if (column != null) kind = KindOf(of!, column);
+                else if (wb.Values.FirstOrDefault(v => v.Name == head.Name) is { } value) kind = KindOf(value.Value);
+                else return (Time.Unknown, 0);
+                if (rest.Count == 0) return kind;
+                // (所要.seconds, 時刻.date, 時刻.hour: a part of a time is a number, its day a day.)
+                return rest is [NameSeg part] && kind.Kind is Time.Span or Time.Moment ? part.Name is "date" or "week" ? (Time.Moment, 0) : (Time.Plain, 0) : (Time.Unknown, 0);
+            }
+            case BinaryExpr b:
+            {
+                if (b.Op is not ("+" or "-" or "*" or "/" or "^" or "??")) return (Time.Plain, 0);
+                var (l, r) = (TimeOf(b.Left, s), TimeOf(b.Right, s));
+                if (l.Kind == Time.Unknown || r.Kind == Time.Unknown) return (Time.Unknown, 0);
+                bool Of(Time k, params Time[] among) => among.Contains(k);
+                switch (b.Op)
+                {
+                    case "??": return l == r ? l : (Time.Unknown, 0);
+                    case "+" or "-":
+                        if (l.Kind == Time.Moment) return r.Kind == Time.Moment ? (Time.Span, 0) : (Time.Moment, 0);
+                        if (r.Kind == Time.Moment) return (Time.Moment, 0);
+                        if (l.Kind == Time.Span || r.Kind == Time.Span) return (Time.Span, 0);
+                        return l;
+                    case "*":
+                        if (l.Kind == Time.Span && r.Kind == Time.Plain || l.Kind == Time.Plain && r.Kind == Time.Span) return (Time.Span, 0);
+                        if (l.Kind == Time.Plain) return r;
+                        if (r.Kind == Time.Plain) return l;
+                        return (Time.United, 0);
+                    case "/":
+                        if (Of(l.Kind, Time.Span, Time.Counted) && Of(r.Kind, Time.Span, Time.Counted) && (l.Kind == Time.Span || r.Kind == Time.Span || l.Per == r.Per)) return (Time.Plain, 0);
+                        if (r.Kind == Time.Plain) return l;
+                        return (Time.United, 0);
+                    default:
+                        return l.Kind == Time.Plain ? l : (Time.United, 0);
+                }
+            }
+            case CallExpr c when !c.IsAggregate && c.Name is "abs" or "round" && c.Args.Count >= 1: return TimeOf(c.Args[0], s);
+            case CallExpr { Name: "if" } c when c.Args.Count >= 3 && c.Args.Count % 2 == 1:
+            {
+                var ways = Enumerable.Range(0, c.Args.Count / 2).Select(i => TimeOf(c.Args[2 * i + 1], s)).Append(TimeOf(c.Args[^1], s)).Distinct().ToList();
+                return ways.Count == 1 ? ways[0] : (Time.Unknown, 0);
+            }
+            case CallExpr { Name: "count" or "countn" or "countDistinct" or "len" or "mod" or "pi" }: return (Time.Plain, 0);
+            default: return (Time.Unknown, 0);
+        }
+    }
+
+    // Whether seconds may be in what is not known: a number in s, or a length of time or a day, named anywhere in it.
+    bool Mentions(Expr? e, Scope s, params Time[] kinds)
+    {
+        switch (e)
+        {
+            case null: return false;
+            case NumberLit or SpanLit or DateLit or DateTimeLit: return kinds.Contains(TimeOf(e, s).Kind);
+            case PathExpr p: return TimeOf(new PathExpr([p.Segs[0]], p.Start, p.End), s) is var k && (kinds.Contains(k.Kind) || k.Kind == Time.Unknown && p.Segs.Count > 1 && TimeOf(p, s) is var whole && kinds.Contains(whole.Kind));
+            case UnaryExpr u: return Mentions(u.Operand, s, kinds);
+            case MemberExpr m: return Mentions(m.Of, s, kinds);
+            case BinaryExpr b: return Mentions(b.Left, s, kinds) || Mentions(b.Right, s, kinds);
+            case CallExpr c: return c.Args.Any(a => Mentions(a, s, kinds)) || Mentions(c.Arg, s, kinds) || Mentions(c.Where, s, kinds);
+            default: return false;
+        }
+    }
+
+    static string Times(string text, decimal by) => by == 1 ? text : $"({text}*{Number(by)})";
+
+    // The two sides of an operator, as Excel must have them for what Soro does of them (see Workbook.Operate).
+    (string Left, string Right) Timed(BinaryExpr b, string l, string r, Scope s)
+    {
+        if (b.Op is not ("=" or "!=" or "<" or "<=" or ">" or ">=" or "+" or "-" or "*" or "/" or "^")) return (l, r);
+        var (kl, kr) = (TimeOf(b.Left, s), TimeOf(b.Right, s));
+        const decimal Day = 86400;
+        if (kl.Kind == Time.Unknown || kr.Kind == Time.Unknown)
+        {
+            // (Not known, and seconds in it: a number in s anywhere; or, where it is multiplied or divided, a length of
+            // time on one side and a unit on the other.)
+            bool may = Mentions(b, s, Time.Counted)
+                || b.Op is "*" or "/" or "^" && Mentions(b, s, Time.Span, Time.Moment) && (b.Op != "*" && Mentions(b, s, Time.United) || Mentions(b.Left, s, Time.Span, Time.Moment) && Mentions(b.Right, s, Time.Span, Time.Moment, Time.United) || Mentions(b.Left, s, Time.United));
+            if (may) throw No("a number of seconds beside a length of time, in a formula whose parts are not all known as it is written, has no plain formula");
+            return (l, r);
+        }
+        if (b.Op is not ("*" or "^"))
+        {
+            bool days = b.Op is "+" or "-";
+            if ((kl.Kind == Time.Span || days && kl.Kind == Time.Moment) && kr.Kind == Time.Counted) return (l, Times(r, kr.Per / Day));
+            if ((kr.Kind == Time.Span || days && kr.Kind == Time.Moment) && kl.Kind == Time.Counted) return (Times(l, kl.Per / Day), r);
+            if (b.Op != "/") return (l, r);
+        }
+        bool United(Time k) => k is Time.United or Time.Counted;
+        bool both = kl.Kind == Time.Span && kr.Kind == Time.Span;
+        bool leftSeconds = kl.Kind == Time.Span && (b.Op == "^" || both && b.Op == "*" || United(kr.Kind));
+        bool rightSeconds = kr.Kind == Time.Span && b.Op != "^" && (leftSeconds || United(kl.Kind) || b.Op == "/" && kl.Kind == Time.Plain);
+        if (!leftSeconds && !rightSeconds) return (l, r);
+        // (Both of time then, in seconds: as Soro has them.)
+        bool pair = (leftSeconds || kl.Kind == Time.Counted) && (rightSeconds || kr.Kind == Time.Counted);
+        return (leftSeconds ? Times(l, Day) : pair ? Times(l, kl.Per) : l, rightSeconds ? Times(r, Day) : pair ? Times(r, kr.Per) : r);
+    }
+
+    // What a column's type makes of its formula: a length of time under `: s` is its seconds, a number in s under `: timespan` the length it is.
+    string Typed(Column c, string formula, Scope s)
+    {
+        bool counted = c.Type is { Kind: TypeKind.Unit, Unit: { } unit } && Workbook.SecondsPer(unit) != null;
+        if (!counted && c.Type.Kind != TypeKind.TimeSpan || c.Decl?.Formula == null) return formula;
+        var made = TimeOf(c.Decl.Formula.Root, s);
+        if (made.Kind == Time.Unknown) throw No($"what the formula of '{c.Name}' comes to (a length of time, or a number of seconds) is not known as it is written, and its type makes the one of the other");
+        if (counted && made.Kind == Time.Span) return Times($"({formula})", 86400 / Workbook.SecondsPer(c.Type.Unit!)!.Value);
+        if (!counted && made.Kind == Time.Counted) return Times($"({formula})", made.Per / 86400);
+        return formula;
+    }
 
     /// <summary>A check as one cell that is TRUE when it holds: for a check on a table, when no row fails it.</summary>
     public string ForCheck(TableData? t, Formula f) =>
@@ -130,6 +291,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 if (b.Op is "<" or "<=" or ">" or ">=" && (b.Left as TextLit ?? b.Right as TextLit) is { Value: var level } && Workbook.IsLevel(level))
                     throw No("levels are compared by how grave they are, where Excel compares their letters");
                 var (l, r) = (Expr(b.Left, s), Expr(b.Right, s));
+                (l, r) = Timed(b, l, r, s);
                 return b.Op switch
                 {
                     "??" when s.Array => throw No("`??` over a whole column at once has no plain formula"),

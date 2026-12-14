@@ -287,9 +287,30 @@ public sealed partial class Workbook
         return slot.Value is ErrorValue err ? err with { Propagated = true } : slot.Value!;
     }
 
+    // ---- a number of seconds and a length of time (DESIGN.md §11.187) ----
+
+    static readonly Unit Second = Unit.Of("s");
+
+    /// <summary>How many seconds one of a unit is, when it is one of the words a length of time is written with, alone (s, ms, min, h, d): else null.</summary>
+    internal static decimal? SecondsPer(Unit unit) => unit.Single is { } word ? SpanSeconds(word) : null;
+
+    /// <summary>A number in s, ms, min, h or d as the length of time it is, or null of a number in another unit or in none.</summary>
+    internal static SpanValue? AsSpan(NumberValue n)
+    {
+        if (SecondsPer(n.Unit) is not { } per) return null;
+        try { return new SpanValue(TimeSpan.FromTicks((long)Math.Round(n.N * per * TimeSpan.TicksPerSecond))); }
+        catch (OverflowException) { return null; }
+    }
+
+    /// <summary>A length of time as its seconds, a number in s: what it is where it is multiplied with or divided by numbers of other units (m / 2s is in m/s).</summary>
+    static NumberValue Seconds(SpanValue span) => new((decimal)span.S.Ticks / TimeSpan.TicksPerSecond, Second);
+
     // A formula's type says what its result must be: `: %` shows a ratio as a percentage, a unit is checked.
     static Value ApplyType(Value v, Column c)
     {
+        // (A length of time under `: s` is its seconds, under `: ms` its milliseconds; a number in s under `: timespan` the length it is.)
+        if (v is SpanValue span && c.Type is { Kind: TypeKind.Unit, Unit: { } declared } && SecondsPer(declared) is { } per) return new NumberValue(Seconds(span).N / per, declared);
+        if (v is NumberValue counted && c.Type.Kind == TypeKind.TimeSpan && AsSpan(counted) is { } length) return length;
         // (A cell that is empty is empty, whatever its formula had no row for: what reads it finds an empty cell.)
         if (v is not NumberValue n) return v is EmptyValue ? EmptyValue.Instance : v;
         string name = c.Decl?.Beside ?? c.Name;
@@ -692,6 +713,26 @@ public sealed partial class Workbook
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     Value Operate(BinaryExpr b, Value l, Value r, Ctx ctx)
     {
+        // A number in s (ms, min, h, d) is a length of time where it meets one or a day: compared, added, taken away,
+        // divided (`所要 > 2s` of a column in ms; `開始 + 待ち` of one in s). And a length of time is its seconds, a number
+        // in s, where it is multiplied with or divided by a number of a unit, or by another length, or raised: 距離 / 2s
+        // is in m/s, T * T in s². DESIGN.md §11.187.
+        if (b.Op is "=" or "!=" or "<" or "<=" or ">" or ">=" or "+" or "-" or "/")
+        {
+            bool days = b.Op is "+" or "-";
+            if ((l is SpanValue || days && l is DateValue or DateTimeValue) && r is NumberValue rn && AsSpan(rn) is { } rs) r = rs;
+            else if ((r is SpanValue || days && r is DateValue or DateTimeValue) && l is NumberValue ln && AsSpan(ln) is { } ls) l = ls;
+        }
+        if (b.Op is "*" or "/" or "^" && (l is SpanValue || r is SpanValue))
+        {
+            static bool United(Value v) => v is NumberValue { Unit: { IsNone: false, IsAny: false } };
+            bool both = l is SpanValue && r is SpanValue;
+            if (l is SpanValue sl && (b.Op == "^" || both && b.Op == "*" || United(r))) l = Seconds(sl);
+            if (r is SpanValue sr && b.Op != "^" && l is NumberValue && (United(l) || b.Op == "/")) r = Seconds(sr);
+            // (Both of time then, in seconds: s·ms is no unit.)
+            if (l is NumberValue a && r is NumberValue c2 && SecondsPer(a.Unit) is { } pa && SecondsPer(c2.Unit) is { } pc)
+                (l, r) = (new NumberValue(a.N * pa, Second), new NumberValue(c2.N * pc, Second));
+        }
         if (b.Op is "=" or "!=")
         {
             // (One level written two ways, `重さ != "Info"` of a log that writes INFO: never equal, and every row was taken

@@ -8,6 +8,14 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[book]` **Seconds are a unit of a number, and a power of a unit is one unit however it is written.** `col t : s`
+  (and `ms`, `min`, `h`, `d`) is a column of numbers, shown as `16.74 s` and squared to s²: it was refused. Such a
+  number is the length of time it is wherever it meets one or a day (`took > 2s` of a column in ms, `開始 + 時間`),
+  and a length of time is its seconds among numbers of units (`距離 / (終了 - 開始)` in m/s). A power is shown
+  small, m², and `m2`, `m²` and what `m * m` comes to are the same unit (`9.8m/s2` was a unit named s2, and did
+  not add to m divided by s twice). **So no unit's name ends in a digit**: `CO2` is read as CO to the second. In
+  Excel a length of time is days: the formulas written say what makes the two the same, and a column whose
+  parts are not known as it is written is written as values.
 - `[book]` **A chart of lines or points over a column of numbers is drawn with each place where its number is.**
   Numbers at 0, 0.5, 1, 2, 3, 4 were drawn one beside the next, and a straight line bent at 1, without a word.
   **`kind scatter`** draws points, and `line COLUMN` under it a column as a line through them (a fitted line);

@@ -22,7 +22,7 @@ public class MeasuredDataTests
     [InlineData("2 ^ 3 ^ 2", "512")]                         // from the right
     [InlineData("2 * 3 ^ 2", "18")]
     [InlineData("9 ^ 0.5", "3")]
-    [InlineData("3m ^ 2", "9 m2")]
+    [InlineData("3m ^ 2", "9 m²")]
     [InlineData("(4m * 4m) ^ 0.5", "4 m")]
     [InlineData("8 ^ (1 / 3)", "2")]
     [InlineData("4 * pi() * pi() / 4.031033", "9.7936")]
@@ -70,7 +70,7 @@ public class MeasuredDataTests
         var wb = new Workbook("table t from t.csv\n  key id\n  col L : m\n  col Ly = L * y\n\nvalue v = var(t.L)\nvalue s = sqrt(var(t.L))\nvalue 共分散 = (sum(t.Ly) - count(t) * avg(t.L) * avg(t.y)) / (count(t) - 1)\nvalue r = 共分散 / sqrt(var(t.L) * var(t.y))\ncheck s = stdev(t.L)\n", dir);
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         string Of(string name) => wb.Format(wb.Values.First(x => x.Name == name).Value);
-        Assert.Equal("0.04 m2", Of("v"));
+        Assert.Equal("0.04 m²", Of("v"));
         Assert.Equal("0.2 m", Of("s"));
         Assert.Equal("0.99997", Of("r"));           // a plain number: m over m
     }

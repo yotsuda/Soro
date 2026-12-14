@@ -322,6 +322,8 @@ public sealed partial class Workbook
                 // date() and datetime() are: DESIGN.md §11.93.)
                 if (count != 1) return Usage("timespan(TEXT): a length of time as it is written (4100ms, 2.5s, 0:01:30)");
                 if (args[0] is SpanValue) return args[0];
+                // (A number in s, ms, min, h or d: the length of time it is. DESIGN.md §11.187.)
+                if (args[0] is NumberValue counted && AsSpan(counted) is { } length) return length;
                 if (TextOf(0, out var s) is { } bad) return bad;
                 return TrySpan(s.Trim().Replace(" ", ""), out var span) ? new SpanValue(span) : Err("SR303", $"'{s}' is not a length of time (4100ms, 2.5s, 10min, 1:30:00)");
             }

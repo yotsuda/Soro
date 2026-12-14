@@ -677,7 +677,9 @@ public class SourcesTests
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "t.csv"), "op,ms\na,1200\n");
         var wb = new Workbook("table t from t.csv\n  col ms : ms\n", dir);
-        Assert.Contains(wb.Diagnostics, d => d.Code == "SR218" && d.Message.Contains("`col took = ms * 1ms`"));
+        // (A column typed `: ms` is a number of them, and the length of time it is beside one: DESIGN.md §11.187. It was refused.)
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.DoesNotContain(new Workbook("table t from t.csv\n  col ms : ms\n  col slow = ms >= 1000ms\ncheck count(t where slow) = 1\n", dir).Diagnostics, d => d.Severity == Severity.Error);
         var plain = new Workbook("table t from t.csv\n  col slow = ms >= 1000ms\n", dir);
         Assert.Contains(plain.Diagnostics, d => d.Code == "SR303" && d.Message.Contains("`ms * 1ms`"));
         // A book that cannot be read is not written: there is no file, and edits are not what to send next.

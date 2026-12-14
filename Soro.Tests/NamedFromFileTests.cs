@@ -95,8 +95,7 @@ public class NamedFromFileTests
         string pendulum = Inspector.Describe(Path.Combine(dir, "振り子.csv"));
         Assert.Contains("Each is given a name under the table, `col NAME from \"…\"`", pendulum);
         Assert.Contains("  col 長さ from \"長さ(cm)\" : cm", pendulum);
-        // (s alone is no unit of a column: the name is made, the type is left to say.)
-        Assert.Contains("  col _1回目 from \"1回目(s)\" : <unit, or int / number>", pendulum);
+        Assert.Contains("  col _1回目 from \"1回目(s)\" : s", pendulum);
         string curve = Inspector.Describe(Path.Combine(dir, "検量線.csv"));
         Assert.Contains("  col 濃度 from \"濃度 [mg/L]\" : mg/L", curve);
         Assert.Contains("  col unit_price from \"unit price\" : <unit, or int / number>", curve);
@@ -106,8 +105,9 @@ public class NamedFromFileTests
     [Theory]
     [InlineData("長さ(cm)", "長さ", "cm")]
     [InlineData("濃度（mg/L）", "濃度", "mg/L")]
-    [InlineData("加速度 [m/s²]", "加速度", null)]
-    [InlineData("1回目(s)", "_1回目", null)]
+    [InlineData("加速度 [m/s²]", "加速度", "m/s²")]
+    [InlineData("加速度 (m/s^2)", "加速度", "m/s²")]
+    [InlineData("1回目(s)", "_1回目", "s")]
     [InlineData("金額(税込)", "金額", "税込")]          // written as a unit is: the start says it, the writer keeps it or not
     [InlineData("unit price", "unit_price", null)]
     [InlineData("a-b.c", "a_b_c", null)]

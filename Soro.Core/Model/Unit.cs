@@ -20,21 +20,42 @@ public sealed class Unit : IEquatable<Unit>
 
     public static Unit Of(string name) => new(new(StringComparer.Ordinal) { [name] = 1 });
 
-    /// <summary>Reads "円", "円/人日", "km/h/s".</summary>
+    const string Raised = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+
+    /// <summary>Whether a letter is one a unit is written with beside those of a name: a power written small (m²), the point between two units (N·m).</summary>
+    public static bool IsPowerOrPoint(char c) => c == '·' || Raised.Contains(c);
+
+    /// <summary>
+    /// Reads "円", "円/人日", "km/h/s", and a unit with a power: "m2" and "m²" are both m to the second ("m/s2", "m/s²"),
+    /// "N·m" is two units multiplied. So the digits a unit ends in are its power, and no unit's name ends in a digit
+    /// (CO2 would be CO to the second): what is written is then the unit that calculating gives, m/s/s (DESIGN.md §11.187).
+    /// </summary>
     public static bool TryParse(string text, out Unit unit)
     {
         unit = None;
         var result = None;
         var parts = text.Split('/');
         for (int i = 0; i < parts.Length; i++)
-        {
-            var name = parts[i].Trim();
-            if (!Lexer.IsName(name)) return false;
-            result = i == 0 ? result.Multiply(Of(name)) : result.Divide(Of(name));
-        }
+            foreach (var part in parts[i].Split('·'))
+            {
+                var name = part.Trim();
+                int end = name.Length;
+                while (end > 0 && (char.IsAsciiDigit(name[end - 1]) || Raised.Contains(name[end - 1]))) end--;
+                int power = 1;
+                if (end < name.Length && (!int.TryParse(string.Concat(name[end..].Select(c => Raised.IndexOf(c) is >= 0 and var d ? (char)('0' + d) : c)), out power) || power is < 1 or > 64)) return false;
+                name = name[..end];
+                // (A unit alone may be 1: "1/s" is under nothing.)
+                if (name.Length == 0 && end == 0 && i == 0 && parts.Length > 1 && part.Trim() == "1") continue;
+                if (!Lexer.IsName(name)) return false;
+                var raised = Of(name).Power(power)!;
+                result = i == 0 ? result.Multiply(raised) : result.Divide(raised);
+            }
         unit = result;
         return true;
     }
+
+    /// <summary>The one unit this is, to the first power (cm, s), or null: of none, of several, of a power.</summary>
+    public string? Single => !IsAny && _dims.Count == 1 && _dims.First() is { Value: 1 } one ? one.Key : null;
 
     public Unit Multiply(Unit other) => Combine(other, 1);
     public Unit Divide(Unit other) => Combine(other, -1);
@@ -89,7 +110,8 @@ public sealed class Unit : IEquatable<Unit>
     public override string ToString()
     {
         if (_dims.Count == 0) return "";
-        static string Term(string name, int power) => power == 1 ? name : name + power;
+        // (A power written small, m²: `m2` beside a name that ends in a digit could not be told from it.)
+        static string Term(string name, int power) => power == 1 ? name : name + string.Concat(power.ToString().Select(c => Raised[c - '0']));
         var over = _dims.Where(d => d.Value > 0).Select(d => Term(d.Key, d.Value)).ToList();
         var under = _dims.Where(d => d.Value < 0).Select(d => Term(d.Key, -d.Value)).ToList();
         var text = over.Count == 0 ? "1" : string.Join("·", over);

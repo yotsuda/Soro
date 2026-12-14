@@ -86,7 +86,6 @@ public class TimeSpanTests
     [InlineData("  col x = received + started", "SR303")]
     [InlineData("  col y = ended - started\n  col x = y.minute", "SR209")]  // .minutes: all of it
     [InlineData("  col x = (ended - started).minute", "SR209")]             // after a bracket as after a name
-    [InlineData("  col x : min", "SR218")]                                  // how a length is written in a formula, not a unit
     public void What_cannot_be_done_with_it_is_said(string line, string code)
     {
         var wb = Calc(line + "\n");
