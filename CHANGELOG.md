@@ -25,6 +25,21 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   (`: m` of a column in cm) says the factor to write (`長さ / 1cm * 0.01m`): units are still not changed by a type.
   Along a column of numbers a chart says the unit once, at its axis (`L / m`), not at every mark.
 - `[mcp]` A finding gone after an edit is said without a line (it said `line 0`).
+- `[mcp]` **`soro_editRows` took out the next row too** when the same row was deleted twice in a call (and more
+  rows when two runs of rows overlapped); in the book's preview as well. Each row is taken out once.
+- `[mcp]` **`soro_editRows` wrote an older file over what another program had written**: a save refused because
+  the file was changed meanwhile put back every file of the call, that one too. Only the files it saved are put back.
+- `[book]` A class of a pattern that holds a space and ends with `-` (`[\w -]`, `\d{4}[ -]\d{2}`) was a range from
+  the space on, and found what it should not (`app-1: user` for `[\w -]+`).
+- `[book]` `first(…)`/`last(…)` with `after DATE within COLUMN` (or `before`, `around`), the length a column of the
+  row asking, were found once with the first row's length and told every row the same.
+- `[grid]` A file read again in another encoding still checked what can be typed against the first one: an emoji
+  typed into a file read as Shift_JIS was taken, and saved as `?`.
+- `[book]` A table whose `where` reads a value made of a column of another table is made after what that column
+  reads too: it was made before it and told SR215, of a ring there was none of.
+- `[book]` **What `mask` hides was shown in three places**: an error that quotes the value it could not read
+  (`number(pin)`), a text column made of a masked one (`upper(pin)`; a number made of it, `len(pin)`, is shown),
+  and a row of a table keyed by a masked column (`first(log)`).
 - `[export]` A table with two columns whose names differ only in capitals (`t2` and `T2`) made a workbook Excel
   would not open: the later one is `T2 (2)` there, and the export says so.
 - `[book]` **Seconds are a unit of a number, and a power of a unit is one unit however it is written.** `col t : s`

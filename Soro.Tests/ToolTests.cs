@@ -283,6 +283,31 @@ public class ToolTests
     }
 
     [Fact]
+    public void A_row_deleted_twice_is_deleted_once_and_the_next_row_stays()
+    {
+        var (book, csv) = Items();
+        var (written, message) = RowEditor.Apply(book, "items", [new RowOp("delete", "a"), new RowOp("delete", "a")]);
+        Assert.True(written, message);
+        Assert.Equal("id,price,note\r\nb,200,plain\r\n", File.ReadAllText(csv));
+    }
+
+    [Fact]
+    public void A_save_refused_because_another_program_wrote_the_file_leaves_what_it_wrote()
+    {
+        var (book, csv) = Items();
+        const string theirs = "id,price,note\r\na,100,\"x, y\"\r\nb,200,plain\r\nc,300,written by another program\r\n";
+        RowEditor.BeforeSaving = file => File.WriteAllText(file, theirs);
+        try
+        {
+            var (written, message) = RowEditor.Apply(book, "items", [new RowOp("set", "b", "price", "250")]);
+            Assert.False(written);
+            Assert.Contains("changed on the disk by another program", message);
+            Assert.Equal(theirs, File.ReadAllText(csv));
+        }
+        finally { RowEditor.BeforeSaving = null; }
+    }
+
+    [Fact]
     public void A_change_that_repeats_a_key_writes_nothing()
     {
         var (book, csv) = Items();

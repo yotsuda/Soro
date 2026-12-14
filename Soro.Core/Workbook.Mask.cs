@@ -195,15 +195,37 @@ public sealed partial class Workbook
     public string Shown(TableData t, Value v, Column c)
     {
         var text = Format(v);
-        if (text.Length > 0 && v is not ErrorValue && Masks(t, c)) return Masked;
+        if (text.Length > 0 && v is not ErrorValue && (Masks(t, c) || v is TextValue && GivesMasked(t, c))) return Masked;
         return MaskOf(t).Secrets ? WithoutSecrets(text) : text;
     }
+
+    // Whether a column the table calculates gives, as a text, what a masked column holds (`col up = upper(pin)`): its
+    // texts are masked as the column is. Its numbers are not (how many, their sum), as of a formula asked (ReadsMasked).
+    // (Shown as they were: 2nd code review, H.)
+    bool GivesMasked(TableData t, Column c)
+    {
+        if (MaskOf(t).Columns.Count == 0 || c.Raw != null || c.Decl?.Formula is not { } formula) return false;
+        lock (_givesMasked)
+        {
+            if (_givesMasked.TryGetValue(c, out var known)) return known;
+            _givesMasked[c] = false;        // (while it is looked at: columns that read each other end there)
+        }
+        bool gives = Gives(formula.Root, true, t, 0);
+        lock (_givesMasked) _givesMasked[c] = gives;
+        return gives;
+    }
+
+    readonly Dictionary<Column, bool> _givesMasked = new(ReferenceEqualityComparer.Instance);
+
+    // Whether a column of the name, of any table, gives as a text what a masked column holds (`first(log).up`: the table
+    // of the row is not known from the formula).
+    bool MadeOfMasked(string name) => Tables.Any(t => t.Lookup(name) is { } c && GivesMasked(t, c));
 
     /// <summary>What a value of a column's list (what its filter chooses from) is shown as, when that is not the value itself: null, the value.</summary>
     public string? ListedAs(TableData t, string value, Column c)
     {
         if (value.Length == 0) return null;
-        if (Masks(t, c)) return Masked;
+        if (Masks(t, c) || GivesMasked(t, c)) return Masked;
         return MaskOf(t).Secrets && WithoutSecrets(value) is var shown && shown != value ? shown : null;
     }
 
@@ -214,6 +236,8 @@ public sealed partial class Workbook
     /// </summary>
     public string Shown(Value v, string? of = null, TableData? t = null)
     {
+        // (A row is named by its key, which may be masked: `first(log)` of a table keyed by `pin`. 2nd code review, H.)
+        if (v is RowValue row && Of(row) is { } rows && MaskOf(rows).Columns.Count > 0) return LabelShown(rows, row.Row);
         var text = Format(v);
         return text.Length > 0 && v is not ErrorValue && of != null && ReadsMasked(of, v, t) ? Masked : Hidden(text);
     }
@@ -236,6 +260,39 @@ public sealed partial class Workbook
     internal string LabelShown(TableData t, int row) =>
         KeysOf(t).Count == 0 ? PlaceName(t, row) ?? RowLabel(t, row) : string.Join(", ", t.Keys.Select(k => Masks(t, k) ? Masked : MaskOf(t).Secrets ? WithoutSecrets(KeyText(Read(t, row, k))) : KeyText(Read(t, row, k))));
 
+    // What a cell's error says of its row, without what the row holds in a column the table masks: an error quotes the
+    // value it could not read (`'pin-4711-pin' is not a number` of `number(pin)`), whatever the formula gives. (2nd code
+    // review, H.)
+    // An error a column that reads a masked column (itself, or through the columns it reads) took from another row
+    // (`sum(num)` of `num = number(pin)`): what it quotes, `'…'`, is masked whatever row it is of.
+    internal string MaskedIn(string said, TableData t, int row, Column of)
+    {
+        if (MaskOf(t).Columns.Count == 0) return said;
+        foreach (var c in t.Columns)
+            if (Masks(t, c) && Format(Read(t, row, c)) is { Length: > 0 } held && said.Contains(held, StringComparison.Ordinal))
+                said = said.Replace(held, Masked, StringComparison.Ordinal);
+        return ReadsMaskedColumn(t, of) ? QuotedInError().Replace(said, $"'{Masked}'") : said;
+    }
+
+    [GeneratedRegex("'[^'\n]*'")]
+    private static partial Regex QuotedInError();
+
+    bool ReadsMaskedColumn(TableData t, Column c)
+    {
+        if (Masks(t, c)) return true;
+        if (c.Raw != null || c.Decl?.Formula is not { } formula) return false;
+        lock (_readsMasked)
+        {
+            if (_readsMasked.TryGetValue(c, out var known)) return known;
+            _readsMasked[c] = false;        // (while it is looked at)
+        }
+        bool reads = Names(formula.Root).Any(n => MaskedColumns.Contains(n) || t.Lookup(n) is { } other && other != c && ReadsMaskedColumn(t, other));
+        lock (_readsMasked) _readsMasked[c] = reads;
+        return reads;
+    }
+
+    readonly Dictionary<Column, bool> _readsMasked = new(ReferenceEqualityComparer.Instance);
+
     // Whether a formula gives what a masked column holds: the column itself, read of a row or by its name, and of a text
     // also what is made of it (its largest, its first letters). A number made of one (how many, their sum) is not it.
     bool ReadsMasked(string formula, Value v, TableData? t)
@@ -247,10 +304,10 @@ public sealed partial class Workbook
 
     bool Gives(Expr e, bool text, TableData? t, int depth) => e switch
     {
-        PathExpr { Segs: [NameSeg alone] } when t?.Find(alone.Name) is { } own => Masks(t, own),
+        PathExpr { Segs: [NameSeg alone] } when t?.Find(alone.Name) is { } own => Masks(t, own) || text && GivesMasked(t, own),
         PathExpr { Segs: [NameSeg alone] } when depth < 16 && Decl.Values.FirstOrDefault(d => d.Name == alone.Name) is { } value => Gives(value.Formula.Root, text, null, depth + 1),
-        PathExpr path => path.Segs.Skip(path.Segs.Count > 1 ? 1 : 0).Any(s => s is NameSeg n && MaskedColumns.Contains(n.Name)),
-        MemberExpr member => member.Names.Any(MaskedColumns.Contains) || Gives(member.Of, text, t, depth),
+        PathExpr path => path.Segs.Skip(path.Segs.Count > 1 ? 1 : 0).Any(s => s is NameSeg n && (MaskedColumns.Contains(n.Name) || text && MadeOfMasked(n.Name))),
+        MemberExpr member => member.Names.Any(n => MaskedColumns.Contains(n) || text && MadeOfMasked(n)) || Gives(member.Of, text, t, depth),
         CallExpr { Name: "min" or "max" or "first" or "last" or "only" or "prev" or "next", Arg: { } arg } => Gives(arg, text, t, depth),
         CallExpr call when text => call.Arg is { } of && Gives(of, text, t, depth)
             // (Of `if`, what it gives, not what it asks.)

@@ -63,6 +63,13 @@ public class ThirtyEighthTimeTests
         Assert.DoesNotMatch(AnySpace.Pattern(@"^[\w -[_]]+$"), "a_b");
         Assert.DoesNotMatch(AnySpace.Pattern(@"a\ b"), $"a{Nbsp}b");
         Assert.Equal("(?x) a b", AnySpace.Pattern("(?x) a b"));
+        // A class that ends with a `-`, which is a character: not a range from the space (2nd code review, D).
+        Assert.DoesNotMatch(AnySpace.Pattern("^[ -]+$"), "a");
+        Assert.Matches(AnySpace.Pattern("^[ -]+$"), $"-{Nbsp}-");
+        Assert.Matches(AnySpace.Pattern(@"^\d{4}[ -]\d{2}$"), "2026-12");
+        Assert.Matches(AnySpace.Pattern(@"^(?<who>[\w -]+): "), "app-1: user: login failed");
+        Assert.Equal("app-1", System.Text.RegularExpressions.Regex.Match("app-1: user: login failed", AnySpace.Pattern(@"^(?<who>[\w -]+): ")).Groups["who"].Value);
+        Assert.DoesNotMatch(AnySpace.Pattern(@"^[ \\-]+$"), "a");          // (an escaped `\` before it: the `-` still ends the class)
 
         // The lines a table reads, and the lines it keeps, by a pattern with a space.
         var wb = new Workbook("table c from clients.txt\n  lines \"client Cubase16 with\"\n  pattern \"^\\[(?<時刻>[^\\]]+)\\] \\[info\\] Initialising client (?<製品>.+?) with senderID\"\n", Dir());

@@ -93,6 +93,26 @@ public class CsvStoreTests
     }
 
     [Fact]
+    public void Rows_taken_out_twice_or_in_runs_that_overlap_are_each_taken_out_once()
+    {
+        // Rows 2 to 4 and 3 to 5 (ids 3 to 6), and row 1 twice (id 2): ids 1 and 7 are left.
+        var pair = new Pair(Data, new UTF8Encoding(false)).Open();
+        int rows = pair.Store.RowCount;
+        var made = pair.Store.Table(
+        [
+            new TableOp(pair.Path, TableOp.DeleteRows) { Row = 2, Last = 4 },
+            new TableOp(pair.Path, TableOp.DeleteRows) { Row = 3, Last = 5 },
+            new TableOp(pair.Path, TableOp.DeleteRows) { Row = 1, Last = 1 },
+            new TableOp(pair.Path, TableOp.DeleteRows) { Row = 1, Last = 1 },
+        ]);
+        Assert.True(made.Ok, made.Message);
+        pair.Store.Save();
+        Assert.Equal("id,name,price,note\r\n1,apple,100,red\r\n7,kiwi,700,y\r\n", File.ReadAllText(pair.Path));
+        Assert.True(pair.Store.Undo());
+        Assert.Equal(rows, pair.Store.RowCount);
+    }
+
+    [Fact]
     public void Changes_made_as_one_that_are_refused_part_way_change_nothing()
     {
         var pair = new Pair(Data, new UTF8Encoding(false)).Open();

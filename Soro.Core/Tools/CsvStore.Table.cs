@@ -74,7 +74,15 @@ public sealed partial class CsvStore
                 return SheetChange.Refuse(Gone);
             now[op] = (row, last);
         }
-        var cut = ops.Where(o => o.Kind == TableOp.DeleteRows).OrderByDescending(o => now[o].Row).ToList();
+        // (Two that take out the same rows, or rows that overlap, take each row out once: the rows taken out, as runs.)
+        var gone = new SortedSet<int>();
+        foreach (var op in ops.Where(o => o.Kind == TableOp.DeleteRows))
+            for (int r = now[op].Row; r <= now[op].Last; r++) gone.Add(r);
+        var cut = new List<(int First, int Last)>();
+        foreach (int r in gone)
+            if (cut.Count > 0 && cut[^1].Last == r - 1) cut[^1] = (cut[^1].First, r);
+            else cut.Add((r, r));
+        cut.Reverse();
         var rest = ops.Where(o => o.Kind != TableOp.DeleteRows).ToList();
         var result = Together(() =>
         {
@@ -93,11 +101,8 @@ public sealed partial class CsvStore
                 else return SheetChange.Refuse($"'{op.Kind}' is not a change of a table.");
                 if (!said.Ok) return said;
             }
-            foreach (var op in cut)
-            {
-                var (first, last) = now[op];
+            foreach (var (first, last) in cut)
                 _group!.Add(new Step(first + 1, 0, Splice(first + 1, last - first + 1, [])));
-            }
             return said;
         });
         if (_view != null) _view = View(_filters);

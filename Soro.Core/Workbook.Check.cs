@@ -230,7 +230,7 @@ public sealed partial class Workbook
                         int first = code.First(), count = code.Count();
                         var label = LabelShown(part, first);
                         var rows = count == 1 ? $"of {p.Alias}, row {Quote(label)}" : $"{count} rows of {p.Alias}, first {Quote(label)}";
-                        Error(code.Key, $"{p.Alias} = {c.Decl.Formula?.Text}: {cells.Values.FailedAt(first)!.Message} [{rows}]", c.Decl.At, t.Name, name);
+                        Error(code.Key, $"{p.Alias} = {c.Decl.Formula?.Text}: {MaskedIn(cells.Values.FailedAt(first)!.Message, part, first, c)} [{rows}]", c.Decl.At, t.Name, name);
                     }
                 }
         foreach (var c in t.Columns)
@@ -244,7 +244,7 @@ public sealed partial class Workbook
                 int first = code.First(), count = code.Count();
                 var label = LabelShown(t, first);
                 var rows = count == 1 ? $"row {Quote(label)}" : $"{count} rows, first {Quote(label)}";
-                Error(code.Key, $"{cells.Values.FailedAt(first)!.Message} [{rows}]", c.Decl?.At ?? t.Decl.At, t.Name, c.Name);
+                Error(code.Key, $"{MaskedIn(cells.Values.FailedAt(first)!.Message, t, first, c)} [{rows}]", c.Decl?.At ?? t.Decl.At, t.Name, c.Name);
             }
             if (c.Raw is FieldColumn)
                 foreach (int r in cells.Failed)

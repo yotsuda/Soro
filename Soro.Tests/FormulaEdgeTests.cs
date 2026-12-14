@@ -238,6 +238,28 @@ public class FormulaEdgeTests
     }
 
     [Fact]
+    public void A_table_is_made_after_what_the_columns_it_reads_of_another_table_read()
+    {
+        // (2nd code review, F: `where 上限 > 1000` reads 上限, which reads 目標's 目安, which reads 売上. 目標 was waited
+        // for, 売上 was not: 店舗 was made before it, and was told SR215 of a ring there is none of.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "stores.csv"), "店舗ID,名前\n1,A\n2,B\n");
+        File.WriteAllText(Path.Combine(dir, "targets.csv"), "区分\nx\n");
+        File.WriteAllText(Path.Combine(dir, "sales.csv"), "店舗ID,金額\n1,800\n2,700\n");
+        var wb = new Workbook("""
+            value 上限 = max(目標.目安)
+            table 店舗 from stores.csv
+              where 上限 > 1000
+            table 目標 from targets.csv
+              col 目安 = sum(売上.金額)
+            table 売上 from sales.csv
+              col 金額 : int
+            """, dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal(2, wb.FindTable("店舗")!.RowCount);
+    }
+
+    [Fact]
     public void A_length_of_less_than_a_second_is_said_in_thousandths_the_nearest()
     {
         // (Soro-Lab F0013: `{{ median(遅れ) }}` of 119.54 ms was `0:00:00.119` in a sentence.)

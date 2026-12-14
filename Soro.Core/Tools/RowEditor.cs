@@ -17,6 +17,9 @@ public sealed record RowOp(string Op, string? Row = null, string? Column = null,
 /// </summary>
 public static class RowEditor
 {
+    /// <summary>For tests: another program writing a file after it was opened here and before it is saved.</summary>
+    [ThreadStatic] internal static Action<string>? BeforeSaving;
+
     /// <param name="refused">Asked of each file before any is written: why it may not be (then nothing is written), or null.</param>
     public static (bool Written, string Message) Apply(string bookPath, string tableName, IReadOnlyList<RowOp> ops, Func<string, string?>? refused = null)
     {
@@ -92,27 +95,36 @@ public static class RowEditor
         // (The files are where the book's `from` says, which may be anywhere: the one who calls says where not.)
         if (refused != null && changes.Keys.Select(refused).FirstOrDefault(why => why != null) is { } elsewhere) return (false, elsewhere);
 
-        var before = changes.Keys.ToDictionary(f => f, File.ReadAllBytes);
-        var stores = new List<CsvStore>();
+        // Each file as it was, read just before it is opened; put back only where this call wrote it: a save refused because
+        // another program wrote the file since (CsvStore.Save) leaves that program's writing as it is.
+        var before = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var saved = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var stores = new List<(string File, CsvStore Store)>();
         try
         {
             foreach (var (file, fileOps) in changes)
             {
+                before[file] = File.ReadAllBytes(file);
                 var store = CsvStore.Open(file);
-                stores.Add(store);
+                stores.Add((file, store));
                 var made = store.Table(fileOps);
                 if (!made.Ok) return (false, $"Nothing was written: {made.Message}");
             }
-            foreach (var store in stores) store.Save();
+            foreach (var (file, store) in stores)
+            {
+                BeforeSaving?.Invoke(file);
+                store.Save();
+                saved[file] = before[file];
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            PutBack(before);
+            PutBack(saved);
             return (false, $"Nothing was written: {e.Message}");
         }
         finally
         {
-            foreach (var store in stores) store.Close();
+            foreach (var (_, store) in stores) store.Close();
         }
 
         var after = new Workbook(bookText, baseDir, previous: wb);

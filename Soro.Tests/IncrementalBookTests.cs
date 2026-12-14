@@ -108,6 +108,20 @@ public class IncrementalBookTests
 
 
     [Fact]
+    public void A_name_of_the_row_that_asks_becomes_the_rows_when_they_are_given_a_column_of_it()
+    {
+        // (2nd code review, I: `count(t where k = mine)` is found as `k` of the rows equal to `mine` of the row that asks,
+        // and that the rows have no `mine` was not noted. Given one, the book calculated on from the one before must read
+        // the rows'. It did here before it was noted too: this holds it so.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "t.csv"), "id,k\n1,a\n2,a\n3,b\n");
+        const string asks = "table asks\n  col mine : text\n  col n = count(t where k = mine)\n  - a\n  - b\n";
+        string before = "table t from t.csv\n" + asks, now = "table t from t.csv\n  col mine = \"b\"\n" + asks;
+        Equivalence.Same(new Workbook(now, dir), new Workbook(now, dir, previous: new Workbook(before, dir)), "t given a column 'mine'");
+        Equivalence.Same(new Workbook(before, dir), new Workbook(before, dir, previous: new Workbook(now, dir)), "t's column 'mine' taken out");
+    }
+
+    [Fact]
     public void After_a_cell_is_typed_the_rows_far_from_it_are_the_cells_calculated_before()
     {
         var desk = new Desk(Csv(5000));

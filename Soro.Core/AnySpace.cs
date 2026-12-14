@@ -67,17 +67,18 @@ internal static class AnySpace
         var sb = new StringBuilder(pattern.Length + 48);
         int depth = 0;          // how deep in classes (`[a-z-[aeiou]]` is two)
         bool spaced = false;    // the outermost class holds a space
+        bool dash = false;      // what was last written in it is a `-` as it is (not after a `\`)
         for (int i = 0; i < pattern.Length; i++)
         {
             char ch = pattern[i];
-            if (ch == '\\' && i + 1 < pattern.Length) { sb.Append(ch).Append(pattern[++i]); continue; }
+            if (ch == '\\' && i + 1 < pattern.Length) { sb.Append(ch).Append(pattern[++i]); dash = false; continue; }
             if (depth == 0)
             {
                 if (ch == ' ') { sb.Append("[ ").Append(InClass).Append(']'); continue; }
                 sb.Append(ch);
                 if (ch != '[') continue;
                 depth = 1;
-                spaced = false;
+                spaced = dash = false;
                 // (A `]` straight after the opening, or after its `^`, is a character of the class.)
                 if (i + 1 < pattern.Length && pattern[i + 1] == '^') sb.Append(pattern[++i]);
                 if (i + 1 < pattern.Length && pattern[i + 1] == ']') sb.Append(pattern[++i]);
@@ -93,12 +94,15 @@ internal static class AnySpace
             }
             if (ch == ']')
             {
-                // (At its end, not where the space stands: `[ -~]` is a range that begins at the space.)
-                if (--depth == 0 && spaced) sb.Append(InClass);
+                // (At its end, not where the space stands: `[ -~]` is a range that begins at the space. Before a `-` that
+                // ends it, which is a character: after it, the spaces would make it a range, `[ -]` all from the space on.)
+                if (--depth == 0 && spaced) sb.Insert(dash ? sb.Length - 1 : sb.Length, InClass);
                 sb.Append(ch);
+                dash = false;
                 continue;
             }
             spaced |= ch == ' ' && depth == 1;
+            dash = ch == '-' && depth == 1;
             sb.Append(ch);
         }
         return sb.ToString();

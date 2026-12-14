@@ -100,6 +100,20 @@ public class MaskTests
     }
 
     [Fact]
+    public void A_masked_key_and_what_is_calculated_of_a_masked_column_are_not_shown()
+    {
+        // (2nd code review, H: a row named by its key in a finding, a value quoted by an error of `number()`, a column
+        // calculated of the masked one.)
+        var wb = new Workbook("table log from log.csv\n  key pin\n  mask pin\n  col up = upper(pin)\n  col low = lower(up)\n  col num = number(pin)\n  col total = sum(num)\n  col size = len(pin)\n", Dir());
+        var shown = Shown(wb).Concat(new[] { "log show up, low, num", "first(log).up", "first(log).low", "log show pin, up by at" }.Select(q => (q, wb.Query(q))))
+            .Append(("explain", wb.Explain("log[1].up") + wb.Explain("log[1].num")));
+        foreach (var (where, text) in shown)
+            Assert.False(text.Contains(Pin, StringComparison.OrdinalIgnoreCase), $"{where} shows the masked column:\n{text}");
+        // (A number made of it is shown: how long it is.)
+        Assert.Contains("12", TextReport.Render(wb));
+    }
+
+    [Fact]
     public void Without_a_mask_everything_is_shown()
     {
         var wb = new Workbook("table log from log.csv\n  key id" + Rest, Dir());

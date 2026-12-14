@@ -1565,6 +1565,18 @@ public sealed partial class Workbook
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
+    // Whether a name the condition says is of the row that asks, not of the rows asked of (nor both, nor their table
+    // itself). (Found by Find, which notes that the rows have no column of the name: a column of it added to them later
+    // makes it theirs, and the incremental book must ask again. Looked up quietly, nothing said so; a book that went on
+    // with the old answer was not found, but nothing here made sure of it. 2nd code review, I.)
+    bool OfAsker(TableData t, Expr e) => e switch
+    {
+        PathExpr { Segs: [NameSeg head, ..] } p => head.Name != "at" && head.Name != t.Name && p.Segs.All(s => s is NameSeg) && t.Find(head.Name) == null
+            && !t.Columns.Any(c => c.Alias == head.Name) && !HasPart(t, head.Name),
+        MemberExpr m => OfAsker(t, m.Of),
+        _ => false,
+    };
+
     // The rows of a table a condition keeps that says a column of theirs equals something of the row that asks
     // (`count(t.id where gid = mine)` in a column of another table, `mine` a column there), beside what else it says of
     // the rows themselves: looked up in the index of the column, as `by` looks its rows up, not asked of every row for
@@ -1577,20 +1589,12 @@ public sealed partial class Workbook
         Column? column = null;
         Expr? asked = null;
         List<Expr>? rest = null;
-        // A name of the rows, or of the row that asks: not both, and not the rows' table itself.
-        bool OfAsker(Expr e) => e switch
-        {
-            PathExpr { Segs: [NameSeg head, ..] } p => head.Name != "at" && head.Name != t.Name && t.Lookup(head.Name) == null && p.Segs.All(s => s is NameSeg)
-                && !t.Columns.Any(c => c.Alias == head.Name) && !HasPart(t, head.Name),
-            MemberExpr m => OfAsker(m.Of),
-            _ => false,
-        };
         Column? OfRows(Expr e) => e is PathExpr { Segs: [NameSeg name] } && !_values.Has(name.Name) ? t.Lookup(name.Name) : null;
         void Parts(Expr e)
         {
             if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
-            else if (column == null && e is BinaryExpr { Op: "=" } same && OfRows(same.Left) is { } left && OfAsker(same.Right)) (column, asked) = (left, same.Right);
-            else if (column == null && e is BinaryExpr { Op: "=" } other && OfRows(other.Right) is { } right && OfAsker(other.Left)) (column, asked) = (right, other.Left);
+            else if (column == null && e is BinaryExpr { Op: "=" } same && OfRows(same.Left) is { } left && OfAsker(t, same.Right)) (column, asked) = (left, same.Right);
+            else if (column == null && e is BinaryExpr { Op: "=" } other && OfRows(other.Right) is { } right && OfAsker(t, other.Left)) (column, asked) = (right, other.Left);
             else (rest ??= []).Add(e);
         }
         Parts(where);
@@ -1649,13 +1653,6 @@ public sealed partial class Workbook
         List<(string Op, Expr Asked)>? bounds = null;
         List<Expr>? rest = null;
         bool two = false;
-        bool OfAsker(Expr e) => e switch
-        {
-            PathExpr { Segs: [NameSeg head, ..] } p => head.Name != "at" && head.Name != t.Name && t.Lookup(head.Name) == null && p.Segs.All(s => s is NameSeg)
-                && !t.Columns.Any(c => c.Alias == head.Name) && !HasPart(t, head.Name),
-            MemberExpr m => OfAsker(m.Of),
-            _ => false,
-        };
         Column? OfRows(Expr e) => e is PathExpr { Segs: [NameSeg name] } && !_values.Has(name.Name) ? t.Lookup(name.Name) : null;
         static string Turned(string op) => op switch { "<" => ">", "<=" => ">=", ">" => "<", _ => "<=" };
         void Bound(Column of, string op, Expr asked)
@@ -1667,8 +1664,8 @@ public sealed partial class Workbook
         void Parts(Expr e)
         {
             if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
-            else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } over && OfRows(over.Left) is { } left && OfAsker(over.Right)) Bound(left, over.Op, over.Right);
-            else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } under && OfRows(under.Right) is { } right && OfAsker(under.Left)) Bound(right, Turned(under.Op), under.Left);
+            else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } over && OfRows(over.Left) is { } left && OfAsker(t, over.Right)) Bound(left, over.Op, over.Right);
+            else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } under && OfRows(under.Right) is { } right && OfAsker(t, under.Left)) Bound(right, Turned(under.Op), under.Left);
             else (rest ??= []).Add(e);
         }
         Parts(where);
@@ -1756,22 +1753,15 @@ public sealed partial class Workbook
         List<(Column Column, string Op, Expr Asked)>? bounds = null;
         List<CallExpr>? moments = null;
         List<Expr>? rest = null;
-        bool OfAsker(Expr e) => e switch
-        {
-            PathExpr { Segs: [NameSeg head, ..] } p => head.Name != "at" && head.Name != t.Name && t.Lookup(head.Name) == null && p.Segs.All(s => s is NameSeg)
-                && !t.Columns.Any(c => c.Alias == head.Name) && !HasPart(t, head.Name),
-            MemberExpr m => OfAsker(m.Of),
-            _ => false,
-        };
         Column? OfRows(Expr e) => e is PathExpr { Segs: [NameSeg name] } && !_values.Has(name.Name) ? t.Lookup(name.Name) : null;
         static string Turned(string op) => op switch { "<" => ">", "<=" => ">=", ">" => "<", _ => "<=" };
         void Parts(Expr e)
         {
             if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
-            else if (e is BinaryExpr { Op: "=" } same && OfRows(same.Left) is { } left && OfAsker(same.Right)) (equals ??= []).Add((left, same.Right));
-            else if (e is BinaryExpr { Op: "=" } other && OfRows(other.Right) is { } right && OfAsker(other.Left)) (equals ??= []).Add((right, other.Left));
-            else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } over && OfRows(over.Left) is { } of && OfAsker(over.Right)) (bounds ??= []).Add((of, over.Op, over.Right));
-            else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } under && OfRows(under.Right) is { } by && OfAsker(under.Left)) (bounds ??= []).Add((by, Turned(under.Op), under.Left));
+            else if (e is BinaryExpr { Op: "=" } same && OfRows(same.Left) is { } left && OfAsker(t, same.Right)) (equals ??= []).Add((left, same.Right));
+            else if (e is BinaryExpr { Op: "=" } other && OfRows(other.Right) is { } right && OfAsker(t, other.Left)) (equals ??= []).Add((right, other.Left));
+            else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } over && OfRows(over.Left) is { } of && OfAsker(t, over.Right)) (bounds ??= []).Add((of, over.Op, over.Right));
+            else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } under && OfRows(under.Right) is { } by && OfAsker(t, under.Left)) (bounds ??= []).Add((by, Turned(under.Op), under.Left));
             else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } or CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 }) (moments ??= []).Add((CallExpr)e);
             else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && (lasting.Args.Count == 1 || lasting.Args is [_, TextLit { Value: "next" }])) (moments ??= []).Add(lasting);
             else (rest ??= []).Add(e);
@@ -2517,7 +2507,10 @@ public sealed partial class Workbook
             && !IsColumnHere(table.Name, ctx) && !IsPartHere(table.Name, ctx),
         // (`after 開始`: what it is after is read where the formula stands, of the row asking, be its name a column of
         // these rows too. Found once for all, every row was told the first row after the first of them.)
-        CallExpr { Name: "after" or "before" or "around", IsAggregate: false, Args: [var than, ..] } => than is DateLit or DateTimeLit,
+        // So is `within`: written in it, or a value of the book (`within 猶予`, a column of the row asking, is another
+        // length for each row: found once, every row was told the count of the first. 2nd code review, E.)
+        CallExpr { Name: "after" or "before" or "around", IsAggregate: false, Args: [var than, ..] } c =>
+            than is DateLit or DateTimeLit && c.Args.Skip(1).All(within => SameForEveryRow(within, ctx)),
         CallExpr { Name: "during", IsAggregate: false } => false,
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
         // (What is added up of the table's own rows, `price > avg(price)`, `avg(price by kind)`, `prev(price)`: of the row
@@ -2527,6 +2520,17 @@ public sealed partial class Workbook
         CallExpr { IsAggregate: true, Name: not ("first" or "last") } inner =>
             (inner.Arg == null || OfItsRows(t, inner.Arg, ctx)) && (inner.Where == null || OfItsRows(t, inner.Where, ctx))
             && inner.By.All(by => t.Lookup(by) != null) && (inner.Sort == null || t.Lookup(inner.Sort) != null) && inner.Args.All(a => OfItsRows(t, a, ctx)),
+        _ => false,
+    };
+
+    // What is read where the formula stands and is the same whatever row asks: written in it, or a value of the book that
+    // no column of a row around is named as.
+    bool SameForEveryRow(Expr e, Ctx ctx) => e switch
+    {
+        NumberLit or TextLit or DateLit or DateTimeLit or SpanLit or MonthLit or BoolLit or EmptyLit => true,
+        UnaryExpr u => SameForEveryRow(u.Operand, ctx),
+        BinaryExpr b => SameForEveryRow(b.Left, ctx) && SameForEveryRow(b.Right, ctx),
+        PathExpr { Segs: [NameSeg name] } => _values.Has(name.Name) && !IsColumnHere(name.Name, ctx),
         _ => false,
     };
 

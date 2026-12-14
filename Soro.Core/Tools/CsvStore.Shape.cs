@@ -72,7 +72,9 @@ public sealed partial class CsvStore
     SheetChange? Unwritable(string? text)
     {
         if (string.IsNullOrEmpty(text) || ReadOnly) return null;
-        _strict ??= Encoding.GetEncoding(_file.Encoding.CodePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        // (Of the encoding the file is read in now: read again in another, what it can write is that one's. 2nd code review, G.)
+        if (_strict?.CodePage != _file.Encoding.CodePage)
+            _strict = Encoding.GetEncoding(_file.Encoding.CodePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
         try
         {
             _strict.GetByteCount(text);

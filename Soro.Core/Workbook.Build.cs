@@ -539,15 +539,32 @@ public sealed partial class Workbook
         // before 沈黙 when it stood before it in the book, and was told "read before it is made: it reads, in turn, what
         // reads it here" of a ring there was none of. Soro-Lab F0011.)
         // (And the table of a fit it names, with what the fit's formulas name: `where 吸光度 > 検量線.at(濃度)`.)
-        var through = new Queue<string>(named.Where(n => _values.Has(n) || _fits.Has(n)));
-        var seen = new HashSet<string>(through);
+        // (And what the columns named of a table named calculate from: `where 上限 > 1000` with `value 上限 =
+        // max(店舗別.合計)` reads what 店舗別's 合計 reads. Only the columns named, not all of the table's: a column it is not
+        // asked for may read this table, and the ring would be one there is none of. 2nd code review, F.)
+        var through = new Queue<string>(named);
+        var seen = new HashSet<string>();
+        var reached = new List<TableDecl>();
+        var followed = new HashSet<object>();
         while (through.Count > 0)
         {
-            string one = through.Dequeue();
-            IEnumerable<string> reads = _values.TryGetValue(one, out var slot) ? Names(slot.Decl.Formula.Root)
-                : _fits.Quietly(one) is { Decl: var fit } ? new[] { fit.Y, fit.X, fit.Where, fit.Weight }.OfType<Formula>().SelectMany(f => Names(f.Root)).Append(fit.Source) : [];
-            foreach (var name in reads)
-                if (named.Add(name) && (_values.Has(name) || _fits.Has(name)) && seen.Add(name)) through.Enqueue(name);
+            while (through.TryDequeue(out var one))
+            {
+                if (!seen.Add(one)) continue;
+                if (_tables.TryGetValue(one, out var table))
+                {
+                    for (var d = table.Decl; d != null && !under.Contains(d) && !reached.Contains(d); d = d.SourceTable is { } s && _tables.TryGetValue(s, out var from) ? from.Decl : null)
+                        reached.Add(d);
+                    continue;
+                }
+                IEnumerable<string> reads = _values.TryGetValue(one, out var slot) ? Names(slot.Decl.Formula.Root)
+                    : _fits.Quietly(one) is { Decl: var fit } ? new[] { fit.Y, fit.X, fit.Where, fit.Weight }.OfType<Formula>().SelectMany(f => Names(f.Root)).Append(fit.Source) : [];
+                foreach (var name in reads) { named.Add(name); through.Enqueue(name); }
+            }
+            foreach (var d in reached)
+                foreach (var c in d.Cols)
+                    if (c.Formula != null && named.Contains(c.Name) && followed.Add(c))
+                        foreach (var name in Names(c.Formula.Root).Concat((c.ByPart ?? []).SelectMany(f => Names(f.Root)))) { named.Add(name); through.Enqueue(name); }
         }
         return [.. named.Select(n => _tables.GetValueOrDefault(n)).OfType<TableData>().Where(r => !under.Contains(r.Decl)).Distinct()];
     }

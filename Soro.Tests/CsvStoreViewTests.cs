@@ -176,6 +176,23 @@ public class CsvStoreViewTests
         Assert.Equal((false, false), store.Said);
     }
 
+    [Fact]
+    public void What_can_be_typed_is_what_the_encoding_the_file_is_read_in_now_can_write()
+    {
+        // (Checked first in UTF-8, the check stayed UTF-8's after the file was read again as Shift_JIS: an emoji was
+        // taken, and written as '?'. 2nd code review, G.)
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var path = Path.Combine(TestDirs.New(), "data.csv");
+        File.WriteAllText(path, "id,name\n1,apple\n", new UTF8Encoding(false));
+        var store = CsvStore.Open(path);
+        Assert.True(store.SetCell(0, 1, "😀").Ok);
+        store.Revert();
+        Assert.True(store.ReadAs("shift_jis", null).Ok);
+        Assert.False(store.SetCell(0, 1, "😀").Ok);
+        Assert.True(store.ReadAs("utf-8", null).Ok);
+        Assert.True(store.SetCell(0, 1, "😀").Ok);
+    }
+
     [Theory]
     [InlineData('\t', "data.tsv")]
     [InlineData(';', "data.csv")]

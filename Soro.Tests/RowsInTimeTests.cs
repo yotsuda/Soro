@@ -57,9 +57,13 @@ public class RowsInTimeTests
           col lastOther = last(t where kind != mine after when within 10min).id
           col after = count(t after when)
           col first = first(t where kind = "c" after when within 10min).id
-          - 2027-01-01 00:00:00, a
-          - 2027-01-01 00:33:20, b
-          - 2030-01-01 00:00:00, c
+          col grace : timespan
+          col lastIn = last(t after 2027-01-01 00:00:00 within grace).id
+          col countIn = count(t after 2027-01-01 00:00:00 within grace)
+          col countInA = count(t where kind = "a" after 2027-01-01 00:00:00 within grace)
+          - 2027-01-01 00:00:00, a, 1min
+          - 2027-01-01 00:33:20, b, 20min
+          - 2030-01-01 00:00:00, c, 5min
         """;
 
     [Theory]
@@ -116,6 +120,13 @@ public class RowsInTimeTests
             Assert.Equal(about.FirstOrDefault(r => r.Kind != mine && r.N + 1 > 3)?.Id ?? "", Cell(asks, i, "firstOther"));
             Assert.Equal(rows.LastOrDefault(r => r.Kind != mine && r.At > whens[i] && r.At <= whens[i].AddMinutes(10))?.Id ?? "", Cell(asks, i, "lastOther"));
             Assert.Equal(rows.FirstOrDefault(r => r.Kind == "c" && r.At > whens[i] && r.At <= whens[i].AddMinutes(10))?.Id ?? "", Cell(asks, i, "first"));
+            // (`within` a column of the row that asks: a length of its own for each row, not the first row's for all. 2nd code review, E.)
+            var start = new DateTime(2027, 1, 1);
+            var grace = new[] { TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(20), TimeSpan.FromMinutes(5) }[i];
+            var graced = rows.Where(r => r.At > start && r.At <= start + grace).ToList();
+            Assert.Equal(graced.LastOrDefault()?.Id ?? "", Cell(asks, i, "lastIn"));
+            Assert.Equal(Number(graced), Cell(asks, i, "countIn"));
+            Assert.Equal(Number(graced.Where(r => r.Kind == "a")), Cell(asks, i, "countInA"));
         }
     }
 
