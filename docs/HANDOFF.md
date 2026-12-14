@@ -32,7 +32,7 @@
 
 **次にすること**
 
-- **Soro-Lab の `feedback/open/`**: F0003（再現しなかった。顧客のログで何が 7 だったかを、書いたセッションに聞くか、同じ形のログで試す）、F0004（`near 時刻 within 100ms`: 前後どちらでも。文法を足す。`AfterOrBefore`・`KeptInTime`・`ScalingProbeTests`・手引き・色付け）、F0008 の 2（1 行目が `{` だけのログを inspect で言う）。
+- **Soro-Lab の `feedback/open/`**: F0003（再現しなかった。顧客のログで何が 7 だったかを、書いたセッションに聞くか、同じ形のログで試す）、F0004（`near 時刻 within 100ms`: 前後どちらでも。文法を足す。`AfterOrBefore`・`KeptInTime`・`ScalingProbeTests`・手引き・色付け）、F0008 の 2（1 行目が `{` だけのログを inspect で言う）、F0009（所見のページを、数字を展開した Markdown として取り出す。グラフは画像で。2026-12-14 の作業の途中に足された項目で、まだ読んだだけ: `soro_readBook` の `page:` か `soro_export` の `.md` か、形を決める所から）。
 - **レビューの残り**（DESIGN §11.176 の「直していないもの」）: いちばん重いのは、保存・書き出し・solve を言語サーバーの同期ハンドラから外すこと（その間 didChange も shutdown も塞がる）。roots の見張りの fail-open は、roots の廃止と一緒に決める（下の「判断待ち」）。
 - **ランダム編集の番号 66**（`stock-2.soro`、手順 4,6,17,19,20,21）: 自分を読む本で、誤りの種類（SR216 か SR305）が計算の順で分かれる。67 までは使った。
 - `editors/vscode/package.json` の `version` は 0.1.0 のまま（タグから合わせる決まり）。手元で作った VSIX は 0.1.0 になり、Marketplace の 0.2.0 より古く見える: 手元で入れて試すときに困るなら、決まりを変える。
