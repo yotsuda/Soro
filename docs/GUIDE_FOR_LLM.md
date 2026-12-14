@@ -411,6 +411,7 @@ number, a time or a length copied from a table.
 | the rows of a table | `{{ 明細 }}`, `{{ 明細 where 金額 > 100万円 }}` |
 | some of its columns, in this order | `{{ 明細 show 品目, 金額 where 金額 > 100万円 }}` |
 | a formula as a column, named or not | `{{ 明細 show 時刻, left(内容, 200), n = len(内容) }}` |
+| a heading of any words, of rows listed | `{{ 振り子 show "糸の長さ L / m" = text(L, "0.00"), "T² / s²" = T2 }}` |
 | what adds the rows up, alone: one row | `{{ 明細 show 件数 = count(), 合計 = sum(金額) where 金額 > 100万円 }}` |
 | the largest, the first few | `sort 金額 desc` and `top 5` after it, as under a table |
 | groups | `{{ 全体 show 件数 = count() by 発信 having 件数 > 1000 }}` |

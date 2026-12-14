@@ -243,6 +243,17 @@ public class SmallThingsOfMeasuringTests
     }
 
     [Fact]
+    public void A_table_a_page_quotes_has_headings_of_any_words_in_quotes()
+    {
+        var wb = new Workbook("table t\n  key L\n  col L : m\n  col T2\n  - 0.2, 0.81\n  - 0.3, 1.21\n\npage p\n  ```md\n  {{ t show \"糸の長さ L / m\" = text(L, \"0.00\"), \"T² / s²\" = T2, L }}\n\n  {{ t show \"n\" = count() by L }}\n  ```\n", TestDirs.New());
+        string page = CsvExport.Page(wb, wb.Decl.Pages[0]);
+        Assert.Contains("| 糸の長さ L / m | T² / s² | L |", page);
+        Assert.Contains("| 0.20 | 0.81 | 0.2 m |", page);
+        // (Of groups, a name: said how.)
+        Assert.Contains(wb.QuoteFindings(), d => d.Code == "SR257" && d.Message.Contains("a heading in quotes is for rows listed"));
+    }
+
+    [Fact]
     public void Several_values_are_asked_with_commas_between_them()
     {
         var wb = new Workbook("value a = 2.5\nvalue b = a * 3\n", TestDirs.New());

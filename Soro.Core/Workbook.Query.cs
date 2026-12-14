@@ -904,13 +904,16 @@ public sealed partial class Workbook
             if (name.Length == 0) { said = $"a column is missing after `{t.Name} show`: write `{t.Name} show A, B`"; return false; }
             if (t.Find(name) is null && !Regex.IsMatch(name, @"^distinct\s", RegexOptions.IgnoreCase) && !Lexer.IsName(name))
             {
-                var named = Regex.Match(name, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
+                // (A heading in quotes, `"糸の長さ L / m" = text(L, "0.00")`: any words, for a table a page quotes. A name
+                // was all that could stand there, `長さ_m`, and the headings were put right in the Markdown by hand after.
+                // Soro-Lab F0034.)
+                var named = Regex.Match(name, @"^(?:(?<n>[\p{L}_][\p{L}\p{Nd}_]*)|""(?<n>[^""]+)"")\s*=(?!=)\s*(?<f>.+)$", RegexOptions.Singleline);
                 Formula formula;
-                try { formula = ExprParser.Parse(named.Success ? named.Groups[2].Value : name); }
+                try { formula = ExprParser.Parse(named.Success ? named.Groups["f"].Value : name); }
                 catch (SyntaxException ex) { said = $"cannot read '{name}': {ex.Message}"; return false; }
                 // (What only cuts a column, `left(firstLine(内容), 150)`, is headed by the column: a table of a page was
                 // headed by the formula. Not where the column is shown beside it, or twice so. DESIGN.md §11.140.)
-                string heading = named.Success ? named.Groups[1].Value : name;
+                string heading = named.Success ? named.Groups["n"].Value : name;
                 if (!named.Success && CutOf(formula.Root) is { } cut && t.Find(cut) != null && only.All(c => c.Name != cut) && !TopLevelParts(list).Any(n => n.Trim() == cut)) heading = cut;
                 var shown = new Column(heading, ColumnKind.Data) { Shows = formula };
                 made.Add((shown, formula));
@@ -1900,6 +1903,9 @@ public sealed partial class Workbook
         (string Name, Formula Formula)? Named(string item, out string? wrong)
         {
             wrong = null;
+            // (A heading in quotes is of rows listed: a group's is a name, which `sort` and `having` say, and the pivot
+            // the answer gives is written with.)
+            if (Regex.IsMatch(item, @"^\s*""[^""]*""\s*=(?!=)")) { wrong = $"`{item.Trim()}`: a heading in quotes is for rows listed, `TABLE show \"…\" = FORMULA`; of groups, write a name, `件数 = count()`"; return null; }
             var named = Regex.Match(item, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s*=(?!=)\s*(.+)$");
             string formula = named.Success ? named.Groups[2].Value : item;
             // (`by 実行.jobId`: jobId, the name a book gives it too, `rows jobId = 実行.jobId`. DESIGN.md §11.108.)

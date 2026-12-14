@@ -43,6 +43,7 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[book]` A check of the book that does not hold in a scenario is said as that, SR252 as information (it was
   "the book does not calculate", a warning); the table `scenarios` has a row `checks hold`. A page quotes a value
   as a scenario has it: `{{ g in 外れ値も入れた場合 }}`.
+- `[book]` Rows listed with `show` take a heading of any words in quotes: `{{ 振り子 show "糸の長さ L / m" = text(L, "0.00") }}`.
 - `[mcp]` `soro_query` answers several expressions with commas between them (`傾き, g`). The claims of the texts
   are counted when an answer showed only the lines that changed.
 - `[mcp]` **`soro_editRows` took out the next row too** when the same row was deleted twice in a call (and more
