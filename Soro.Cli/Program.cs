@@ -13,6 +13,8 @@ const string usage = """
     soro inspect FILE.csv              what each column of a CSV file holds (or "FOLDER/*.log": the files a pattern finds, together)
     soro export BOOK.soro [OUT.xlsx]    an Excel workbook that calculates the same: formulas, not results
                                         (--force: write over a file there that Soro did not write as it is)
+    soro export BOOK.soro [OUT] --tab NAME   one tab alone: a page as Markdown (.md), what it quotes put in;
+                                        a table or a view as a CSV file of its values (default: BOOK-NAME.md, BOOK-NAME.csv)
     soro solve BOOK.soro [NAME] [--dry]  solve a `solve` block: the values found are written into the book (--dry: shown only)
     soro --version
     """;
@@ -37,7 +39,7 @@ if (args is ["--version"])
     "explain" => (2, 2, [("--in", true)]),
     "query" => (2, 2, [("--in", true), ("--places", false)]),
     "inspect" => (1, 1, []),
-    "export" => (1, 2, [("--force", false)]),
+    "export" => (1, 2, [("--force", false), ("--tab", true)]),
     "solve" => (1, 2, [("--dry", false)]),
     _ => null,
 };
@@ -62,7 +64,7 @@ for (int i = 1; i < args.Length; i++)
     else if (i + 1 < args.Length) said[option.Name] = args[++i];
     else
     {
-        Console.Error.WriteLine(option.Name == "--in" ? "--in takes the name of a scenario or the title of a test" : "--rows takes a number, 0 or more");
+        Console.Error.WriteLine(option.Name == "--in" ? "--in takes the name of a scenario or the title of a test" : option.Name == "--tab" ? "--tab takes the name of a page, a table or a view of the book" : "--rows takes a number, 0 or more");
         return 2;
     }
 }
@@ -96,6 +98,21 @@ try
 
     if (args[0] == "export")
     {
+        // (`--tab 所見`: that tab alone, a page as Markdown or a table as CSV. Soro-Lab F0009.)
+        if (said.TryGetValue("--tab", out var tab))
+        {
+            var of = Workbook.Load(file);
+            if (!TabExport.Tabs(of).Contains(tab!)) { Console.Error.WriteLine($"Not exported: the book has no table, view or page '{tab}'. It has: {string.Join(", ", TabExport.Tabs(of))}."); return 2; }
+            bool page = TabExport.Pages(of).Contains(tab!);
+            var to = Path.GetFullPath(given.ElementAtOrDefault(1) ?? TabExport.PathOf(of, file, tab!));
+            if (!to.EndsWith(page ? ".md" : ".csv", StringComparison.OrdinalIgnoreCase)) { Console.Error.WriteLine($"Not exported: '{tab}' is a {(page ? "page: the output must be an .md file" : "table: the output must be a .csv file")}, not {Path.GetFileName(to)}."); return 2; }
+            var written = TabExport.Write(of, file, tab!, to, said.ContainsKey("--force"));
+            if (written.Exists != null) { Console.Error.WriteLine(Exported.NotOurs(written.Exists) + " Give --force to write over it."); return 1; }
+            if (written.Path == null) { Console.Error.WriteLine($"Not exported: {written.Error}"); return 1; }
+            Console.WriteLine(written.Page ? $"{written.Path}: the page '{tab}' as Markdown" : $"{written.Path}: {written.Rows:N0} rows of '{tab}'");
+            foreach (var finding in written.Findings ?? []) Console.WriteLine("note: " + TextReport.Finding(finding));
+            return 0;
+        }
         // (What is written is a workbook, and only a workbook is written over: `export book.soro data.csv --force` put one
         // where the data was.)
         var target = Path.GetFullPath(given.ElementAtOrDefault(1) ?? Path.ChangeExtension(file, ".xlsx"));

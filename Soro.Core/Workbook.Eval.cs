@@ -1210,6 +1210,8 @@ public sealed partial class Workbook
                 return Err("SR303", $"`within` takes a length of time (`{c.Name} … within 2min`), but '{ctx.Formula.Slice(c.Args[1])}' is none");
             within = span;
         }
+        // (`around … within 100ms`: on either side of it, and at it.)
+        if (c.Name == "around") return BoolValue.Of(at - moment.Value <= within && moment.Value - at <= within);
         return BoolValue.Of(c.Name == "after" ? at > moment && (within == null || at <= moment + within) : at < moment && (within == null || at >= moment - within));
     }
 
@@ -1229,7 +1231,7 @@ public sealed partial class Workbook
         void Parts(Expr e)
         {
             if (e is BinaryExpr { Op: "and" } both) { Parts(both.Left); Parts(both.Right); }
-            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } moment) (moments ??= []).Add(moment);
+            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } or CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 }) (moments ??= []).Add((CallExpr)e);
             else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && (lasting.Args.Count == 1 || lasting.Args is [_, TextLit { Value: "next" }])) (moments ??= []).Add(lasting);
             else (rest ??= []).Add(e);
         }
@@ -1294,7 +1296,12 @@ public sealed partial class Workbook
                 within = span.Ticks;
             }
             // (After: later than it, and no later than so long after it. Before: earlier, and no earlier than so long before.)
-            if (said.Name == "after")
+            if (said.Name == "around")
+            {
+                if (at.Ticks >= long.MinValue + within) from = Math.Max(from, Upto(rows.Ticks, at.Ticks - within));
+                if (at.Ticks <= long.MaxValue - within) to = Math.Min(to, Past(rows.Ticks, at.Ticks + within));
+            }
+            else if (said.Name == "after")
             {
                 from = Math.Max(from, Past(rows.Ticks, at.Ticks));
                 if (within >= 0 && at.Ticks <= long.MaxValue - within) to = Math.Min(to, Past(rows.Ticks, at.Ticks + within));
@@ -1541,7 +1548,7 @@ public sealed partial class Workbook
             else if (e is BinaryExpr { Op: "=" } other && OfRows(other.Right) is { } right && OfAsker(other.Left)) (equals ??= []).Add((right, other.Left));
             else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } over && OfRows(over.Left) is { } of && OfAsker(over.Right)) (bounds ??= []).Add((of, over.Op, over.Right));
             else if (e is BinaryExpr { Op: "<" or "<=" or ">" or ">=" } under && OfRows(under.Right) is { } by && OfAsker(under.Left)) (bounds ??= []).Add((by, Turned(under.Op), under.Left));
-            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } moment) (moments ??= []).Add(moment);
+            else if (e is CallExpr { Name: "after" or "before", IsAggregate: false, Args.Count: 1 or 2 } or CallExpr { Name: "around", IsAggregate: false, Args.Count: 2 }) (moments ??= []).Add((CallExpr)e);
             else if (e is CallExpr { Name: "during", IsAggregate: false } lasting && (lasting.Args.Count == 1 || lasting.Args is [_, TextLit { Value: "next" }])) (moments ??= []).Add(lasting);
             else (rest ??= []).Add(e);
         }
@@ -1612,7 +1619,12 @@ public sealed partial class Workbook
                     if (Eval(said.Args[1], ctx) is not SpanValue { S: var span } || span < TimeSpan.Zero) return null;
                     within = span.Ticks;
                 }
-                if (said.Name == "after")
+                if (said.Name == "around")
+                {
+                    if (at.Ticks >= long.MinValue + within) since = Math.Max(since, at.Ticks - within);
+                    if (at.Ticks <= long.MaxValue - within) until = Math.Min(until, at.Ticks + within);
+                }
+                else if (said.Name == "after")
                 {
                     if (at.Ticks == long.MaxValue) return [];
                     since = Math.Max(since, at.Ticks + 1);
@@ -2023,7 +2035,7 @@ public sealed partial class Workbook
         ErrorValue Count(string usage) => Err("SR216", $"write {usage}");
 
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
-        if (c.Name is "after" or "before" && c.Args.Count is 1 or 2) return AfterOrBefore(c, ctx);
+        if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count == 2) return AfterOrBefore(c, ctx);
         if (c.Name == "during" && (c.Args.Count == 1 || c.Args is [_, TextLit { Value: "next" }])) return During(c, ctx);
         if (c.Name == "rowOf") return RowAround(c, ctx);
         if (c.Name == "above") return LineAbove(c, ctx);
@@ -2223,7 +2235,7 @@ public sealed partial class Workbook
             && !IsColumnHere(table.Name, ctx) && !IsPartHere(table.Name, ctx),
         // (`after 開始`: what it is after is read where the formula stands, of the row asking, be its name a column of
         // these rows too. Found once for all, every row was told the first row after the first of them.)
-        CallExpr { Name: "after" or "before", IsAggregate: false, Args: [var than, ..] } => than is DateLit or DateTimeLit,
+        CallExpr { Name: "after" or "before" or "around", IsAggregate: false, Args: [var than, ..] } => than is DateLit or DateTimeLit,
         CallExpr { Name: "during", IsAggregate: false } => false,
         CallExpr { IsAggregate: false, Arg: null, Where: null, By.Count: 0, Sort: null } call => call.Args.All(a => OfItsRows(t, a, ctx)),
         // (What is added up of the table's own rows, `price > avg(price)`, `avg(price by kind)`, `prev(price)`: of the row

@@ -213,7 +213,7 @@ public sealed partial class Workbook
         return t.Columns.FirstOrDefault(c => !Asks(c) && Times(c)) ?? t.Columns.FirstOrDefault(c => Asks(c) && Times(c));
     }
 
-    [GeneratedRegex(@"\b(after|before|during)\b")]
+    [GeneratedRegex(@"\b(after|before|during|around)\b")]
     private static partial Regex AsksTime();
 
     // The questions that are no formula, as the question is read and as it is checked before the book is (`Unreadable`):

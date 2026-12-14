@@ -72,6 +72,7 @@ public class ScalingProbeTests
         ("first after within", "  col a = first(t where kind = \"b\" after at within 1min).at\n", ""),
         ("count before", "  col a = count(t before at)\n", ""),
         ("count after within", "  col a = count(t after at within 1min)\n", ""),
+        ("around within", "  col a = count(t around at within 1min)\n  col b = any(t where kind = \"b\" around at within 1s)\n  col c = sum(t.qty where kind = \"a\" around at within 1min)\n", ""),
         ("any all", "  col a = any(t where price > 990)\n", "check all(t where price > 0, qty >= 0)\n"),
         ("text", "  col a = msg has \"failed\"\n  col b = len(msg)\n  col c = match(msg, \"(\\d+)$\")\n  col d = shape(msg)\n  col e = leftOf(msg, \" \")\n", ""),
         ("count distinct shapes", "  col s = shape(msg)\n  col n = count(id by s)\n", ""),

@@ -7761,3 +7761,42 @@ UiPath のログ（`F:\tmp\Logs`）。`tasks:logs` だけを読み、以前の�
 - `ExportedTests.A_file_Soro_wrote_is_written_over…` がまれに落ちる件（§11.129 の後に 1 度、今回 1 度）: 書いたファイルの控え（`exported.tsv`）を読むとき、ほかが控えを書いている一瞬に当たると、空として読んで「Soro が書いたものでない」と言っていた。書く側と同じに待つ。実物でも、書き出しが 2 つ重なると起きえた。
 - **残った食い違い 1 つ**（番号 66、`samples/fixed/stock-2.soro`、手順 4,6,17,19,20,21）: 自分を読む本（`stock` の列が、`stock` から作った表を `after` で尋ねる）で、値が SR216（時刻の列が無い）か SR305（自分に依る）かが、計算の順で分かれる。どちらも誤りを言い、数は出ない。時刻の列を探すのにセルを読む（`TimeColumn`）ことから来る。直していない。
 
+
+### 11.177 c01 の残り: `around … within`、`{` だけで終わる行、ページを Markdown で（2026-12-14）
+
+Soro-Lab の `feedback/open/` に残っていた 4 件（F0004、F0008 の 2、F0009、F0003）。
+
+**F0004: 集計の中の `around ROW within 100ms`**
+
+- 「前でも後でも X 以内」は `any(T where … after 時刻 within 100ms) or any(T where … before 時刻 within 100ms)` と 2 度書かれていた（c01 で 3 つの列）。しかも `after`・`before` は「より後」「より前」なので、ちょうど同じ時刻の行が抜ける。
+- 語は、指摘の `near` でなく **`around`**: 問いと表の `TABLE around MOMENTS within 30s` と同じ意味（その時刻の前後、両端を含む）なので、同じ語にした。1 つの意味に 2 つの語を作らない。
+- 書ける所は、**集計の括弧の中**（`after`・`before`・`during` と並べて、`where` とどの順でも）: `any(update where 内容 has "canceled" around 時刻 within 100ms)`、`count(t around 開始 within 1s)`。表と問いの `where` の終わりには書けない: そこには前からの `around`（時刻をいくつも取り、`before 10s after 3min` も言える）があり、同じ語が 2 通りに読まれる。
+- `within` は必ず書く（無ければ読むときに断って、書き方と、前後で長さが違うときの `after 時刻 - 2s before 時刻 + 5min` を言う）。集計の中で `around X before 2s after 5min` は読まない: 続く `before`・`after` は、もう 1 つの条件として読まれる語。
+- 両端を含み、その時刻ちょうどの行も含む。だから、表が自分自身を尋ねると（`col n = count(t around 時刻 within 1min)`）その行自身も数に入る。問いの `around` が、その時刻の行も見せるのと同じ。
+- 作りは `after`・`before` と同じ 3 つの道（1 行ずつの `AfterOrBefore`、時刻の順に並べて区間を引く `KeptInTime`、等しい列と一緒の `KeptByAsker`）。`ScalingProbeTests` の「around within」は 4,000 行と 16,000 行で 4.5 倍（行数に比例）。`RowsInTimeTests` で、1 行ずつ数えた答えと突き合わせてある。
+- Excel へは、`after`・`before` と同じく値で書く。
+
+**F0008 の 2: 時刻の行が `{` だけで終わるログ**
+
+- Update Service のログの Error は、時刻の行が `… [Error] {` で終わり、JSON が次の行から続く。`shape(firstLine(内容))` は 86 件を `{` の 1 組にした。
+- `soro_inspectFile`（と `soro inspect`）が、種類の一覧の下で言う: 「3 of 9 lines with a time end in `{` alone (the first: line 3) …」。そういう行の `firstLine(内容)` は `{` であること、下の行を読む書き方（`match(内容, "message\x22: *\x22([^\x22]*)")`、`内容 has "…"`）を添える。`[` で終わる行も同じ。数えるのは `LogShapes.Of`（種類を数えるのと同じ 1 度の走査）。
+- しなかったこと: `overview` で同じことを言うこと（inspect で先に分かる）。JSON の本文から値を取る関数（`match` で取れる。求められてもいない）。
+
+**F0009: ページを Markdown として取り出す**
+
+- ページを Slack へ送るのに、AI が `soro_readBook` の答えからページの部分を抜き、行の頭の `| ` を外して書き写していた（そのとき 1 行足し、表の列を縮めた）。
+- 書き出しそのものは、プレビューの Export ボタンにあった（`soro/exportTab`: ページは Markdown、表とビューは CSV）。AI と CLI から呼べなかっただけ。核に `TabExport` を置き、3 つの入口が同じものを呼ぶ:
+  - MCP: `soro_export` に **`tab`**（ページ・表・ビューの名前）。ページは `BOOK-ページ.md`、表は `BOOK-表.csv`（`output` で場所）。`output` が `.md` で `tab` が無ければ、ページが 1 つの本ではそのページ。
+  - CLI: `soro export BOOK [OUT] --tab NAME`。
+  - 言語サーバー: 前からの `soro/exportTab`（中身を `TabExport` に移した）。
+- **MCP の答えは、書いた Markdown そのものを最後に付ける**（「send it on as it is」）。ファイルを読み直す 1 手が要らず、写すときに手が入らない。`{{ check … show "件" }}` の `30 件 ✓` もそのまま。
+- ページの引用に答えられなかったもの（SR257）・成り立たない主張（SR264）があれば、答えの頭で言う: 送る前に直すもの。
+- ページでない名前に `.md`、表に `.md` などは断る（拡張子で中身を決めない。名前が何であるかで決まる）。本が読むファイルの上には書かない。Soro が書いたのでないファイルの上には、`overwrite` と言われるまで書かない（ほかの書き出しと同じ）。
+- **`soro_readBook` に `page:` は足さなかった**: 取り出す道を 1 つにする。書き出しが本文を返すので、読むだけの道は要らない。
+- **グラフの画像はまだ**。ページが `{{ CHART }}` で引くグラフは、今は読み返したときと同じ数字の表（`**chart: 名前**` の下）で書かれ、答えが「絵はファイルに無い」と言う。画像にするには、グラフを描くコード（今はプレビューの `grid.js` だけにある）をサーバー側に持ち、PNG にするには文字を描けるラスタライザ（新しい依存。SkiaSharp など）が要る。SVG だけなら依存なしで書けるが、Slack は SVG を絵として見せない。依存を足すかは利用者の判断（HANDOFF の「判断待ち」）。
+
+**F0003: 再現したのは別のもの（直していない）**
+
+- 指摘の式 `count(robot where … and not any(update_worker where … after 時刻 - 1s before 時刻 + 1s))` で、内側の `時刻` が尋ねる側（robot）の行のものであることは §11.176 で確かめた。指摘の「7」が違っていた理由として、合成のデータで再現できたものが 1 つある: **ゾーンの違う 2 つの表の時刻を、`after`・`before`（`around`・`during` も、表をまたぐ比較も引き算も）は文字盤のまま比べる**。robot が `+09:00`、相手が `Z` で書かれていると、同じ瞬間の行は 9 時間離れて見え、見つからない。9 時間ずれた別の行が当たることもある（数は合って、行が違う）。知らせは何も出ない。`全体`（元をいくつも読む表）の中では §11.149・§11.176 で揃うので、`全体 around …` で見ると正しく、「`around` で見て初めて分かった」と合う。c01 の本は手元に無く、これが「7」の原因だったとは確かめていない。
+- 直し方は、時刻の読み方の決まり（§11.102「時刻は時計が示すとおりに読む」）に触れるので、利用者に案を見せてから（HANDOFF の「判断待ち」）。
+

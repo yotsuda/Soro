@@ -379,34 +379,12 @@ public sealed partial class Server
     {
         if (Find(p) is not { Book: { } book } doc) return new { error = "The book is not open." };
         var asked = p.TryGetProperty("tab", out var named) ? named.GetString() : null;
-        var views = Variants.Views(book).ToList();
-        if (string.IsNullOrEmpty(asked))
-            return new { tabs = book.Tables.Select(t => t.Name).Concat(views.Select(v => v.Name)).Concat(book.Decl.Pages.Select(g => g.Name)).ToArray() };
-        var table = book.FindTable(asked);
-        var view = table == null ? views.FirstOrDefault(v => v.Name == asked) : null;
-        var page = table == null && view == null ? book.Decl.Pages.FirstOrDefault(g => g.Name == asked) : null;
-        if (table == null && view == null && page == null) return new { error = $"The book has no table, view or page '{asked}'." };
-        var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target
-            : Path.Combine(Path.GetDirectoryName(doc.Path) ?? ".", $"{Path.GetFileNameWithoutExtension(doc.Path)}-{asked}.{(page != null ? "md" : "csv")}");
-        try
-        {
-            // Never over a file the book reads: that would be its data written over with what was made of it.
-            if (book.DataFiles.Any(f => string.Equals(Path.GetFullPath(f), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)))
-                return new { error = $"{Path.GetFileName(path)} is a file the book reads: it is not written over. Choose another name." };
-            if (!Overwrite(p) && !Exported.MayWrite(path)) return new { exists = Path.GetFullPath(path) };
-            if (page != null)
-            {
-                CsvExport.WritePage(book, page, path);
-                return new { path };
-            }
-            bool guard = p.TryGetProperty("guardFormulas", out var g) && g.ValueKind == JsonValueKind.True;
-            int rows = table != null ? CsvExport.Write(book, table, path, guard) : CsvExport.Write(view!, path, guard);
-            return new { path, rows };
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return new { error = e.Message };
-        }
+        if (string.IsNullOrEmpty(asked)) return new { tabs = TabExport.Tabs(book) };
+        bool guard = p.TryGetProperty("guardFormulas", out var g) && g.ValueKind == JsonValueKind.True;
+        var written = TabExport.Write(book, doc.Path, asked, p.TryGetProperty("path", out var given) ? given.GetString() : null, Overwrite(p), guard);
+        if (written.Error != null) return new { error = written.Error };
+        if (written.Exists != null) return new { exists = written.Exists };
+        return written.Page ? new { path = written.Path } : (object)new { path = written.Path, rows = written.Rows };
     }
 
     /// <summary>

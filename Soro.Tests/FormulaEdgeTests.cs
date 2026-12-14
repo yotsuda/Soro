@@ -193,6 +193,56 @@ public class FormulaEdgeTests
     }
 
     [Fact]
+    public void Around_within_in_an_aggregate_is_the_rows_no_further_than_that_on_either_side()
+    {
+        // (Soro-Lab F0004: written twice, `any(… after 時刻 within …) or any(… before 時刻 within …)`, which also leaves
+        // out a row of the very time.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "robot.csv"), "時刻,内容\n2027-01-01 10:00:00,timeout\n2027-01-01 11:00:00,timeout\n2027-01-01 12:00:00,timeout\n2027-01-01 13:00:00,timeout\n");
+        File.WriteAllText(Path.Combine(dir, "uw.csv"), "時刻,内容\n2027-01-01 09:59:59.950,cancel\n2027-01-01 11:00:00.100,cancel\n2027-01-01 12:00:00,cancel\n2027-01-01 13:00:00.101,cancel\n");
+        var wb = new Workbook("table robot from robot.csv\n  col 近く = any(uw where 内容 has \"cancel\" around 時刻 within 100ms)\n  col 数 = count(uw around 時刻 within 1h)\ntable uw from uw.csv\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var robot = wb.FindTable("robot")!;
+        Assert.Equal(["true", "true", "true", "false"], Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(robot, r, robot.Find("近く")!)).Trim()));
+        // (A row an hour away to the tick is among them; one a tenth of a second further is not.)
+        Assert.Equal(["1", "2", "2", "2"],Enumerable.Range(0, 4).Select(r => wb.Format(wb.GetCell(robot, r, robot.Find("数")!)).Trim()));
+        // (In a question, within the brackets of an aggregate; the question's own `around` stays what it was.)
+        Assert.EndsWith("=> 3", wb.Query("count(robot where any(uw around 時刻 within 100ms))"));
+        Assert.Contains("2 rows", wb.Query("uw around 2027-01-01 11:30:00 within 31min"));
+        // (How far is always said; and what is no length of time is no `within`.)
+        var none = Assert.Throws<SyntaxException>(() => ExprParser.Parse("count(uw around 時刻)"));
+        Assert.Contains("around 時刻 within 100ms", none.Message);
+        var wrong = new Workbook("table robot from robot.csv\n  col 数 = count(uw around 時刻 within 3)\ntable uw from uw.csv\n", dir);
+        Assert.Equal("SR303", Assert.IsType<ErrorValue>(wrong.GetCell(wrong.FindTable("robot")!, 0, wrong.FindTable("robot")!.Find("数")!)).Code);
+    }
+
+    [Fact]
+    public void A_log_whose_lines_with_a_time_end_in_a_bracket_alone_is_said_so_when_it_is_looked_at()
+    {
+        // (Soro-Lab F0008: the errors of a log were a line with the time and `{`, the JSON under it; by the first line of
+        // each they were one group, `{`.)
+        var dir = TestDirs.New();
+        var log = new System.Text.StringBuilder();
+        for (int i = 0; i < 6; i++)
+        {
+            log.Append($"2027-01-01 10:00:0{i}.000 [Info] started job {i}\n");
+            if (i % 2 == 1) log.Append($"2027-01-01 10:00:0{i}.500 [Error] {{\n  \"message\": \"Request to host{i} failed\",\n  \"code\": 500\n}}\n");
+        }
+        File.WriteAllText(Path.Combine(dir, "worker.log"), log.ToString());
+        string said = Inspector.Describe(Path.Combine(dir, "worker.log"));
+        Assert.Contains("3 of 9 lines with a time end in `{` alone (the first: line 3)", said);
+        // (What it says to write reads the lines under the bracket.)
+        var format = System.Text.RegularExpressions.Regex.Match(said, "(?m)^  (format|pattern) .*$").Value;
+        var wb = new Workbook($"table w from worker.log\n{format}\n  col 文 = match(内容, \"message\\x22: *\\x22([^\\x22]*)\")\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var w = wb.FindTable("w")!;
+        Assert.Equal("Request to host1 failed", wb.Format(wb.GetCell(w, 2, w.Find("文")!)).Trim());
+        // (A log with none says nothing of it.)
+        File.WriteAllText(Path.Combine(dir, "plain.log"), "2027-01-01 10:00:00.000 [Info] a {x}\n2027-01-01 10:00:01.000 [Info] b\n");
+        Assert.DoesNotContain("alone (the first", Inspector.Describe(Path.Combine(dir, "plain.log")));
+    }
+
+    [Fact]
     public void The_columns_of_a_question_written_with_col_twice_are_answered_with_the_comma()
     {
         var wb = Book("table t\n  col a\n  - 1\n");

@@ -237,6 +237,7 @@ table 全体 from studio, robot, oidc, 実行
 | the version a group was of | `only(版)` (two in one group: said with its rows, SR307) |
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
 | what came before | `last(全体 where … before 印)` |
+| whether another source wrote something at about the same time, before or after | `col 取消あり = any(update where 内容 has "canceled" around 時刻 within 100ms)` (`時刻` is this row's; not `after … or … before …` written twice) |
 | the row of this row's id, on another line (the name an id goes by, written where it was installed) | `col アプリ = first(edge where 関数 = "Installing" by アプリID).表示名` (`by`: of the rows that hold in アプリID what this row holds; of this table or another) |
 | a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each (`table 話題表`, `col 語 : text`, `col 話題 : text`, `- .lys, Lily#`, `- LilySharp, Lily#`, `- .shosa, Shosa`), then `col 話題 = first(話題表 where 入力 has 語).話題 ?? "other"`: the rows are tried in the order written, the first that fits says the name |
 | a name for each of two or three values | `col アプリ = if(内容 has "56EB18F8", "Edge", 内容 has "F3017226", "WebView2", "?")`: a condition and its value each, the last what is left (no `if` within an `if`) |
@@ -762,11 +763,16 @@ are and where to look.
      sentence, `{{ CHART }}`. A finding of a row or of what a line says needs none.
 3. **Point to it**: "open `incident.soro` and its preview (Ctrl+K V), tab *Findings*". Each table,
    pivot and chart is a tab; ★ rows are marked in the grids of the files themselves.
-4. **To hand on** to someone without VS Code: `soro_export` (an Excel workbook that calculates the
-   same, or one table as CSV); a chart as PNG or SVG from the preview's export.
+4. **To hand on** to someone without VS Code: `soro_export` with `tab: "Findings"` writes the page
+   as Markdown, what it quotes put in, and gives it back as written: send that on as it is (to a
+   chat, a ticket), not a copy of it made by hand. Without `tab`, an Excel workbook that calculates
+   the same; with the name of a table, that table as CSV. A chart the page quotes is its numbers
+   there; its picture, PNG or SVG, is from the preview's export.
 
 ## Handing a book on
 
 - `soro_export`: an Excel workbook that calculates the same (formulas, not results).
+- `soro_export` with `tab`: one tab alone. A page as Markdown (`BOOK-PAGE.md`), its `{{ … }}` put in
+  as the preview shows them, and the Markdown in the answer; a table or a view as CSV, its values.
 - The book itself (`.soro`) is the plain-text record: what was asked, how it is calculated, what
   was found (`check`, `mark`, `note`). Point the user to its preview in VS Code.

@@ -35,7 +35,7 @@ public static class BookTools
         + "Write and change a book only with soro_proposeBook, which writes it only if it can be read, and returns every table, total, check and finding; read one with soro_readBook. "
         + "soro_explain shows how one cell got its value, soro_query answers a question without changing anything, and soro_editRows changes cells and rows of the CSV files by key. "
         + "soro_solve finds values for a `solve` block of the book (what price breaks even, how to share out a budget: conditions to meet, something to make as large or small as it can be) and says whether what it found is the best there is: use it instead of trying values yourself. "
-        + "soro_export hands the book on as an Excel workbook that calculates the same things itself: formulas, not results.";
+        + "soro_export hands the book on as an Excel workbook that calculates the same things itself: formulas, not results; or, with `tab`, one page of it as Markdown with what it quotes put in, to send to someone without Soro.";
 
     // What went wrong in a tool, said to the AI that called it: thrown, the SDK said only that an error occurred, and the
     // AI could tell neither why nor what to do (a file held by another program, a path it may not read). Said on stderr too.
@@ -286,18 +286,20 @@ public static class BookTools
     });
 
     [McpServerTool(Name = "soro_export", Destructive = true)]
-    [Description("Writes a book as an Excel workbook (.xlsx) that calculates the same things itself: each table is a sheet with an Excel table, calculated columns and pivots are formulas over the columns by name, each `value` is a named cell, each `check` a cell that is TRUE when it holds. Returns the path, and names any column that had to be written as values because its formula has no plain Excel form.")]
+    [Description("Writes a book as an Excel workbook (.xlsx) that calculates the same things itself: each table is a sheet with an Excel table, calculated columns and pivots are formulas over the columns by name, each `value` is a named cell, each `check` a cell that is TRUE when it holds. Returns the path, and names any column that had to be written as values because its formula has no plain Excel form. With `tab`, writes one tab alone, for someone without Soro: a page as Markdown (.md), what it quotes put in (the numbers, the tables, each `check` with its ✓), and returns that Markdown as it was written, to send on as it is; a table or a view as a CSV file of its values.")]
     public static async Task<string> Export(McpServer server,
         [Description("The book's absolute path (.soro).")] string path,
-        [Description("Where to write the workbook. Default: beside the book, with the extension .xlsx.")] string? output = null,
+        [Description("Where to write it. Default: beside the book, with the extension .xlsx; of a tab, BOOK-TAB.md (a page) or BOOK-TAB.csv (a table, a view).")] string? output = null,
         [Description("Write over a file there that Soro did not write as it is (made otherwise, or changed since in Excel). Only when the user said so: by default such a file is left alone, and the answer says so.")] bool overwrite = false,
+        [Description("One tab of the book, written alone: the name of a page (as Markdown), or of a table or a view (as CSV). Left out: the whole book as a workbook. With an `output` that ends in .md it may be left out when the book has one page.")] string? tab = null,
         CancellationToken cancel = default)
         => await OutsideRoots(server, output ?? Path.ChangeExtension(path, ".xlsx"), cancel) ?? Reported("soro_export", () =>
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         // (What is written is a workbook, and only a workbook is written over: not a file of another kind by mistake.)
+        if (tab != null || output?.EndsWith(".md", StringComparison.OrdinalIgnoreCase) == true) return ExportTab(path, tab, output, overwrite);
         var target = Path.GetFullPath(output ?? Path.ChangeExtension(path, ".xlsx"));
-        if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) return $"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)}.";
+        if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) return $"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)} (one tab alone, a page as .md or a table as .csv: say which with `tab`).";
         if (!overwrite && !Exported.MayWrite(target)) return $"Not exported: {Exported.NotOurs(target)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.";
         var book = Workbook.Load(path);
         var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
@@ -312,6 +314,36 @@ public static class BookTools
             return $"Not exported: {e.Message}";
         }
     });
+
+    // One tab written alone: a page as Markdown, with the Markdown in the answer (it is what is sent on); a table or a
+    // view as a CSV file. (Soro-Lab F0009.)
+    public static string ExportTab(string path, string? tab, string? output, bool overwrite)
+    {
+        var book = Workbook.Load(path);
+        var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
+        if (blocking.Count > 0) return $"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}";
+        var pages = TabExport.Pages(book);
+        if (tab == null)
+        {
+            if (pages.Length != 1) return pages.Length == 0 ? "Not exported: an .md file is a page of the book, and the book has no page." : $"Not exported: say which page with `tab` (the book has {string.Join(", ", pages)}).";
+            tab = pages[0];
+        }
+        if (!TabExport.Tabs(book).Contains(tab)) return $"Not exported: the book has no table, view or page '{tab}'. It has: {string.Join(", ", TabExport.Tabs(book))}.";
+        bool page = pages.Contains(tab);
+        var target = Path.GetFullPath(output ?? TabExport.PathOf(book, path, tab));
+        string extension = page ? ".md" : ".csv";
+        if (!target.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            return $"Not exported: '{tab}' is a {(page ? "page, written as Markdown: the output must be an .md file" : "table, written as its values: the output must be a .csv file")}, not {Path.GetFileName(target)}.";
+        var written = TabExport.Write(book, path, tab, target, overwrite);
+        if (written.Exists != null) return $"Not exported: {Exported.NotOurs(written.Exists)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.";
+        if (written.Path == null) return $"Not exported: {written.Error}";
+        if (!written.Page) return $"Written: {written.Path} ({written.Rows:N0} rows of '{tab}', as values)";
+        var said = new System.Text.StringBuilder($"Written: {written.Path} (the page '{tab}' as Markdown, what it quotes put in)");
+        if (written.Markdown!.Contains("**" + Workbook.ChartCaption, StringComparison.Ordinal)) said.Append("\nA chart it quotes is written as its numbers, under `chart: NAME`: the picture is not in the file.");
+        foreach (var finding in written.Findings ?? []) said.Append("\n! ").Append(TextReport.Finding(finding));
+        if (written.Findings is { Count: > 0 }) said.Append("\nThose stand in the page as ⚠ or ✗: put them right in the book before the page is sent on.");
+        return said.Append("\n\nThe page as written (send it on as it is):\n\n").Append(written.Markdown).ToString();
+    }
 
     [McpServerTool(Name = "soro_editRows", Destructive = true)]
     [Description("Changes the data of a table that reads a CSV file: sets cells, adds rows, deletes rows. Only the rows touched change in the file. All the changes are written or none: an unknown row or column, or a change that would repeat a key, writes nothing. Returns how the book's checks and findings stand afterwards.")]

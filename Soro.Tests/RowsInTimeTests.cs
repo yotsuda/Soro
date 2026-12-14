@@ -43,9 +43,14 @@ public class RowsInTimeTests
           col between = count(t where kind = "a" after at before limit)
           col added = sum(n after at within 2min)
           col most = max(t.n where n > 3 before at within 5min)
+          col about = count(t around at within 1min)
+          col aboutB = any(t where kind = "b" around at within 20s)
+          col firstAbout = first(t around at within 1min).id
+          col aboutSoon = count(t around at within 2min after at)
 
         table asks
           col when : datetime
+          col about = count(t around when within 10min)
           col after = count(t after when)
           col first = first(t where kind = "c" after when within 10min).id
           - 2027-01-01 00:00:00
@@ -85,6 +90,12 @@ public class RowsInTimeTests
             Assert.Equal(After(TimeSpan.FromMinutes(2)).Sum(r => r.N).ToString("#,##0", CultureInfo.InvariantCulture), Cell(t, i, "added"));
             var over = Before(TimeSpan.FromMinutes(5)).Where(r => r.N > 3).ToList();
             Assert.Equal(over.Count == 0 ? "" : over.Max(r => r.N).ToString(), Cell(t, i, "most"));
+            // (`around … within`: on either side of it and at it, so the row itself and those of its very time.)
+            IEnumerable<Row> About(TimeSpan within) => at == null ? [] : rows.Where(r => r.At >= at - within && r.At <= at + within);
+            Assert.Equal(Number(About(TimeSpan.FromMinutes(1))), Cell(t, i, "about"));
+            Assert.Equal(About(TimeSpan.FromSeconds(20)).Any(r => r.Kind == "b") ? "true" : "false", Cell(t, i, "aboutB"));
+            Assert.Equal(About(TimeSpan.FromMinutes(1)).FirstOrDefault()?.Id ?? "", Cell(t, i, "firstAbout"));
+            Assert.Equal(Number(After(TimeSpan.FromMinutes(2))), Cell(t, i, "aboutSoon"));
         }
 
         // Asked from another table, by a column of the row that asks.
@@ -93,6 +104,7 @@ public class RowsInTimeTests
         for (int i = 0; i < whens.Length; i++)
         {
             Assert.Equal(Number(rows.Where(r => r.At > whens[i])), Cell(asks, i, "after"));
+            Assert.Equal(Number(rows.Where(r => r.At >= whens[i].AddMinutes(-10) && r.At <= whens[i].AddMinutes(10))), Cell(asks, i, "about"));
             Assert.Equal(rows.FirstOrDefault(r => r.Kind == "c" && r.At > whens[i] && r.At <= whens[i].AddMinutes(10))?.Id ?? "", Cell(asks, i, "first"));
         }
     }
@@ -211,6 +223,7 @@ public class RowsInTimeTests
             // (A formula of the rows, added up: worked out for each row once.)
             ("sum(t.n * price", "", "after when within 10min"), ("max(t.n + price", "n > num", ""), ("avg(t.n * 2", "kind = mine and n > num", ""), ("count(t.n * 2", "", "before when"),
             ("min(t.price - t.n", "", "after when"),
+            ("count(t.id", "", "around when within 5min"), ("sum(t.n", "kind = mine", "around when within 30min"), ("max(t.n", "n > num", "around when within 10min"),
             ("count(where", "price > avg(price)", ""),
         ];
         var book = new System.Text.StringBuilder("value limit = 2027-01-01 02:00:00\n\ntable t from t.csv\n  col n : int\n  col price = n * 3\n\ntable asks from asks.csv\n  col num : int\n  col top = num + 4\n");

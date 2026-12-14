@@ -413,7 +413,11 @@ public sealed class ExprParser
             // took, `count` refused, and the same rows were written again as `時刻 >= 印.時刻 and …`. DESIGN.md §11.157.)
             // (`during ROW`: of the time a row of a pair stands for, to its end, or of one that did not end, until the
             // next began. No `within`: it has its length. DESIGN.md §11.167.)
-            while (IsWord("after") || IsWord("before") || IsWord("during") || IsWord("where"))
+            // (`around ROW within 100ms`: no further from it than that, before it or after it, the rows of its very time
+            // among them: the question's `TABLE around MOMENT within 30s`, of the rows of an aggregate. It was written
+            // twice, `any(… after 時刻 within 100ms) or any(… before 時刻 within 100ms)`, in three columns. Here alone:
+            // a table and a question have `around` of their own, after their `where`. DESIGN.md §11.177.)
+            while (IsWord("after") || IsWord("before") || IsWord("during") || IsWord("around") || IsWord("where"))
             {
                 if (IsWord("where")) { _pos++; var also = Coalesce(); where = where == null ? also : Binary("and", where, also); continue; }
                 where = InTime(where);
@@ -475,6 +479,7 @@ public sealed class ExprParser
         var word = Take();
         var of = Coalesce();
         if (word.Text == "during" && IsWord("within")) throw new SyntaxException("`during ROW` is the time of that row of a pair, from its beginning to its end: no `within` after it (so long after it began: `after ROW within 2min`)");
+        if (word.Text == "around" && !IsWord("within")) throw new SyntaxException("after `around ROW`, how far from it: `around 時刻 within 100ms` (the rows no further than that before it or after it); from so long before it to so long after it is `after 時刻 - 2s before 時刻 + 5min`");
         // (`after 開始 within 2min`: no later than so long after it. The first error after a job was one of sixteen
         // minutes later, of nothing to do with it; within a while, none is found, which says so. DESIGN.md §11.133.)
         Expr? within = null;

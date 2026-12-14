@@ -26,13 +26,23 @@ public static class LogShapes
         return lead + string.Join(' ', words);
     }
 
-    /// <summary>The kinds of lines in the first <paramref name="most"/> lines, the most first; and how many lines were read, and how many there were with a secret in them.</summary>
-    public static (List<Shape> Shapes, int Read, bool Whole, List<(string Kind, int Count, int FirstLine)> Secrets, List<(char Space, int Count, int FirstLine, string Example)> Spaces) Of(string path, int most = 200_000)
+    /// <summary>
+    /// A line with a time that ends in an opening bracket alone, `… [Error] {`: what it says goes on in the lines under
+    /// it (JSON written over several lines), and the first line of its row says `{`.
+    /// </summary>
+    static readonly Regex OpensAlone = new(@"[^\s{\[][\s:=>]*[\{\[]\s*$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The kinds of lines in the first <paramref name="most"/> lines, the most first; and how many lines were read, how
+    /// many there were with a secret in them, and how many of those with a time end in an opening bracket alone.
+    /// </summary>
+    public static (List<Shape> Shapes, int Read, bool Whole, List<(string Kind, int Count, int FirstLine)> Secrets, List<(char Space, int Count, int FirstLine, string Example)> Spaces, (int Count, int Timed, int FirstLine, char Bracket) Opened) Of(string path, int most = 200_000)
     {
         var counts = new Dictionary<string, (int Count, int First, string Example)>();
         var secrets = new Dictionary<string, (int Count, int First)>();
         var spaces = new Dictionary<char, (int Count, int First, string Example)>();
-        int n = 0;
+        int n = 0, timed = 0, opened = 0, openedFirst = 0;
+        char bracket = '{';
         bool whole = true;
         foreach (var line in PatternRows.AllLines(path))
         {
@@ -43,9 +53,14 @@ public static class LogShapes
             counts[key] = counts.TryGetValue(key, out var c) ? (c.Count + 1, c.First, c.Example) : (1, n, line.Length > 120 ? line[..120] + "…" : line);
             if (Workbook.SecretIn(line) is { } kind) secrets[kind] = secrets.TryGetValue(kind, out var s) ? (s.Count + 1, s.First) : (1, n);
             if (AnySpace.First(line) is >= 0 and var at) spaces[line[at]] = spaces.TryGetValue(line[at], out var sp) ? (sp.Count + 1, sp.First, sp.Example) : (1, n, SpaceShown(line, at));
+            if (Time.IsMatch(line))
+            {
+                timed++;
+                if (OpensAlone.IsMatch(line)) { if (opened++ == 0) (openedFirst, bracket) = (n, line.TrimEnd()[^1]); }
+            }
         }
         var shapes = counts.OrderByDescending(kv => kv.Value.Count).Select(kv => new Shape(kv.Key, kv.Value.Count, kv.Value.First, Workbook.WithoutSecrets(kv.Value.Example))).ToList();
-        return (shapes, n, whole, [.. secrets.Select(kv => (kv.Key, kv.Value.Count, kv.Value.First))], [.. spaces.Select(kv => (kv.Key, kv.Value.Count, kv.Value.First, kv.Value.Example))]);
+        return (shapes, n, whole, [.. secrets.Select(kv => (kv.Key, kv.Value.Count, kv.Value.First))], [.. spaces.Select(kv => (kv.Key, kv.Value.Count, kv.Value.First, kv.Value.Example))], (opened, timed, openedFirst, bracket));
     }
 
     /// <summary>
@@ -77,7 +92,7 @@ public static class LogShapes
     /// <summary>The kinds of lines, set out for the reader: the most first, each with how many and an example.</summary>
     public static void Describe(StringBuilder sb, string path)
     {
-        var (shapes, read, whole, secrets, spaces) = Of(path);
+        var (shapes, read, whole, secrets, spaces, opened) = Of(path);
         if (shapes.Count == 0) return;
         sb.AppendLine();
         sb.AppendLine($"Kinds of lines ({(whole ? "all" : "the first")} {read:#,0} lines, by how they start; digits shown as 9):");
@@ -90,6 +105,10 @@ public static class LogShapes
             // above as they are, and `lines` would leave them out. DESIGN.md §11.102.)
             sb.AppendLine($"  {timed:#,0} of {shapes.Sum(s => s.Count):#,0} lines start with a time; the others go on the row above them (a stack trace, a message under its time). Only when they are no part of a row (the bodies of answers between requests): lines \"{lines}\" reads the lines with a time alone");
         }
+        // (86 errors of a log were one group, `{`, by `shape(firstLine(内容))`: the line with the time ended in the
+        // bracket, the JSON under it. Said here, before the first question is asked so. Soro-Lab F0008.)
+        if (opened.Count > 0)
+            sb.AppendLine($"  {opened.Count:#,0} of {opened.Timed:#,0} lines with a time end in `{opened.Bracket}` alone (the first: line {opened.FirstLine}): what they say is in the lines under them (JSON over several lines), which are of their row. Of those rows firstLine(内容) is `{opened.Bracket}`, and shape(firstLine(内容)) one group: read what is under it, match(内容, \"message\\x22: *\\x22([^\\x22]*)\") (`\\x22` is a quotation mark) or 内容 has \"…\"");
         foreach (var (kind, count, first) in secrets)
             sb.AppendLine($"  ! {count:#,0} lines seem to hold {kind} (the first: line {first}): keep them out of what is shown with `mask secrets` under the table, and tell the user");
         // (A no-break space between two words of a log looked like a space, and no search by a space found it: §11.166.)

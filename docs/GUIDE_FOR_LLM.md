@@ -26,7 +26,9 @@ does not add up, naming the row and the reason.
 6. **Hand it on** with `soro_export`: an Excel workbook in which every calculated column, pivot
    and check is a formula over the columns by name, so whoever gets it can change a number and see
    it calculate. It names any column it had to write as values (`cumsum`, `prev`, an aggregate of a
-   formula: give that formula a column of its own first).
+   formula: give that formula a column of its own first). With `tab`, one tab alone for someone
+   without Soro: a page as Markdown, what it quotes put in (the answer gives it as written, to
+   send on as it is); a table or a view as CSV.
 
 ## 2. A book
 
@@ -511,6 +513,7 @@ Of a few marks or moments, the rows of each come under it.
 | `percentile(c, 95%)` | the value 95% of a column are at or under (as Excel's PERCENTILE.INC); clauses after it: `percentile(c, 95% where …)` |
 | `first(TABLE)`, `first(TABLE where …)`, `last(…)` | a row: the first, or the last, of a table or of those a condition keeps (`first(robot where 版 = "25.10.20.0").時刻`, `.at`, `.time`) |
 | `first(TABLE after ROW where …)`, `first(TABLE where … after ROW within 2min)` | the conditions (`where`, `after`, `before`) in either order; then `by`, then `sort`. Of any aggregate: `count(TABLE where … after ROW before ROW.終了)`, `sum(ms after ROW within 5s)` |
+| `any(TABLE where … around ROW within 100ms)`, `count(TABLE around 時刻 within 1s)` | of the rows no further than that from a row or a time, before it or after it, those of its very time among them (so in a column of TABLE itself, this row too). In the brackets of an aggregate, with `within` always; from so long before to so long after is `after 時刻 - 2s before 時刻 + 5min`. Not at the end of a `where` of a table or a question, which have `around MOMENTS …` of their own |
 | `count(TABLE where … during ROW)`, `last(TABLE during ROW)` | of the rows written while a row of a `pair` ran: from its start to its end; of one that did not end, until the next of the pair begins (of the last, no end). `during ジョブ` in a column of the pair `ジョブ` (or of a table made from it): this row. `before` a row not found finds nothing: "until the next begins" is `during` |
 | `first(TABLE where … during ROW to next)` | from the row's start until the next of the pair begins, ended or not: what came after a job ended and before the next one |
 | `where 重さ >= "Warn" during 途絶`, `where after 再起動 before 起動失敗` | `after`, `before` and `during` at the end of any condition (or alone): a `where` under a table or a pivot, and of a question, `robot show 時刻, 内容 after 再起動 before 起動失敗` (there beside `where`, in any order). A row by its place: `after "Robot0.log:37245"`; in a question without the quotes too, and `全体 around Robot0.log:37245 within 30s` |

@@ -34,6 +34,59 @@ public class ToolTests
         return Path.Combine(dir, "samples", path);
     }
 
+    // ---- one tab written alone ----
+
+    [Fact]
+    public void A_page_is_written_as_Markdown_with_what_it_quotes_put_in_and_given_back_as_written()
+    {
+        // (Soro-Lab F0009: a page was copied out of an answer by hand, to be sent to someone without Soro.)
+        var dir = Folder(("book.soro", ItemsBook + """
+
+            chart 値段 from items
+              y price
+
+            page 所見
+              ```md
+              ## 値段
+
+              合わせて **{{ sum(items.price) }}**、{{ check count(items) = 2 show "件" }}。
+
+              {{ items show id, price }}
+
+              {{ 値段 }}
+
+              {{ sum(items.nothing) }}
+              ```
+            """), ("items.csv", ItemsCsv));
+        string book = Path.Combine(dir, "book.soro");
+        string said = BookTools.ExportTab(book, "所見", null, false);
+        string file = Path.Combine(dir, "book-所見.md");
+        Assert.StartsWith($"Written: {file}", said);
+        string written = File.ReadAllText(file);
+        Assert.Contains("合わせて **300 円**、2 件 ✓。", written);
+        Assert.Contains("| id | price |", written);
+        Assert.Contains("**chart: 値段**", written);
+        Assert.DoesNotContain("{{ sum(items.price)", written);
+        // (The answer ends with the page as it was written, and says what in it was not answered.)
+        Assert.EndsWith(written, said);
+        Assert.Contains("the picture is not in the file", said);
+        Assert.Contains("SR257", said);
+        // (An .md alone is the page, when there is one; a table is a CSV file, and neither is written as the other.)
+        string other = Path.Combine(dir, "sent.md");
+        Assert.StartsWith($"Written: {other}", BookTools.ExportTab(book, null, other, false));
+        Assert.Equal(written, File.ReadAllText(other));
+        Assert.Contains("2 rows of 'items'", BookTools.ExportTab(book, "items", null, false));
+        Assert.Equal("id,price,note,twice", File.ReadLines(Path.Combine(dir, "book-items.csv")).First().TrimStart('﻿'));
+        Assert.Contains("the output must be an .md file", BookTools.ExportTab(book, "所見", Path.Combine(dir, "x.csv"), false));
+        Assert.Contains("the output must be a .csv file", BookTools.ExportTab(book, "items", Path.Combine(dir, "x.md"), false));
+        Assert.Contains("It has: items, 所見", BookTools.ExportTab(book, "nothing", null, false));
+        // (Not over a file that is not Soro's, nor over one the book reads.)
+        File.WriteAllText(other, "mine");
+        Assert.Contains("Ask the user", BookTools.ExportTab(book, "所見", other, false));
+        Assert.Equal("mine", File.ReadAllText(other));
+        Assert.Contains("a file the book reads", BookTools.ExportTab(book, "items", Path.Combine(dir, "items.csv"), true));
+    }
+
     // ---- inspect ----
 
     [Fact]
