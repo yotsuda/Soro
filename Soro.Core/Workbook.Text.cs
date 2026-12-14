@@ -173,7 +173,7 @@ public sealed partial class Workbook
     internal bool ZoneSaidFor(TableDecl? of) => (of?.Zone ?? Decl.Zone) != null;
 
     internal static TimeSpan? OffsetOfZone(string zone) => zone is "Z" or "UTC" or "GMT" ? TimeSpan.Zero
-        : Regex.Match(zone, @"^([+-])(\d{2}):?(\d{2})$") is { Success: true } m
+        : Regex.Match(zone, @"^([+-])([0-9]{2}):?([0-9]{2})$") is { Success: true } m
             ? (m.Groups[1].Value == "-" ? -1 : 1) * new TimeSpan(int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), 0) : null;
 
     static readonly DateTime UnixStart = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);

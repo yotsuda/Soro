@@ -373,6 +373,9 @@ public sealed partial class Server
                 // A workbook that is open in Excel cannot be written over: say so, instead of failing.
                 return new { error = e.Message };
             }
+            // (A sheet is made whole in memory before it is written: one of a table as large as a sheet holds may not fit.
+            // Said, and the server goes on.)
+            catch (OutOfMemoryException) { return new { error = XlsxExport.TooLarge }; }
         });
     }
 
@@ -445,6 +448,7 @@ public sealed partial class Server
         {
             return new { error = e.Message };
         }
+        catch (OutOfMemoryException) { return new { error = XlsxExport.TooLarge }; }
     }
 
     // Whether the reader said to write over a file there that Soro did not write as it is (asked when the answer was `exists`).

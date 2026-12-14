@@ -50,6 +50,17 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   one file beside it, and what took the file's place could be half of each. A book, a workbook, a CSV file and
   what is put back are now written to the disk itself before they take the file's place.
 - `[mcp]` Asked of a folder on Linux or macOS, `soro_inspectFile` waited for ever on a pipe in it.
+- `[book]` **A value too large for its cell stopped the whole book (SR191)**: a sum of lengths of time past the
+  longest there is, the median or a percentile between two numbers near the largest. It is that cell's error now.
+  So did a cell of a date and a time written with full-width digits (`１０:００`): it is a text, as a number so
+  written is. A question's `top 99999999999` is every row.
+- `[book]` `2027-13` is no month, as `2027-02-30` is no day: it was 2027 − 13.
+- `[grid]` A filter read `1,5` as 15; a comma only puts digits in threes, as the book reads a number.
+- `[grid]` A broken backup of changes could stop the grid from opening the file.
+- `[export]` With `soro.export.csvGuardFormulas`, a cell that starts with a tab or a carriage return is guarded too.
+- `[export]` A cell of a table of a page written as `00123`, or with more than 15 digits, is a text in Excel (it
+  came out 123, or rounded); `1,200` is a number there.
+- `[export]` A workbook too large for memory is said, and the language server or the MCP server goes on.
 - `[export]` A table with two columns whose names differ only in capitals (`t2` and `T2`) made a workbook Excel
   would not open: the later one is `T2 (2)` there, and the export says so.
 - `[book]` **Seconds are a unit of a number, and a power of a unit is one unit however it is written.** `col t : s`

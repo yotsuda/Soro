@@ -1229,7 +1229,7 @@ public sealed partial class Workbook
             // by the clock on the wall, were put together by `+ 9h` written by hand: which a summer time cannot be.
             // DESIGN.md §11.149. (A source whose zone is not known is not moved, and is told, as before.)
             static TimeSpan? OffsetOf(string zone) => zone is "Z" or "UTC" or "GMT" ? TimeSpan.Zero
-                : System.Text.RegularExpressions.Regex.Match(zone, @"^([+-])(\d{2}):?(\d{2})$") is { Success: true } m
+                : System.Text.RegularExpressions.Regex.Match(zone, @"^([+-])([0-9]{2}):?([0-9]{2})$") is { Success: true } m
                     ? (m.Groups[1].Value == "-" ? -1 : 1) * new TimeSpan(int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), 0) : null;
             var known = c.Joined!.Select(j => ZonesOf(j.Table, j.Column) is [""] && t.Decl.Zone is { } own ? own : ZonesOf(j.Table, j.Column) is [{ Length: > 0 } one] ? one : null).ToList();
             if (known.Count(z => z != null) == c.Joined!.Count(j => ZonesOf(j.Table, j.Column) != null) && known.Where(z => z != null).Distinct().Count() > 1
@@ -2396,7 +2396,7 @@ public sealed partial class Workbook
 
     // ---- reading a data cell ----
 
-    [GeneratedRegex(@"^(\d{4})[-/](\d{1,2})$")]
+    [GeneratedRegex(@"^([0-9]{4})[-/]([0-9]{1,2})$")]
     private static partial Regex MonthText();
 
     static readonly string[] DateFormats = ["yyyy-MM-dd", "yyyy/M/d", "yyyy/MM/dd"];
@@ -2410,14 +2410,19 @@ public sealed partial class Workbook
     internal static bool TryNumber(string s, out decimal n)
     {
         n = 0;
-        return (!s.Contains(',') || InThrees().IsMatch(s)) && decimal.TryParse(s, Numeric, CultureInfo.InvariantCulture, out n);
+        return CommasInThrees(s) && decimal.TryParse(s, Numeric, CultureInfo.InvariantCulture, out n);
     }
+
+    /// <summary>Whether the commas of a number, if it has any, put its digits in threes: "1,200" yes, "1,5" no.</summary>
+    internal static bool CommasInThrees(ReadOnlySpan<char> s) => !s.Contains(',') || InThrees().IsMatch(s);
     internal static bool TryDate(string s, out DateOnly d) => DateOnly.TryParseExact(s, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out d);
 
     // A day and a time as logs and systems write them (ISO 8601): 2027-01-31T10:24:19.0937+09:00, 2027-01-31 10:24,
     // 2027/1/31 10:24:19. The time is taken as it is written: what follows it (Z, +09:00) says where it was written, and
     // is left out, so that a log reads as the clock of its machine showed.
-    [GeneratedRegex(@"^(\d{4}[-/]\d{1,2}[-/]\d{1,2})[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)?$")]
+    // (Digits 0 to 9: `\d` is any digit, `１０:００` among them, and int.Parse took none but these. A cell so written ended
+    // the calculation of the whole book, SR191. It is a text, as a number so written is.)
+    [GeneratedRegex(@"^([0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2})[T ]([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:[.,]([0-9]{1,9}))?)?\s*(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?$")]
     private static partial Regex DateTimeRx();
 
     internal static bool TryDateTime(string s, out DateTime t)

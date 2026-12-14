@@ -312,6 +312,7 @@ public static class BookTools
         {
             return $"Not exported: {e.Message}";
         }
+        catch (OutOfMemoryException) { return $"Not exported: {XlsxExport.TooLarge}"; }
     });
 
     // One tab written alone: a page as Markdown, with the Markdown in the answer (it is what is sent on); a table or a

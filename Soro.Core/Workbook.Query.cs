@@ -482,7 +482,7 @@ public sealed partial class Workbook
     {
         if (WholeRowQuery.Match(text.Trim()) is not { Success: true } asked || FindTable(asked.Groups[1].Value) is null) return null;
         string said = asked.Groups[2].Value.Trim().Trim('"');
-        int line = int.Parse(asked.Groups[3].Value);
+        if (!int.TryParse(asked.Groups[3].Value, out int line)) return $"no file has a line {asked.Groups[3].Value}";
         var files = DataFiles.Where(f => Names(said, f)).ToList();
         if (files.Count == 0) return $"the book reads no file '{said}'";
         if (files.Count > 1) return $"'{said}' names {files.Count} files the book reads ({string.Join(", ", files.Take(3).Select(FileName))}): name one by its folder too, {FileName(files[0])}:{line}";
@@ -510,7 +510,13 @@ public sealed partial class Workbook
             try { only = new Regex(AnySpace.Pattern(asked.Groups["only"].Value), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)); }
             catch (ArgumentException e) { return $"'{asked.Groups["only"].Value}' is not a pattern: {e.Message}"; }
         }
-        (int From, int To)? part = asked.Groups["from"].Success ? (int.Parse(asked.Groups["from"].Value), int.Parse(asked.Groups["to"].Value)) : null;
+        (int From, int To)? part = null;
+        if (asked.Groups["from"].Success)
+        {
+            if (!int.TryParse(asked.Groups["from"].Value, out int first) || !int.TryParse(asked.Groups["to"].Value, out int through))
+                return $"no file has a line {asked.Groups["to"].Value}";
+            part = (first, through);
+        }
         // (`… context 25`: so many lines before and after the line asked, of the row it is in. The line of a row of a
         // table of lines (`lines "^!!!"`) is what its `at` gives: the lines about it, without a sum done by hand. §11.159.)
         if (asked.Groups["about"].Success && int.TryParse(asked.Groups["about"].Value, out int about)) part = (Math.Max(1, line - about), line + about);
@@ -984,7 +990,7 @@ public sealed partial class Workbook
     {
         text = text.Trim();
         int? top = null;
-        if (Regex.Match(text, @"\s+top\s+(\d+)$") is { Success: true } topped) { top = int.Parse(topped.Groups[1].Value); text = text[..topped.Index]; }
+        if (Regex.Match(text, @"\s+top\s+([0-9]+)$") is { Success: true } topped) { top = int.TryParse(topped.Groups[1].Value, out var most) ? most : int.MaxValue; text = text[..topped.Index]; }
         string? sort = null;
         if (TopLevel(text, " sort ") is >= 0 and var at) { sort = text[(at + 6)..].Trim(); text = text[..at]; }
         return (text, sort, top);
@@ -1667,7 +1673,7 @@ public sealed partial class Workbook
         }
         string head = text[..by].Trim(), tail = text[(by + 4)..].Trim();
         int? top = null;
-        if (Regex.Match(tail, @"\s+top\s+(\d+)\s*$") is { Success: true } topped) { top = int.Parse(topped.Groups[1].Value); tail = tail[..topped.Index].Trim(); }
+        if (Regex.Match(tail, @"\s+top\s+([0-9]+)\s*$") is { Success: true } topped) { top = int.TryParse(topped.Groups[1].Value, out var most) ? most : int.MaxValue; tail = tail[..topped.Index].Trim(); }
         string? sort = null;
         if (TopLevel(tail, " sort ") is >= 0 and var sortAt) { sort = tail[(sortAt + 6)..].Trim(); tail = tail[..sortAt].Trim(); }
         string? having = null;

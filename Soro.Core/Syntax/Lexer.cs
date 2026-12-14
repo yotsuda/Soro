@@ -141,8 +141,11 @@ public static partial class Lexer
             return i + m.Length;
         }
         m = MonthRx().Match(s, i);
-        if (m.Success && int.Parse(m.Groups[1].Value) >= 1900 && int.Parse(m.Groups[2].Value) is >= 1 and <= 12)
+        if (m.Success && int.Parse(m.Groups[1].Value) >= 1900)
         {
+            // (Written as a month, it is one, as a day is: `2027-13` was 2027 - 13, 2014, and a `value 締め = 2027-13`
+            // went on as that number.)
+            if (int.Parse(m.Groups[2].Value) is not (>= 1 and <= 12)) throw new SyntaxException($"'{m.Value}' is no month of the calendar");
             tokens.Add(new Token(Tok.Month, m.Value, i, i + m.Length));
             return i + m.Length;
         }

@@ -327,15 +327,17 @@ public sealed partial class CsvStore
 
     // A cell's number, as data files write numbers: 1200, 1,200, -3.5, 1.2e3, and with what is
     // often written round one: a currency sign before it (¥1,200, $5), a percent sign after it (12%).
+    // (A comma puts digits in threes and does nothing else, as the book reads a number: "1,5", a half written as Europe
+    // writes it, was 15, and was found by `> 10`.)
     static decimal? Number(ReadOnlySpan<char> text)
     {
         const NumberStyles Style = NumberStyles.Float | NumberStyles.AllowThousands;
-        if (decimal.TryParse(text, Style, CultureInfo.InvariantCulture, out var n)) return n;
+        if (Workbook.CommasInThrees(text) && decimal.TryParse(text, Style, CultureInfo.InvariantCulture, out var n)) return n;
         if (text.Length < 2) return null;
         if (text[0] is '¥' or '￥' or '$' or '€' or '£') text = text[1..];
         else if (text[^1] is '%' or '％') text = text[..^1];
         else return null;
-        return decimal.TryParse(text, Style, CultureInfo.InvariantCulture, out n) ? n : null;
+        return Workbook.CommasInThrees(text) && decimal.TryParse(text, Style, CultureInfo.InvariantCulture, out n) ? n : null;
     }
 
     // One condition on a cell's value.
@@ -540,7 +542,7 @@ public sealed partial class CsvStore
             foreach (var (value, count) in counters[i].Counts) all[value] = all.GetValueOrDefault(value) + count;
         }
         complete &= all.Count <= most;
-        static decimal? Number(string s) => decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out var n) ? n : null;
+        static decimal? Number(string s) => Workbook.CommasInThrees(s) && decimal.TryParse(s, NumberStyles.Number, CultureInfo.InvariantCulture, out var n) ? n : null;
         var values = all.Select(v => (v.Key, v.Value))
             .OrderBy(v => v.Key.Length == 0 ? 0 : Number(v.Key) != null ? 1 : 2).ThenBy(v => Number(v.Key)).ThenBy(v => v.Key, StringComparer.OrdinalIgnoreCase)
             .Take(most).ToList();

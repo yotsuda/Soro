@@ -27,6 +27,21 @@ public sealed record ExportResult(string Path, int Sheets, int Formulas, IReadOn
 /// </summary>
 public static partial class XlsxExport
 {
+    /// <summary>Said when a workbook could not be made in memory (a sheet is made whole before it is written).</summary>
+    public const string TooLarge = "the workbook is too large to be made in memory: export fewer rows (a table with `where` or `top`), or the tables apart as CSV files";
+
+    /// <summary>
+    /// A cell of a table of a page that is a number as the reader wrote it, to be one in Excel: not `00123` (a code,
+    /// which came out 123), not one of more digits than Excel keeps (15: an id of 18 digits came out with its last three
+    /// 0), not `1,5` (a comma puts digits in threes, as the book reads a number). Else null: the cell is its text.
+    /// </summary>
+    internal static decimal? AsNumber(string p)
+    {
+        if (p.Length > 1 && p[0] == '0' && char.IsAsciiDigit(p[1])) return null;
+        if (!Workbook.CommasInThrees(p) || !decimal.TryParse(p, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var n)) return null;
+        return p.Count(char.IsAsciiDigit) - p.TakeWhile(c => c is '0' or '-' or '+' or '.' or ',').Count(char.IsAsciiDigit) > 15 ? null : n;
+    }
+
     public static ExportResult Write(Workbook wb, string path)
     {
         var notes = new List<string>();
@@ -436,7 +451,7 @@ public static partial class XlsxExport
                     // (The names: the first line of a table, the one the line of dashes is under.)
                     bool names = !tableHead;
                     tableHead = true;
-                    var cells = parts.Select(p => !names && decimal.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
+                    var cells = parts.Select(p => !names && AsNumber(p) is { } n
                         ? new Cell(null, n.ToString(CultureInfo.InvariantCulture), 0, null)
                         : Cell.Rich(Inline(p, new Look(Bold: names)))).ToList();
                     yield return (cells, parts.Select(PlainText).ToList());

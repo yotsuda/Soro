@@ -2898,7 +2898,9 @@ public sealed partial class Workbook
                 // (What it comes to is put through what adds values up, as one value: its unit and how it is shown are that one's.)
                 if (call.Name is "sum" or "avg" && along.Sums is { } sums)
                 {
-                    decimal total = sums[to] - sums[from];
+                    decimal total;
+                    try { total = sums[to] - sums[from]; }
+                    catch (OverflowException) { return Err("SR303", $"the {call.Name} of '{text}' is too large a number"); }
                     return Combine(call.Name, [along.Sample! with { N = call.Name == "sum" ? total : total / found.Count }], text, 50);
                 }
                 if (call.Name is "min" or "max" && along.Least != null)
@@ -3616,13 +3618,19 @@ public sealed partial class Workbook
         if (values.Count > 0 && values.All(v => v is SpanValue) && name is "sum" or "cumsum" or "avg" or "median" or "percentile")
         {
             var ticks = values.Select(v => (decimal)((SpanValue)v).S.Ticks).Order().ToList();
-            return new SpanValue(TimeSpan.FromTicks((long)(name switch
+            // (Past the longest length of time there is, some 29,000 years: `sum` of two of 10000000d. It ended the
+            // calculation of the whole book, SR191.)
+            try
             {
-                "avg" => ticks.Sum() / ticks.Count,
-                "percentile" => Percentile(ticks, at),
-                "median" => ticks.Count % 2 == 1 ? ticks[ticks.Count / 2] : (ticks[ticks.Count / 2 - 1] + ticks[ticks.Count / 2]) / 2,
-                _ => ticks.Sum(),
-            })));
+                return new SpanValue(TimeSpan.FromTicks((long)(name switch
+                {
+                    "avg" => ticks.Sum() / ticks.Count,
+                    "percentile" => Percentile(ticks, at),
+                    "median" => ticks.Count % 2 == 1 ? ticks[ticks.Count / 2] : (ticks[ticks.Count / 2 - 1] + ticks[ticks.Count / 2]) / 2,
+                    _ => ticks.Sum(),
+                })));
+            }
+            catch (OverflowException) { return Err("SR303", $"the {name} of '{text}' is too long a length of time"); }
         }
 
         // (Each against the first that says a unit: against the first of them all, a zero that came from adding nothing,
@@ -3672,12 +3680,15 @@ public sealed partial class Workbook
                 }
                 catch (OverflowException) { return Err("SR303", $"the {name} of '{text}' is too large a number"); }
             }
+            // (Between two values near the largest number there is, what lies between them is past it.)
             case "percentile":
-                return new NumberValue(Percentile([.. numbers.Select(n => n.N).Order()], at), unit, percent);
+                try { return new NumberValue(Percentile([.. numbers.Select(n => n.N).Order()], at), unit, percent); }
+                catch (OverflowException) { return Err("SR303", $"the {name} of '{text}' is too large a number"); }
             default: // median
                 var sorted = numbers.Select(n => n.N).Order().ToList();
                 int mid = sorted.Count / 2;
-                return new NumberValue(sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2, unit, percent);
+                try { return new NumberValue(sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2, unit, percent); }
+                catch (OverflowException) { return Err("SR303", $"the {name} of '{text}' is too large a number"); }
         }
     }
 

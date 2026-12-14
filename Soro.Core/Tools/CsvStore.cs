@@ -900,7 +900,8 @@ public sealed partial class CsvStore
                 else
                 {
                     int from = r.ReadInt32(), run = r.ReadInt32();
-                    if (from < 0 || run < 0 || from + run > file.RecordCount) throw new InvalidDataException();
+                    // (Not `from + run >`: of a broken backup, the two added past the largest int and came out small.)
+                    if (from < 0 || run < 0 || run > file.RecordCount - from) throw new InvalidDataException();
                     pieces.Add(store.Run(from, run));
                 }
             }

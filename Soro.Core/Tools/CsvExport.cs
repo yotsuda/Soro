@@ -13,7 +13,8 @@ public static class CsvExport
 {
     /// <summary>
     /// Writes the table (UTF-8 with its mark, so that Excel reads it; CRLF). Answers with how many rows were written.
-    /// <paramref name="guardFormulas"/>: a text that is no number and starts with = + - @ (which Excel would run as a
+    /// <paramref name="guardFormulas"/>: a text that is no number and starts with = + - @, or any that starts with a tab or a
+    /// carriage return (which Excel would run as a
     /// formula, `=HYPERLINK(…)` from a log) is written with a ' before it, which Excel shows as the text and does not
     /// run. Off by default: the file holds what the table holds (the reader's choice, `soro.export.csvGuardFormulas`).
     /// </summary>
@@ -26,6 +27,11 @@ public static class CsvExport
     /// <summary>Writes a view as a CSV file: its cells as they are copied to a spreadsheet (numbers without units and commas).</summary>
     public static int Write(ViewTable view, string path, bool guardFormulas = false) =>
         Written(path, view.Columns, view.Plain.Count == view.Rows.Count ? view.Plain : view.Rows, guardFormulas);
+
+    // (And one that starts with a tab or a carriage return, number or not: OWASP names them too, as what may stand before
+    // a formula and be passed over. A book trims the cells it reads: such a cell comes another way, if at all.)
+    internal static string Guarded(string cell) =>
+        cell.Length > 0 && (cell[0] is '\t' or '\r' || cell[0] is '=' or '+' or '-' or '@' && !decimal.TryParse(cell, NumberStyles.Float, CultureInfo.InvariantCulture, out _)) ? "'" + cell : cell;
 
     static int Written(string path, IEnumerable<string> names, IEnumerable<IEnumerable<string>> rows, bool guardFormulas)
     {
@@ -41,7 +47,7 @@ public static class CsvExport
                     if (!first) writer.Write(',');
                     first = false;
                     if (cell.Length == 0) continue;
-                    var text = guardFormulas && cell[0] is '=' or '+' or '-' or '@' && !decimal.TryParse(cell, NumberStyles.Float, CultureInfo.InvariantCulture, out _) ? "'" + cell : cell;
+                    var text = guardFormulas ? Guarded(cell) : cell;
                     if (text.AsSpan().IndexOfAny(",\"\r\n") < 0 && text[0] != ' ' && text[^1] != ' ') writer.Write(text);
                     else { writer.Write('"'); writer.Write(text.Replace("\"", "\"\"")); writer.Write('"'); }
                 }
