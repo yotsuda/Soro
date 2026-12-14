@@ -8,6 +8,13 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[book]` **`col NAME from "THE NAME IN THE FILE"`** names a column of a file by a name a formula can write, where
+  the file's own cannot be (`長さ(cm)`, `unit price`, `1回目`): `col 長さ from "長さ(cm)" : cm`. `soro_inspectFile`
+  writes these lines in its start, with the unit a name says in brackets; the findings that met such a name say
+  what to write.
+- `[book]` `var` and `varp` of a column with a unit are in the unit squared (m2 of a column in m), so that
+  `sqrt(var(…))` is in the unit again. **What a book shows changes** where it shows such a variance (it was a plain
+  number); one that adds it to a plain number, or compares the two, is told so (SR302).
 - `[book]` **A calculator's functions**: `sqrt(x)` (its unit halved: the root of m2 is m), a power `x ^ 2` (before `*`
   and `/`; `-x ^ 2` is -(x ^ 2)), `pi()`, `exp`, `ln`, `log10`. Formulas of Excel too (`SQRT`, `^`, `PI()`, …).
 - `[book]` **A number is shown with more than four digits after the point where four would say another number**: a

@@ -781,7 +781,17 @@ public static class Inspector
         var blank = header.Count(h => h.Length == 0);
         if (blank > 0) sb.AppendLine($"  ! {blank} column(s) have no name");
         var notNames = header.Where(h => h.Length > 0 && !Lexer.IsName(h)).ToList();
-        if (notNames.Count > 0) sb.AppendLine($"  ! not usable as names in a formula (letters, digits and _ only): {string.Join(", ", notNames)}");
+        if (notNames.Count > 0) sb.AppendLine($"  ! not usable as names in a formula (letters, digits and _ only): {string.Join(", ", notNames)}. Each is given a name under the table, `col NAME from \"…\"` (the start below writes them)");
+        // The name each column is spoken of by: its own, or one made of it (`長さ(cm)`: 長さ, and cm its unit).
+        var spoken = new string[header.Length];
+        var unitOf = new string?[header.Length];
+        for (int i = 0; i < header.Length; i++)
+        {
+            if (header[i].Length == 0 || Lexer.IsName(header[i])) { spoken[i] = header[i]; continue; }
+            var (made, unit) = NameOf(header[i]);
+            while (header.Contains(made) || spoken.Take(i).Contains(made)) made += "_";
+            (spoken[i], unitOf[i]) = (made, unit);
+        }
         var wide = data.Select((r, i) => (r, line: i + 2)).Where(x => x.r.Length > header.Length).Select(x => x.line).ToList();
         if (wide.Count > 0) sb.AppendLine($"  ! more fields than columns on line {Lines(wide)}");
 
@@ -936,6 +946,14 @@ public static class Inspector
                 else if (main == "number") skeleton.Add($"  col {header[c]} : <unit, or int / number>");
                 else if (main is "date" or "yearMonth" or "datetime") skeleton.Add($"  col {header[c]} : {main}");
             }
+            else if (header[c].Length > 0)
+            {
+                // (A column whose name a formula cannot write: named, with the unit its name says where it is one.)
+                string from = $"  col {spoken[c]} from \"{header[c].Replace("\"", "\"\"")}\"";
+                skeleton.Add(unix != null ? $"{from} : datetime {unix}"
+                    : main == "number" ? $"{from} : {unitOf[c] ?? "<unit, or int / number>"}"
+                    : main is "date" or "yearMonth" or "datetime" ? $"{from} : {main}" : from);
+            }
         }
 
         sb.AppendLine();
@@ -1015,6 +1033,25 @@ public static class Inspector
 
     // A value given as an example: what looks like a secret hidden, on one line, 80 letters of it. (What was pasted into a
     // prompt, a score or a file of code whole, was the example of its column: tens of KB of an answer.)
+    /// <summary>
+    /// A name for a column whose own a formula cannot write, and the unit its name says: `長さ(cm)` is 長さ and cm,
+    /// `濃度 [mg/L]` is 濃度 and mg/L, `1回目(s)` is _1回目 and s, `unit price` is unit_price. The unit only where what
+    /// stands in the brackets is written as one (`金額(税込)` would be one too: the start says it, and the book's
+    /// writer keeps it or not). DESIGN.md §11.185.
+    /// </summary>
+    internal static (string Name, string? Unit) NameOf(string written)
+    {
+        string name = written, inBrackets = "";
+        if (Regex.Match(written, @"^(.*?)\s*[\(（\[［]\s*([^()（）\[\]［］]+?)\s*[\)）\]］]$") is { Success: true } m && m.Groups[1].Length > 0)
+            (name, inBrackets) = (m.Groups[1].Value, m.Groups[2].Value);
+        name = Regex.Replace(name.Trim(), @"[^\p{L}\p{Nd}_]+", "_").Trim('_');
+        if (name.Length == 0) name = "c";
+        if (!Lexer.IsNameStart(name[0])) name = "_" + name;
+        string unit = inBrackets.Replace("²", "2").Replace("³", "3").Replace("^", "").Replace("·", "").Replace(" ", "");
+        // (Not d, h, min, s, ms alone: in a formula those write a length of time, and a column is not typed by them. Not one with a power, m/s²: how a power of a unit is written is not settled.)
+        return (name, unit.Length > 0 && unit is not ("d" or "h" or "min" or "s" or "ms") && !unit.Any(char.IsDigit) && Soro.Unit.TryParse(unit, out _) ? unit : null);
+    }
+
     static string Short(string text)
     {
         var one = Regex.Replace(Workbook.WithoutSecrets(text), @"\s*[\r\n]+\s*", " ⏎ ");

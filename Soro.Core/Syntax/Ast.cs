@@ -109,6 +109,8 @@ public sealed class ColDecl(string name, Statement at)
     /// </summary>
     public List<Formula>? ByPart { get; init; }
     public string? Note { get; init; }
+    /// <summary>`col 長さ from "長さ(cm)"`: the name the file gives the column, which this line names anew (DESIGN.md §11.185).</summary>
+    public string? Written { get; init; }
     /// <summary>Of the column of a pair that holds the time of the row that ends: empty, it is of no row (what is taken from it is empty, and no mistake).</summary>
     public bool OfNoRow { get; init; }
     /// <summary>`col 心拍 = count(where …) of robot` in a pivot whose rows run without a gap (`every day`): the column is of that source, and is empty on the rows before the first the source has a row at and after the last (nothing is known of it there). DESIGN.md §11.142.</summary>

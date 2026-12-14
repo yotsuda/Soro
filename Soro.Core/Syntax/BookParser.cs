@@ -942,6 +942,12 @@ public static partial class BookParser
                         col = ofSource.Success
                             ? s.Read("col of", () => Col(ofSource.Groups[1].Value, s) is var c ? new ColDecl(c.Name, c.At) { TypeText = c.TypeText, Formula = c.Formula, Note = c.Note, OfSource = ofSource.Groups[2].Value } : null!)
                             : s.Read("col", () => Col(rest, s));
+                        if (col.Written != null)
+                        {
+                            if (table.SourceFile == null || table.IsPivot) throw new SyntaxException($"`col {col.Name} from \"{col.Written}\"` names a column of the file a table reads: it stands under `table NAME from FILE`");
+                            if (table.ColumnNames != null) throw new SyntaxException("`names` names every column of the file already: name this one there");
+                            if (table.Cols.Any(c => c.Written == col.Written)) throw new SyntaxException($"the file's column \"{col.Written}\" is named twice: once is enough");
+                        }
                         placed = Sourced(table, col);
                     }
                     catch (SyntaxException)
@@ -1494,6 +1500,28 @@ public static partial class BookParser
         if (maybe) tail = tail[1..].TrimStart();
         string? type = null;
         Formula? formula = null;
+        // `col 長さ from "長さ(cm)" : cm`: the column the file names so, by a name a formula can write (a unit in its
+        // name, a blank, a digit first). DESIGN.md §11.185.
+        string? written = null;
+        if (tail.StartsWith("from ", StringComparison.Ordinal) || tail.StartsWith("from\"", StringComparison.Ordinal))
+        {
+            const string how = "write: col NAME from \"THE NAME IN THE FILE\", and a type after it if it has one (col 長さ from \"長さ(cm)\" : cm)";
+            var rest1 = tail[4..].TrimStart();
+            if (!rest1.StartsWith('"')) throw new SyntaxException(how);
+            int end = 1;
+            var text = new System.Text.StringBuilder();
+            for (; end < rest1.Length; end++)
+            {
+                if (rest1[end] != '"') { text.Append(rest1[end]); continue; }
+                if (end + 1 < rest1.Length && rest1[end + 1] == '"') { text.Append('"'); end++; continue; }
+                break;
+            }
+            if (end >= rest1.Length || text.Length == 0) throw new SyntaxException(how);
+            written = text.ToString().Trim();
+            tail = rest1[(end + 1)..].Trim();
+            if (maybe) throw new SyntaxException("`?` is of a column some sources do not have; a column named `from` the file's own name is of one file");
+            if (tail.StartsWith('=')) throw new SyntaxException($"a column is read from the file or calculated, not both: col {name} from \"{written}\", and its formula on a column of its own");
+        }
 
         if (tail.StartsWith('='))
         {
@@ -1514,7 +1542,7 @@ public static partial class BookParser
         {
             throw new SyntaxException("write: col NAME : TYPE, or col NAME = EXPRESSION");
         }
-        return new ColDecl(name, s) { TypeText = type, Formula = formula, Note = note, Maybe = maybe };
+        return new ColDecl(name, s) { TypeText = type, Formula = formula, Note = note, Maybe = maybe, Written = written };
     }
 
     // Where the type of a calculated column begins (`= 単価 * 数量 : 円`): a colon outside quotes and brackets that is not
@@ -1660,7 +1688,9 @@ public static partial class BookParser
 
     static string RequireName(string name)
     {
-        if (!Lexer.IsName(name)) throw new SyntaxException($"'{name}' is not a name: use letters, digits and _, not starting with a digit");
+        // (Letters of any language. And what to write for a column a file names so: DESIGN.md §11.185.)
+        if (!Lexer.IsName(name)) throw new SyntaxException($"'{name}' is not a name: a name is letters (of any language), digits and _, not starting with a digit"
+            + (name.Length > 0 && !name.Contains(',') ? $". A column the file names so is given one under its table: col NAME from \"{name.Replace("\"", "\"\"")}\"" : ""));
         return name;
     }
 

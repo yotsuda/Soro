@@ -2249,6 +2249,9 @@ public sealed partial class Workbook
                 return Err("SR216", $"a date's {c.Name} is written after a point: {of}.{c.Name}" + (c.Name == "month" ? $" (1 to 12), or {of}.yearMonth (2027-01)" : ""));
             }
             default:
+                // (`長さ(cm) / 100`: the file's column of that name, which a formula cannot write. DESIGN.md §11.185.)
+                if (ctx.Table?.Columns.FirstOrDefault(x => x.Kind == ColumnKind.Data && x.Name.StartsWith(c.Name + "(", StringComparison.Ordinal)) is { } file)
+                    return Err("SR216", $"'{file.Name}' is a column of the file, and a formula cannot write its name (it reads '{c.Name}(…)' as a function): give it a name under the table, col {c.Name} from \"{file.Name}\", and write {c.Name}");
                 return Err("SR216", $"unknown function '{c.Name}' (functions: {Functions})");
         }
     }
@@ -3501,8 +3504,10 @@ public sealed partial class Workbook
                 double variance = numbers.Sum(n => ((double)n.N - mean) * ((double)n.N - mean)) / over;
                 try
                 {
-                    // A variance is in the unit squared, which is no unit anyone reads: a plain number. A deviation is in the unit.
-                    return name is "var" or "varp" ? new NumberValue((decimal)variance, Unit.None) : new NumberValue((decimal)Math.Sqrt(variance), unit, percent);
+                    // A variance is in the unit squared (m2 of a column in m), so that its root is in the unit again and a
+                    // covariance over two deviations is a plain number. A deviation is in the unit. (It was a plain number,
+                    // "no unit anyone reads": with `sqrt`, a correlation came out in m. DESIGN.md §11.185.)
+                    return name is "var" or "varp" ? new NumberValue((decimal)variance, unit.Power(2) ?? Unit.None) : new NumberValue((decimal)Math.Sqrt(variance), unit, percent);
                 }
                 catch (OverflowException) { return Err("SR303", $"the {name} of '{text}' is too large a number"); }
             }

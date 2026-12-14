@@ -486,9 +486,20 @@ public sealed partial class Workbook
         t.RowCount = rows.Count;
         t.Segments = rows.Segments;
         t.RecordOf = rows.RecordOf;
+        // `col 長さ from "長さ(cm)"`: the file's column by the name the book gives it (DESIGN.md §11.185).
+        var named = t.Decl.Cols.Where(c => c.Written != null).ToList();
+        foreach (var c in named)
+        {
+            if (!rows.Header.Contains(c.Written!))
+                Error("SR205", $"'{t.Name}' reads no column written \"{c.Written}\" in its file (its first line names: {string.Join(", ", rows.Header.Select(h => $"\"{h}\""))})", c.At, t.Name, c.Name);
+            else if (rows.Header.Contains(c.Name) && c.Name != c.Written && !named.Any(o => o.Written == c.Name))
+                Error("SR223", $"'{c.Name}' is a column of the file already: \"{c.Written}\" needs another name", c.At, t.Name, c.Name);
+        }
         for (int k = 0; k < rows.Header.Length; k++)
         {
-            t.Columns.Add(new Column(rows.Header[k], ColumnKind.Data) { Raw = new FieldColumn(t, k) });
+            string name = named.FirstOrDefault(c => c.Written == rows.Header[k])?.Name ?? rows.Header[k];
+            if (t.Columns.Any(c => c.Name == name)) name = rows.Header[k];
+            t.Columns.Add(new Column(name, ColumnKind.Data) { Raw = new FieldColumn(t, k) });
             // A column of a large file that the book does not speak of is left aside: not read whole, not checked
             // cell by cell, and what kind of value it holds is told by its first rows. (A name that is part of
             // another word in the book counts as spoken of: too many columns read is slow, too few would be wrong.)
