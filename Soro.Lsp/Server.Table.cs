@@ -870,12 +870,21 @@ public sealed partial class Server
     /// lines from `startLine` (from 0) up to `endLine`, not with it, replaced by `text`. `report`: what it came to, in words.
     /// </summary>
     [JsonRpcMethod("soro/solve")]
-    public object? Solve(JsonElement p)
+    public async Task<object?> Solve(JsonElement p)
     {
         if (Find(p) is not { } doc) return null;
         string? name = p.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
-        var result = Solver.Solve(doc.Text, doc.Dir, name);
-        var was = doc.Text.Replace("\r\n", "\n").Split('\n');
+        // (Of the text as it stands now, in books of its own, away from where the messages are read: a solve has no
+        // limit of time, and every message waited for it. DESIGN.md §11.181.)
+        string text = doc.Text, dir = doc.Dir;
+        var result = await Task.Run(() => Solver.Solve(text, dir, name));
+        // (Typed in meanwhile: the lines the values would be written on may be other lines now. Nothing is written.)
+        if (doc.Text != text)
+        {
+            const string changed = "The book was changed while it was solved: nothing is written. Solve again.";
+            return new { ok = false, status = result.Status, message = changed, report = changed, edits = Array.Empty<object>() };
+        }
+        var was = text.Replace("\r\n", "\n").Split('\n');
         var now = result.Text?.Split('\n');
         var edits = now == null ? [] : result.Values.Where(v => v.Was != v.Now).Select(v => (object)new { startLine = v.Line - 1, endLine = v.Line, text = now[v.Line - 1] + "\n" }).ToList();
         return new { ok = result.Solved, status = result.Status, message = result.Message, report = Solver.Report(result, written: edits.Count > 0), edits };

@@ -43,6 +43,9 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[cli]` An option a command does not have is refused (`check --jsoon` ended well without JSON, `export BOOK --forc`
   wrote a file named `--forc`); `export` writes an `.xlsx` and nothing else; `--help`, `--version`.
 - `[lsp]` Findings are sent with the version of the text they are of; a book closed while it is calculated is given up.
+- `[lsp]` While a large file is saved, a `solve` runs or a CSV file is written as a workbook, the editor goes on being
+  answered: a book typed in, another file's grid, the server told to end. What is asked of the file being saved waits
+  its turn. A book typed in while it is solved is not written to: solve again.
 - An export beside another no longer says, now and then, that a file Soro wrote was made otherwise.
 - `[book]` A cell read while a table's column of times is looked for no longer keeps what it was only meanwhile: a
   column that asks `after` of a table made from its own said "depends on itself" in some rows, by the order the tables

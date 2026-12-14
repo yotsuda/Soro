@@ -84,6 +84,33 @@ public sealed partial class Server
     // Something done with the store of a request, one thing at a time (a store is not for two threads at once).
     // While a large file is still being gone over, only its start is there: what reads it (`whileRead`) is done with
     // the start, and anything else is refused, said in the shape of the request's own answer (`busy`).
+    // What is asked of a file in its grid, each in its turn. As a rule it is answered at once, here, before the next
+    // message is read. While the file is being saved (`later`: a save, which may take minutes on a slow disk) it is
+    // answered after that, in the order asked, away from where the messages are read: the editor goes on being
+    // answered meanwhile, a book typed in, another file's grid, the server told to end. (Saved here, every message
+    // waited for the save: a review of 0.2.0. DESIGN.md §11.181.)
+    Task<object?> InTurn(JsonElement p, Func<CsvStore, object?> act, bool whileRead = false, Func<CsvStore, string, object?>? busy = null, bool writes = false, bool later = false)
+    {
+        if (!p.TryGetProperty("uri", out var uri) || !_stores.TryGetValue(uri.GetString() ?? "", out var store))
+            return Task.FromResult(WithStore(p, act, whileRead, busy, writes));
+        lock (_turns)
+        {
+            _turns.TryGetValue(store, out var before);
+            if (!later && before is not { IsCompleted: false }) { _turns.Remove(store); before = null; }
+            else
+            {
+                // (After what is before it, whatever came of that; on a thread of the pool.)
+                var turn = (before ?? Task.FromResult<object?>(null)).ContinueWith(_ => WithStore(p, act, whileRead, busy, writes), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                _turns.AddOrUpdate(store, turn);
+                return turn;
+            }
+        }
+        return Task.FromResult(WithStore(p, act, whileRead, busy, writes));
+    }
+
+    // Of each file in a grid, what was last asked of it that is answered later (see InTurn).
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<CsvStore, Task<object?>> _turns = [];
+
     object? WithStore(JsonElement p, Func<CsvStore, object?> act, bool whileRead = false, Func<CsvStore, string, object?>? busy = null, bool writes = false)
     {
         if (p.TryGetProperty("uri", out var asked) && _reading.TryGetValue(asked.GetString() ?? "", out var reading))
@@ -191,7 +218,7 @@ public sealed partial class Server
     }
 
     [JsonRpcMethod("soro/store/layout")]
-    public object? StoreLayoutOf(JsonElement p) => WithStore(p, StoreLayout, whileRead: true);
+    public Task<object?> StoreLayoutOf(JsonElement p) => InTurn(p, StoreLayout, whileRead: true);
 
     [JsonRpcMethod("soro/store/close")]
     public void StoreClose(JsonElement p)
@@ -204,7 +231,7 @@ public sealed partial class Server
     }
 
     [JsonRpcMethod("soro/store/rows")]
-    public object? StoreRows(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreRows(JsonElement p) => InTurn(p, store =>
     {
         int from = p.GetProperty("from").GetInt32(), count = Math.Min(p.GetProperty("count").GetInt32(), 2000);
         // (`mark`: a book that is open bookmarks the row: which book, and which table of it. `named`: a `mark at` names it,
@@ -224,7 +251,7 @@ public sealed partial class Server
 
     /// <summary>Where Ctrl and ↑ or ↓ take the active cell, as in a spreadsheet: `row` and `column` from 0, `step` +1 or -1 (DESIGN.md §11.66).</summary>
     [JsonRpcMethod("soro/store/edge")]
-    public object? StoreEdge(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreEdge(JsonElement p) => InTurn(p, store =>
     {
         int column = p.GetProperty("column").GetInt32();
         var empty = GridMoves.Blocks((from, count) => [.. store.Shown(from, count).Select(r => column < r.Cells.Length ? r.Cells[column] : null)]);
@@ -235,7 +262,7 @@ public sealed partial class Server
     const int MaxCopyRows = 200_000;
 
     [JsonRpcMethod("soro/store/copy")]
-    public object? StoreCopy(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreCopy(JsonElement p) => InTurn(p, store =>
     {
         var (r0, c0, r1, c1) = Block(p);
         r0 = Math.Max(r0, 0);
@@ -250,7 +277,7 @@ public sealed partial class Server
     /// text (CsvStore.Filter says how the text is read). An empty list shows every row again.
     /// </summary>
     [JsonRpcMethod("soro/store/filter")]
-    public object? StoreFilter(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreFilter(JsonElement p) => InTurn(p, store =>
     {
         try
         {
@@ -267,7 +294,7 @@ public sealed partial class Server
 
     /// <summary>Shows the rows in the order of a column (`column`; left out or null: the file's order), `descending` turned round.</summary>
     [JsonRpcMethod("soro/store/sort")]
-    public object? StoreSort(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreSort(JsonElement p) => InTurn(p, store =>
     {
         store.Sort(p.TryGetProperty("column", out var column) && column.ValueKind == JsonValueKind.Number ? column.GetInt32() : null,
             p.TryGetProperty("descending", out var descending) && descending.GetBoolean());
@@ -280,7 +307,7 @@ public sealed partial class Server
     /// cell of the rows shown (`cells`: how many were changed).
     /// </summary>
     [JsonRpcMethod("soro/store/replace")]
-    public object? StoreReplace(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreReplace(JsonElement p) => InTurn(p, store =>
     {
         string text = p.GetProperty("text").GetString() ?? "", with = p.GetProperty("with").GetString() ?? "";
         bool regex = p.TryGetProperty("regex", out var r) && r.GetBoolean();
@@ -304,7 +331,7 @@ public sealed partial class Server
 
     /// <summary>What a column holds, each value with how many rows have it, for a list to choose from; `complete` false when there are more than are told.</summary>
     [JsonRpcMethod("soro/store/values")]
-    public object? StoreValues(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreValues(JsonElement p) => InTurn(p, store =>
     {
         var (values, complete) = store.Values(p.GetProperty("column").GetInt32(), 1000);
         return new { values = values.Select(v => new { value = v.Value, count = v.Count }).ToArray(), complete };
@@ -312,7 +339,7 @@ public sealed partial class Server
 
     /// <summary>The next cell that holds a text, after a cell or (`backward`) before it; `found` false when no cell holds it.</summary>
     [JsonRpcMethod("soro/store/find")]
-    public object? StoreFind(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreFind(JsonElement p) => InTurn(p, store =>
     {
         try
         {
@@ -328,16 +355,16 @@ public sealed partial class Server
 
     /// <summary>Gives a cell the value that was typed into it.</summary>
     [JsonRpcMethod("soro/store/set")]
-    public object? StoreSet(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreSet(JsonElement p) => InTurn(p, store =>
         Changed(store, store.SetCell(p.GetProperty("row").GetInt32(), p.GetProperty("column").GetInt32(), p.GetProperty("value").GetString() ?? "")), writes: true);
 
     [JsonRpcMethod("soro/store/paste")]
-    public object? StorePaste(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StorePaste(JsonElement p) => InTurn(p, store =>
         Changed(store, store.Paste(p.GetProperty("row").GetInt32(), p.GetProperty("column").GetInt32(), p.GetProperty("text").GetString() ?? "",
             p.GetProperty("rows").GetInt32(), p.GetProperty("columns").GetInt32())), writes: true);
 
     [JsonRpcMethod("soro/store/clear")]
-    public object? StoreClear(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreClear(JsonElement p) => InTurn(p, store =>
     {
         var (r0, c0, r1, c1) = Block(p);
         return Changed(store, store.Clear(r0, c0, r1, c1));
@@ -350,7 +377,7 @@ public sealed partial class Server
     /// starts over from.
     /// </summary>
     [JsonRpcMethod("soro/store/shape")]
-    public object? StoreShape(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreShape(JsonElement p) => InTurn(p, store =>
     {
         int Int(string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;
         string Text(string name) => p.TryGetProperty(name, out var v) ? v.GetString() ?? "" : "";
@@ -372,7 +399,7 @@ public sealed partial class Server
     /// added and taken out, a column added, renamed, taken out. One step for Undo.
     /// </summary>
     [JsonRpcMethod("soro/store/table")]
-    public object? StoreTable(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreTable(JsonElement p) => InTurn(p, store =>
     {
         var ops = p.GetProperty("ops").EnumerateArray().Select(o => new TableOp(store.Path, o.GetProperty("kind").GetString() ?? "")
         {
@@ -387,14 +414,14 @@ public sealed partial class Server
     }, writes: true);
 
     [JsonRpcMethod("soro/store/undo")]
-    public object? StoreUndo(JsonElement p) => WithStore(p, store => Changed(store, store.Undo(), ""));
+    public Task<object?> StoreUndo(JsonElement p) => InTurn(p, store => Changed(store, store.Undo(), ""));
 
     [JsonRpcMethod("soro/store/redo")]
-    public object? StoreRedo(JsonElement p) => WithStore(p, store => Changed(store, store.Redo(), ""));
+    public Task<object?> StoreRedo(JsonElement p) => InTurn(p, store => Changed(store, store.Redo(), ""));
 
     /// <summary>Saves the file; with `path`, there, which becomes the file. With `copy`, writes a copy there and stays what it is.</summary>
     [JsonRpcMethod("soro/store/save")]
-    public object? StoreSave(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreSave(JsonElement p) => InTurn(p, store =>
     {
         var path = p.TryGetProperty("path", out var given) && given.GetString() is { Length: > 0 } target ? target : null;
         // (Rows of JSON are not saved; a copy of them, as CSV, can be written.)
@@ -424,10 +451,10 @@ public sealed partial class Server
         _ = PreviewsAgain();
         // (Said when changes before the last ones can no longer be taken back: see CsvStore.Save.)
         return Changed(store, true, store.SaveNote ?? "");
-    });
+    }, later: true);
 
     [JsonRpcMethod("soro/store/revert")]
-    public object? StoreRevert(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreRevert(JsonElement p) => InTurn(p, store =>
     {
         store.Revert();
         _ = PreviewsAgain();
@@ -440,7 +467,7 @@ public sealed partial class Server
     /// message when it was not done, and the layout the grid starts over from.
     /// </summary>
     [JsonRpcMethod("soro/store/readAs")]
-    public object? StoreReadAs(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreReadAs(JsonElement p) => InTurn(p, store =>
     {
         string? Text(string name) => p.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         try
@@ -459,12 +486,12 @@ public sealed partial class Server
     /// With changes here, `stale`: they cannot be saved over what the other wrote (CsvStore.Changed), and the reader is told.
     /// </summary>
     [JsonRpcMethod("soro/store/reload")]
-    public object? StoreReload(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreReload(JsonElement p) => InTurn(p, store =>
         store.Reload() ? Changed(store, true, "") : store.IsChanged && store.Stale ? new { ok = false, stale = true, grew = store.OnlyGrew } : Changed(store, false, ""));
 
     /// <summary>The row written on a line of the file (from 0), -1 when the line has none.</summary>
     [JsonRpcMethod("soro/store/rowAt")]
-    public object? StoreRowAt(JsonElement p) => WithStore(p, store =>
+    public Task<object?> StoreRowAt(JsonElement p) => InTurn(p, store =>
     {
         // (A line of a file of JSON is a line of the CSV made of it, after that CSV's line of keys: see StoreRows.)
         int line = p.GetProperty("line").GetInt32() + (store.OfJson ? 1 : 0);

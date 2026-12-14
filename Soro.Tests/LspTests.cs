@@ -1499,6 +1499,48 @@ public class LspTests
     }
 
     [Fact]
+    public async Task While_a_file_is_saved_other_messages_are_answered_and_what_is_asked_of_the_file_waits_its_turn()
+    {
+        // (A review of 0.2.0: a large file was saved where the messages are read, and every message waited for it, a
+        // book typed in, the server told to end. DESIGN.md §11.181.)
+        var dir = TestDirs.New();
+        string big = Path.Combine(dir, "big.csv"), small = Path.Combine(dir, "small.csv");
+        using (var writer = new StreamWriter(big))
+        {
+            writer.Write("id,name,note\n");
+            for (int i = 0; i < 900_000; i++) writer.Write($"{i},name {i},some words that make the line a little longer {i}\n");
+        }
+        File.WriteAllText(small, "a,b\n1,2\n");
+        string uri = UriOf(big), other = UriOf(small);
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new StoreClient(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri });
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/open", new { uri = other });
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/set", new { uri, row = 0, column = 1, value = "before" });
+
+        // Saved; then, at once, a cell of the same file typed and another file asked for its rows.
+        var saving = rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/save", new { uri });
+        var typed = rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/set", new { uri, row = 1, column = 1, value = "after" });
+        var elsewhere = rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri = other, from = 0, count = 1 });
+        // The other file is answered while the save goes on.
+        Assert.Same(elsewhere, await Task.WhenAny(saving, elsewhere).WaitAsync(TimeSpan.FromSeconds(60)));
+        Assert.Equal("1", (await elsewhere).GetProperty("rows")[0].GetProperty("cells")[0].GetString());
+        Assert.True((await saving.WaitAsync(TimeSpan.FromSeconds(60))).GetProperty("ok").GetBoolean());
+        Assert.True((await typed.WaitAsync(TimeSpan.FromSeconds(60))).GetProperty("ok").GetBoolean());
+        // What was typed after the save was asked for is not in the file: it waited its turn, and is in the grid, unsaved.
+        var saved = File.ReadLines(big).Take(3).ToList();
+        Assert.Equal("0,before,some words that make the line a little longer 0", saved[1]);
+        Assert.Equal("1,name 1,some words that make the line a little longer 1", saved[2]);
+        var rows = (await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/store/rows", new { uri, from = 0, count = 2 })).GetProperty("rows");
+        Assert.Equal("after", rows[1].GetProperty("cells")[1].GetString());
+        rpc.Dispose();
+    }
+
+    [Fact]
     public async Task The_tab_a_preview_shows_is_written_a_table_as_csv_and_a_page_as_markdown()
     {
         var (rpc, _, uri, csv) = await Open(Book + "\n\npage 報告\n  ```md\n  上限は {{ limit }}。\n  ```\n\nchart 値段 from items\n  y price\n\npage 絵\n  ```md\n  {{ 値段 }}\n  ```\n");

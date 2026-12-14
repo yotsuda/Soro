@@ -394,7 +394,11 @@ public sealed partial class Server
     /// The file as it stands in its grid, saved or not. A file with more rows than a sheet holds is not written.
     /// </summary>
     [JsonRpcMethod("soro/exportCsv")]
-    public object ExportCsv(JsonElement p)
+    public Task<object> ExportCsv(JsonElement p) => Task.Run(() => ExportCsvNow(p));
+
+    // (Away from where the messages are read: a file of a million rows takes a while to write as a workbook, and it is
+    // read into a book of its own, which nobody else reads. DESIGN.md §11.181.)
+    object ExportCsvNow(JsonElement p)
     {
         try
         {
