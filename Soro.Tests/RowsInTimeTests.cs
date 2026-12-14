@@ -50,12 +50,16 @@ public class RowsInTimeTests
 
         table asks
           col when : datetime
+          col mine : text
           col about = count(t around when within 10min)
+          col others = count(t where kind != mine around when within 10min)
+          col firstOther = first(t where kind != mine and n + len(mine) > 3 around when within 10min).id
+          col lastOther = last(t where kind != mine after when within 10min).id
           col after = count(t after when)
           col first = first(t where kind = "c" after when within 10min).id
-          - 2027-01-01 00:00:00
-          - 2027-01-01 00:33:20
-          - 2030-01-01 00:00:00
+          - 2027-01-01 00:00:00, a
+          - 2027-01-01 00:33:20, b
+          - 2030-01-01 00:00:00, c
         """;
 
     [Theory]
@@ -105,6 +109,12 @@ public class RowsInTimeTests
         {
             Assert.Equal(Number(rows.Where(r => r.At > whens[i])), Cell(asks, i, "after"));
             Assert.Equal(Number(rows.Where(r => r.At >= whens[i].AddMinutes(-10) && r.At <= whens[i].AddMinutes(10))), Cell(asks, i, "about"));
+            // (And what else the condition holds against the row that asks: the rows of the time, each asked it.)
+            string mine = "abc"[i].ToString();
+            var about = rows.Where(r => r.At >= whens[i].AddMinutes(-10) && r.At <= whens[i].AddMinutes(10)).ToList();
+            Assert.Equal(Number(about.Where(r => r.Kind != mine)), Cell(asks, i, "others"));
+            Assert.Equal(about.FirstOrDefault(r => r.Kind != mine && r.N + 1 > 3)?.Id ?? "", Cell(asks, i, "firstOther"));
+            Assert.Equal(rows.LastOrDefault(r => r.Kind != mine && r.At > whens[i] && r.At <= whens[i].AddMinutes(10))?.Id ?? "", Cell(asks, i, "lastOther"));
             Assert.Equal(rows.FirstOrDefault(r => r.Kind == "c" && r.At > whens[i] && r.At <= whens[i].AddMinutes(10))?.Id ?? "", Cell(asks, i, "first"));
         }
     }

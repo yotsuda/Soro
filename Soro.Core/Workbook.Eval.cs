@@ -1232,7 +1232,13 @@ public sealed partial class Workbook
     // log each). The rows in the table's order, as the condition asked of each would keep them. DESIGN.md §11.174.
     // Null: not told so, and each row is asked, which says what there is to say: the rest of the condition reads the row
     // that asks or fails on a row, the moment is no moment (an error, a place, a text), the table is a pivot.
-    IReadOnlyList<int>? KeptInTime(Expr where, Ctx ctx, TableData t)
+    // `thenAsked`: what else the condition says may hold the rows against the row that asks, in whatever way (`一行目
+    // starts 本文 around timestamp within 1s`: the rows of the second about a time whose first line begins as a text of
+    // the row asking). The rows of the time are found as ever, and each of them is asked the rest: the rows of a second,
+    // not of the table, for each row that asks. Tried last, after the ways that find rows by what a column equals or is
+    // over; null too when the time bounds nothing (`after 開始` alone: nearly every row would be asked). (276 rows of one
+    // log each asked 33,690 of another: the book went from half a second to fifteen. Soro-Lab F0014.)
+    IReadOnlyList<int>? KeptInTime(Expr where, Ctx ctx, TableData t, bool thenAsked = false)
     {
         if (t.Groups != null || t.Key == null) return null;
         // (What the condition says with `and`: of a moment, and the rest.)
@@ -1247,7 +1253,14 @@ public sealed partial class Workbook
         }
         Parts(where);
         if (moments == null || TimeOf(t) is not { } time) return null;
-        if (rest != null) foreach (var e in rest) if (!OfItsRows(t, e, ctx)) return null;
+        List<Expr>? asked = null;
+        if (rest != null)
+        {
+            foreach (var e in rest) if (!OfItsRows(t, e, ctx)) { if (!thenAsked) return null; (asked ??= []).Add(e); }
+            if (asked != null) rest = rest.Count == asked.Count ? null : [.. rest.Except(asked)];
+        }
+        // (All of it of the rows themselves: told the plain way already, or not to be told so.)
+        if (thenAsked && asked == null) return null;
 
         Calc? known;
         lock (_keptInTime) _keptInTime.TryGetValue((where, t), out known);
@@ -1324,6 +1337,26 @@ public sealed partial class Workbook
         }
         if (from >= to) return [];
         var found = new ArraySegment<int>(rows.Rows, from, to - from);
+        if (asked != null)
+        {
+            // (Bounded by the time on neither side, or on one alone with most of the rows left: each row is asked anyway.)
+            if (to - from > Math.Max(rows.Rows.Length / 4, 64)) return null;
+            var some = new List<int>();
+            foreach (int r in found)
+            {
+                Alive();
+                var on = ctx.Inner(t, r);
+                bool holds = true;
+                foreach (var e in asked)
+                {
+                    if (Chooses(Eval(e, on)) is not BoolValue { B: var so }) return null;
+                    if (!so) { holds = false; break; }
+                }
+                if (holds) some.Add(r);
+            }
+            if (!rows.InOrder) some.Sort();
+            return some;
+        }
         return rows.InOrder ? found : new RowsApart(found);
     }
 
@@ -2309,6 +2342,9 @@ public sealed partial class Workbook
             return asked.Count == 0 ? EmptyValue.NoRow : new RowValue(t.Name, asked[c.Name == "first" ? 0 : asked.Count - 1]);
         if (among == null && c.Where != null && KeptByOrder(c.Where, ctx, t) is { } ordered)
             return ordered.Count == 0 ? EmptyValue.NoRow : new RowValue(t.Name, ordered is RowsApart some ? c.Name == "first" ? some.First : some.Last : ordered[c.Name == "first" ? 0 : ordered.Count - 1]);
+        // (`first(robot where 一行目 starts 本文 around 時刻 within 1s)`: the rows of the time, each asked the rest. See KeptInTime.)
+        if (among == null && c.Where != null && KeptInTime(c.Where, ctx, t, thenAsked: true) is { } near)
+            return near.Count == 0 ? EmptyValue.NoRow : new RowValue(t.Name, near[c.Name == "first" ? 0 : near.Count - 1]);
         for (int i = 0; i < rows.Count; i++)
         {
             int r = rows[c.Name == "first" ? i : rows.Count - 1 - i];
@@ -2795,6 +2831,8 @@ public sealed partial class Workbook
         if (rows is AllRows && KeptByOrder(call.Where, ctx, source) is { } ordered) { rows = ordered; return null; }
         // (`count(t.id where price > least and kind = mine)`: by one of them, and the others held against each row found.)
         if (rows is AllRows && KeptByAsker(call.Where, ctx, source) is { } asked) { rows = asked; return null; }
+        // (`any(t where 一行目 starts 本文 around 時刻 within 1s)`: the rows of the time, each asked the rest. See KeptInTime.)
+        if (rows is AllRows && KeptInTime(call.Where, ctx, source, thenAsked: true) is { } near) { rows = near; return null; }
         var chosen = new List<int>();
         foreach (int r in rows)
         {

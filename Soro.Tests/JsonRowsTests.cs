@@ -122,7 +122,7 @@ public class JsonRowsTests
         Assert.Equal(2, wb.FindTable("late")!.RowCount);
         Assert.Equal(3, wb.FindTable("thatDay")!.RowCount);
         var values = wb.Values.ToDictionary(v => v.Name, v => wb.Format(v.Value));
-        Assert.Equal("0:00:01.906", values["took"]);
+        Assert.Equal("0:00:01.907", values["took"]);      // (the nearest thousandth, not cut off)
         Assert.Equal("2026-11-07 10:24:21", values["last"]);
         // A part a day and a time has not, and one a date has not.
         Assert.Contains("SR209", new Workbook("table logs from run.log\n  col x = timeStamp.quarter\n", Path.GetDirectoryName(path)!).Diagnostics.Select(d => d.Code));

@@ -219,7 +219,6 @@ public static class BookTools
         => await OutsideRoots(server, path, cancel) ?? Reported("soro_proposeBook", () =>
     {
         Tell(progress);
-        BookCache.Forget(path);
         if (show is not ("all" or "findings")) return $"`show` is `all` or `findings`, not '{show}'. Nothing was written.";
         bool created = !File.Exists(path);
         var (written, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old ?? "", e.New, e.All, e.Block)).ToList(), Math.Max(rows, 0), brief: show == "findings", replace: replace);

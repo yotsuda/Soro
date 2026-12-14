@@ -105,6 +105,33 @@ public static class BookCache
         finally { lock (Gate) Making.Remove(key); }
     }
 
+    /// <summary>
+    /// The book kept of the path, whatever its text is now (null: none): what a new version of it is made from, by one
+    /// who writes the book (BookWriter), as a question makes its own from it.
+    /// </summary>
+    public static Workbook? KeptOf(string path)
+    {
+        var full = System.IO.Path.GetFullPath(path);
+        lock (Gate) return Books.FirstOrDefault(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase))?.Book;
+    }
+
+    /// <summary>
+    /// A book just calculated and written at the path, whole (on all its files): kept, as if it had been asked for. The
+    /// question after a book is written is answered from it. (It was forgotten, and the first question calculated the
+    /// book again: 15 seconds to write a book of logs, and 15 more to ask it anything. Soro-Lab F0017.)
+    /// </summary>
+    public static void Put(string path, Workbook book)
+    {
+        var full = System.IO.Path.GetFullPath(path);
+        var kept = new Kept(full, File.ReadAllText(full), book, BookInputs.Of(book), DateTime.UtcNow);
+        lock (Gate)
+        {
+            Books.RemoveAll(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase));
+            Books.Add(kept);
+            while (Books.Count > Most) Books.Remove(Books.MinBy(b => b.Used)!);
+        }
+    }
+
     /// <summary>Forget the book at the path (it was written anew).</summary>
     public static void Forget(string path)
     {

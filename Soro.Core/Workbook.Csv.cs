@@ -774,7 +774,7 @@ public sealed partial class Workbook
     }
 
     // How far from UTC a zone written at the end of a time is: `Z`, `+09:00`, `+0900`, `+09`. Null: none of those.
-    static TimeSpan? OffsetWritten(ReadOnlySpan<char> zone)
+    internal static TimeSpan? OffsetWritten(ReadOnlySpan<char> zone)
     {
         if (zone.Length == 1 && zone[0] == 'Z') return TimeSpan.Zero;
         if (zone.Length < 3 || zone[0] is not ('+' or '-') || !int.TryParse(zone.Slice(1, 2), out int hours)) return null;

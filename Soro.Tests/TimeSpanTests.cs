@@ -47,7 +47,7 @@ public class TimeSpanTests
         Assert.Equal(["2", "1", "0"], Column(wb, "days"));
         var values = wb.Values.ToDictionary(v => v.Name, v => wb.Format(v.Value));
         Assert.Equal("3d 05:45:30.500", values["all"]);
-        Assert.Equal("1d 01:55:10.166", values["mean"]);
+        Assert.Equal("1d 01:55:10.167", values["mean"]);      // (the nearest thousandth: a third of 3d 05:45:30.500 is …10.1666)
         Assert.Equal("3d 04:00:00", values["longest"]);
         Assert.StartsWith("294.", values["ratio"]);
     }

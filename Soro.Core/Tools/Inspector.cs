@@ -684,7 +684,14 @@ public static class Inspector
             if (wb.Diagnostics.FirstOrDefault(d => d.Code == "SR228" && d.Message.Contains("at the margin: zone ", StringComparison.Ordinal)) is { } zonesApart
                 && Regex.Match(zonesApart.Message, @"at the margin: zone (\S+)") is { Success: true } margin)
             {
-                draft = $"zone {margin.Groups[1].Value}\n// these logs write their times in more than one zone: each is told by this one's clock (a time written with another zone is moved to it)\n\n" + draft;
+                // (Which of them are moved, and from what: a reader is told "the times of this log were in UTC", which the
+                // one who wrote the book had to find out by looking at each file. Soro-Lab F0012.)
+                var into = Workbook.OffsetWritten(margin.Groups[1].Value);
+                var moved = wb.Tables.Where(t => t.Decl.Parts.Count == 0)
+                    .Select(t => (t.Name, Zone: t.Columns.Select(c => c.Zones).FirstOrDefault(z => z is [{ Length: > 0 }])?[0]))
+                    .Where(z => z.Zone != null && Workbook.OffsetWritten(z.Zone) is { } written && written != into).ToList();
+                string which = moved.Count == 0 ? "" : $": moved so, {string.Join(", ", moved.Select(z => $"{z.Name} (written in {z.Zone})"))}";
+                draft = $"zone {margin.Groups[1].Value}\n// these logs write their times in more than one zone: each is told by this one's clock (a time written with another zone is moved to it){which}\n\n" + draft;
                 wb = new Workbook(draft, root.FullName);
             }
             var wrong = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();

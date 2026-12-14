@@ -107,7 +107,9 @@ public static class TextReport
             // DESIGN.md §11.104.)
             var forPivots = t.Columns.Except(t.Shown).Where(c => t.Decl.ForPivots.Any(p => ReferenceEquals(p.Col, c.Decl))).ToList();
             var hidden = Folded([.. t.Columns.Except(t.Shown).Except(forPivots).Select(c => c.Name)])
-                .Concat(forPivots.GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Name))} (for {(wb.Tables.Any(p => p.Name == g.Key && p.Decl.IsPair) ? "pair" : "pivot")} {g.Key})")).ToList();
+                // (Not the column a pair keeps for itself, of the ends no start came before, `ジョブ_終了_alone`: a name nobody
+                // wrote, which said nothing to the one who read it. Soro-Lab F0019.)
+                .Concat(forPivots.Where(c => !wb.Tables.Any(p => p.Decl.IsPair && p.Decl.PairLost == c.Name)).GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Name))} (for {(wb.Tables.Any(p => p.Name == g.Key && p.Decl.IsPair) ? "pair" : "pivot")} {g.Key})")).ToList();
             // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
             if ((maxRows == 0 || mostOfFiles != null && t.Shown.Count > MostColumnsShown && !t.Decl.IsPivot && wb.OverFile(t) != null) && t.Columns.Count > 0) { rest.AppendLine("  columns: " + string.Join(", ", t.Shown.Select(c => c.Name)) + (hidden.Count > 0 ? $" (not shown: {string.Join(", ", hidden)})" : "")); continue; }
             if (hidden.Count > 0 && t.Columns.Count > 0) rest.AppendLine($"  not shown: {string.Join(", ", hidden)}");

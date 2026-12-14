@@ -688,6 +688,10 @@ public sealed partial class Workbook
             sb.AppendLine($"{t.Name}: {rows.Count} of {Listed(t).Count} rows");
             // (Where each is written, by default for the rows of files: what a finding cites, and `mark at` names.)
             if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only, places ?? (!t.Decl.IsPivot && Under(t, rows[0]).Table != null));
+            // (More rows than are shown: what to ask next, said. Fifty wide rows of 279 came back in the order of time, nine
+            // in ten of them of no use, and the next question was the same one narrowed by guessing. Soro-Lab F0015.)
+            if (rows.Count > maxRows)
+                sb.AppendLine($"  (the first {maxRows} of {rows.Count:#,0}, in the table's order. To see what they are before reading them: `{t.Name} show count() by COLUMN where …` counts them by a column, `… by shape(COLUMN)` by what a text says; `… sort COLUMN desc top 20` takes the largest)");
             Mistakes(sb, t, rows.Take(maxRows), only);
             return sb.ToString().TrimEnd();
         }

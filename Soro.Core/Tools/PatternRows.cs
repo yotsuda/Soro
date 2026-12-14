@@ -214,7 +214,12 @@ public static partial class PatternRows
             if (optional[k] is { } blanks)
             {
                 string first = Regex.Escape(begun[k] ?? "");
-                rx.Append(bracket[k] == '(' ? $@"(?:{blanks}\({first}{group}{(text.Length > 0 ? Of(text) : @"[^)]*")})\))?" : $@"(?:{blanks}\[{first}{group}{(text.Length > 0 ? Of(text) : @"[^\]]*")})\])?");
+                // (A tag read by how it begins, `[robot-request-id={要求ID}]?`: an empty bracket at its place, `[]`, is that
+                // tag with nothing in it, as a line writes one it has nothing to say in. Passed over, it was taken by
+                // the tag after, and that one's own bracket began the message: 84 lines whose first line was `[00-…]`,
+                // the message a line down, and nothing said. Soro-Lab F0010.)
+                string none = first.Length == 0 ? "" : bracket[k] == '(' ? @"|\(\)" : @"|\[\]";
+                rx.Append(bracket[k] == '(' ? $@"(?:{blanks}(?:\({first}{group}{(text.Length > 0 ? Of(text) : @"[^)]*")})\){none}))?" : $@"(?:{blanks}(?:\[{first}{group}{(text.Length > 0 ? Of(text) : @"[^\]]*")})\]{none}))?");
                 continue;
             }
             if (name == null)

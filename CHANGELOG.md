@@ -30,6 +30,14 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   moves them too (times counted from 1970 with them). **A book's answers change** where it says a zone and reads
   times written with another. A book that says none, with tables written in two zones, is told so (SR228), and
   nothing is moved.
+- `[book]` A tag of a `format` read by how it begins, `[robot-request-id={id}]?`, takes an empty bracket at its place as
+  that tag with nothing in it: passed over, the message of such a line began a line down. A table whose `where` names
+  a mark is made after the table the mark reads. A length of less than a second is said to the nearest thousandth
+  (`120ms`, `0.12秒` with the book's `spans`), and a length as a clock writes it is rounded, not cut off.
+- `[book]` Rows of another table found by a time and by something of the row that asks, `first(log where line starts
+  text around time within 1s)`, are looked for among the rows of that time, not all of them.
+- `[mcp]` A book just written answers the next question without being calculated again, and an edit of it is made from
+  the book as it was. A question of more rows than are shown says what to ask next.
 - `[mcp]` `soro_inspectFile` reads a robot's log whose lines under the time begin with `[`. It says when lines with a
   time end in `{` alone, the JSON under them: by its first line every such row is `{`.
 - `[book]` **`around ROW within 100ms`** in an aggregate: the rows no further than that from a row or a time, before it

@@ -34,6 +34,29 @@ public class ToolTests
         return Path.Combine(dir, "samples", path);
     }
 
+    [Fact]
+    public void A_book_just_written_answers_the_next_question_without_being_calculated_again()
+    {
+        // (Soro-Lab F0017: a book of logs took 15 seconds to write, and 15 more for the first question after.)
+        var (book, csv) = Items();
+        var (written, _) = BookWriter.Propose(book, ItemsBook + "\n  col thrice = price * 3\n", null, replace: true);
+        Assert.True(written);
+        Assert.Contains("from the book as calculated", BookTools.Query(book, "count(items)"));
+        // (An edit of it is made from the book kept, and kept in its turn.)
+        Assert.True(BookWriter.Propose(book, null, [new TextEdit("price * 3", "price * 4")]).Written);
+        string asked = BookTools.Query(book, "sum(items.thrice)");
+        Assert.Contains("1,200 円", asked);
+        Assert.Contains("from the book as calculated", asked);
+        // (A file it reads changed since: calculated again, as ever.)
+        File.AppendAllText(csv, "c,300,more\r\n");
+        asked = BookTools.Query(book, "sum(items.thrice)");
+        Assert.Contains("2,400 円", asked);
+        Assert.DoesNotContain("from the book as calculated", asked);
+        // (A proposal that is refused leaves the book kept as it was.)
+        Assert.False(BookWriter.Propose(book, null, [new TextEdit("price * 4", "nothing * 4")]).Written);
+        Assert.Contains("2,400 円", BookTools.Query(book, "sum(items.thrice)"));
+    }
+
     // ---- one tab written alone ----
 
     [Fact]

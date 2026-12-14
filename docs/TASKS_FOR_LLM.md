@@ -37,7 +37,8 @@ went wrong for others", after the two sections on logs.
 4. Then what the overview points at, by questions of your own: `全体 show count() by 元, 型 =
    shape(firstLine(内容))`, `全体 show 最初 = min(時刻), 最後 = max(時刻), 件数 = count() by 元, 発信, 版`.
 5. When it ran and when it stopped: a pivot of `rows 発信, 区間 = runs(時刻 gap 10min)` (`hide 区間`
-   under it where the number of the run says nothing: the rows stay apart). A silence the overview
+   under it where the number of the run says nothing: the rows stay apart; the runs are counted
+   from 1 for each of the keys written before it, 発信 A its 1, 2, 3 and 発信 B its own). A silence the overview
    listed, to name the row before it and the row after: the `pair` of a `gap` it gives. What was begun and
    not ended (a job, a request): a `pair` (`soro_inspectFile` writes it for a log whose columns say so: "Its rows begin and end something").
 6. Read about what you found: `全体 around TIME within 30s`, `全体 at FILE:LINE` for a row whole.
@@ -237,6 +238,8 @@ table 全体 from studio, robot, oidc, 実行
 | the version a group was of | `only(版)` (two in one group: said with its rows, SR307) |
 | what came next after a row | `first(全体 where 内容 has "timed out" after 印 within 2min).時刻 - 印.時刻` |
 | what came before | `last(全体 where … before 印)` |
+| a length of less than a second, in a sentence | `{{ median(遅れ) }}` says `120ms` (with the book's `spans`, `0.12秒`); as a number of milliseconds, `{{ round(median(遅れ) / 1ms) }}` |
+| the row of another table that goes with this one, kept in a column | `col 元の行 = first(robot where 一行目 starts 本文 around timestamp within 1s)`, then `col 元の場所 = 元の行.at`, `col 遅れ = timestamp - 元の行.時刻`: a column holds the row (shown by its key, or its place), and its columns are read from it. Not `first(…)` written again for each column read |
 | whether another source wrote something at about the same time, before or after | `col 取消あり = any(update where 内容 has "canceled" around 時刻 within 100ms)` (`時刻` is this row's; not `after … or … before …` written twice) |
 | the row of this row's id, on another line (the name an id goes by, written where it was installed) | `col アプリ = first(edge where 関数 = "Installing" by アプリID).表示名` (`by`: of the rows that hold in アプリID what this row holds; of this table or another) |
 | a name by the words a text holds, which the log writes nowhere (a product, a topic) | a table of words and names, a row each (`table 話題表`, `col 語 : text`, `col 話題 : text`, `- .lys, Lily#`, `- LilySharp, Lily#`, `- .shosa, Shosa`), then `col 話題 = first(話題表 where 入力 has 語).話題 ?? "other"`: the rows are tried in the order written, the first that fits says the name |
@@ -273,7 +276,9 @@ table 全体 from studio, robot, oidc, 実行
   at the head of a page: `{{ min(節.時刻).date }} から {{ max(節.時刻).date }} まで`. By the month:
   `by 月 = 時刻.yearMonth` (`2026-09`). `時刻.month` is the month of any year, 1 to 12: rows of two
   years fall into one April (the answer says so). By the week: `by 週 = 時刻.week` (the Monday it
-  begins with, a date); in a pivot with no week left out, `rows 週 = 時刻.week every week`.
+  begins with, a date); in a pivot with no week left out, `rows 週 = 時刻.week every week`. So a
+  day (`rows 日 = 時刻.date every day`) and a month (`rows 月 = 時刻.yearMonth every month`): a day
+  on which nothing happened is a row of 0, not a row left out.
 - `shape(内容)`: the same message but for its ids, times and counts (digits made 9, GUIDs `<guid>`;
   a code such as `NU1801` or `CS0246` stays).
 - `has`: the text anywhere, case ignored. `has word "429"`: a number or a word of its own. `starts`,

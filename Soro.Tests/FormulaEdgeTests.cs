@@ -195,6 +195,65 @@ public class FormulaEdgeTests
     }
 
     [Fact]
+    public void A_tag_read_by_how_it_begins_is_empty_where_the_line_writes_an_empty_bracket_at_its_place()
+    {
+        // (Soro-Lab F0010.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "r.log"),
+            "2027-01-01T10:00:00+09:00 => [INFO] [Host] [Start] [robot-request-id=9f] [00-aa-01] with all three\n" +
+            "2027-01-01T10:00:01+09:00 => [INFO] [Host] [Start] [] [00-bb-01] an empty one\n" +
+            "2027-01-01T10:00:02+09:00 => [INFO] [Host] [Start] [00-cc-01] without it\n" +
+            "2027-01-01T10:00:03+09:00 => [INFO] [Host] none of them\n");
+        var wb = new Workbook("table r from r.log\n  format \"{時刻:datetime} => [{重さ:level}] [{発信}] [{操作}]? [robot-request-id={要求ID}]? [{トレース}]? {内容}\"\n", dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var r = wb.FindTable("r")!;
+        string[] Of(string column) => [.. Enumerable.Range(0, r.RowCount).Select(i => wb.Format(wb.GetCell(r, i, r.Find(column)!)).Trim())];
+        Assert.Equal(["with all three", "an empty one", "without it", "none of them"], Of("内容"));
+        Assert.Equal(["9f", "", "", ""], Of("要求ID"));
+        Assert.Equal(["00-aa-01", "00-bb-01", "00-cc-01", ""], Of("トレース"));
+    }
+
+    [Fact]
+    public void A_table_whose_where_names_a_mark_is_made_after_the_table_the_mark_reads()
+    {
+        // (Soro-Lab F0011: `where … after 途絶` under a table written before the pair the mark is a row of.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "r.csv"), "時刻,発信,内容\n2027-01-01 10:00:00,a,one\n2027-01-01 10:00:10,a,two\n2027-01-01 12:00:00,a,Started\n2027-01-01 12:00:05,a,four\n2027-01-01 12:00:10,a,five\n");
+        var wb = new Workbook("""
+            value 窓 = 10min
+            mark 途絶 = first(沈黙 sort 長さ desc)
+            table 再開 from robot
+              where 内容 starts "Started" after 途絶 within 3h
+            table robot from r.csv
+            pair 沈黙 from robot
+              by 発信
+              time 時刻
+              gap 前 to 後 over 1h
+              col 長さ = 後 - 前
+            """, dir);
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var again = wb.FindTable("再開")!;
+        Assert.Equal(1, again.RowCount);
+        Assert.Equal("Started", wb.Format(wb.GetCell(again, 0, again.Find("内容")!)).Trim());
+    }
+
+    [Fact]
+    public void A_length_of_less_than_a_second_is_said_in_thousandths_the_nearest()
+    {
+        // (Soro-Lab F0013: `{{ median(遅れ) }}` of 119.54 ms was `0:00:00.119` in a sentence.)
+        Assert.Equal("120ms", Workbook.SpanSaid(TimeSpan.FromMilliseconds(119.5372)));
+        Assert.Equal("41ms", Workbook.SpanSaid(TimeSpan.FromMilliseconds(41)));
+        Assert.Equal("0.12秒", Workbook.SpanSaid(TimeSpan.FromMilliseconds(119.5372), ["日", "時間", "分", "秒"]));
+        Assert.Equal("0.25ms", Workbook.SpanSaid(TimeSpan.FromMilliseconds(0.25)));
+        Assert.Equal("1s", Workbook.SpanSaid(TimeSpan.FromMilliseconds(999.7)));
+        Assert.Equal("-120ms", Workbook.SpanSaid(TimeSpan.FromMilliseconds(-119.5372)));
+        // (And as a clock writes it, the nearest thousandth, not cut off.)
+        Assert.Equal("0:00:00.120", Workbook.SpanText(TimeSpan.FromMilliseconds(119.5372)));
+        Assert.Equal("0:00:07.250", Workbook.SpanText(TimeSpan.FromMilliseconds(7250)));
+        Assert.Equal("0:01:00", Workbook.SpanText(TimeSpan.FromMilliseconds(59999.6)));
+    }
+
+    [Fact]
     public void A_pivot_names_a_column_once_in_its_rows_and_not_in_its_across_too()
     {
         // (Random edits, number 75: `rows total, total` made two columns of one name, and the preview sorted by one

@@ -22,7 +22,11 @@ does not add up, naming the row and the reason.
    `check 明細["設計"].金額 = 96万円`. State what must hold: a total against a budget, parts
    against their sum. A check that fails shows both sides and every name in it.
 5. **Change data** with `soro_editRows`, by key. Change the book with `soro_proposeBook` and
-   `edits`. Ask a question without changing anything with `soro_query`.
+   `edits`: a list of `{ "old": "…", "new": "…" }`, each `old` copied from the book as it stands
+   and standing there once (`"all": true` for every place); `{ "block": "page 所見", "new": "…" }`
+   puts `new` in the place of a whole block, named by its first line; `new` alone adds it at the
+   end (a page, before the tables). `show: "findings"` answers a small edit with the findings and
+   the lines of the pages that are new. Ask a question without changing anything with `soro_query`.
 6. **Hand it on** with `soro_export`: an Excel workbook in which every calculated column, pivot
    and check is a formula over the columns by name, so whoever gets it can change a number and see
    it calculate. It names any column it had to write as values (`cumsum`, `prev`, an aggregate of a

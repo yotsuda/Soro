@@ -533,6 +533,16 @@ public sealed partial class Workbook
             foreach (var p in d.Parts.Where(p => !p.IsFile)) if (_tables.TryGetValue(p.Source, out var part)) under.Add(part.Decl);
             foreach (var j in d.Joins) if (_tables.TryGetValue(j.Table, out var joined)) under.Add(joined.Decl);
         }
+        // (And the tables a value or a mark it names reads, and those the values that one names read: `where … after 途絶`
+        // with `mark 途絶 = first(沈黙 where …)` reads 沈黙 while this table is made. Not followed, the table was made
+        // before 沈黙 when it stood before it in the book, and was told "read before it is made: it reads, in turn, what
+        // reads it here" of a ring there was none of. Soro-Lab F0011.)
+        var through = new Queue<string>(named.Where(_values.Has));
+        var seen = new HashSet<string>(through);
+        while (through.Count > 0)
+            if (_values.TryGetValue(through.Dequeue(), out var slot))
+                foreach (var name in Names(slot.Decl.Formula.Root))
+                    if (named.Add(name) && _values.Has(name) && seen.Add(name)) through.Enqueue(name);
         return [.. named.Select(n => _tables.GetValueOrDefault(n)).OfType<TableData>().Where(r => !under.Contains(r.Decl)).Distinct()];
     }
 
@@ -2434,7 +2444,8 @@ public sealed partial class Workbook
     /// <summary>A length of time as Soro writes it: 1:30:00, 0:00:07.250; from a day on, 3d 04:00:00.</summary>
     public static string SpanText(TimeSpan span)
     {
-        var s = span.Duration();
+        // (To the thousandth of a second, the nearest: 119.54 ms was shown as .119, cut off.)
+        var s = TimeSpan.FromTicks((long)Math.Round(span.Duration().Ticks / (double)TimeSpan.TicksPerMillisecond, MidpointRounding.AwayFromZero) * TimeSpan.TicksPerMillisecond);
         string parts = s.Milliseconds == 0 ? $"{s.Minutes:00}:{s.Seconds:00}" : $"{s.Minutes:00}:{s.Seconds:00}.{s.Milliseconds:000}";
         return (span < TimeSpan.Zero ? "-" : "") + (s.Days > 0 ? $"{s.Days}d {s.Hours:00}:{parts}" : $"{s.Hours}:{parts}");
     }
@@ -2449,9 +2460,18 @@ public sealed partial class Workbook
     {
         string sign = span < TimeSpan.Zero ? "-" : "";
         var s = span.Duration();
-        if (s < TimeSpan.FromSeconds(1)) return s.Ticks % TimeSpan.TicksPerMillisecond == 0 ? $"{sign}{s.Ticks / TimeSpan.TicksPerMillisecond}ms" : SpanText(span);
         string between = words == null ? " " : "";
         var (d, h, min, sec) = words is [var wd, var wh, var wm, var ws] ? (wd, wh, wm, ws) : ("d", "h", "min", "s");
+        // (Less than a second: its thousandths, the nearest, `120ms`; in a book's own words, of its word for seconds,
+        // `0.12秒`. One that was not a whole number of thousandths was written as a clock writes it, `0:00:00.119`, in the
+        // middle of a sentence, and cut off, not rounded. Soro-Lab F0013.)
+        if (s < TimeSpan.FromSeconds(1))
+        {
+            double ms = s.TotalMilliseconds;
+            ms = ms >= 1 || ms == 0 ? Math.Round(ms, MidpointRounding.AwayFromZero) : Math.Round(ms, 3);
+            if (ms < 1000)
+                return words == null ? $"{sign}{ms.ToString("0.###", CultureInfo.InvariantCulture)}ms" : $"{sign}{(ms / 1000).ToString("0.######", CultureInfo.InvariantCulture)}{sec}".TrimEnd();
+        }
         string Two(long large, string a, long small, string b) => (small == 0 ? $"{large}{a}" : $"{large}{a}{between}{small}{b}").TrimEnd();
         long seconds = (long)Math.Round(s.TotalSeconds, MidpointRounding.AwayFromZero);
         if (seconds < 60) return $"{sign}{seconds}{sec}".TrimEnd();

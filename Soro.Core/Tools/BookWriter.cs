@@ -59,6 +59,9 @@ public static partial class BookWriter
         if (info.Exists) Seen[info.FullName] = (info.Length, info.LastWriteTimeUtc);
     }
 
+    // What was said of the folder of a book, by its path: said once, not at every edit of the book (see OneFolder).
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> FolderSaid = new(StringComparer.OrdinalIgnoreCase);
+
     static bool SeenAsItStands(FileInfo info) => Seen.TryGetValue(info.FullName, out var seen) && seen == (info.Length, info.LastWriteTimeUtc);
 
     public static (bool Written, string Message) Propose(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows = 5, bool brief = false, bool replace = false)
@@ -172,7 +175,10 @@ public static partial class BookWriter
         Workbook wb;
         var sampled = Workbook.SampleFiles.Value;
         Workbook.SampleFiles.Value = sampled ?? TrialFiles;
-        try { wb = new Workbook(result, Path.GetDirectoryName(full)!); }
+        // (From the book kept of this path, when one is: what did not change is taken from it, as a question takes it.
+        // A book of logs was calculated whole at every proposal, an edit of one line of a page with it.)
+        var kept = BookCache.KeptOf(full);
+        try { wb = new Workbook(result, Path.GetDirectoryName(full)!, kept?.Sources, previous: kept); }
         finally { Workbook.SampleFiles.Value = sampled; }
         var took = clock.Elapsed;
         var blocking = wb.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
@@ -185,6 +191,8 @@ public static partial class BookWriter
         // finding to a page gave the rows of every table again. DESIGN.md §11.124.)
         if (!hasEdits && !fresh && File.Exists(full)) before = File.ReadAllText(full).Replace("\r\n", "\n");
         WriteBook(full, result);
+        // (Calculated on all its files: the book the next question is answered from. One checked on part of them is not.)
+        if (wb.Sampled.Count == 0) BookCache.Put(full, wb); else BookCache.Forget(full);
         var trial = wb.Sampled.Count == 0 ? ""
             : $"\n\nChecked on part of the files, and written: {string.Join("; ", wb.Sampled)}. The numbers below are of those files only. "
               + "The whole is read when the book is asked (soro_readBook, soro_query), which may take a while; try a pattern on one folder first.";
@@ -210,7 +218,11 @@ public static partial class BookWriter
         var shown = changed == null ? "" : changed.Count == 0 ? $"\n\nNo table changed{(hasEdits ? "" : " from the book as it was")}: they are named, not given again (soro_readBook gives them)."
             : $"\n\nThe tables {by} changed, and those made from them, are given with their rows ({string.Join(", ", changed)}); the others are named (soro_readBook gives them).";
         // (A word on how the book is written, once, as it is written: not a finding each reading of it repeats.)
-        var advice = wb.OneFolder() is { } folder ? $"\n\nOne folder: {folder}." : "";
+        // (Once for a book and what there is to say of it: it was said at each of five edits of one book. And not of a
+        // folder among the temporary files, which another's PC has none of. Soro-Lab F0019.)
+        var advice = wb.OneFolder() is { } folder && !(wb.Decl.Folder is { } said && Path.GetFullPath(said).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase))
+            && !(FolderSaid.TryGetValue(full, out var before0) && before0 == folder) ? $"\n\nOne folder: {folder}." : "";
+        if (advice.Length > 0) FolderSaid[full] = wb.OneFolder()!;
         // (That its page stands after its tables: when it comes to stand so, not at every edit of a book that does.)
         static int Pages(string? text) => text == null ? -1 : System.Text.RegularExpressions.Regex.Match(text, @"^page\s", System.Text.RegularExpressions.RegexOptions.Multiline) is not { Success: true } first ? 0
             : System.Text.RegularExpressions.Regex.Match(text, @"^(table|pivot|pair)\s", System.Text.RegularExpressions.RegexOptions.Multiline) is { Success: true } table && table.Index < first.Index ? 2 : 1;
