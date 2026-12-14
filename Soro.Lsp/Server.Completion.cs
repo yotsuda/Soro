@@ -174,10 +174,10 @@ public sealed partial class Server
     static readonly HashSet<string> MayHaveArguments = ["folder", "folderPath", "count"];
     static readonly (string Name, string For)[] Aggregates =
     [
-        ("sum", "sum(column): added up"), ("count", "count(column): how many hold a value; count(): how many rows"), ("avg", "avg(column): the average"),
+        ("sum", "sum(column): added up"), ("count", "count(column): how many hold a value; count(): how many rows"), ("avg", "avg(column): the average; avg(a, b, c): of those values of the row, what is empty left out"),
         ("max", "max(column): the largest (of texts: by their letters, so \"25.9.0\" is larger than \"25.10.0\")"), ("min", "min(column): the smallest"), ("median", "median(column): the middle one"),
         ("only", "only(column): the one value the rows hold (the version of a run: only(版)); a mistake that names the rows when they hold more than one"),
-        ("product", "product(column): multiplied together"), ("countn", "countn(column): how many are numbers"), ("countDistinct", "countDistinct(column): how many different values (on how many days: countDistinct(日))"),
+        ("product", "product(column): multiplied together"), ("countn", "countn(column): how many are numbers; countn(a, b, c): how many of those values of the row are there"), ("countDistinct", "countDistinct(column): how many different values (on how many days: countDistinct(日))"),
         ("stdev", "stdev(column): the deviation of a sample"), ("stdevp", "stdevp(column): the deviation of all there is"),
         ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),
         ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(時刻 by スレッド): of the same thread)"),

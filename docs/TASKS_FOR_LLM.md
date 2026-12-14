@@ -695,14 +695,15 @@ result with its error, and what does not fit said.
 
 1. `soro_inspectFile` each file. A heading with a unit, `長さ(cm)`, is named in the book with its unit:
    `col 長さ from "長さ(cm)" : cm` (the draft writes these lines). Give every column its unit, seconds
-   too (`: s`): what is calculated of them then has its unit (`周期 ^ 2` is in s², a slope in s²/m).
-2. What is measured several times on one row: the mean of the measurements that are there
-   (`(一回目 + 二回目 + (三回目 ?? 0s)) / if(三回目 = empty, 2, 3) / 10 : s`; the `: s` makes a length
-   of time a number of seconds). An empty cell is not zero: say how it is counted.
+   too (`: s`): what is calculated of them then has its unit (`周期 ^ 2` is in s², a slope in s²/m). Into
+   another unit of its kind with `in`: `col L = 長さ in m`.
+2. What is measured several times on one row: `avg(一回目, 二回目, 三回目)`, which leaves out what is
+   empty (a measurement not made); `countn(一回目, 二回目, 三回目)` says how many there were. Say in the
+   report what was missing.
 3. A measurement that is wrong (counted 9 for 10): find it with a column (`col 数え間違い = abs(二回目 -
-   一回目) > 1s`), leave it out of the mean (`if(数え間違い, empty, 二回目)`) or its row out of the fit
-   (`where not 数え間違い`), and say so in the report. Ask the user before you leave out a measurement
-   on your own judgment.
+   median(一回目, 二回目, 三回目)) > 1s`), make it empty (`col 使う二回目 = if(数え間違い, empty, 二回目)`)
+   and average what is left, or leave its row out of the fit (`where not 数え間違い`); say so in the
+   report. Ask the user before you leave out a measurement on your own judgment.
 4. `fit NAME from TABLE` with `y` and `x` (section 6.1 of `write`): `.slope`, `.intercept`, `.r`, their
    errors, `.at(x)`, `.xAt(y)`. Not sums written by hand. A result of the slope as a `value` with
    its error (`value g = 4 * pi() ^ 2 / 直線.slope`, `value gの誤差 = g * 直線.slopeError / 直線.slope`),

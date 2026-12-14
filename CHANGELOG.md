@@ -16,6 +16,10 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   whose x or y is empty is left out and counted. No line (one row, one x) is SR308; a line asked beyond its
   points is SR309, a warning, with the range it is made of. A `kind scatter` draws it with `fit NAME`. To Excel,
   SLOPE, INTERCEPT, CORREL, RSQ and LINEST where they find the same line. The sample `samples/measure`.
+- `[book]` **`長さ in m`**: a number of one unit as so many of another of its kind (the SI's units and their prefixes,
+  the litre, the words of time: cm to m, ms to s, a length of time in min, mg/L to g/L). A type still checks a unit and
+  does not change it; SR302 says to write `in`. **An aggregate given two values or more is of those values of the
+  row**: `avg(一回目, 二回目, 三回目)`, what is empty left out, `countn(…)` how many were there.
 - `[book]` Of a fit, `NAME.xAtError(Y, M)` is the standard error of an x read off its line (Y the mean of M
   measurements), and `NAME.inRange(X)` whether an x is among its points. A unit declared that is another
   (`: m` of a column in cm) says the factor to write (`長さ / 1cm * 0.01m`): units are still not changed by a type.

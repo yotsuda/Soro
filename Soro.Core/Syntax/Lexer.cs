@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Soro.Syntax;
 
-public enum Tok { Number, String, Date, Month, Name, Sym, End, DateTime, Span }
+public enum Tok { Number, String, Date, Month, Name, Sym, End, DateTime, Span, Unit }
 
 public readonly record struct Token(
     Tok Kind, string Text, int Start, int End, decimal Number = 0, Unit? Unit = null, bool Percent = false);
@@ -82,6 +82,29 @@ public static partial class Lexer
                 while (j < n && IsNameChar(s[j])) j++;
                 tokens.Add(new Token(Tok.Name, s[i..j], i, j));
                 i = j;
+                // `長さ in m/s²`: after `in`, a unit, written as after a number (m², N·m, mg/L, 1/s). Not a list, `in ("a", "b")`.
+                // (DESIGN.md §11.190.)
+                if (tokens[^1].Text == "in" && tokens.Count > 1)
+                {
+                    int u = i;
+                    while (u < n && s[u] == ' ') u++;
+                    if (u < n && (IsNameStart(s[u]) || s[u] == '1' && u + 1 < n && s[u + 1] == '/'))
+                    {
+                        int k = u;
+                        bool InUnit(int at) => at < n && (IsNameChar(s[at]) || Unit.IsPowerOrPoint(s[at]) && (s[at] != '·' || at + 1 < n && IsNameStart(s[at + 1])));
+                        if (s[k] == '1') k++;
+                        while (InUnit(k)) k++;
+                        while (k + 1 < n && s[k] == '/' && IsNameStart(s[k + 1])) { k++; while (InUnit(k)) k++; }
+                        // (Followed by `(`, a call; by `.`, a name's part: neither is a unit.)
+                        int after = k;
+                        while (after < n && s[after] == ' ') after++;
+                        if (after >= n || s[after] is not ('(' or '.' or '['))
+                        {
+                            tokens.Add(new Token(Tok.Unit, s[u..k], u, k));
+                            i = k;
+                        }
+                    }
+                }
                 continue;
             }
 

@@ -54,6 +54,9 @@ public sealed class Unit : IEquatable<Unit>
         return true;
     }
 
+    /// <summary>The units it is made of, each with its power (円/人日: 円 1, 人日 -1).</summary>
+    public IEnumerable<(string Name, int Power)> Parts => _dims.Select(d => (d.Key, d.Value));
+
     /// <summary>The one unit this is, to the first power (cm, s), or null: of none, of several, of a power.</summary>
     public string? Single => !IsAny && _dims.Count == 1 && _dims.First() is { Value: 1 } one ? one.Key : null;
 

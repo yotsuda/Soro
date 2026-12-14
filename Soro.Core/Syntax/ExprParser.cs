@@ -11,6 +11,8 @@ public sealed class ExprParser
 {
     public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countn", "countDistinct", "stdev", "stdevp", "var", "varp", "only", "cumsum", "prev", "next"];
     static readonly string[] Reserved = ["where", "by", "sort", "and", "or", "not", "has"];
+    /// <summary>The aggregates that, given two values or more, are of those values of the row: avg(a, b, c).</summary>
+    public static readonly string[] AcrossTheRow = ["sum", "avg", "min", "max", "median", "stdev", "stdevp", "var", "varp", "product", "countn"];
     /// <summary>The words a formula goes on with after what it has read (`a and b`, `明細 where …`): not `not`, which only begins one.</summary>
     public static readonly string[] GoesOn = ["where", "by", "sort", "and", "or", "has"];
     static readonly string[] Comparisons = ["=", "!=", "<", "<=", ">", ">="];
@@ -150,6 +152,16 @@ public sealed class ExprParser
     Expr Compare()
     {
         var left = Add();
+        // `長さ in m`: what is to its left, as so many of another unit of its kind (cm as m, ms as s, a length of time as
+        // min). Before a comparison: `長さ in m > 0.5m`. DESIGN.md §11.190.
+        while (IsWord("in") && _pos + 1 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Unit)
+        {
+            _pos++;
+            var unit = Take();
+            if (!Unit.TryParse(unit.Text, out var parsed) || parsed.IsNone)
+                throw new SyntaxException($"'{unit.Text}' is not a unit: write `in` and a unit as after a number, 長さ in m, 濃度 in mg/L, 時間 in min");
+            left = new CallExpr("in", false, [left, new TextLit(unit.Text, unit.Start, unit.End)], null, null, [], null, left.Start, unit.End);
+        }
         if (Cur.Kind == Tok.Sym && Comparisons.Contains(Cur.Text))
         {
             var op = Take().Text;
@@ -437,6 +449,18 @@ public sealed class ExprParser
             else if (!IsSym(")") && !IsWord("where") && !IsWord("by") && !IsWord("sort")) arg = Coalesce();
             // percentile(ms, 95%): which percentile, right after the column, as Excel's PERCENTILE(array, k) says it.
             if (name.Text == "percentile" && IsSym(",")) { _pos++; args.Add(Coalesce()); }
+            // `avg(一回目, 二回目, 三回目)`: two values or more, of the row, as a calculator takes them; what is empty is left
+            // out (countn says how many were there). Not over rows: an aggregate of one column is. DESIGN.md §11.190.
+            else if (arg != null && IsSym(",") && AcrossTheRow.Contains(name.Text))
+            {
+                var across = new List<Expr> { arg };
+                while (IsSym(",")) { _pos++; across.Add(Coalesce()); }
+                if (IsWord("where") || IsWord("by") || IsWord("sort"))
+                    throw new SyntaxException($"{name.Text}(A, B, …) is of the values written, on the row: no `{Cur.Text}` after them (over the rows of a column, {name.Text}(COLUMN {Cur.Text} …))");
+                int closed = Cur.End;
+                Expect(")");
+                return new CallExpr(name.Text, false, across, null, null, [], null, name.Start, closed);
+            }
             if (IsWord("where")) { _pos++; var more = Coalesce(); where = where == null ? more : Binary("and", where, more); }
             // `first(全体 where 内容 has "timed out" after 印)`, `last(実行 before 開始)`: of the rows after (before) a row or a
             // time, by the table's time: what came next, what came last before. One more condition of the rows, with

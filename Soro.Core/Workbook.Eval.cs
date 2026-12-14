@@ -334,31 +334,69 @@ public sealed partial class Workbook
         }
     }
 
-    // Of a number in one unit declared another that is the same but for its prefix (cm and m, mg and g, ms and s): how
-    // to write it, with the factor. Soro does not change one unit into another by itself (a declared unit is checked,
-    // not applied); the factor written is the one the prefixes say, nothing guessed. Soro-Lab F0040.
-    static string Converted(Unit given, Unit declared, string? formula)
+    // ---- one unit as another: `長さ in m` (DESIGN.md §11.190) ----
+
+    // The units a number is turned into another by, each as so many of what it is made of: the SI's and the litre.
+    // A unit not among them, with or without a prefix (円, 人日, 件), is turned into none: nothing is guessed of it.
+    static readonly HashSet<string> BaseUnits = ["m", "g", "s", "L", "mol", "A", "K", "cd", "N", "J", "W", "Pa", "V", "C", "Hz", "Ω", "cal", "B"];
+    static readonly (string Prefix, decimal Times)[] Prefixes =
+        [("G", 1_000_000_000m), ("M", 1_000_000m), ("k", 1000m), ("d", 0.1m), ("c", 0.01m), ("m", 0.001m), ("µ", 0.000001m), ("μ", 0.000001m), ("u", 0.000001m), ("n", 0.000000001m), ("p", 0.000000000001m)];
+
+    // A unit as one of the base units, and how many of it one is: cm is 0.01 m, min 60 s, mg/L 0.001 g/L. Null: one of
+    // its parts is none of them.
+    internal static (Unit Base, decimal Times)? Based(Unit unit)
     {
-        if (given.Single is not { } from || declared.Single is not { } to || from == to) return "";
-        static (string Base, decimal Times)? Prefixed(string unit)
+        var made = Unit.None;
+        decimal times = 1;
+        foreach (var (name, power) in unit.Parts)
         {
-            foreach (var (prefix, times) in Prefixes)
-                if (unit.Length > prefix.Length && unit.StartsWith(prefix, StringComparison.Ordinal)) return (unit[prefix.Length..], times);
-            return null;
+            (string Base, decimal Times)? one = SpanSeconds(name) is { } seconds ? ("s", seconds)
+                : name == "l" ? ("L", 1) : BaseUnits.Contains(name) ? (name, 1) : null;
+            if (one == null)
+                foreach (var (prefix, by) in Prefixes)
+                    if (name.Length > prefix.Length && name.StartsWith(prefix, StringComparison.Ordinal) && name[prefix.Length..] is var rest && (BaseUnits.Contains(rest) || rest == "l"))
+                    { one = (rest == "l" ? "L" : rest, by); break; }
+            if (one is not var (of, each)) return null;
+            made = made.Multiply(Unit.Of(of).Power(power)!);
+            for (int i = 0; i < Math.Abs(power); i++) times = power > 0 ? times * each : times / each;
         }
-        // (Of time, the words of a length: so many seconds each.)
-        decimal? Of(string unit, string base_) => base_ == "s" && SpanSeconds(unit) is { } seconds ? seconds
-            : unit == base_ ? 1 : Prefixed(unit) is var (b, t) && b == base_ ? t : null;
-        foreach (var base_ in new[] { from, to, Prefixed(from)?.Base, Prefixed(to)?.Base, "s" }.OfType<string>().Distinct())
-            if (Of(from, base_) is { } f && Of(to, base_) is { } t)
-            {
-                string factor = Plain(f / t), written = formula == null ? "it" : ExprParser.Parse(formula).Root is PathExpr ? formula : $"({formula})";
-                return $". Soro does not change one unit into another: write the factor, {written} / 1{from} * {factor}{to}";
-            }
-        return "";
+        return (made, times);
     }
 
-    static readonly (string Prefix, decimal Times)[] Prefixes = [("k", 1000m), ("c", 0.01m), ("m", 0.001m), ("µ", 0.000001m), ("u", 0.000001m), ("n", 0.000000001m), ("d", 0.1m)];
+    /// <summary>How many of one unit one of another is (cm in m: 0.01), or null where the two are not of one kind.</summary>
+    internal static decimal? Factor(Unit from, Unit to) => from.Equals(to) ? 1 :
+        Based(from) is var (a, x) && Based(to) is var (b, y) && a.Equals(b) ? x / y : null;
+
+    // Of a number in one unit declared another of its kind (cm declared m): how to write it. A type checks a unit and
+    // does not change it (what is written stays what it says); `in` does. Soro-Lab F0040.
+    static string Converted(Unit given, Unit declared, string? formula)
+    {
+        if (given.IsNone || given.IsAny || Factor(given, declared) is null) return "";
+        string written = formula == null ? "it" : ExprParser.Parse(formula).Root is PathExpr ? formula : $"({formula})";
+        return $". A type checks a unit and does not change it: write {written} in {declared}";
+    }
+
+    // `長さ in m`: a number of a unit as so many of another of its kind; a length of time as so many seconds, minutes….
+    Value InUnit(CallExpr c, Ctx ctx)
+    {
+        var v = Eval(c.Args[0], ctx);
+        if (v is ErrorValue) return v;
+        if (v is EmptyValue) return v;
+        if (v is SpanValue span) v = Seconds(span);
+        string to = ((TextLit)c.Args[1]).Value, said = ctx.Formula.Slice(c.Args[0]);
+        Unit.TryParse(to, out var unit);
+        if (v is not NumberValue { Percent: false } n) return Err("SR303", $"'{said} in {to}' turns a number of a unit into another, but '{said}' is {Kind(v)}");
+        if (n.Unit.IsAny) return n with { Unit = unit };
+        if (Factor(n.Unit, unit) is null)
+            return Err("SR302", n.Unit.IsNone
+                ? $"'{said}' is a plain number, so it is in no unit to turn into {to}: say its unit where it comes from (col NAME : UNIT), or multiply, {said} * 1{to}"
+                : Based(n.Unit) == null || Based(unit) == null
+                    ? $"'{said}' is in {n.Unit}, and Soro does not know how many {to} that is (it turns the SI's units and their prefixes, the litre and the words of time into one another): write the factor, {said} / 1{n.Unit} * <how many {to}>{to}"
+                    : $"'{said}' is in {n.Unit}, which is not of the kind of {to}");
+        // (Of how many of the base each is, multiplied first and divided after: 1.5h in min is 90, not 90.00…018.)
+        try { return new NumberValue(n.Unit.Equals(unit) ? n.N : n.N * Based(n.Unit)!.Value.Times / Based(unit)!.Value.Times, unit); }
+        catch (OverflowException) { return Err("SR304", $"'{ctx.Formula.Slice(c)}' is too large a number"); }
+    }
 
     // ---- expressions ----
 
@@ -2232,6 +2270,24 @@ public sealed partial class Workbook
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count == 2) return AfterOrBefore(c, ctx);
         if (c.Name == "during" && (c.Args.Count == 1 || c.Args is [_, TextLit { Value: "next" }])) return During(c, ctx);
         if (c.Name is ".at" or ".xAt" or ".xAtError" or ".inRange") return FitAt(c, ctx);
+        if (c.Name == "in" && c.Args is [_, TextLit]) return InUnit(c, ctx);
+        // `avg(一回目, 二回目, 三回目)`: the values written, of the row. One that is empty is left out, as a measurement
+        // not made; countn says how many there were. None at all: empty (countn: 0). DESIGN.md §11.190.
+        if (c.Args.Count >= 2 && ExprParser.AcrossTheRow.Contains(c.Name))
+        {
+            var there = new List<Value>();
+            foreach (var a in c.Args)
+            {
+                var v = Eval(a, ctx);
+                if (v is ErrorValue) return v;
+                if (v is not EmptyValue) there.Add(v);
+            }
+            if (c.Name == "countn") return new NumberValue(there.Count, Unit.None);
+            if (there.Count == 0) return EmptyValue.Instance;
+            // (Numbers of seconds beside lengths of time: as seconds, as everywhere a length meets numbers. §11.187.)
+            if (there.Any(v => v is NumberValue) && there.Any(v => v is SpanValue)) there = [.. there.Select(v => v is SpanValue span ? Seconds(span) : v)];
+            return Combine(c.Name, there, ctx.Formula.Slice(c));
+        }
         if (c.Name == "rowOf") return RowAround(c, ctx);
         if (c.Name == "above") return LineAbove(c, ctx);
         // (`内容 line has all ("a", "b")`: see the parser.)

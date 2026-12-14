@@ -147,6 +147,13 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 return ways.Count == 1 ? ways[0] : (Time.Unknown, 0);
             }
             case CallExpr { Name: "count" or "countn" or "countDistinct" or "len" or "mod" or "pi" }: return (Time.Plain, 0);
+            case CallExpr { Name: "in", Args: [_, TextLit to] }: return Unit.TryParse(to.Value, out var into) ? KindOf(new NumberValue(0, into)) : (Time.Unknown, 0);
+            case CallExpr { IsAggregate: false, Args.Count: >= 2 } row when ExprParser.AcrossTheRow.Contains(row.Name):
+            {
+                if (row.Name == "countn") return (Time.Plain, 0);
+                var kinds = row.Args.Select(a => TimeOf(a, s)).Distinct().ToList();
+                return kinds.Count == 1 && row.Name is not ("var" or "varp") ? kinds[0] : (Time.Unknown, 0);
+            }
             case CallExpr { Name: ".at" or ".xAt", Args: [PathExpr { Segs: [NameSeg named] }, _] } c when wb.Fits.FirstOrDefault(f => f.Name == named.Name) is { Wrong: null } fit:
                 return KindOf(new NumberValue(0, c.Name == ".at" ? fit.YUnit : fit.XUnit));
             default: return (Time.Unknown, 0);
@@ -232,6 +239,26 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     // (A column by the name its table has it by in the workbook: Excel does not tell t2 from T2, and one of them is named anew.)
     string Col(TableData t, string column) => columnName?.Invoke(t, column) ?? column;
     string Whole(TableData t, string column) => $"{tableName(t)}[{Name(Col(t, column))}]";
+
+    // The unit of what a name stands for, as it is written: of a column, by a number it holds; of a value, by what it is;
+    // of a number written, its own. Null: not known so.
+    Unit? UnitOf(Expr e, Scope s)
+    {
+        switch (e)
+        {
+            case NumberLit n: return n.Unit;
+            case PathExpr { Segs: [NameSeg head] }:
+                for (var scope = s; scope != null; scope = scope.Outer)
+                    if (scope.Table?.Find(head.Name) is { } c)
+                    {
+                        for (int r = 0; r < scope.Table.RowCount; r++)
+                            if (wb.GetCell(scope.Table, r, c) is NumberValue n) return n.Unit;
+                        return null;
+                    }
+                return wb.Values.FirstOrDefault(v => v.Name == head.Name).Value is NumberValue value ? value.Unit : null;
+            default: return null;
+        }
+    }
 
     // ---- a fit (DESIGN.md §11.188) ----
 
@@ -371,6 +398,30 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 if (fit.Origin) (low, high) = ($"MIN(0,{low})", $"MAX(0,{high})");
                 if (TimeOf(x, s).Kind is not (Time.Plain or Time.United or Time.Counted)) throw No("what is given the fit is not known to be a number");
                 return $"AND({number}>={low},{number}<={high})";
+            }
+            // `avg(一, 二, 三)` of the row: Excel's own, which leave out what is empty, as the book does. Of the cells of the
+            // row only (a formula among them would make "" of an empty cell, which is no number to Excel).
+            case CallExpr { IsAggregate: false, Args.Count: >= 2 } row when ExprParser.AcrossTheRow.Contains(row.Name):
+            {
+                if (row.Args.Any(a => a is not PathExpr { Segs: [NameSeg] })) throw No($"{row.Name}(A, B, …) of formulas: write each as a column, and {row.Name} of the columns");
+                var kinds = row.Args.Select(a => TimeOf(a, s).Kind).Distinct().ToList();
+                if (kinds.Count > 1 && kinds.Contains(Time.Span)) throw No("lengths of time beside numbers of seconds, which Excel holds as days and as numbers");
+                // (By the names they always had, STDEV not STDEV.S, as the aggregates are: the newer ones need a mark in the file.)
+                string fn = row.Name switch { "avg" => "AVERAGE", "countn" => "COUNT", _ => row.Name.ToUpperInvariant() };
+                string all = string.Join(",", row.Args.Select(a => Expr(a, s)));
+                // (Nothing there: the book's is empty, Excel's an error or 0.)
+                return row.Name == "countn" ? $"{fn}({all})" : row.Name is "stdev" or "var" ? $"IF(COUNT({all})<2,\"\",{fn}({all}))" : $"IF(COUNT({all})=0,\"\",{fn}({all}))";
+            }
+            // `長さ in m`: so many times the number, by what its unit is.
+            case CallExpr { Name: "in", Args: [var of, TextLit to] }:
+            {
+                Unit.TryParse(to.Value, out var target);
+                var (kind, per) = TimeOf(of, s);
+                string number = Expr(of, s);
+                Unit from = kind == Time.Span ? Unit.Of("s") : UnitOf(of, s) ?? throw No($"what is turned into {to.Value} is not known to be of a unit as it is written");
+                if (kind == Time.Span) number = $"({number}*86400)";
+                if (Workbook.Factor(from, target) is not { } factor) throw No($"it is not known to be of the kind of {to.Value}");
+                return factor == 1 ? number : $"({number}*{Number(factor)})";
             }
             case CallExpr { Name: ".xAtError" }:
                 throw No("the error of an x read off a fit has no plain formula of Excel's");

@@ -214,24 +214,24 @@ public class FitTests
         Assert.Contains(Book(Points + Values("線.xAtError(3s, 2, 1)")).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("NAME.xAtError(Y, M)"));
     }
 
-    // A column of cm declared m: not changed into m (a declared unit is checked), but the factor to write is said, where the
-    // prefixes say it. Soro-Lab F0040.
+    // A column of cm declared m: not changed into m (a type checks a unit), but what to write is said, where the units are
+    // of one kind. Soro-Lab F0040.
     [Theory]
-    [InlineData("col 長さ : cm", "col L = 長さ : m", "write the factor, 長さ / 1cm * 0.01m")]
-    [InlineData("col 長さ : mg", "col L = 長さ * 2 : g", "write the factor, (長さ * 2) / 1mg * 0.001g")]
-    [InlineData("col 長さ : min", "col L = 長さ : s", "write the factor, 長さ / 1min * 60s")]
-    [InlineData("col 長さ : km", "col L = 長さ : m", "write the factor, 長さ / 1km * 1000m")]
+    [InlineData("col 長さ : cm", "col L = 長さ : m", "write 長さ in m")]
+    [InlineData("col 長さ : mg", "col L = 長さ * 2 : g", "write (長さ * 2) in g")]
+    [InlineData("col 長さ : min", "col L = 長さ : s", "write 長さ in s")]
+    [InlineData("col 長さ : km", "col L = 長さ : m", "write 長さ in m")]
     [InlineData("col 長さ : 円", "col L = 長さ : 人日", "")]
-    public void A_unit_declared_that_is_another_says_the_factor_to_write(string data, string column, string says)
+    public void A_unit_declared_that_is_another_says_what_to_write(string data, string column, string says)
     {
         var wb = Book($"table t\n  {data}\n  {column}\n  - 20\n");
         var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR302");
         if (says.Length > 0) Assert.Contains(says, said.Message);
-        else Assert.DoesNotContain("factor", said.Message);
+        else Assert.DoesNotContain("write", said.Message);
         // (What it says to write is what is meant.)
-        if (says.Length > 0 && !says.Contains("* 2"))
+        if (says.Length > 0)
         {
-            var written = Book($"table t\n  {data}\n  {column.Split('=')[0]}= {says[(says.IndexOf(", ") + 2)..]}{column[column.LastIndexOf(" :")..]}\n  - 20\n");
+            var written = Book($"table t\n  {data}\n  {column.Split('=')[0]}= {says["write ".Length..]}{column[column.LastIndexOf(" :")..]}\n  - 20\n");
             Assert.DoesNotContain(written.Diagnostics, d => d.Severity == Severity.Error);
         }
     }
