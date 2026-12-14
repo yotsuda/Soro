@@ -1480,15 +1480,16 @@ public sealed partial class Workbook
     }
 
     // Whether a condition of first() or last() reads nothing but the row of its table it is asked of: its columns, by
-    // their names (none of them a column of a row asking around it), and what is written in it. Else (a value of the
-    // book, an aggregate, a column of the row asking) it may come to another row for each row that asks.
+    // their names (none of them a column of a row asking around it), the values of the book, and what is written in
+    // it. Else (an aggregate, a column of the row asking) it may come to another row for each row that asks.
     bool OfItsRows(TableData t, Expr e, Ctx ctx) => e switch
     {
         NumberLit or TextLit or DateLit or DateTimeLit or SpanLit or MonthLit or BoolLit or EmptyLit => true,
         UnaryExpr u => OfItsRows(t, u.Operand, ctx),
         MemberExpr m => OfItsRows(t, m.Of, ctx),
         BinaryExpr b => OfItsRows(t, b.Left, ctx) && OfItsRows(t, b.Right, ctx),
-        PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) != null,
+        // (Or a value of the book, the same whatever row asks: when no row around has a column of the name, which would be read first.)
+        PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) != null || _values.Has(name.Name) && !IsColumnHere(name.Name, ctx),
         PathExpr { Segs: [NameSeg table, NameSeg name] } => table.Name == t.Name && t.Find(table.Name) == null && t.Find(name.Name) != null
             && !IsColumnHere(table.Name, ctx) && !IsPartHere(table.Name, ctx),
         // (`after 開始`: what it is after is read where the formula stands, of the row asking, be its name a column of
@@ -1642,7 +1643,11 @@ public sealed partial class Workbook
             if (MatchedBy(call, ctx, source, ref rows, out var here) is { } unmatched) return unmatched;
             // (All the rows a table is narrowed to: kept with them however few, once for the rows of a group that ask it,
             // `count(where 金額 > avg(金額))` in a pivot of many small groups.)
-            if (all && (here.Length > 0 ? rows.Count > FewRows : among != null) && OfItsGroup(call, source, ctx)) return OfGroup(call, ctx, source, rows, here, direct, among);
+            // (And all the rows of a table under a condition, or of a formula, with no `by`: the one group every row is of.
+            // `count(where price > floor)` in a column counted the table again on each of its rows: 5,000 rows took 14
+            // seconds. A plain column alone is kept below, as a whole column. DESIGN.md §11.173.)
+            bool together = here.Length > 0 ? rows.Count > FewRows : among != null || rows.Count > FewRows && (call.Where != null || direct == null);
+            if (all && together && OfItsGroup(call, source, ctx)) return OfGroup(call, ctx, source, rows, here, direct, among);
             if (KeptWhere(call, ctx, source, ref rows) is { } told) return told;
         }
 

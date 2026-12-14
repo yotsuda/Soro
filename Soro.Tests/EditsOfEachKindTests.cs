@@ -542,6 +542,63 @@ public class EditsOfEachKindTests
             .File("t.csv", "", "3\n")
             .Back();
 
+    // An aggregate under a condition that reads nothing of the row that asks (the rows it goes over, a value of the
+    // book): the same on every row, counted once (DESIGN.md §11.173). One whose condition reads a column of the row that
+    // asks is counted for each row.
+    [Theory, MemberData(nameof(Hows))]
+    public void An_aggregate_under_a_condition_is_the_same_on_every_row_or_is_each_rows_own(string how) =>
+        new Edited(how, """
+            value floor = 100
+
+            table items from many.csv
+              col price : int
+              col above = count(where price > floor)
+              col ofX = sum(price where kind = "x")
+              col dearer = count(where price > floor * 2)
+
+            table limits
+              col least : int
+              col above = count(items.price where price > least)
+              col aboveBoth = count(items.price where price > least and kind = "x")
+              - 50
+              - 190
+            """, ("many.csv", "id,price,kind\n" + string.Concat(Enumerable.Range(1, 200).Select(i => $"r{i},{i},{(i % 2 == 0 ? "x" : "y")}\n")))).Clean()
+            .Is("items", 0, "above", "100").Is("items", 199, "above", "100").Is("items", 7, "ofX", "10,100").Is("items", 3, "dearer", "0")
+            .Is("limits", 0, "above", "150").Is("limits", 1, "above", "10").Is("limits", 0, "aboveBoth", "75").Is("limits", 1, "aboveBoth", "5")
+            .Book("value floor = 100", "value floor = 40").Is("items", 0, "above", "160").Is("items", 3, "dearer", "120").Is("limits", 0, "above", "150")
+            .File("many.csv", "r200,200,x", "r200,20,x").Is("items", 5, "above", "159").Is("items", 7, "ofX", "9,920").Is("limits", 1, "above", "9")
+            .Book("col above = count(where price > floor)", "col above = count(where price > floor and kind = \"y\")").Is("items", 0, "above", "80")
+            // (A column of the value's name comes to stand in the row that asks: which is meant is not told, and that is said.)
+            .Book("  col price : int\n", "  col price : int\n  col floor = price - 1\n").Says("SR203")
+            .Back();
+
+    // A table that comes to have no rows, and has rows again: what is asked of none (its keys, its groups in a text)
+    // reads no cell, and is asked again once there are rows.
+    [Theory, MemberData(nameof(Hows))]
+    public void A_table_of_no_rows_that_has_rows_again(string how) =>
+        new Edited(how, """
+            ```md
+            {{ kept show kind, count() by kind }}
+
+            {{ kept show id, price around 2027-01-02 10:00:00 within 1d }}
+            ```
+
+            table kept from few.csv
+              key id
+              col price : int
+              where price > 100
+
+            pivot byKind from kept
+              rows kind
+              col n = count()
+            """, ("few.csv", "id,at,kind,price\na,2027-01-02 09:00:00,x,150\nb,2027-01-02 11:00:00,y,200\nc,2027-01-05 09:00:00,x,90\n")).Clean()
+            .Book("where price > 100", "where price > 1000")                           // no rows
+            .File("few.csv", "c,2027-01-05 09:00:00,x,90", "a,2027-01-05 09:00:00,x,90") // a key twice, among the rows left out
+            .Book("where price > 1000", "where price > 10").Says("SR210")              // rows again, and the key twice among them
+            .File("few.csv", "a,2027-01-05 09:00:00,x,90", "c,2027-01-05 09:00:00,x,90").Clean()
+            .FileIs("few.csv", "id,at,kind,price\n")                                    // no rows in the file
+            .Back();
+
     // ---- 3. in the preview ----
 
     [Theory, MemberData(nameof(Hows))]

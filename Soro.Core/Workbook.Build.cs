@@ -2523,8 +2523,10 @@ public sealed partial class Workbook
         void Twice(string k) => Error("SR210", $"the key '{k.Replace("\u001f", ", ")}' appears more than once in '{t.Name}'", t.Decl.At, t.Name);
         KeyIndex Index()
         {
-            if (t.Segments.Count == 0) return KeyIndex.All(t.RowCount, KeyOf, Twice);
+            // (Which rows the table has is read, whatever it is made of: of a table of no rows no key is read, and the
+            // index of none was taken as it was once the table had rows, a key among them twice.)
             Note(t.Rows);
+            if (t.Segments.Count == 0) return KeyIndex.All(t.RowCount, KeyOf, Twice);
             var what = ("keys of rows", string.Join("|", t.Keys.Select(k => k.Name)));
             var chunks = new List<(ChunkCells, string[])>(t.Segments.Count);
             foreach (var s in t.Segments)

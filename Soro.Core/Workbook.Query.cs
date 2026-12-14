@@ -1451,6 +1451,7 @@ public sealed partial class Workbook
                 : [(null, rows)];
         if (AroundParts(text) is var (name, show, condition, momentsSaid, windowSaid) && FindTable(name) is { } t)
         {
+            Note(t.Rows);
             if (About(t, momentsSaid, windowSaid, out said) is not var (about, time, moments, window)) return null;
             if (condition != null) { if (Kept(t, condition, about, out said) is { } kept) about = kept; else return null; }
             var made = new List<(Column Column, Formula Formula)>();
@@ -1468,6 +1469,7 @@ public sealed partial class Workbook
         }
         if (MarkedParts(text) is var (markedOf, shown, narrow, around, windowAsked) && FindTable(markedOf) is { } marking)
         {
+            Note(marking.Rows);
             if (!HasMarks(marking)) { said = $"'{marking.Name}' marks no rows: write `mark CONDITION` or `mark at FILE:LINE` under it."; return null; }
             List<int> about;
             (TimeSpan Before, TimeSpan After) window = default;
@@ -1738,6 +1740,9 @@ public sealed partial class Workbook
     {
         if (GroupParts(text) is not var (tableName, what, condition, keys, top, wrong, sort, around, having)) return null;
         if (FindTable(tableName) is not { } table) return null;
+        // (Which rows the table has is read, of a table of no rows too: a quote that grouped none was taken as it was once
+        // the table had rows.)
+        Note(table.Rows);
         if (wrong != null) return wrong;
         // (The rows about some moments: those alone are grouped.)
         IReadOnlyList<int> listed = Listed(table);

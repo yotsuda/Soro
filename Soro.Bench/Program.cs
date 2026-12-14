@@ -237,7 +237,9 @@ static void Names(string text, int rows)
         value = "  col 税込 = 金額 * (1 + 税率)\n",
         values = "  col 税率込 = 金額 * (1 + 税率) + 金額 * 税率\n  col 大口 = 金額 >= 下限 and 金額 <= 上限\n  col 帯 = if(金額 < 下限, \"小\", if(金額 > 上限, \"大\", \"中\"))\n",
         keyed = "  col 区分 = 科目表[科目].区分\n  col 重み = 金額 * 科目表[科目].係数\n",
-        added = "  col 比 = 金額 / sum(経費.金額)\n  col 科目計 = sum(経費.金額 by 科目)\n";
+        added = "  col 比 = 金額 / sum(経費.金額)\n  col 科目計 = sum(経費.金額 by 科目)\n",
+        // (The same on every row: counted once. Counted on each row, it was the rows times the rows. DESIGN.md §11.173.)
+        under = "  col 大口の数 = count(where 金額 >= 下限)\n  col 外注の額 = sum(金額 where 科目 = \"外注\")\n";
     static void Cells(Workbook wb)
     {
         foreach (var t in wb.Tables)
@@ -249,7 +251,7 @@ static void Names(string text, int rows)
     int runs = rows > 50_000 ? 3 : 7;
     Workbook? wb = null;
     foreach (var (what, columns) in new[] { ("its own row alone (to hold the others against)", own), ("a value", value), ("three values", values),
-        ("a table by its key", keyed), ("a table added up", added), ("all of them", values + keyed + added) })
+        ("a table by its key", keyed), ("a table added up", added), ("an aggregate under a condition", under), ("all of them", values + keyed + added) })
     {
         Report("names: " + what, Time(runs, () => { wb = new Workbook(head + columns, dir, new BookSources(_ => tree)); Cells(wb); }));
         if (wb!.HasErrors) Console.WriteLine("  ! the book has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error));

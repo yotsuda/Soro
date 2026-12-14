@@ -34,7 +34,8 @@ public class RandomEditTests
     {
         for (int run = From; run < From + Runs; run++)
         {
-            var steps = Enumerable.Range(0, Steps).ToList();
+            // (SORO_FUZZ_ONLY=2,5,10: those steps alone, as a run that failed names them, to look at it again.)
+            var steps = Environment.GetEnvironmentVariable("SORO_FUZZ_ONLY") is { Length: > 0 } only ? [.. only.Split(',').Select(int.Parse)] : Enumerable.Range(0, Steps).ToList();
             Told($"{Path.GetFileName(sample)} {how} run {run}: begun");
             var result = Run(sample, how, run, steps);
             Told($"{Path.GetFileName(sample)} {how} run {run}: {(result == null ? "the same at every step" : "FAILED")}");
@@ -96,7 +97,7 @@ public class RandomEditTests
             if (giveUp >= 0) log.Add($"   (given up first, after {giveUp} ms)");
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var wrong = desk.Next(shown, step, giveUp, together);
-            if (Environment.GetEnvironmentVariable("SORO_FUZZ_TRACE") == "1") Told($"   step {step}: {clock.ElapsedMilliseconds:#,0} ms{(shown ? "" : " (not shown)")}: {what}");
+            if (Environment.GetEnvironmentVariable("SORO_FUZZ_TRACE") == "1") Told($"   step {step}: {clock.ElapsedMilliseconds:#,0} ms{(shown ? "" : " (not shown)")}{(giveUp >= 0 ? $" (given up first, after {giveUp} ms)" : "")}{(together ? " (read again)" : "")}: {what}");
             if (wrong != null) return (Failed($"step {step} ({what}): {wrong}"), i);
         }
         return null;
@@ -710,10 +711,9 @@ public class RandomEditTests
                         10 => $"  col {Name("f")} = next({c})",
                         11 => $"  col {Name("f")} = cumsum({c})",
                         12 => $"  col {Name("f")} = sum({c})",
-                        // (An aggregate under a condition is counted anew for every row: of a table of thousands of rows, a column of it takes seconds.)
-                        13 => (long)t.RowCount * t.RowCount < 250_000 ? $"  col {Name("f")} = count(where {c} = {value})" : $"  col {Name("f")} = count({c} by {c2})",
+                        13 => $"  col {Name("f")} = count(where {c} = {value})",
                         14 => $"  col {Name("f")} = sum({u.Name}.{d} by {c})",
-                        15 => (long)t.RowCount * u.RowCount < 250_000 ? $"  col {Name("f")} = count({u.Name}.{d} where {d} != empty)" : $"  col {Name("f")} = count({u.Name}.{d})",
+                        15 => $"  col {Name("f")} = count({u.Name}.{d} where {d} != empty)",
                         16 => $"  col {Name("f")} = if({c} = {value}, {c2}, empty)",
                         17 => $"  mark {c} = {value}",
                         18 => $"  key {c}",
@@ -808,6 +808,8 @@ public class RandomEditTests
               col runningByKind = cumsum(qty by kind)
               col share = amount / sum(amount) : %
               col ofKind = sum(amount by kind)
+              col rank = count(where price > floor)
+              col dearSum = sum(amount where dear)
               total qty, amount
               check price > 0
               check amount >= 0
