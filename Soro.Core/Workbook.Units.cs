@@ -203,7 +203,7 @@ internal sealed record KindKey(string Table, object What)
 /// </summary>
 internal sealed class FactKey
 {
-    public const string NoColumn = "no column", HasColumn = "has column", NoTable = "no table", NoValue = "no value", HasTable = "has table", HasValue = "has value", NoFit = "no fit", HasFit = "has fit",
+    public const string NoColumn = "no column", HasColumn = "has column", NoTable = "no table", NoValue = "no value", HasTable = "has table", HasValue = "has value", NoFit = "no fit", HasFit = "has fit", MadeFirst = "made first",
         Columns = "columns", Shown = "shown", Keys = "keys", Tables = "tables", Values = "values";
 
     public FactKey(string kind, string of, string said)
@@ -436,6 +436,7 @@ public sealed partial class Workbook
         FactKey.HasTable => _tables.Has(fact.Said),
         FactKey.HasValue => _values.Has(fact.Said),
         FactKey.NoFit => !_fits.Has(fact.Said),
+        FactKey.MadeFirst => MadeFirstSaid() == fact.Said,
         FactKey.HasFit => _fits.Has(fact.Said),
         FactKey.Columns => _keyed.TryGetValue(fact.Of, out var t) && ColumnsSaid(t) == fact.Said,
         FactKey.Shown => _keyed.TryGetValue(fact.Of, out var t) && ShownSaid(t) == fact.Said,
@@ -581,8 +582,15 @@ public sealed partial class Workbook
     string Elsewhere(TableData here, string name) => OfSources(here, name) is { Length: > 0 } ofSources ? ofSources : InOthers(here, name);
 
     /// <summary>Said after a name a table does not have: the other tables that have a column of that name.</summary>
+    // The tables made first, before any formula is worked out (of a file, or written in the book), by their names: which
+    // they are is noted by what lists them, so that a table that comes to be made later (a `where` written under it) makes
+    // it again. Random edits, runs 98 and 102.
+    static bool IsMadeFirst(TableData t) => t.Decl.SourceTable == null && t.Decl.Parts.Count == 0 && !Chooses(t);
+    string MadeFirstSaid() => string.Join('\u001f', _tables.Values.Where(IsMadeFirst).Select(t => t.Name));
+
     string InOthers(TableData? here, string name)
     {
+        if (_making is { } noting) noting.Read(Fact(FactKey.MadeFirst, "", MadeFirstSaid()), false);
         _ = TableNames();
         var having = new List<string>();
         foreach (var other in _tables.Values)
@@ -591,7 +599,7 @@ public sealed partial class Workbook
             // of the others were made when a cell said it hung on the order the cells were worked out in, and a book
             // changed said "of '商品表'" where the same book opened anew said "of '商品表', '商品別'". Random edits, run 96.
             // The column of a table made from another is that one's, which is among these.)
-            if (other == here || !other.Built || other.Decl.SourceTable != null || other.Decl.Parts.Count > 0 || Chooses(other)) continue;
+            if (other == here || !other.Built || !IsMadeFirst(other)) continue;
             Listed(FactKey.Columns, other);
             if (other.Columns.Any(c => c.Name == name)) having.Add($"'{other.Name}'");
         }
