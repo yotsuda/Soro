@@ -94,11 +94,13 @@ jobs:
           files: editors/vscode/*.vsix
       - name: Publish to the VS Code Marketplace
         # The PAT is a Marketplace token of the Microsoft account that owns the publisher "yotsuda".
+        # (vsce reads it from VSCE_PAT itself: not given with -p, where it would stand in the command line, which
+        # other processes of the runner can read.)
         if: ${{ env.PUBLISHES == 'true' }}
         working-directory: editors/vscode
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx --no vsce publish --packagePath *.vsix -p "$VSCE_PAT"
+        run: npx --no vsce publish --packagePath *.vsix
 
   cli:
     needs: test
