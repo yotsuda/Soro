@@ -27,10 +27,6 @@ public static class CsvExport
     public static int Write(ViewTable view, string path, bool guardFormulas = false) =>
         Written(path, view.Columns, view.Plain.Count == view.Rows.Count ? view.Plain : view.Rows, guardFormulas);
 
-    /// <summary>Writes a page as Markdown (see <see cref="Page"/>).</summary>
-    public static void WritePage(Workbook wb, Syntax.PageDecl page, string path) =>
-        Exported.Write(path, stream => { using var writer = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true); writer.Write(Page(wb, page)); });
-
     static int Written(string path, IEnumerable<string> names, IEnumerable<IEnumerable<string>> rows, bool guardFormulas)
     {
         int count = 0;
