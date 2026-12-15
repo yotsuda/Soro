@@ -1112,6 +1112,9 @@ public static class Inspector
             // What looks like a secret (a token, a password written out): said by kind and line, never shown.
             var secret = filled.Select(x => (x.Line, Kind: Workbook.SecretIn(x.Text))).Where(x => x.Kind != null).ToList();
             if (secret.Count > 0) sb.AppendLine($"  ! {secret.Count} cells seem to hold {secret[0].Kind} (the first: line {secret[0].Line}): keep them out of what is shown with `mask secrets` (or `mask {header[c]}`) under the table, and tell the user");
+            // Arrays of objects (the parts of a message, the items of an order): a row of each item, by `each`. DESIGN.md §11.240.
+            if (main == "text" && Lexer.IsName(header[c]) && filled.Count(x => x.Text.StartsWith("[{", StringComparison.Ordinal)) * 2 > filled.Count && ItemKeys(filled.Select(x => x.Text)) is { Count: > 0 } itemKeys)
+                sb.AppendLine($"  arrays of objects: `each {header[c]}` under the table makes a row of each item, the rest of its row with it, the item's keys columns: {string.Join(", ", itemKeys.Take(10).Select(k => $"{header[c]}_{k}"))}{(itemKeys.Count > 10 ? ", …" : "")}");
             // A space of another kind (no-break, full-width) in its cells: it looks like a space, and is none to `=`.
             foreach (var spaced in filled.Where(x => AnySpace.Holds(x.Text)).GroupBy(x => x.Text[AnySpace.First(x.Text)]).OrderByDescending(g => g.Count()))
                 sb.AppendLine(LogShapes.SpacesSaid(spaced.Key, spaced.Count(), spaced.Count() == 1 ? "cell" : "cells", $"line {spaced.First().Line}", LogShapes.SpaceShown(spaced.First().Text, AnySpace.First(spaced.First().Text))));
@@ -1174,6 +1177,25 @@ public static class Inspector
             sb.AppendLine($"  // not ended: `<begun> where 終了 = empty`. What came next in another table: `col 次 = first(OTHER where … after 開始).at`. The rows about them: `OTHER around <begun>.開始 within 30s`");
         }
         return sb.ToString().TrimEnd();
+    }
+
+    // The keys of the objects in arrays of JSON (of the first 50 cells that hold one), in the order they first come.
+    static List<string> ItemKeys(IEnumerable<string> cells)
+    {
+        var keys = new List<string>();
+        foreach (var cell in cells.Where(t => t.StartsWith("[{", StringComparison.Ordinal)).Take(50))
+        {
+            try
+            {
+                using var read = System.Text.Json.JsonDocument.Parse(cell);
+                foreach (var item in read.RootElement.EnumerateArray())
+                    if (item.ValueKind == System.Text.Json.JsonValueKind.Object)
+                        foreach (var p in item.EnumerateObject())
+                            if (Lexer.IsName(p.Name) && !keys.Contains(p.Name)) keys.Add(p.Name);
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+        return keys;
     }
 
     // Rows of several kinds, told by a column nearly every row fills with a few words (`type`: assistant, user, …), each

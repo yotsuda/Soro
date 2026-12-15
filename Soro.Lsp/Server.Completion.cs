@@ -39,6 +39,7 @@ public sealed partial class Server
         ("format", "of a table from a text file (a log written as text): each line as it is written, its columns in braces (format \"{時刻:datetime} => [{重さ}] {内容}\"; types datetime, date, time, int, number, word, text; a space is any blanks; the last column runs to the end of the line)"),
         ("pattern", "of a table from a text file (a log written as text): the regular expression each line is read by, its named groups the columns (pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\")"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
+        ("each", "of a table from rows of JSON: a row for each item of the array a column holds, with the rest of its row (each message_content; an item's keys are columns message_content_type, …)"),
         ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
         ("range", "of a table from a sheet of Excel (from \"成績.xlsx/課題1\"): the cells read, the first row naming the columns (range B3:F40; range B3, to the last that holds anything)"),
         ("note", "what the table is"),

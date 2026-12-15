@@ -297,6 +297,9 @@ public sealed class TableDecl(string name, Statement at)
 
     /// <summary>`widths 8, 12, 20`: the file is one of columns at fixed places, each this wide (see FixedRows). Null: it is not.</summary>
     public List<int>? Widths { get; set; }
+
+    /// <summary>`each message_content`: of rows of JSON, a row for each item of the array in that column (see JsonRows). DESIGN.md §11.240.</summary>
+    public string? Each { get; set; }
     /// <summary>`range B3:F40`: of a sheet of Excel, the cells read (see Sheets). Null: from its first row that holds anything.</summary>
     public Sheets.Range? Range { get; set; }
     /// <summary>`pattern "(?<時刻>\S+ \S+) \[(?<重さ>\w+)\] (?<内容>.*)"`: the file is a text, each line read by this regular expression (see PatternRows). Null: it is not.</summary>

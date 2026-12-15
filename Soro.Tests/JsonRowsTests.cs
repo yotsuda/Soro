@@ -243,6 +243,66 @@ public class JsonRowsTests
         Assert.Contains("  col usd : <unit, or int / number>", both);
     }
 
+    // (DESIGN.md §11.239: a row written on line 53 was said at :102, the lines its messages took in the CSV made of it.)
+    [Fact]
+    public void A_row_is_where_the_file_writes_it_past_cells_of_several_lines_and_blank_lines()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "run.jsonl"),
+            "{\"id\":\"a\",\"msg\":\"one\\ntwo\\nthree\"}\n" +
+            "\n" +
+            "{\"id\":\"b\",\"msg\":\"x\"}\n" +
+            "{\"id\":\"c\",\"msg\":\"y\\r\\nz\"}\n" +
+            "{\"id\":\"d\",\"msg\":\"w\"}\n");
+        var wb = new Workbook("table t from run.jsonl\nmark at run.jsonl:4\n", dir);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        var t = wb.FindTable("t")!;
+        Assert.Equal(["run.jsonl:1", "run.jsonl:3", "run.jsonl:4", "run.jsonl:5"], Enumerable.Range(0, t.RowCount).Select(r => wb.PlaceName(t, r)));
+        // The mark names the row the file writes on line 4.
+        Assert.Contains("c", wb.Query("t marked"));
+        Assert.DoesNotContain("| b", wb.Query("t marked"));
+        // The file's own grid: its line 3 (b) is set out on the CSV's line 5 (names 1, a on 2 to 4).
+        var path = Path.Combine(dir, "run.jsonl");
+        Assert.Equal(5, Workbook.GridLine(path, 3));
+        Assert.Equal(3, Workbook.PlaceOfGridLine(path, 5));
+    }
+
+    // (DESIGN.md §11.240: which tools a session called was in an array of each message, and `match` found the first.)
+    [Fact]
+    public void Each_item_of_an_array_is_a_row_with_the_rest_of_its_row()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "log.jsonl"),
+            "{\"id\":\"m1\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"hi\"},{\"type\":\"tool_use\",\"name\":\"Read\",\"input\":{\"file\":\"a.cs\"}}]}}\n" +
+            "{\"id\":\"m2\",\"message\":{\"content\":[]}}\n" +
+            "{\"id\":\"m3\",\"message\":{\"content\":[\"plain\",{\"type\":\"tool_use\",\"name\":\"Grep\"}]}}\n" +
+            "{\"id\":\"m4\"}\n");
+        var wb = new Workbook("""
+            table items from log.jsonl
+              each message_content
+            value tools = count(items where message_content_type = "tool_use")
+            """, dir);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        var t = wb.FindTable("items")!;
+        string Cell(int r, string c) => t.Find(c) is { } col ? wb.Format(wb.GetCell(t, r, col)) : "-";
+        Assert.Equal(["m1|text|hi|", "m1|tool_use||Read", "m2|||", "m3||plain|", "m3|tool_use||Grep", "m4|||"],
+            Enumerable.Range(0, t.RowCount).Select(r => $"{Cell(r, "id")}|{Cell(r, "message_content_type")}|{(Cell(r, "message_content_text") is { Length: > 0 } x ? x : Cell(r, "message_content"))}|{Cell(r, "message_content_name")}"));
+        Assert.Equal("a.cs", Cell(1, "message_content_input_file"));
+        Assert.Equal("2", wb.Format(wb.Values.First(v => v.Name == "tools").Value));
+        // Each item is where its row is written.
+        Assert.Equal(["log.jsonl:1", "log.jsonl:1", "log.jsonl:2", "log.jsonl:3", "log.jsonl:3", "log.jsonl:4"], Enumerable.Range(0, t.RowCount).Select(r => wb.PlaceName(t, r)));
+
+        // With a `where` under it too (the table that reads the file is another then, and `each` went missing there).
+        var chosen = new Workbook("table t from log.jsonl\n  each message_content\n  where message_content_type = \"tool_use\"\n", dir).FindTable("t")!;
+        Assert.Equal(2, chosen.RowCount);
+
+        // A column the rows have not, and a file of no JSON: said, once.
+        var none = new Workbook("table t from log.jsonl\n  each content\n", dir);
+        Assert.Single(none.Diagnostics, d => d.Code == "SR223" && d.Message.Contains("have no column content"));
+        File.WriteAllText(Path.Combine(dir, "a.csv"), "x\n1\n");
+        Assert.Contains(new Workbook("table t from a.csv\n  each x\n", dir).Diagnostics, d => d.Code == "SR223" && d.Message.Contains("rows of JSON"));
+    }
+
     [Fact]
     public void A_book_reads_it_as_it_reads_a_CSV_file_and_does_not_write_to_it()
     {

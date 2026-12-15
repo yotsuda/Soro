@@ -82,7 +82,10 @@ public static class JsonRows
     /// object is a dictionary is told by them all, so that it is one in each.
     /// </para>
     /// </summary>
-    public static string Csv(string path, IReadOnlyList<string>? together = null)
+    /// <para><paramref name="each"/>: the column of an array whose items are each a row (`each message_content`), the rest of
+    /// the row with each; an item's keys are columns of its name (`message_content_type`), as of an object. A row whose
+    /// array is empty, or that has none, is one row with it empty. DESIGN.md §11.240.</para>
+    public static string Csv(string path, IReadOnlyList<string>? together = null, string? each = null)
     {
         path = Path.GetFullPath(path);
         var info = new FileInfo(path);
@@ -92,14 +95,14 @@ public static class JsonRows
         {
             // (Another file that cannot be read is said when it is read itself, once: not by each of the others, who then
             // were not read either. DESIGN.md §11.237.)
-            try { all.Add(Keys(file)); }
+            try { all.Add(Keys(file, each)); }
             catch (InvalidDataException) when (!string.Equals(file, path, StringComparison.OrdinalIgnoreCase)) { }
         }
         // (Of files read together, worked out once for them all while none has changed: each of 428 files is asked.)
         Together? made = null;
         if (together is { Count: > 1 })
             lock (Worked)
-                if (Worked.TryGetValue(together, out var before) && before.Of.SequenceEqual(all, ReferenceEqualityComparer.Instance)) made = before;
+                if (Worked.TryGetValue(together, out var before) && before.Each == each && before.Of.SequenceEqual(all, ReferenceEqualityComparer.Instance)) made = before;
         if (made == null)
         {
             var maps = Dictionaries(all);
@@ -110,14 +113,17 @@ public static class JsonRows
                 var column = maps.FirstOrDefault(m => key == m || key.StartsWith(m + "_", StringComparison.Ordinal)) ?? key;
                 if (seen.Add(column)) columns.Add(column);
             }
-            made = new Together(all, columns, maps);
+            if (each != null && !all.Any(f => f.Keys.Any(k => k == each || k.StartsWith(each + "_", StringComparison.Ordinal))))
+                throw new InvalidDataException($"`each {each}`: the rows of {Path.GetFileName(path)}{(all.Count > 1 ? " and the files read with it" : "")} have no column {each} (the arrays of a row are columns as its keys are: `message_content`, for message.content)");
+            made = new Together(all, columns, maps, each);
             if (together is { Count: > 1 }) lock (Worked) Worked.AddOrUpdate(together, made);
         }
-        // (Its columns are what it is made as: read by itself and read with others, a file is made twice, each kept.)
-        return MadeFiles.Of(info, "json", string.Join("\n", made.Columns), ".csv", csv => Write(path, csv, made.Columns, made.Maps));
+        // (Its columns are what it is made as: read by itself and read with others, a file is made twice, each kept. And
+        // `laid`: made with its Layout beside it, DESIGN.md §11.239.)
+        return MadeFiles.Of(info, "json", "laid\n" + (each != null ? $"each {each}\n" : "") + string.Join("\n", made.Columns), ".csv", csv => Write(path, csv, made.Columns, made.Maps, each));
     }
 
-    sealed record Together(List<Fields> Of, List<string> Columns, HashSet<string> Maps);
+    sealed record Together(List<Fields> Of, List<string> Columns, HashSet<string> Maps, string? Each);
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<string>, Together> Worked = new();
 
@@ -145,17 +151,19 @@ public static class JsonRows
 
     // The keys of a file, in the order they first come, and the shapes of its objects: gathered once for the file as it
     // stands (and kept, as JSON: a server that starts again does not read each file of a table through for them).
-    static Fields Keys(string path)
+    static Fields Keys(string path, string? each)
     {
         var info = new FileInfo(path);
-        if (KeysOf.TryGetValue(path, out var seen) && seen.Length == info.Length && seen.Written == info.LastWriteTimeUtc)
+        // (Of the rows of each item of an array, the keys of the items: gathered and kept apart.)
+        string kept_as = each == null ? path : $"{path}\0{each}";
+        if (KeysOf.TryGetValue(kept_as, out var seen) && seen.Length == info.Length && seen.Written == info.LastWriteTimeUtc)
             return seen.Failed is { } why ? throw new InvalidDataException(why) : seen.Fields!;
         string kept;
         // (What could not be read is kept too: a text among 400 files of JSON was read through again for each of them.)
-        try { kept = MadeFiles.Of(info, "fields", "", ".fields", Gather); }
-        catch (InvalidDataException e) { KeysOf[path] = new Seen(info.Length, info.LastWriteTimeUtc, null, e.Message); throw; }
+        try { kept = MadeFiles.Of(info, "fields", each ?? "", ".fields", Gather); }
+        catch (InvalidDataException e) { KeysOf[kept_as] = new Seen(info.Length, info.LastWriteTimeUtc, null, e.Message); throw; }
         var fields = JsonSerializer.Deserialize<Fields>(File.ReadAllBytes(kept))!;
-        KeysOf[path] = new Seen(info.Length, info.LastWriteTimeUtc, fields);
+        KeysOf[kept_as] = new Seen(info.Length, info.LastWriteTimeUtc, fields);
         return fields;
 
         void Gather(string file)
@@ -164,7 +172,7 @@ public static class JsonRows
             var known = new HashSet<string>(StringComparer.Ordinal);
             var objects = new Dictionary<string, Shape>(StringComparer.Ordinal);
             int rows = 0;
-            foreach (var row in Rows(path, null, objects))
+            foreach (var (row, _) in Rows(path, null, objects, each))
             {
                 rows++;
                 foreach (var (name, _) in row)
@@ -180,7 +188,7 @@ public static class JsonRows
     }
 
     // The file is gone over twice: once for the keys (the columns: see Keys), once here to write the rows.
-    static void Write(string path, string csv, List<string> columns, IReadOnlySet<string> maps)
+    static void Write(string path, string csv, List<string> columns, IReadOnlySet<string> maps, string? each)
     {
         var places = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int c = 0; c < columns.Count; c++) places[columns[c]] = c;
@@ -188,26 +196,89 @@ public static class JsonRows
         using var stream = new FileStream(csv, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 20);
         using var writer = new StreamWriter(stream, new UTF8Encoding(true), 1 << 16) { NewLine = "\n" };
         var cells = new string?[columns.Count];
+        // (The line of the CSV each row starts on, and the line of the file it was read from: a cell of several lines, a
+        // stack trace, a message, takes lines of the CSV the file's line has not, and a blank line of the file is no row.
+        // A row was said at db.jsonl:102 that was written on its line 53. DESIGN.md §11.239.)
+        int csvLine = 0;
+        var starts = new List<int>();
+        var sources = new List<int>();
+        bool same = true;
         void Line()
         {
             for (int c = 0; c < cells.Length; c++)
             {
                 if (c > 0) writer.Write(',');
                 Field(writer, cells[c]);
+                if (cells[c] is { } text) csvLine += text.AsSpan().Count('\n');
             }
             writer.Write('\n');
+            csvLine++;
         }
         for (int c = 0; c < cells.Length; c++) cells[c] = columns[c];
         Line();
-        foreach (var row in Rows(path, maps, null))
+        foreach (var (row, line) in Rows(path, maps, null, each))
         {
             Array.Clear(cells);
             // (A key that was not there when the keys were gathered, in a file written on meanwhile, waits for the next reading.)
             foreach (var (name, value) in row)
                 if (places.TryGetValue(name, out int place)) cells[place] = value;
+            starts.Add(csvLine);
+            sources.Add(line);
+            same &= csvLine == line && line == starts.Count;
             Line();
         }
+        writer.Flush();
+        // (Where they are the same, as of a file whose lines are each a row and whose cells keep to a line, nothing.)
+        if (!same) File.WriteAllText(csv + MadeFiles.Beside, $"json\n{string.Join(',', sources)}\n{string.Join(',', starts)}\n");
     }
+
+    /// <summary>
+    /// The rows of a CSV made of a file of JSON, set out: the line of the file each row was read from (from 1; of an array
+    /// in a .json file, its place in it), and the line of the CSV it starts on (from 0, the line of names 0). Of a CSV
+    /// whose lines are the file's, none.
+    /// </summary>
+    public sealed record Layout(int[] Source, int[] Starts)
+    {
+        /// <summary>The line of the file the row that starts on that line of the CSV was read from; -1: no row starts there.</summary>
+        public int Place(int csvLine) => Array.BinarySearch(Starts, csvLine) is >= 0 and var k ? Source[k] : -1;
+
+        /// <summary>The row (from 0) read from that line of the file, the first of them; -1: none.</summary>
+        public int Row(int place)
+        {
+            int k = Array.BinarySearch(Source, place);
+            if (k < 0) return -1;
+            while (k > 0 && Source[k - 1] == place) k--;
+            return k;
+        }
+
+        /// <summary>The line of the CSV the row read from that line of the file starts on; -1: none.</summary>
+        public int Line(int place) => Row(place) is >= 0 and var k ? Starts[k] : -1;
+    }
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Written, Layout? Layout)> Layouts = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How the CSV made of a file of JSON was set out; null: it is none, or its lines are the file's.</summary>
+    public static Layout? Laid(string csv)
+    {
+        if (!csv.StartsWith(MadeFiles.Root, StringComparison.OrdinalIgnoreCase)) return null;
+        DateTime written;
+        try { written = File.GetLastWriteTimeUtc(csv); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        if (Layouts.TryGetValue(csv, out var kept) && kept.Written == written) return kept.Layout;
+        Layout? layout = null;
+        try
+        {
+            if (File.Exists(csv + MadeFiles.Beside) && File.ReadAllLines(csv + MadeFiles.Beside) is ["json", var sources, var starts, ..])
+                layout = new Layout(Numbers(sources), Numbers(starts));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { }
+        Layouts[csv] = (written, layout);
+        return layout;
+
+        static int[] Numbers(string line) => line.Length == 0 ? [] : [.. line.Split(',').Select(s => int.Parse(s, System.Globalization.CultureInfo.InvariantCulture))];
+    }
+
+    /// <summary>The CSV a table read a file of JSON from, alone: of its own grid.</summary>
+    public static Layout? LaidAlone(string path) => Is(path) && File.Exists(path) ? Laid(Csv(path)) : null;
 
     static void Field(TextWriter writer, string? text)
     {
@@ -221,30 +292,73 @@ public static class JsonRows
     // The rows of the file, each as the columns it has and what they hold. (The list is used again for every row.)
     // `maps`: the objects that are dictionaries, each a column of the text of its JSON. `objects`: the shape of each
     // object is told there as the rows are read.
-    static IEnumerable<List<(string Name, string Value)>> Rows(string path, IReadOnlySet<string>? maps, Dictionary<string, Shape>? objects)
+    static IEnumerable<(List<(string Name, string Value)> Cells, int Line)> Rows(string path, IReadOnlySet<string>? maps, Dictionary<string, Shape>? objects, string? each = null)
     {
         var row = new List<(string, string)>();
+        var item = new List<(string, string)>();
+        int at = 0;
+        // `each`: the row once for each item of the array in that column, the item in its place (DESIGN.md §11.240).
+        IEnumerable<List<(string Name, string Value)>> Items(List<(string Name, string Value)> whole)
+        {
+            int place = each == null ? -1 : whole.FindIndex(c => c.Name == each);
+            JsonDocument? array = null;
+            if (place >= 0 && whole[place].Value.StartsWith('['))
+                try { array = JsonDocument.Parse(whole[place].Value); } catch (JsonException) { }
+            if (array == null || array.RootElement.GetArrayLength() == 0)
+            {
+                // (No array, or an empty one: the row as it is, its column empty.)
+                if (place >= 0 && array != null) whole.RemoveAt(place);
+                array?.Dispose();
+                yield return whole;
+                yield break;
+            }
+            using (array)
+                foreach (var one in array.RootElement.EnumerateArray())
+                {
+                    item.Clear();
+                    for (int c = 0; c < whole.Count; c++) if (c != place) item.Add(whole[c]);
+                    switch (one.ValueKind)
+                    {
+                        case JsonValueKind.Object:
+                            if (objects != null)
+                            {
+                                if (!objects.TryGetValue(each!, out var shape)) objects[each!] = shape = new Shape();
+                                shape.Seen++;
+                                foreach (var inner in one.EnumerateObject()) { shape.Keys++; if (shape.Names.Count < Named) shape.Names.Add(Name(inner.Name)); }
+                            }
+                            if (maps?.Contains(each!) == true) item.Add((each!, one.GetRawText()));
+                            else Flatten(one, each + "_", item, maps, objects);
+                            break;
+                        case JsonValueKind.String: item.Add((each!, one.GetString() ?? "")); break;
+                        case JsonValueKind.Null: break;
+                        default: item.Add((each!, one.GetRawText())); break;
+                    }
+                    yield return item;
+                }
+        }
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan);
         if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) && StartsWithArray(stream))
         {
             IEnumerable<JsonElement> items;
             try { items = JsonSerializer.DeserializeAsyncEnumerable<JsonElement>(stream).ToBlockingEnumerable(); }
             catch (JsonException e) { throw Unreadable(path, e); }
-            using var each = items.GetEnumerator();
+            using var listed = items.GetEnumerator();
             while (true)
             {
-                try { if (!each.MoveNext()) break; }
+                try { if (!listed.MoveNext()) break; }
                 catch (JsonException e) { throw Unreadable(path, e); }
                 row.Clear();
-                if (each.Current.ValueKind == JsonValueKind.Object) Flatten(each.Current, "", row, maps, objects);
-                else row.Add((LineColumn, each.Current.GetRawText()));
-                yield return row;
+                if (listed.Current.ValueKind == JsonValueKind.Object) Flatten(listed.Current, "", row, maps, objects);
+                else row.Add((LineColumn, listed.Current.GetRawText()));
+                at++;
+                foreach (var one in Items(row)) yield return (one, at);
             }
             yield break;
         }
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, 1 << 16);
         while (reader.ReadLine() is { } line)
         {
+            at++;
             if (string.IsNullOrWhiteSpace(line)) continue;
             row.Clear();
             int open = line.IndexOf('{');
@@ -254,7 +368,7 @@ public static class JsonRows
                 catch (JsonException) { }
             if (read == null) row.Add((LineColumn, line));
             else using (read) Flatten(read.RootElement, "", row, maps, objects);
-            yield return row;
+            foreach (var one in Items(row)) yield return (one, at);
         }
     }
 

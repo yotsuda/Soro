@@ -182,21 +182,28 @@ public sealed partial class Workbook
     /// file, that line from 1 (the line of names is 1); of a text whose first line is a row (<see cref="Headless"/>), the
     /// line from 0 (so that the first row is 1); of a sheet of Excel, its row of the sheet (DESIGN.md §11.228).
     /// </summary>
+    /// <para>Of rows of JSON, the line of the file it was read from (a cell of several lines takes lines of the CSV, and a
+    /// blank line is no row: DESIGN.md §11.239).</para>
     internal static int PlaceLine(TableData table, string file, int line) =>
-        Sheets.Laid(table.Made.GetValueOrDefault(file) ?? file) is { } sheet ? sheet.Row(line) : Headless(table, file) ? line : line + 1;
+        table.Made.GetValueOrDefault(file) is { } made && JsonRows.Laid(made) is { } json ? json.Place(line)
+        : Sheets.Laid(table.Made.GetValueOrDefault(file) ?? file) is { } sheet ? sheet.Row(line) : Headless(table, file) ? line : line + 1;
 
     /// <summary>The line (from 0) of the file read that a place's line names (<see cref="PlaceLine"/> the other way); -1: none.</summary>
     internal static int LineOfPlace(TableData table, string file, int n) =>
-        Sheets.Laid(table.Made.GetValueOrDefault(file) ?? file) is { } sheet ? sheet.Line(n) : Headless(table, file) ? n : n - 1;
+        table.Made.GetValueOrDefault(file) is { } made && JsonRows.Laid(made) is { } json ? json.Line(n)
+        : Sheets.Laid(table.Made.GetValueOrDefault(file) ?? file) is { } sheet ? sheet.Line(n) : Headless(table, file) ? n : n - 1;
 
     /// <summary>
     /// The line of a file's own grid (from 1, its line of names 1) that a place's line names, of a file read by itself: of rows
-    /// of JSON, one more; of a sheet of Excel, the line its row is set out on. -1: none.
+    /// of JSON and of a sheet of Excel, the line its row is set out on in the CSV made of it (of JSON whose lines are each a
+    /// row, one more than its place). -1: none.
     /// </summary>
-    public static int GridLine(string file, int n) => Sheets.Laid(file) is { } sheet ? sheet.Line(n) is >= 0 and var line ? line + 1 : -1 : JsonRows.Is(file) ? n + 1 : n;
+    public static int GridLine(string file, int n) => Sheets.Laid(file) is { } sheet ? sheet.Line(n) is >= 0 and var line ? line + 1 : -1
+        : JsonRows.Is(file) ? (JsonRows.LaidAlone(file) is { } json ? json.Line(n) is >= 0 and var at ? at + 1 : -1 : n + 1) : n;
 
     /// <summary>The line a place names of a line of a file's own grid (from 1): <see cref="GridLine"/> the other way.</summary>
-    public static int PlaceOfGridLine(string file, int line) => Sheets.Laid(file) is { } sheet ? sheet.Row(line - 1) : JsonRows.Is(file) ? line - 1 : line;
+    public static int PlaceOfGridLine(string file, int line) => Sheets.Laid(file) is { } sheet ? sheet.Row(line - 1)
+        : JsonRows.Is(file) ? (JsonRows.LaidAlone(file) is { } json ? json.Place(line - 1) : line - 1) : line;
 
     /// <summary>
     /// A file the book reads, as a `mark at` line names it: by its name alone, or, when the book reads another of that

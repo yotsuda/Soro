@@ -136,7 +136,7 @@ public static partial class BookParser
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "readonly", "places", "sig", "mask", "colors", "style"];
-    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
+    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "each", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note"];
 
     internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
@@ -1224,6 +1224,16 @@ public static partial class BookParser
                     return null;
                 }
 
+                case "each":
+                {
+                    // each message_content: of rows of JSON, a row for each item of the array the column holds (DESIGN.md §11.240).
+                    if (table.SourceFile == null) throw new SyntaxException("`each` makes a row of each item of an array in rows of JSON: it stands under `table NAME from FILE`");
+                    if (table.Each != null) throw new SyntaxException("`each` is said once for a table: a row is made of the items of one array");
+                    if (table.Widths != null || table.Pattern != null) throw new SyntaxException("`each` reads rows of JSON, not a file read by `widths` or `pattern`");
+                    table.Each = RequireName(rest.Trim());
+                    return null;
+                }
+
                 case "range":
                 {
                     // range B3:F40: the cells of a sheet of Excel that are read (B3 alone: from there to the last that holds anything).
@@ -1369,6 +1379,7 @@ public static partial class BookParser
                     if (table.SourceFile == null) throw new SyntaxException("`pattern` says how the lines of a text file are read: it stands under `table NAME from FILE.log`");
                     if (table.Pattern != null) throw new SyntaxException("a text is read by one `format` or `pattern`");
                     if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `pattern`, not both");
+                    if (table.Each != null) throw new SyntaxException("`each` reads rows of JSON, not a file read by `pattern`");
                     var text = rest.Trim();
                     if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the pattern in quotes: pattern \"(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)\"");
                     // (`(?<重さ:level>\w+)`, `(?<時刻:datetime MM/dd/yyyy HH:mm:ss>…)`: what a format says of a column after its
@@ -1406,6 +1417,7 @@ public static partial class BookParser
                     if (table.SourceFile == null) throw new SyntaxException("`format` says how the lines of a text file are read: it stands under `table NAME from FILE.log`");
                     if (table.Pattern != null) throw new SyntaxException("a text is read by one `format` or `pattern`");
                     if (table.Widths != null) throw new SyntaxException("a file is read by `widths` or by `format`, not both");
+                    if (table.Each != null) throw new SyntaxException("`each` reads rows of JSON, not a file read by `format`");
                     var text = rest.Trim();
                     if (text.Length < 2 || text[0] != '"' || text[^1] != '"') throw new SyntaxException("write the format in quotes: format \"{時刻:datetime} [{重さ}] {内容}\"");
                     table.Pattern = PatternRows.Check(PatternRows.FromFormat(text[1..^1]));
@@ -1583,7 +1595,7 @@ public static partial class BookParser
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "across" or "key" or "widths" or "range" or "names" or "join" or "left" or "full" or "where" or "around" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "exclude" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "each" or "range" or "names" or "join" or "left" or "full" or "where" or "around" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "exclude" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };

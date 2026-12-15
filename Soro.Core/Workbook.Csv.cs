@@ -240,13 +240,23 @@ public sealed partial class Workbook
         return made;
     }
 
+    // Of rows of JSON the table read as they are (no `pattern`), the CSV they were made into: where each row was read
+    // from is kept beside it (DESIGN.md §11.239). (Made already, by the tree: asked again, it is found.)
+    static void OfJson(TableData t, string file, string[] files)
+    {
+        if (!t.Made.ContainsKey(file) && JsonRows.Is(file)) t.Made[file] = JsonRows.Csv(file, files);
+    }
+
     // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern, the cells of a
     // sheet `range` says); null: none.
     static string? TextRows(TableData t, FileInfo file, Action<long, long>? along = null, CancellationToken stop = default) =>
         Database(file) is { } kind ? throw new InvalidDataException($"{file.Name} is a {kind} database, which Soro does not read: export its tables to CSV (sqlite3 {file.Name} -csv -header \"select * from TABLE\" > TABLE.csv) and read those")
         : t.Decl.Range is { } range ? Sheets.Csv(file.FullName, range)
         : t.Decl.ColumnNames == null && Sheets.Laid(file.FullName)?.Titled(Packed.Shown(file.FullName) is var shown ? $"{Path.GetFileName(Path.GetDirectoryName(shown))}/{Path.GetFileName(shown)}" : "") is { } titled ? throw new InvalidDataException(titled)
-        : t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest, DatedOf(t, file), [.. t.Decl.Levels, .. t.Decl.Stamps, .. t.Decl.Sections]) : null;
+        : t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest, DatedOf(t, file), [.. t.Decl.Levels, .. t.Decl.Stamps, .. t.Decl.Sections])
+        // (`each`: a row of each item of an array of the rows of JSON. DESIGN.md §11.240.)
+        : t.Decl.Each is { } each ? (JsonRows.Is(file.FullName) ? JsonRows.Csv(file.FullName, t.Files, each) : throw new InvalidDataException($"`each {each}` makes a row of each item of an array in rows of JSON: {file.Name} holds none (CSV, a text, a sheet)"))
+        : null;
 
     // A file of a database (SQLite: its first bytes say so), which no reader of rows makes sense of: read as CSV, it
     // came out a table of binary (DESIGN.md §11.105). Asked of a file once for as long as it stays the same: a book is
@@ -522,7 +532,7 @@ public sealed partial class Workbook
             var name = Path.GetFileName(files[0]);
             var along = told == null ? null : (Action<long, long>)((at, of) =>
                 told((int)(at * 1000 / Math.Max(of, 1)), 1000, $"{t.Name}: reading {name} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB)"));
-            try { trees[0] = _sources.Tree(files[0], outline: true, together: files, rows: MadeOf(t, files[0], TextRows(t, Listed(files[0]), along, _stop))); }
+            try { trees[0] = _sources.Tree(files[0], outline: true, together: files, rows: MadeOf(t, files[0], TextRows(t, Listed(files[0]), along, _stop))); OfJson(t, files[0], files); }
             catch (InvalidDataException e) { unread[0] = e; }
         }
         else
@@ -540,7 +550,7 @@ public sealed partial class Workbook
             {
                 Parallel.ForEach(Partitioner.Create(order, EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = _stop }, i =>
                 {
-                    try { trees[i] = _sources.Tree(files[i], outline: true, together: files, rows: MadeOf(t, files[i], TextRows(t, Listed(files[i]), Along(files[i]), _stop))); }
+                    try { trees[i] = _sources.Tree(files[i], outline: true, together: files, rows: MadeOf(t, files[i], TextRows(t, Listed(files[i]), Along(files[i]), _stop))); OfJson(t, files[i], files); }
                     catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { unread[i] = e; }
                     int now = Interlocked.Increment(ref done);
                     told?.Invoke(now, files.Length, $"{t.Name}: read {now:#,0} of {files.Length:#,0} files ({Path.GetFileName(files[i])})");
@@ -559,8 +569,10 @@ public sealed partial class Workbook
                 + (t.PartAlias != null || t.Decl.Parts.Count > 0
                     ? $"read {(text.Count == 1 ? "it" : "them")} in a table of {(text.Count == 1 ? "its" : "their")} own with `pattern` under it (soro_inspectFile gives one), and name that table among the sources: from {t.Name}, …"
                     : "write `pattern` under the table, its named groups the columns (soro_inspectFile gives one)"), t.Decl.At, t.Name);
+        // (The same said of several files, once: `each` of a column none of 428 has. DESIGN.md §11.240.)
+        var said = new HashSet<string>();
         for (int i = 0; i < unread.Length; i++)
-            if (unread[i] is InvalidDataException && !text.Contains(i)) Error("SR223", unread[i]!.Message, t.Decl.At, t.Name);
+            if (unread[i] is InvalidDataException && !text.Contains(i)) { if (said.Add(unread[i]!.Message)) Error("SR223", unread[i]!.Message, t.Decl.At, t.Name); }
             else if (unread[i] is { } e && e is not InvalidDataException) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
             // (A file read as one line, its header alone, may be one whose lines end in CR alone: said, not read so without a
             // word. Only such a file is looked at again.)
