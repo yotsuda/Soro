@@ -12,6 +12,12 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   `soro export --tab`, and PDF and HTML in the preview's Export). The HTML holds the page's charts drawn in it and a
   style to print it by; the PDF is that HTML printed by Edge, Chrome or Chromium of the machine (`SORO_BROWSER` names
   another), in a profile of its own. HTML written in a page's text is written as text. Uses Markdig (BSD-2-Clause).
+- `[mcp]` **A page for a chat, its charts attached**: `soro_export` with `tab` and `attachCharts: true` (`soro export
+  --tab NAME --attach-charts`) writes the charts' pictures as before, but the page links none: it keeps the line that
+  names each chart over its numbers, and the answer gives each chart's PNG by that name, to attach to the message. The
+  guide (`tasks`, "Presenting what you found") says how to post a page and its charts to Slack.
+- `[book]` A pivot by a column that points to a table, over a source of no rows, kept its groups after a row was
+  taken out of that table, and the next calculation failed.
 - `[mcp]` The guide fits in one answer: `soro_readGuide` `write` leaves what only logs need (a log written as
   text, several sources and `zone`, `mask`, `pair`) to `write:logs`, its headings kept; `write:all` is the whole.
   `tasks:measure` is the guide to measurements alone.

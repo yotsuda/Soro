@@ -814,8 +814,21 @@ are and where to look.
    chat, a ticket), not a copy of it made by hand. Without `tab`, an Excel workbook that calculates
    the same; with the name of a table, that table as CSV. A chart the page quotes is written as a
    picture beside the page (`BOOK-PAGE.files/CHART.png`; the answer says where), and the page shows
-   it over the chart's numbers: where the page is pasted as text (a chat), send the PNG with it.
-   A report to hand in or print: `output` ending in `.pdf` (or `.html`, one file with its charts in it).
+   it over the chart's numbers. A report to hand in or print: `output` ending in `.pdf` (or `.html`,
+   one file with its charts in it).
+5. **To post it to a chat** (Slack, or any chat that takes Markdown and attached files): `soro_export`
+   with `tab` and `attachCharts: true`. The page then links no picture (a chat would show the path
+   of this machine); it keeps the line that names each chart, `**chart: NAME** (bar)`, over its
+   numbers, and the answer lists each chart's PNG by that name. Post the Markdown as it is, then
+   attach each PNG, titled with its chart's name. With Slack's tools:
+   - `slack_send_message` takes the Markdown as it is (headings, `|` tables, `**bold**`, code blocks)
+     up to 5,000 characters a message: a longer page goes in several, cut before a `#` heading, the
+     rest as replies in the thread of the first (`thread_ts`). Never cut a table.
+   - Each PNG: `slack_get_file_upload_url` (its `filename`, `content_length` in bytes, `alt_txt`: the
+     chart's name), POST the file's bytes to that URL (`Invoke-WebRequest -Method Post -InFile …`, or
+     `curl --data-binary @…`), then `slack_complete_file_upload` with the same channel, `thread_ts` of
+     the page's message, and `title`: the chart's name.
+   - The channel is the user's to name: ask before the first post, and post nothing else there.
 
 ## Handing a book on
 
@@ -824,6 +837,8 @@ are and where to look.
   as the preview shows them, and the Markdown in the answer; each chart it quotes as a picture beside
   it (`BOOK-PAGE.files/CHART.png`, and `.svg`), shown in the page over its numbers. With an `output`
   that ends in `.pdf`, the page printed to PDF by a browser of the machine; `.html`, one HTML file with
-  its charts drawn in it. A table or a view as CSV, its values.
+  its charts drawn in it. With `attachCharts: true` (a page as Markdown), the charts to attach to a
+  chat message, not linked in the page ("Presenting what you found", 5). A table or a view as CSV,
+  its values.
 - The book itself (`.soro`) is the plain-text record: what was asked, how it is calculated, what
   was found (`check`, `mark`, `note`). Point the user to its preview in VS Code.

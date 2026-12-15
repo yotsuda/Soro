@@ -65,6 +65,28 @@ public class SmallThingsOfMeasuringTests
         Assert.False(Directory.Exists(folder));
     }
 
+    [Fact]
+    public void Charts_to_attach_keep_their_lines_in_the_page_and_are_named_with_their_pictures()
+    {
+        var dir = TestDirs.New();
+        string book = Path.Combine(dir, "b.soro");
+        TabExport.Painter painter = _ => ([1, 2, 3], "<svg/>");
+        var written = TabExport.Write(new Workbook(Charted, dir), book, "報告", painter: painter, attachCharts: true);
+        Assert.Null(written.Error);
+        Assert.DoesNotContain("![", written.Markdown);
+        Assert.Contains("**chart: 一つ目**", written.Markdown);
+        Assert.Contains("**chart: 二つ目**", written.Markdown);
+        string folder = Path.ChangeExtension(written.Path!, null) + ".files";
+        Assert.Equal([("一つ目", Path.Combine(folder, "一つ目.png")), ("二つ目", Path.Combine(folder, "二つ目.png"))], written.Charts);
+        Assert.True(File.Exists(Path.Combine(folder, "一つ目.png")));
+        Assert.Equal(written.Markdown, File.ReadAllText(written.Path!));
+
+        // (Of HTML or PDF, which draw the charts in the page, and of a table: said, nothing written.)
+        Assert.NotNull(TabExport.Write(new Workbook(Charted, dir), book, "報告", Path.Combine(dir, "r.html"), painter: painter, attachCharts: true).Error);
+        Assert.False(File.Exists(Path.Combine(dir, "r.html")));
+        Assert.NotNull(TabExport.Write(new Workbook(Charted, dir), book, "t", painter: painter, attachCharts: true).Error);
+    }
+
     const string TwoSolves = "value a = 1\nvalue b = 1\n\nsolve s1\n  vary a\n  subject to\n    a * 3 = 6\n\nsolve s2\n  vary b\n  subject to\n    b + a = 10\n";
 
     [Fact]

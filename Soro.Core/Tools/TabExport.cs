@@ -20,6 +20,9 @@ public static class TabExport
     {
         /// <summary>Of a page: the pictures of the charts it quotes, written beside it (`PAGE.files/CHART.png`, and `.svg`).</summary>
         public IReadOnlyList<string> Pictures { get; init; } = [];
+
+        /// <summary>Of a page: each chart it quotes that was drawn, by its name, and its PNG (in the order the page quotes them).</summary>
+        public IReadOnlyList<(string Chart, string Png)> Charts { get; init; } = [];
     }
 
     /// <summary>A chart as a picture: its PNG, and its SVG. What draws one is handed over (Soro.Charts): the core draws nothing.</summary>
@@ -54,14 +57,19 @@ public static class TabExport
     /// `PAGE.files` (PNG, and SVG), and the page shows it there, `![NAME](PAGE.files/NAME.png)`, over its numbers (which
     /// stay: for one who cannot see the picture), in the place of the line that says it is a chart. Without it, a
     /// chart is that line and its numbers.
+    /// <paramref name="attachCharts"/>: the pictures are written the same, but the page keeps the line that says each chart
+    /// (`**chart: NAME** (bar, 円)`) and links no picture: for where the pictures go beside the text, as files attached to
+    /// a message (a chat shows a link to a picture on this machine as its path). Of a page as Markdown only.
     /// </summary>
-    public static Written Write(Workbook book, string bookPath, string tab, string? output = null, bool overwrite = false, bool guardFormulas = false, Painter? painter = null)
+    public static Written Write(Workbook book, string bookPath, string tab, string? output = null, bool overwrite = false, bool guardFormulas = false, Painter? painter = null, bool attachCharts = false)
     {
         var table = book.FindTable(tab);
         var view = table == null ? Variants.Views(book).FirstOrDefault(v => v.Name == tab) : null;
         var page = table == null && view == null ? book.Decl.Pages.FirstOrDefault(g => g.Name == tab) : null;
         if (table == null && view == null && page == null) return new Written(null, Error: $"The book has no table, view or page '{tab}'.");
         var path = Path.GetFullPath(output is { Length: > 0 } ? output : PathOf(book, bookPath, tab));
+        if (attachCharts && (page == null || AsHtml(path) != null))
+            return new Written(null, Error: page == null ? $"'{tab}' is a {(table != null ? "table" : "view")}, written as CSV: it has no charts to attach." : "Charts are attached to a page written as Markdown (.md): HTML and PDF draw them in the page.");
         try
         {
             // Never over a file the book reads: that would be its data written over with what was made of it.
@@ -95,6 +103,7 @@ public static class TabExport
             {
                 string markdown = CsvExport.Page(book, page);
                 var pictures = new List<string>();
+                var charts = new List<(string, string)>();
                 if (painter != null)
                 {
                     string folder = System.IO.Path.ChangeExtension(path, null) + ".files", said = System.IO.Path.GetFileName(folder);
@@ -113,6 +122,8 @@ public static class TabExport
                         Exported.Write(file + ".svg", stream => stream.Write(new System.Text.UTF8Encoding(false).GetBytes(svg)));
                         pictures.Add(file + ".png");
                         pictures.Add(file + ".svg");
+                        charts.Add((chart.Name, file + ".png"));
+                        if (attachCharts) continue;
                         // (Where the page says the chart, `**chart: NAME** (bar, 円)`: the picture in the place of that line, which
                         // says what the picture shows itself, its name, its unit and what its colors are; the numbers stay
                         // under it. A path with a blank in it, in angle brackets. Soro-Lab F0018.)
@@ -135,7 +146,7 @@ public static class TabExport
                         if (!Directory.EnumerateFileSystemEntries(pictureFolder).Any()) Directory.Delete(pictureFolder);
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                return new Written(path, Page: true, Markdown: markdown, Findings: Findings()) { Pictures = pictures };
+                return new Written(path, Page: true, Markdown: markdown, Findings: Findings()) { Pictures = pictures, Charts = charts };
             }
             int rows = table != null ? CsvExport.Write(book, table, path, guardFormulas) : CsvExport.Write(view!, path, guardFormulas);
             return new Written(path, Rows: rows);
