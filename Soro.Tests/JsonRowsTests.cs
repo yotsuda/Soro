@@ -215,6 +215,34 @@ public class JsonRowsTests
         Assert.Contains("inputs_toolu_0000_file", new Workbook("table t from s0.jsonl\n", dir).FindTable("t")!.Columns.Select(c => c.Name));
     }
 
+    // (DESIGN.md §11.238: a log of 18 kinds by `type`, 933 columns told one by one, and its files said to be two kinds.)
+    [Fact]
+    public void Rows_of_kinds_are_said_by_kind_and_columns_few_rows_fill_are_named()
+    {
+        var dir = TestDirs.New();
+        static string Row(int i) => (i % 3) switch
+        {
+            0 => $"{{\"type\":\"assistant\",\"uuid\":\"u{i}\",\"model\":\"m\",\"tokens\":{i}}}",
+            1 => $"{{\"type\":\"user\",\"uuid\":\"u{i}\",\"text\":\"t{i}\"}}",
+            _ => $"{{\"type\":\"title\",\"title\":\"x\"{(i == 2 ? ",\"rare\":1" : "")}}}",
+        };
+        File.WriteAllLines(Path.Combine(dir, "a.jsonl"), Enumerable.Range(0, 300).Select(Row));
+        var said = Inspector.Describe(Path.Combine(dir, "a.jsonl"));
+        Assert.Contains("Rows of 3 kinds by type", said);
+        Assert.Contains("`where type = \"assistant\"`", said);
+        Assert.Contains("  assistant ×100: model, tokens", said);   // not uuid: user rows fill it too
+        Assert.Contains("  user ×100: text", said);
+        Assert.Contains("columns fewer than 1% of the rows fill, not described: rare", said);
+        Assert.DoesNotContain("\nrare:", said);
+
+        // Another file of them, with a column of numbers the first has not: read alike, its column typed too.
+        File.WriteAllLines(Path.Combine(dir, "b.jsonl"), Enumerable.Range(0, 30).Select(i => $"{{\"type\":\"cost\",\"usd\":{i}}}"));
+        var both = Inspector.Describe(Path.Combine(dir, "*.jsonl"));
+        Assert.Contains("They are read alike", both);
+        Assert.Contains("  col tokens : <unit, or int / number>", both);
+        Assert.Contains("  col usd : <unit, or int / number>", both);
+    }
+
     [Fact]
     public void A_book_reads_it_as_it_reads_a_CSV_file_and_does_not_write_to_it()
     {

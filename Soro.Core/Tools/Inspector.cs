@@ -331,6 +331,9 @@ public static class Inspector
     }
 
     // That, without the tags only some lines write (`[{タグ4}]?`): a format with them reads a file whose lines write none.
+    // The column a line of a start types (`  col 時刻 : datetime`), or null.
+    static string? ColumnTyped(string line) => Regex.Match(line, @"^\s*col (\S+)") is { Success: true } m ? m.Groups[1].Value : null;
+
     static string Alike(string start) => Regex.Replace(start, @"\s*\[\{[^{}]*\}\]\?", "");
 
     // `…/Logs/*_Execution.log`: the files a pattern finds, as a table's `from` finds them, looked at together: whether
@@ -414,7 +417,12 @@ public static class Inspector
         string pattern = string.Join("/", parts.Skip(Math.Max(0, Array.FindIndex(parts, p => p.IndexOfAny(['*', '?']) >= 0))));
         string folder = string.Join("/", parts.Take(parts.Length - pattern.Split('/').Length));
         var compared = files.OrderByDescending(f => f.Length).Take(MostCompared).ToList();
-        var kinds = compared.Select(f => (File: f, Said: Describe(f.FullName))).GroupBy(d => Alike(StartOf(d.Said, d.File.Name)))
+        // (Files of rows of JSON whose starts differ only by the columns typed are read alike: a table reads them with the
+        // keys of them all. Eight logs of Claude Code were said to be two kinds, by a column of numbers six of them had.
+        // DESIGN.md §11.238.)
+        static bool OnlyColumns(string start) => start.Split('\n').All(l => l.Trim().Length == 0 || l.TrimStart().StartsWith("col ", StringComparison.Ordinal) || l.TrimStart().StartsWith("hide ", StringComparison.Ordinal));
+        string KindOfFile((FileInfo File, string Said) d) => StartOf(d.Said, d.File.Name) is var start && JsonRows.Is(d.File.Name) && start != d.Said && OnlyColumns(start) ? "\0rows of JSON" : Alike(start);
+        var kinds = compared.Select(f => (File: f, Said: Describe(f.FullName))).GroupBy(KindOfFile)
             .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(d => d.File.Length)).ToList();
         // (Of a kind, the file whose start says the most: the tags some of its lines write, which the others' lines do not.)
         (FileInfo File, string Said) Fullest(IEnumerable<(FileInfo File, string Said)> kind) =>
@@ -432,7 +440,12 @@ public static class Inspector
             var (largest, said) = Fullest(kinds[0]);
             sb.AppendLine($"They are read alike: one table reads them all, `table <name> from \"{pattern}\"`. What follows is of {largest.Name}, with the pattern in its place.");
             sb.AppendLine();
-            sb.Append(said.Replace($"table <name> from {largest.Name}", $"table <name> from \"{pattern}\""));
+            // (Of rows of JSON, the columns the others type too, each once.)
+            var typed = StartOf(said, largest.Name).Split('\n').Select(ColumnTyped).Where(n => n != null).ToHashSet();
+            var more = kinds[0].Key == "\0rows of JSON"
+                ? kinds[0].SelectMany(d => StartOf(d.Said, d.File.Name).Split('\n')).Where(l => ColumnTyped(l) is { } n && typed.Add(n)).ToList()
+                : [];
+            sb.Append(said.Replace($"table <name> from {largest.Name}", $"table <name> from \"{pattern}\"" + string.Concat(more.Select(l => "\n" + l))));
             return sb.ToString().TrimEnd();
         }
         sb.AppendLine($"They are not read alike: {kinds.Count} kinds, each a table of its own (or one table of them as sources: table <name> from A, B). One file of each kind follows{(kinds.Count > 3 ? ", of the three kinds with the most files" : "")}.");
@@ -939,6 +952,7 @@ public static class Inspector
         var wide = data.Select((r, i) => (r, line: i + 2)).Where(x => x.r.Length > header.Length).Select(x => x.line).ToList();
         if (wide.Count > 0) sb.AppendLine($"  ! more fields than columns on line {Lines(wide)}");
         foreach (var apartLine in ApartInRow(header, data)) sb.AppendLine(apartLine);
+        foreach (var kindLine in KindsBy(header, data)) sb.AppendLine(kindLine);
 
         var skeleton = new List<string>();
         string? key = null;
@@ -963,10 +977,24 @@ public static class Inspector
             if (alike.Sum(i => (long)data.Count(r => i < r.Length && r[i].Trim().Length > 0)) * 10 <= (long)alike.Count * data.Count) families[alike[0]] = alike;
         var inFamily = families.Values.SelectMany(f => f).ToHashSet();
         var hides = new List<string>();
+        // (Of many rows, a column fewer than one in a hundred fill is named, not described: of a log of 18 kinds of row,
+        // 933 columns, most of them of four rows, were told one by one. One that may hold a secret is told all the same;
+        // and it is still one a row may begin or end something by. DESIGN.md §11.238.)
+        var rare = new List<string>();
         int described = 0;
         for (int c = 0; c < header.Length; c++)
         {
             if (inFamily.Contains(c) && !families.ContainsKey(c)) continue;
+            if (data.Count >= 200 && !families.ContainsKey(c) && Lexer.IsName(header[c]))
+            {
+                int n = data.Count(r => c < r.Length && r[c].Trim().Length > 0);
+                if (n * 100 < data.Count && !data.Any(r => c < r.Length && Workbook.SecretIn(r[c].Trim()) != null))
+                {
+                    rare.Add(header[c]);
+                    if (n > 0) partly.Add(c);
+                    continue;
+                }
+            }
             if (described++ == MostColumns)
             {
                 sb.AppendLine();
@@ -1115,6 +1143,12 @@ public static class Inspector
             }
         }
 
+        if (rare.Count > 0)
+        {
+            var named = TextReport.Folded(rare);
+            sb.AppendLine();
+            sb.AppendLine($"{rare.Count:#,0} columns fewer than 1% of the rows fill, not described: {string.Join(", ", named.Take(40))}{(named.Count > 40 ? $", … ({named.Count - 40:#,0} more)" : "")}");
+        }
         sb.AppendLine();
         sb.AppendLine("A start for the book (a column without a line keeps the type found above):");
         sb.AppendLine($"table <name> from {name}");
@@ -1140,6 +1174,48 @@ public static class Inspector
             sb.AppendLine($"  // not ended: `<begun> where 終了 = empty`. What came next in another table: `col 次 = first(OTHER where … after 開始).at`. The rows about them: `OTHER around <begun>.開始 within 30s`");
         }
         return sb.ToString().TrimEnd();
+    }
+
+    // Rows of several kinds, told by a column nearly every row fills with a few words (`type`: assistant, user, …), each
+    // kind filling columns of its own that most rows leave empty: the kinds, and those columns of each. Of the column that
+    // gives its kinds the most such columns. (Claude Code's log: 18 kinds by `type`, 933 columns, and which were whose was
+    // not said. DESIGN.md §11.238.)
+    static List<string> KindsBy(string[] header, List<string[]> data)
+    {
+        if (data.Count < 20) return [];
+        bool Has(string[] r, int c) => c < r.Length && r[c].Trim().Length > 0;
+        var fill = new int[header.Length];
+        foreach (var r in data) for (int c = 0; c < header.Length; c++) if (Has(r, c)) fill[c]++;
+        (int Column, List<(string Value, int Count, List<string> Own)> Kinds, int Own)? best = null;
+        for (int d = 0; d < Math.Min(header.Length, 60); d++)
+        {
+            if (!Lexer.IsName(header[d]) || fill[d] < data.Count * 0.95) continue;
+            var groups = data.Where(r => Has(r, d)).GroupBy(r => r[d].Trim()).ToList();
+            if (groups.Count is < 2 or > 30 || groups.Any(g => KindOf(g.Key) != "text")) continue;
+            var kinds = groups.Select(g =>
+            {
+                var rows = g.ToList();
+                // (Its own: half its rows fill it, and fewer than one in ten of the others: not parentUuid, which assistant,
+                // user and attachment fill alike.)
+                int others = data.Count - rows.Count;
+                var own = Enumerable.Range(0, header.Length).Where(c => c != d && fill[c] * 2 < data.Count && rows.Count(r => Has(r, c)) is var mine
+                    && mine * 2 >= rows.Count && (fill[c] - mine) * 10 < Math.Max(others, 1)).Select(c => header[c]).ToList();
+                return (Value: g.Key, Count: rows.Count, Own: own);
+            }).OrderByDescending(k => k.Count).ToList();
+            int owning = kinds.Count(k => k.Own.Count > 0), all = kinds.Sum(k => k.Own.Count);
+            if (owning >= 2 && (best == null || all > best.Value.Own)) best = (d, kinds, all);
+        }
+        if (best is not { } chosen) return [];
+        var (column, found, _) = chosen;
+        string name = header[column];
+        var lines = new List<string> { "", $"Rows of {found.Count} kinds by {name}, each filling columns of its own (a table of one kind: `where {name} = \"{found[0].Value}\"` under it; the columns below are of all the rows):" };
+        foreach (var (value, count, own) in found.Take(12))
+        {
+            var named = TextReport.Folded(own);
+            lines.Add($"  {value} ×{count:#,0}: {(named.Count == 0 ? "no columns of its own" : string.Join(", ", named.Take(8)) + (named.Count > 8 ? $", … ({own.Count:#,0} columns)" : ""))}");
+        }
+        if (found.Count > 12) lines.Add($"  … {found.Count - 12} more kinds: {string.Join(", ", found.Skip(12).Select(k => $"{k.Value} ×{k.Count:#,0}"))}");
+        return lines;
     }
 
     // Whether the rows of a log begin and end something, a row each, with a column that joins the two (a job's start and
