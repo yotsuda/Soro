@@ -10,21 +10,26 @@ public sealed class BookInputs
 {
     readonly Workbook.ReadFiles[] _tables;
     readonly string[] _foundNothing;
+    // The books it uses, with the texts they were read with (a book is small: its text is read again to tell).
+    readonly (string Path, string Text)[] _books;
 
     // When it was known (as late as the book was read, or later): a file written so close to it is not taken as unchanged
     // by its length and time (see BookSources.Racy).
     readonly DateTime _at = DateTime.UtcNow;
 
-    BookInputs(Workbook.ReadFiles[] tables, string[] foundNothing) => (_tables, _foundNothing) = (tables, foundNothing);
+    // Where those books are read from: as an editor has them, else the disk.
+    readonly BookSources _sources;
+
+    BookInputs(Workbook.ReadFiles[] tables, string[] foundNothing, (string, string)[] books, BookSources sources) => (_tables, _foundNothing, _books, _sources) = (tables, foundNothing, books, sources);
 
     /// <summary>
     /// What the book read, as it was when it was read: kept by the units of its tables' rows (a table taken from the
-    /// version before, with what that version read), so the disk is not asked.
+    /// version before, with what that version read), so the disk is not asked. And the books it uses (DESIGN.md §11.232).
     /// </summary>
     public static BookInputs Of(Workbook book)
     {
         var (tables, nothing) = book.WhatWasRead;
-        return new BookInputs([.. tables], [.. nothing]);
+        return new BookInputs([.. tables], [.. nothing, .. book.UsedBooksUnread], [.. book.UsedBooks.Select(u => (u.Path, u.Text))], book.Sources);
     }
 
     /// <summary>Whether every file the book read is as it was, and its patterns find the same files.</summary>
@@ -46,6 +51,9 @@ public sealed class BookInputs
         }
         foreach (var pattern in _foundNothing)
             if (Workbook.Glob(pattern).Length > 0) return false;
+        foreach (var (path, text) in _books)
+            try { if (_sources.BookText(path) != text) return false; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         return true;
     }
 }

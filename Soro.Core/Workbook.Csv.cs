@@ -84,6 +84,31 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         return read;
     }
 
+    /// <summary>
+    /// The texts of books open in an editor, by their whole paths (null: not open there): a book that uses one (`use "…"`)
+    /// reads it as it stands there, saved or not. DESIGN.md §11.232.
+    /// </summary>
+    public Func<string, string?>? OpenBooks { get => _openBooks; init => _openBooks = value; }
+    Func<string, string?>? _openBooks;
+
+    /// <summary>The text of a book another uses: as an editor has it, else the disk's. Throws what reading a file throws.</summary>
+    public string BookText(string path) => OpenBooks?.Invoke(path) ?? File.ReadAllText(path);
+
+    /// <summary>
+    /// These sources, every file read as they read it (what they read is theirs too, and what is read by these), with
+    /// the texts of some books from elsewhere: <paramref name="books"/>, null there for the text these give.
+    /// </summary>
+    public BookSources WithBooks(Func<string, string?> books)
+    {
+        var copy = (BookSources)MemberwiseClone();
+        var mine = OpenBooks;
+        copy._openBooks = path => books(path) ?? mine?.Invoke(path);
+        return copy;
+    }
+
+    /// <summary>Sources with the records of files from elsewhere (<paramref name="open"/>; null there: the disk's): the books used read as these read them.</summary>
+    public BookSources Over(Func<string, CsvTree?> open) => new(open) { OpenBooks = OpenBooks };
+
     /// <summary>The text of a file as it is written (of an outlined file too: read from the disk for this).</summary>
     public string Text(string path)
     {

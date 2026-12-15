@@ -20,19 +20,77 @@ public static partial class BookParser
         return tree.Book;
     }
 
-    internal static BookTree Read(string text, BookTree? previous)
+    internal static BookTree Read(string text, BookTree? previous, OpenBook? open = null)
+    {
+        var letGo = previous?.LetGo ?? new LetGo();
+        var (statements, at) = Cut(text, previous?.Statements, letGo);
+        // The books it uses (`use "共通/uipath.soro"`), each read where its `use` line stands, as if its lines were written
+        // there: what each of their statements is read as, the same. A book used twice (by two books it uses) is read once;
+        // one that uses itself, by way of others, is not read again. DESIGN.md §11.232.
+        var order = new List<(Statement S, string? Home)>();
+        var used = new Dictionary<string, UsedBook>(Workbook.PathComparer);
+        var from = new Dictionary<Statement, (Statement Use, string Path, int Line)>();
+        var unopened = new List<(Statement, int, Diagnostic)>();
+        void Use(string written, string? by, Statement use, List<string> chain)
+        {
+            string path, read;
+            try { (path, read) = open!(written, by); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                string where = by == null ? "" : $" ({Path.GetFileName(by)})";
+                unopened.Add((use, 0, new Diagnostic("SR110", Severity.Error, $"the book \"{written}\"{where} cannot be read: {e.Message}", 0)));
+                return;
+            }
+            // (The book being read knows no path of its own: one that names itself is told by its text.)
+            if (chain.Contains(path, Workbook.PathComparer) || by == null && read.Replace("\r\n", "\n") == text.Replace("\r\n", "\n"))
+            {
+                if (by == null && chain.Count == 0) chain = ["this book"];
+                unopened.Add((use, 0, new Diagnostic("SR110", Severity.Error, $"{string.Join(" uses ", chain.Append(path).Select(Path.GetFileName))}: a book that uses itself is not read again", 0)));
+                return;
+            }
+            if (used.ContainsKey(path)) return;
+            var before = previous?.Used.GetValueOrDefault(path);
+            var book = before != null && before.Text == read ? before : new UsedBook(path, read, before?.LetGo ?? new LetGo());
+            if (!ReferenceEquals(book, before)) (book.Statements, book.Lines) = Cut(read, before?.Statements, book.LetGo);
+            used[path] = book;
+            foreach (var s in book.Statements)
+            {
+                from[s] = (use, path, book.Lines[s]);
+                order.Add((s, path));
+                if (UseOf(s.Text) is { } nested) Use(nested, path, use, [.. chain, path]);
+            }
+        }
+        foreach (var s in statements)
+        {
+            order.Add((s, null));
+            if (open != null && UseOf(s.Text) is { } written) Use(written, null, s, []);
+        }
+        var reader = new Reader();
+        foreach (var (s, home) in order) reader.Read(s, home);
+        reader.Finish();
+        reader.Said.InsertRange(0, unopened);
+        return new BookTree(text, statements, at, reader.Book, reader.Said, letGo) { Used = used, From = from };
+    }
+
+    // The book a `use` line at the margin names, as written (null: the line is none). DESIGN.md §11.232.
+    static string? UseOf(string line) =>
+        line.StartsWith("use ", StringComparison.Ordinal) && line[4..].Trim() is var rest && rest.Length > 2 && rest[0] == '"' && rest[^1] == '"' && rest.IndexOf('"', 1) == rest.Length - 1
+            ? rest[1..^1].Trim() : null;
+
+    // A text cut into its statements, each the one of the version before when its text is the same (or one let go a
+    // while ago, of the same text), with the line each stands on.
+    static (List<Statement>, Dictionary<Statement, int>) Cut(string text, IReadOnlyList<Statement>? before, LetGo letGo)
     {
         var lines = text.Replace("\r\n", "\n").Split('\n');
         // (The statements of the version before, by their text, in order: each is taken once.)
         var kept = new Dictionary<string, Queue<Statement>>(StringComparer.Ordinal);
-        if (previous != null)
-            foreach (var s in previous.Statements)
+        if (before != null)
+            foreach (var s in before)
             {
                 if (!kept.TryGetValue(s.Text, out var same)) kept[s.Text] = same = new Queue<Statement>();
                 same.Enqueue(s);
             }
         // (Of the versions before that: what they let go, a while. DESIGN.md §11.41.)
-        var letGo = previous?.LetGo ?? new LetGo();
         var statements = new List<Statement>();
         var at = new Dictionary<Statement, int>();
         for (int i = 0; i < lines.Length; i++)
@@ -61,10 +119,7 @@ public static partial class BookParser
         }
         foreach (var left in kept.Values)
             foreach (var s in left) letGo.Add(s);
-        var reader = new Reader();
-        foreach (var s in statements) reader.Read(s);
-        reader.Finish();
-        return new BookTree(text, statements, at, reader.Book, reader.Said, letGo);
+        return (statements, at);
     }
 
     static bool IsFence(string line) => line.TrimStart().StartsWith("```", StringComparison.Ordinal);
@@ -80,7 +135,7 @@ public static partial class BookParser
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "spans", "readonly", "places", "sig", "mask", "colors", "style"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "use", "folder", "zone", "times", "spans", "readonly", "places", "sig", "mask", "colors", "style"];
     internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note"];
 
@@ -137,9 +192,68 @@ public static partial class BookParser
             return BySource(table, col);
         }
 
+        // The folders by name a book used says, taken where this book says none of that name: the book each is of (its
+        // path is from there).
+        readonly Dictionary<string, string> _folderHome = [];
+
+        // What the books used say of how the whole book is, taken where this one says none: this book's own is what it
+        // says, a book used says what it is read with on its own. Two that say two things, and this book none, is said:
+        // which is meant is not to be guessed (a zone guessed reads every time of the logs wrong). DESIGN.md §11.232.
+        void TakeDefaults()
+        {
+            string Named(string home) => Path.GetFileName(home);
+            void Take(string what, Func<BookDecl, string?> get, Action<BookDecl> set)
+            {
+                if (get(Book) != null) return;
+                string? firstHome = null;
+                foreach (var (home, said) in _defaults)
+                {
+                    if (get(said) is not { } value) continue;
+                    if (firstHome == null) { firstHome = home; set(said); }
+                    else if (value != get(_defaults[firstHome]))
+                        Say(_usedBy[home], "SR110", $"{Named(firstHome)} says `{what} {get(_defaults[firstHome])}` and {Named(home)} `{what} {value}`: say this book's own at its margin, `{what} …`");
+                }
+            }
+            Take("zone", d => d.ZoneLocal ? "local" : d.Zone, d => (Book.Zone, Book.ZoneLocal) = (d.Zone, d.ZoneLocal));
+            Take("times", d => d.Times, d => Book.Times = d.Times);
+            Take("spans", d => d.Spans == null ? null : $"d{d.Spans[0]}h{d.Spans[1]}m{d.Spans[2]}s{d.Spans[3]}", d => Book.Spans = d.Spans);
+            Take("colors", d => d.Colors, d => Book.Colors = d.Colors);
+            Take("style", d => d.Style, d => Book.Style = d.Style);
+            foreach (var (home, said) in _defaults)
+            {
+                Book.ReadOnly |= said.ReadOnly;
+                Book.MaskSecrets |= said.MaskSecrets;
+                foreach (var (name, digits) in said.Digits) Book.Digits.TryAdd(name, digits);
+                foreach (var (name, folder) in said.Folders)
+                {
+                    if (_folderHome.TryGetValue(name, out var taken))
+                    {
+                        if (Placed(taken, Book.Folders[name]) != Placed(home, folder))
+                            Say(_usedBy[home], "SR110", $"{Named(taken)} and {Named(home)} each say a folder '{name}': say this book's own at its margin, folder {name} \"…\"");
+                    }
+                    else if (Book.Folders.TryAdd(name, folder)) _folderHome[name] = home;
+                }
+            }
+        }
+
+        // A path a book used writes, from where that book is (its `folder` too, when it says one): whole, as it was meant
+        // there. Several, with commas between, each so. Whole already, or of a variable (`%LOCALAPPDATA%/…`), as written.
+        string Placed(string home, string path)
+        {
+            var dir = Path.GetDirectoryName(home) ?? "";
+            if (_defaults.GetValueOrDefault(home)?.Folder is { } folder) dir = Path.GetFullPath(Path.Combine(dir, Workbook.Expanded(folder)));
+            string One(string p)
+            {
+                var expanded = Workbook.Expanded(p.Trim());
+                return Path.IsPathRooted(expanded) ? p.Trim() : Path.GetFullPath(Path.Combine(dir, expanded)).Replace('\\', '/');
+            }
+            return File.Exists(Path.Combine(dir, Workbook.Expanded(path))) || !path.Contains(',') ? One(path) : string.Join(", ", path.Split(',').Select(One));
+        }
+
         // What is put together of the whole book: the columns a pivot's `rows` calculates go into its source.
         public void Finish()
         {
+            TakeDefaults();
             foreach (var pair in Book.Tables.Where(t => t.IsPair)) Pair(pair);
             // A table of sections: its lines in `内容`, as what the rows of other logs say is (a table of them all needs no line for it), when `rest` names no column; each `find` a column of what the
             // first line written so holds, read from that column as `match` reads (whole, past what a row keeps),
@@ -194,17 +308,31 @@ public static partial class BookParser
                 }
             // The files of a folder the book names (`from steinberg "Activation Manager/Logs/*.txt"`): the folder's path
             // before the file's, now that every `folder NAME "…"` is read, wherever in the book it stands.
+            // (Of a table of a book used: from where that book is, or where the book that says the folder is, the folder of
+            // this book when it says one of that name. DESIGN.md §11.232.)
             foreach (var t in Book.Tables)
             {
                 string? Within(string? file)
                 {
-                    if (file == null || file.Length == 0 || file[0] != BookDecl.InFolder) return file;
-                    int end = file.IndexOf(BookDecl.InFolder, 1);
-                    string folder = file[1..end], path = file[(end + 1)..];
-                    if (Book.Folders.TryGetValue(folder, out var held)) return held.TrimEnd('/', '\\') + "/" + path.TrimStart('/', '\\');
-                    Say(t.At, "SR110", $"'{folder}' is no folder of the book: a folder is named at the margin, folder {folder} \"C:/…\", and a table reads a file of it, from {folder} \"{path}\""
-                        + (Book.Folders.Count > 0 ? $" (folders: {string.Join(", ", Book.Folders.Keys)})" : "") + (Book.Tables.Any(x => x.Name == folder) ? $". The lines inside the rows of the table '{folder}' are `from {folder} lines \"PATTERN\"`" : ""));
-                    return path;
+                    if (file == null || file.Length == 0) return file;
+                    string? home = t.Home;
+                    if (file[0] == BookDecl.InFolder)
+                    {
+                        int end = file.IndexOf(BookDecl.InFolder, 1);
+                        string folder = file[1..end], path = file[(end + 1)..];
+                        if (Book.Folders.TryGetValue(folder, out var held))
+                        {
+                            file = held.TrimEnd('/', '\\') + "/" + path.TrimStart('/', '\\');
+                            home = _folderHome.GetValueOrDefault(folder);
+                        }
+                        else
+                        {
+                            Say(t.At, "SR110", $"'{folder}' is no folder of the book: a folder is named at the margin, folder {folder} \"C:/…\", and a table reads a file of it, from {folder} \"{path}\""
+                                + (Book.Folders.Count > 0 ? $" (folders: {string.Join(", ", Book.Folders.Keys)})" : "") + (Book.Tables.Any(x => x.Name == folder) ? $". The lines inside the rows of the table '{folder}' are `from {folder} lines \"PATTERN\"`" : ""));
+                            file = path;
+                        }
+                    }
+                    return home == null ? file : Placed(home, file);
                 }
                 t.SourceFile = Within(t.SourceFile);
                 for (int i = 0; i < t.Parts.Count; i++)
@@ -379,13 +507,40 @@ public static partial class BookParser
             return (-1, -1);
         }
 
-        public void Read(Statement s)
+        // The book the statement being read is written in, when it is one this book uses (its whole path); null: this book.
+        // DESIGN.md §11.232.
+        string? _home;
+
+        // What a book used says at the margin of how the whole book is (`zone`, `folder`, `times`…), by its path: taken
+        // where this book says none (Finish).
+        readonly Dictionary<string, BookDecl> _defaults = new(Workbook.PathComparer);
+
+        // Where a setting of the margin is put: this book's, or, of a book used, what it says for this one to take.
+        BookDecl Settings => _home == null ? Book : _defaults.TryGetValue(_home, out var said) ? said : _defaults[_home] = new BookDecl();
+
+        // The `use` line of this book each book used was read by (the first, of one used by two).
+        readonly Dictionary<string, Statement> _usedBy = new(Workbook.PathComparer);
+        Statement? _lastUse;
+
+        public void Read(Statement s, string? home)
+        {
+            // (Into another book, or back: what the line above takes under it is of the book it is in.)
+            if (home != _home) { _current = null; _lastCol = null; }
+            _home = home;
+            if (home == null && UseOf(s.Text) != null) _lastUse = s;
+            else if (home != null && _lastUse != null) _usedBy.TryAdd(home, _lastUse);
+            Read(s);
+        }
+
+        void Read(Statement s)
         {
             var book = Book;
             if (IsFence(s.Text))
             {
                 // At the margin it is the book's; indented, the block's it is under.
                 int fence = s.Text.Length - s.Text.TrimStart().Length;
+                // (A text of the margin of a book used is its own, of what it is: not this book's.)
+                if (fence == 0 && _home != null) { _current = null; _lastCol = null; return; }
                 try
                 {
                     var written = s.Read("text", () => Fence(s));
@@ -439,6 +594,7 @@ public static partial class BookParser
                     _lastCol = null;
                     _current = Unread;
                     _current = Top(s, keyword, rest);
+                    if (_current is TableDecl made) made.Home = _home;
                 }
                 else if (_current == Unread)
                 {
@@ -663,12 +819,23 @@ public static partial class BookParser
 
         object? Top(Statement s, string keyword, string rest)
         {
-            var book = Book;
+            // (Of a book used, what is of that book alone: its title, its pages, its scenarios, tests and solves, read
+            // with it, not with this one. Its lines are passed over. DESIGN.md §11.232.)
+            if (_home != null && keyword is "book" or "page" or "scenario" or "test" or "solve") return Unread;
+            // (What a book used says of how the whole book is, it says for this one to take where it says none.)
+            var book = keyword is "colors" or "folder" or "zone" or "times" or "spans" or "readonly" or "places" or "sig" or "mask" or "style" ? Settings : Book;
             switch (keyword)
             {
                 case "book":
                     book.Title = rest;
                     return book;
+
+                // `use "共通/uipath.soro"`: the tables, values, checks… of another book, as if written here (read where the
+                // line stands: BookParser.Read). DESIGN.md §11.232.
+                case "use":
+                    if (UseOf(s.Text) == null) throw new SyntaxException("write the book to use in quotes: use \"common/uipath.soro\" (its path from this book's folder)");
+                    if (_home == null) book.Uses.Add((UseOf(s.Text)!, s));
+                    return null;
 
                 // What the charts of the book are drawn in, and how: each chart may say its own under it.
                 case "colors":

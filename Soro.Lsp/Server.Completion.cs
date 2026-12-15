@@ -118,6 +118,7 @@ public sealed partial class Server
         ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
         ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
         ("places", "how many places after the point a value is shown with: places g 3"), ("sig", "how many significant figures a value is shown with: sig g 3"),
+        ("use", "use \"common/uipath.soro\": the tables, values, checks… of another book, as if written here; its files from where it is"),
         ("folder", "folder \"C:/logs\": the folder the files a table names (from …) are found in, when their path is not whole"),
         ("zone", "zone +09:00: the zone of the book's times that are written without one (each table may say its own)"),
         ("spans", "spans \"d日h時間m分s秒\": the words a length of time is said with where a text quotes one (5分24秒 for 5min 24s)"),
@@ -352,6 +353,26 @@ public sealed partial class Server
         }
         IEnumerable<object> Columns(TableData? of, IEnumerable<string> taken, Func<Column, bool>? which = null) =>
             (of?.Columns ?? []).Where(c => !taken.Contains(c.Name) && (Lexer.IsName(c.Name) || c.Alias != null) && which?.Invoke(c) != false).Select((c, i) => Item(c.Name, 5 /* field */, About(of, c), order: i));
+
+        // After `use "`: the books beside this one (not itself), and the folders to go into (DESIGN.md §11.232).
+        var using_ = System.Text.RegularExpressions.Regex.Match(before, "^use\\s+\"(?<typed>[^\"]*)$");
+        if (using_.Success)
+        {
+            var typedPath = using_.Groups["typed"].Value.Replace('\\', '/');
+            string into = typedPath.Contains('/') ? typedPath[..(typedPath.LastIndexOf('/') + 1)] : "";
+            var items = new List<object>();
+            try
+            {
+                var folder = Path.GetFullPath(Path.Combine(doc.Dir, into));
+                items.AddRange(Directory.EnumerateFiles(folder, "*.soro").Where(f => !string.Equals(f, doc.Path, StringComparison.OrdinalIgnoreCase)).Order()
+                    .Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, "a book: its tables, values and checks are this one's too", order: i)));
+                items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
+                    .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the books in it", again: true, order: 300 + i)));
+                if (Directory.GetParent(folder) != null && !typedPath[into.Length..].StartsWith('.')) items.Add(Item("../", 19, "the folder above", again: true, order: 900));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+            return items;
+        }
 
         // After the name of a block: `from`.
         if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^(table|pivot|pair|fit|view|chart)\s+[\p{L}_][\p{L}\p{N}_]*\s+\p{L}*$"))

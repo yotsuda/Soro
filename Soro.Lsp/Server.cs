@@ -230,6 +230,23 @@ public sealed partial class Server(JsonRpc rpc)
         return store == null ? null : TreeOf(store);
     }
 
+    // A book another uses (`use "…"`) is read as it stands in its editor when it is open here, saved or not (DESIGN.md §11.232).
+    string? OpenBook(string path)
+    {
+        foreach (var doc in _documents.Values)
+            if (!doc.Closed && string.Equals(doc.Path, path, StringComparison.OrdinalIgnoreCase))
+                lock (doc) return doc.Text;
+        return null;
+    }
+
+    // The books open here that use this one (or that tried to, and it was not there): calculated again when it changes.
+    Task UsersOf(string path)
+    {
+        var users = _documents.Values.Where(d => !string.Equals(d.Path, path, StringComparison.OrdinalIgnoreCase) && d.Book is { } b
+            && (b.UsedBooks.Any(u => string.Equals(u.Path, path, StringComparison.OrdinalIgnoreCase)) || b.UsedBooksUnread.Contains(path, StringComparer.OrdinalIgnoreCase))).ToList();
+        return users.Count == 0 ? Task.CompletedTask : Task.WhenAll(users.Select(u => Update(u)));
+    }
+
     // The tree of a file edited in the grid, made once for each state of it: a book that calculates
     // again gets the same tree while the file did not change, and with it the cells it already calculated.
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<CsvStore, Tuple<int, CsvTree>> _storeTrees = [];
@@ -384,9 +401,9 @@ public sealed partial class Server(JsonRpc rpc)
             _sheets[uri] = sheet;
             return SheetChanged(sheet);
         }
-        var doc = new Document { Uri = uri, Path = PathOf(uri), Version = version, Text = text, Sources = new BookSources(OpenTree) { Told = _told } };
+        var doc = new Document { Uri = uri, Path = PathOf(uri), Version = version, Text = text, Sources = new BookSources(OpenTree) { Told = _told, OpenBooks = OpenBook } };
         _documents[uri] = doc;
-        return Update(doc);
+        return Task.WhenAll(Update(doc), UsersOf(doc.Path));
     }
 
     [JsonRpcMethod("textDocument/didChange")]
@@ -424,7 +441,7 @@ public sealed partial class Server(JsonRpc rpc)
             foreach (var change in changes.EnumerateArray()) doc.Text = Apply(doc.Text, change);
             doc.Version = version;
         }
-        return Update(doc, version);
+        return Task.WhenAll(Update(doc, version), UsersOf(doc.Path));
     }
 
     // A change to a book's text: a range and what replaces it, or the whole text. A book is small, so its text is one string.
@@ -473,7 +490,9 @@ public sealed partial class Server(JsonRpc rpc)
             }
         // (The rows it marked in the grids of its files are marked no more.)
         if (_fileMarks.TryRemove(uri, out var gone)) _ = MarksChanged(gone.Keys);
-        return rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri, diagnostics = Array.Empty<object>() });
+        // (Closed, perhaps unsaved: the books that use it read the disk's again.)
+        return Task.WhenAll(rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new { uri, diagnostics = Array.Empty<object>() }),
+            closed == null ? Task.CompletedTask : UsersOf(closed.Path));
     }
 
     // ---- CSV files ----

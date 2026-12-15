@@ -235,7 +235,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         for (const [folder, watch] of outside) if (!wanted.has(folder)) { watch.dispose(); outside.delete(folder); }
         for (const folder of wanted) {
             if (outside.has(folder)) continue;
-            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn}'));
+            const watch = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(vscode.Uri.file(folder), '*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn,soro,xlsx,zip,gz}'));
             outside.set(folder, vscode.Disposable.from(watch, watch.onDidChange(changedAt), watch.onDidCreate(changedAt), watch.onDidDelete(changedAt)));
         }
     };
@@ -256,9 +256,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         }
     };
     const filesOf = async (uri: string): Promise<void> => {
-        const answer = await client?.sendRequest<{ files: string[]; folders?: string[] } | null>('soro/book/files', { uri }).then(a => a, () => null);
+        const answer = await client?.sendRequest<{ files: string[]; folders?: string[]; books?: string[] } | null>('soro/book/files', { uri }).then(a => a, () => null);
         if (!answer) return;
-        foldersOf.set(uri, [...new Set(answer.files.map(f => vscode.Uri.parse(f)).filter(f => !vscode.workspace.getWorkspaceFolder(f)).map(f => path.dirname(f.fsPath)))]);
+        // (The books it uses, `use "…"`, are watched as its files are: one changed on the disk calculates it again.)
+        foldersOf.set(uri, [...new Set([...answer.files, ...(answer.books ?? [])].map(f => vscode.Uri.parse(f)).filter(f => !vscode.workspace.getWorkspaceFolder(f)).map(f => path.dirname(f.fsPath)))]);
         watchOutside();
         listedOf.set(uri, (answer.folders ?? []).map(f => vscode.Uri.parse(f).fsPath));
         watchListed();
@@ -290,7 +291,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
         }, 200);
     };
     const changedAt = (uri: vscode.Uri): void => { changed.add(uri.toString()); recalculate(); };
-    const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn}');
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.{csv,tsv,tab,jsonl,ndjson,json,log,txt,dat,prn,soro,xlsx,zip,gz}');
 
     // The words: Japanese on a Japanese system, even while VS Code itself is in English (see l10n.ts).
     loadWords(context);

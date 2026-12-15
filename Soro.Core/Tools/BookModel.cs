@@ -24,7 +24,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
         var values = wb.Decl.Values.Select(d =>
         {
             var v = wb.Values.First(x => x.Name == d.Name).Value;
-            return new ValueModel(d.Name, wb.Shown(v, d.Name), d.Formula.Text, wb.LineOf(d.At), Failure(v));
+            return new ValueModel(d.Name, wb.Shown(v, d.Name), d.Formula.Text, wb.LineShown(d.At), Failure(v));
         }).ToList();
 
         var tables = new List<TableModel>();
@@ -53,7 +53,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
                     _ => Origin(c).Raw != null ? "data" : "key",
                 },
                 c.Type.Kind == TypeKind.Infer ? null : c.Type.ToString(),
-                wb.LineOf(c.Decl?.At ?? Origin(c).Decl?.At ?? t.Decl.At),
+                wb.LineShown(c.Decl?.At ?? Origin(c).Decl?.At ?? t.Decl.At),
                 Enumerable.Range(0, sample).Select(r => wb.GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue,
                 Origin(c).Kind is ColumnKind.Computed or ColumnKind.Cell ? Origin(c).Decl?.Formula?.Text : null,
                 c.Decl?.Note ?? Origin(c).Decl?.Note)).ToList();
@@ -80,28 +80,28 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             var outline = looked == null ? outlined?.Invoke(table) : null;
             IReadOnlyDictionary<string, Value> summed = outline?.Look.Totals ?? t.Totals;
             var totals = summed.Count == 0 ? null : t.Shown.Select(c => summed.TryGetValue(c.Name, out var v) ? wb.Shown(t, v, c) : null).ToList();
-            tables.Add(new TableModel(t.Name, table.Decl.IsPivot, table.Origin, wb.LineOf(table.Decl.At), table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: outline?.Look.Hidden ?? wb.Hollow(t), Filter: looked?.Filter ?? outline?.Filter, Stripes: table.Decl.Stripes, Typed: outline == null && GridEditor.Typed(wb, table), Marks: wb.HasMarks(table), Hidden: GridEditor.Hidden(table) is { Count: > 0 } hidden ? hidden : null,
+            tables.Add(new TableModel(t.Name, table.Decl.IsPivot, table.Origin, wb.LineShown(table.Decl.At), table.Decl.Note, files, columns, rows, t.RowCount, totals, widths, Levels: wb.Levels(t), Hollow: outline?.Look.Hidden ?? wb.Hollow(t), Filter: looked?.Filter ?? outline?.Filter, Stripes: table.Decl.Stripes, Typed: outline == null && GridEditor.Typed(wb, table), Marks: wb.HasMarks(table), Hidden: GridEditor.Hidden(table) is { Count: > 0 } hidden ? hidden : null,
                 // The line of the `total` that names each column shown (the first of them for a column it does not name: the row's own line).
-                TotalLines: totals == null ? null : [.. t.Shown.Select(c => wb.LineOf(table.Decl.TotalAt.GetValueOrDefault(c.Name))
+                TotalLines: totals == null ? null : [.. t.Shown.Select(c => wb.LineShown(table.Decl.TotalAt.GetValueOrDefault(c.Name))
                     is > 0 and var line ? line
-                    : c.Kind == ColumnKind.Cell && table.Decl.TotalAt.TryGetValue("cell", out var cells) ? wb.LineOf(cells)
-                    : table.Decl.TotalAt.Values.Select(wb.LineOf).DefaultIfEmpty(wb.LineOf(table.Decl.At)).Min())],
+                    : c.Kind == ColumnKind.Cell && table.Decl.TotalAt.TryGetValue("cell", out var cells) ? wb.LineShown(cells)
+                    : table.Decl.TotalAt.Values.Select(wb.LineShown).DefaultIfEmpty(wb.LineShown(table.Decl.At)).Min())],
                 Texts: TextsOf(wb, table.Decl.Texts)));
         }
 
-        var checks = wb.Checks.Select(c => new CheckModel(wb.LineOf(c.Decl.At), c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated, c.Decl.Label)).ToList();
+        var checks = wb.Checks.Select(c => new CheckModel(wb.LineShown(c.Decl.At), c.Decl.Formula.Text, c.Table, c.Decl.Warn, c.Rows, c.Failed, c.NotEvaluated, c.Decl.Label)).ToList();
         // A view is a table to the screen: its cells are text, and nothing in it is typed or calculated there.
         // (The scenarios side by side are shown as one more: a tab of the preview.)
         foreach (var v in Variants.Views(wb))
         {
-            var columns = v.Columns.Select((name, i) => new ColumnModel(name, i < v.KeyColumns ? "key" : "cell", null, wb.LineOf(v.At), v.Right[i], null, null)).ToList();
+            var columns = v.Columns.Select((name, i) => new ColumnModel(name, i < v.KeyColumns ? "key" : "cell", null, wb.LineShown(v.At), v.Right[i], null, null)).ToList();
             var widths = v.Columns.Select((name, i) => Math.Max(TextReport.Width(name), v.Rows.Take(50).Select(r => TextReport.Width(r[i])).DefaultIfEmpty(0).Max())).ToList();
             var rows = v.Rows.Take(maxRows).Select(r => new RowModel(string.Join(", ", r.Take(v.KeyColumns)), [.. r.Select(text => new CellModel(text, null))], null, null, null)).ToList();
-            tables.Add(new TableModel(v.Name, false, v.Source, wb.LineOf(v.At), v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true, Stripes: v.Stripes, Texts: TextsOf(wb, wb.Decl.Views.FirstOrDefault(d => d.Name == v.Name)?.Texts)));
+            tables.Add(new TableModel(v.Name, false, v.Source, wb.LineShown(v.At), v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true, Stripes: v.Stripes, Texts: TextsOf(wb, wb.Decl.Views.FirstOrDefault(d => d.Name == v.Name)?.Texts)));
         }
-        var charts = wb.Charts.Select(c => new ChartModel(c.Name, wb.LineOf(c.At), c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts)) { Colors = c.Colors, Style = c.Style, Places = c.Places, Lined = c.Lined, Straight = c.Straight, Title = c.Title, XLabel = c.XLabel, YLabel = c.YLabel, XMin = c.XMin, YMin = c.YMin }).ToList();
+        var charts = wb.Charts.Select(c => new ChartModel(c.Name, wb.LineShown(c.At), c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts)) { Colors = c.Colors, Style = c.Style, Places = c.Places, Lined = c.Lined, Straight = c.Straight, Title = c.Title, XLabel = c.XLabel, YLabel = c.YLabel, XMin = c.XMin, YMin = c.YMin }).ToList();
         var texts = TextsOf(wb, wb.Decl.Texts);
-        List<PageModel>? pages = wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, wb.LineOf(p.At), p.Note, TextsOf(wb, p.Texts) ?? []))];
+        List<PageModel>? pages = wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, wb.LineShown(p.At), p.Note, TextsOf(wb, p.Texts) ?? []))];
         // (The findings last: what the texts quote is worked out as they are put together, and what is to be said of it,
         // a quote not answered, is among them.)
         var findings = Variants.All(wb).Select(d => new FindingModel(
@@ -110,17 +110,17 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
         return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts, texts, pages)
         {
             // The solves, as the book stands: whether each one's conditions hold with the values written, and what its objective comes to.
-            Solves = wb.Decl.Solves.Count == 0 ? null : [.. Solver.States(wb).Select(s => new SolveModel(s.Decl.Name, wb.LineOf(s.Decl.At), s.Wrong == null && s.Holds, s.Wrong,
+            Solves = wb.Decl.Solves.Count == 0 ? null : [.. Solver.States(wb).Select(s => new SolveModel(s.Decl.Name, wb.LineShown(s.Decl.At), s.Wrong == null && s.Holds, s.Wrong,
                 s.Decl.Objective == null ? null : $"{s.Decl.Sense} {s.Decl.Objective}" + (s.Objective == null ? "" : $" = {s.Objective}"),
-                [.. s.Conditions.Select(c => new SolveConditionModel(c.Condition.Text, wb.LineOf(c.Condition.At), c.Holds, c.Says))]))],
+                [.. s.Conditions.Select(c => new SolveConditionModel(c.Condition.Text, wb.LineShown(c.Condition.At), c.Holds, c.Says))]))],
         };
     }
 
     // (Shown: the text with what it quotes of the book put in, when it quotes something.)
     static List<TextModel>? TextsOf(Workbook wb, List<Syntax.TextDecl>? texts) =>
         texts is { Count: > 0 } ? [.. texts.Select(t => wb.Embedded(t.Text) is var (shown, lines) && shown != t.Text
-            ? new TextModel(t.Text, wb.LineOf(t.At), shown, ShownLines: lines)
-            : new TextModel(t.Text, wb.LineOf(t.At)))] : null;
+            ? new TextModel(t.Text, wb.LineShown(t.At), shown, ShownLines: lines)
+            : new TextModel(t.Text, wb.LineShown(t.At)))] : null;
 
     static readonly JsonSerializerOptions Json = new()
     {

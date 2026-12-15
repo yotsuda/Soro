@@ -8,6 +8,15 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[book]` **A book uses another**: `use "../common/uipath.soro"` at the margin reads the other book's tables,
+  values, checks and marks as if written where the line stands (not its pages, scenarios, tests or solves). Its files
+  are found from where it is; a folder by a name (`folder logs "Logs"`), `zone`, `times`, `spans`, `colors` and `style`
+  are this book's when it says them, else the used book's (two used books that say two, and this one none: an error).
+  A name both write is SR202, saying where the other is; a finding of the used book is said at the `use` line
+  (`uipath.soro:12: …`). In VS Code a used book open in an editor is read as it stands there, and a change to it
+  calculates the books that use it again; Ctrl+click leads into it. The preview does not change its tables (every
+  book that uses it would change), nor `solve` its values; a `scenario` gives them. One way of reading a product's
+  logs, kept in one book for every case.
 - `[export]` **A page with its evidence**: `soro_export` with `evidence: true` (`soro export --tab NAME --evidence`, the
   setting `soro.export.pageEvidence`) puts after the page what it rests on, for one who reads lines and not the book:
   the files read, how the checks stand, and each row the book marks and each a check does not hold for (one at the

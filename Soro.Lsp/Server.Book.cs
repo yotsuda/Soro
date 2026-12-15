@@ -89,7 +89,7 @@ public sealed partial class Server
                         {
                             doc.Unfinished = null;
                             doc.Afresh = true;
-                            doc.Sources = new BookSources(OpenTree) { Told = _told };
+                            doc.Sources = new BookSources(OpenTree) { Told = _told, OpenBooks = OpenBook };
                         }
                         if (Interlocked.Read(ref sent) != 0) _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, end = true });
                         if (mine.Stop.IsCancellationRequested) return;
@@ -333,9 +333,11 @@ public sealed partial class Server
         if (!p.TryGetProperty("table", out var named) || named.ValueKind != JsonValueKind.String)
             // (`folders`: those the patterns list, with the folders under them, to be watched: DESIGN.md §11.17.)
             // (`groups`: the files of each table that reads them, for the preview to choose one from: DESIGN.md §11.80.)
+            // (`books`: those it uses, `use "…"`, to be watched as its files are: DESIGN.md §11.232.)
             return new
             {
                 files = book.DataFiles.Select(f => new Uri(f).AbsoluteUri).ToArray(), folders = book.ListedFolders.Select(f => new Uri(f).AbsoluteUri).ToArray(), inBook = false,
+                books = book.UsedBooks.Select(u => u.Path).Concat(book.UsedBooksUnread).Select(f => new Uri(f).AbsoluteUri).ToArray(),
                 groups = book.Tables.Where(t => t.Source == null && t.FilesRead.Count > 0).Select(t => new { table = t.Name, files = t.FilesRead.Select(f => new Uri(f).AbsoluteUri).ToArray() }).ToArray(),
             };
         var table = book.FindTable(named.GetString() ?? "");

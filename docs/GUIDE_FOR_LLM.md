@@ -102,6 +102,7 @@ At the left edge:
 | `mark at FILE:LINE`, `mark NAME = ROW` | rows bookmarked: 3.6 |
 | `mask secrets` | what looks like a secret is kept out of whatever is shown: 3.7 |
 | `folder "C:/Data/Logs"`, `folder NAME "C:/…"` | the folder every `from` is found in; one of several, by a name (`from NAME "FILES"`): 3.1 |
+| `use "common/uipath.soro"` | another book's tables, values, checks and marks, as if written where the line stands (not its pages, scenarios, tests or solves): 3.1 |
 | `zone +09:00` | the zone the times are told in: those written without one are of it, those written with another are moved to it: 3.3 |
 | `times "MM-dd HH:mm:ss"`, `spans "d日h時間m分s秒"` | how a quote says a time, and a length of time: 3.5 |
 | `readonly` | no cell is changed from the preview (under a table: that table's) |
@@ -164,6 +165,12 @@ Under `table`:
   `folder steinberg "%APPDATA%/Steinberg"` at the margin, and a table says which its files are in,
   `table am from steinberg "Activation Manager/Logs/*.txt"` (the name, then the path in quotes).
   The `folder` without a name stays the one for paths that say none.
+- **`use "../common/uipath.soro"`** (from this book's folder): that book's tables, values, checks and
+  marks are this one's too, read where the line stands (not its pages, scenarios, tests, solves). Its
+  files are found from where it is; but a folder it names (`from logs "Robot*.log"`), and its `zone`,
+  `times`, `spans`, are this book's when this book says them: a case is `use "…"`, `folder logs
+  "Logs"` and a page. A name both write is SR202; its findings are said at the `use` line
+  (`uipath.soro:12: …`). Change it in its own file (the preview and `soro_solve` do not).
 - **A space written in the book finds any kind of space** the data writes (a no-break space,
   U+00A0, the full-width one of Japanese text): in `has`, `starts`, `ends`, `leftOf`, `rightOf`,
   `replace`, `find`, a `format`, and a pattern (`match`, `pattern`, `lines`, `above`). `=` and `in`

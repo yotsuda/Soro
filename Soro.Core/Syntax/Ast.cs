@@ -221,6 +221,11 @@ public sealed class TableDecl(string name, Statement at)
     /// </summary>
     public List<Statement> Shape { get; } = [];
     public string? SourceFile { get; set; }
+    /// <summary>
+    /// The whole path of the book it is written in, when that is one this book uses (`use "…"`); null: this book. Its
+    /// files were made whole from there when it was read (DESIGN.md §11.232).
+    /// </summary>
+    public string? Home { get; set; }
     public string? SourceTable { get; set; }
     /// <summary>`from "*.txt" except "cef_log*"`: the files its pattern finds that it does not read, by their names or patterns.</summary>
     public List<string> Except { get; } = [];
@@ -590,6 +595,8 @@ public sealed class BookDecl
     /// wrote one long path five times. DESIGN.md §11.166.)
     /// </summary>
     public Dictionary<string, string> Folders { get; } = [];
+    /// <summary>`use "common/uipath.soro"` at the margin: the books whose tables, values, checks… are this one's too, as written. DESIGN.md §11.232.</summary>
+    public List<(string Written, Statement At)> Uses { get; } = [];
     /// <summary>What is written before a file's path of a named folder, until the folder is known: the name between two of these.</summary>
     public const char InFolder = '\u0002';
     /// <summary>`zone +09:00` at the margin: the clock every time of the book is told by. Those written without a zone are of it (each table may say its own), those written with another are moved to it. DESIGN.md §11.102, §11.178.</summary>

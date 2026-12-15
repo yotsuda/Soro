@@ -275,6 +275,11 @@ public static class Solver
         var before = State(wb, d);
         if (before.Wrong != null) return Stop("wrong", before.Wrong, before);
 
+        // (What it finds is written into the lines of the values it varies: of this book, not of one it uses, which every
+        // book that uses it reads. DESIGN.md §11.232.)
+        foreach (var vary in d.Vary)
+            if (wb.Decl.Values.FirstOrDefault(v => v.Name == vary) is { } shared && GridEditor.Elsewhere(wb, shared.At, $"'{vary}'") is { } elsewhere)
+                return Stop("wrong", $"{elsewhere} A solve varies the values of its own book.", before);
         var varied = new List<(ValueDecl Decl, int Line, NumberLit Like, bool Whole)>();
         var x0 = new double[d.Vary.Count];
         for (int i = 0; i < d.Vary.Count; i++)

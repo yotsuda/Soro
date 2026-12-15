@@ -51,6 +51,12 @@ public sealed partial class Workbook
     /// <summary>The line (from 1) where a statement of the book stands; 0: it is in none.</summary>
     public int LineOf(Statement? at) => _tree.LineOf(at);
 
+    /// <summary>
+    /// The line of this book a statement is shown at (the preview goes there): its own, or of a statement of a book this
+    /// one uses, the `use` line that reads it (DESIGN.md §11.232); 0: none.
+    /// </summary>
+    public int LineShown(Statement? at) => _tree.UsedAt(at) is var (use, _, _) ? _tree.LineOf(use) : _tree.LineOf(at);
+
     // What the book finds, each said at the statement it is of (and, in a text, so many lines into it): where that
     // stands is asked of the tree when the findings are, so that a finding stays right when lines above it move.
     readonly List<(Statement? At, int Inner, Diagnostic Said)> _said = [];
@@ -66,7 +72,9 @@ public sealed partial class Workbook
                 if (_diagnostics is { } known && known.Tree == _tree && known.Count == _said.Count) return known.Seen;
                 // (A name that is not there, written on its line: the names the finding lists that are near it, as fixes.)
                 // (What looks like a secret hidden in each, when the book masks secrets: what a check saw, a cell that cannot be read.)
-                var seen = _said.Select(s => QuickFixes.WithNear(s.Said with { Message = Hidden(s.Said.Message), Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 ? s.At?.Text : null)).ToList();
+                // (Of a line of a book used: at the `use` line, with the file and line it is of. DESIGN.md §11.232.)
+                var seen = _said.Select(s => _tree.UsedAt(s.At) != null ? _tree.Placed(s.Said with { Message = Hidden(s.Said.Message) }, s.At, s.Inner)
+                    : QuickFixes.WithNear(s.Said with { Message = Hidden(s.Said.Message), Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 ? s.At?.Text : null)).ToList();
                 // (A stable sort: those of one line in the order they were found.)
                 seen = [.. seen.Select((d, i) => (d, i)).OrderBy(p => p.d.Line).ThenBy(p => p.i).Select(p => p.d)];
                 _diagnostics = (_tree, _said.Count, seen);
@@ -154,7 +162,7 @@ public sealed partial class Workbook
         _sources = sources ?? new BookSources();
         BaseDir = baseDir;
         _stop = stop;
-        _tree = BookTree.Parse(text, previous?._tree);
+        _tree = BookTree.Parse(text, previous?._tree, OpenUsed);
         // (A copy: what the version before quotes is added to it as its texts are shown, by other threads.)
         // (What the version before held of the one before it for its quotes, its marked rows and its looks is held on when
         // nothing was asked of it: a version whose preview was not shown (typed on fast: DESIGN.md §11.31, §11.32) made none
@@ -304,7 +312,7 @@ public sealed partial class Workbook
     public Workbook With(string bookText, IReadOnlyDictionary<string, string> files)
     {
         var changed = files.ToDictionary(f => f.Key, f => CsvTree.Parse(f.Value), StringComparer.OrdinalIgnoreCase);
-        return new Workbook(bookText, BaseDir, new BookSources(path => changed.GetValueOrDefault(path) ?? _sources.Tree(path)), previous: this);
+        return new Workbook(bookText, BaseDir, _sources.Over(path => changed.GetValueOrDefault(path) ?? _sources.Tree(path)), previous: this);
     }
 
     public TableData? FindTable(string name) => _tables.GetValueOrDefault(name);
@@ -333,11 +341,13 @@ public sealed partial class Workbook
             // to write yet; what is asked, and what it rests on, is a page too. Soro-Lab F0038.)
             return "No page yet. Before you reply with what you found, write it as a `page` at the top of the book (the first tab of its preview), its numbers, times and places quoted (`{{ … }}`): the user reads the preview, and the next session the book, not this conversation. Stopping to ask the user something first? The page can hold the question and the numbers it rests on, so that the answer finds them there.";
         int first = LineOf(Decl.Pages[0].At);
-        int before = Decl.Tables.Count(t => LineOf(t.At) < first);
+        // (The tables of a book used stand where its `use` line does. DESIGN.md §11.232.)
+        int before = Decl.Tables.Count(t => LineShown(t.At) < first);
         if (before == 0) return null;
-        var top = Decl.Tables.OrderBy(t => LineOf(t.At)).First();
+        var top = Decl.Tables.OrderBy(t => LineShown(t.At)).First();
         string kind = top.IsPivot ? "pivot" : top.IsPair ? "pair" : "table";
-        return $"The page '{Decl.Pages[0].Name}' stands after {(before == 1 ? "1 table" : $"{before} tables")}: the tabs of the preview are in the order the book is written in, so it is tab {before + 1}, where a reader does not look. Write the page at the top of the book, before `{kind} {top.Name}` (one edit with `block: \"page {Decl.Pages[0].Name}\"` and an empty `new` takes it out; another puts its text there).";
+        string line = _tree.UsedAt(top.At) is var (use, _, _) ? use.Text.Trim() : $"{kind} {top.Name}";
+        return $"The page '{Decl.Pages[0].Name}' stands after {(before == 1 ? "1 table" : $"{before} tables")}: the tabs of the preview are in the order the book is written in, so it is tab {before + 1}, where a reader does not look. Write the page at the top of the book, before `{line}` (one edit with `block: \"page {Decl.Pages[0].Name}\"` and an empty `new` takes it out; another puts its text there).";
     }
 
     // Whole paths of one folder written again and again (`"C:/Users/…/UiPath/Logs/…"` six times): `folder` writes it once
@@ -349,7 +359,7 @@ public sealed partial class Workbook
         if (Decl.Folder != null)
             return Path.IsPathRooted(Decl.Folder) && Portable(Decl.Folder) is var portable && portable != Decl.Folder.Replace('\\', '/')
                 ? $"the folder is in your own: write `folder \"{portable}\"`, and the book reads the same files on another's PC" : null;
-        var whole = Decl.Tables.Select(d => (d.SourceFile, d.At)).Concat(Decl.Tables.SelectMany(d => d.Parts.Where(p => p.IsFile).Select(p => ((string?)p.Source, p.At))))
+        var whole = Decl.Tables.Where(d => d.Home == null).Select(d => (d.SourceFile, d.At)).Concat(Decl.Tables.Where(d => d.Home == null).SelectMany(d => d.Parts.Where(p => p.IsFile).Select(p => ((string?)p.Source, p.At))))
             .Where(f => f.Item1 is { } p && Path.IsPathRooted(p)).Select(f => (Parts: f.Item1!.Replace('\\', '/').Split('/'), f.At)).ToList();
         if (whole.Count < 3) return null;
         int common = 0;
@@ -358,6 +368,34 @@ public sealed partial class Workbook
         var folder = Portable(string.Join("/", whole[0].Parts.Take(common)));
         return $"{whole.Count} paths begin with \"{folder}\": write `folder \"{folder}\"` once at the margin, and each path from there (`from \"{string.Join("/", whole[0].Parts.Skip(common))}\"`)";
     }
+
+    // A book this one uses (`use "…"`): its path from the folder of the book that names it (this one's own, not the folder
+    // of its files: a book used is a book beside it, not data), with what the machine names in it (`%APPDATA%`, `~`); its
+    // text as the editor has it when it is open there, else the disk's. DESIGN.md §11.232.
+    (string Path, string Text) OpenUsed(string written, string? by)
+    {
+        var path = System.IO.Path.GetFullPath(System.IO.Path.Combine(by == null ? BaseDir : System.IO.Path.GetDirectoryName(by)!, Expanded(written)));
+        _booksAsked.Add(path);
+        return (path, _sources.BookText(path));
+    }
+    readonly List<string> _booksAsked = [];
+
+    /// <summary>The whole path of a book as a `use` line of this one writes it.</summary>
+    public string UsedPath(string written) => System.IO.Path.GetFullPath(System.IO.Path.Combine(BaseDir, Expanded(written)));
+
+    /// <summary>The books this one uses (`use "…"`), and those they use, as they were read: their whole paths and texts.</summary>
+    public IReadOnlyList<UsedBook> UsedBooks => [.. _tree.Used.Values];
+
+    /// <summary>The books this one uses that could not be read (not there): once one is, the book is another.</summary>
+    public IReadOnlyList<string> UsedBooksUnread => [.. _booksAsked.Where(p => !_tree.Used.ContainsKey(p)).Distinct()];
+
+    // Where a statement is written, as a finding about two of the same name says it: of a book used, its file and line.
+    string WrittenAt(Statement at) => _tree.UsedAt(at) is var (_, path, line) ? $"{System.IO.Path.GetFileName(path)}:{line}" : $"line {LineOf(at)}";
+
+    // Of two of one name, where the other is, when one of them is of a book used (the reader of this book sees no line of
+    // it): `, in uipath.soro:12 too`. Nothing when both are of this book.
+    string AlsoAt(Statement? first, Statement second) =>
+        first != null && (_tree.UsedAt(first) != null || _tree.UsedAt(second) != null) ? $" (also at {WrittenAt(first)}: a book used names it too)" : "";
 
     // A zone as a finding says it: none, as it is written, or with where it is from when the book says `zone local`
     // (`local (+09:00)`: a zone that was written nowhere in the book was told as if it had been).
@@ -574,11 +612,11 @@ public sealed partial class Workbook
     void Build()
     {
         foreach (var v in Decl.Values)
-            if (!_values.TryAdd(v.Name, new ValueSlot(v))) Error("SR202", $"value '{v.Name}' is defined twice", v.At);
+            if (!_values.TryAdd(v.Name, new ValueSlot(v))) Error("SR202", $"value '{v.Name}' is defined twice{AlsoAt(_values.GetValueOrDefault(v.Name)?.Decl.At, v.At)}", v.At);
 
         foreach (var d in Decl.Tables)
         {
-            if (_tables.ContainsKey(d.Name)) { Error("SR202", $"table '{d.Name}' is defined twice", d.At); continue; }
+            if (_tables.ContainsKey(d.Name)) { Error("SR202", $"table '{d.Name}' is defined twice{AlsoAt(_tables.GetValueOrDefault(d.Name)?.Decl.At, d.At)}", d.At); continue; }
             if (_values.ContainsKey(d.Name)) Error("SR203", $"'{d.Name}' names both a value and a table; rename one", d.At);
             var t = new TableData(d);
             Keyed(t, d.Name);

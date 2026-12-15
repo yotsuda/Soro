@@ -53,10 +53,20 @@ public static class Variants
 
     static (Workbook? Book, string? Wrong) With(Workbook wb, IReadOnlyList<ValueSet> sets, IReadOnlyList<RowsSet>? tables = null, bool keepExcluded = false)
     {
-        var lines = wb.Text.Replace("\r\n", "\n").Split('\n');
+        var mine = wb.Text.Replace("\r\n", "\n").Split('\n');
+        // (A line of a book used is written anew in that book's text, which the book is calculated with in its place: a
+        // value of `use "共通.soro"` is given as one of the book's own is. DESIGN.md §11.232.)
+        var used = new Dictionary<string, string[]>(Workbook.PathComparer);
+        string[] LinesOf(Statement at, out int index)
+        {
+            if (wb.Tree.UsedAt(at) is not var (_, path, line)) { index = wb.LineOf(at) - 1; return mine; }
+            index = line - 1;
+            if (!used.TryGetValue(path, out var lines)) used[path] = lines = wb.Tree.Used[path].Text.Replace("\r\n", "\n").Split('\n');
+            return lines;
+        }
         // (`exclude none`: the lines that leave cells out, taken away; every other line as it is.)
         if (keepExcluded)
-            foreach (var exclude in wb.Decl.Tables.SelectMany(t => t.Excludes)) { int at = wb.LineOf(exclude.At) - 1; lines[at] = lines[at][..(lines[at].Length - lines[at].TrimStart().Length)] + "// " + lines[at].TrimStart(); }
+            foreach (var exclude in wb.Decl.Tables.SelectMany(t => t.Excludes)) { var lines = LinesOf(exclude.At, out int at); lines[at] = lines[at][..(lines[at].Length - lines[at].TrimStart().Length)] + "// " + lines[at].TrimStart(); }
         // The rows a table is given: it has these and no others. Of a table that reads a CSV file, the file is taken to
         // hold them (the file on the disk is not touched); of one written in the book, its `- ` lines are.
         var files = new Dictionary<string, CsvTree>(StringComparer.OrdinalIgnoreCase);
@@ -84,11 +94,12 @@ public static class Variants
             else
             {
                 string written = string.Join("\n", rows.Select(r => "  - " + string.Join(", ", r.Select(f => Field(f, ',')))));
-                foreach (var row in table.Decl.Rows) lines[wb.LineOf(row.At) - 1] = "";
+                foreach (var row in table.Decl.Rows) { var of = LinesOf(row.At, out int at); of[at] = ""; }
                 // (Put where its first row was; a table with no row yet: after its last line.)
-                int last = wb.LineOf(table.Decl.At) - 1;
+                var lines = LinesOf(table.Decl.At, out int last);
                 while (last + 1 < lines.Length && lines[last + 1].Length > 0 && char.IsWhiteSpace(lines[last + 1][0])) last++;
-                int put = table.Decl.Rows.Count > 0 ? wb.LineOf(table.Decl.Rows[0].At) - 1 : last;
+                int put = last;
+                if (table.Decl.Rows.Count > 0) LinesOf(table.Decl.Rows[0].At, out put);
                 lines[put] = table.Decl.Rows.Count > 0 ? written : lines[put] + "\n" + written;
             }
         }
@@ -98,10 +109,12 @@ public static class Variants
             if (wb.Decl.Values.FirstOrDefault(v => v.Name == set.Name) is not { } value)
                 return (null, $"'{set.Name}' is not a value of the book (values: {string.Join(", ", wb.Decl.Values.Select(v => v.Name))})");
             if (!seen.Add(set.Name)) return (null, $"'{set.Name}' is given twice");
-            lines[wb.LineOf(value.At) - 1] = Solver.Line(lines[wb.LineOf(value.At) - 1], set.Formula);
+            var lines = LinesOf(value.At, out int at);
+            lines[at] = Solver.Line(lines[at], set.Formula);
         }
-        var sources = files.Count == 0 ? wb.Sources : new BookSources(path => files.GetValueOrDefault(path) ?? wb.Sources.Tree(path));
-        return (new Workbook(string.Join("\n", lines), wb.BaseDir, sources, previous: wb), null);
+        var sources = files.Count == 0 ? wb.Sources : wb.Sources.Over(path => files.GetValueOrDefault(path) ?? wb.Sources.Tree(path));
+        if (used.Count > 0) sources = sources.WithBooks(path => used.TryGetValue(path, out var lines) ? string.Join("\n", lines) : null);
+        return (new Workbook(string.Join("\n", mine), wb.BaseDir, sources, previous: wb), null);
     }
 
     public static List<ScenarioState> Scenarios(Workbook wb)

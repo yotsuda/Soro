@@ -147,8 +147,9 @@ public sealed partial class Server
         }
 
         var symbols = new List<(int Line, object Symbol)>();
-        foreach (var v in book.Decl.Values) symbols.Add((book.LineOf(v.At), Symbol(v.Name, v.Formula.Text, 14 /* constant */, book.LineOf(v.At))));
-        foreach (var t in book.Decl.Tables)
+        // (Of this book: what a book used writes is in that book's outline.)
+        foreach (var v in book.Decl.Values.Where(v => book.LineOf(v.At) > 0)) symbols.Add((book.LineOf(v.At), Symbol(v.Name, v.Formula.Text, 14 /* constant */, book.LineOf(v.At))));
+        foreach (var t in book.Decl.Tables.Where(t => book.LineOf(t.At) > 0))
         {
             var columns = t.Cols.Select(c => Symbol(c.Name, c.Formula?.Text ?? c.TypeText ?? "", c.Formula == null ? 8 /* field */ : 12 /* function */, book.LineOf(c.At)));
             var detail = t.IsPivot ? $"pivot from {t.SourceTable}" : t.SourceFile ?? t.SourceTable ?? "";
@@ -168,11 +169,17 @@ public sealed partial class Server
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
         if (await Settled(uri) is not { } doc || doc.Book is not { } book) return null;
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
+        // (The book a `use` line names, from anywhere on the line: its top. DESIGN.md §11.232.)
+        int row = p.GetProperty("position").GetProperty("line").GetInt32();
+        if (row < lines.Length && book.Decl.Uses.FirstOrDefault(u => book.LineOf(u.At) == row + 1) is { At: not null } use && book.UsedPath(use.Written) is { } usedPath && File.Exists(usedPath))
+            return new { uri = new Uri(usedPath).AbsoluteUri, range = new { start = new { line = 0, character = 0 }, end = new { line = 0, character = 0 } } };
         if (NameAt(book, lines, p.GetProperty("position")) is not { Place: var place }) return null;
+        // (Of a book used: the place in that book.)
+        var there = place.File is { } file && book.Tree.Used.TryGetValue(file, out var used) ? used.Text.Replace("\r\n", "\n").Split('\n') : lines;
         return new
         {
-            uri,
-            range = place.From < 0 ? LineRange(lines, place.Line)
+            uri = place.File is { } other ? new Uri(other).AbsoluteUri : uri,
+            range = place.From < 0 ? LineRange(there, place.Line)
                 : new { start = new { line = place.Line - 1, character = place.From }, end = new { line = place.Line - 1, character = place.To } },
         };
     }
@@ -183,14 +190,22 @@ public sealed partial class Server
     /// </summary>
     sealed record Named(int Line, int Start, int End, string Word, Place Place, TableDecl? Of);
 
-    /// <summary>Where a name is gone to: a line (from 1), whole; or, From and To given, the characters From..To of it.</summary>
-    readonly record struct Place(int Line, int From = -1, int To = -1);
+    /// <summary>
+    /// Where a name is gone to: a line (from 1), whole; or, From and To given, the characters From..To of it. File: of a
+    /// book this one uses, its whole path (null: this book).
+    /// </summary>
+    readonly record struct Place(int Line, int From = -1, int To = -1, string? File = null);
 
-    static Named? NameAt(Workbook book, string[] lines, JsonElement position)
+    static Named? NameAt(Workbook book, string[] mine, JsonElement position)
     {
         int at = position.GetProperty("line").GetInt32(), character = position.GetProperty("character").GetInt32();
-        if (at >= lines.Length) return null;
-        var text = lines[at];
+        if (at >= mine.Length) return null;
+        var text = mine[at];
+        // (A statement of a book used: its line there, and the lines of that book to look under it in. DESIGN.md §11.232.)
+        Place PlaceOf(Statement s, int from = -1, int to = -1) =>
+            book.Tree.UsedAt(s) is var (_, path, line) ? new Place(line, from, to, path) : new Place(book.LineOf(s), from, to);
+        int LineIn(Statement s) => book.Tree.UsedAt(s) is var (_, _, line) ? line : book.LineOf(s);
+        string[] LinesOf(Statement s) => book.Tree.UsedAt(s) is var (_, path, _) ? book.Tree.Used[path].Text.Replace("\r\n", "\n").Split('\n') : mine;
         static bool Part(char c) => char.IsLetterOrDigit(c) || c == '_';
         int start = Math.Min(character, text.Length), end = start;
         while (start > 0 && Part(text[start - 1])) start--;
@@ -210,13 +225,16 @@ public sealed partial class Server
 
         var decl = book.Decl;
         TableDecl? Table(string? name) => name == null ? null : decl.Tables.FirstOrDefault(t => t.Name == name);
-        // The line of a table's block (lines from 1) that starts with the word: `key`, `pattern`.
+        // The line of a table's block (lines from 1, of the book it is written in) that starts with the word: `key`, `pattern`.
         int? Under(TableDecl t, string word)
         {
-            for (int l = book.LineOf(t.At); l < lines.Length && (l == book.LineOf(t.At) || lines[l].Length == 0 || char.IsWhiteSpace(lines[l][0])); l++)
+            var lines = LinesOf(t.At);
+            int head = LineIn(t.At);
+            for (int l = head; l < lines.Length && (l == head || lines[l].Length == 0 || char.IsWhiteSpace(lines[l][0])); l++)
                 if (lines[l].TrimStart().StartsWith(word + " ", StringComparison.Ordinal)) return l + 1;
             return null;
         }
+        string? FileOf(TableDecl t) => book.Tree.UsedAt(t.At)?.Path;
         // Where a column of a table is written, and the table it is written under: its name in the pattern the
         // table's text is read by (the name is made there: a `col` line under it gives it a type), its `col` line,
         // or the table's `key` line; of a table made from another (a pivot, `table B from A`), a name it does not
@@ -228,10 +246,10 @@ public sealed partial class Server
             seen ??= new(ReferenceEqualityComparer.Instance);
             for (; t != null && seen.Add(t); t = Table(t.SourceTable))
             {
-                if (t.Pattern != null && (Under(t, "pattern") ?? Under(t, "format")) is { } written && PatternRows.NameSpans(lines[written - 1], name) is [var span, ..])
-                    return (new Place(written, span.From, span.To), t);
-                if (t.Cols.FirstOrDefault(c => c.Name == name) is { } col) return (new Place(book.LineOf(col.At)), t);
-                if (t.Keys.Contains(name)) return (new Place(Under(t, "key") ?? book.LineOf(t.At)), t);
+                if (t.Pattern != null && (Under(t, "pattern") ?? Under(t, "format")) is { } written && PatternRows.NameSpans(LinesOf(t.At)[written - 1], name) is [var span, ..])
+                    return (new Place(written, span.From, span.To, FileOf(t)), t);
+                if (t.Cols.FirstOrDefault(c => c.Name == name) is { } col) return (PlaceOf(col.At), t);
+                if (t.Keys.Contains(name)) return (new Place(Under(t, "key") ?? LineIn(t.At), File: FileOf(t)), t);
                 // (Of a table made of several, a column each source has by that name: where the first that has it says
                 // it; the column is the table's all the same, DESIGN.md §11.97.)
                 foreach (var part in t.Parts)
@@ -240,14 +258,14 @@ public sealed partial class Server
             return null;
         }
         Named Is((Place Place, TableDecl? Of) found) => new(at, start, end, word, found.Place, found.Of);
-        Named? Line(Statement? written) => written == null ? null : Is((new Place(book.LineOf(written)), null));
+        Named? Line(Statement? written) => written == null ? null : Is((PlaceOf(written), null));
 
         if (owner != null) return Column(Table(owner), word) is { } dotted ? Is(dotted) : null;
-        // The block the line is in: a table, or a view or a chart of one.
+        // The block the line is in: a table, or a view or a chart of one. (Of this book: one of a book used is at no line here.)
         var tops = decl.Tables.Select(t => (book.LineOf(t.At), Table: (TableDecl?)t))
             .Concat(decl.Views.Select(v => (book.LineOf(v.At), Table(v.Source)))).Concat(decl.Charts.Select(c => (book.LineOf(c.At), Table(c.Source))))
             .Concat(decl.Fits.Select(f => (book.LineOf(f.At), Table(f.Source)))).Concat(decl.Values.Select(v => (book.LineOf(v.At), (TableDecl?)null))).Concat(decl.Checks.Select(c => (book.LineOf(c.At), (TableDecl?)null)))
-            .Where(t => t.Item1 <= at + 1).OrderBy(t => t.Item1).ToList();
+            .Where(t => t.Item1 > 0 && t.Item1 <= at + 1).OrderBy(t => t.Item1).ToList();
         var around = tops.Count > 0 && (text.Length == 0 || char.IsWhiteSpace(text[0]) || tops[^1].Item1 == at + 1) ? tops[^1].Item2 : null;
         bool indented = text.Length > 0 && char.IsWhiteSpace(text[0]);
         // A line of a source under a column of a table made of several (`    studio = 日時`, DESIGN.md §11.97): what

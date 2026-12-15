@@ -79,6 +79,11 @@ went wrong for others", after the two sections on logs.
   `folder steinberg "%APPDATA%/Steinberg"`, `table am from steinberg "Activation Manager/Logs/*.txt"`
   (the starts `soro_inspectFile` gives of two folders go into one book so). Write the book in a folder
   the client works in: `soro_proposeBook` refuses to write outside them, and says so.
+- **A product's logs read case after case**: when a book that reads them already stands beside the
+  cases (`common/uipath.soro`, its logs by a named folder, `from logs "Robot*.log"`), a case's book is
+  `use "../common/uipath.soro"`, `folder logs "Logs"` and its page: the tables, checks and pairs are
+  that book's, read from this case's logs. Put what a case teaches about reading the logs into the
+  common book, in its own file; what is of this case alone (its marks, its page) into the case's.
 - `soro_proposeBook` checks a table of many files on its first few and writes the book (it says so);
   the whole is read when the book is asked, with progress.
 - The MCP server keeps the last two books calculated for ten minutes: the first question about a

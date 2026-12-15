@@ -102,6 +102,7 @@ public static partial class PivotEditor
     public static BookEdit Set(Workbook wb, string bookText, string table, IReadOnlyList<string> rows, string? cols, string? function, string? column)
     {
         if (PivotOf(wb, table) is not { } pivot || SourceOf(wb, pivot) is not { } source) return BookEdit.Refuse($"'{table}' is not a pivot of this book.");
+        if (GridEditor.Elsewhere(wb, pivot) is { } elsewhere) return BookEdit.Refuse(elsewhere);
         if (rows.Count == 0) return BookEdit.Refuse("A pivot needs a column for its rows.");
         if (rows.Distinct().Count() != rows.Count) return BookEdit.Refuse("A column is down the rows once.");
         if (cols != null && rows.Contains(cols)) return BookEdit.Refuse($"'{cols}' is down the rows already: across goes another column.");
@@ -219,6 +220,7 @@ public static class StripesEditor
         var t = wb.FindTable(table);
         var view = t == null ? wb.Decl.Views.FirstOrDefault(v => v.Name == table) : null;
         if (t == null && view == null) return BookEdit.Refuse($"'{table}' is not a table or a view of this book: stripes are theirs.");
+        if (GridEditor.Elsewhere(wb, t?.Decl.At ?? view!.At, $"'{table}'") is { } elsewhere) return BookEdit.Refuse(elsewhere);
         if (t?.Decl.IsPivot == true) return BookEdit.Refuse("A pivot has no stripes: its bands are its groups.");
         if (shade != null && !TableDecl.Shades.Contains(shade)) return BookEdit.Refuse($"'{shade}' is not one of {string.Join(", ", TableDecl.Shades)}.");
 

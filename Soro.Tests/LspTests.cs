@@ -58,6 +58,41 @@ public class LspTests
 
     const string ItemsCsv = "id,price,note\na,100,\"x, y\"\nb,200,plain\n";
 
+    [Fact]
+    public async Task A_book_used_is_read_as_its_editor_has_it_and_its_names_lead_into_it()
+    {
+        // (DESIGN.md §11.232.)
+        var dir = TestDirs.New();
+        var usedPath = Path.Combine(dir, "common.soro");
+        File.WriteAllText(usedPath, "value a = 1\n\ntable t\n  key k\n  - x\n");
+        var used = UriOf(usedPath);
+        var uri = UriOf(Path.Combine(dir, "book.soro"));
+        const string book = "use \"common.soro\"\nvalue c = a * 2\nvalue n = count(t)\n";
+        var (rpc, _) = Start();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { capabilities = new { } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = used, languageId = "soro", version = 1, text = "value a = 7\n\ntable t\n  key k\n  - x\n" } });
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = book } });
+        // (Not saved: as its editor has it.)
+        Assert.Equal("= 14 | = 1", await Lenses(rpc, uri));
+        // (Typed into: the book that uses it is calculated again.)
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri = used, version = 2 }, contentChanges = new[] { new { text = "value a = 8\n\ntable t\n  key k\n  - x\n" } } });
+        string lenses = "";
+        for (int i = 0; i < 50 && (lenses = await Lenses(rpc, uri)) != "= 16 | = 1"; i++) await Task.Delay(100);
+        Assert.Equal("= 16 | = 1", lenses);
+        // (Closed unsaved: the disk's.)
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didClose", new { textDocument = new { uri = used } });
+        for (int i = 0; i < 50 && (lenses = await Lenses(rpc, uri)) != "= 2 | = 1"; i++) await Task.Delay(100);
+        Assert.Equal("= 2 | = 1", lenses);
+        async Task<JsonElement> From(int line, string word) =>
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/definition", new { textDocument = new { uri }, position = new { line = line - 1, character = book.Split('\n')[line - 1].IndexOf(word, StringComparison.Ordinal) + 1 } });
+        // (A name of the book used: its line there; the `use` line: the book.)
+        var a = await From(2, " a ");
+        Assert.Equal(new Uri(usedPath).AbsoluteUri, a.GetProperty("uri").GetString());
+        Assert.Equal(0, a.GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+        Assert.Equal(2, (await From(3, "(t)")).GetProperty("range").GetProperty("start").GetProperty("line").GetInt32());
+        Assert.Equal(new Uri(usedPath).AbsoluteUri, (await From(1, "common")).GetProperty("uri").GetString());
+    }
+
     // A book in a folder of its own with its CSV file, opened in the server.
     static async Task<(JsonRpc Rpc, Client Client, string Uri, string Csv)> Open(string book = Book)
     {
@@ -1480,7 +1515,7 @@ public class LspTests
         Assert.Equal(["id", "price", "note", "twice"], (await At("  across ")).Labels);
 
         // At the margin: the words a block starts with. After `from `: the tables, and for a table the files beside the book.
-        Assert.Equal(["table", "pivot", "pair", "fit", "view", "chart", "value", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "places", "sig", "folder", "zone", "spans", "times", "mask", "mark", "```md"], (await At("ta")).Labels);
+        Assert.Equal(["table", "pivot", "pair", "fit", "view", "chart", "value", "check", "warn", "book", "page", "solve", "scenario", "test", "colors", "style", "readonly", "places", "sig", "use", "folder", "zone", "spans", "times", "mask", "mark", "```md"], (await At("ta")).Labels);
         // A backtick at the start of a line, at the margin or under a table: the fence of a text alone, to stand in place
         // of what was typed. (The backtick itself asks for the list: the reader need not.)
         foreach (var (typed, start) in new[] { ("`", 0), ("```", 0), ("  ``", 2) })

@@ -225,7 +225,25 @@ public static partial class GridEditor
     public static string? ReadOnly(Workbook wb, TableData t) =>
         t.Decl.ReadOnly ? $"'{t.Name}' is read only: the book says `readonly` under it. Take the line away to change its cells here."
         : wb.Decl.ReadOnly ? "The book is read only: it says `readonly`. Take the line away to change the cells of its tables here."
+        // (Rows written in a book used are that book's lines.)
+        : t.Decl.SourceFile == null && t.Source == null && !t.Decl.IsPivot && Elsewhere(wb, t) is { } shared ? shared
         : null;
+
+    /// <summary>
+    /// Why a table is not put together otherwise from the preview of this book: it is written in a book this one uses
+    /// (`use "…"`), and every book that uses that one would change with it (DESIGN.md §11.232). Null: it is this book's.
+    /// The cells of its files are typed as any table's: they are the data, not the book.
+    /// </summary>
+    public static string? Elsewhere(Workbook wb, TableData t) => Elsewhere(wb, wb.FindTable(t.Name)?.Decl.At ?? t.Decl.At, $"'{t.Name}'");
+
+    /// <summary>Why a line of a book used is not written from here (null: it is of this book), said of <paramref name="what"/>.</summary>
+    public static string? Elsewhere(Workbook wb, Syntax.Statement? at, string what) =>
+        wb.Tree.UsedAt(at) is var (_, path, line)
+            ? $"{what} is written in {Path.GetFileName(path)} (line {line}), which this book uses: change it there, and every book that uses it changes with it."
+            : null;
+
+    // Whether a line is of this book (not of one it uses): what the preview writes over or takes out.
+    static bool Own(Workbook wb, Syntax.Statement at) => wb.Tree.UsedAt(at) == null;
 
     /// <summary>
     /// Why the cells of a table are not changed from its preview because it is made from another table (DESIGN.md §11.62):
@@ -343,6 +361,7 @@ public static partial class GridEditor
     /// </summary>
     public static GridChange AddColumn(Workbook wb, string bookPath, string bookText, TableData t, string typed)
     {
+        if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
         typed = typed.Trim();
         if (typed.Length == 0) return GridChange.Refuse("");
@@ -404,6 +423,7 @@ public static partial class GridEditor
     /// </summary>
     public static GridChange SetType(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string type)
     {
+        if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
         type = type.Trim();
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
@@ -425,6 +445,7 @@ public static partial class GridEditor
     /// <summary>A column not shown any more, from the preview: named in the table's `hide` line (taken out of its `show` line, when it has one).</summary>
     public static GridChange Hide(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
     {
+        if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
         if (!Lexer.IsName(column.Name)) return GridChange.Refuse($"'{column.Name}' cannot be named in the book (letters and digits, no blanks): it cannot be hidden by its name.");
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
@@ -594,6 +615,7 @@ public static partial class GridEditor
     /// </summary>
     public static GridChange Rename(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string name)
     {
+        if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
         name = name.Trim();
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
@@ -657,6 +679,7 @@ public static partial class GridEditor
     /// </summary>
     public static GridChange DeleteColumn(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
     {
+        if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
         if (t.Decl.IsPivot || column.Kind == ColumnKind.Linked) return GridChange.Refuse($"'{column.Name}' is a column of '{(t.Source ?? t).Name}': delete it there (here it can be hidden).");
@@ -726,6 +749,7 @@ public static partial class GridEditor
     /// </summary>
     public static GridChange Move(Workbook wb, string bookPath, string bookText, TableData t, string columnName, int by)
     {
+        if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: its columns are in the order of what it is made of.");
         var shown = t.Shown.Select(c => c.Name).ToList();
         int at = shown.IndexOf(columnName), to = at + Math.Sign(by);
@@ -750,6 +774,7 @@ public static partial class GridEditor
     /// <summary>A hidden column shown again, from the preview: taken out of the table's `hide` line (added to its `show` line, when it has one).</summary>
     public static GridChange Unhide(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
     {
+        if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         if (t.Find(columnName) is not { } column || t.Shown.Contains(column)) return GridChange.Refuse("");
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         if (t.Decl.Show.Count > 0 && wb.LineOf(t.Decl.ShowAt) > 0)
@@ -784,6 +809,7 @@ public static partial class GridEditor
         // for a row no line named, it was named again by a `mark at`, and stayed marked.)
         if (!name.StartsWith('"') && wb.NamedMarksAt(name) is { Count: > 0 } byName)
         {
+            if (byName.Select(m => Elsewhere(wb, m.At, $"The mark '{m.Row}'")).FirstOrDefault(e => e != null) is { } theirs) return GridChange.Refuse(theirs);
             var lines = bookText.Replace("\r\n", "\n").Split('\n');
             var (edits, cuts) = TakeOut(wb, bookPath, lines, [named], name) ?? (new List<LineEdit>(), new List<LineCut>());
             foreach (var m in byName)
@@ -815,11 +841,11 @@ public static partial class GridEditor
             return GridChange.Refuse($"This row is of no file: give it a name in the book, mark {name} = first({named.Name} where …).");
         // Named already: renamed (DESIGN.md §3.48).
         if (wb.NamedMarksAt(place) is [var already, ..])
-            return already.Row == name ? GridChange.Refuse("") : RenamedMark(wb, bookPath, bookText, already, name);
+            return already.Row == name ? GridChange.Refuse("") : Elsewhere(wb, already.At, $"The mark '{already.Row}'") is { } theirs ? GridChange.Refuse(theirs) : RenamedMark(wb, bookPath, bookText, already, name);
         string says = $"mark {name} = {named.Name}[\"{place.Replace('\\', '/').Replace("\"", "\"\"")}\"]";
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         // Named by a `mark at` at the margin already: in place of that name, on that line (under the others it names).
-        var holding = wb.BookMarks.FirstOrDefault(m => m.Named.Any(a => SameName(a, place)));
+        var holding = wb.BookMarks.FirstOrDefault(m => m.Named.Any(a => SameName(a, place)) && Own(wb, m.At));
         if (holding != null)
         {
             int at = wb.LineOf(holding.At) - 1;
@@ -829,6 +855,7 @@ public static partial class GridEditor
         // Under the last mark at the margin, where the marks made from the preview are together; else at the end of the
         // book, under an empty line.
         if (wb.BookMarks.Count > 0 && wb.BookMarks.Max(m => wb.LineOf(m.At)) is var line && line > 0 && line <= lines.Length)
+            // (Of this book's: a mark of a book used has no line here, 0.)
             return new GridChange(true, "", [new LineEdit(bookPath, line - 1, lines[line - 1].Length, lines[line - 1].Length, "\n" + says)]);
         int last = lines.Length;
         while (last > 0 && lines[last - 1].Trim().Length == 0) last--;
@@ -916,6 +943,9 @@ public static partial class GridEditor
     {
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         if (TakeOut(wb, bookPath, lines, among, name) is var (edits, cuts)) return new GridChange(true, "", edits) { Cuts = cuts };
+        // (Marked by a book used: its mark is that book's.)
+        if (wb.BookMarks.Concat(among.SelectMany(wb.MarksUnder)).FirstOrDefault(m => m.Named.Any(a => SameName(a, name))) is { } theirs)
+            return GridChange.Refuse(Elsewhere(wb, theirs.At, "The mark of this row") ?? "");
         return NameAnew(wb, bookPath, lines, under, name);
     }
 
@@ -923,7 +953,7 @@ public static partial class GridEditor
     // its key: a line of its table, `among`). A line it was the only name of goes with it. Null: no line names it.
     static (List<LineEdit> Edits, List<LineCut> Cuts)? TakeOut(Workbook wb, string bookPath, string[] lines, IReadOnlyList<TableData> among, string name)
     {
-        var naming = wb.BookMarks.Concat(among.SelectMany(wb.MarksUnder)).Where(m => m.Named.Any(a => SameName(a, name))).ToList();
+        var naming = wb.BookMarks.Concat(among.SelectMany(wb.MarksUnder)).Where(m => m.Named.Any(a => SameName(a, name)) && Own(wb, m.At)).ToList();
         if (naming.Count > 0)
         {
             var edits = new List<LineEdit>();
@@ -949,7 +979,7 @@ public static partial class GridEditor
     static GridChange NameAnew(Workbook wb, string bookPath, string[] lines, TableData? under, string name)
     {
         // Named anew: on the last line that names rows there (the book's margin, or the table), while that line is not long.
-        var there = (under == null ? wb.BookMarks : wb.MarksUnder(under)).Where(m => m.Named.Count > 0).ToList();
+        var there = (under == null ? wb.BookMarks : wb.MarksUnder(under)).Where(m => m.Named.Count > 0 && Own(wb, m.At)).ToList();
         if (there.Count > 0 && lines[wb.LineOf(there[^1].At) - 1].TrimEnd().Length + name.Length < 110)
         {
             var end = there[^1];

@@ -197,6 +197,7 @@ public sealed partial class Server
         if (doc.Text != doc.BookText) return No("the book is being calculated: try again in a moment");
         string name = table.Shown[c].Name;
         if (name.Length == 0 || name.Any(ch => char.IsWhiteSpace(ch) || ch == ',')) return No($"the column '{name}' cannot be named in a `sort` line");
+        if (GridEditor.Elsewhere(book, table) is { } elsewhere) return No(elsewhere);
         var decl = table.Decl;
         var keys = new List<(string Name, bool Descending)> { (name, view.Descending) };
         keys.AddRange(decl.Sort.Where(k => k.Name != name));

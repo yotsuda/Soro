@@ -35,20 +35,61 @@ public sealed class BookTree
     public BookDecl Book { get; }
 
     /// <summary>The book's text read again, from this version: each statement that is the same is kept.</summary>
-    public static BookTree Parse(string text, BookTree? previous = null) => BookParser.Read(text, previous);
+    public static BookTree Parse(string text, BookTree? previous = null, OpenBook? open = null) => BookParser.Read(text, previous, open);
 
-    /// <summary>The line (from 1) where a statement stands in this version of the book; 0 when it is not in it.</summary>
+    /// <summary>The line (from 1) where a statement stands in this version of the book; 0 when it is not in it (one of a book it uses, too).</summary>
     public int LineOf(Statement? at) => at != null && _lines.TryGetValue(at, out int line) ? line : 0;
 
     /// <summary>Whether a statement is of this version of the book.</summary>
     public bool Holds(Statement at) => _lines.ContainsKey(at);
 
+    /// <summary>The books this one uses (`use "…"`), and those they use, by their whole paths, as they were read. DESIGN.md §11.232.</summary>
+    public IReadOnlyDictionary<string, UsedBook> Used { get; init; } = new Dictionary<string, UsedBook>();
+
+    internal IReadOnlyDictionary<Statement, (Statement Use, string Path, int Line)> From { get; init; } = new Dictionary<Statement, (Statement, string, int)>();
+
+    /// <summary>
+    /// Of a statement of a book this one uses: the `use` line of this book it was read by (of a book used by one it uses,
+    /// that one's), the used book's whole path, and the line it stands on there. Null: a statement of this book (or none).
+    /// </summary>
+    public (Statement Use, string Path, int Line)? UsedAt(Statement? at) => at != null && From.TryGetValue(at, out var from) ? from : null;
+
     // What cannot be read, each said at its statement (and, of a text, so many lines into it).
     internal IReadOnlyList<(Statement At, int Inner, Diagnostic Said)> Said => _said;
 
     /// <summary>What cannot be read, each at the line of the statement it is of (and of a text, the line of it).</summary>
-    public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics ??= [.. _said.Select(s => s.Said with { Line = LineOf(s.At) + s.Inner })];
+    public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics ??= [.. _said.Select(s => Placed(s.Said, s.At, s.Inner))];
+
+    /// <summary>
+    /// A finding said at a statement, at its line: of a statement of a book this one uses, at the `use` line, the used
+    /// book's file and line before what it says (`uipath.soro:12: …`), as the editor has no place in this book for it.
+    /// </summary>
+    public Diagnostic Placed(Diagnostic said, Statement? at, int inner)
+    {
+        if (UsedAt(at) is not var (use, path, line)) return said with { Line = at == null ? said.Line : LineOf(at) + inner };
+        return said with { Line = LineOf(use), Message = $"{System.IO.Path.GetFileName(path)}:{line + inner}: {said.Message}", From = -1, To = -1, Fixes = [] };
+    }
 }
+
+/// <summary>
+/// A book another uses (`use "…"`), as it was read for it: its text cut into statements, each with its line there. The
+/// next version of the book that uses it takes it as it is when its text is the same, its statements too. DESIGN.md §11.232.
+/// </summary>
+public sealed class UsedBook
+{
+    internal UsedBook(string path, string text, LetGo letGo) => (Path, Text, LetGo) = (path, text, letGo);
+    public string Path { get; }
+    public string Text { get; }
+    internal LetGo LetGo { get; }
+    public IReadOnlyList<Statement> Statements { get; internal set; } = [];
+    internal Dictionary<Statement, int> Lines { get; set; } = [];
+}
+
+/// <summary>
+/// How a book reads one it uses: the path as `use` writes it, and the whole path of the book that writes it (null: the
+/// book being read), to the used book's whole path and its text. Throws what reading a file throws when it cannot.
+/// </summary>
+public delegate (string Path, string Text) OpenBook(string written, string? by);
 
 /// <summary>
 /// The statements versions of a book let go (a line changed, the line it was is no longer in the book), the last
