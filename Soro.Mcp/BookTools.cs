@@ -332,9 +332,22 @@ public static class BookTools
         return Asked(path, book =>
         {
             if (book.NoSuchTable(query) is { } none) return Failed(none);
-            if (@in is null) return book.Query(query, Math.Max(rows, 1), places);
-            var (other, wrong) = Variants.BookOf(book, @in);
-            return other == null ? Failed(wrong!) : other.Query(query, Math.Max(rows, 1), places);
+            var of = book;
+            if (@in is not null)
+            {
+                var (other, wrong) = Variants.BookOf(book, @in);
+                if (other == null) return Failed(wrong!);
+                of = other;
+            }
+            // (A question that went unanswered says why in its answer, and is marked an error too: §11.235.)
+            var unanswered = new System.Runtime.CompilerServices.StrongBox<bool>();
+            Workbook.NotAnswered.Value = unanswered;
+            try
+            {
+                var answer = of.Query(query, Math.Max(rows, 1), places);
+                return unanswered.Value ? Failed(answer) : answer;
+            }
+            finally { Workbook.NotAnswered.Value = null; }
         });
     });
 

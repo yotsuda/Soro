@@ -8775,3 +8775,15 @@ check が落ちたら 1 で終わるのは前から（誤りが 1 つでもあ�
 - **気をつけること**: VS Code の「Claude Code に MCP サーバーを足す」をもう一度押すと、`claude mcp remove` → `add` で登録し直すので、登録に付けた `-e SORO_MCP_RECORD=…` は消える（ユーザーかマシンの環境変数なら残る）。文書には両方を書いた。
 - **確かめる途中で見つけて直した（前から）**: 本に無い表を言う問い（`全体 overview` を、表 `全体` の無い本に）が「cannot read '全体 overview': unexpected 'overview'」と返り、`isError` も立たなかった（記録では `error: false`）。名前の後に表の問いの語（`overview`・`show`・`where`・`around`・`marked`・`at`・`sort`・`top`・`col`・`by`・`having`・`after`・`before`・`during`）が続き、その名前の表もビューも無いとき、「There is no table '全体' in the book. Its tables: app, all.」（大小だけ違う表があれば `(there is 'items')`）と言い、MCP は誤りの印を付ける（`Workbook.NoSuchTable`。CLI の `query` は同じ文を、式として読めなかったときに返す）。
 - **しなかったこと**: 答えの中の行を 1 行ずつ構造で挙げること（上の訳）、記録の暗号化・署名（置き場所の権限で守る。求められたら）、言語サーバー・CLI の記録（AI に渡す道ではない）。
+
+
+### 11.235 答えられなかった問いに誤りの印（§11.234 の続き。2026-12-15）
+
+`soro_query` は、答えられなかった問いでも理由を答えの文字で返し、`isError` を立てなかった（§11.218 で立てたのは、本が無い、早く見分けた読めない問い、だけ）。§11.234 の記録でも `error: false` になり、記録から「答えられなかった呼び出し」を数えられなかった。
+
+- **作り**: 核に `Workbook.NotAnswered`（`AsyncLocal<StrongBox<bool>?>`）と `No(why)`（印を立てて理由を返す）。問いの道で誤りを返す所（`Asked`・`Around`・`WholeRow`・`Grouped`・`WithColumns`・`Overview` と、`RowsOf` の `said`、式として読めない問い）を `No(…)` で包んだ（約 50 か所）。MCP の `soro_query` は箱を置いて尋ね、立てば `Failed`。CLI と言語サーバーは誰も聞かないので、何も変わらない。
+- **印を立てる所を、誤りが生まれる所でなく返す所にした訳**: `GroupParts`・`About`・`Kept`・`MomentOf` のような補助は、引用の道や早い見分け（`UnknownNames`）からも呼ばれ、試しに呼んで捨てる使い方もある。生まれた所で立てると、答えになった問いにも立ちうる。
+- **式の問い**: 値が SR1xx・SR2xx の誤り（無い名前、表を列として集計、`if` の書き方、本の値の式そのものの誤り）なら答えられなかった、SR3xx（データの値の誤り: 0 で割る、読めない時刻）は答え。
+- **確かめ方**: 一時的に、`Workbook.Query` が自分で箱を置いて印と答えをファイルに書くようにし、全テスト（1,706 件）を回した。問い 712 件のうち印が立った 97 件を全部読み、どれも本当に答えられなかった問いだった（無い列・表、読めない条件、SQL・KQL の書き方を断ったもの、`having` の誤り、印の無い表の `marked`、時刻の無い表の `overview`、キーの無い表の `T[1]`）。印が立たなかったものの中で誤りの文を含むのは、問いに書いた値が読めない SR303 の 2 件だけ（上の規則どおり答え）。一時的なコードは消した。テストは `ToolTests` に、答えられない 9 通りと、答えになる 6 通り（行が 0 件、`having` の正しい形を含む）。
+- **合わせて直した文面（前から）**: `by` の後の集計の `where`（`count() > 1`）を `having` へ断ったとき、断りの前に「`where` after `by` is read as a condition of the rows」と付いていた（断りが `cannot` で始まらないので付けていた）。印で見分けて、断った答えには付けない。
+- **しなかったこと**: `soro_explain` の答えられなかったセル（同じ形で作れる。求められたら）、引用の道（`Answer.Unanswered` が前からある）。

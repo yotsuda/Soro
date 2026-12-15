@@ -20,8 +20,8 @@ public sealed partial class Workbook
     string? Overview(string text, int maxRows)
     {
         if (OverviewQuery.Match(text.Trim()) is not { Success: true } asked || FindTable(asked.Groups[1].Value) is not { } t) return null;
-        if (t.Decl.IsPivot) return $"'{t.Name}' is a pivot, a summary already: an overview is of the rows of a log (`{t.Source?.Name ?? "TABLE"} overview`).";
-        if (TimeOf(t) is not { } time) return $"'{t.Name}' has no column of times: an overview is of rows at moments (a log). Say the column with `time COLUMN` under the table.";
+        if (t.Decl.IsPivot) return No($"'{t.Name}' is a pivot, a summary already: an overview is of the rows of a log (`{t.Source?.Name ?? "TABLE"} overview`).");
+        if (TimeOf(t) is not { } time) return No($"'{t.Name}' has no column of times: an overview is of rows at moments (a log). Say the column with `time COLUMN` under the table.");
         var rows = Listed(t);
         if (rows.Count == 0) return $"{t.Name}: no rows";
         var masked = MaskOf(t).Columns;

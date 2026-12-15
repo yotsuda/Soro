@@ -51,7 +51,7 @@ public sealed partial class Workbook
     /// <para><paramref name="places"/>: rows are listed with where each is written (`db.csv:3`, as `mark at` names it). A list of marked rows always is. Null: so for the rows of a table that reads files (a row of a pivot, or of a table written in the book, is in none).</para>
     public string Query(string text, int maxRows = 50, bool? places = null)
     {
-        if (ColParts(text) is var (onTable, added, rest, badCols)) return badCols ?? WithColumns(onTable, added, rest, maxRows, places);
+        if (ColParts(text) is var (onTable, added, rest, badCols)) return badCols != null ? No(badCols) : WithColumns(onTable, added, rest, maxRows, places);
         if (Wider(text) is { } wider) return wider.Query(text, maxRows, places);
         text = ShowFirst(text);
         var (before, counted) = (_notWhole.Value, new long[1]);
@@ -76,6 +76,20 @@ public sealed partial class Workbook
         // had read that `has word` is the way: 182 rows for 5, most of them a 429 inside an id or a time. §11.133.)
         if (DigitsAnywhere(text) is { } digits) answer = $"(`has \"{digits}\"` also finds {digits} within a longer number, an id or a time (1{digits}0ms): as a number of its own it is `has word \"{digits}\"`, of several `has word (\"{digits}\", …)`.)\n{answer}";
         return Hidden(CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer);
+    }
+
+    /// <summary>
+    /// Set, when one asks (the MCP server), to learn whether a question went unanswered: it could not be read, named
+    /// what is not there, or could not be worked out. The answer is the text all the same, which says why; this tells it
+    /// from an answer without reading it (`isError`. §11.235). Null: nobody asks.
+    /// </summary>
+    public static readonly AsyncLocal<System.Runtime.CompilerServices.StrongBox<bool>?> NotAnswered = new();
+
+    /// <summary>Why a question went unanswered, as the answer says it: and so marked, for one who asks (<see cref="NotAnswered"/>).</summary>
+    static string No(string why)
+    {
+        if (NotAnswered.Value is { } box) box.Value = true;
+        return why;
     }
 
     /// <summary>
@@ -172,12 +186,12 @@ public sealed partial class Workbook
     // (The last such version is kept: the next question of the same columns asks it again.)
     string WithColumns(string table, List<(string Name, string Formula)> columns, string rest, int maxRows, bool? places)
     {
-        if (FindTable(table) is not { } t) return $"unknown table '{table}' (tables: {TableNames()})";
+        if (FindTable(table) is not { } t) return No($"unknown table '{table}' (tables: {TableNames()})");
         // (A book calculated on part of its files would be read whole.)
-        if (Sampled.Count > 0) return $"the book was calculated on part of its files, and a question adds no column to it: write `col {columns[0].Name} = …` under '{table}' in the book";
+        if (Sampled.Count > 0) return No($"the book was calculated on part of its files, and a question adds no column to it: write `col {columns[0].Name} = …` under '{table}' in the book");
         var lines = columns.Select(c => $"  col {c.Name} = {c.Formula}").ToList();
         int head = LineOf(t.Decl.At);
-        if (head <= 0) return $"'{table}' is made by the book, and a question adds no column to it: ask of the table it is made of";
+        if (head <= 0) return No($"'{table}' is made by the book, and a question adds no column to it: ask of the table it is made of");
         string key = table + "\n" + string.Join("\n", lines);
         Workbook with;
         lock (_widening)
@@ -194,7 +208,7 @@ public sealed partial class Workbook
         bool Added(Diagnostic d) => d.Line > head && d.Line <= head + lines.Count;
         // (A line that cannot be read, a name it has not: there is no such column to ask of.)
         if (with.Diagnostics.FirstOrDefault(d => Added(d) && d.Severity == Severity.Error && d.Code[2] is '1' or '2') is { } unread)
-            return $"cannot add `{lines[unread.Line - head - 1].Trim()}` to '{table}': {unread.Code}: {unread.Message}";
+            return No($"cannot add `{lines[unread.Line - head - 1].Trim()}` to '{table}': {unread.Code}: {unread.Message}");
         var answer = new StringBuilder(with.Query(table + rest, maxRows, places));
         // (An answer that begins with what was asked says it as it was asked, its columns too.)
         if (answer.ToString().StartsWith(table + rest, StringComparison.Ordinal))
@@ -282,11 +296,11 @@ public sealed partial class Workbook
     string? Around(string text, int maxRows)
     {
         if (AroundParts(text) is not var (name, show, condition, momentsSaid, windowSaid) || FindTable(name) is not { } t) return null;
-        if (About(t, momentsSaid, windowSaid, out var wrong) is not var (about, time, moments, window)) return wrong;
+        if (About(t, momentsSaid, windowSaid, out var wrong) is not var (about, time, moments, window)) return No(wrong);
         string narrowed = "";
         if (condition != null)
         {
-            if (Kept(t, condition, about, out var bad) is not { } kept) return bad;
+            if (Kept(t, condition, about, out var bad) is not { } kept) return No(bad);
             narrowed = $" where {condition}";
             about = kept;
         }
@@ -295,14 +309,14 @@ public sealed partial class Workbook
         Value[]? once = null;
         if (show != null)
         {
-            if (!Showing(t, show, made, out var listed, out var badShow)) return badShow;
+            if (!Showing(t, show, made, out var listed, out var badShow)) return No(badShow);
             only = listed;
             // (What adds up the rows, alone: said once, of the rows about the moments. DESIGN.md §11.124.)
-            if (Together(t, only, made)) { if ((once = Once(new RowSet(t, InOrder(about)), made, out badShow)) == null) return badShow; }
+            if (Together(t, only, made)) { if ((once = Once(new RowSet(t, InOrder(about)), made, out badShow)) == null) return No(badShow); }
             else
             {
-                if (Narrowing(t, condition, made, text, out var among) is { } badWhere) return badWhere;
-                if (!Made(t, about, made, about.Count, among, out badShow)) return badShow;
+                if (Narrowing(t, condition, made, text, out var among) is { } badWhere) return No(badWhere);
+                if (!Made(t, about, made, about.Count, among, out badShow)) return No(badShow);
             }
         }
         var told = new StringBuilder();
@@ -497,10 +511,10 @@ public sealed partial class Workbook
     {
         if (WholeRowQuery.Match(text.Trim()) is not { Success: true } asked || FindTable(asked.Groups[1].Value) is null) return null;
         string said = asked.Groups[2].Value.Trim().Trim('"');
-        if (!int.TryParse(asked.Groups[3].Value, out int line)) return $"no file has a line {asked.Groups[3].Value}";
+        if (!int.TryParse(asked.Groups[3].Value, out int line)) return No($"no file has a line {asked.Groups[3].Value}");
         var files = DataFiles.Where(f => Names(said, f)).ToList();
-        if (files.Count == 0) return $"the book reads no file '{said}'";
-        if (files.Count > 1) return $"'{said}' names {files.Count} files the book reads ({string.Join(", ", files.Take(3).Select(FileName))}): name one by its folder too, {FileName(files[0])}:{line}";
+        if (files.Count == 0) return No($"the book reads no file '{said}'");
+        if (files.Count > 1) return No($"'{said}' names {files.Count} files the book reads ({string.Join(", ", files.Take(3).Select(FileName))}): name one by its folder too, {FileName(files[0])}:{line}");
         var file = files[0];
         // (A row begins at a line the table reading the file reads as one; a file read so by none: its rows are a line each.)
         var readBy = _keyed.Values.Concat(Tables).FirstOrDefault(t => t.Decl.Pattern != null && t.Files.Contains(file, StringComparer.OrdinalIgnoreCase));
@@ -523,13 +537,13 @@ public sealed partial class Workbook
         if (asked.Groups["only"].Success)
         {
             try { only = new Regex(AnySpace.Pattern(asked.Groups["only"].Value), RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)); }
-            catch (ArgumentException e) { return $"'{asked.Groups["only"].Value}' is not a pattern: {e.Message}"; }
+            catch (ArgumentException e) { return No($"'{asked.Groups["only"].Value}' is not a pattern: {e.Message}"); }
         }
         (int From, int To)? part = null;
         if (asked.Groups["from"].Success)
         {
             if (!int.TryParse(asked.Groups["from"].Value, out int first) || !int.TryParse(asked.Groups["to"].Value, out int through))
-                return $"no file has a line {asked.Groups["to"].Value}";
+                return No($"no file has a line {asked.Groups["to"].Value}");
             part = (first, through);
         }
         // (`… context 25`: so many lines before and after the line asked, of the row it is in. The line of a row of a
@@ -556,11 +570,11 @@ public sealed partial class Workbook
             lines.Add(l);
             if (ends != null && ends.IsMatch(l.AsSpan().TrimEnd())) ended = true;
         }
-        if (last < line || line < 1) return $"{FileName(file)} has no line {line}";
+        if (last < line || line < 1) return No($"{FileName(file)} has no line {line}");
         while (lines.Count > 1 && lines[^1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
         // (A column the table masks whole is somewhere in the line: where, only the pattern tells. It is not shown.)
         if (Tables.Concat(_keyed.Values).FirstOrDefault(t => t.Files.Contains(file, StringComparer.OrdinalIgnoreCase) && MaskOf(t).Columns.Count > 0) is { } masking)
-            return $"the row whole would show what '{masking.Name}' masks ({string.Join(", ", MaskOf(masking).Columns)}): ask for its columns, {asked.Groups[1].Value} show COLUMN, COLUMN where …";
+            return No($"the row whole would show what '{masking.Name}' masks ({string.Join(", ", MaskOf(masking).Columns)}): ask for its columns, {asked.Groups[1].Value} show COLUMN, COLUMN where …");
         var within = start < line ? $"; line {line} is within the row that begins at line {start}" : "";
         all = lines.Count;
         string name = FileName(file), row = $"{asked.Groups[1].Value} at {name}:{start}";
@@ -574,7 +588,7 @@ public sealed partial class Workbook
                 int at = start + i;
                 bool wanted;
                 try { wanted = part is var (from, to) ? at >= from && at <= to : only!.IsMatch(lines[i].TrimEnd()); }
-                catch (RegexMatchTimeoutException) { return $"the pattern '{asked.Groups["only"].Value}' took too long on line {at}"; }
+                catch (RegexMatchTimeoutException) { return No($"the pattern '{asked.Groups["only"].Value}' took too long on line {at}"); }
                 if (!wanted) continue;
                 found++;
                 if (chosen.Count < MostChosenLines) chosen.Add($"  {at}: {lines[i].TrimEnd()}");
@@ -612,8 +626,17 @@ public sealed partial class Workbook
     string Asked(string text, int maxRows, bool? places)
     {
         // (Before the rows about moments: `… by 元 around …` counts those rows by a column.)
-        if (Grouped(text, maxRows) is { } grouped)
-            return WhereAfterBy(text) && !grouped.StartsWith("cannot", StringComparison.Ordinal) ? "(`where` after `by` is read as a condition of the rows, as before it; a condition of the groups is `having`.)\n" + grouped : grouped;
+        // (Whether it was answered, known here too: a `where` after `by` refused, as of the groups, was said to be read as
+        // one of the rows before the refusal. §11.235.)
+        var outer = NotAnswered.Value;
+        var refused = new System.Runtime.CompilerServices.StrongBox<bool>();
+        NotAnswered.Value = refused;
+        string? grouped;
+        try { grouped = Grouped(text, maxRows); }
+        finally { NotAnswered.Value = outer; }
+        if (refused.Value && outer != null) outer.Value = true;
+        if (grouped != null)
+            return WhereAfterBy(text) && !refused.Value ? "(`where` after `by` is read as a condition of the rows, as before it; a condition of the groups is `having`.)\n" + grouped : grouped;
         if (Around(text, maxRows) is { } nearby) return nearby;
         if (WholeRow(text) is { } whole) return whole;
         if (Overview(text, maxRows) is { } overview) return overview;
@@ -624,7 +647,7 @@ public sealed partial class Workbook
         // lines a second beside one of a few a day: so many rows says nothing there. DESIGN.md §11.105).
         if (MarkedParts(text) is var (markedOf, show, narrow, around, windowAsked) && FindTable(markedOf) is { } marking)
         {
-            if (!HasMarks(marking)) return $"'{marking.Name}' marks no rows: write `mark CONDITION` or `mark at FILE:LINE` under it.";
+            if (!HasMarks(marking)) return No($"'{marking.Name}' marks no rows: write `mark CONDITION` or `mark at FILE:LINE` under it.");
             string? within = null;
             List<int> about;
             (TimeSpan Before, TimeSpan After) window = default;
@@ -632,20 +655,20 @@ public sealed partial class Workbook
             if (windowAsked != null)
             {
                 if (Window(windowAsked) is not { } windowSaid)
-                    return WhereAfter(windowAsked) is { } where
+                    return No(WhereAfter(windowAsked) is { } where
                         ? $"`where` comes before `marked`, as it narrows the table looked in: {marking.Name} where {where} marked {windowAsked[..windowAsked.IndexOf(" where ", StringComparison.Ordinal)].Trim()}"
-                        : $"after `marked`, so many rows or {WindowHow}: {marking.Name} marked within 30s";
+                        : $"after `marked`, so many rows or {WindowHow}: {marking.Name} marked within 30s");
                 window = windowSaid;
-                if ((time = TimeColumn(marking)) == null) return $"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each";
+                if ((time = TimeColumn(marking)) == null) return No($"'{marking.Name}' has no column of times to look about the marked rows by: `{marking.Name} marked 5` shows so many rows before and after each");
                 AllCellsOf(marking, time);
                 about = Within(marking, time, [.. MarkedRows(marking).Select(r => GetCell(marking, r, time)).OfType<DateTimeValue>().Select(v => v.T)], window);
                 within = $"{windowAsked.Trim()} of each, by {time.Name}";
-                if (narrow != null) { if (Kept(marking, narrow, about, out var bad) is { } kept) about = kept; else return bad!; }
+                if (narrow != null) { if (Kept(marking, narrow, about, out var bad) is { } kept) about = kept; else return No(bad!); }
             }
             // (Of the table narrowed, so many rows before and after each: those the condition leaves out are not counted.)
             else if (narrow != null)
             {
-                if (Kept(marking, narrow, Enumerable.Range(0, marking.RowCount), out var bad) is not { } kept) return bad!;
+                if (Kept(marking, narrow, Enumerable.Range(0, marking.RowCount), out var bad) is not { } kept) return No(bad!);
                 about = About(marking, kept, around);
             }
             else about = About(marking, [.. Enumerable.Range(0, marking.RowCount)], around);
@@ -661,9 +684,9 @@ public sealed partial class Workbook
             List<Column>? columns = null;
             if (show != null)
             {
-                if (!Showing(marking, show, made, out var listed, out var badShow)) return badShow;
-                if (Narrowing(marking, narrow, made, text, out var among) is { } badWhere) return badWhere;
-                if (!Made(marking, about, made, about.Count, among, out badShow)) return badShow;
+                if (!Showing(marking, show, made, out var listed, out var badShow)) return No(badShow);
+                if (Narrowing(marking, narrow, made, text, out var among) is { } badWhere) return No(badWhere);
+                if (!Made(marking, about, made, about.Count, among, out badShow)) return No(badShow);
                 columns = listed;
             }
             bool sign = around > 0 || within != null || named.Count > 0;
@@ -716,7 +739,7 @@ public sealed partial class Workbook
             Mistakes(sb, t, rows.Take(maxRows), only);
             return sb.ToString().TrimEnd();
         }
-        if (said != null) return said;
+        if (said != null) return No(said);
 
         Formula formula;
         try { formula = ExprParser.Parse(text); }
@@ -729,10 +752,10 @@ public sealed partial class Workbook
                 var each = several.Select(p => p.Trim()).ToList();
                 foreach (var one in each)
                     try { ExprParser.Parse(one); }
-                    catch (SyntaxException) { return $"cannot read '{text}': {ex.Message}"; }
+                    catch (SyntaxException) { return No($"cannot read '{text}': {ex.Message}"); }
                 return string.Join("\n\n", each.Select(one => Asked(one, maxRows, places)));
             }
-            return NoSuchTable(text) ?? $"cannot read '{text}': {ex.Message}";
+            return No(NoSuchTable(text) ?? $"cannot read '{text}': {ex.Message}");
         }
 
         var trace = new List<(string Text, Value Value)>();
@@ -742,6 +765,9 @@ public sealed partial class Workbook
         foreach (var (name, value) in trace)
             if (name != formula.Text) answer.AppendLine($"  {name} = {Seen(value, name, null)}");
         answer.Append($"  => {Result(result, formula.Text, null)}");
+        // (A name that is not there, a formula that cannot be read as the book reads it: not answered. An error of the
+        // data, `#SR301` of a division by zero, is the answer.)
+        if (result is ErrorValue { Code: var code } && (code.StartsWith("SR1", StringComparison.Ordinal) || code.StartsWith("SR2", StringComparison.Ordinal))) No("");
         return answer.ToString();
     }
 
@@ -1937,13 +1963,13 @@ public sealed partial class Workbook
         // (Which rows the table has is read, of a table of no rows too: a quote that grouped none was taken as it was once
         // the table had rows.)
         Note(table.Rows);
-        if (wrong != null) return wrong;
+        if (wrong != null) return No(wrong);
         // (The rows about some moments: those alone are grouped.)
         IReadOnlyList<int> listed = Listed(table);
         string? aboutSaid = null, aboutWhere = null;
         if (around is var (momentsSaid, windowSaid))
         {
-            if (About(table, momentsSaid, windowSaid, out var badAbout) is not var (about, time, moments, window)) return $"cannot group so: {badAbout}";
+            if (About(table, momentsSaid, windowSaid, out var badAbout) is not var (about, time, moments, window)) return No($"cannot group so: {badAbout}");
             listed = about;
             aboutSaid = $" around {momentsSaid.Trim()} {windowSaid.Trim()}";
             // (As a pivot's `where` says them, when the moments are few enough to write.)
@@ -1977,9 +2003,9 @@ public sealed partial class Workbook
         }
         // (A plain name that is no column: said with the columns there are.)
         if (keys.FirstOrDefault(k => Regex.IsMatch(k, @"^[\p{L}_][\p{L}\p{Nd}_]*$") && table.Find(k) == null) is { } unknown)
-            return $"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}{MadeOf(table, unknown)}; a formula of a row also groups (`日 = 日時.date`)";
+            return No($"'{table.Name}' has no column '{unknown}' to group by (columns: {ColumnNames(table)}){OfSources(table, unknown)}{MadeOf(table, unknown)}; a formula of a row also groups (`日 = 日時.date`)");
         var keyed = new List<(string Name, Formula Formula)>();
-        foreach (var k in keys) { if (Named(k, out var bad) is { } one) keyed.Add(one); else return $"cannot group so: {bad}"; }
+        foreach (var k in keys) { if (Named(k, out var bad) is { } one) keyed.Add(one); else return No($"cannot group so: {bad}"); }
         // (The windows of a key are of the rows the condition keeps, as those of a pivot's `rows` are of its `where`: the
         // runs of Svc's rows, not of every row of the table, where another writer filled Svc's silences. DESIGN.md §11.113.)
         // (What is calculated; the keys stay as written, for the pivot the answer gives, whose `where` does the same.)
@@ -1987,7 +2013,7 @@ public sealed partial class Workbook
         // 10min)`, the runs of each writer. DESIGN.md §11.114.)
         var plain = keyed.Where(k => !BookParser.HasWindow(k.Formula.Text)).ToList();
         if (keyed.Any(k => BookParser.HasWindow(k.Formula.Text)) && plain.FirstOrDefault(k => table.Find(k.Formula.Text.Trim()) == null) is { Name: var formed } && formed != null)
-            return $"cannot group so: a window beside `{formed}` is of the rows of each of its groups, and `{formed}` is no column to count them by: a column of it first (`col {formed} = …` in the book, or `rows {formed} = …` of a pivot, as the answer to the question without the window gives it), or the window's own `by`";
+            return No($"cannot group so: a window beside `{formed}` is of the rows of each of its groups, and `{formed}` is no column to count them by: a column of it first (`col {formed} = …` in the book, or `rows {formed} = …` of a pivot, as the answer to the question without the window gives it), or the window's own `by`");
         var within = plain.Select(k => k.Formula.Text.Trim()).ToList();
         var counting = keyed.Select(k =>
         {
@@ -1996,12 +2022,12 @@ public sealed partial class Workbook
             return over != k.Formula.Text ? ExprParser.Parse(over) : k.Formula;
         }).ToList();
         var columns = new List<(string Name, Formula Formula)>();
-        foreach (var a in asked) { if (Named(a, out var bad) is { } one) columns.Add(one); else return $"cannot group so: {bad}"; }
+        foreach (var a in asked) { if (Named(a, out var bad) is { } one) columns.Add(one); else return No($"cannot group so: {bad}"); }
         Formula? keep = null;
         if (condition.Length > 0)
         {
             try { keep = ExprParser.Parse(condition); }
-            catch (SyntaxException e) { return $"cannot group so: cannot read the condition: {e.Message}"; }
+            catch (SyntaxException e) { return No($"cannot group so: cannot read the condition: {e.Message}"); }
         }
 
         // The rows the condition keeps, each into the group of its keys; then what is asked, over each group's rows. (Of the
@@ -2013,15 +2039,15 @@ public sealed partial class Workbook
             if (keep != null)
             {
                 var v = Chooses(Eval(keep.Root, RowCtx(table, r, keep, null)));
-                if (v is ErrorValue e) return $"cannot group so: row {Quote(RowLabel(table, r))}: error {e.Code}: {e.Message}";
-                if (v is not BoolValue b) return $"cannot group so: the condition must come to true or false, but it is {Kind(v)}";
+                if (v is ErrorValue e) return No($"cannot group so: row {Quote(RowLabel(table, r))}: error {e.Code}: {e.Message}");
+                if (v is not BoolValue b) return No($"cannot group so: the condition must come to true or false, but it is {Kind(v)}");
                 if (!b.B) continue;
             }
             var values = new Value[keyed.Count];
             for (int k = 0; k < keyed.Count; k++)
             {
                 values[k] = Eval(counting[k].Root, RowCtx(table, r, counting[k], null));
-                if (values[k] is ErrorValue { Propagated: false } e) return $"cannot group so: `{keyed[k].Formula.Text}` of the row {Quote(RowLabel(table, r))}: error {e.Code}: {e.Message}";
+                if (values[k] is ErrorValue { Propagated: false } e) return No($"cannot group so: `{keyed[k].Formula.Text}` of the row {Quote(RowLabel(table, r))}: error {e.Code}: {e.Message}");
             }
             var key = string.Join('\u001f', values.Select(v => v is EmptyValue ? "\u0000" : KeyText(v)));
             if (!groups.TryGetValue(key, out var group)) { groups[key] = group = (values, []); order.Add(key); }
@@ -2052,8 +2078,8 @@ public sealed partial class Workbook
             const string how = "`having` is said of what is shown of each group, by its name";
             Formula holds;
             try { holds = ExprParser.Parse(having); }
-            catch (SyntaxException e) { return $"cannot group so: cannot read the condition after `having`: {e.Message}"; }
-            if (Aggregate(holds.Root) != null) return $"cannot group so: {how}, and `{having}` adds up rows itself: name it in `show`, {table.Name} show n = count() by {string.Join(", ", keys)} having n > 10";
+            catch (SyntaxException e) { return No($"cannot group so: cannot read the condition after `having`: {e.Message}"); }
+            if (Aggregate(holds.Root) != null) return No($"cannot group so: {how}, and `{having}` adds up rows itself: name it in `show`, {table.Name} show n = count() by {string.Join(", ", keys)} having n > 10");
             var shownOf = new TableData(new TableDecl(table.Name, table.Decl.At)) { RowCount = results.Count };
             for (int c = 0; c < names.Count; c++)
             {
@@ -2066,9 +2092,9 @@ public sealed partial class Workbook
             {
                 var v = Chooses(Eval(holds.Root, new Ctx(shownOf, r, null, holds, null)));
                 if (v is ErrorValue { Code: "SR201" } && Names(holds.Root).FirstOrDefault(n => !names.Contains(n) && table.Find(n) != null) is { } ofRows)
-                    return $"cannot group so: {how} ({string.Join(", ", names)}), and '{ofRows}' is a column of the rows: a condition of the rows is `where`, before `by`";
-                if (v is ErrorValue e) return $"cannot group so: `having {having}` of the group {string.Join(", ", results[r].Keys.Select(k => Format(k)))}: error {e.Code}: {e.Message}";
-                if (v is not BoolValue b) return $"cannot group so: the condition after `having` must come to true or false, but it is {Kind(v)}";
+                    return No($"cannot group so: {how} ({string.Join(", ", names)}), and '{ofRows}' is a column of the rows: a condition of the rows is `where`, before `by`");
+                if (v is ErrorValue e) return No($"cannot group so: `having {having}` of the group {string.Join(", ", results[r].Keys.Select(k => Format(k)))}: error {e.Code}: {e.Message}");
+                if (v is not BoolValue b) return No($"cannot group so: the condition after `having` must come to true or false, but it is {Kind(v)}");
                 if (b.B) kept.Add(results[r]);
             }
             results = kept;
@@ -2081,7 +2107,7 @@ public sealed partial class Workbook
             {
                 var m = Regex.Match(part, @"^(\S+)(?:\s+(asc|desc))?$");
                 int at = m.Success ? names.IndexOf(m.Groups[1].Value) : -1;
-                if (at < 0) return $"cannot sort by `{part}`: sort names what is shown ({string.Join(", ", names)}), with desc for the largest first";
+                if (at < 0) return No($"cannot sort by `{part}`: sort names what is shown ({string.Join(", ", names)}), with desc for the largest first");
                 by.Add((at, m.Groups[2].Value == "desc"));
             }
         // (Groups by a day, a time, a month or a run of rows, without a `sort` or a `top`: in the order of those, as a pivot
