@@ -277,11 +277,13 @@ public static class ChartPicture
     }
 
     // Steps of 1, 2 or 5 times a power of ten that cover the numbers, about five of them.
-    static List<double> TicksOver(double low, double high)
+    // (`whole`: of counts, no step under 1: a histogram of a few rows was marked 0.5, 1.5.)
+    static List<double> TicksOver(double low, double high, bool whole = false)
     {
         if (low == high) high = low + 1;
         double rough = (high - low) / 5, power = Math.Pow(10, Math.Floor(Math.Log10(rough)));
         double step = new[] { 1, 2, 5, 10 }.Select(m => m * power).First(s => s >= rough);
+        if (whole) step = Math.Max(step, 1);
         double first = Math.Floor(low / step) * step;
         var ticks = new List<double>();
         for (double v = first; v < high + step * 0.999; v += step) ticks.Add(Math.Round(v / step) * step);
@@ -436,7 +438,7 @@ public static class ChartPicture
         }
         // (`ymin 0`: the side begins there at most. As the preview draws it: grid.js.)
         if (c.YMin is { } yMin) low = Math.Min(low, yMin);
-        var ticks = TicksOver(low, high);
+        var ticks = TicksOver(low, high, whole: c.Kind == "hist");
         (low, high) = (ticks[0], ticks[^1]);
         bool compact = Math.Max(Math.Abs(low), Math.Abs(high)) >= 10000;
         // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
@@ -483,7 +485,19 @@ public static class ChartPicture
             float widest = c.Categories.Max(name => Wide(name));
             int every = Math.Max((int)Math.Ceiling((widest + 10) / (lined && n > 1 ? (plotW - 24) / (n - 1) : band)), 1);
             float names = height - bottom + 18;
-            if (steps != null)
+            if (c.EdgeNames is { } edges && edges.Count == n + 1)
+            {
+                // (Of a histogram: where each bin begins and ends, at the edges between the bars. DESIGN.md §11.242.)
+                float end = float.NegativeInfinity;
+                for (int i = 0; i <= n; i++)
+                {
+                    float at = left + band * i, half = Wide(edges[i]) / 2;
+                    if (at - half < end + 8) continue;
+                    pen.Text(edges[i], at, names, look.Soft, anchor: "middle");
+                    end = at + half;
+                }
+            }
+            else if (steps != null)
                 foreach (double v in steps) pen.Text(Tick(v, xCompact), Along(v), names, look.Soft, anchor: "middle");
             else if (times != null)
             {
@@ -612,12 +626,15 @@ public static class ChartPicture
             {
                 // Bars: thin, with air between the groups; a gap of the surface between neighbors; round at the end that tells.
                 int count = series.Count;
-                float each = Math.Max(Math.Min(shape.Bar, (band * 0.8f - (count - 1) * 2) / count), 1), group = count * each + (count - 1) * 2;
+                // (Of a histogram the bars touch, a hairline of the ground between them, square: a bin runs on into the next.)
+                bool hist = c.Kind == "hist";
+                float gap = hist ? 0 : 2;
+                float each = hist ? Math.Max((band - 1) / count, 0.5f) : Math.Max(Math.Min(shape.Bar, (band * 0.8f - (count - 1) * 2) / count), 1), group = count * each + (count - 1) * gap;
                 for (int k = 0; k < count; k++)
                     for (int i = 0; i < n; i++)
                     {
                         if (series[k].Values[i] is not { } v || v == 0) continue;
-                        float x0 = X(i) - group / 2 + k * (each + 2), y0 = Y(Math.Max(v, 0)), h = Math.Abs(Y(v) - Y(0)), r = Math.Min(Math.Min(shape.Round, each / 2), h);
+                        float x0 = X(i) - group / 2 + k * (each + gap), y0 = Y(Math.Max(v, 0)), h = Math.Abs(Y(v) - Y(0)), r = hist ? 0 : Math.Min(Math.Min(shape.Round, each / 2), h);
                         // Square where it stands on the baseline, round where it ends.
                         pen.Fill(BarUp(x0, y0, each, h, r, v > 0), look.Series[k]);
                         // One set of bars, and few of them: the number on each. More than that is read off the axis and the table.

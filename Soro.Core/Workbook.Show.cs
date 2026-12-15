@@ -40,6 +40,12 @@ public sealed record Chart(string Name, Statement At, string Source, string? Not
     /// marked in steps of time (hours, days, weeks, months, years). DESIGN.md §11.241.
     /// </summary>
     public string? Time { get; init; }
+    /// <summary>
+    /// Of a histogram (`kind hist`): where its bins begin and end, one more than there are bins, and each as it is written
+    /// along the bottom (the unit is said once, by the axis). Null: not a histogram. DESIGN.md §11.242.
+    /// </summary>
+    public double[]? Edges { get; init; }
+    public List<string>? EdgeNames { get; init; }
     /// <summary>Of a scatter: the series drawn as a line through the points of the others.</summary>
     public List<string> Lined { get; init; } = [];
     /// <summary>
@@ -258,6 +264,10 @@ public sealed partial class Workbook
             return null;
         }
 
+        if (d.Kind == "hist") return Histogram(d, t, values!, by);
+        if (d.Bins != null)
+            Error("SR233", $"`bins` is of a `kind hist` (how wide each bin of it is): the chart '{d.Name}' is `kind {d.Kind}`", d.At, t.Name);
+
         // Along the bottom: the column named, else what the key says a row is (without the column the chart is split by).
         var along = x != null ? [x] : t.Keys.Where(k => k != by).ToList();
         if (along.Count == 0) along = [.. t.Columns.Where(c => c != by && !values.Contains(c)).Take(1)];
@@ -418,6 +428,106 @@ public sealed partial class Workbook
             Places = places?.ToArray(), Time = time, Lined = lined, Straight = straight, Title = d.Title, XLabel = xLabel, YLabel = d.YLabel,
             XMin = numbers != null && d.XMin is { } xMin ? (double)xMin : null, YMin = d.YMin is { } yMin ? (double)yMin : null,
         };
+    }
+
+    // `kind hist`: how many rows have a value of `y` in each bin, the bins of one width side by side from the least value
+    // to the most (a bin of none is a bin of 0). A bin begins at a whole number of widths, as `floor(値, WIDTH)` cuts:
+    // [0.90, 0.95) holds 0.90 and not 0.95. Of several columns, or `by`, a set of bars of each. DESIGN.md §11.242.
+    Chart? Histogram(ChartDecl d, TableData t, List<Column?> values, Column? by)
+    {
+        if (d.X != null)
+        {
+            Error("SR233", $"a histogram counts the values of `y` in bins along the bottom, and has no `x` (how wide a bin is: `bins WIDTH`)", d.At, t.Name);
+            return null;
+        }
+        var rows = Listed(t);
+        // Each value as a number of the axis: a number in its unit (a percentage in %), a length of time in seconds
+        // (a number of seconds and a length of time are one thing: DESIGN.md §11.187).
+        string? unit = null;
+        var each = by != null ? Distinct(t, by) : null;
+        var slot = each?.Select((e, i) => (e.Key, i)).ToDictionary(p => p.Key, p => p.i);
+        var read = new List<(int Series, decimal At)>();
+        foreach (int r in rows)
+            for (int k = 0; k < values.Count; k++)
+            {
+                var v = GetCell(t, r, values[k]!);
+                (decimal At, string Unit)? n = v switch
+                {
+                    NumberValue num => (num.Percent ? num.N * 100 : num.N, num.Percent ? "%" : num.Unit.IsAny ? "" : num.Unit.ToString()),
+                    SpanValue span => ((decimal)span.S.Ticks / TimeSpan.TicksPerSecond, "s"),
+                    _ => null,
+                };
+                if (v is EmptyValue or ErrorValue) continue;
+                if (n is not { } got)
+                {
+                    Error("SR233", $"a histogram counts numbers and lengths of time: '{values[k]!.Name}' of {RowLabel(t, r)} is {Format(v)}", d.At, t.Name);
+                    return null;
+                }
+                if (unit != null && unit != got.Unit)
+                {
+                    Error("SR233", $"a histogram counts values of one unit along its bottom: '{values[k]!.Name}' holds {(got.Unit.Length == 0 ? "numbers" : got.Unit)} and {(unit.Length == 0 ? "numbers" : unit)} (`x in UNIT` makes them one)", d.At, t.Name);
+                    return null;
+                }
+                unit = got.Unit;
+                read.Add((by == null ? k : slot![KeyText(GetCell(t, r, by))], got.At));
+            }
+        unit ??= "";
+        // How wide a bin is: as `bins` says, in the unit of the values (a time in another unit of time is turned to it).
+        decimal width;
+        if (d.Bins is { } said)
+        {
+            width = said;
+            if (d.BinsUnit.Length > 0 && d.BinsUnit != unit)
+            {
+                if (SpanSeconds(d.BinsUnit) is { } from && SpanSeconds(unit) is { } to) width = said * from / to;
+                else
+                {
+                    Error("SR233", $"`bins {said} {d.BinsUnit}` is not in what '{string.Join(", ", values.Select(c => c!.Name))}' {(read.Count == 0 ? "is" : $"holds ({(unit.Length == 0 ? "numbers" : unit)})")}: write the width in that", d.At, t.Name);
+                    return null;
+                }
+            }
+        }
+        else
+        {
+            // (None said: about as many bins as Sturges's rule gives, 1, 2 or 5 times a power of ten wide.)
+            double least = read.Count == 0 ? 0 : (double)read.Min(p => p.At), most = read.Count == 0 ? 1 : (double)read.Max(p => p.At);
+            double rough = (most - least) / (Math.Ceiling(Math.Log2(Math.Max(read.Count, 1))) + 1);
+            if (rough <= 0) rough = Math.Max(Math.Abs(most), 1) / 10;
+            double power = Math.Pow(10, Math.Floor(Math.Log10(rough)));
+            width = (decimal)new[] { 1, 2, 5, 10 }.Select(m => m * power).First(s => s >= rough * 0.999999);
+        }
+        long Bin(decimal at) => (long)Math.Floor(at / width);
+        long first = read.Count == 0 ? 0 : Bin(read.Min(p => p.At)), last = read.Count == 0 ? 0 : Bin(read.Max(p => p.At));
+        if (d.XMin is { } xMin) first = Math.Min(first, Bin(xMin));
+        long count = last - first + 1;
+        if (count > MostCategories)
+        {
+            Error("SR233", $"bins {Normal(width)}{(unit.Length > 0 ? " " + unit : "")} wide make {count:N0} bins of '{t.Name}': a histogram has at most {MostCategories} (a wider bin: `bins {Normal(width * (count / MostCategories + 1))}{(unit.Length > 0 ? " " + unit : "")}`)", d.At, t.Name);
+            return null;
+        }
+        var names = by != null ? each!.Select(e => Shown(t, e.Value, by)).ToList() : values.Select(c => c!.Name).ToList();
+        var counts = names.Select(_ => new double?[count]).ToList();
+        foreach (var c in counts) Array.Fill(c, 0);
+        foreach (var (s, at) in read) counts[s][Bin(at) - first]++;
+        var edges = Enumerable.Range(0, (int)count + 1).Select(i => (first + i) * width).ToList();
+        var categories = Enumerable.Range(0, (int)count).Select(i => $"{Normal(edges[i])}–{Normal(edges[i + 1])}").ToList();
+        var series = names.Select((name, s) => new ChartSeries(name, counts[s])).ToList();
+        if (d.Legend.Count > 0)
+        {
+            if (d.Legend.Count != series.Count)
+                Error("SR233", $"`legend` names {d.Legend.Count} and the chart '{d.Name}' draws {series.Count} ({string.Join(", ", series.Select(s => s.Name))}): one name for each, in that order", d.At, t.Name);
+            else series = [.. series.Select((s, i) => s with { Name = d.Legend[i] })];
+        }
+        string what = string.Join(", ", values.Select(c => c!.Name));
+        string along = unit.Length > 0 ? $"{what} / {unit}" : what;
+        return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, along, categories, series, "")
+        {
+            Colors = d.Colors ?? Decl.Colors ?? ChartLooks.Standard, Style = d.Style ?? Decl.Style ?? ChartLooks.Standard,
+            Edges = [.. edges.Select(e => (double)e)], EdgeNames = [.. edges.Select(Normal)],
+            Title = d.Title, XLabel = d.XLabel ?? along, YLabel = d.YLabel, YMin = d.YMin is { } yMin ? (double)yMin : null,
+        };
+
+        static string Normal(decimal v) => (v / 1.000000000000000000000000000000000m).ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     // More places than are drawn. Said with what is drawn (from where to where) and what is not: where the largest

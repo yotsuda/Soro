@@ -11,6 +11,10 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[charts]` A line, an area or a scatter over days, times or months is drawn where each is in time: a day with no
   row is a gap as wide as it is (it was drawn as the next day), and the bottom is marked in steps of time (hours,
   days, weeks, months, years) when there are more than 12. Bars stay one beside the next.
+- `[charts]` **A histogram**: `kind hist` counts the rows whose value of `y` falls in each bin, `bins 0.05 s` wide
+  (a width in another unit of time is turned to the values'; left out, a width is found). Numbers and lengths of time;
+  several columns or `by` a set of bars each; `xmin` begins the bins there. The bars touch, the edges of the bins
+  are named between them, and the counts up the side are whole.
 - `[mcp]` **A record of what reached the AI**: with `SORO_MCP_RECORD` set to a folder, the MCP server writes
   each call of a tool there, a line of JSON in a file of its day: what was asked, the answer word for word as the AI
   got it, and the tables of the books it calculated, with their rows and files. An answer that cannot be recorded is

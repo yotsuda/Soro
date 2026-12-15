@@ -1089,12 +1089,12 @@ async function run(clipboardWorks) {
             await vscode.commands.executeCommand(command);
             await new Promise(resolve => setTimeout(resolve, 300));
         };
-        // On the first line: its `kind` line is put under it. The kinds in their order: bar, barh, stack, line, area, scatter, pie.
+        // On the first line: its `kind` line is put under it. The kinds in their order: bar, barh, stack, hist, line, area, scatter, pie.
         await press('soro.chartKindAfter', 2);
         assert.strictEqual(kindLine(), '  kind barh');
         assert.strictEqual(editor.selection.active.line, 2, 'the cursor stays on the line, to press again');
         // On the `kind` line: the kind alone is written over.
-        for (const kind of ['stack', 'line', 'area', 'scatter', 'pie']) {
+        for (const kind of ['stack', 'hist', 'line', 'area', 'scatter', 'pie']) {
             await press('soro.chartKindAfter');
             assert.strictEqual(kindLine(), `  kind ${kind}`);
             assert.strictEqual(editor.selection.active.line, 3);
@@ -1102,7 +1102,7 @@ async function run(clipboardWorks) {
         // The last kind: it stays. And back; the first stays too.
         await press('soro.chartKindAfter');
         assert.strictEqual(kindLine(), '  kind pie');
-        for (const kind of ['scatter', 'area', 'line', 'stack', 'barh', 'bar', 'bar']) {
+        for (const kind of ['scatter', 'area', 'line', 'hist', 'stack', 'barh', 'bar', 'bar']) {
             await press('soro.chartKindBefore');
             assert.strictEqual(kindLine(), `  kind ${kind}`);
         }

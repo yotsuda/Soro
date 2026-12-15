@@ -95,7 +95,7 @@ At the left edge:
 | `pair NAME from TABLE` | what the rows of a log begin and end, a row for each beginning: 3.9 |
 | `fit NAME from TABLE` | the straight line nearest the rows (least squares), `y` and `x` under it; `NAME.slope`, `NAME.r`, `NAME.at(x)`: section 6.1 |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
-| `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
+| `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `hist`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
 | `page NAME` | a tab of text alone, a report of the book: 3.5 |
 | ```` ```md ```` … ```` ``` ```` | a text in Markdown, with `{{ … }}` that quotes the book: 3.5 |
 | `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check "LABEL" EXPRESSION` says what it is where it is shown; `check NAME "LABEL" EXPRESSION` gives it a name a page says it by, `{{ check NAME }}` |
@@ -738,15 +738,16 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
   rows are what is left of the key. A pivot spreads one value; a view shows several side by side.
 - `chart NAME from TABLE`, and under it `kind KIND`, one of `bar` (bars side by side; the kind when
   none is said), `barh` (bars lying, the names down the left: for long names, or many), `stack` (bars
-  one on another: parts of each whole), `line`, `area` (a line with what is under it filled) and `pie`
+  one on another: parts of each whole), `hist` (how many rows have a value of `y` in each bin, `bins 0.05 s`
+  wide; left out, a width is found), `line`, `area` (a line with what is under it filled) and `pie`
   (the parts of one whole: one `y` column, a slice for each row, no `by`; what is zero or less is left
   out). The other lines under it are the same for every kind: `y COLUMN, …` the numbers drawn (one mark for each
   row of the table, in the order it lists them: a pivot's `sort` and `top` too; left out, every column of numbers but the keys), `x COLUMN` what they are drawn along (left out: the key), `by COLUMN` one
   series for each value of that column, of one column drawn. Chart a pivot, not raw rows: at most
   500 places along the bottom are drawn.
 - Over a column of numbers (`x 濃度`), a `line`, an `area` and a `scatter` are drawn with each place
-  where its number is (0, 0.5, 1, 2 are not one beside the next); bars, and names or days along the
-  bottom, stand one beside the next. `kind scatter` draws points; `line COLUMN, …` under it draws
+  where its number is (0, 0.5, 1, 2 are not one beside the next), and over days, times or months
+  where each is in time (a day with no row is a gap); bars, and names, stand one beside the next. `kind scatter` draws points; `line COLUMN, …` under it draws
   those columns as a line through them; `fit NAME` under it draws the line of a fit (6.1). What the
   chart says of itself: `title "検量線"` (in place of its name), `xlabel "濃度 / mg/L"`,
   `ylabel "吸光度"`; `xmin 0` and `ymin 0`, where an axis begins at most (a line through the origin
@@ -762,12 +763,9 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
     xlabel "濃度 / mg/L"
     ylabel "吸光度"
   ```
-- `colors NAME` and `style NAME`, at the margin for every chart of the book or under one chart for
-  that chart: what the charts are drawn in, and with what shapes. Colors: `standard` (Soro's own,
-  on the ground of the editor) or a set of Kakiwari's by its name (`paper`, `field`, `classic`,
-  `calm`, `vivid`, `ocean`, `slate`, `dusk`, `sakura`, `ember`, `night`, `ink`: drawn on that
-  set's ground, five series at most). Styles: `standard`, `soft`, `sharp`, `fine`. Leave both out
-  unless the user asks for a look.
+- `colors NAME` and `style NAME`, at the margin for every chart or under one: the colors (`standard`,
+  or a set of Kakiwari's, `paper`, `ocean`, …) and the shapes (`standard`, `soft`, `sharp`, `fine`).
+  A name it does not know is answered with them all. Leave both out unless the user asks for a look.
 - In what you read back (`soro_readBook`, `soro check`), a chart is its numbers as a small table:
   check them as you check any other. Of a chart of more places than are shown, those of the
   largest numbers, in the chart's order, with what the rest are ("the other 480 are 0").

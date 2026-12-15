@@ -457,8 +457,8 @@
     // The marks of the charts in their tabs: one for each family of shapes, not for each kind of chart (at the size of a
     // tab few shapes can be told apart: bars lying or stacked are bars, an area is a line). A kind with no family of its
     // own is of the bars; a new family is one line in each of these.
-    const CHART_FAMILY = { bar: 'bar', barh: 'barh', stack: 'stack', line: 'line', area: 'area', scatter: 'scatter', pie: 'pie' };
-    const CHART_KINDS = ['bar', 'barh', 'stack', 'line', 'area', 'scatter', 'pie'];        // every kind, in the order a reader turns through them (as the server has them)
+    const CHART_FAMILY = { bar: 'bar', barh: 'barh', stack: 'stack', hist: 'hist', line: 'line', area: 'area', scatter: 'scatter', pie: 'pie' };
+    const CHART_KINDS = ['bar', 'barh', 'stack', 'hist', 'line', 'area', 'scatter', 'pie'];        // every kind, in the order a reader turns through them (as the server has them)
     // Whether a chart can be drawn as a kind: a pie is of one column (the book refuses a pie of more, SR233).
     const canBe = (c, kind) => kind !== 'pie' || c.series.length <= 1;
     const CHART_MARKS = {
@@ -466,6 +466,7 @@
         line: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M1.5 12l4-5.5 3.5 3 5.5-7" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><rect x="1" y="14" width="14" height="1" fill="currentColor" stroke="none"/></svg>',
         barh: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="2" width="7" height="3"/><rect x="2" y="6.5" width="12" height="3"/><rect x="2" y="11" width="9" height="3"/></svg>',
         stack: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="2" y="10" width="3" height="4"/><rect x="2" y="7" width="3" height="2" opacity="0.55"/><rect x="6.5" y="8" width="3" height="6"/><rect x="6.5" y="3" width="3" height="4" opacity="0.55"/><rect x="11" y="9" width="3" height="5"/><rect x="11" y="5" width="3" height="3" opacity="0.55"/></svg>',
+        hist: '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="10" width="3" height="4"/><rect x="4.75" y="5" width="3" height="9"/><rect x="8" y="3" width="3" height="11"/><rect x="11.25" y="8" width="3" height="6"/></svg>',
         area: '<svg viewBox="0 0 16 16"><path d="M1.5 14V11l4-4.5 3.5 3 5.5-6V14z" fill="currentColor" opacity="0.45"/><path d="M1.5 11l4-4.5 3.5 3 5.5-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>',
         scatter: '<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="11" r="1.5"/><circle cx="7" cy="7.5" r="1.5"/><circle cx="10" cy="9.5" r="1.5"/><circle cx="12.5" cy="4" r="1.5"/><rect x="1" y="14" width="14" height="1"/></svg>',
         pie: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 8V2a6 6 0 0 1 5.2 9z" fill="currentColor"/></svg>',
@@ -1798,10 +1799,11 @@
     }
 
     // Steps of 1, 2 or 5 times a power of ten that cover the numbers, about five of them.
-    function ticksOver(low, high) {
+    // (`whole`: of counts, no step under 1: a histogram of a few rows was marked 0.5, 1.5. As ChartPicture.TicksOver.)
+    function ticksOver(low, high, whole) {
         if (low === high) { high = low + 1; }
         const rough = (high - low) / 5, power = Math.pow(10, Math.floor(Math.log10(rough)));
-        const step = [1, 2, 5, 10].map(m => m * power).find(s => s >= rough);
+        const step = Math.max([1, 2, 5, 10].map(m => m * power).find(s => s >= rough), whole ? 1 : 0);
         const first = Math.floor(low / step) * step, ticks = [];
         for (let v = first; v < high + step * 0.999; v += step) ticks.push(Math.round(v / step) * step);
         return ticks;
@@ -2036,7 +2038,7 @@
         }
         // (`ymin 0`: the side begins there at most. As the picture draws it: Soro.Charts/ChartPicture.cs.)
         if (c.yMin !== null && c.yMin !== undefined) low = Math.min(low, c.yMin);
-        const ticks = ticksOver(low, high);
+        const ticks = ticksOver(low, high, c.kind === 'hist');
         [low, high] = [ticks[0], ticks[ticks.length - 1]];
         const compact = Math.max(Math.abs(low), Math.abs(high)) >= 10000;
         const tick = v => compact ? v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString(undefined, { maximumFractionDigits: 4 });
@@ -2099,7 +2101,16 @@
         chartAxis.need = Math.max(widest + 10, 24);
         const every = Math.max(Math.ceil((widest + 10) / (lined && n > 1 ? (inner - 24) / (n - 1) : band)), 1);
         const namesAt = height - bottom + 18;
-        if (steps) {
+        if (Array.isArray(c.edgeNames) && c.edgeNames.length === n + 1) {
+            // (Of a histogram: where each bin begins and ends, at the edges between the bars. DESIGN.md §11.242.)
+            let end = -Infinity;
+            c.edgeNames.forEach((name, i) => {
+                const at = left - off + band * i, half = wide(name) / 2;
+                if (at - half < end + 8) return;
+                root.append(svg('text', { x: at, y: namesAt, class: 'tick', 'text-anchor': 'middle' }, name));
+                end = at + half;
+            });
+        } else if (steps) {
             for (const v of steps) root.append(svg('text', { x: along(v), y: namesAt, class: 'tick', 'text-anchor': 'middle' }, xTick(v)));
         } else if (times) {
             // (Steps of time, from the left: one that would stand on the one before is left out.)
@@ -2211,10 +2222,13 @@
             });
         } else {
             // Bars: thin, with air between the groups; a gap of the surface between neighbors; round at the end that tells.
-            const count = series.length, each = Math.max(Math.min(shape.bar, (band * 0.8 - (count - 1) * 2) / count), 1), group = count * each + (count - 1) * 2;
+            // (Of a histogram the bars touch, a hairline of the ground between them, square: a bin runs on into the next.
+            // As ChartPicture draws it.)
+            const hist = c.kind === 'hist', gap = hist ? 0 : 2;
+            const count = series.length, each = hist ? Math.max((band - 1) / count, 0.5) : Math.max(Math.min(shape.bar, (band * 0.8 - (count - 1) * 2) / count), 1), group = count * each + (count - 1) * gap;
             series.forEach((s, k) => s.values.forEach((v, i) => {
                 if (v === null || v === undefined || v === 0) return;
-                const x0 = x(i) - group / 2 + k * (each + 2), y0 = y(Math.max(v, 0)), h = Math.abs(y(v) - y(0)), r = Math.min(shape.round, each / 2, h);
+                const x0 = x(i) - group / 2 + k * (each + gap), y0 = y(Math.max(v, 0)), h = Math.abs(y(v) - y(0)), r = hist ? 0 : Math.min(shape.round, each / 2, h);
                 // Square where it stands on the baseline, round where it ends.
                 const d = v > 0
                     ? `M${x0},${y0 + h}V${y0 + r}Q${x0},${y0} ${x0 + r},${y0}H${x0 + each - r}Q${x0 + each},${y0} ${x0 + each},${y0 + r}V${y0 + h}Z`

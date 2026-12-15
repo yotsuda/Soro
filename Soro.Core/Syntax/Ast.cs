@@ -697,7 +697,7 @@ public sealed class ChartDecl(string name, string source, Statement at)
     public Statement At => at;
     /// <summary>The kinds of chart there are, in the order a reader turns through them: said under the chart, `kind bar` (bars when none is).</summary>
     /// (Those that draw alike stand together: bars side by side and stacked, a line and the area under it, then the pie.)
-    public static readonly string[] Kinds = ["bar", "barh", "stack", "line", "area", "scatter", "pie"];
+    public static readonly string[] Kinds = ["bar", "barh", "stack", "hist", "line", "area", "scatter", "pie"];
     public string Kind { get; set; } = "bar";
     /// <summary>The `kind` line, when the chart has one.</summary>
     public Statement? KindAt { get; set; }
@@ -722,4 +722,7 @@ public sealed class ChartDecl(string name, string source, Statement at)
     public decimal? YMin { get; set; }
     /// <summary>`legend "測定値", "最小二乗直線"`: what each of the things drawn is called, in the order they are drawn.</summary>
     public List<string> Legend { get; } = [];
+    /// <summary>`bins 0.05 s` under a `kind hist`: how wide each bin is, and in what (empty: as the values are). Null: a width found from the values. DESIGN.md §11.242.</summary>
+    public decimal? Bins { get; set; }
+    public string BinsUnit { get; set; } = "";
 }

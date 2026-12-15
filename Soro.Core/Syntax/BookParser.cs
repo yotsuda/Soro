@@ -680,6 +680,20 @@ public static partial class BookParser
                             if (keyword == "xmin") chart.XMin = least; else chart.YMin = least;
                             break;
                         }
+                        // (How wide each bin of a histogram is: a number, and its unit when it has one. DESIGN.md §11.242.)
+                        case "bins":
+                        {
+                            const string how = "write: bins WIDTH (how wide each bin of a `kind hist` is, in what its values are: bins 0.05 s, bins 100ms, bins 5)";
+                            if (chart.Bins != null) throw new SyntaxException("a histogram has one width of bin: write `bins` once");
+                            var m = System.Text.RegularExpressions.Regex.Match(rest.Trim(), @"^(\d+(?:\.\d+)?)\s*(\S.*)?$");
+                            if (!m.Success || !decimal.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var width) || width <= 0)
+                                throw new SyntaxException(how);
+                            string unit = m.Groups[2].Success ? m.Groups[2].Value.Trim() : "";
+                            if (unit.Length > 0 && !Unit.TryParse(unit, out _)) throw new SyntaxException($"'{unit}' is not a unit: {how}");
+                            chart.Bins = width;
+                            chart.BinsUnit = unit.Length > 0 && Unit.TryParse(unit, out var said) ? said.ToString() : "";
+                            break;
+                        }
                         // (What each thing drawn is called: its column's name, `T二乗`, was the legend. Soro-Lab F0044.)
                         case "legend":
                         {
@@ -694,7 +708,7 @@ public static partial class BookParser
                         // (`line タイムアウト`: a kind and what it draws on one line. Said as two, written out: DESIGN.md §11.110.)
                         default: throw new SyntaxException(ChartDecl.Kinds.Contains(keyword)
                             ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : " (and `y COLUMN, …` under it, or without it every column of numbers is drawn)")}"
-                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, title, xlabel, ylabel, xmin, ymin, legend, colors, style, note)");
+                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, bins, title, xlabel, ylabel, xmin, ymin, legend, colors, style, note)");
                     }
                 }
                 else if (_current is FitDecl fit)

@@ -584,7 +584,8 @@ reads one from a text, and a CSV column of `1200ms` is read as lengths of time b
    `soro_query` `遅い` (with `places: true`) lists them, slowest first, by file and line.
    Percentiles: `percentile(app.所要, 95%)`; by endpoint at once: `soro_query` `app show p95 =
    percentile(所要, 95%), 件数 = count() by 要求 top 10`, or kept in the book, a pivot with `col p95 =
-   percentile(所要, 95%)`, `sort p95 desc` and `top 10` under it.
+   percentile(所要, 95%)`, `sort p95 desc` and `top 10` under it. How they spread: `chart 所要の分布 from app`
+   with `kind hist`, `y 所要` and `bins 100ms` under it (how many lines took each 100 ms).
 2. **Start and end are two lines**: a `pair` is a row for each row that begins, with the time of the
    row that ends it: the next that ends, of the same `by`, before another begins (`soro_inspectFile`
    writes the pair itself for a log whose rows say so by their columns: "Its rows begin and end
@@ -735,6 +736,8 @@ result with its error, and what does not fit said.
    What leaving a measurement out changes: a `scenario` with the switch the other way, and in the page
    `{{ g in 外れ値も入れた場合 }}`. A number in the page is quoted, not typed (SR268, SR270, SR272); one
    that is none of the data, `{{ "20 倍" }}`.
+   How repeated measurements of one thing spread: a `kind hist` of the column, `bins 0.01 s` (each bin
+   that wide, in the column's unit or another of time; left out, a width is found).
 7. The report to hand in: `soro_export` with `tab` (the page) and an `output` that ends in `.pdf`:
    the page printed, its charts drawn in it, by Edge or Chrome of the machine. `.html` is the same
    as one file to open in a browser. Not a PDF made by hand from a copy of the numbers.

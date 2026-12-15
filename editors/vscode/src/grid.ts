@@ -531,6 +531,7 @@ export function words(): Record<string, string> {
         kind_line: t('A line'),
         kind_barh: t('Bars, lying'),
         kind_stack: t('Bars, stacked'),
+        kind_hist: t('A histogram'),
         kind_area: t('An area'),
         kind_scatter: t('Points'),
         kind_pie: t('A pie'),
