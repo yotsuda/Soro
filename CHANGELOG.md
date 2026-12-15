@@ -19,6 +19,9 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   it passes through the origin is seen).
 - `[export]` A column of lengths of time beside numbers in s (an untyped `a + (b ?? 0s)`) is written as numbers in s,
   and formulas over it read it so: the lengths were written as days, and a formula read every row as the first one was.
+- `[book]` `first(t … after 時刻)` and `last(…)` over a table whose rows are not in time order no longer go over every
+  row after for every row that asks. Rows taken out here and there from the preview under a filter, and Replace All
+  under a filter, are made in one pass.
 - `[csv]` A change of cells writes anew only the rows that change: a byte of the file that is no character (a log may
   hold a few) stayed only when nothing near it was changed; it now stays when its own row is not. Its own row, changed,
   is refused, with its number.

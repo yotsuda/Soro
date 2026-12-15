@@ -113,6 +113,28 @@ public class CsvStoreTests
     }
 
     [Fact]
+    public void Rows_taken_out_here_and_there_with_a_cell_set_are_taken_out_in_one_pass_and_back_as_one()
+    {
+        // (As a filter leaves them: runs apart, taken out in one pass. DESIGN.md §11.210.)
+        var text = new StringBuilder("id,name\n");
+        for (int i = 0; i < 60; i++) text.Append($"{i},n{i}\n");
+        var pair = new Pair(text.ToString(), new UTF8Encoding(false)).Open();
+        var ops = new List<TableOp> { new(pair.Path, TableOp.Set) { Row = 1, Field = 1, Value = "set" } };
+        for (int r = 3; r < 60; r += 5) ops.Add(new TableOp(pair.Path, TableOp.DeleteRows) { Row = r, Last = Math.Min(r + 1, 59) });
+        var made = pair.Store.Table(ops);
+        Assert.True(made.Ok, made.Message);
+        var kept = Enumerable.Range(0, 60).Where(i => i % 5 is not (3 or 4)).Select(i => i == 1 ? "1,set\n" : $"{i},n{i}\n");
+        pair.Store.Save();
+        Assert.Equal("id,name\n" + string.Concat(kept), File.ReadAllText(pair.Path));
+        Assert.True(pair.Store.Undo());
+        pair.Store.Save();
+        Assert.Equal(text.ToString(), File.ReadAllText(pair.Path));
+        Assert.True(pair.Store.Redo());
+        pair.Store.Save();
+        Assert.Equal("id,name\n" + string.Concat(kept), File.ReadAllText(pair.Path));
+    }
+
+    [Fact]
     public void Changes_made_as_one_that_are_refused_part_way_change_nothing()
     {
         var pair = new Pair(Data, new UTF8Encoding(false)).Open();

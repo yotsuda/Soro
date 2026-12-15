@@ -772,8 +772,9 @@ public sealed partial class CsvStore
             ? text.IndexOfAny(['^', '$', '"', _file.Delimiter]) < 0 && !text.Contains("(?") && !text.Contains("\\A") && !text.Contains("\\z", StringComparison.OrdinalIgnoreCase)
             : !text.Contains('"'));
 
-        _group = [];
-        try
+        // (Worked out run by run from the rows as they are, and made at the end in one pass: under a filter, the runs are
+        // many, and made one by one each went over all the pieces of the file. 2nd code review, M11; DESIGN.md §11.210.)
+        var result = Batched(() =>
         {
             const int Most = 1000;
             for (int start = 0; start < total; )
@@ -786,7 +787,7 @@ public sealed partial class CsvStore
                 var raw = Text(at + 1, count);
                 if (whole && !pattern.IsMatch(raw)) continue;
                 int changed = 0;
-                Change(at, count, sheet =>
+                var made = Change(at, count, sheet =>
                 {
                     var edits = new List<RangeEdit>();
                     var shown = sheet.Window(0, count);
@@ -802,22 +803,17 @@ public sealed partial class CsvStore
                         }
                     return new SheetChange(true, "", edits);
                 });
+                // (A row that cannot be written anew, §11.209: nothing is changed.)
+                if (!made.Ok) return made;
                 if (changed == 0) continue;
                 cells += changed;
                 held += raw.Length * 2L;
-                if (held <= MostToReshape) continue;
-
-                // Too much to hold: what was done so far is taken back, and nothing is changed.
-                var done = _group;
-                _group = null;
-                Done(done);
-                Undo();
-                _redo.Clear();
-                return (SheetChange.Refuse($"The rows to change come to more than {MostToReshape / (1 << 20)} MB, which is all that is held in memory until a save. Filter to fewer rows, or replace in parts. Nothing was changed."), 0);
+                // Too much to hold: nothing is changed (what was worked out is not made).
+                if (held > MostToReshape)
+                    return SheetChange.Refuse($"The rows to change come to more than {MostToReshape / (1 << 20)} MB, which is all that is held in memory until a save. Filter to fewer rows, or replace in parts. Nothing was changed.");
             }
-            if (_group.Count > 0) Done(_group);
-        }
-        finally { _group = null; }
-        return (new SheetChange(true, $"{cells:N0} cells changed.", []), cells);
+            return new SheetChange(true, "", []);
+        });
+        return result.Ok ? (new SheetChange(true, $"{cells:N0} cells changed.", []), cells) : (result, 0);
     }
 }

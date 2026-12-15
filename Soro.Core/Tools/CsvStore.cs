@@ -557,8 +557,9 @@ public sealed partial class CsvStore
             if (runs.Count == 0) return new SheetChange(true, change.Message, []);
             var cuts = runs.Select(run => (Start: from + 1 + run.At, Remove: run.Count, Insert: new List<Piece> { Written(records[run.At..(run.At + run.Count)]) })).ToList();
             if (_deferred != null) { _deferred.AddRange(cuts); return new SheetChange(true, change.Message, []); }
-            // (From the end, so that each start is where it was: the counts do not change.)
-            var made = cuts.AsEnumerable().Reverse().Select(c => new Step(c.Start, c.Remove, Splice(c.Start, c.Remove, c.Insert))).ToList();
+            // (In one pass; the steps from the end of the file to its start, as they would be made one by one.)
+            var removed = SpliceAll(cuts);
+            var made = Enumerable.Range(0, cuts.Count).Reverse().Select(i => new Step(cuts[i].Start, cuts[i].Remove, removed[i])).ToList();
             if (_group != null) _group.AddRange(made); else Done(made);
             return new SheetChange(true, change.Message, []);
         }

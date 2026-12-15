@@ -1561,10 +1561,53 @@ public sealed partial class Workbook
         public ArraySegment<int> Found => found;
         public int this[int index] => InOrder[index];
         /// <summary>The first of them in the table's order, and the last (there is one).</summary>
-        public int First => found.Min();
-        public int Last => found.Max();
+        public int First => Spans.Over(found).Least;
+        public int Last => Spans.Over(found).Most;
         public IEnumerator<int> GetEnumerator() => ((IEnumerable<int>)InOrder).GetEnumerator();
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    // The least and the most row of a run of an index's rows (rows in the order of their times, or of a group). A short
+    // run is gone over; of a long one, a tree over the whole array answers in the log of its length. `first(t after 時刻)`
+    // over a table not in time order went over all the rows after, for every row that asked: rows × rows (2nd code
+    // review, M11; DESIGN.md §11.210). The tree is made the first time a long run of an array is asked (two numbers for
+    // each row), and kept as long as the index is: the arrays of an index do not change.
+    sealed class Spans
+    {
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<int[], Spans> Made = new();
+        readonly int _n;
+        readonly int[] _least, _most;
+
+        Spans(int[] rows)
+        {
+            _n = rows.Length;
+            (_least, _most) = (new int[2 * _n], new int[2 * _n]);
+            for (int i = 0; i < _n; i++) _least[_n + i] = _most[_n + i] = rows[i];
+            for (int i = _n - 1; i > 0; i--)
+                (_least[i], _most[i]) = (Math.Min(_least[2 * i], _least[2 * i + 1]), Math.Max(_most[2 * i], _most[2 * i + 1]));
+        }
+
+        public static (int Least, int Most) Over(ArraySegment<int> run)
+        {
+            if (run.Count <= 64)
+            {
+                int least = int.MaxValue, most = int.MinValue;
+                foreach (int r in run) (least, most) = (Math.Min(least, r), Math.Max(most, r));
+                return (least, most);
+            }
+            return Made.GetValue(run.Array!, rows => new Spans(rows)).Of(run.Offset, run.Offset + run.Count);
+        }
+
+        (int, int) Of(int from, int to)
+        {
+            int least = int.MaxValue, most = int.MinValue;
+            for (int l = from + _n, r = to + _n; l < r; l >>= 1, r >>= 1)
+            {
+                if ((l & 1) == 1) { (least, most) = (Math.Min(least, _least[l]), Math.Max(most, _most[l])); l++; }
+                if ((r & 1) == 1) { r--; (least, most) = (Math.Min(least, _least[r]), Math.Max(most, _most[r])); }
+            }
+            return (least, most);
+        }
     }
 
     // Whether a name the condition says is of the row that asks, not of the rows asked of (nor both, nor their table

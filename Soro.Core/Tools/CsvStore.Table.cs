@@ -101,8 +101,11 @@ public sealed partial class CsvStore
                 else return SheetChange.Refuse($"'{op.Kind}' is not a change of a table.");
                 if (!said.Ok) return said;
             }
-            foreach (var (first, last) in cut)
-                _group!.Add(new Step(first + 1, 0, Splice(first + 1, last - first + 1, [])));
+            // (All in one pass over the pieces: rows here and there under a filter, taken out one run at a time, went over
+            // every piece for each run. 2nd code review, M11; DESIGN.md §11.210. The steps from the end, as before.)
+            var runs = cut.AsEnumerable().Reverse().Select(c => (Start: c.First + 1, Remove: c.Last - c.First + 1, Insert: new List<Piece>())).ToList();
+            var removed = runs.Count > 0 ? SpliceAll(runs) : [];
+            for (int i = runs.Count - 1; i >= 0; i--) _group!.Add(new Step(runs[i].Start, 0, removed[i]));
             return said;
         });
         if (_view != null) _view = View(_filters);
