@@ -112,7 +112,7 @@ public static class ChartPicture
     {
         public abstract void Text(string text, float x, float y, SKColor color, float size = 11, string anchor = "start", bool bold = false);
         public abstract void Fill(string path, SKColor color, float opacity = 1, SKColor? edge = null, float edgeWidth = 0);
-        public abstract void Stroke(string path, SKColor color, float width);
+        public abstract void Stroke(string path, SKColor color, float width, bool dashed = false);
         public abstract void Line(float x1, float y1, float x2, float y2, SKColor color);
         public abstract void Rect(float x, float y, float w, float h, SKColor color, float round = 0, float opacity = 1, SKColor? edge = null, float edgeWidth = 0);
         public abstract void Circle(float cx, float cy, float r, SKColor? fill, SKColor? edge = null, float edgeWidth = 0);
@@ -129,8 +129,8 @@ public static class ChartPicture
             svg.Append($"<text x=\"{F(x)}\" y=\"{F(y)}\" fill=\"{Hex(color)}\" font-size=\"{F(size)}\"{(bold ? " font-weight=\"600\"" : "")}{(anchor != "start" ? $" text-anchor=\"{anchor}\"" : "")}>{System.Security.SecurityElement.Escape(text)}</text>\n");
         public override void Fill(string path, SKColor color, float opacity = 1, SKColor? edge = null, float edgeWidth = 0) =>
             svg.Append($"<path d=\"{path}\" fill=\"{Hex(color)}\"{Faint(opacity)}{Edge(edge, edgeWidth)}/>\n");
-        public override void Stroke(string path, SKColor color, float width) =>
-            svg.Append($"<path d=\"{path}\" fill=\"none\" stroke=\"{Hex(color)}\" stroke-width=\"{F(width)}\" stroke-linejoin=\"round\" stroke-linecap=\"round\"/>\n");
+        public override void Stroke(string path, SKColor color, float width, bool dashed = false) =>
+            svg.Append($"<path d=\"{path}\" fill=\"none\" stroke=\"{Hex(color)}\" stroke-width=\"{F(width)}\" stroke-linejoin=\"round\" stroke-linecap=\"{(dashed ? "butt\" stroke-dasharray=\"6 4" : "round")}\"/>\n");
         public override void Line(float x1, float y1, float x2, float y2, SKColor color) =>
             svg.Append($"<line x1=\"{F(x1)}\" y1=\"{F(y1)}\" x2=\"{F(x2)}\" y2=\"{F(y2)}\" stroke=\"{Hex(color)}\" stroke-width=\"1\"/>\n");
         public override void Rect(float x, float y, float w, float h, SKColor color, float round = 0, float opacity = 1, SKColor? edge = null, float edgeWidth = 0) =>
@@ -168,11 +168,12 @@ public static class ChartPicture
             if (edge is { } stroke) Stroke(path, stroke, edgeWidth);
         }
 
-        public override void Stroke(string path, SKColor color, float width)
+        public override void Stroke(string path, SKColor color, float width, bool dashed = false)
         {
             using var shape = SKPath.ParseSvgPathData(path);
             if (shape == null) return;
-            using var paint = new SKPaint { Color = color, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = width, StrokeJoin = SKStrokeJoin.Round, StrokeCap = SKStrokeCap.Round };
+            using var dashes = dashed ? SKPathEffect.CreateDash([6, 4], 0) : null;
+            using var paint = new SKPaint { Color = color, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = width, StrokeJoin = SKStrokeJoin.Round, StrokeCap = dashed ? SKStrokeCap.Butt : SKStrokeCap.Round, PathEffect = dashes };
             canvas.DrawPath(shape, paint);
         }
 
@@ -335,6 +336,37 @@ public static class ChartPicture
 
     static string Tick(double v, bool compact) => compact ? Compact(v) : Number(v);
 
+    /// <summary>
+    /// Of a straight line through (x, y) points (the line of a fit at each of its places): the pieces past the first
+    /// and the last of them, out to the ends of the bottom (`from`, `to`), as far as the side (`low`, `high`) holds
+    /// them. None where the bottom ends at the points. As the preview draws it: grid.js. DESIGN.md §11.206.
+    /// </summary>
+    public static List<(double X1, double Y1, double X2, double Y2)> Beyond(List<(double X, double Y)> points, double from, double to, double low, double high)
+    {
+        var pieces = new List<(double, double, double, double)>();
+        if (points.Count == 0) return pieces;
+        var (first, last) = (points.MinBy(p => p.X), points.MaxBy(p => p.X));
+        if (last.X <= first.X) return pieces;
+        double slope = (last.Y - first.Y) / (last.X - first.X);
+        double On(double x) => first.Y + slope * (x - first.X);
+        // (Where the line is within the side: all of it when level and inside, else between where it meets the two.)
+        double inFrom = double.NegativeInfinity, inTo = double.PositiveInfinity;
+        if (slope == 0) { if (first.Y < low || first.Y > high) return pieces; }
+        else
+        {
+            double a = first.X + (low - first.Y) / slope, b = first.X + (high - first.Y) / slope;
+            (inFrom, inTo) = (Math.Min(a, b), Math.Max(a, b));
+        }
+        void Piece(double a, double b)
+        {
+            (a, b) = (Math.Max(a, inFrom), Math.Min(b, inTo));
+            if (b - a > (to - from) * 1e-9) pieces.Add((a, On(a), b, On(b)));
+        }
+        if (from < first.X) Piece(from, first.X);
+        if (to > last.X) Piece(last.X, to);
+        return pieces;
+    }
+
     // Bars standing (side by side or stacked), lines and areas: the numbers up the side, the names along the bottom.
     static (float, float, Action<Pen>, List<PieRow>) Upright(Chart c, List<ChartSeries> series, Look look, Shape shape, float width, float height, bool lined)
     {
@@ -433,6 +465,10 @@ public static class ChartPicture
                         {
                             var path = string.Concat((places != null ? drawn.OrderBy(i => places[i]) : drawn).Select((i, at) => $"{(at == 0 ? "M" : "L")}{F(X(i))},{F(Y(s.Values[i]!.Value))}"));
                             if (path.Length > 0) pen.Stroke(path, color, shape.Line);
+                            // The line of a fit, past its points to the ends of the bottom, dashed (DESIGN.md §11.206).
+                            if (places != null && c.Straight.Contains(s.Name))
+                                foreach (var (x1, y1, x2, y2) in Beyond(drawn.Select(i => (places[i]!.Value, s.Values[i]!.Value)).ToList(), xLow, xHigh, low, high))
+                                    pen.Stroke($"M{F(Along(x1))},{F(Y(y1))}L{F(Along(x2))},{F(Y(y2))}", color, shape.Line, dashed: true);
                         }
                         else
                             foreach (int i in drawn)

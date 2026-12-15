@@ -114,6 +114,27 @@ public class ChartPictureTests
         Assert.DoesNotContain("text-anchor=\"middle\">0<", plain.Svg);
     }
 
+    [Fact]
+    public void The_line_of_a_fit_goes_on_dashed_past_its_points_to_the_ends_of_the_bottom()
+    {
+        // (`xmin 0`: from 0, the line of T2 = 4.05 L through the origin. Without it, the bottom ends at the points.)
+        var wb = new Workbook(Pendulum + "\n  xmin 0\n  ymin 0\n  legend \"測定値\", \"最小二乗直線\"\n", TestDirs.New());
+        var c = Assert.Single(wb.Charts);
+        Assert.Equal(["最小二乗直線"], c.Straight);
+        Assert.Contains("stroke-dasharray", ChartPicture.Draw(c).Svg);
+        Assert.DoesNotContain("stroke-dasharray", ChartPicture.Draw(Assert.Single(new Workbook(Pendulum, TestDirs.New()).Charts)).Svg);
+
+        var piece = Assert.Single(ChartPicture.Beyond([(0.2, 0.81), (0.8, 3.24)], 0, 0.8, 0, 4));
+        Assert.Equal(0, piece.X1, 9);
+        Assert.Equal(0, piece.Y1, 9);
+        Assert.Equal(0.2, piece.X2, 9);
+        // Past the side, the line stops where it meets it; both ends; a level line outside the side, none.
+        Assert.Equal(0.25, Assert.Single(ChartPicture.Beyond([(0.5, 1), (1, 2)], 0, 1, 0.5, 2)).X1, 9);
+        Assert.Equal(2, ChartPicture.Beyond([(1, 1), (2, 2)], 0, 3, -10, 10).Count);
+        Assert.Empty(ChartPicture.Beyond([(1, 5), (2, 5)], 0, 3, 0, 4));
+        Assert.Empty(ChartPicture.Beyond([(1, 1), (2, 2)], 1, 2, 0, 4));
+    }
+
     [Theory]
     [InlineData("  legend \"one\"\n", "`legend` names 1 and the chart '図' draws 2")]
     [InlineData("  legend one, two\n", "write: legend \"NAME\"")]

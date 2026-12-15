@@ -737,7 +737,7 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
   those columns as a line through them; `fit NAME` under it draws the line of a fit (6.1). What the
   chart says of itself: `title "検量線"` (in place of its name), `xlabel "濃度 / mg/L"`,
   `ylabel "吸光度"`; `xmin 0` and `ymin 0`, where an axis begins at most (a line through the origin
-  shown so); `legend "測定値", "最小二乗直線"`, what each thing drawn is called, in the order of `y`,
+  shown so: the line of a fit goes on past its points to the ends of the bottom, dashed); `legend "測定値", "最小二乗直線"`, what each thing drawn is called, in the order of `y`,
   then `line`, then `fit`.
 
   ```

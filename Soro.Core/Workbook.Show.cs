@@ -36,6 +36,11 @@ public sealed record Chart(string Name, Statement At, string Source, string? Not
     public double?[]? Places { get; init; }
     /// <summary>Of a scatter: the series drawn as a line through the points of the others.</summary>
     public List<string> Lined { get; init; } = [];
+    /// <summary>
+    /// Of those, the lines of a fit: straight, so drawn on, dashed, past the points to the ends of the bottom where it
+    /// reaches further (`xmin 0`: through the origin, or not). DESIGN.md §11.206.
+    /// </summary>
+    public List<string> Straight { get; init; } = [];
     public string? Title { get; init; }
     public string? XLabel { get; init; }
     public string? YLabel { get; init; }
@@ -326,6 +331,7 @@ public sealed partial class Workbook
 
         // `fit 検量線`: the line of a fit through the points, its y at each place along the bottom (DESIGN.md §11.188).
         var lined = d.Lines.ToList();
+        var straight = new List<string>();
         foreach (var name in d.Fits)
         {
             // (Looked for as a formula looks for a name: a fit written after makes the chart again.)
@@ -353,6 +359,7 @@ public sealed partial class Workbook
             {
                 series.Add(new ChartSeries(name, Along(fit.Lines[0])));
                 lined.Add(name);
+                straight.Add(name);
             }
             else if (by == null || fit.By.Count != 1 || fit.By[0] != by.Name)
                 Error("SR233", $"the fit '{name}' is a line for each value of {string.Join(", ", fit.By)}: the chart is split the same way, `by {fit.By[0]}`{(fit.By.Count > 1 ? " (a chart is split by one column)" : "")}", d.At, t.Name);
@@ -362,6 +369,7 @@ public sealed partial class Workbook
                     string said = $"{Shown(t, line.By[0], by)} ({name})";
                     series.Add(new ChartSeries(said, Along(line)));
                     lined.Add(said);
+                    straight.Add(said);
                 }
         }
         // `legend`: each thing drawn called so, in the order drawn. More names than things, or fewer, is said: the
@@ -373,6 +381,7 @@ public sealed partial class Workbook
             else
             {
                 lined = [.. lined.Select(l => d.Legend[series.FindIndex(s => s.Name == l)])];
+                straight = [.. straight.Select(l => d.Legend[series.FindIndex(s => s.Name == l)])];
                 series = [.. series.Select((s, i) => s with { Name = d.Legend[i] })];
             }
         }
@@ -381,7 +390,7 @@ public sealed partial class Workbook
         return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
         {
             Colors = d.Colors ?? Decl.Colors ?? ChartLooks.Standard, Style = d.Style ?? Decl.Style ?? ChartLooks.Standard,
-            Places = places?.ToArray(), Lined = lined, Title = d.Title, XLabel = xLabel, YLabel = d.YLabel,
+            Places = places?.ToArray(), Lined = lined, Straight = straight, Title = d.Title, XLabel = xLabel, YLabel = d.YLabel,
             XMin = places != null && d.XMin is { } xMin ? (double)xMin : null, YMin = d.YMin is { } yMin ? (double)yMin : null,
         };
     }

@@ -1734,6 +1734,30 @@
         if (numbers) { layout(); view.focus(); }
     }
 
+    // Of a straight line through [x, y] points (a fit's): the pieces past the first and the last of them, out to the ends
+    // of the bottom, as far as the side holds them. As Soro.Charts/ChartPicture.cs (Beyond) has it.
+    function beyond(points, from, to, low, high) {
+        const pieces = [];
+        if (points.length === 0) return pieces;
+        const first = points.reduce((a, p) => p[0] < a[0] ? p : a), last = points.reduce((a, p) => p[0] > a[0] ? p : a);
+        if (last[0] <= first[0]) return pieces;
+        const slope = (last[1] - first[1]) / (last[0] - first[0]);
+        const on = x => first[1] + slope * (x - first[0]);
+        let inFrom = -Infinity, inTo = Infinity;
+        if (slope === 0) { if (first[1] < low || first[1] > high) return pieces; }
+        else {
+            const a = first[0] + (low - first[1]) / slope, b = first[0] + (high - first[1]) / slope;
+            [inFrom, inTo] = [Math.min(a, b), Math.max(a, b)];
+        }
+        const piece = (a, b) => {
+            [a, b] = [Math.max(a, inFrom), Math.min(b, inTo)];
+            if (b - a > (to - from) * 1e-9) pieces.push([a, on(a), b, on(b)]);
+        };
+        if (from < first[0]) piece(from, first[0]);
+        if (to > last[0]) piece(last[0], to);
+        return pieces;
+    }
+
     // Steps of 1, 2 or 5 times a power of ten that cover the numbers, about five of them.
     function ticksOver(low, high) {
         if (low === high) { high = low + 1; }
@@ -2027,6 +2051,11 @@
                         if (places) drawn = drawn.sort((a, b) => places[a] - places[b]);
                         const d = drawn.map((i, at) => `${at === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(s.values[i]).toFixed(1)}`).join('');
                         if (d) root.append(svg('path', { d, class: 'line s' + (k + 1), style: `stroke-width: ${shape.line}` }));
+                        // The line of a fit, past its points to the ends of the bottom, dashed (DESIGN.md §11.206; as the
+                        // picture draws it: ChartPicture.Beyond).
+                        if (places && (c.straight || []).includes(s.name))
+                            for (const [x1, y1, x2, y2] of beyond(drawn.map(i => [places[i], s.values[i]]), xLow, xHigh, low, high))
+                                root.append(svg('path', { d: `M${along(x1).toFixed(1)},${y(y1).toFixed(1)}L${along(x2).toFixed(1)},${y(y2).toFixed(1)}`, class: 'line s' + (k + 1), style: `stroke-width: ${shape.line}; stroke-dasharray: 6 4; stroke-linecap: butt` }));
                     } else for (const i of drawn) {
                         root.append(shape.dots === 'square'
                             ? svg('rect', { x: x(i) - 3.6, y: y(s.values[i]) - 3.6, width: 7.2, height: 7.2, class: 'dot s' + (k + 1) })
