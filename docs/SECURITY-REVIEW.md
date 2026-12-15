@@ -3,7 +3,7 @@
 This page is for whoever decides whether Soro may be installed: an IT department, a lab's
 administrator, a customer's security team. It says what Soro sends over the network, which files it
 reads and writes, which programs it runs, and what reaches an AI when Soro is used with one. Each
-claim says how it was checked.
+claim says how it was checked. To report a vulnerability: [SECURITY.md](../SECURITY.md) (privately, through GitHub).
 
 ## In one paragraph
 

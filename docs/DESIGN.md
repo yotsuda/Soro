@@ -8649,7 +8649,7 @@ check が落ちたら 1 で終わるのは前から（誤りが 1 つでもあ�
 - **`--strict`**: 警告が 1 つでもある本も 1 で終わる。名前は CI の道具の慣わし（警告を落ちにする）に合わせた。`warn` の外れだけでなく警告全部にしたのは、「何を警告とするか」をもう 1 つ決めない（所見の重さは本と Soro が決める）ため。
 - **`--json`**: 本が 1 つなら今までどおり 1 つのオブジェクト。2 つ以上なら `[{ "path": …, "book": {…} }]`。
 - **終了コード**: 1 = どれかの本に誤り（`--strict` なら警告も）、または読めなかった。0 = どれも無い。2 = 尋ねたことが読めない（知らないオプション、無いファイル）。使い方の文に書いた。
-- **しなかったこと**: フォルダを渡して中の本を全部（`folder/**/*.soro` と書き方が 2 通りになる）。終わりの行を JSON にも入れること（JSON は本ごとの `diagnostics` で足りる）。単独の CLI の配り方（dotnet tool・winget。E10 の残り: NuGet・winget のアカウントと公開の手順が要るので、利用者に聞く）。
+- **しなかったこと**: フォルダを渡して中の本を全部（`folder/**/*.soro` と書き方が 2 通りになる）。終わりの行を JSON にも入れること（JSON は本ごとの `diagnostics` で足りる）。単独の CLI の配り方（dotnet tool・winget。E10 の残り）: 利用者が「まだしない」と決めた（2026-12-15）。
 - **確かめた**: 手で、2 冊（誤り 1 冊・警告 1 冊）を `*/r.soro` と `**/r.soro`、`--strict`、`--json`、当てないパターン。CLI のテストは無い（Program の中の流れなので）。
 
 
@@ -8662,6 +8662,6 @@ check が落ちたら 1 で終わるのは前から（誤りが 1 つでもあ�
 - **通信の記録（E1 の根拠）**: `dotnet-trace` で `System.Net.Sockets`・`NameResolution`・`Http`・`Security` の出来事を取った（管理者の権限は要らない）。陽性の対照（`localhost` を引いてローカルのポートにつなぐ pwsh）では名前解決と接続が出ることを先に確かめた。CLI の `check`（ログの本、ページのある本）・`inspect`（フォルダ）・`export`（xlsx・md・pdf）・`solve`、MCP サーバー（readBook・query・inspectFile・export の PDF・readGuide）、言語サーバー（開く・ホバー・補完）で、**出来事は 0**。記録の読み方: TraceEvent（`#:package` の 1 ファイルの C#）で、プロバイダーが `System.Net` で始まる出来事を数える。nettrace の中の文字を探すやり方は、対照でも接続を見落とした（使えない）。`Get-NetTCPConnection` を回すやり方は、1 回に数百 ms かかり、すぐ終わる CLI では 1 回しか見られなかった（使えない）。
 - **見つけて直したもの（前から）**: ページの文章の生の `<img>` は文字にしていたが（§11.204）、Markdown の絵の記法 `![](https://…)` は `<img src>` になり、**PDF を印刷する headless のブラウザがその番地を取りに行っていた**（ページを PDF にしたことと、その名前を番地の持ち主に知らせうる）。書き出す HTML に CSP `default-src 'none'; style-src 'unsafe-inline'; img-src data:` を入れた（PDF を作るときも、HTML を後で誰かが開くときも、外から何も読まない。図は SVG で中にあるので困らない）。ページの外の絵は機能として書いていない: 隣の `.png` を `![](x.png)` で引くことも、これで出なくなる（求められたら、書き出す側で埋め込む形を考える）。ブラウザ自身の裏の通信も旗で止めた（`--disable-background-networking`・`--disable-component-update`・`--disable-sync`・`--no-pings` ほか）。テスト `A_page_printed_to_PDF_fetches_nothing_its_text_points_at` はローカルのポートで待ち、何もつながらないことを見る。**CSP を外すと落ちる**ことを確かめた（ブラウザがつなぎ、応えないので 90 秒で打ち切り）。
 - **拡張**: TypeScript に通信のモジュールは無い。webview は `default-src 'none'`。通信になりうるのは、ページのリンクを人がクリックしたとき（`http`・`https` だけ、既定のブラウザで）。拡張は `untrustedWorkspaces` を宣言していないので、VS Code の既定で、信頼していないフォルダ（制限モード）では動かない（E6 の一部はこれで足りている。CLI と MCP は、渡された本が読めるファイルを何でも読む: 文書に書いた）。
-- **しなかったこと**: パケットの記録（pktmon は管理者が要る）。macOS・Linux での記録。拡張（Node）の記録（コードを読んだだけ）。脆弱性の届け出の窓口（利用者が決めること。GitHub の private vulnerability reporting を有効にするか）。
+- **しなかったこと**: パケットの記録（pktmon は管理者が要る）。macOS・Linux での記録。拡張（Node）の記録（コードを読んだだけ）。（脆弱性の届け出の窓口は、利用者が「有効にして」と決め、GitHub の private vulnerability reporting を有効にした（2026-12-15、`gh api -X PUT …/private-vulnerability-reporting`）。直下の `SECURITY.md` が窓口を言う。）
 - README の「Not there yet」の古い 2 項目（散布図が無い、単位を換算しない）も直した。
 
