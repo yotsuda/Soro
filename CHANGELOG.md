@@ -8,6 +8,12 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[cli]` **`soro check` for CI and cron**: it takes several books, or a pattern that names them (`soro check
+  "reports/**/*.soro"`: PowerShell leaves the pattern to Soro), each calculated in turn, with a line at the end of
+  those that did not end well and why. `--brief` gives each book's checks and findings alone (no tables), `--strict`
+  ends with 1 on a warning too. A book that cannot be read is said and the others are read still. With `--json`, more
+  than one book is an array of `{ "path", "book" }`. It ends with 1 when a book has an error, 0 when none has, 2 when
+  what was asked cannot be read, as before.
 - `[book]` **Time in slots of any length**: `floor(時刻, 5min)` is the start of the time's slot (counted from its
   midnight: a step a day is a whole number of, 1min to 1d), and a pivot runs its rows by it with none left out:
   `rows 区間 = floor(時刻, 5min) every 5min`, a slot nothing was written in a row of 0. `floor` cuts a length

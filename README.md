@@ -339,7 +339,10 @@ Soro uses the language VS Code uses (Japanese with the Japanese language pack). 
 - **The MCP server** (`soro-mcp`), for Claude Code or any MCP client. Its guide for the AI is
   [docs/GUIDE_FOR_LLM.md](docs/GUIDE_FOR_LLM.md).
 - **The command line** (`soro`):
-  - `soro check BOOK.soro [--json]`: calculate the book (tables, checks, findings)
+  - `soro check BOOK.soro [--json]`: calculate the book (tables, checks, findings). Several books, or a pattern
+    (`soro check "reports/**/*.soro" --brief`), are calculated in turn, with a line of those that did not end well at
+    the end. It ends with 1 when a book has an error (a check that does not hold, a test that fails), and with 0 when
+    none has (`--strict`: a warning too), for CI and cron
   - `soro explain BOOK.soro CELL`: how one cell got its value
   - `soro query BOOK.soro QUERY`: rows, or an expression
   - `soro inspect FILE.csv`: what each column of a CSV file holds

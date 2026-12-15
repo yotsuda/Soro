@@ -244,7 +244,8 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Scenarios and tests**: `scenario NAME` gives values of the book other numbers, and the scenarios
   are laid out side by side with the book as written (the table `scenarios`: the values that come
   out otherwise); `test WORDS` says with `given` and `expect` what the book must come to with given
-  values, and a test that fails is an error (and `soro check` ends with 1, for CI). Both can give a
+  values, and a test that fails is an error (and `soro check` ends with 1, for CI: it takes several books or
+  a pattern, `--brief` for their checks and findings alone, and `--strict` for a warning to end with 1 too). Both can give a
   table its rows (`TABLE show COLUMN, COLUMN` and `- a, b` lines), so the formulas of columns are tested
   on a few rows; and `soro explain` and `soro query` answer `--in NAME`, in the book as a scenario or
   a test has it.

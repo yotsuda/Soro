@@ -308,13 +308,16 @@ public class CsvStoreShapeTests
         store.Close();
 
         // Opened again with it: the file as it lies, with the changes on it, and counted as changed. Nothing is copied.
-        var temp = Directory.GetFiles(Path.GetTempPath(), "soro-restored-*.csv").Length;
+        // (This process's copies alone: another Soro on the machine makes and sweeps its own, and the count of all of them
+        // changed under the test once.)
+        var mine = $"soro-restored-{Environment.ProcessId}-*.csv";
+        var temp = Directory.GetFiles(Path.GetTempPath(), mine).Length;
         var again = CsvStore.Open(path, backup);
         Assert.Null(again.Notice);
         Assert.True(again.IsChanged);
         Assert.Equal(expected.Count, again.RowCount);
         Assert.Equal(expected, Enumerable.Range(0, again.RowCount).Select(r => string.Join("|", again.Shown(r, 1).Single().Cells)));
-        Assert.Equal(temp, Directory.GetFiles(Path.GetTempPath(), "soro-restored-*.csv").Length);
+        Assert.Equal(temp, Directory.GetFiles(Path.GetTempPath(), mine).Length);
         // Saved, the file holds them.
         again.Save();
         Assert.False(again.IsChanged);

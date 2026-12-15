@@ -257,7 +257,7 @@ public sealed partial class Workbook
     /// The files a pattern names: `*` and `?` within a name, `**` for any folders below (`Logs/**/*.log`: the logs in
     /// Logs and in every folder under it). Which folder a row is from: `folder()`, `folderPath()`.
     /// </summary>
-    internal static string[] Glob(string full) => [.. GlobFiles(full).Select(f => f.FullName)];
+    public static string[] Glob(string full) => [.. GlobFiles(full).Select(f => f.FullName)];
 
     // The folder a pattern lists, and the folders under it (the part before the first `*` or `?`); null: not a pattern.
     // (A path into an archive, `case.zip/logs/Robot.log` or `app.1.log.gz`, is listed as a pattern is: the folder is the
@@ -273,7 +273,7 @@ public sealed partial class Workbook
     }
 
     /// <summary>Whether a path is read as a pattern is: it has `*` or `?`, or it goes into an archive.</summary>
-    internal static bool ReadAsPattern(string full) => full.Contains('*') || full.Contains('?') || Packed.Into(full) != null;
+    public static bool ReadAsPattern(string full) => full.Contains('*') || full.Contains('?') || Packed.Into(full) != null;
 
     // The files a pattern names, as the folders list them: with their sizes, which the listing gives without asking each
     // file (the largest of a table's files is read first).

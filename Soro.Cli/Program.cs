@@ -5,7 +5,11 @@ using Soro;
 Console.OutputEncoding = Encoding.UTF8;
 
 const string usage = """
-    soro check BOOK.soro [--rows N] [--json]   calculate the book: tables, checks, findings
+    soro check BOOK.soro... [--rows N] [--json]   calculate the book: tables, checks, findings
+                                        (several books, or a pattern as "reports/**/*.soro": each in turn, then a line of
+                                        those that did not end well; --brief: the checks and findings alone)
+                                        It ends with 1 when a book has an error (a check that does not hold, a test that
+                                        fails), and with 0 when none has: for CI and cron. --strict: a warning too.
     soro explain BOOK.soro CELL         how one cell got its value: 明細["設計"].金額
     soro query BOOK.soro QUERY          rows (明細 where 金額 > 100万円) or an expression (sum(明細.金額))
                                         (both with --in NAME: in the book as a scenario or a test has it;
@@ -19,6 +23,8 @@ const string usage = """
                                         to attach to a message, as in Slack)
     soro solve BOOK.soro [NAME] [--dry]  solve a `solve` block: the values found are written into the book (--dry: shown only)
     soro --version
+
+    Each ends with 2 when what it was asked cannot be read (an option, a file that is not there).
     """;
 
 if (args is ["--help" or "-h" or "help"])
@@ -37,7 +43,7 @@ if (args is ["--version"])
 // `export BOOK --forc` wrote a file named `--forc`.
 (int Least, int Most, (string Name, bool Takes)[] Options)? known = args.Length == 0 ? null : args[0] switch
 {
-    "check" => (1, 1, [("--rows", true), ("--json", false)]),
+    "check" => (1, int.MaxValue, [("--rows", true), ("--json", false), ("--brief", false), ("--strict", false)]),
     "explain" => (2, 2, [("--in", true)]),
     "query" => (2, 2, [("--in", true), ("--places", false)]),
     "inspect" => (1, 1, []),
@@ -75,6 +81,7 @@ if (given.Count < least || given.Count > most)
     Console.Error.WriteLine(usage);
     return 2;
 }
+if (args[0] == "check") return Check(given, said);
 string file = given[0];
 if (!File.Exists(file) && !(args[0] == "inspect" && (file.IndexOfAny(['*', '?']) >= 0 || Directory.Exists(file) || Packed.Into(Path.GetFullPath(file)) != null)))
 {
@@ -147,18 +154,77 @@ try
         return 0;
     }
 
-    int rows = 20;
-    if (said.TryGetValue("--rows", out var count) && (!int.TryParse(count, out rows) || rows < 0))
-    {
-        Console.Error.WriteLine("--rows takes a number, 0 or more");
-        return 2;
-    }
-
-    Console.Write(said.ContainsKey("--json") ? BookModel.Build(book, rows).ToJson() : TextReport.Render(book, rows));
-    return Variants.All(book).Any(d => d.Severity == Severity.Error) ? 1 : 0;
+    return 2;
 }
-catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException)
+catch (Exception e) when (Said(e))
 {
     Console.Error.WriteLine($"soro {args[0]}: {e.Message}");
     return 1;
+}
+
+static bool Said(Exception e) => e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or NotSupportedException;
+
+// `soro check`: one book, or several in turn (a pattern names them: a folder of reports, each student's book), for CI and
+// cron as for a person. It ends with 1 when one of them has an error, 0 when none has: with --strict, a warning too.
+// (Soro-Lab roadmap E15 and E16. DESIGN.md §11.226.)
+static int Check(List<string> given, Dictionary<string, string?> said)
+{
+    bool json = said.ContainsKey("--json"), brief = said.ContainsKey("--brief"), strict = said.ContainsKey("--strict");
+    if (json && brief) { Console.Error.WriteLine("--brief is of the report in words; --json gives everything"); return 2; }
+    int rows = 20;
+    if (said.TryGetValue("--rows", out var count))
+    {
+        if (brief) { Console.Error.WriteLine("--brief shows no rows: --rows is of the whole report"); return 2; }
+        if (!int.TryParse(count, out rows) || rows < 0) { Console.Error.WriteLine("--rows takes a number, 0 or more"); return 2; }
+    }
+
+    // The books: each as it is given, or the files a pattern names (`*`, `?`, `**`; a shell that does not spread them,
+    // as PowerShell's, leaves them to Soro). One that names nothing is said before any is read.
+    var books = new List<string>();
+    foreach (var each in given)
+    {
+        var full = Path.GetFullPath(each);
+        string[] found = Workbook.ReadAsPattern(full) ? Workbook.Glob(full) : File.Exists(full) ? [full] : [];
+        if (found.Length == 0) { Console.Error.WriteLine(full.IndexOfAny(['*', '?']) >= 0 ? $"no book matches: {each}" : $"no such file: {each}"); return 2; }
+        foreach (var book in found) if (!books.Contains(book, StringComparer.OrdinalIgnoreCase)) books.Add(book);
+    }
+    bool many = books.Count > 1 || given.Any(g => g.IndexOfAny(['*', '?']) >= 0);
+    string Shown(string path) => Path.GetRelativePath(Directory.GetCurrentDirectory(), path) is var relative && !relative.StartsWith("..", StringComparison.Ordinal) ? relative : path;
+
+    var failed = new List<(string Book, string Why)>();
+    var jsons = new List<string>();
+    foreach (var path in books)
+    {
+        if (many && !json) Console.WriteLine($"{(path == books[0] ? "" : "\n")}== {Shown(path)}");
+        try
+        {
+            var book = Workbook.Load(path);
+            if (json)
+            {
+                var one = BookModel.Build(book, rows).ToJson();
+                if (many) jsons.Add($"{{\"path\":{System.Text.Json.JsonSerializer.Serialize(Shown(path))},\"book\":{one}}}");
+                else Console.Write(one);
+            }
+            else Console.Write(brief ? TextReport.Findings(book) : TextReport.Render(book, rows));
+            var findings = Variants.All(book);
+            int errors = findings.Count(d => d.Severity == Severity.Error), warnings = findings.Count(d => d.Severity == Severity.Warning);
+            if (errors > 0) failed.Add((path, errors == 1 ? "1 error" : $"{errors} errors"));
+            else if (strict && warnings > 0) failed.Add((path, warnings == 1 ? "1 warning" : $"{warnings} warnings"));
+        }
+        catch (Exception e) when (Said(e))
+        {
+            // (A book that cannot be read is one that did not end well, and the others are read still.)
+            Console.Error.WriteLine($"soro check {Shown(path)}: {e.Message}");
+            failed.Add((path, "not read"));
+        }
+    }
+    if (json && many) Console.Write("[" + string.Join(",", jsons) + "]");
+    if (many && !json)
+    {
+        Console.WriteLine();
+        Console.WriteLine(failed.Count == 0
+            ? $"{books.Count} books: all end well{(strict ? ", without a warning" : "")}"
+            : $"{books.Count} books: {failed.Count} did not end well: " + string.Join(", ", failed.Select(f => $"{Shown(f.Book)} ({f.Why})")));
+    }
+    return failed.Count > 0 ? 1 : 0;
 }
