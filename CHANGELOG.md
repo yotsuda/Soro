@@ -8,6 +8,13 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[export]` **A page printed to PDF fetches nothing**: a picture written in a page's text as `![](https://…)` was
+  fetched by the browser that printed the PDF. The HTML of a page now carries a Content-Security-Policy that lets it
+  load nothing from outside it (its charts are drawn in it), for the browser that prints it and for whoever opens it,
+  and the browser is run with its own background traffic turned off.
+- `[docs]` **For a security review**: `docs/SECURITY-REVIEW.md` says what Soro sends (nothing: each program was
+  recorded with `dotnet-trace` and made no connection and no name lookup), what it reads, writes and runs, and what
+  reaches an AI when Soro is used with one.
 - `[cli]` **`soro check` for CI and cron**: it takes several books, or a pattern that names them (`soro check
   "reports/**/*.soro"`: PowerShell leaves the pattern to Soro), each calculated in turn, with a line at the end of
   those that did not end well and why. `--brief` gives each book's checks and findings alone (no tables), `--strict`

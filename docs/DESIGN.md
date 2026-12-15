@@ -8652,3 +8652,16 @@ check が落ちたら 1 で終わるのは前から（誤りが 1 つでもあ�
 - **しなかったこと**: フォルダを渡して中の本を全部（`folder/**/*.soro` と書き方が 2 通りになる）。終わりの行を JSON にも入れること（JSON は本ごとの `diagnostics` で足りる）。単独の CLI の配り方（dotnet tool・winget。E10 の残り: NuGet・winget のアカウントと公開の手順が要るので、利用者に聞く）。
 - **確かめた**: 手で、2 冊（誤り 1 冊・警告 1 冊）を `*/r.soro` と `**/r.soro`、`--strict`、`--json`、当てないパターン。CLI のテストは無い（Program の中の流れなので）。
 
+
+
+### 11.227 セキュリティの文書と、外に出ない PDF（Lab の roadmap の E1・E2。2026-12-15）
+
+導入を許可する側（情シス、大学の管理者、顧客のセキュリティの担当）に向けた 1 枚、`docs/SECURITY-REVIEW.md`（英語。README の「Your data stays on your machine」から引く）。通信、読むファイル、書くファイル、走らせるプログラム、AI に渡るもの、確かめていないもの。主張ごとに確かめ方を書く。
+
+- **E2 の書き分け**: 「Soro 自身は何も送らない」と「AI と一緒に使えば、道具の答えは会話の一部として AI の提供元に渡る。道具は聞かれたもの（数行、合計、所見）を答えるので、AI がファイルを直に読むより渡る量は減る。が、答えたものは出る」を分けて書いた。`mask` は**見せるもの**だけで、計算と**ファイルへの書き出し**は元の値を読む（書き出したブックやページには値が入る）ことも書いた。
+- **通信の記録（E1 の根拠）**: `dotnet-trace` で `System.Net.Sockets`・`NameResolution`・`Http`・`Security` の出来事を取った（管理者の権限は要らない）。陽性の対照（`localhost` を引いてローカルのポートにつなぐ pwsh）では名前解決と接続が出ることを先に確かめた。CLI の `check`（ログの本、ページのある本）・`inspect`（フォルダ）・`export`（xlsx・md・pdf）・`solve`、MCP サーバー（readBook・query・inspectFile・export の PDF・readGuide）、言語サーバー（開く・ホバー・補完）で、**出来事は 0**。記録の読み方: TraceEvent（`#:package` の 1 ファイルの C#）で、プロバイダーが `System.Net` で始まる出来事を数える。nettrace の中の文字を探すやり方は、対照でも接続を見落とした（使えない）。`Get-NetTCPConnection` を回すやり方は、1 回に数百 ms かかり、すぐ終わる CLI では 1 回しか見られなかった（使えない）。
+- **見つけて直したもの（前から）**: ページの文章の生の `<img>` は文字にしていたが（§11.204）、Markdown の絵の記法 `![](https://…)` は `<img src>` になり、**PDF を印刷する headless のブラウザがその番地を取りに行っていた**（ページを PDF にしたことと、その名前を番地の持ち主に知らせうる）。書き出す HTML に CSP `default-src 'none'; style-src 'unsafe-inline'; img-src data:` を入れた（PDF を作るときも、HTML を後で誰かが開くときも、外から何も読まない。図は SVG で中にあるので困らない）。ページの外の絵は機能として書いていない: 隣の `.png` を `![](x.png)` で引くことも、これで出なくなる（求められたら、書き出す側で埋め込む形を考える）。ブラウザ自身の裏の通信も旗で止めた（`--disable-background-networking`・`--disable-component-update`・`--disable-sync`・`--no-pings` ほか）。テスト `A_page_printed_to_PDF_fetches_nothing_its_text_points_at` はローカルのポートで待ち、何もつながらないことを見る。**CSP を外すと落ちる**ことを確かめた（ブラウザがつなぎ、応えないので 90 秒で打ち切り）。
+- **拡張**: TypeScript に通信のモジュールは無い。webview は `default-src 'none'`。通信になりうるのは、ページのリンクを人がクリックしたとき（`http`・`https` だけ、既定のブラウザで）。拡張は `untrustedWorkspaces` を宣言していないので、VS Code の既定で、信頼していないフォルダ（制限モード）では動かない（E6 の一部はこれで足りている。CLI と MCP は、渡された本が読めるファイルを何でも読む: 文書に書いた）。
+- **しなかったこと**: パケットの記録（pktmon は管理者が要る）。macOS・Linux での記録。拡張（Node）の記録（コードを読んだだけ）。脆弱性の届け出の窓口（利用者が決めること。GitHub の private vulnerability reporting を有効にするか）。
+- README の「Not there yet」の古い 2 項目（散布図が無い、単位を換算しない）も直した。
+

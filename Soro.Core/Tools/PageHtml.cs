@@ -55,8 +55,13 @@ public static class PageHtml
             });
         string body = Markdown.ToHtml(markdown, Pipeline);
         body = Regex.Replace(body, @"<p>SOROCHART(\d+)SOROCHART</p>|SOROCHART(\d+)SOROCHART", m => drawn[int.Parse(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value)]);
-        return $"<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"generator\" content=\"Soro\">\n<title>{Escape(title)}</title>\n<style>\n{Style}\n</style>\n</head>\n<body>\n{body}</body>\n</html>\n";
+        return $"<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"{Policy}\">\n<meta name=\"generator\" content=\"Soro\">\n<title>{Escape(title)}</title>\n<style>\n{Style}\n</style>\n</head>\n<body>\n{body}</body>\n</html>\n";
     }
+
+    // What the page may load: nothing from outside it. Its charts are in it, its style is in it, and `![](https://…)` in
+    // its text is a picture not fetched: neither by the browser that prints the PDF nor by whoever opens the HTML (a page
+    // that went out to an address would tell that address the page was opened). DESIGN.md §11.227.
+    const string Policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:";
 
     static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
 
@@ -106,7 +111,12 @@ public static class PageHtml
             string page = Path.Combine(folder, "page.html"), pdf = Path.Combine(folder, "page.pdf");
             File.WriteAllText(page, html, new UTF8Encoding(false));
             var start = new ProcessStartInfo(browser) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+            // (And the browser asks nothing of the network for itself while it prints: no updates of its parts, no sync, no
+            // checks of addresses, no reports. What the page could load is shut by its policy, above. §11.227.)
             foreach (var arg in new[] { "--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+                         "--disable-background-networking", "--disable-component-update", "--disable-sync", "--disable-default-apps",
+                         "--disable-domain-reliability", "--disable-client-side-phishing-detection", "--disable-breakpad", "--no-pings",
+                         "--metrics-recording-only",
                          "--user-data-dir=" + Path.Combine(folder, "profile"), "--no-pdf-header-footer", "--print-to-pdf=" + pdf, new Uri(page).AbsoluteUri })
                 start.ArgumentList.Add(arg);
             using var process = Process.Start(start);

@@ -1,0 +1,128 @@
+# Soro for a security review
+
+This page is for whoever decides whether Soro may be installed: an IT department, a lab's
+administrator, a customer's security team. It says what Soro sends over the network, which files it
+reads and writes, which programs it runs, and what reaches an AI when Soro is used with one. Each
+claim says how it was checked.
+
+## In one paragraph
+
+Soro itself sends nothing over the network: no telemetry, no update check, no account, no license
+check, no crash reports. It reads the files a book names and writes only where it is asked to, plus a
+cache of its own. Used alone (the VS Code extension, the `soro` command line), nothing leaves the
+machine. **Used with an AI** (the MCP server `soro-mcp`), what Soro's tools answer becomes part of the
+AI conversation, and the AI's provider receives it as it receives everything else in that
+conversation. Soro's tools answer with what was asked (a few rows, totals, findings), so an AI that
+uses them reads less of the data than one that opens the files itself; but whatever they answer does
+leave the machine with the conversation.
+
+## What Soro is made of
+
+| Part | What it is | How it talks |
+|---|---|---|
+| VS Code extension | the grid, the preview, the editor's support | starts the language server; talks to it over stdin/stdout |
+| `soro-lsp` | the language server (.NET) | stdin/stdout of VS Code's extension host. Opens no port |
+| `soro` | the command line (.NET) | arguments, files, stdout. Opens no port |
+| `soro-mcp` | the MCP server (.NET) for an AI client such as Claude Code | stdin/stdout of the client that starts it. Opens no port |
+
+## Network
+
+**Claim**: none of Soro's programs opens a connection, resolves a name, or listens on a port.
+
+How it was checked (2026-12-15, Windows 11, the code of `main` at that date):
+
+- **The code**: the .NET projects (`Soro.Core`, `Soro.Cli`, `Soro.Lsp`, `Soro.Mcp`, `Soro.Charts`) use
+  no network API (`HttpClient`, `WebRequest`, sockets, `Dns`). The extension's TypeScript has no
+  `http`, `https`, `fetch` or `net`. Its webviews (the grid, the preview) run under a
+  Content-Security-Policy of `default-src 'none'` with images only from `data:`: they load nothing
+  from outside the extension.
+- **A recording**: each program was run under `dotnet-trace` with the providers `System.Net.Sockets`,
+  `System.Net.NameResolution`, `System.Net.Http` and `System.Net.Security`, which record every
+  connection, name lookup, HTTP request and TLS handshake that .NET code makes. A control (a process
+  that looks up `localhost` and connects to a local port) showed both events, so the recording sees
+  them. Recorded, with **no event at all**:
+  - `soro check` of a book of logs and of a book with a page, `soro inspect` of a folder of logs,
+    `soro export` to Excel, to Markdown and to PDF, `soro solve`;
+  - `soro-mcp` started by a client and asked `soro_readBook`, `soro_query`, `soro_inspectFile`,
+    `soro_export` (to PDF) and `soro_readGuide`;
+  - `soro-lsp` sent a book to open, a hover and a completion.
+
+**The two ways something can reach the network through Soro**, both on the user's action:
+
+1. **A link in a page's text**, clicked in the preview, is opened by VS Code in the default browser
+   (only `http:` and `https:` links). Nothing is opened without a click.
+2. **A page exported to PDF** is printed by a browser of the machine (Edge, Chrome or Chromium,
+   or the one `SORO_BROWSER` names), run headless with a profile of its own in a temporary folder,
+   deleted afterwards. The browser is given flags that turn off its own background traffic
+   (`--disable-background-networking`, `--disable-component-update`, `--disable-sync`,
+   `--no-pings`, and others), and the page carries a Content-Security-Policy that forbids loading
+   anything: a picture written in the page as `![](https://…)` is not fetched. A test
+   (`PageAsPdfTests`) writes such a picture at a local port that listens, prints the page, and checks
+   that nothing connected; without the policy, the browser does connect. The browser is a program of
+   its own: what it does beyond what its flags turn off is the browser's, not Soro's. Exporting to
+   Markdown or HTML runs no browser.
+
+What Soro does not cover: VS Code itself (its updates, its telemetry, the Marketplace that installs
+and updates the extension) and the AI client are programs of their own, with their own settings.
+
+## Files Soro reads
+
+- **What a book names**: its `from "…"` paths, folders and patterns, with `%VARIABLES%` and `~`
+  expanded. A book can name **any file the user can read**. A book received from someone else should
+  be read before it is opened, as a script would be. In VS Code, the extension is not run in a
+  folder that is not trusted (Restricted Mode): it does not declare support for untrusted
+  workspaces.
+- **Archives**: a `.zip` or `.gz` that a book reads is unpacked into Soro's cache (below). Entries
+  whose names lead out of that folder (`../`, absolute paths) are not unpacked.
+- **The CSV files opened in the grid**, and the files `soro inspect` / `soro_inspectFile` is pointed at.
+
+## Files Soro writes
+
+| What | Where | When |
+|---|---|---|
+| The book (`.soro`) | where it is | when the user saves it, or an AI writes it with `soro_proposeBook` or `soro_solve` |
+| CSV files | where they are | when the user edits them in the grid and saves, or an AI changes rows with `soro_editRows` |
+| Exports (`.xlsx`, `.md`, `.html`, `.pdf`, `.csv`, a chart's `.png` and `.svg`) | where asked, or beside the book | when asked. A file there that Soro did not write is not written over unless the user says so (`--force`, `overwrite`) |
+| A cache of what is made of files (logs read as tables, archives unpacked) | `%LOCALAPPDATA%\Soro\made` (`~/.local/share/Soro/made`, macOS: `~/Library/Application Support/Soro/made`) | when a book reads such a file. Swept after 30 days unused, and past 4 GB in all |
+| The MCP server's copy | `%LOCALAPPDATA%\Soro\mcp` | when the user agrees to add it to Claude Code. Removed when the extension is uninstalled |
+| Temporary files: changes not yet saved (`soro-restored-*`), a page printed to PDF (`soro-pdf-*`), a sample of a file inspected (`soro-sample-*`) | the system's temporary folder | while they are used, then removed. Copies of unsaved changes left by a process that ended are swept by the next |
+
+The MCP server writes a book or an export only inside the folders its client declares as the user's
+(MCP "roots"), when the client declares any.
+
+## Programs Soro runs
+
+- The extension starts `soro-lsp` (its own server, shipped in the extension).
+- When the user agrees to add the MCP server to Claude Code, the extension copies `soro-mcp` to its
+  place (above), starts it once to see that it answers, and runs `claude mcp get`, `claude mcp add`
+  and, on uninstalling, `claude mcp remove`.
+- A page exported to PDF runs a browser of the machine, headless (above).
+
+Nothing else is run. Soro does not run code written in a book: a book is formulas over tables, read
+by Soro; it has no way to start a program or open a connection.
+
+## What reaches an AI
+
+Only when an AI client is connected to `soro-mcp`. Each tool returns text into the conversation:
+
+- `soro_readBook` and `soro_proposeBook`: the book's text, the first rows of each table (10 by
+  default), totals, checks and findings, which quote values of cells.
+- `soro_query`: the rows or values asked for (50 rows by default).
+- `soro_inspectFile`: what a file's columns hold, with sample values, and a book to start from.
+- `soro_explain`, `soro_solve`, `soro_export`, `soro_editRows`: what they did, with the values
+  involved.
+
+To keep values out of all of these, a book says `mask COLUMN` (that column's values are shown as
+`‹masked›`) or `mask secrets` (what looks like a secret, such as a JWT, `Bearer …`, `password=…` or an
+AWS key, is shown as `‹secret›`). Masked is what is shown: the report, every tool's answer, findings,
+the preview. What is calculated and **what is exported to a file** read the data as it is, so an
+exported workbook or page holds the values (it is written to a file, not returned to the AI).
+
+Soro does not yet keep a record of what its tools returned to an AI.
+
+## Not checked
+
+- The recording above was made on Windows only; macOS and Linux have the same code, not recorded.
+- The extension (TypeScript, run by VS Code) was checked by reading its code, not by a recording.
+- The browser that prints a PDF was checked for loading the page's content (the test above), not
+  for everything it does on its own.

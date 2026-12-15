@@ -85,6 +85,29 @@ public class PageAsPdfTests
     }
 
     [Fact]
+    public void A_page_printed_to_PDF_fetches_nothing_its_text_points_at()
+    {
+        // (A picture written in a page's text, at an address that listens: the browser that prints is not to ask it. A page
+        // that went out would tell the address it was printed, and what it is named. DESIGN.md §11.227.)
+        if (PageHtml.Browser() is not { } browser) return;
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            var dir = TestDirs.New();
+            string markdown = $"# 報告\n\n![図](http://127.0.0.1:{port}/seen.png)\n\n<img src=\"http://127.0.0.1:{port}/raw.png\">\n";
+            string html = PageHtml.Of(new Workbook(Book, dir), "報告", markdown, null, new System.Text.RegularExpressions.Regex("^$"));
+            Assert.Contains("Content-Security-Policy", html);
+            var (pdf, error) = PageHtml.Print(html, browser);
+            Assert.Null(error);
+            Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf!, 0, 4));
+            Assert.False(listener.Pending(), "the browser that printed the page asked the address in its text");
+        }
+        finally { listener.Stop(); }
+    }
+
+    [Fact]
     public void Only_a_page_is_written_as_HTML_or_PDF()
     {
         var dir = TestDirs.New();

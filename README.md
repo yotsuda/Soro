@@ -291,7 +291,11 @@ queries, edit rows, solve a `solve` block, and export.
 ## Your data stays on your machine
 
 Soro sends nothing anywhere: no telemetry, no account, no network. The MCP server talks only to
-the AI client on your machine that starts it.
+the AI client on your machine that starts it. Used with an AI, what Soro's tools answer (a few rows,
+totals, findings) is part of the conversation, and reaches the AI's provider as the rest of it does:
+`mask` keeps a column or what looks like a secret out of every answer. For a security review, what
+Soro reads, writes and runs, and how the network was checked:
+[docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md).
 
 ## Not there yet
 
@@ -301,9 +305,10 @@ the AI client on your machine that starts it.
   but not checked. A large file edited in the grid reaches the book when it is saved. Several files
   read together (`from runs/*.csv`) are read whole, and what a book reads is kept in memory: data
   larger than the machine's memory is not for Soro yet.
-- Units are not converted: `USD` and `JPY` do not add up, and there are no exchange rates.
+- Units of one kind are converted only when asked (`長さ in m`), and there are no exchange rates:
+  `USD` and `JPY` do not add up.
 - `solve` finds the best answer only when the problem is linear in the values it varies. Charts
-  are bars, lines, areas and pies: no scatter plot or histogram yet.
+  are bars, lines, areas, pies and scatter plots: no histogram yet.
 - Soro was made and tried on Windows. macOS and Linux are built and tested only by CI.
 
 ## Installing
