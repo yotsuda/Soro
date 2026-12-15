@@ -20,11 +20,14 @@ public sealed class SyntaxException(string message, int inner = 0) : Exception(m
     public int From { get; init; } = -1;
     public int To { get; init; } = -1;
 
+    /// <summary>Of a line's words (SR110): the piece of the line that is wrong, as it is written there (a name that is no name).</summary>
+    public string? Written { get; init; }
+
     /// <summary>At a place of the text being read: the formula is said when the whole of it is known (<see cref="ExprParser.Parse"/>).</summary>
     public static SyntaxException At(string message, int from, int to) => new(message) { From = from, To = Math.Max(to, from) };
 
     /// <summary>The same, said again (a statement read before), or with another message.</summary>
-    public SyntaxException Again(string? message = null) => new(message ?? Message, Inner) { Formula = Formula, From = From, To = To };
+    public SyntaxException Again(string? message = null) => new(message ?? Message, Inner) { Formula = Formula, From = From, To = To, Written = Written };
 }
 
 public static partial class Lexer

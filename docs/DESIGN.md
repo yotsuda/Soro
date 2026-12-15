@@ -8598,6 +8598,7 @@ CSV のファイルは `CsvTree`（と大きなファイルの `CsvFile`）が�
   - `SyntaxException` が `Formula`・`From`・`To` を持つ（`SyntaxException.At`、`Again`）。`ExprParser.Parse` が、自分の式で起きた誤りに `Formula` を付ける。行を覚えた `Statement.Read` は、2 度目にも同じ場所を言う。
 - **見え方**: エディタは波線をその場所に（`LineRange`）。文の形は `error SR111 line 3 col 13: …`（`TextReport.Finding`、CLI、MCP）。JSON（`soro check --json`、プレビューのモデル）は `col`・`endCol`（1 から、`endCol` は含まない）。
 - 問いの式（`soro_query`）が読めないときの値の誤りも SR111。
+- **SR110 にも場所**（同じ日の続き）: 名前でない名前（`key 長さ(cm)`、`show b, 2y`。`RequireName` が `SyntaxException.Written` に書かれた形を持つ）、`sort` の読めない 1 つ（`a sideways`）、知らない語（行の頭の語そのもの: 同じ語が後ろにあっても頭を指す）。写しは、行の中でその形が最後に現れる所。1 つの語に決まらないもの（`top many` のような「書き方」の文、2 度言ったこと）は行の全部のまま。知らない語は、読む所の `catch` が文面の頭（`unknown keyword '語'`）で見分ける: 8 か所で投げるので、1 か所で場所を決めた。
 - **答えが変わるもの**: 誤りのコード。SR110 で振り分けていた使い手は、式の誤りを SR111、文章を SR112 で受ける。手引きには SR110 を書いた所が無かった（DESIGN 4 章の一覧を直した）。
 
 テスト: `WhatCannotBeReadTests`、コードの変わった既存のテスト 18 件。

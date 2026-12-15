@@ -352,21 +352,31 @@ public static partial class BookParser
 
         // What could not be read, by what it is (DESIGN.md §11.223): a formula (SR111), at the place on the line where its
         // reading stopped when that is one place; else the words of the line (SR110). A text says its own (SR112).
-        void Say(Statement s, SyntaxException wrong, string? code = null)
+        void Say(Statement s, SyntaxException wrong, string? code = null, (int From, int To)? keyword = null)
         {
-            var (from, to) = Place(s.Text, wrong);
+            var (from, to) = Place(s.Text, wrong, keyword);
             Said.Add((s, wrong.Inner, new Diagnostic(code ?? (wrong.Formula != null ? "SR111" : "SR110"), Severity.Error, wrong.Message, 0) { From = from, To = to }));
         }
 
-        // Where on the line the formula a reading stopped in stands: the last place it is written (a formula ends its line
-        // more often than it begins it: `col a = a`). None when it is not written there as it was read (made of the line).
-        static (int From, int To) Place(string text, SyntaxException wrong)
+        // Where on the line the reading stopped. Of a formula: the place in it, where the formula is written last on the line
+        // (a formula ends its line more often than it begins it: `col a = a`); none when it is not written there as it was
+        // read (made of the line). Of the words: the piece said wrong (a name), or the keyword no one knows. §11.223.
+        static (int From, int To) Place(string text, SyntaxException wrong, (int From, int To)? keyword)
         {
-            if (wrong.Formula is not { Length: > 0 } formula || wrong.From < 0) return (-1, -1);
             var lines = text.Split('\n');
             if (wrong.Inner >= lines.Length) return (-1, -1);
-            int at = lines[wrong.Inner].LastIndexOf(formula, StringComparison.Ordinal);
-            return at < 0 ? (-1, -1) : (at + wrong.From, at + Math.Min(wrong.To, formula.Length));
+            var line = lines[wrong.Inner];
+            if (wrong.Formula is { Length: > 0 } formula)
+            {
+                if (wrong.From < 0) return (-1, -1);
+                int at = line.LastIndexOf(formula, StringComparison.Ordinal);
+                return at < 0 ? (-1, -1) : (at + wrong.From, at + Math.Min(wrong.To, formula.Length));
+            }
+            if (wrong.Formula != null) return (-1, -1);
+            if (keyword is { } k) return k;
+            if (wrong.Written is { Length: > 0 } written && line.LastIndexOf(written, StringComparison.Ordinal) is var there and >= 0)
+                return (there, there + written.Length);
+            return (-1, -1);
         }
 
         public void Read(Statement s)
@@ -630,7 +640,8 @@ public static partial class BookParser
             }
             catch (SyntaxException ex)
             {
-                Say(s, ex);
+                // (A keyword no one knows is said at the keyword: what each block takes is the list in the message.)
+                Say(s, ex, keyword: ex.Formula == null && ex.Message.StartsWith($"unknown keyword '{keyword}'", StringComparison.Ordinal) ? (indent, indent + keyword.Length) : null);
                 // (A `format` or a `pattern` that cannot be read: its file is not read as fields instead.)
                 if (indent > 0 && _current is TableDecl unread && keyword is "format" or "pattern") unread.Unread = true;
             }
@@ -1116,7 +1127,7 @@ public static partial class BookParser
                     {
                         var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                         if (words.Length is 0 or > 2 || words.Length == 2 && words[1] is not ("asc" or "desc"))
-                            throw new SyntaxException($"write: sort COLUMN, COLUMN desc ('{part}' is not a column, with `desc` for the largest first)");
+                            throw new SyntaxException($"write: sort COLUMN, COLUMN desc ('{part}' is not a column, with `desc` for the largest first)") { Written = part };
                         sort.Add((RequireColumn(words[0]), words.Length == 2 && words[1] == "desc"));
                     }
                     table.Sort.AddRange(sort);
@@ -1859,7 +1870,7 @@ public static partial class BookParser
     {
         // (Letters of any language. And what to write for a column a file names so: DESIGN.md §11.185.)
         if (!Lexer.IsName(name)) throw new SyntaxException($"'{name}' is not a name: a name is letters (of any language), digits and _, not starting with a digit"
-            + (name.Length > 0 && !name.Contains(',') ? $". A column the file names so is given one under its table: col NAME from \"{name.Replace("\"", "\"\"")}\"" : ""));
+            + (name.Length > 0 && !name.Contains(',') ? $". A column the file names so is given one under its table: col NAME from \"{name.Replace("\"", "\"\"")}\"" : "")) { Written = name };
         return name;
     }
 

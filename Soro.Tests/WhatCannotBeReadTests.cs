@@ -42,11 +42,33 @@ public class WhatCannotBeReadTests
     }
 
     [Fact]
-    public void The_words_of_a_line_are_SR110_of_the_whole_line()
+    public void The_words_of_a_line_with_no_one_word_wrong_are_SR110_of_the_whole_line()
     {
-        var d = Error("table t\n  key a\n  sort a sideways\n  - x\n");
+        var d = Error("table t\n  key a\n  top many\n  - x\n");
         Assert.Equal(("SR110", -1, -1), (d.Code, d.From, d.To));
         Assert.DoesNotContain(" col ", d.ToString());
+    }
+
+    [Theory]
+    [InlineData("table t\n  key 長さ(cm)\n", "長さ(cm)")]
+    [InlineData("table t\n  key a\n  col b : int\n  show b, 2y\n  - x, 1\n", "2y")]
+    [InlineData("table t\n  key a\n  sort a sideways\n  - x\n", "a sideways")]
+    [InlineData("table t\n  key a\n  size 3\n  - x\n", "size")]
+    [InlineData("tabel t\n", "tabel")]
+    public void A_word_of_the_line_said_wrong_is_SR110_at_that_word(string book, string marked)
+    {
+        var d = Error(book);
+        Assert.Equal("SR110", d.Code);
+        Assert.True(d.From >= 0, d.ToString());
+        Assert.Equal(marked, Marked(book, d));
+    }
+
+    [Fact]
+    public void A_keyword_is_placed_at_itself_though_it_is_written_again_after()
+    {
+        const string book = "table t\n  key a\n  size size\n  - x\n";
+        var d = Error(book);
+        Assert.Equal((2, 6), (d.From, d.To));
     }
 
     [Fact]
