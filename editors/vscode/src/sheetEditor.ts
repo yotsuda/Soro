@@ -88,8 +88,27 @@ export class SheetEditor implements vscode.CustomEditorProvider<SheetDocument> {
         const written = (): void => {
             if (timer) clearTimeout(timer);
             timer = setTimeout(async () => {
-                const answer = await this.ask<(Answer & { stale?: undefined }) | { ok: false; stale: true; grew: boolean } | null>('reload', document);
-                if (answer?.stale) {
+                const answer = await this.ask<(Answer & { stale?: undefined }) | { ok: false; stale: true; grew: boolean; typed?: string | null } | null>('reload', document);
+                if (answer?.stale && !answer.grew) {
+                    // Written over otherwise: what was not changed here is no longer where it was in the file, and what was
+                    // changed here cannot be saved, over it or under another name. What is left of it: the rows written
+                    // here, to copy, revert, and paste again (DESIGN.md §11.211).
+                    const message = t('{0} was changed on the disk by another program. What you changed here cannot be saved, over it or under another name: copy the rows you changed, revert the file to read it as it now is, and paste them again.', path.basename(uri.fsPath));
+                    for (const panel of document.panels) panel.post({ type: 'say', bad: true, message });
+                    const copy = t('Copy Changed Rows'), revert = t('Revert');
+                    const typed = answer.typed;
+                    const picked = await vscode.window.showWarningMessage(message, ...(typed ? [copy, revert] : [revert]));
+                    if (picked === copy && typed) {
+                        await vscode.env.clipboard.writeText(typed);
+                        const rows = typed.split('\n').length - 1;
+                        const next = await vscode.window.showInformationMessage(t('{0} rows changed here were copied. Revert the file now?', rows), revert);
+                        if (next !== revert) return;
+                    }
+                    else if (picked !== revert) return;
+                    await vscode.commands.executeCommand('vscode.openWith', uri, SheetEditor.viewType);
+                    await vscode.commands.executeCommand('workbench.action.files.revert');
+                }
+                else if (answer?.stale) {
                     // Changed here too: a save would write pieces of the two files, and is refused; the reader decides. As
                     // VS Code asks of a text: read the file as it now is (what was changed here is lost), or save under
                     // another name; and, of a file only written on at its end (a log), write over it (what was written on

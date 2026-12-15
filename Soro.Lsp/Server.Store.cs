@@ -484,10 +484,17 @@ public sealed partial class Server
     /// <summary>
     /// Reads the file again when it changed on the disk and nothing is changed here; `ok` says whether it was read again.
     /// With changes here, `stale`: they cannot be saved over what the other wrote (CsvStore.Changed), and the reader is told.
+    /// Unless it only wrote on at the end (`grew`: saved under another name, or over it), they cannot be saved at all: then
+    /// `typed`, the rows written here, to copy before reverting (DESIGN.md §11.211).
     /// </summary>
     [JsonRpcMethod("soro/store/reload")]
     public Task<object?> StoreReload(JsonElement p) => InTurn(p, store =>
-        store.Reload() ? Changed(store, true, "") : store.IsChanged && store.Stale ? new { ok = false, stale = true, grew = store.OnlyGrew } : Changed(store, false, ""));
+    {
+        if (store.Reload()) return Changed(store, true, "");
+        if (!store.IsChanged || !store.Stale) return Changed(store, false, "");
+        bool grew = store.OnlyGrew;
+        return new { ok = false, stale = true, grew, typed = grew ? null : store.Typed(64 << 20) };
+    });
 
     /// <summary>The row written on a line of the file (from 0), -1 when the line has none.</summary>
     [JsonRpcMethod("soro/store/rowAt")]

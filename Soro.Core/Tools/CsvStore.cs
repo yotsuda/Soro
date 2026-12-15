@@ -563,10 +563,15 @@ public sealed partial class CsvStore
             if (_group != null) _group.AddRange(made); else Done(made);
             return new SheetChange(true, change.Message, []);
         }
-        if (Broken(from + 1, count))
-            for (int i = 0; i < count; i++)
+        // (Rows came or went: the rows before and after them that are the same stay as they are; those between are written.)
+        var was = sheet.Tree.From(1).Select(r => r.Text).ToArray();
+        int head = 0, tail = 0;
+        while (head < count && head < records.Length && was[head] == records[head]) head++;
+        while (tail < count - head && tail < records.Length - head && was[count - 1 - tail] == records[records.Length - 1 - tail]) tail++;
+        if (Broken(from + 1 + head, count - head - tail))
+            for (int i = head; i < count - tail; i++)
                 if (Broken(from + 1 + i, 1)) return SheetChange.Refuse(Refused(from + i));
-        return Replace(from, count, records, change.Message);
+        return Replace(from + head, count - head - tail, records[head..(records.Length - tail)], change.Message);
     }
 
     // Some rows given in place of others (their count may be another).
@@ -983,7 +988,27 @@ public sealed partial class CsvStore
     }
 
     /// <summary>Said when the file was written by something else after it was read here, and so it is not saved.</summary>
-    public const string Changed = "The file was changed on the disk by another program after it was opened here: nothing was written, as what is written would be pieces of the two. Save it under another name if you can, or revert it to see what the other wrote.";
+    public const string Changed = "The file was changed on the disk by another program after it was opened here: nothing was written, as what is written would be pieces of the two. Revert it to see what the other wrote (copy the rows you changed first, to paste them again); if the other only wrote on at its end, it can be saved under another name.";
+
+    /// <summary>
+    /// The rows written here (typed, pasted, changed), in the order of the file, as CSV text: what is left of the changes
+    /// when the file was written over by another and they cannot be saved (see Changed), to be pasted again into the file
+    /// as it now is. Null when there are none, or more than <paramref name="most"/> characters. DESIGN.md §11.211.
+    /// </summary>
+    public string? Typed(int most)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var piece in _pieces)
+            if (piece.Added != null)
+                foreach (var record in piece.Added)
+                {
+                    sb.Append(record);
+                    // (The file is another now: its line breaks are not read from it.)
+                    if (!record.EndsWith('\n')) sb.Append('\n');
+                    if (sb.Length > most) return null;
+                }
+        return sb.Length == 0 ? null : sb.ToString();
+    }
 
     // The records nobody changed are copied from the file where they were when it was read: written over meanwhile by
     // something else, it no longer holds them there, and what would be written is pieces of the two. Written on only at

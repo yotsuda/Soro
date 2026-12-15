@@ -210,6 +210,27 @@ public class CsvStoreTests
     }
 
     [Fact]
+    public void Of_a_file_written_over_by_another_the_rows_changed_here_are_what_is_left_to_copy()
+    {
+        // Written over (not only on at its end): saved neither over it nor under another name; the rows typed here are
+        // all that is kept of the changes, to be pasted again into the file as it now is. (DESIGN.md §11.211.)
+        var path = Path.Combine(TestDirs.New(), "a.csv");
+        File.WriteAllText(path, "id,name\n1,apple\n2,pear\n3,fig\n");
+        var store = CsvStore.Open(path);
+        Assert.Null(store.Typed(1000));
+        Assert.True(store.SetCell(1, 1, "洋梨").Ok);
+        Assert.True(store.Paste(3, 0, "4\tkiwi").Ok);
+        File.WriteAllText(path, "id,name\n9,other\n");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+        Assert.True(store.Stale);
+        Assert.False(store.OnlyGrew);
+        Assert.Equal("2,洋梨\n4,kiwi\n", store.Typed(1000));
+        Assert.Null(store.Typed(5));                                  // more than is given: none
+        var other = Path.Combine(Path.GetDirectoryName(path)!, "b.csv");
+        Assert.Contains("copy the rows you changed first", Assert.Throws<IOException>(() => store.Save(other)).Message);
+    }
+
+    [Fact]
     public void Rows_with_bytes_that_are_no_characters_keep_them_when_others_beside_them_change()
     {
         // A cell typed, a block pasted, a word replaced everywhere: the rows that change are written anew, and only those.

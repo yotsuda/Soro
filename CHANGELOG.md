@@ -22,6 +22,8 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[book]` `first(t … after 時刻)` and `last(…)` over a table whose rows are not in time order no longer go over every
   row after for every row that asks. Rows taken out here and there from the preview under a filter, and Replace All
   under a filter, are made in one pass.
+- `[csv]` A file another program wrote over (not only on at its end) while it was changed in the grid offered Save As,
+  which could not save it either: it offers to copy the rows changed here, to paste them again after reverting.
 - `[csv]` A change of cells writes anew only the rows that change: a byte of the file that is no character (a log may
   hold a few) stayed only when nothing near it was changed; it now stays when its own row is not. Its own row, changed,
   is refused, with its number.
