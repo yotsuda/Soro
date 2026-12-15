@@ -41,8 +41,18 @@ public sealed partial class Workbook
             if (told != null) told[key] = self;
             foreach (var t in then) if (t.Text is { Length: > 0 }) next.Enqueue((t.Text, t.Home));
         }
-        void Column(TableData t, string column, Formula f) =>
-            Add($"col {t.Name}.{column}", Code($"{t.Name}.{column}"), $"{Code($"{t.Name}.{column}")} = {Code(f.Text)}", (f.Text, t));
+        // (A column of a table of several sources is a formula of each: `all.took`: `app = took`, `web = ms * 1ms`.)
+        bool Column(TableData t, string column)
+        {
+            if (t.Lookup(column)?.Decl is not { } decl) return false;
+            string name = Code($"{t.Name}.{column}");
+            if (decl.Formula is { } f) Add($"col {t.Name}.{column}", name, $"{name} = {Code(f.Text)}", (f.Text, t));
+            else if (decl.ByPart is { Count: > 0 } parts && t.Decl.Parts.Count == parts.Count)
+                Add($"col {t.Name}.{column}", name, $"{name}: {string.Join(", ", t.Decl.Parts.Zip(parts, (p, g) => Code($"{p.Alias} = {g.Text}")))}",
+                    [.. t.Decl.Parts.Zip(parts, (p, g) => ((string?)g.Text, p.IsFile ? null : FindTable(p.Source)))]);
+            else return false;
+            return true;
+        }
         while (next.Count > 0 && !more)
         {
             var (text, home) = next.Dequeue();
@@ -53,7 +63,7 @@ public sealed partial class Workbook
             {
                 if (FindTable(head) is { } table)
                 {
-                    if (member != null && table.Lookup(member) is { Decl.Formula: { } f }) Column(table, member, f);
+                    if (member != null) Column(table, member);
                     var d = table.Decl;
                     // (Where its rows come from, as the book names it: another table, those it joins, what it keeps.)
                     string from = string.Join(" ", new[] { d.SourceTable, d.LinesOf }.Concat(d.Parts.Where(p => !p.IsFile).Select(p => p.Source)).Concat(d.Joins.Select(j => j.Table)).OfType<string>());
@@ -79,8 +89,9 @@ public sealed partial class Workbook
                         (chart.Source, null), (string.Join(" ", chart.Fits), null), (string.Join(" ", chart.Values.Concat(chart.Lines).Append(chart.X ?? "")), FindTable(chart.Source)));
                 else if (AllChecks().FirstOrDefault(c => c.Check.Name == head) is { Check: { } check } named)
                     Add($"check {head}", $"check {Code(head)}", $"check {Code(head)}: {Code(check.Formula.Text)}", (check.Formula.Text, named.Table == null ? null : FindTable(named.Table)));
-                else if (member == null && near.FirstOrDefault(t => t.Lookup(head) is { Decl.Formula: not null }) is { } at)
-                    Column(at, head, at.Lookup(head)!.Decl!.Formula!);
+                else if (member == null)
+                    foreach (var t in near)
+                        if (Column(t, head)) break;
             }
         }
         foreach (var (there, names) in before) items.Add($"{string.Join(", ", names)}: see note {there}");

@@ -470,6 +470,11 @@
           "default": false,
           "markdownDescription": "%config.exportCsvGuardFormulas%"
         },
+        "soro.export.pageEvidence": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%config.exportPageEvidence%"
+        },
         "soro.export.pageSources": {
           "type": "boolean",
           "default": false,

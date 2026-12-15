@@ -30,6 +30,7 @@ public static class PageHtml
         tr { break-inside: avoid; }
         code { font-family: Consolas, 'Cascadia Mono', Menlo, monospace; font-size: .92em; background: #f4f4f4; padding: 0 .2em; }
         pre { background: #f4f4f4; padding: .6em .8em; overflow-x: auto; break-inside: avoid; }
+        p:has(+ pre) { break-after: avoid; }
         pre code { background: none; padding: 0; }
         blockquote { margin: .8em 0; padding: 0 1em; border-left: 3px solid #ccc; color: #444; }
         figure { margin: 1em 0; break-inside: avoid; }

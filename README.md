@@ -352,7 +352,7 @@ Soro uses the language VS Code uses (Japanese with the Japanese language pack). 
   - `soro query BOOK.soro QUERY`: rows, or an expression
   - `soro inspect FILE.csv`: what each column of a CSV file holds
   - `soro export BOOK.soro [OUT.xlsx]`: an Excel workbook that calculates the same
-  - `soro export BOOK.soro [OUT] --tab NAME`: one tab alone, a page as Markdown (or, by `OUT`, `.html` or `.pdf`) or a table as CSV (`--sources`: each number a page quotes with a footnote of what it was worked out from)
+  - `soro export BOOK.soro [OUT] --tab NAME`: one tab alone, a page as Markdown (or, by `OUT`, `.html` or `.pdf`) or a table as CSV (`--sources`: each number a page quotes with a footnote of what it was worked out from; `--evidence`: after the page, the rows it rests on as their files have them)
   - `soro solve BOOK.soro [NAME]`: solve a `solve` block and write the values into the book
 
 The language server, the MCP server and the command line use the server garbage collector: a large

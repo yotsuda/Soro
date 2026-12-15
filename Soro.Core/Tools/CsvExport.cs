@@ -69,9 +69,13 @@ public static class CsvExport
     /// numbered in the order they stand, the same question the same footnote; the footnotes after the texts. For a reader
     /// who has not the book to put the cursor on a number in (DESIGN.md §11.230).
     /// </param>
-    public static string Page(Workbook wb, Syntax.PageDecl page, bool sources = false)
+    /// <param name="evidence">
+    /// After the texts, the rows the page rests on as their files have them, with the lines around them (<see cref="Workbook.Evidence"/>).
+    /// </param>
+    public static string Page(Workbook wb, Syntax.PageDecl page, bool sources = false, bool evidence = false)
     {
-        if (!sources) return string.Join("\n\n", page.Texts.Select(t => wb.EmbedForReaders(t.Text).Trim('\n'))) + "\n";
+        string after = evidence ? "\n\n" + wb.Evidence().TrimEnd('\n') : "";
+        if (!sources) return string.Join("\n\n", page.Texts.Select(t => wb.EmbedForReaders(t.Text).Trim('\n'))) + after + "\n";
         var marks = new Dictionary<string, int>(StringComparer.Ordinal);
         var notes = new List<string>();
         var told = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -85,6 +89,7 @@ public static class CsvExport
             return $"[^{n}]";
         }
         string body = string.Join("\n\n", page.Texts.Select(t => wb.EmbedForReaders(t.Text, Note).Trim('\n')));
+        body += after;
         return notes.Count == 0 ? body + "\n" : $"{body}\n\n{string.Join("\n", notes)}\n";
     }
 

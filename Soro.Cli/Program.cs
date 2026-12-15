@@ -21,7 +21,9 @@ const string usage = """
                                         a table or a view as a CSV file of its values (default: BOOK-NAME.md, BOOK-NAME.csv)
                                         (--attach-charts: the page links no picture; each chart's PNG is listed
                                         to attach to a message, as in Slack; --sources: each number the page
-                                        quotes has a footnote of what it was worked out from, to the files)
+                                        quotes has a footnote of what it was worked out from, to the files;
+                                        --evidence: after the page, the rows it rests on, marked or failing a
+                                        check, as their files have them, with the lines around them)
     soro solve BOOK.soro [NAME] [--dry]  solve a `solve` block: the values found are written into the book (--dry: shown only)
     soro --version
 
@@ -48,7 +50,7 @@ if (args is ["--version"])
     "explain" => (2, 2, [("--in", true)]),
     "query" => (2, 2, [("--in", true), ("--places", false)]),
     "inspect" => (1, 1, []),
-    "export" => (1, 2, [("--force", false), ("--tab", true), ("--attach-charts", false), ("--sources", false)]),
+    "export" => (1, 2, [("--force", false), ("--tab", true), ("--attach-charts", false), ("--sources", false), ("--evidence", false)]),
     "solve" => (1, 2, [("--dry", false)]),
     _ => null,
 };
@@ -117,7 +119,7 @@ try
             var to = Path.GetFullPath(given.ElementAtOrDefault(1) ?? TabExport.PathOf(of, file, tab!));
             // (A page also as one HTML file, or a PDF printed by a browser of the machine: by the output's end. §11.204.)
             if (!(page ? TabExport.PageKinds : [".csv"]).Any(k => to.EndsWith(k, StringComparison.OrdinalIgnoreCase))) { Console.Error.WriteLine($"Not exported: '{tab}' is a {(page ? "page: the output must be an .md, .html or .pdf file" : "table: the output must be a .csv file")}, not {Path.GetFileName(to)}."); return 2; }
-            var written = TabExport.Write(of, file, tab!, to, said.ContainsKey("--force"), painter: Soro.Charts.ChartPicture.Paint, attachCharts: said.ContainsKey("--attach-charts"), sources: said.ContainsKey("--sources"));
+            var written = TabExport.Write(of, file, tab!, to, said.ContainsKey("--force"), painter: Soro.Charts.ChartPicture.Paint, attachCharts: said.ContainsKey("--attach-charts"), sources: said.ContainsKey("--sources"), evidence: said.ContainsKey("--evidence"));
             if (written.Exists != null) { Console.Error.WriteLine(Exported.NotOurs(written.Exists) + " Give --force to write over it."); return 1; }
             if (written.Path == null) { Console.Error.WriteLine($"Not exported: {written.Error}"); return 1; }
             string kind = Path.GetExtension(to).ToLowerInvariant() switch { ".pdf" => "PDF", ".html" or ".htm" => "HTML", _ => "Markdown" };
@@ -129,7 +131,7 @@ try
         }
         // (What is written is a workbook, and only a workbook is written over: `export book.soro data.csv --force` put one
         // where the data was.)
-        if (said.ContainsKey("--attach-charts") || said.ContainsKey("--sources")) { Console.Error.WriteLine($"Not exported: {(said.ContainsKey("--sources") ? "--sources" : "--attach-charts")} is of a page written alone: say which with --tab."); return 2; }
+        if (new[] { "--attach-charts", "--sources", "--evidence" }.FirstOrDefault(said.ContainsKey) is { } pageOnly) { Console.Error.WriteLine($"Not exported: {pageOnly} is of a page written alone: say which with --tab."); return 2; }
         var target = Path.GetFullPath(given.ElementAtOrDefault(1) ?? Path.ChangeExtension(file, ".xlsx"));
         if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) { Console.Error.WriteLine($"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)}."); return 2; }
         if (!said.ContainsKey("--force") && !Exported.MayWrite(target)) { Console.Error.WriteLine(Exported.NotOurs(target) + " Give --force to write over it."); return 1; }

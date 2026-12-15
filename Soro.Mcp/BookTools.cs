@@ -359,12 +359,13 @@ public static class BookTools
         [Description("One tab of the book, written alone: the name of a page (as Markdown), or of a table or a view (as CSV). Left out: the whole book as a workbook. With an `output` that ends in .md, .html or .pdf it may be left out when the book has one page.")] string? tab = null,
         [Description("Of a page as Markdown: the charts' pictures are still written beside it, but the page links none; it keeps the line that names each chart (`**chart: NAME** (bar)`), and the answer gives each chart's PNG to attach. For a message with files attached, as in Slack, where a picture linked in the text would show as a path of this machine.")] bool attachCharts = false,
         [Description("Of a page: each number, table and claim it quotes gets a footnote that says what it was worked out from: the formula as the book writes it, the values, columns and fits that formula names, and the tables to the files they read, with their rows. For a reader without Soro who wants to see where a number came from (a manager, a reviewer). Of Markdown, HTML and PDF.")] bool sources = false,
+        [Description("Of a page: after it, a section `## Evidence` with the rows it rests on, for one who reads it without the book (a developer a case is escalated to): the files read and their rows, how the checks stand, and each row the book marks (`mark`) and each a check does not hold for, as its file has it, with its place (`app.log:10`), why it is there, and 2 lines before and after; a row of a pair from where it began to where it ended. Mark the rows that matter before exporting.")] bool evidence = false,
         CancellationToken cancel = default)
         => await OutsideRoots(server, output ?? Path.ChangeExtension(path, ".xlsx"), cancel) ?? Reported("soro_export", () =>
     {
         if (!File.Exists(path)) return Failed($"No book at {path}.");
         // (What is written is a workbook, and only a workbook is written over: not a file of another kind by mistake.)
-        if (tab != null || attachCharts || sources || TabExport.PageKinds.Any(k => output?.EndsWith(k, StringComparison.OrdinalIgnoreCase) == true)) return ExportTab(path, tab, output, overwrite, attachCharts, sources);
+        if (tab != null || attachCharts || sources || evidence || TabExport.PageKinds.Any(k => output?.EndsWith(k, StringComparison.OrdinalIgnoreCase) == true)) return ExportTab(path, tab, output, overwrite, attachCharts, sources, evidence);
         var target = Path.GetFullPath(output ?? Path.ChangeExtension(path, ".xlsx"));
         if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) return Failed($"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)} (one tab alone, a page as .md, .html or .pdf, or a table as .csv: say which with `tab`).");
         if (!overwrite && !Exported.MayWrite(target)) return Failed($"Not exported: {Exported.NotOurs(target)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.");
@@ -385,7 +386,7 @@ public static class BookTools
 
     // One tab written alone: a page as Markdown, with the Markdown in the answer (it is what is sent on); a table or a
     // view as a CSV file. (Soro-Lab F0009.)
-    public static string ExportTab(string path, string? tab, string? output, bool overwrite, bool attachCharts = false, bool sources = false)
+    public static string ExportTab(string path, string? tab, string? output, bool overwrite, bool attachCharts = false, bool sources = false, bool evidence = false)
     {
         var book = Workbook.Load(path);
         var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
@@ -401,12 +402,12 @@ public static class BookTools
         var target = Path.GetFullPath(output ?? TabExport.PathOf(book, path, tab));
         if (!(page ? TabExport.PageKinds : [".csv"]).Any(k => target.EndsWith(k, StringComparison.OrdinalIgnoreCase)))
             return Failed($"Not exported: '{tab}' is a {(page ? "page: the output must be an .md file (Markdown), .html (one HTML file) or .pdf" : "table, written as its values: the output must be a .csv file")}, not {Path.GetFileName(target)}.");
-        var written = TabExport.Write(book, path, tab, target, overwrite, painter: Soro.Charts.ChartPicture.Paint, attachCharts: attachCharts, sources: sources);
+        var written = TabExport.Write(book, path, tab, target, overwrite, painter: Soro.Charts.ChartPicture.Paint, attachCharts: attachCharts, sources: sources, evidence: evidence);
         if (written.Exists != null) return Failed($"Not exported: {Exported.NotOurs(written.Exists)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.");
         if (written.Path == null) return Failed($"Not exported: {written.Error}");
         if (!written.Page) return $"Written: {written.Path} ({written.Rows:N0} rows of '{tab}', as values)";
         string kind = Path.GetExtension(target).ToLowerInvariant() switch { ".pdf" => "PDF", ".html" or ".htm" => "one HTML file, its charts drawn in it", _ => "Markdown" };
-        var said = new System.Text.StringBuilder($"Written: {written.Path} (the page '{tab}' as {kind}, what it quotes put in{(sources ? ", each with a footnote of what it was worked out from" : "")})");
+        var said = new System.Text.StringBuilder($"Written: {written.Path} (the page '{tab}' as {kind}, what it quotes put in{(sources ? ", each with a footnote of what it was worked out from" : "")}{(evidence ? ", and after it the rows it rests on" : "")})");
         if (attachCharts)
             said.Append(written.Charts.Count == 0 ? "\nNo chart of the page was drawn: nothing to attach."
                     : "\nThe charts to attach, each with the name the page gives it in its `**chart: NAME**` line:")

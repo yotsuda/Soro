@@ -834,7 +834,11 @@ are and where to look.
    one file with its charts in it). For a reader who will ask "where does this number come from"
    (a manager, a reviewer, a developer the case is passed to): `sources: true`, and each number,
    table and claim the page quotes gets a footnote of what it was worked out from, the formulas as
-   the book writes them down to the files read, with their rows.
+   the book writes them down to the files read, with their rows. For one the case is escalated to,
+   who reads lines, not the book (a developer): `evidence: true`, and after the page come the rows
+   it rests on, each as its file has it with 2 lines around it, under its place (`app.log:10`):
+   every row a `mark` marks, every row a check does not hold for, a row of a pair from where it
+   began to where it ended. So `mark` the rows that matter before exporting (40 at most are shown).
 5. **To post it to a chat** (Slack, or any chat that takes Markdown and attached files): `soro_export`
    with `tab` and `attachCharts: true`. The page then links no picture (a chat would show the path
    of this machine); it keeps the line that names each chart, `**chart: NAME** (bar)`, over its
@@ -858,7 +862,8 @@ are and where to look.
   that ends in `.pdf`, the page printed to PDF by a browser of the machine; `.html`, one HTML file with
   its charts drawn in it. With `attachCharts: true` (a page as Markdown), the charts to attach to a
   chat message, not linked in the page ("Presenting what you found", 5). With `sources: true`, a footnote
-  to each quote of what it was worked out from (Markdown, HTML and PDF). A table or a view as CSV,
+  to each quote of what it was worked out from; with `evidence: true`, after the page the rows it
+  rests on, as their files have them (Markdown, HTML and PDF). A table or a view as CSV,
   its values.
 - The book itself (`.soro`) is the plain-text record: what was asked, how it is calculated, what
   was found (`check`, `mark`, `note`). Point the user to its preview in VS Code.

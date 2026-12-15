@@ -8,6 +8,13 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[export]` **A page with its evidence**: `soro_export` with `evidence: true` (`soro export --tab NAME --evidence`, the
+  setting `soro.export.pageEvidence`) puts after the page what it rests on, for one who reads lines and not the book:
+  the files read, how the checks stand, and each row the book marks and each a check does not hold for (one at the
+  margin, `count(T where …) = 0` or `all(…)`, by the rows it counted), as its file has it, under its place
+  (`app.log:10`) and why it is there, with 2 lines before and after; a stack trace under a row is the row's; a row of a
+  pair from where it began to where it ended. A row of a sheet, of a table that masks a column, or of no file, by its
+  cells. 40 rows at most.
 - `[export]` **A page with its sources**: `soro_export` with `sources: true` (`soro export --tab NAME --sources`, the
   setting `soro.export.pageSources` in VS Code) gives each number, table and claim a page quotes a footnote of what it
   was worked out from: the formula as the book writes it, the values, columns, fits and checks it names, and the tables
