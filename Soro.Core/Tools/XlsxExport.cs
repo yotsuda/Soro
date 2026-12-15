@@ -80,7 +80,6 @@ public static partial class XlsxExport
         {
             if (t.Columns.Count == 0) { notes.Add($"'{t.Name}' has no columns (its file was not read): it is left out."); continue; }
             var sheet = new Sheet(notes, t.Name);
-            var formats = t.Columns.Select(c => styles.For(Format(wb, t, c))).ToList();
 
             // What each column's cells are: a formula for every row, or values.
             var columnFormulas = new string?[t.Columns.Count];
@@ -106,6 +105,14 @@ public static partial class XlsxExport
                     notes.Add($"'{t.Name}.{column.Name}' is written as values, not as a formula: {e.Message}.");
                 }
             }
+            // (Lengths of time beside numbers in s: all numbers in s, as formulas over the column take them, and as a
+            // formula over such a column makes them. DESIGN.md §11.205.)
+            var inUnit = t.Columns.Select(column => formulas.CountedUnit(t, column)).ToList();
+            Value Written(int c, Value v) => inUnit[c] is { } unit ? ExcelFormula.InUnit(v, unit) : v;
+            var formats = t.Columns.Select((column, c) => styles.For(Format(wb, t, column, v => Written(c, v)))).ToList();
+            for (int c = 0; c < t.Columns.Count; c++)
+                if (inUnit[c] is { } unit && columnFormulas[c] == null)
+                    notes.Add($"'{t.Name}.{t.Columns[c].Name}' holds lengths of time beside numbers in {unit}: the lengths are written as numbers in {unit} too, as Soro takes them where they meet. `: {unit}` or `: timespan` on the column makes them one.");
 
             sheet.Row(t.Columns.Select(c => Cell.Text(ColumnName(t, c.Name), Styles.Header)));
             bool totals = t.Totals.Count > 0;
@@ -118,13 +125,17 @@ public static partial class XlsxExport
             if (fits < rowCount) notes.Add($"'{t.Name}' has {rowCount:N0} rows, more than a sheet holds: the first {fits:N0} are written.");
             // (A number of more digits than Excel keeps, the first of each column: said, not changed. DESIGN.md §11.194.)
             var rounded = new string?[t.Columns.Count];
+            // (Cells of a formula the book could not calculate, the first of each column and how many: Excel calculates
+            // them anyway, an empty cell 0 there. Said. DESIGN.md §11.207.)
+            var failed = new (ErrorValue First, int Count)?[t.Columns.Count];
             for (int i = 0; i < fits; i++)
             {
                 int r = written?[i] ?? i;
                 sheet.Row(t.Columns.Select((column, c) =>
                 {
-                    var value = wb.GetCell(t, r, column);
+                    var value = Written(c, wb.GetCell(t, r, column));
                     if (columnFormulas[c] != null) formulaCount++;
+                    if (columnFormulas[c] != null && value is ErrorValue error) failed[c] = (failed[c]?.First ?? error, (failed[c]?.Count ?? 0) + 1);
                     if (rounded[c] == null && value is NumberValue n && Workbook.PastExcelDigits(n.N)) rounded[c] = n.N.ToString(CultureInfo.InvariantCulture);
                     // (Of significant figures: the places depend on the number, so each cell its own format. §11.202.)
                     int style = Workbook.DigitsOf(t, column) is { Sig: true } sig && value is NumberValue sn ? styles.For(DigitsFormat(sn, sig)) : formats[c];
@@ -138,6 +149,9 @@ public static partial class XlsxExport
                     if (t.Find(name) is { Raw: { } raw } column && Enumerable.Range(0, t.RowCount).Where(r => wb.IsExcluded(t, r, column)).ToList() is { Count: > 0 } left)
                         notes.Add($"'{t.Name}.{name}': {(left.Count == 1 ? "1 cell is" : $"{left.Count} cells are")} written empty, as the book leaves {(left.Count == 1 ? "it" : "them")} out ({string.Join(", ", left.Take(5).Select(r => raw[r]))}{(left.Count > 5 ? ", …" : "")}): {e.Reason}.");
             for (int c = 0; c < t.Columns.Count; c++)
+                if (failed[c] is { First: var first, Count: var count })
+                    notes.Add($"'{t.Name}.{t.Columns[c].Name}': {(count == 1 ? "1 cell is" : $"{count:N0} cells are")} an error in the book ({first.Code}: {first.Message}), and Excel calculates {(count == 1 ? "it" : "them")} anyway (an empty cell is 0 there): what Excel shows there is not the book's.");
+            for (int c = 0; c < t.Columns.Count; c++)
                 if (rounded[c] is { } one)
                     notes.Add($"'{t.Name}.{t.Columns[c].Name}' has numbers of more than 15 digits ({one}): Excel keeps 15, and shows them rounded. If they are ids, `col {t.Columns[c].Name} : text` in the book writes them as they are.");
             // An Excel table has at least one row of data.
@@ -150,7 +164,7 @@ public static partial class XlsxExport
                     if (t.Totals.TryGetValue(column.Name, out var total))
                     {
                         formulaCount++;
-                        return Cell.Of(wb, total, styles.Bold(formats[c]), $"SUBTOTAL(109,{tableNames[t]}[{ExcelFormula.Name(ColumnName(t, column.Name))}])");
+                        return Cell.Of(wb, Written(c, total), styles.Bold(formats[c]), $"SUBTOTAL(109,{tableNames[t]}[{ExcelFormula.Name(ColumnName(t, column.Name))}])");
                     }
                     return c == 0 ? Cell.Text("total", Styles.Header) : Cell.Blank;
                 }));
@@ -228,6 +242,8 @@ public static partial class XlsxExport
                 string? formula = null;
                 try { formula = Entered(formulas, formulas.ForValue(v.Formula)); formulaCount++; }
                 catch (NotSupportedException e) { notes.Add($"The value '{v.Name}' is written as a value, not as a formula: {e.Message}."); }
+                if (formula != null && value is ErrorValue failed)
+                    notes.Add($"The value '{v.Name}' is an error in the book ({failed.Code}: {failed.Message}), and Excel calculates it anyway (an empty cell is 0 there): what Excel shows there is not the book's.");
                 defined.Add((valueNames[v.Name], $"'{sheetName.Replace("'", "''")}'!$B${sheet.Count + 1}"));
                 sheet.Row([Cell.Text(v.Name), Cell.Of(wb, value, styles.For(Format(value, true)), formula), Cell.Text(v.Formula.Text)]);
             }
@@ -273,17 +289,17 @@ public static partial class XlsxExport
         return n.Percent ? pattern + "%" : n.Unit.IsNone || n.Unit.IsAny ? pattern : pattern + $"\" {n.Unit.ToString().Replace("\"", "")}\"";
     }
 
-    static string? Format(Workbook wb, TableData t, Column c)
+    static string? Format(Workbook wb, TableData t, Column c, Func<Value, Value> written)
     {
         // (So many places after the point, when the table says: as Soro shows it. DESIGN.md §11.202.)
         if (Workbook.DigitsOf(t, c) is { Sig: false } places)
             for (int r = 0; r < Math.Min(t.RowCount, 200); r++)
-                if (wb.GetCell(t, r, c) is NumberValue n) return DigitsFormat(n, places);
+                if (written(wb.GetCell(t, r, c)) is NumberValue n) return DigitsFormat(n, places);
         Value? first = null;
         bool whole = true;
         for (int r = 0; r < Math.Min(t.RowCount, 200); r++)
         {
-            var v = wb.GetCell(t, r, c);
+            var v = written(wb.GetCell(t, r, c));
             if (v is EmptyValue or ErrorValue) continue;
             first ??= v;
             if (v is NumberValue n && n.N != decimal.Truncate(n.N)) whole = false;

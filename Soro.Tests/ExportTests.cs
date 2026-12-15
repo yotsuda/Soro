@@ -125,6 +125,18 @@ public class ExportTests
         Assert.Contains("y = 1.9 s/m × x + 0 s (r = 0.9812, n = 4)", Sheet(parts, "values").Descendants(Main + "t").Select(t => t.Value));
     }
 
+    // An empty cell is no 0 in Soro (SR301), and is in Excel: a formula the book could not calculate is calculated
+    // there anyway. Said, column by column and of a value (DESIGN.md §11.207).
+    [Fact]
+    public void A_formula_the_book_could_not_calculate_is_said_as_Excel_calculates_it_anyway()
+    {
+        var (result, _) = ExportBook("table 点\n  col k : int\n  col a : number\n  col b = a * 2\n  - 1, 1\n  - 2,\n  - 3,\n\nvalue s = sum(点.b)\n");
+        Assert.Contains(result.Notes, n => n.StartsWith("'点.b': 2 cells are an error in the book (SR301") && n.Contains("an empty cell is 0 there"));
+        Assert.Contains(result.Notes, n => n.StartsWith("The value 's' is an error in the book"));
+        var (clean, _) = ExportBook("table 点\n  col a : number\n  col b = a * 2\n  - 1\n");
+        Assert.DoesNotContain(clean.Notes, n => n.Contains("an error in the book"));
+    }
+
     // Excel takes column names that differ only in capitals for one, and did not open a workbook with t2 and T2.
     [Fact]
     public void Columns_whose_names_differ_only_in_capitals_are_two_in_the_workbook()

@@ -74,19 +74,58 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         _ => (Time.Plain, 0),
     };
 
-    (Time Kind, decimal Per) KindOf(TableData t, Column c)
+    (Time Kind, decimal Per) KindOf(TableData t, Column c) => Holds(t, c) is var h ? (h.Kind, h.Per) : default;
+
+    /// <summary>
+    /// The unit of time a column of lengths of time beside numbers in one unit of time is written in (an untyped
+    /// `a + (b ?? 0s)`: a number in s where b is there, a length of time where it is not), or null of any other column.
+    /// Soro takes the one for the other (DESIGN.md §11.187); Excel has days for the one and the number for the other, so
+    /// the lengths are written as numbers in that unit, and formulas over the column take it as such. §11.205.
+    /// </summary>
+    public Unit? CountedUnit(TableData t, Column c) => Holds(t, c).Counted;
+
+    /// <summary>A length of time as a number in a unit of time (s, ms, min, h, d); anything else as it is.</summary>
+    public static Value InUnit(Value v, Unit unit) =>
+        v is SpanValue span && Workbook.SecondsPer(unit) is { } per ? new NumberValue((decimal)(span.S.Ticks / (double)TimeSpan.TicksPerSecond / (double)per), unit) : v;
+
+    readonly Dictionary<(TableData, Column), (Time Kind, decimal Per, Unit? Counted)> _holds = [];
+
+    // What a column holds, as its first value says; of lengths of time and numbers of seconds, every row's, as they may
+    // be both (see CountedUnit), or numbers in two units of time (not known: no formula reads the column).
+    (Time Kind, decimal Per, Unit? Counted) Holds(TableData t, Column c)
     {
-        for (int r = 0; r < Math.Min(t.RowCount, 50); r++)
-            if (wb.GetCell(t, r, c) is var v && v is not (EmptyValue or ErrorValue)) return KindOf(v);
-        return c.Type.Kind switch
+        if (_holds.TryGetValue((t, c), out var known)) return known;
+        (Time Kind, decimal Per)? first = null;
+        Unit? counted = null;
+        bool span = false, other = false;
+        for (int r = 0; r < t.RowCount; r++)
         {
-            TypeKind.TimeSpan => (Time.Span, 0),
-            TypeKind.Date or TypeKind.DateTime => (Time.Moment, 0),
-            TypeKind.Unit => Workbook.SecondsPer(c.Type.Unit!) is { } per ? (Time.Counted, per) : (Time.United, 0),
-            TypeKind.Int or TypeKind.Number or TypeKind.Percent or TypeKind.Text or TypeKind.Bool => (Time.Plain, 0),
-            _ => (Time.Unknown, 0),
-        };
+            var v = wb.GetCell(t, r, c);
+            if (v is EmptyValue or ErrorValue) continue;
+            var k = KindOf(v);
+            first ??= k;
+            if (first.Value.Kind is not (Time.Span or Time.Counted)) break;
+            if (k.Kind == Time.Span) span = true;
+            else if (k.Kind == Time.Counted && (counted == null || ((NumberValue)v).Unit.Equals(counted))) counted = ((NumberValue)v).Unit;
+            else { other = true; break; }
+        }
+        var holds = first == null ? (OfType(c).Kind, OfType(c).Per, (Unit?)null)
+            : other ? (Time.Unknown, 0m, null)
+            : span && counted != null ? (Time.Counted, Workbook.SecondsPer(counted)!.Value, counted)
+            : (first.Value.Kind, first.Value.Per, null);
+        _holds[(t, c)] = holds;
+        return holds;
     }
+
+    // (Of a column with no value: as its type says.)
+    static (Time Kind, decimal Per) OfType(Column c) => c.Type.Kind switch
+    {
+        TypeKind.TimeSpan => (Time.Span, 0),
+        TypeKind.Date or TypeKind.DateTime => (Time.Moment, 0),
+        TypeKind.Unit => Workbook.SecondsPer(c.Type.Unit!) is { } per ? (Time.Counted, per) : (Time.United, 0),
+        TypeKind.Int or TypeKind.Number or TypeKind.Percent or TypeKind.Text or TypeKind.Bool => (Time.Plain, 0),
+        _ => (Time.Unknown, 0),
+    };
 
     (Time Kind, decimal Per) TimeOf(Expr e, Scope s)
     {

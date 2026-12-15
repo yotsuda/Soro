@@ -108,8 +108,44 @@ public class SecondsAndPowersTests
         Assert.Contains(result.Notes, n => n.Contains("'走.合わせて' is written as values"));
     }
 
+    [Fact]
+    public void A_column_of_lengths_of_time_beside_numbers_in_s_is_written_as_numbers_in_s_and_read_as_such()
+    {
+        // (c is a number in s where b is there, a length of time where it is not. DESIGN.md §11.205.)
+        var dir = TestDirs.New();
+        var wb = new Workbook("""
+            table 測
+              key id
+              col id : int
+              col a : s
+              col b : s
+              col c = a + (b ?? 0s)
+              col d = c * 2
+              - 1, 10, 5
+              - 2, 12,
+
+            """, dir);
+        var t = wb.Tables.First(x => x.Name == "測");
+        Assert.IsType<NumberValue>(wb.GetCell(t, 0, t.Find("c")!));
+        Assert.IsType<SpanValue>(wb.GetCell(t, 1, t.Find("c")!));
+        string target = Path.Combine(dir, "b.xlsx");
+        var result = XlsxExport.Write(wb, target);
+        using var zip = System.IO.Compression.ZipFile.OpenRead(target);
+        string xml = string.Concat(zip.Entries.Where(e => e.FullName.StartsWith("xl/worksheets/")).Select(e => { using var r = new StreamReader(e.Open()); return r.ReadToEnd(); }));
+        string V(string cell) => System.Text.RegularExpressions.Regex.Match(xml, $@"<c r=""{cell}""[^>]*>(?:<f>[^<]*</f>)?<v>([^<]*)</v>").Groups[1].Value;
+        string F(string cell) => System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(xml, $@"<c r=""{cell}""[^>]*>\s*<f>([^<]*)</f>").Groups[1].Value);
+        Assert.Equal("15", V("D2"));
+        Assert.Equal("12", V("D3"));                              // not 0.000138… days
+        Assert.Contains(result.Notes, n => n.Contains("'測.c' holds lengths of time beside numbers in s"));
+        // A formula over it takes it as numbers in s: no days in it, and its cells are numbers in s too.
+        Assert.NotEqual("", F("E2"));
+        Assert.Equal("24", V("E3"));
+        Assert.DoesNotContain("0.0000115", F("E2"));
+        Assert.DoesNotContain("86400", F("E2"));
+    }
+
     [Theory]
-    [InlineData("col 足す = 時間 + 待ち", "SR302")]          // two units of numbers are not added: one of them is said a length first
+    [InlineData("col 足す = 時間 + 待ち", "SR302")]         // two units of numbers are not added: one of them is said a length first
     [InlineData("col 足す = 距離 + 2s", "SR303")]
     [InlineData("col 根 = sqrt(時間)", "SR302")]
     public void What_does_not_go_together_is_still_refused(string line, string code)

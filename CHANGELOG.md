@@ -15,6 +15,12 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[mcp]` The guide fits in one answer: `soro_readGuide` `write` leaves what only logs need (a log written as
   text, several sources and `zone`, `mask`, `pair`) to `write:logs`, its headings kept; `write:all` is the whole.
   `tasks:measure` is the guide to measurements alone.
+- `[book]` In a chart, the line of a fit goes on past its points to the ends of the bottom, dashed (`xmin 0`: whether
+  it passes through the origin is seen).
+- `[export]` A column of lengths of time beside numbers in s (an untyped `a + (b ?? 0s)`) is written as numbers in s,
+  and formulas over it read it so: the lengths were written as days, and a formula read every row as the first one was.
+- `[export]` A formula the book could not calculate (an empty cell in it, SR301) is said in the notes, column by column:
+  Excel calculates it anyway, an empty cell being 0 there.
 
 - `[book]` **`fit NAME from TABLE`: the straight line nearest the rows** (least squares), `y` against `x`, each a
   column or a formula of the row. Read by its name: `NAME.slope` (in the unit of y over that of x),
