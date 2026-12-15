@@ -68,18 +68,25 @@ public static partial class XlsxExport
         // that would read it cannot be written, and the column is written as values.)
         var formulas = new ExcelFormula(wb, t => tableNames.TryGetValue(t, out var name) ? name : throw new NotSupportedException("it reads rows the book puts together on the way (several sources, `where`, `sort`), which no table of the workbook holds"), n => valueNames[n], ColumnName);
         var styles = new Styles();
-        var sheets = new List<(string Name, string Xml, string? TableXml)>();
         // The tabs of the preview, by the line each is written on: the sheets are in the order the preview has them (a
         // page of findings written at the head of the book is the first sheet, as it is the first tab). DESIGN.md §11.116.
-        var tabs = new List<(int Line, (string Name, string Xml, string? TableXml) Sheet)>();
-        int formulaCount = 0, tableId = 0;
+        // Each is written when its turn comes, a row at a time, straight into the file: a sheet is not held whole in
+        // memory, which a table as large as a sheet holds did not fit in (§11.208). Its name is given here, in the order
+        // names were always given (a second of one name is `_2`).
+        var tabs = new List<(int Line, Action<Book> Write)>();
+        int formulaCount = 0;
 
         // ---- a sheet for each table ----
 
         foreach (var t in wb.Tables)
         {
             if (t.Columns.Count == 0) { notes.Add($"'{t.Name}' has no columns (its file was not read): it is left out."); continue; }
-            var sheet = new Sheet(notes, t.Name);
+            var sheetName = names.Sheet(t.Name);
+            tabs.Add((wb.LineOf(t.Decl.At), book => WriteTable(book, t, sheetName)));
+        }
+
+        void WriteTable(Book book, TableData t, string sheetName)
+        {
 
             // What each column's cells are: a formula for every row, or values.
             var columnFormulas = new string?[t.Columns.Count];
@@ -114,6 +121,11 @@ public static partial class XlsxExport
                 if (inUnit[c] is { } unit && columnFormulas[c] == null)
                     notes.Add($"'{t.Name}.{t.Columns[c].Name}' holds lengths of time beside numbers in {unit}: the lengths are written as numbers in {unit} too, as Soro takes them where they meet. `: {unit}` or `: timespan` on the column makes them one.");
 
+            var widths = t.Columns.Select((column, c) => Math.Clamp(
+                Enumerable.Range(0, Math.Min(t.RowCount, 100)).Select(r => TextReport.Width(wb.Format(wb.GetCell(t, r, column)))).Append(TextReport.Width(column.Name) + 2).Max() + 3, 8, 60)).ToList();
+            // A column the table does not show is there (formulas use it), hidden as a spreadsheet hides a column.
+            var hidden = t.Shown.Count == t.Columns.Count ? null : t.Columns.Select((column, c) => (column, c)).Where(x => !t.Shown.Contains(x.column)).Select(x => x.c).ToHashSet();
+            var sheet = book.Open(sheetName, widths, tablePart: true, freeze: true, hidden);
             sheet.Row(t.Columns.Select(c => Cell.Text(ColumnName(t, c.Name), Styles.Header)));
             bool totals = t.Totals.Count > 0;
             // (A sheet holds 1,048,576 rows, the header and the total among them: the rows past that are not written.)
@@ -170,13 +182,9 @@ public static partial class XlsxExport
                 }));
             }
 
+            sheet.End();
             int dataRows = Math.Max(fits, 1);
-            var widths = t.Columns.Select((column, c) => Math.Clamp(
-                Enumerable.Range(0, Math.Min(t.RowCount, 100)).Select(r => TextReport.Width(wb.Format(wb.GetCell(t, r, column)))).Append(TextReport.Width(column.Name) + 2).Max() + 3, 8, 60)).ToList();
-            var tableXml = TableXml(++tableId, tableNames[t], t, dataRows, totals, c => ColumnName(t, c));
-            // A column the table does not show is there (formulas use it), hidden as a spreadsheet hides a column.
-            var hidden = t.Shown.Count == t.Columns.Count ? null : t.Columns.Select((column, c) => (column, c)).Where(x => !t.Shown.Contains(x.column)).Select(x => x.c).ToHashSet();
-            tabs.Add((wb.LineOf(t.Decl.At), (names.Sheet(t.Name), sheet.Xml(widths, tablePart: true, freeze: true, hidden), tableXml)));
+            book.Table(id => TableXml(id, tableNames[t], t, dataRows, totals, c => ColumnName(t, c)));
         }
 
         // ---- the other tabs of the preview: views, charts, pages ----
@@ -191,49 +199,61 @@ public static partial class XlsxExport
             [.. Enumerable.Range(0, columns).Select(c => Math.Clamp(rows.Take(100).Select(r => c < r.Count ? TextReport.Width(r[c]) : 0).DefaultIfEmpty(0).Max() + 3, 8, 60))];
         foreach (var view in Variants.Views(wb))
         {
-            var sheet = new Sheet(notes, view.Name);
-            var rows = view.Plain.Count == view.Rows.Count ? view.Plain : view.Rows;
-            sheet.Row(view.Columns.Select(c => Cell.Text(c, Styles.Header)));
-            foreach (var row in rows) sheet.Row(row.Select(Plain));
-            tabs.Add((wb.LineOf(view.At), (names.Sheet(view.Name), sheet.Xml(Widths(rows.Prepend([.. view.Columns]), view.Columns.Count), tablePart: false, freeze: true), null)));
+            var sheetName = names.Sheet(view.Name);
+            tabs.Add((wb.LineOf(view.At), book =>
+            {
+                var rows = view.Plain.Count == view.Rows.Count ? view.Plain : view.Rows;
+                var sheet = book.Open(sheetName, Widths(rows.Prepend([.. view.Columns]), view.Columns.Count), tablePart: false, freeze: true);
+                sheet.Row(view.Columns.Select(c => Cell.Text(c, Styles.Header)));
+                foreach (var row in rows) sheet.Row(row.Select(Plain));
+                sheet.End();
+            }));
         }
         foreach (var chart in wb.Charts)
         {
-            // (The numbers it draws, a column for each line or set of bars: Excel draws the chart from them.)
-            var sheet = new Sheet(notes, chart.Name);
-            var head = new List<string> { chart.X };
-            head.AddRange(chart.Series.Select(s => chart.Unit.Length > 0 ? $"{s.Name} ({chart.Unit})" : s.Name));
-            sheet.Row(head.Select(h => Cell.Text(h, Styles.Header)));
-            for (int i = 0; i < chart.Categories.Count; i++)
-                sheet.Row(chart.Series.Select(s => i < s.Values.Length && s.Values[i] is { } v ? new Cell(null, v.ToString("R", CultureInfo.InvariantCulture), 0, null) : Cell.Blank).Prepend(Cell.Text(chart.Categories[i])));
-            tabs.Add((wb.LineOf(chart.At), (names.Sheet(chart.Name), sheet.Xml(Widths([head, .. chart.Categories.Select(c => (IReadOnlyList<string>)[c])], head.Count), tablePart: false, freeze: true), null)));
+            var sheetName = names.Sheet(chart.Name);
+            tabs.Add((wb.LineOf(chart.At), book =>
+            {
+                // (The numbers it draws, a column for each line or set of bars: Excel draws the chart from them.)
+                var head = new List<string> { chart.X };
+                head.AddRange(chart.Series.Select(s => chart.Unit.Length > 0 ? $"{s.Name} ({chart.Unit})" : s.Name));
+                var sheet = book.Open(sheetName, Widths([head, .. chart.Categories.Select(c => (IReadOnlyList<string>)[c])], head.Count), tablePart: false, freeze: true);
+                sheet.Row(head.Select(h => Cell.Text(h, Styles.Header)));
+                for (int i = 0; i < chart.Categories.Count; i++)
+                    sheet.Row(chart.Series.Select(s => i < s.Values.Length && s.Values[i] is { } v ? new Cell(null, v.ToString("R", CultureInfo.InvariantCulture), 0, null) : Cell.Blank).Prepend(Cell.Text(chart.Categories[i])));
+                sheet.End();
+            }));
         }
         if (wb.Charts.Count > 0)
             notes.Add($"A chart is written as the numbers it draws, not drawn ({string.Join(", ", wb.Charts.Select(c => c.Name))}): Excel draws it from them (Insert > Chart).");
         foreach (var page in wb.Decl.Pages)
         {
-            // (Its text, what it quotes put in, a line to a row, as rich text: see Markdown. A table in it, `| a | b |`,
-            // a cell to a column.)
-            var sheet = new Sheet(notes, page.Name);
-            var cells = new List<IReadOnlyList<string>>();
-            foreach (var (row, texts) in Markdown.Rows(CsvExport.Page(wb, page)))
+            var sheetName = names.Sheet(page.Name);
+            tabs.Add((wb.LineOf(page.At), book =>
             {
-                sheet.Row(row);
-                cells.Add(texts);
-            }
-            int widest = cells.Count == 0 ? 1 : cells.Max(c => c.Count);
-            List<int> widths = widest == 1 ? [100] : Widths(cells.Where(c => c.Count > 1), widest);
-            tabs.Add((wb.LineOf(page.At), (names.Sheet(page.Name), sheet.Xml(widths, tablePart: false, freeze: false), null)));
+                // (Its text, what it quotes put in, a line to a row, as rich text: see Markdown. A table in it, `| a | b |`,
+                // a cell to a column. Read whole first, for the widths: a page is not long.)
+                var rows = Markdown.Rows(CsvExport.Page(wb, page)).ToList();
+                int widest = rows.Count == 0 ? 1 : rows.Max(r => r.Texts.Count);
+                List<int> widths = widest == 1 ? [100] : Widths(rows.Select(r => (IReadOnlyList<string>)r.Texts).Where(c => c.Count > 1), widest);
+                var sheet = book.Open(sheetName, widths, tablePart: false, freeze: false);
+                foreach (var (row, _) in rows) sheet.Row(row);
+                sheet.End();
+            }));
         }
-        sheets.AddRange(tabs.OrderBy(x => x.Line).Select(x => x.Sheet));
+        var plan = tabs.OrderBy(x => x.Line).Select(x => x.Write).ToList();
 
         // ---- values ----
 
         var defined = new List<(string Name, string Refers)>();
         if (wb.Decl.Values.Count > 0)
         {
-            var sheet = new Sheet(notes, "values");
             var sheetName = names.Sheet("values");
+            plan.Add(book => WriteValues(book, sheetName));
+        }
+        void WriteValues(Book book, string sheetName)
+        {
+            var sheet = book.Open(sheetName, [24, 20, 48], tablePart: false, freeze: true);
             sheet.Row([Cell.Text("value", Styles.Header), Cell.Text("", Styles.Header), Cell.Text("as written in the book", Styles.Header)]);
             var seen = new HashSet<string>();
             foreach (var v in wb.Decl.Values.Where(v => seen.Add(v.Name)))
@@ -247,14 +267,19 @@ public static partial class XlsxExport
                 defined.Add((valueNames[v.Name], $"'{sheetName.Replace("'", "''")}'!$B${sheet.Count + 1}"));
                 sheet.Row([Cell.Text(v.Name), Cell.Of(wb, value, styles.For(Format(value, true)), formula), Cell.Text(v.Formula.Text)]);
             }
-            sheets.Add((sheetName, sheet.Xml([24, 20, 48], tablePart: false, freeze: true), null));
+            sheet.End();
         }
 
         // ---- checks ----
 
         if (wb.Checks.Count > 0)
         {
-            var sheet = new Sheet(notes, "checks");
+            var sheetName = names.Sheet("checks");
+            plan.Add(book => WriteChecks(book, sheetName));
+        }
+        void WriteChecks(Book book, string sheetName)
+        {
+            var sheet = book.Open(sheetName, [48, 16, 10, 8], tablePart: false, freeze: true);
             sheet.Row([Cell.Text("check", Styles.Header), Cell.Text("on", Styles.Header), Cell.Text("holds", Styles.Header), Cell.Text("", Styles.Header)]);
             foreach (var check in wb.Checks)
             {
@@ -268,12 +293,17 @@ public static partial class XlsxExport
                     Cell.Text(check.Decl.Warn ? "warn" : ""),
                 ]);
             }
-            sheets.Add((names.Sheet("checks"), sheet.Xml([48, 16, 10, 8], tablePart: false, freeze: true), null));
+            sheet.End();
         }
 
-        if (sheets.Count == 0) throw new InvalidOperationException("The book has nothing to export: no table was read.");
-        Exported.Write(path, file => Package(file, sheets, defined, styles));
-        return new ExportResult(System.IO.Path.GetFullPath(path), sheets.Count, formulaCount, notes);
+        if (plan.Count == 0) throw new InvalidOperationException("The book has nothing to export: no table was read.");
+        Exported.Write(path, file =>
+        {
+            using var book = new Book(file, notes);
+            foreach (var write in plan) write(book);
+            book.Finish(defined, styles);
+        });
+        return new ExportResult(System.IO.Path.GetFullPath(path), plan.Count, formulaCount, notes);
     }
 
     // ---- how a column's cells are shown ----
@@ -395,13 +425,13 @@ public static partial class XlsxExport
         }
     }
 
-    sealed class Sheet(List<string> notes, string name)
+    // A sheet as it is written into the file (Book.Open): its head given, then its rows one at a time, then its end.
+    sealed class Sheet(TextWriter rows, List<string> notes, string name, bool tablePart)
     {
         /// <summary>What a sheet of Excel holds: so many rows, so many characters in a cell.</summary>
         public const int MaxRows = 1_048_576, MaxText = 32_767;
 
-        readonly StringBuilder _rows = new();
-        int _columns;
+        readonly TextWriter _rows = rows;
         public int Count { get; private set; }
 
         /// <summary>Rows not written, past the last a sheet holds; cells whose text was cut to what a cell holds.</summary>
@@ -412,26 +442,30 @@ public static partial class XlsxExport
         {
             if (Count == MaxRows) { Dropped++; return; }
             Count++;
-            _rows.Append($"<row r=\"{Count}\">");
+            _rows.Write($"<row r=\"{Count}\">");
             int c = 0;
             foreach (var cell in cells)
             {
                 c++;
                 if (cell.Type == null && cell.Value == null && cell.Formula == null && cell.Style == 0) continue;
-                _rows.Append($"<c r=\"{ColumnName(c)}{Count}\"");
-                if (cell.Style != 0) _rows.Append($" s=\"{cell.Style}\"");
-                if (cell.Type != null) _rows.Append($" t=\"{(cell.Type == Cell.RichType ? "inlineStr" : cell.Type)}\"");
-                _rows.Append('>');
+                _rows.Write($"<c r=\"{ColumnName(c)}{Count}\"");
+                if (cell.Style != 0) _rows.Write($" s=\"{cell.Style}\"");
+                if (cell.Type != null) _rows.Write($" t=\"{(cell.Type == Cell.RichType ? "inlineStr" : cell.Type)}\"");
+                _rows.Write('>');
                 if (cell.Type == Cell.RichType)
                 {
-                    _rows.Append("<is>").Append(cell.Value).Append("</is></c>");
+                    _rows.Write("<is>");
+                    _rows.Write(cell.Value);
+                    _rows.Write("</is></c>");
                     continue;
                 }
                 if (cell.Formula is { } formula)
                 {
                     // An array formula says so, and which cells it fills: its own.
                     bool array = formula.StartsWith(ArrayMark);
-                    _rows.Append(array ? $"<f t=\"array\" ref=\"{ColumnName(c)}{Count}\">" : "<f>").Append(Escaped(array ? formula[1..] : formula)).Append("</f>");
+                    _rows.Write(array ? $"<f t=\"array\" ref=\"{ColumnName(c)}{Count}\">" : "<f>");
+                    _rows.Write(Escaped(array ? formula[1..] : formula));
+                    _rows.Write("</f>");
                 }
                 if (cell.Value is { } value)
                 {
@@ -441,28 +475,35 @@ public static partial class XlsxExport
                         value = value[..(char.IsHighSurrogate(value[MaxText - 1]) ? MaxText - 1 : MaxText)];
                         Cut++;
                     }
-                    _rows.Append(cell.Type == "inlineStr"
+                    _rows.Write(cell.Type == "inlineStr"
                         ? $"<is><t xml:space=\"preserve\">{Escaped(value)}</t></is>"
                         : $"<v>{Escaped(value)}</v>");
                 }
-                _rows.Append("</c>");
+                _rows.Write("</c>");
             }
-            _columns = Math.Max(_columns, c);
-            _rows.Append("</row>");
+            _rows.Write("</row>");
         }
 
-        public string Xml(IReadOnlyList<int> widths, bool tablePart, bool freeze, IReadOnlySet<int>? hidden = null)
+        /// <summary>What comes before the rows: the columns' widths (and which are hidden), the first row held in view.</summary>
+        public static string Head(IReadOnlyList<int> widths, bool freeze, IReadOnlySet<int>? hidden)
         {
-            if (Dropped > 0) notes.Add($"'{name}' has {Count + Dropped:N0} rows, more than a sheet holds: the first {Count:N0} are written.");
-            if (Cut > 0) notes.Add($"'{name}': {Cut:N0} cell(s) held more text than a cell of Excel holds ({MaxText:N0} characters): each is cut there.");
             var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
             sb.Append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
             if (freeze) sb.Append("<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews>");
             sb.Append("<cols>");
             for (int i = 0; i < widths.Count; i++) sb.Append($"<col min=\"{i + 1}\" max=\"{i + 1}\" width=\"{widths[i]}\" customWidth=\"1\"{(hidden?.Contains(i) == true ? " hidden=\"1\"" : "")}/>");
-            sb.Append("</cols><sheetData>").Append(_rows).Append("</sheetData>");
-            if (tablePart) sb.Append("<tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts>");
-            return sb.Append("</worksheet>").ToString();
+            return sb.Append("</cols><sheetData>").ToString();
+        }
+
+        /// <summary>The end of the sheet: written, and what was not written of it said.</summary>
+        public void End()
+        {
+            _rows.Write("</sheetData>");
+            if (tablePart) _rows.Write("<tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts>");
+            _rows.Write("</worksheet>");
+            _rows.Dispose();
+            if (Dropped > 0) notes.Add($"'{name}' has {Count + Dropped:N0} rows, more than a sheet holds: the first {Count:N0} are written.");
+            if (Cut > 0) notes.Add($"'{name}': {Cut:N0} cell(s) held more text than a cell of Excel holds ({MaxText:N0} characters): each is cut there.");
         }
     }
 
@@ -687,59 +728,107 @@ public static partial class XlsxExport
 
     // ---- the file ----
 
-    // (Into the stream Exported.Write gives it: written beside the file, then put in its place.)
-    static void Package(Stream file, List<(string Name, string Xml, string? TableXml)> sheets, List<(string Name, string Refers)> defined, Styles styles)
+    // The file as it is written: a sheet at a time, straight into the zip (an entry of a ZipArchive is written out as it is
+    // given it, not held), then the parts that name them. Into the stream Exported.Write gives it: written beside the
+    // file, then put in its place. DESIGN.md §11.208.
+    sealed class Book(Stream file, List<string> notes) : IDisposable
     {
-        const string head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
-        const string rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const string Head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
+        const string Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-        using var zip = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: true);
+        readonly ZipArchive _zip = new(file, ZipArchiveMode.Create, leaveOpen: true);
+        readonly List<string> _sheets = [];
+        int _tables;
+        StreamWriter? _open;
+
+        StreamWriter Part(string name)
+        {
+            // (One entry of a zip being made is open at a time: the sheet before is ended first.)
+            if (_open != null) throw new InvalidOperationException("a sheet of the workbook was not ended");
+            return new StreamWriter(_zip.CreateEntry(name, CompressionLevel.Optimal).Open(), new UTF8Encoding(false), 1 << 16);
+        }
+
         void Part(string name, string xml)
         {
-            using var writer = new StreamWriter(zip.CreateEntry(name, CompressionLevel.Optimal).Open(), new UTF8Encoding(false));
+            using var writer = Part(name);
             writer.Write(xml);
         }
 
-        var types = new StringBuilder(head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">");
-        types.Append("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>");
-        types.Append("<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>");
-        types.Append("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
-
-        var book = new StringBuilder(head + $"<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"{rel}\"><sheets>");
-        var rels = new StringBuilder(head + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
-
-        int tables = 0;
-        for (int i = 0; i < sheets.Count; i++)
+        /// <summary>A sheet, the next: its rows are written as they are given (Sheet.Row), until Sheet.End.</summary>
+        public Sheet Open(string name, IReadOnlyList<int> widths, bool tablePart, bool freeze, IReadOnlySet<int>? hidden = null)
         {
-            var (name, xml, tableXml) = sheets[i];
-            int n = i + 1;
-            Part($"xl/worksheets/sheet{n}.xml", xml);
-            types.Append($"<Override PartName=\"/xl/worksheets/sheet{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
-            book.Append($"<sheet name=\"{Escaped(name)}\" sheetId=\"{n}\" r:id=\"rId{n}\"/>");
-            rels.Append($"<Relationship Id=\"rId{n}\" Type=\"{rel}/worksheet\" Target=\"worksheets/sheet{n}.xml\"/>");
-            if (tableXml == null) continue;
-
-            tables++;
-            Part($"xl/tables/table{tables}.xml", tableXml);
-            Part($"xl/worksheets/_rels/sheet{n}.xml.rels", head + $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{rel}/table\" Target=\"../tables/table{tables}.xml\"/></Relationships>");
-            types.Append($"<Override PartName=\"/xl/tables/table{tables}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml\"/>");
+            var writer = Part($"xl/worksheets/sheet{_sheets.Count + 1}.xml");
+            _sheets.Add(name);
+            writer.Write(Sheet.Head(widths, freeze, hidden));
+            _open = writer;
+            return new Sheet(new Ending(writer, () => _open = null), notes, name, tablePart);
         }
 
-        book.Append("</sheets>");
-        if (defined.Count > 0)
+        /// <summary>The table of the sheet last written: its part, by its number, and what ties it to the sheet.</summary>
+        public void Table(Func<int, string> xml)
         {
-            book.Append("<definedNames>");
-            foreach (var (name, refers) in defined) book.Append($"<definedName name=\"{Escaped(name)}\">{Escaped(refers)}</definedName>");
-            book.Append("</definedNames>");
+            _tables++;
+            Part($"xl/tables/table{_tables}.xml", xml(_tables));
+            Part($"xl/worksheets/_rels/sheet{_sheets.Count}.xml.rels", Head + $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{Rel}/table\" Target=\"../tables/table{_tables}.xml\"/></Relationships>");
         }
-        // Excel calculates every formula when it opens the file: what the book calculated is only what a viewer shows.
-        book.Append("<calcPr fullCalcOnLoad=\"1\"/></workbook>");
-        rels.Append($"<Relationship Id=\"rId{sheets.Count + 1}\" Type=\"{rel}/styles\" Target=\"styles.xml\"/></Relationships>");
 
-        Part("[Content_Types].xml", types.Append("</Types>").ToString());
-        Part("_rels/.rels", head + $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{rel}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
-        Part("xl/workbook.xml", book.ToString());
-        Part("xl/_rels/workbook.xml.rels", rels.ToString());
-        Part("xl/styles.xml", styles.Xml());
+        /// <summary>What names the sheets and the tables, the names of the values, and the styles the cells used.</summary>
+        public void Finish(List<(string Name, string Refers)> defined, Styles styles)
+        {
+            var types = new StringBuilder(Head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">");
+            types.Append("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>");
+            types.Append("<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>");
+            types.Append("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
+            var book = new StringBuilder(Head + $"<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"{Rel}\"><sheets>");
+            var rels = new StringBuilder(Head + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+            for (int i = 0; i < _sheets.Count; i++)
+            {
+                int n = i + 1;
+                types.Append($"<Override PartName=\"/xl/worksheets/sheet{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
+                book.Append($"<sheet name=\"{Escaped(_sheets[i])}\" sheetId=\"{n}\" r:id=\"rId{n}\"/>");
+                rels.Append($"<Relationship Id=\"rId{n}\" Type=\"{Rel}/worksheet\" Target=\"worksheets/sheet{n}.xml\"/>");
+            }
+            for (int t = 1; t <= _tables; t++)
+                types.Append($"<Override PartName=\"/xl/tables/table{t}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml\"/>");
+            book.Append("</sheets>");
+            if (defined.Count > 0)
+            {
+                book.Append("<definedNames>");
+                foreach (var (name, refers) in defined) book.Append($"<definedName name=\"{Escaped(name)}\">{Escaped(refers)}</definedName>");
+                book.Append("</definedNames>");
+            }
+            // Excel calculates every formula when it opens the file: what the book calculated is only what a viewer shows.
+            book.Append("<calcPr fullCalcOnLoad=\"1\"/></workbook>");
+            rels.Append($"<Relationship Id=\"rId{_sheets.Count + 1}\" Type=\"{Rel}/styles\" Target=\"styles.xml\"/></Relationships>");
+
+            Part("[Content_Types].xml", types.Append("</Types>").ToString());
+            Part("_rels/.rels", Head + $"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{Rel}/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+            Part("xl/workbook.xml", book.ToString());
+            Part("xl/_rels/workbook.xml.rels", rels.ToString());
+            Part("xl/styles.xml", styles.Xml());
+        }
+
+        public void Dispose()
+        {
+            if (_open == null) { _zip.Dispose(); return; }
+            // (Given up on half way, a sheet still open: closed so that the zip closes, though nothing of it is kept, and
+            // what went wrong is what is said.)
+            try { _open.Dispose(); _zip.Dispose(); }
+            catch (Exception e) when (e is IOException or InvalidOperationException or ObjectDisposedException) { }
+        }
+
+        // The writer of a sheet, which says when it is closed: the next entry may then be opened.
+        sealed class Ending(StreamWriter writer, Action ended) : TextWriter
+        {
+            public override Encoding Encoding => writer.Encoding;
+            public override void Write(char value) => writer.Write(value);
+            public override void Write(string? value) => writer.Write(value);
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) { writer.Dispose(); ended(); }
+                base.Dispose(disposing);
+            }
+        }
     }
+
 }
