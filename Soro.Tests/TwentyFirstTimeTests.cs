@@ -207,7 +207,30 @@ public class TwentyFirstTimeTests
         foreach (var kept in new[] { "## Always", "## Logs: what happened", "## Logs: lines that took long", "## Presenting what you found" }) Assert.Contains(kept, logs);
         foreach (var left in new[] { "## Budget", "## An estimate", "## Putting data right" }) Assert.DoesNotContain(left, logs);
         Assert.Contains("## Budget", BookTools.ReadGuide("tasks:budget"));
-        Assert.Contains("There is no task 'nothing' in the guide: the tasks are logs, budget, estimate, data, presenting, handing", BookTools.ReadGuide("tasks:nothing"));
+        Assert.Contains("There is no task 'nothing' in the guide: the tasks are logs, measure, budget, estimate, data, presenting, handing", BookTools.ReadGuide("tasks:nothing"));
+        var measure = BookTools.ReadGuide("tasks:measure");
+        Assert.Contains("## Measurements", measure);
+        Assert.DoesNotContain("## Logs:", measure);
+
+        // The guide to writing is read in two parts, each one answer (`write` whole, 79 KB, went to a file read in pieces):
+        // what only logs need is `write:logs`; `write` keeps every heading, so 3.2 is still found where 3.1 ends.
+        var whole = BookTools.ReadGuide("write:all").Replace("\r\n", "\n");
+        var write = BookTools.ReadGuide().Replace("\r\n", "\n");
+        var ofLogs = BookTools.ReadGuide("write:logs").Replace("\r\n", "\n");
+        Assert.True(write.Length < 64_000, $"write is {write.Length} characters");
+        foreach (var heading in new[] { "### 3.2 ", "### 3.3 ", "### 3.7 ", "### 3.9 " })
+        {
+            Assert.Contains(heading, write);
+            Assert.Contains(heading, ofLogs);
+        }
+        Assert.Contains("In the part `write:logs`", write);
+        Assert.DoesNotContain("pair ジョブ from 実行", write);
+        Assert.Contains("pair ジョブ from 実行", ofLogs);
+        Assert.DoesNotContain("## 4. Types", ofLogs);
+        Assert.Contains("### 3.6 Marks", write);
+        Assert.Contains("## 9. What Soro refuses to guess", write);
+        Assert.Contains("pair ジョブ from 実行", whole);
+        Assert.StartsWith("There is no part 'write:nothing'", BookTools.ReadGuide("write:nothing"));
         // Where a book may be written: said of a file outside the folders the client works in, before a book is proposed there.
         // (Paths as the machine writes them: `F:\tmp` is no path from the root on Linux and macOS.)
         var (home, logsAt) = OperatingSystem.IsWindows() ? (@"C:\Users\someone", @"F:\tmp\Logs") : ("/home/someone", "/mnt/tmp/Logs");

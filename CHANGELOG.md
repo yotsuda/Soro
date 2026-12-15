@@ -8,6 +8,10 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[mcp]` The guide fits in one answer: `soro_readGuide` `write` leaves what only logs need (a log written as
+  text, several sources and `zone`, `mask`, `pair`) to `write:logs`, its headings kept; `write:all` is the whole.
+  `tasks:measure` is the guide to measurements alone.
+
 - `[book]` **`fit NAME from TABLE`: the straight line nearest the rows** (least squares), `y` against `x`, each a
   column or a formula of the row. Read by its name: `NAME.slope` (in the unit of y over that of x),
   `.intercept`, `.r`, `.r2`, `.n`, `.skipped`, `.slopeError`, `.interceptError`, `.xMin`, `.xMax`;
