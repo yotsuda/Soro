@@ -723,6 +723,9 @@ result with its error, and what does not fit said.
    What leaving a measurement out changes: a `scenario` with the switch the other way, and in the page
    `{{ g in 外れ値も入れた場合 }}`. A number in the page is quoted, not typed (SR268, SR270, SR272); one
    that is none of the data, `{{ "20 倍" }}`.
+7. The report to hand in: `soro_export` with `tab` (the page) and an `output` that ends in `.pdf`:
+   the page printed, its charts drawn in it, by Edge or Chrome of the machine. `.html` is the same
+   as one file to open in a browser. Not a PDF made by hand from a copy of the numbers.
 
 The sample `samples/measure` is such a book.
 
@@ -812,13 +815,15 @@ are and where to look.
    the same; with the name of a table, that table as CSV. A chart the page quotes is written as a
    picture beside the page (`BOOK-PAGE.files/CHART.png`; the answer says where), and the page shows
    it over the chart's numbers: where the page is pasted as text (a chat), send the PNG with it.
+   A report to hand in or print: `output` ending in `.pdf` (or `.html`, one file with its charts in it).
 
 ## Handing a book on
 
 - `soro_export`: an Excel workbook that calculates the same (formulas, not results).
 - `soro_export` with `tab`: one tab alone. A page as Markdown (`BOOK-PAGE.md`), its `{{ … }}` put in
   as the preview shows them, and the Markdown in the answer; each chart it quotes as a picture beside
-  it (`BOOK-PAGE.files/CHART.png`, and `.svg`), shown in the page over its numbers. A table or a view
-  as CSV, its values.
+  it (`BOOK-PAGE.files/CHART.png`, and `.svg`), shown in the page over its numbers. With an `output`
+  that ends in `.pdf`, the page printed to PDF by a browser of the machine; `.html`, one HTML file with
+  its charts drawn in it. A table or a view as CSV, its values.
 - The book itself (`.soro`) is the plain-text record: what was asked, how it is calculated, what
   was found (`check`, `mark`, `note`). Point the user to its preview in VS Code.

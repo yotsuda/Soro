@@ -1,0 +1,140 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+using Markdig;
+
+namespace Soro;
+
+/// <summary>
+/// A page written out as one HTML file that holds all of it (each chart it quotes drawn in it as SVG, a style to print
+/// it by), and that HTML printed to PDF by a browser of the machine (Edge, Chrome or Chromium, headless). A report to
+/// hand in is a PDF; the Markdown of a page was turned into one by hand, through a template and a browser, which a
+/// student does not do. Soro-Lab F0031, DESIGN.md §11.204.
+/// </summary>
+public static class PageHtml
+{
+    // (Raw HTML in a page's text is written as text: a page is anyone's, and its HTML is opened in a browser.)
+    static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
+
+    const string Style = """
+        @page { size: A4; margin: 18mm 16mm; }
+        :root { color-scheme: light; }
+        body { font-family: 'Segoe UI', system-ui, -apple-system, 'Yu Gothic UI', 'Yu Gothic', 'Hiragino Sans', 'Noto Sans CJK JP', sans-serif;
+               font-size: 10.5pt; line-height: 1.6; color: #1b1b1b; max-width: 48em; margin: 2em auto; padding: 0 1em; }
+        @media print { body { margin: 0; padding: 0; max-width: none; } }
+        h1, h2, h3, h4 { line-height: 1.3; margin: 1.4em 0 .5em; break-after: avoid; }
+        h1 { font-size: 1.6em; } h2 { font-size: 1.3em; border-bottom: 1px solid #ccc; padding-bottom: .2em; } h3 { font-size: 1.1em; }
+        table { border-collapse: collapse; margin: .8em 0; font-variant-numeric: tabular-nums; }
+        th, td { border: 1px solid #bbb; padding: .25em .6em; vertical-align: top; }
+        th { background: #f2f2f2; }
+        tr { break-inside: avoid; }
+        code { font-family: Consolas, 'Cascadia Mono', Menlo, monospace; font-size: .92em; background: #f4f4f4; padding: 0 .2em; }
+        pre { background: #f4f4f4; padding: .6em .8em; overflow-x: auto; break-inside: avoid; }
+        pre code { background: none; padding: 0; }
+        blockquote { margin: .8em 0; padding: 0 1em; border-left: 3px solid #ccc; color: #444; }
+        figure { margin: 1em 0; break-inside: avoid; }
+        figure svg { max-width: 100%; height: auto; }
+        figcaption { font-size: .9em; color: #444; }
+        del { color: #777; }
+        """;
+
+    /// <summary>The HTML of a page: its <paramref name="markdown"/> (as the page is written out, what it quotes put in), each
+    /// chart line of it drawn by <paramref name="painter"/> as SVG in its place. A chart it cannot draw stays its line.</summary>
+    public static string Of(Workbook book, string title, string markdown, TabExport.Painter? painter, Regex chartLine)
+    {
+        var drawn = new List<string>();
+        if (painter != null)
+            markdown = chartLine.Replace(markdown, m =>
+            {
+                string name = Regex.Replace(m.Groups[1].Value, @"\\(.)", "$1");
+                if (book.Charts.FirstOrDefault(c => c.Name == name) is not { } chart || painter(chart) is not var (_, svg)) return m.Value;
+                // (The picture says what the chart's line said: its name, unit and colors are drawn in it.)
+                svg = Regex.Replace(svg, @"^\s*<\?xml[^>]*\?>\s*", "");
+                drawn.Add($"<figure role=\"img\" aria-label=\"{Escape(name)}\">{svg}</figure>");
+                return $"SOROCHART{drawn.Count - 1}SOROCHART";
+            });
+        string body = Markdown.ToHtml(markdown, Pipeline);
+        body = Regex.Replace(body, @"<p>SOROCHART(\d+)SOROCHART</p>|SOROCHART(\d+)SOROCHART", m => drawn[int.Parse(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value)]);
+        return $"<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"generator\" content=\"Soro\">\n<title>{Escape(title)}</title>\n<style>\n{Style}\n</style>\n</head>\n<body>\n{body}</body>\n</html>\n";
+    }
+
+    static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;");
+
+    /// <summary>The browser that prints to PDF: `SORO_BROWSER` when it names one, else Edge, Chrome or Chromium where they are
+    /// put by their installers. Null: none here.</summary>
+    public static string? Browser()
+    {
+        if (Environment.GetEnvironmentVariable("SORO_BROWSER") is { Length: > 0 } named) return File.Exists(named) ? named : null;
+        var places = new List<string>();
+        if (OperatingSystem.IsWindows())
+        {
+            foreach (var root in new[] { Environment.GetEnvironmentVariable("ProgramFiles(x86)"), Environment.GetEnvironmentVariable("ProgramFiles"), Environment.GetEnvironmentVariable("LOCALAPPDATA") }.OfType<string>())
+            {
+                places.Add(Path.Combine(root, "Microsoft", "Edge", "Application", "msedge.exe"));
+                places.Add(Path.Combine(root, "Google", "Chrome", "Application", "chrome.exe"));
+                places.Add(Path.Combine(root, "Chromium", "Application", "chrome.exe"));
+            }
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            foreach (var app in new[] { "Microsoft Edge", "Google Chrome", "Chromium" })
+            {
+                places.Add($"/Applications/{app}.app/Contents/MacOS/{app}");
+                places.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Applications", $"{app}.app", "Contents", "MacOS", app));
+            }
+        }
+        else
+        {
+            var path = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var name in new[] { "microsoft-edge", "microsoft-edge-stable", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser" })
+                places.AddRange(path.Select(dir => Path.Combine(dir, name)));
+        }
+        return places.FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>The words said when no browser is found to print with.</summary>
+    public const string NoBrowser = "No Edge, Chrome or Chromium was found to print the page to PDF (SORO_BROWSER may name one). Write it as .html and print that to PDF from a browser.";
+
+    /// <summary>The PDF of <paramref name="html"/>, printed by <paramref name="browser"/> headless, in a profile of its own (a
+    /// browser the user has open is not touched). Its bytes, or why there are none.</summary>
+    public static (byte[]? Pdf, string? Error) Print(string html, string browser, TimeSpan? wait = null)
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "soro-pdf-" + Guid.NewGuid().ToString("N")[..12]);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string page = Path.Combine(folder, "page.html"), pdf = Path.Combine(folder, "page.pdf");
+            File.WriteAllText(page, html, new UTF8Encoding(false));
+            var start = new ProcessStartInfo(browser) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+            foreach (var arg in new[] { "--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+                         "--user-data-dir=" + Path.Combine(folder, "profile"), "--no-pdf-header-footer", "--print-to-pdf=" + pdf, new Uri(page).AbsoluteUri })
+                start.ArgumentList.Add(arg);
+            using var process = Process.Start(start);
+            if (process == null) return (null, $"{Path.GetFileName(browser)} did not start.");
+            process.StandardOutput.ReadToEndAsync();
+            var said = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(wait ?? TimeSpan.FromSeconds(90)))
+            {
+                try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                return (null, $"{Path.GetFileName(browser)} did not print the page in {(int)(wait ?? TimeSpan.FromSeconds(90)).TotalSeconds} seconds.");
+            }
+            if (!File.Exists(pdf) || new FileInfo(pdf).Length == 0)
+            {
+                string why = said.Wait(TimeSpan.FromSeconds(2)) ? said.Result.Trim() : "";
+                return (null, $"{Path.GetFileName(browser)} wrote no PDF (exit code {process.ExitCode}){(why.Length > 0 ? ": " + why.Split('\n').Last().Trim() : "")}.");
+            }
+            return (File.ReadAllBytes(pdf), null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            return (null, e.Message);
+        }
+        finally
+        {
+            // (The headless browser may hold its profile a moment after it ends.)
+            for (int tried = 0; tried < 5 && Directory.Exists(folder); tried++)
+                try { Directory.Delete(folder, true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(200); }
+        }
+    }
+}

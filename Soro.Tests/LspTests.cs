@@ -1596,6 +1596,11 @@ public class LspTests
         Assert.Equal(["値段.png", "値段.svg"], pictures.Select(Path.GetFileName));
         Assert.All(pictures, f => Assert.True(new FileInfo(f).Length > 200, f));
         Assert.StartsWith("![値段](book-絵.files/値段.png)\n\n| id | price |", File.ReadAllText(drawn.GetProperty("path").GetString()!));
+        // `as`: a page as one HTML file beside the book, its chart drawn in it (DESIGN.md §11.204).
+        var html = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/exportTab", new { uri, tab = "絵", @as = "html" });
+        Assert.True(html.TryGetProperty("path", out var htmlPath), html.ToString());
+        Assert.EndsWith("book-絵.html", htmlPath.GetString());
+        Assert.Contains("<figure role=\"img\" aria-label=\"値段\"><svg", File.ReadAllText(htmlPath.GetString()!));
         rpc.Dispose();
     }
 

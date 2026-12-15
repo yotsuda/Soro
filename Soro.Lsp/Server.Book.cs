@@ -406,6 +406,9 @@ public sealed partial class Server
         if (string.IsNullOrEmpty(asked)) return new { tabs = TabExport.Tabs(book) };
         bool guard = p.TryGetProperty("guardFormulas", out var g) && g.ValueKind == JsonValueKind.True;
         string? to = p.TryGetProperty("path", out var given) ? given.GetString() : null;
+        // (`as`: a page as one HTML file or a PDF, beside the book where no path is said. DESIGN.md §11.204.)
+        if (to == null && p.TryGetProperty("as", out var made) && made.GetString() is "html" or "pdf" && TabExport.Pages(book).Contains(asked))
+            to = Path.ChangeExtension(TabExport.PathOf(book, doc.Path, asked), "." + made.GetString());
         bool over = Overwrite(p);
         // (A table of many rows as CSV, a page with its charts drawn: away from where the messages are read. See Long.)
         var written = await Long(doc, () => TabExport.Write(book, doc.Path, asked, to, over, guard, Soro.Charts.ChartPicture.Paint));

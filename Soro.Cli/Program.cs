@@ -105,11 +105,13 @@ try
             if (!TabExport.Tabs(of).Contains(tab!)) { Console.Error.WriteLine($"Not exported: the book has no table, view or page '{tab}'. It has: {string.Join(", ", TabExport.Tabs(of))}."); return 2; }
             bool page = TabExport.Pages(of).Contains(tab!);
             var to = Path.GetFullPath(given.ElementAtOrDefault(1) ?? TabExport.PathOf(of, file, tab!));
-            if (!to.EndsWith(page ? ".md" : ".csv", StringComparison.OrdinalIgnoreCase)) { Console.Error.WriteLine($"Not exported: '{tab}' is a {(page ? "page: the output must be an .md file" : "table: the output must be a .csv file")}, not {Path.GetFileName(to)}."); return 2; }
+            // (A page also as one HTML file, or a PDF printed by a browser of the machine: by the output's end. §11.204.)
+            if (!(page ? TabExport.PageKinds : [".csv"]).Any(k => to.EndsWith(k, StringComparison.OrdinalIgnoreCase))) { Console.Error.WriteLine($"Not exported: '{tab}' is a {(page ? "page: the output must be an .md, .html or .pdf file" : "table: the output must be a .csv file")}, not {Path.GetFileName(to)}."); return 2; }
             var written = TabExport.Write(of, file, tab!, to, said.ContainsKey("--force"), painter: Soro.Charts.ChartPicture.Paint);
             if (written.Exists != null) { Console.Error.WriteLine(Exported.NotOurs(written.Exists) + " Give --force to write over it."); return 1; }
             if (written.Path == null) { Console.Error.WriteLine($"Not exported: {written.Error}"); return 1; }
-            Console.WriteLine(written.Page ? $"{written.Path}: the page '{tab}' as Markdown" : $"{written.Path}: {written.Rows:N0} rows of '{tab}'");
+            string kind = Path.GetExtension(to).ToLowerInvariant() switch { ".pdf" => "PDF", ".html" or ".htm" => "HTML", _ => "Markdown" };
+            Console.WriteLine(written.Page ? $"{written.Path}: the page '{tab}' as {kind}" : $"{written.Path}: {written.Rows:N0} rows of '{tab}'");
             foreach (var picture in written.Pictures) Console.WriteLine(picture);
             foreach (var finding in written.Findings ?? []) Console.WriteLine("note: " + TextReport.Finding(finding));
             return 0;

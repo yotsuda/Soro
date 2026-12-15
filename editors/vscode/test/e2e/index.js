@@ -1063,6 +1063,15 @@ async function run(clipboardWorks) {
         const svg = fs.readFileSync(path.join(place, 'told-report.files', 'prices.svg'), 'utf8');
         assert.ok(svg.includes('<svg') && svg.includes('prices'), 'and an SVG of it');
         if (process.env.SORO_E2E_KEEP) fs.copyFileSync(path.join(place, 'told-report.files', 'prices.png'), path.join(process.env.SORO_E2E_KEEP, 'told-report.prices.png'));
+        // The same page as one HTML file, its chart drawn in it, and as a PDF printed by a browser of the machine
+        // (DESIGN.md §11.204).
+        const html = await vscode.commands.executeCommand('soro.export', undefined, 'html', 'report');
+        assert.strictEqual(html.toLowerCase(), path.join(place, 'told-report.html').toLowerCase());
+        const page = fs.readFileSync(html, 'utf8');
+        assert.ok(page.includes('Sum: 450') && page.includes('<figure role="img" aria-label="prices"><svg'), `the page with its chart in it: ${page.slice(0, 400)}`);
+        const pdf = await vscode.commands.executeCommand('soro.export', undefined, 'pdf', 'report');
+        assert.strictEqual(pdf.toLowerCase(), path.join(place, 'told-report.pdf').toLowerCase());
+        assert.strictEqual(fs.readFileSync(pdf).subarray(0, 4).toString('ascii'), '%PDF', 'a PDF file');
         await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     });
 

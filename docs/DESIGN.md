@@ -8339,3 +8339,16 @@ r46 は `{{ text(g, "0.000") }} ± {{ text(gの誤差, "0.000") }} m/s²` と、
 
 テスト: `TwentyFirstTimeTests` の手引きのテスト。
 
+### 11.204 page を 1 つの HTML と PDF で書き出す（Soro-Lab F0031、r44・r45・r46。2026-12-15、利用者が「HTML＋ブラウザで PDF」を選んだ）
+
+学生の提出物は PDF。r44 は HTML を手で書いて Edge の headless で PDF にした（数字は本と連動しない）。r45 は Markdown → `ConvertFrom-Markdown` → ひな形の HTML → Edge。どちらも学生にはできない。
+
+- **出す先の拡張子で決まる**: page の書き出し（`soro_export` の `tab`、`soro export --tab`、プレビューの Export）で、`output` が `.html`（`.htm`）なら 1 つの HTML、`.pdf` なら PDF、`.md` なら今までどおり。新しい引数は足していない（書き方が 2 通りにならない）。言語サーバーの `soro/exportTab` は `as: "html" | "pdf"` で、本の隣の `BOOK-TAB.html`・`.pdf` に。
+- **HTML**: Markdown（`CsvExport.Page`、Markdown の書き出しと同じ中身）を Markdig（BSD-2、新しい依存。`Soro.Core`）で HTML に。グラフは `Soro.Charts` が描いた SVG をその場所に埋める（`.files` の絵は作らない: 1 つのファイルで完結）。描けない機械ではグラフの行のまま。印刷用の CSS（A4、余白、表と図を頁で割らない、数は等幅の数字）。**page の文の中の生の HTML は文字として書く**（`DisableHtml`: page は誰でも書け、HTML はブラウザで開かれる）。
+- **PDF**: その HTML を、この機械の Edge・Chrome・Chromium の headless（`--print-to-pdf`、ヘッダとフッタなし）で印刷する。プロファイルは一時フォルダに別に作る（利用者が開いているブラウザに触らない）。探す順は `SORO_BROWSER`、Windows は Program Files と LOCALAPPDATA、macOS は /Applications と ~/Applications、Linux は PATH の `microsoft-edge`・`google-chrome`・`chromium`。無ければ「.html で書き出してブラウザで印刷を」と言って何も書かない。90 秒で打ち切る。
+- **組版を自前で持たなかった訳**（SkiaSharp で直接 PDF を描く案）: 文の折り返し、表、改ページ、日本語の字の切り替えを全部持つことになり、保守の借金が大きい。ブラウザは Windows には必ずあり、プレビューと同じ HTML の描き方になる。
+- MCP の答えは、PDF・HTML でも Markdown を添える（AI が中身を確かめるため。「the file is what is handed in」）。
+- **確かめたこと**: `samples/measure` の page `結果` を PDF にして目で見た（A4 で 2 頁、散布図と直線が線で、表の数は右寄せ）。テスト `PageAsPdfTests`（PDF はブラウザのある機械だけ。CI の Linux では印刷を飛ばす）、e2e に HTML と PDF の 1 手。**見ていないもの**: macOS・Linux での PDF、Chrome（この機械は Edge で通した）。
+
+テスト: `PageAsPdfTests`、e2e の「a page that quotes a chart is exported …」。
+

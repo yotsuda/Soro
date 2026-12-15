@@ -7,12 +7,13 @@ library bundled into the VS Code extension's script keeps its notice here.
 ## .NET packages (referenced)
 
 The language server and the MCP server reference these NuGet packages and the packages they
-depend on (43 in all, each with its license in the package). The core (`Soro.Core`) references
-one, UTF.Unknown.
+depend on (44 in all, each with its license in the package). The core (`Soro.Core`) references
+two, UTF.Unknown and Markdig.
 
 | Package | License | Used for |
 |---|---|---|
 | UTF.Unknown 2.8.0 | MPL-1.1 (alternatively GPL-2.0-or-later or LGPL-2.1-or-later). Used unchanged, as its own file beside the programs (`UtfUnknown.dll`). Its source: https://github.com/CharsetDetector/UTF-unknown | Telling the encoding of a file that is neither UTF-8 nor UTF-16 (`Soro.Core`, so it is beside every program of Soro) |
+| Markdig 1.6.0 | BSD-2-Clause (Copyright (c) Alexandre Mutel). Used unchanged, as its own file beside the programs (`Markdig.dll`). https://github.com/xoofx/markdig | A page written out as HTML, or printed to PDF (`Soro.Core`) |
 | StreamJsonRpc and its dependencies (MessagePack, Nerdbank.Streams, Nerdbank.MessagePack, PolyType, Newtonsoft.Json, Microsoft.VisualStudio.Threading, Microsoft.VisualStudio.Validation, Microsoft.NET.StringTools) | MIT | The language server's JSON-RPC |
 | ModelContextProtocol, ModelContextProtocol.Core | Apache-2.0 | The MCP server |
 | Microsoft.Extensions.Hosting and its dependencies | MIT | Hosting the MCP server |

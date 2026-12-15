@@ -1,0 +1,97 @@
+namespace Soro.Tests;
+
+/// <summary>
+/// A page written out as one HTML file, or a PDF printed from it by a browser of the machine (Soro-Lab F0031, DESIGN.md
+/// §11.204): a student hands in a PDF, and turned the Markdown into one by hand, through a template and Edge.
+/// </summary>
+public class PageAsPdfTests
+{
+    const string Book = """
+        table t
+          key 月
+          col 月 : text
+          col n : int
+          - 1月, 3
+          - 2月, 5
+
+        chart 推移 from t
+
+        page 報告
+          ```md
+          # 報告
+
+          合計は {{ sum(t.n) }}。<script>alert(1)</script>
+
+          {{ 推移 }}
+
+          {{ t }}
+          ```
+        """;
+
+    [Fact]
+    public void A_page_as_HTML_is_one_file_with_its_charts_drawn_in_it_and_no_HTML_of_its_own_text()
+    {
+        var dir = TestDirs.New();
+        string book = Path.Combine(dir, "b.soro");
+        TabExport.Painter painter = _ => ([1, 2, 3], "<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"><text>drawn</text></svg>");
+        var written = TabExport.Write(new Workbook(Book, dir), book, "報告", Path.Combine(dir, "報告.html"), painter: painter);
+        Assert.Null(written.Error);
+        Assert.True(written.Page);
+        Assert.Empty(written.Pictures);
+        string html = File.ReadAllText(written.Path!);
+        Assert.StartsWith("<!DOCTYPE html>", html);
+        Assert.Contains("<title>報告</title>", html);
+        Assert.Contains("<h1", html);
+        Assert.Contains("合計は 8", html);
+        // The chart is drawn in its place, its SVG in the file (no picture beside it), without the XML declaration.
+        Assert.Contains("<figure role=\"img\" aria-label=\"推移\"><svg", html);
+        Assert.Contains("<text>drawn</text>", html);
+        Assert.DoesNotContain("<?xml", html);
+        Assert.DoesNotContain("SOROCHART", html);
+        Assert.False(Directory.Exists(Path.Combine(dir, "報告.files")));
+        // A table quoted is a table; HTML written in the page's text is text.
+        Assert.Contains("<table>", html);
+        Assert.DoesNotContain("<script>", html);
+        Assert.Contains("&lt;script&gt;", html);
+        // (Written again over itself: it is Soro's.)
+        Assert.Null(TabExport.Write(new Workbook(Book, dir), book, "報告", Path.Combine(dir, "報告.html"), painter: painter).Error);
+    }
+
+    [Fact]
+    public void A_chart_that_cannot_be_drawn_stays_its_line()
+    {
+        var dir = TestDirs.New();
+        var written = TabExport.Write(new Workbook(Book, dir), Path.Combine(dir, "b.soro"), "報告", Path.Combine(dir, "報告.html"), painter: _ => null);
+        string html = File.ReadAllText(written.Path!);
+        Assert.Contains("chart: 推移", html);
+        Assert.DoesNotContain("<figure", html);
+    }
+
+    [Fact]
+    public void A_page_as_PDF_is_printed_by_a_browser_of_the_machine_or_said_why_not()
+    {
+        var dir = TestDirs.New();
+        string book = Path.Combine(dir, "b.soro");
+        if (PageHtml.Browser() is not { } browser) return;      // (A machine without Edge, Chrome or Chromium: the CI's Linux.)
+        var (pdf, error) = PageHtml.Print(PageHtml.Of(new Workbook(Book, dir), "報告", "# 報告\n\n合計は 8。\n", null, new System.Text.RegularExpressions.Regex("^$")), browser);
+        Assert.Null(error);
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(pdf!, 0, 4));
+
+        var written = TabExport.Write(new Workbook(Book, dir), book, "報告", Path.Combine(dir, "報告.pdf"));
+        Assert.Null(written.Error);
+        Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(written.Path!), 0, 4));
+        // (What it was printed from is not left behind.)
+        Assert.False(File.Exists(Path.Combine(dir, "報告.html")));
+    }
+
+    [Fact]
+    public void Only_a_page_is_written_as_HTML_or_PDF()
+    {
+        var dir = TestDirs.New();
+        string book = Path.Combine(dir, "b.soro");
+        File.WriteAllText(book, Book);
+        Assert.Contains("the output must be a .csv file", Soro.Mcp.BookTools.ExportTab(book, "t", Path.Combine(dir, "t.pdf"), false));
+        Assert.Contains("as one HTML file", Soro.Mcp.BookTools.ExportTab(book, "報告", Path.Combine(dir, "報告.html"), false));
+        Assert.Contains("must be an .md file (Markdown), .html (one HTML file) or .pdf", Soro.Mcp.BookTools.ExportTab(book, "報告", Path.Combine(dir, "報告.txt"), false));
+    }
+}

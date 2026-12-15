@@ -697,7 +697,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             edit.replace(document.uri, document.lineAt(line).range, `${now[1]}widths ${chosen.widths.join(', ')}`);
             await vscode.workspace.applyEdit(edit);
         }),
-        vscode.commands.registerCommand('soro.export', (given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'png' | 'svg', table?: string) => exportAs(given, as, table)),
+        vscode.commands.registerCommand('soro.export', (given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'html' | 'pdf' | 'png' | 'svg', table?: string) => exportAs(given, as, table)),
         vscode.commands.registerCommand('soro.goToLine', goToLine),
         // Each grid follows the file of its kind being looked at.
         vscode.window.onDidChangeActiveTextEditor(editor => {

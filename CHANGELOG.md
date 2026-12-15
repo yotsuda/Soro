@@ -8,6 +8,10 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[book]` **A page as a PDF, or as one HTML file**: an output that ends in `.pdf` or `.html` (`soro_export` with `tab`,
+  `soro export --tab`, and PDF and HTML in the preview's Export). The HTML holds the page's charts drawn in it and a
+  style to print it by; the PDF is that HTML printed by Edge, Chrome or Chromium of the machine (`SORO_BROWSER` names
+  another), in a profile of its own. HTML written in a page's text is written as text. Uses Markdig (BSD-2-Clause).
 - `[mcp]` The guide fits in one answer: `soro_readGuide` `write` leaves what only logs need (a log written as
   text, several sources and `zone`, `mask`, `pair`) to `write:logs`, its headings kept; `write:all` is the whole.
   `tasks:measure` is the guide to measurements alone.

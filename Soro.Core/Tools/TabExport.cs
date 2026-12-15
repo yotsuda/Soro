@@ -32,6 +32,12 @@ public static class TabExport
     /// <summary>The name of a chart as the name of a file: without what a file's name cannot hold.</summary>
     static string FileName(string chart) => System.Text.RegularExpressions.Regex.Replace(chart, @"[\\/:*?""<>|\s]+", "-");
 
+    /// <summary>The ends a page may be written as: Markdown, one HTML file, a PDF.</summary>
+    public static readonly string[] PageKinds = [".md", ".html", ".htm", ".pdf"];
+
+    /// <summary>".html" or ".pdf" when a page written to <paramref name="path"/> is HTML or a PDF; null when it is Markdown.</summary>
+    static string? AsHtml(string path) => System.IO.Path.GetExtension(path).ToLowerInvariant() switch { ".html" or ".htm" => ".html", ".pdf" => ".pdf", _ => null };
+
     /// <summary>The tabs there are to write out: the tables, the views, the pages.</summary>
     public static string[] Tabs(Workbook book) =>
         [.. book.Tables.Select(t => t.Name).Concat(Variants.Views(book).Select(v => v.Name)).Concat(book.Decl.Pages.Select(g => g.Name))];
@@ -62,6 +68,29 @@ public static class TabExport
             if (book.DataFiles.Any(f => string.Equals(Path.GetFullPath(f), path, StringComparison.OrdinalIgnoreCase)))
                 return new Written(null, Error: $"{Path.GetFileName(path)} is a file the book reads: it is not written over. Choose another name.");
             if (!overwrite && !Exported.MayWrite(path)) return new Written(null, Exists: path);
+            // (What the page quotes that is said in its place, a `⚠` or a `✗` among its lines: told with the page, to
+            // the one who sends it on.)
+            List<Diagnostic> Findings()
+            {
+                var lines = page!.Texts.Select(t => (From: book.LineOf(t.At) + 1, To: book.LineOf(t.At) + 1 + t.Text.Count(ch => ch == '\n'))).ToList();
+                return [.. book.QuoteFindings().Where(d => d.Severity != Severity.Info && lines.Any(l => d.Line >= l.From && d.Line <= l.To))];
+            }
+            // A page as HTML (its charts drawn in it), or as PDF (that HTML printed by a browser of the machine): by what the
+            // output is named. (Soro-Lab F0031, DESIGN.md §11.204.)
+            if (page != null && AsHtml(path) is { } made)
+            {
+                string markdown = CsvExport.Page(book, page);
+                string html = PageHtml.Of(book, page.Name, markdown, painter, ChartLine);
+                if (made == ".pdf")
+                {
+                    if (PageHtml.Browser() is not { } browser) return new Written(null, Error: PageHtml.NoBrowser);
+                    var (pdf, error) = PageHtml.Print(html, browser);
+                    if (pdf == null) return new Written(null, Error: error);
+                    Exported.Write(path, stream => stream.Write(pdf));
+                }
+                else Exported.Write(path, stream => stream.Write(new System.Text.UTF8Encoding(false).GetBytes(html)));
+                return new Written(path, Page: true, Markdown: markdown, Findings: Findings());
+            }
             if (page != null)
             {
                 string markdown = CsvExport.Page(book, page);
@@ -106,11 +135,7 @@ public static class TabExport
                         if (!Directory.EnumerateFileSystemEntries(pictureFolder).Any()) Directory.Delete(pictureFolder);
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                // (What the page quotes that is said in its place, a `⚠` or a `✗` among its lines: told with the page, to
-                // the one who sends it on.)
-                var lines = page.Texts.Select(t => (From: book.LineOf(t.At) + 1, To: book.LineOf(t.At) + 1 + t.Text.Count(ch => ch == '\n'))).ToList();
-                var findings = book.QuoteFindings().Where(d => d.Severity != Severity.Info && lines.Any(l => d.Line >= l.From && d.Line <= l.To)).ToList();
-                return new Written(path, Page: true, Markdown: markdown, Findings: findings) { Pictures = pictures };
+                return new Written(path, Page: true, Markdown: markdown, Findings: Findings()) { Pictures = pictures };
             }
             int rows = table != null ? CsvExport.Write(book, table, path, guardFormulas) : CsvExport.Write(view!, path, guardFormulas);
             return new Written(path, Rows: rows);
