@@ -116,8 +116,8 @@ public static partial class GridEditor
         }
     }
 
-    static string Quote(string field) =>
-        field.IndexOfAny([',', '"', '\n', '\r']) >= 0 || field != field.Trim() ? "\"" + field.Replace("\"", "\"\"") + "\"" : field;
+    static string Quote(string field, char between = ',') =>
+        field.IndexOfAny([',', between, '"', '\n', '\r']) >= 0 || field != field.Trim() ? "\"" + field.Replace("\"", "\"\"") + "\"" : field;
 
     // ---- paste ----
 
@@ -289,11 +289,11 @@ public static partial class GridEditor
             int from = dash + 1;
             string rest = text[from..];
             int field = home.Columns.Where(c => c.Raw != null).ToList().IndexOf(origin);
-            int count = Csv.Parse(rest) is [var parsed, ..] ? parsed.Length : 0;
+            int count = Csv.FieldCount(rest, row: true);
             if (field < 0) return GridChange.Refuse("The cell is not in the table any more.");
             if (field < count)
             {
-                var (start, end) = Csv.FieldSpan(rest, field);
+                var (start, end) = Csv.FieldSpan(rest, field, row: true);
                 while (start < end && rest[start] == ' ') start++;
                 return new GridChange(true, "", [new LineEdit(bookPath, line, from + start, from + end, Quote(written))]);
             }
@@ -636,7 +636,7 @@ public static partial class GridEditor
                 string head = wb.ReadFile(t.Files[0]).Replace("\r\n", "\n").Split('\n')[0];
                 char between = Path.GetExtension(t.Files[0]).ToLowerInvariant() is ".tsv" or ".tab" ? '\t' : ',';
                 int field = t.Columns.Where(c => c.Raw != null).ToList().IndexOf(column);
-                if (between != ',' || field < 0 || head.Count(ch => ch == '"') % 2 != 0) return GridChange.Refuse($"The first line of {Path.GetFileName(t.Files[0])} is not one this can rename a column in: rename it in the file.");
+                if (between != ',' || field < 0 || Csv.RunsOver(head)) return GridChange.Refuse($"The first line of {Path.GetFileName(t.Files[0])} is not one this can rename a column in: rename it in the file.");
                 var (start, end) = Csv.FieldSpan(head, field);
                 edits.Add(new LineEdit(t.Files[0], 0, start, end, Quote(name)));
                 renamed = new TableOp(t.Files[0], TableOp.RenameColumn) { Field = field, Value = name };
@@ -684,13 +684,13 @@ public static partial class GridEditor
 
         // The field, with the comma before it (after it, for the first), on every line that has it.
         int field = t.Columns.Where(c => c.Raw != null).ToList().IndexOf(column);
-        string? Without(string file, int line, string text, int from, char between)
+        string? Without(string file, int line, string text, int from, char between, bool row)
         {
-            if (text.Count(ch => ch == '"') % 2 != 0) return $"Line {line + 1} of {Path.GetFileName(file)} holds a cell that runs over several lines: delete the column in the file itself.";
             string rest = text[from..];
-            int count = Csv.Parse(rest) is [var parsed, ..] ? parsed.Length : 0;
+            if (Csv.RunsOver(rest, between, row)) return $"Line {line + 1} of {Path.GetFileName(file)} holds a cell that runs over several lines: delete the column in the file itself.";
+            int count = Csv.FieldCount(rest, between, row);
             if (field >= count || rest.Trim().Length == 0) return null;
-            var (start, end) = Csv.FieldSpan(rest, field);
+            var (start, end) = Csv.FieldSpan(rest, field, between, row);
             while (field == 0 && start < end && rest[start] == ' ') start++;      // (the blank after the `-` of a row in the book stays)
             if (field > 0) start = rest.LastIndexOf(between, start - 1 < 0 ? 0 : start - 1) is >= 0 and var comma ? comma : start;
             else if (count > 1) { end = rest.IndexOf(between, end) is >= 0 and var comma ? comma + 1 : end; while (end < rest.Length && rest[end] == ' ') end++; }
@@ -703,7 +703,7 @@ public static partial class GridEditor
             {
                 int at = wb.LineOf(row.At);
                 int dash = lines[at - 1].IndexOf('-');
-                if (Without(bookPath, at - 1, lines[at - 1], dash + 1, ',') is { } why) return GridChange.Refuse(why);
+                if (Without(bookPath, at - 1, lines[at - 1], dash + 1, ',', row: true) is { } why) return GridChange.Refuse(why);
             }
             return new GridChange(true, "", edits) { Cuts = cuts };
         }
@@ -716,7 +716,7 @@ public static partial class GridEditor
         var all = wb.ReadFile(t.Files[0]).Replace("\r\n", "\n").Split('\n');
         if (all.Length > DeleteColumnLines) return GridChange.Refuse($"{Path.GetFileName(t.Files[0])} has {all.Length:N0} lines: delete the column in the file's own grid (the button over the preview opens it).");
         for (int i = 0; i < all.Length; i++)
-            if (Without(t.Files[0], i, all[i], 0, ',') is { } why) return GridChange.Refuse(why);
+            if (Without(t.Files[0], i, all[i], 0, ',', row: false) is { } why) return GridChange.Refuse(why);
         return new GridChange(true, "", edits) { Cuts = cuts, Ops = [new TableOp(t.Files[0], TableOp.DeleteColumn) { Field = field }] };
     }
 
@@ -1051,22 +1051,25 @@ public static partial class GridEditor
         foreach (var ((file, line), fields) in lines)
         {
             var text = Lines(file)[line];
-            if (text.Count(ch => ch == '"') % 2 != 0)
+            // (By the sign the book read the file with, a tab or a semicolon too: read as commas, a cell of a file of
+            // semicolons was written past the end of its line. DESIGN.md §11.217.)
+            char between = wb.Sources.Tree(file, outline: true).Delimiter;
+            if (Csv.RunsOver(text, between))
                 return GridChange.Refuse($"Line {line + 1} of {Path.GetFileName(file)} holds a cell that runs over several lines: change that row in the file itself.");
-            int count = Csv.Parse(text) is [var parsed, ..] ? parsed.Length : 0;
+            int count = Csv.FieldCount(text, between);
 
             // A short line gets the commas it lacks, then the fields past its end, in one edit.
             var past = fields.Where(f => f.Key >= count).ToList();
             foreach (var (field, value) in fields.Where(f => f.Key < count))
             {
-                var (start, end) = Csv.FieldSpan(text, field);
-                edits.Add(new LineEdit(file, line, start, end, Quote(value)));
+                var (start, end) = Csv.FieldSpan(text, field, between);
+                edits.Add(new LineEdit(file, line, start, end, Quote(value, between)));
             }
             if (past.Count > 0)
             {
                 var tail = new StringBuilder();
                 for (int f = count; f <= past[^1].Key; f++)
-                    tail.Append(f == 0 ? "" : ",").Append(fields.TryGetValue(f, out var v) ? Quote(v) : "");
+                    tail.Append(f == 0 ? "" : between.ToString()).Append(fields.TryGetValue(f, out var v) ? Quote(v, between) : "");
                 edits.Add(new LineEdit(file, line, text.Length, text.Length, tail.ToString()));
             }
         }
@@ -1082,7 +1085,8 @@ public static partial class GridEditor
             // After the last line with something on it; the file's last line break stays the last.
             int last = all.Length - 1;
             while (last >= 0 && all[last].Length == 0) last--;
-            var text = string.Concat(added.Values.Select(cells => "\n" + string.Join(",", cells.Select(Quote))));
+            char sign = wb.Sources.Tree(file, outline: true).Delimiter;
+            var text = string.Concat(added.Values.Select(cells => "\n" + string.Join(sign, cells.Select(c => Quote(c, sign)))));
             edits.Add(new LineEdit(file, Math.Max(last, 0), last < 0 ? 0 : all[last].Length, last < 0 ? 0 : all[last].Length, last < 0 ? text[1..] : text));
         }
         var ops = lines.SelectMany(l => l.Value.Select(f => Read(wb, new TableOp(l.Key.File, TableOp.Set) { Field = f.Key, Value = f.Value }, l.Key.Line, l.Key.Line)))

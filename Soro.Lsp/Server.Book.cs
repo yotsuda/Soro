@@ -397,7 +397,7 @@ public sealed partial class Server
         }
         var lines = (file == null ? doc.Text : book.ReadFile(file)).Replace("\r\n", "\n").Split('\n');
         var text = line >= 0 && line < lines.Length ? lines[line] : "";
-        var (start, end) = field >= 0 ? Csv.FieldSpan(text, field) : (text.Length - text.TrimStart().Length, text.TrimEnd().Length);
+        var (start, end) = field >= 0 ? (file == null ? Csv.FieldSpan(text, field, row: true) : Csv.FieldSpan(text, field, book.Sources.Tree(file, outline: true).Delimiter)) :(text.Length - text.TrimStart().Length, text.TrimEnd().Length);
         return new { uri = file == null ? doc.Uri : new Uri(file).AbsoluteUri, line, start, end = Math.Max(start, end) };
     }
 
