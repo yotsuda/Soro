@@ -110,6 +110,30 @@ public class PackedTests
     }
 
     [Fact]
+    public void Told_a_zip_that_changed_it_is_read_again_and_its_folder_is_watched()
+    {
+        var dir = TestDirs.New();
+        var zip = Path.Combine(dir, "case.zip");
+        Zip(zip, ("logs/a.csv", "n\n1\n"));
+        const string Book = "table t from \"case.zip/logs/*.csv\"\n";
+        var sources = new BookSources { Told = true, Racy = TimeSpan.Zero };
+        var book = new Workbook(Book, dir, sources);
+        Assert.Equal(1, book.FindTable("t")!.RowCount);
+        // What is watched is the folder the zip is in: a change to the zip is told there.
+        Assert.Equal([dir], book.ListedFolders);
+
+        File.Delete(zip);
+        Zip(zip, ("logs/a.csv", "n\n1\n2\n"), ("logs/b.csv", "n\n3\n"));
+        File.SetLastWriteTimeUtc(zip, DateTime.UtcNow.AddMinutes(1));
+        // Not told: what was found is kept.
+        book = new Workbook(Book, dir, sources, previous: book);
+        Assert.Equal(1, book.FindTable("t")!.RowCount);
+        // Told of the zip: read again.
+        sources.Changed([zip]);
+        Assert.Equal(3, new Workbook(Book, dir, sources, previous: book).FindTable("t")!.RowCount);
+    }
+
+    [Fact]
     public void A_zip_that_cannot_be_read_is_said()
     {
         var dir = TestDirs.New();
