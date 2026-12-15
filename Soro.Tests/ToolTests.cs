@@ -296,8 +296,8 @@ public class ToolTests
         // A table the book does not have: said so, with those it has (it was "unexpected 'overview'", and no error).
         (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Query(book, "全体 overview")));
         Assert.True(failed);
-        Assert.StartsWith("There is no table '全体' in the book. Its tables: items.", said);
-        Assert.Contains("(there is 'items')", (await BookTools.Marked(() => Now(() => BookTools.Query(book, "Items where price > 1")))).Answer);
+        Assert.StartsWith("unknown table '全体' (tables: items)\n", said);
+        Assert.Contains("; there is 'items'", (await BookTools.Marked(() => Now(() => BookTools.Query(book, "Items where price > 1")))).Answer);
         Assert.False((await BookTools.Marked(() => Now(() => BookTools.Query(book, "items where price > 1円")))).Failed);
         // A question that could not be answered as the book stands, its reason the answer (§11.235); one that finds
         // nothing, or comes to an error of the data, is an answer.

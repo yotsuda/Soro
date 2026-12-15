@@ -130,13 +130,17 @@ answer is returned:
 - `answer`: the answer **word for word, as the AI received it** (after `mask`), with `chars` and
   `sha256`; `error` when the call did not do what it was asked. (`soro_readGuide` returns Soro's own
   guide, which holds no data: only its `chars` and `sha256` are kept.)
-- `read`: each table the answer was drawn from, with its rows and the files it read (a file in a
-  zip or a sheet of a workbook named as such: `case.zip/logs/app.log`). `soro_inspectFile` reads
-  the file or folder its `path` argument names.
+- `read`: the tables of the books the call calculated or answered from that read files, each with its
+  rows and its files (a file in a zip or a sheet of a workbook named as such: `case.zip/logs/app.log`).
+  These are what the call had before it, not only what its answer quotes: a question of one table
+  lists every table of its book. What the answer quotes is in `answer`. `soro_inspectFile` reads the
+  file or folder its `path` argument names.
 
 An answer that cannot be written to the record (a folder that cannot be made, a disk that is full)
-is **not returned**: the call answers with an error that says so. Several servers may write to one
-folder at once; each line is written whole. Soro never removes or rotates the record.
+is **not returned**: the call answers with an error that says so, and that what the call writes (a
+book, a CSV file, an export) is written all the same, as the call was carried out before its record
+was written. Several servers may write to one folder at once; each line is written whole. Soro never
+removes or rotates the record.
 
 For example, in Claude Code: `claude mcp add --scope user soro -e SORO_MCP_RECORD=D:\records -- "…\soro-mcp.exe"`;
 or set the variable for the user or the machine, so that every client's server writes there.

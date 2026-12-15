@@ -11,14 +11,14 @@ namespace Soro.Mcp;
 /// The record of what this server handed an AI (DESIGN.md §11.234): when the environment says a folder
 /// (<c>SORO_MCP_RECORD</c>), each call of a tool is written there, a line of JSON in the file of its day
 /// (<c>soro-mcp-2026-12-15.jsonl</c>): the tool, what it was asked, its answer whole as the AI got it, and the
-/// tables it read with their rows and files. For one who has to say afterwards what went to the AI (a review of a
-/// policy, an audit): the answer is what went, word for word; the tables, what it was drawn from. An answer that
-/// cannot be recorded is not given: the call says why, as an error.
+/// tables of the books it calculated or answered from, with their rows and files. For one who has to say afterwards
+/// what went to the AI (a review of a policy, an audit): the answer is what went, word for word; the tables, what the
+/// call had before it. An answer that cannot be recorded is not given: the call says why, as an error.
 /// </summary>
 public static class CallRecord
 {
     /// <summary>The folder the record is written in; null: no record (the default).</summary>
-    public static string? Folder { get; set; } =
+    public static string? Folder { get; } =
         Environment.GetEnvironmentVariable("SORO_MCP_RECORD") is { Length: > 0 } folder ? Path.GetFullPath(Environment.ExpandEnvironmentVariables(folder)) : null;
 
     // (This process among others writing to the same day: the server, by a name of its own, and its process.)
@@ -31,25 +31,39 @@ public static class CallRecord
         async (request, cancel) =>
         {
             if (Folder is not { } folder) return await next(request, cancel);
-            var read = new Read();
-            Workbook.Calculated.Value = read.Note;
-            var began = DateTimeOffset.Now;
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            CallToolResult result;
-            try { result = await next(request, cancel); }
-            catch (Exception e)
-            {
-                // (Thrown past the tool: the SDK answers it as an error. Recorded as that, and thrown on.)
-                await Write(folder, began, clock.Elapsed, request, null, read, e, CancellationToken.None);
-                throw;
-            }
-            var unwritten = await Write(folder, began, clock.Elapsed, request, result, read, null, CancellationToken.None);
-            return unwritten == null ? result : new CallToolResult
-            {
-                Content = [new TextContentBlock { Text = $"Not answered: the answer could not be put in the record of what this server hands an AI ({unwritten}), which SORO_MCP_RECORD asks for. Tell the user: the record is in {folder}." }],
-                IsError = true,
-            };
+            var info = request.Server.ClientInfo;
+            return await Recorded(folder, request.Params?.Name ?? "", request.Params?.Arguments?.AsReadOnly(),
+                info == null ? null : $"{info.Name} {info.Version}", () => next(request, cancel).AsTask());
         };
+
+    /// <summary>
+    /// A call, and its line in the record of the folder: its result as it is, once the line is written; one that cannot
+    /// be written, an error that says so in its place. (Apart from the filter, for the tests.)
+    /// </summary>
+    public static async Task<CallToolResult> Recorded(string folder, string tool, IReadOnlyDictionary<string, JsonElement>? arguments, string? client,
+        Func<Task<CallToolResult>> call)
+    {
+        var read = new Read();
+        Workbook.Calculated.Value = read.Note;
+        var began = DateTimeOffset.Now;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        CallToolResult result;
+        try { result = await call(); }
+        catch (Exception e)
+        {
+            // (Thrown past the tool: the SDK answers it as an error. Recorded as that, and thrown on.)
+            await Write(folder, Line(began, clock.Elapsed, tool, arguments, client, null, read, e), began);
+            throw;
+        }
+        var unwritten = await Write(folder, Line(began, clock.Elapsed, tool, arguments, client, result, read, null), began);
+        // (What the call does it has done by now: a book, a CSV file or an export it writes is written. Said, or the AI,
+        // told only that there is no answer, may do it once more.)
+        return unwritten == null ? result : new CallToolResult
+        {
+            Content = [new TextContentBlock { Text = $"The answer is withheld: it could not be put in the record of what this server hands an AI, which SORO_MCP_RECORD asks for ({unwritten}). The call itself was carried out: what it writes (a book, a CSV file, an export), if anything, is written. Do not call it again before the user has seen to the record, in {folder}; tell them." }],
+            IsError = true,
+        };
+    }
 
     /// <summary>The tables a call read, each once: from the books it calculated or answered from.</summary>
     public sealed class Read
@@ -121,12 +135,9 @@ public static class CallRecord
 
     // The line written at the end of the day's file. Null: written; else why not. (Other servers write to the same file:
     // it is opened alone, and tried again while another has it.)
-    static async Task<string?> Write(string folder, DateTimeOffset began, TimeSpan took, RequestContext<CallToolRequestParams> request,
-        CallToolResult? result, Read read, Exception? thrown, CancellationToken cancel)
+    static async Task<string?> Write(string folder, byte[] line, DateTimeOffset began)
     {
-        var info = request.Server.ClientInfo;
-        var line = Line(began, took, request.Params?.Name ?? "", request.Params?.Arguments?.AsReadOnly(), info == null ? null : $"{info.Name} {info.Version}", result, read, thrown);
-        try { await Append(folder, began, line, cancel); return null; }
+        try { await Append(folder, began, line); return null; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             Console.Error.WriteLine($"record: {e}");

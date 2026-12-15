@@ -51,6 +51,8 @@ public sealed partial class Workbook
     /// <para><paramref name="places"/>: rows are listed with where each is written (`db.csv:3`, as `mark at` names it). A list of marked rows always is. Null: so for the rows of a table that reads files (a row of a pivot, or of a table written in the book, is in none).</para>
     public string Query(string text, int maxRows = 50, bool? places = null)
     {
+        // (A table the book does not have, asked of: said so before the question is read any further. §11.234.)
+        if (NoSuchTable(text) is { } none) return No(none);
         if (ColParts(text) is var (onTable, added, rest, badCols)) return badCols != null ? No(badCols) : WithColumns(onTable, added, rest, maxRows, places);
         if (Wider(text) is { } wider) return wider.Query(text, maxRows, places);
         text = ShowFirst(text);
@@ -94,17 +96,17 @@ public sealed partial class Workbook
 
     /// <summary>
     /// A question of a table the book does not have (`全体 overview`, `ログ where …`: a name, and what goes after a table's
-    /// name): that it has none of that name, and the tables it has. Null: not such a question. (It was said as a question
-    /// that could not be read, "unexpected 'overview'", and not as a call that failed. §11.234.)
+    /// name): said as everywhere, with the tables there are, and one whose name differs only in its case. Null: not such
+    /// a question. (It was said as a question that could not be read, "unexpected 'overview'". §11.234.)
     /// </summary>
-    public string? NoSuchTable(string query)
+    string? NoSuchTable(string query)
     {
         var asked = Regex.Match(query.Trim(), @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+(overview|show|where|around|marked|at|sort|top|col|by|having|after|before|during)\b");
         if (!asked.Success) return null;
         var name = asked.Groups[1].Value;
-        if (Tables.Any(t => t.Name == name) || Views.Any(v => v.Name == name)) return null;
+        if (FindTable(name) != null || Views.Any(v => v.Name == name)) return null;
         var near = Tables.Select(t => t.Name).FirstOrDefault(t => string.Equals(t, name, StringComparison.OrdinalIgnoreCase));
-        return $"There is no table '{name}' in the book{(near != null ? $" (there is '{near}')" : "")}. Its tables: {string.Join(", ", Tables.Select(t => t.Name))}.";
+        return $"unknown table '{name}' (tables: {TableNames()}){(near != null ? $"; there is '{near}'" : "")}";
     }
 
     // `has "429"`, `has ("429", "x")`, `not has "503"`: digits alone, two to four of them, looked for anywhere in a text
@@ -755,7 +757,7 @@ public sealed partial class Workbook
                     catch (SyntaxException) { return No($"cannot read '{text}': {ex.Message}"); }
                 return string.Join("\n\n", each.Select(one => Asked(one, maxRows, places)));
             }
-            return No(NoSuchTable(text) ?? $"cannot read '{text}': {ex.Message}");
+            return No($"cannot read '{text}': {ex.Message}");
         }
 
         var trace = new List<(string Text, Value Value)>();

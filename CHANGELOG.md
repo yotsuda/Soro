@@ -10,10 +10,11 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 
 - `[mcp]` **A record of what reached the AI**: with `SORO_MCP_RECORD` set to a folder, the MCP server writes
   each call of a tool there, a line of JSON in a file of its day: what was asked, the answer word for word as the AI
-  got it, and the tables it was drawn from with their rows and files. An answer that cannot be recorded is not
-  given. Nothing is recorded without the variable. See docs/SECURITY-REVIEW.md.
-- `[mcp]` `[cli]` A question of a table the book does not have (`全体 overview`) says so, with the tables it has, and
-  `soro_query` marks it an error; it said "unexpected 'overview'" as an answer.
+  got it, and the tables of the books it calculated, with their rows and files. An answer that cannot be recorded is
+  not given (what the call writes is written all the same, and the error says so). Nothing is recorded without the
+  variable. See docs/SECURITY-REVIEW.md.
+- `[mcp]` `[cli]` A question of a table the book does not have (`全体 overview`) says `unknown table '全体' (tables: …)`,
+  as the book does, and `soro_query` marks it an error; it said "unexpected 'overview'" as an answer.
 - `[mcp]` `soro_query` marks every question it could not answer an error (`isError`): a column or table that is not
   there, a condition it cannot read, a way of writing it refuses, an expression that comes to an error of the book
   (SR1xx, SR2xx); the reason is the answer as before. A row condition that comes to an error of the data is an answer.

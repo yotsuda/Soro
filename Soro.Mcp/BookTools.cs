@@ -331,7 +331,6 @@ public static class BookTools
         Tell(progress);
         return Asked(path, book =>
         {
-            if (book.NoSuchTable(query) is { } none) return Failed(none);
             var of = book;
             if (@in is not null)
             {

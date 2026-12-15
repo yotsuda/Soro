@@ -95,6 +95,49 @@ public class CallRecordTests
     }
 
     [Fact]
+    public async Task A_call_is_answered_once_its_line_is_written_and_withheld_when_it_cannot_be()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "items.csv"), ItemsCsv);
+        File.WriteAllText(Path.Combine(dir, "book.soro"), ItemsBook);
+        string book = Path.Combine(dir, "book.soro");
+        var folder = Path.Combine(dir, "record");
+        var arguments = new Dictionary<string, JsonElement> { ["query"] = JsonSerializer.SerializeToElement("count(items)") };
+
+        // Answered as it was, the tables of the book it was answered from in its line.
+        var result = await CallRecord.Recorded(folder, "soro_query", arguments, "test 1",
+            () => Task.FromResult(new CallToolResult { Content = [new TextContentBlock { Text = BookTools.Query(book, "count(items)") }] }));
+        Assert.NotEqual(true, result.IsError);
+        var line = JsonDocument.Parse(Assert.Single(File.ReadAllLines(Assert.Single(Directory.GetFiles(folder))))).RootElement;
+        Assert.Equal(((TextContentBlock)result.Content[0]).Text, line.GetProperty("answer").GetString());
+        Assert.Equal("items", Assert.Single(line.GetProperty("read").EnumerateArray()).GetProperty("table").GetString());
+
+        // An error is recorded as one, and stays one.
+        result = await CallRecord.Recorded(folder, "soro_query", null, null,
+            () => Task.FromResult(new CallToolResult { Content = [new TextContentBlock { Text = "No book at x." }], IsError = true }));
+        Assert.True(result.IsError);
+        Assert.True(JsonDocument.Parse(File.ReadAllLines(Directory.GetFiles(folder)[0])[1]).RootElement.GetProperty("error").GetBoolean());
+
+        // Thrown: recorded, and thrown on.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CallRecord.Recorded(folder, "soro_query", null, null, () => throw new InvalidOperationException("held")));
+        Assert.Equal("InvalidOperationException: held", JsonDocument.Parse(File.ReadAllLines(Directory.GetFiles(folder)[0])[2]).RootElement.GetProperty("thrown").GetString());
+
+        // Where no record can be written (a file where its folder would be): the call is carried out, its answer withheld,
+        // and the AI told that what it writes is written, not to do it again.
+        var blocked = Path.Combine(dir, "blocked");
+        File.WriteAllText(blocked, "");
+        bool called = false;
+        result = await CallRecord.Recorded(blocked, "soro_editRows", null, null,
+            () => { called = true; return Task.FromResult(new CallToolResult { Content = [new TextContentBlock { Text = "Changed 1 row: a value only the AI should see" }] }); });
+        Assert.True(called);
+        Assert.True(result.IsError);
+        var said = ((TextContentBlock)Assert.Single(result.Content)).Text;
+        Assert.StartsWith("The answer is withheld", said);
+        Assert.Contains("what it writes (a book, a CSV file, an export), if anything, is written", said);
+        Assert.DoesNotContain("only the AI should see", said);
+    }
+
+    [Fact]
     public async Task Calls_recorded_at_once_by_several_servers_are_each_a_whole_line_of_the_days_file()
     {
         var folder = Path.Combine(TestDirs.New(), "record");
