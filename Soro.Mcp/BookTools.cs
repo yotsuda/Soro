@@ -331,6 +331,7 @@ public static class BookTools
         Tell(progress);
         return Asked(path, book =>
         {
+            if (book.NoSuchTable(query) is { } none) return Failed(none);
             if (@in is null) return book.Query(query, Math.Max(rows, 1), places);
             var (other, wrong) = Variants.BookOf(book, @in);
             return other == null ? Failed(wrong!) : other.Query(query, Math.Max(rows, 1), places);

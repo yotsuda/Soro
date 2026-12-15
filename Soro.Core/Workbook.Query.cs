@@ -78,6 +78,21 @@ public sealed partial class Workbook
         return Hidden(CutIn(text) is { } cut ? $"{cut}\n{answer}" : answer);
     }
 
+    /// <summary>
+    /// A question of a table the book does not have (`全体 overview`, `ログ where …`: a name, and what goes after a table's
+    /// name): that it has none of that name, and the tables it has. Null: not such a question. (It was said as a question
+    /// that could not be read, "unexpected 'overview'", and not as a call that failed. §11.234.)
+    /// </summary>
+    public string? NoSuchTable(string query)
+    {
+        var asked = Regex.Match(query.Trim(), @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+(overview|show|where|around|marked|at|sort|top|col|by|having|after|before|during)\b");
+        if (!asked.Success) return null;
+        var name = asked.Groups[1].Value;
+        if (Tables.Any(t => t.Name == name) || Views.Any(v => v.Name == name)) return null;
+        var near = Tables.Select(t => t.Name).FirstOrDefault(t => string.Equals(t, name, StringComparison.OrdinalIgnoreCase));
+        return $"There is no table '{name}' in the book{(near != null ? $" (there is '{near}')" : "")}. Its tables: {string.Join(", ", Tables.Select(t => t.Name))}.";
+    }
+
     // `has "429"`, `has ("429", "x")`, `not has "503"`: digits alone, two to four of them, looked for anywhere in a text
     // (not `has word`): the first such.
     static string? DigitsAnywhere(string text)
@@ -717,7 +732,7 @@ public sealed partial class Workbook
                     catch (SyntaxException) { return $"cannot read '{text}': {ex.Message}"; }
                 return string.Join("\n\n", each.Select(one => Asked(one, maxRows, places)));
             }
-            return $"cannot read '{text}': {ex.Message}";
+            return NoSuchTable(text) ?? $"cannot read '{text}': {ex.Message}";
         }
 
         var trace = new List<(string Text, Value Value)>();

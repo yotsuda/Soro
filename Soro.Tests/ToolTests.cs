@@ -293,6 +293,12 @@ public class ToolTests
         Assert.True(failed);
         Assert.StartsWith("No book at", said);
         Assert.True((await BookTools.Marked(() => Now(() => BookTools.Query(book, "count(items")))).Failed);
+        // A table the book does not have: said so, with those it has (it was "unexpected 'overview'", and no error).
+        (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Query(book, "全体 overview")));
+        Assert.True(failed);
+        Assert.StartsWith("There is no table '全体' in the book. Its tables: items.", said);
+        Assert.Contains("(there is 'items')", (await BookTools.Marked(() => Now(() => BookTools.Query(book, "Items where price > 1")))).Answer);
+        Assert.False((await BookTools.Marked(() => Now(() => BookTools.Query(book, "items where price > 1")))).Failed);
         Assert.True((await BookTools.Marked(() => Now(() => BookTools.ExportTab(book, "nothing", null, false)))).Failed);
         Assert.True((await BookTools.Marked(() => Now(() => BookTools.Outside(Path.Combine(dir, "..", "x.xlsx"), [dir])!))).Failed);
     }
