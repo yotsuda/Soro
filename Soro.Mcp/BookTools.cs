@@ -308,9 +308,22 @@ public static class BookTools
         Tell(progress);
         return Asked(path, book =>
         {
-            if (@in is null) return book.Explain(cell);
-            var (other, wrong) = Variants.BookOf(book, @in);
-            return other == null ? Failed(wrong!) : other.Explain(cell);
+            var of = book;
+            if (@in is not null)
+            {
+                var (other, wrong) = Variants.BookOf(book, @in);
+                if (other == null) return Failed(wrong!);
+                of = other;
+            }
+            // (A cell that could not be explained says why, and is marked an error too, as soro_query: §11.235.)
+            var unanswered = new System.Runtime.CompilerServices.StrongBox<bool>();
+            Workbook.NotAnswered.Value = unanswered;
+            try
+            {
+                var answer = of.Explain(cell);
+                return unanswered.Value ? Failed(answer) : answer;
+            }
+            finally { Workbook.NotAnswered.Value = null; }
         });
     });
 

@@ -622,10 +622,12 @@ public sealed partial class Workbook
         if (Wider(cell) is { } wider) return wider.Explain(cell);
         Formula formula;
         try { formula = ExprParser.Parse(cell); }
-        catch (SyntaxException ex) { return $"cannot read '{cell}': {ex.Message}"; }
+        catch (SyntaxException ex) { return No($"cannot read '{cell}': {ex.Message}"); }
 
+        // (What could not be explained says why, and is marked so as a question is: §11.235. A cell that is an error
+        // is explained all the same: how it came to be one is the answer.)
         const string usage = "name a cell as TABLE[KEY].COLUMN, or a value by its name";
-        if (formula.Root is not PathExpr path) return usage;
+        if (formula.Root is not PathExpr path) return No(usage);
         var head = ((NameSeg)path.Segs[0]).Name;
         var sb = new StringBuilder();
 
@@ -639,13 +641,19 @@ public sealed partial class Workbook
             return sb.ToString();
         }
 
-        if (path.Segs is not [NameSeg, IndexSeg index, NameSeg columnSeg] || !_tables.TryGetValue(head, out var table)) return usage;
+        if (path.Segs.Count == 1 && !_tables.ContainsKey(head)) return No($"unknown value '{head}': {usage}");
+        if (path.Segs is not [NameSeg, IndexSeg index, NameSeg columnSeg]) return No(usage);
+        if (!_tables.TryGetValue(head, out var table))
+        {
+            var near = Tables.Select(t => t.Name).FirstOrDefault(t => string.Equals(t, head, StringComparison.OrdinalIgnoreCase));
+            return No($"unknown table '{head}' (tables: {TableNames()}){(near != null ? $"; there is '{near}'" : "")}");
+        }
 
         var rowValue = EvalPath(new PathExpr([path.Segs[0], index], 0, 0), new Ctx(null, 0, null, formula, null));
-        if (rowValue is ErrorValue rowError) return rowError.Message;
+        if (rowValue is ErrorValue rowError) return No(rowError.Message);
         int row = ((RowValue)rowValue).Row;
         var column = table.Find(columnSeg.Name);
-        if (column == null) return $"'{head}' has no column '{columnSeg.Name}' (columns: {ColumnNames(table)})";
+        if (column == null) return No($"'{head}' has no column '{columnSeg.Name}' (columns: {ColumnNames(table)})");
         return ExplainCell(table, row, column);
     }
 

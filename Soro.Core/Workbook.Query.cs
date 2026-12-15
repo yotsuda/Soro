@@ -298,11 +298,11 @@ public sealed partial class Workbook
     string? Around(string text, int maxRows)
     {
         if (AroundParts(text) is not var (name, show, condition, momentsSaid, windowSaid) || FindTable(name) is not { } t) return null;
-        if (About(t, momentsSaid, windowSaid, out var wrong) is not var (about, time, moments, window)) return No(wrong);
+        if (About(t, momentsSaid, windowSaid, out var wrong) is not var (about, time, moments, window)) return No(wrong!);
         string narrowed = "";
         if (condition != null)
         {
-            if (Kept(t, condition, about, out var bad) is not { } kept) return No(bad);
+            if (Kept(t, condition, about, out var bad) is not { } kept) return No(bad!);
             narrowed = $" where {condition}";
             about = kept;
         }
@@ -311,14 +311,14 @@ public sealed partial class Workbook
         Value[]? once = null;
         if (show != null)
         {
-            if (!Showing(t, show, made, out var listed, out var badShow)) return No(badShow);
+            if (!Showing(t, show, made, out var listed, out var badShow)) return No(badShow!);
             only = listed;
             // (What adds up the rows, alone: said once, of the rows about the moments. DESIGN.md §11.124.)
-            if (Together(t, only, made)) { if ((once = Once(new RowSet(t, InOrder(about)), made, out badShow)) == null) return No(badShow); }
+            if (Together(t, only, made)) { if ((once = Once(new RowSet(t, InOrder(about)), made, out badShow)) == null) return No(badShow!); }
             else
             {
                 if (Narrowing(t, condition, made, text, out var among) is { } badWhere) return No(badWhere);
-                if (!Made(t, about, made, about.Count, among, out badShow)) return No(badShow);
+                if (!Made(t, about, made, about.Count, among, out badShow)) return No(badShow!);
             }
         }
         var told = new StringBuilder();
@@ -686,9 +686,9 @@ public sealed partial class Workbook
             List<Column>? columns = null;
             if (show != null)
             {
-                if (!Showing(marking, show, made, out var listed, out var badShow)) return No(badShow);
+                if (!Showing(marking, show, made, out var listed, out var badShow)) return No(badShow!);
                 if (Narrowing(marking, narrow, made, text, out var among) is { } badWhere) return No(badWhere);
-                if (!Made(marking, about, made, about.Count, among, out badShow)) return No(badShow);
+                if (!Made(marking, about, made, about.Count, among, out badShow)) return No(badShow!);
                 columns = listed;
             }
             bool sign = around > 0 || within != null || named.Count > 0;

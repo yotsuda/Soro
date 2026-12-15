@@ -314,6 +314,20 @@ public class ToolTests
             (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Query(book, answered)));
             Assert.False(failed, $"{answered}: {said}");
         }
+        // A cell explained is an answer; one that could not be (a table, row, column or value not there, a cell not
+        // named as one) says why and is marked, as a question is.
+        foreach (var answered in new[] { "items[\"a\"].twice", "items[\"b\"].price" })
+        {
+            (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Explain(book, answered)));
+            Assert.False(failed, $"{answered}: {said}");
+        }
+        foreach (var unanswered in new[] { "items[\"zz\"].twice", "items[\"a\"].nosuch", "全体[\"a\"].twice", "nosuch", "items", "items[\"a\"", "1 + 2" })
+        {
+            (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Explain(book, unanswered)));
+            Assert.True(failed, $"{unanswered}: {said}");
+        }
+        Assert.StartsWith("unknown table '全体' (tables: items)", (await BookTools.Marked(() => Now(() => BookTools.Explain(book, "全体[\"a\"].twice")))).Answer);
+        Assert.Contains("; there is 'items'", (await BookTools.Marked(() => Now(() => BookTools.Explain(book, "Items[\"a\"].twice")))).Answer);
         Assert.True((await BookTools.Marked(() => Now(() => BookTools.ExportTab(book, "nothing", null, false)))).Failed);
         Assert.True((await BookTools.Marked(() => Now(() => BookTools.Outside(Path.Combine(dir, "..", "x.xlsx"), [dir])!))).Failed);
     }
