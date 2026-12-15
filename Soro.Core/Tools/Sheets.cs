@@ -421,58 +421,82 @@ public static partial class Sheets
 
     // ---- setting a sheet out ----
 
-    // The cells of a sheet that hold anything, row by row (each row's in the order of their columns).
-    sealed record Row(int Number, List<(int Column, string Text)> Cells);
+    // The cells of a sheet that hold anything, row by row: of each row, the columns (in their order). What they hold is put
+    // aside in a file as the sheet is read, and read again from it: what is held grows with the rows, not with what their
+    // cells hold (Excel's sheet has a million rows).
+    sealed record Row(int Number, int[] Columns);
 
     static void Write(FileInfo workbook, Book book, string part, Range? range, string csv)
     {
         var rows = new List<Row>();
-        // (The formulas of its cells, and which cells are errors or formulas no program calculated: counted of the cells read.)
-        var formulas = new List<(int Row, int Column, string Formula)>();
+        // (Which cells are errors or formulas no program calculated: counted of the cells read.)
         var marked = new List<(int Row, int Column, char Kind)>();
         var shared = new Dictionary<string, (int, int, string)>(StringComparer.Ordinal);
+        // What the cells hold, and their formulas, in the order the sheet has them: a kind (0 what it shows, 1 its formula),
+        // its row, its column, the text.
+        var aside = MadeFiles.Temp(csv) + ".cells.tmp";
         try
         {
-            using var zip = ZipFile.OpenRead(workbook.FullName);
-            var entry = zip.GetEntry(part) ?? throw new InvalidDataException($"{workbook.Name} holds no {part}");
-            using var reader = Reader(entry);
-            int rowNumber = 0;
-            List<(int, string)>? cells = null;
-            int column = 0;
-            while (reader.Read())
+            using (var cellsOut = new BinaryWriter(new FileStream(aside, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20), Encoding.UTF8))
             {
-                if (reader.NodeType != XmlNodeType.Element) continue;
-                if (reader.LocalName == "row")
+                try
                 {
-                    rowNumber = int.TryParse(reader.GetAttribute("r"), CultureInfo.InvariantCulture, out int r) ? r : rowNumber + 1;
-                    column = 0;
-                    cells = [];
-                    rows.Add(new Row(rowNumber, cells));
+                    using var zip = ZipFile.OpenRead(workbook.FullName);
+                    var entry = zip.GetEntry(part) ?? throw new InvalidDataException($"{workbook.Name} holds no {part}");
+                    using var reader = Reader(entry);
+                    int rowNumber = 0, column = 0;
+                    var columns = new List<int>();
+                    void Done()
+                    {
+                        if (rowNumber > 0) rows.Add(new Row(rowNumber, [.. columns]));
+                        columns.Clear();
+                    }
+                    while (reader.Read())
+                    {
+                        if (reader.NodeType != XmlNodeType.Element) continue;
+                        if (reader.LocalName == "row")
+                        {
+                            Done();
+                            int was = rowNumber;
+                            rowNumber = int.TryParse(reader.GetAttribute("r"), CultureInfo.InvariantCulture, out int r) ? r : rowNumber + 1;
+                            if (rowNumber <= was) throw new InvalidDataException($"{workbook.Name}: the rows of the sheet are not in order (row {rowNumber} after row {was}), as Excel writes them");
+                            column = 0;
+                        }
+                        else if (reader.LocalName == "c" && rowNumber > 0)
+                        {
+                            column = reader.GetAttribute("r") is { } at && ReadCell(at) is var (_, c) ? c : column + 1;
+                            var (text, kind, formula) = CellText(reader, book, rowNumber, column, shared);
+                            if (kind is 'u' or 'e') marked.Add((rowNumber, column, kind));
+                            if (formula != null) { cellsOut.Write((byte)1); cellsOut.Write(rowNumber); cellsOut.Write(column); cellsOut.Write(formula); }
+                            // (A break of a line inside a cell is one \n: a line of the CSV, which the rows' places count.)
+                            if (text.Contains('\r')) text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+                            if (text.Length > 0) { cellsOut.Write((byte)0); cellsOut.Write(rowNumber); cellsOut.Write(column); cellsOut.Write(text); columns.Add(column); }
+                        }
+                    }
+                    Done();
                 }
-                else if (reader.LocalName == "c" && cells != null)
-                {
-                    column = reader.GetAttribute("r") is { } at && ReadCell(at) is var (_, c) ? c : column + 1;
-                    var (text, kind, formula) = CellText(reader, book, rowNumber, column, shared);
-                    if (kind is 'u' or 'e') marked.Add((rowNumber, column, kind));
-                    if (formula != null) formulas.Add((rowNumber, column, formula));
-                    // (A break of a line inside a cell is one \n: a line of the CSV, which the rows' places count.)
-                    if (text.Contains('\r')) text = text.Replace("\r\n", "\n").Replace('\r', '\n');
-                    if (text.Length > 0) cells.Add((column, text));
-                }
+                catch (XmlException e) { throw new InvalidDataException($"{workbook.Name} cannot be read as a workbook of Excel: {e.Message}", e); }
             }
+            Lay(rows, marked, range, aside, csv);
         }
-        catch (XmlException e) { throw new InvalidDataException($"{workbook.Name} cannot be read as a workbook of Excel: {e.Message}", e); }
+        finally
+        {
+            try { File.Delete(aside); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
 
+    // The CSV of the cells read, and what is written beside it, of the rows and the cells put aside.
+    static void Lay(List<Row> rows, List<(int Row, int Column, char Kind)> marked, Range? range, string aside, string csv)
+    {
         // Which cells: those the book says, or from the first row and the leftmost column that hold anything to the last.
         bool Inside(int column) => range == null || column >= range.Left && column <= range.Right;
         bool Within(Row row) => range == null || row.Number >= range.Top && row.Number <= range.Bottom;
-        var held = rows.Where(r => Within(r) && r.Cells.Any(c => Inside(c.Column))).ToList();
+        var held = rows.Where(r => Within(r) && r.Columns.Any(Inside)).ToList();
         int top = range?.Top ?? (held.Count > 0 ? held[0].Number : 1);
-        int left = range?.Left ?? (held.Count > 0 ? held.Min(r => r.Cells.Where(c => Inside(c.Column)).Min(c => c.Column)) : 1);
-        int right = range is { Right: < int.MaxValue } ? range.Right : held.Count > 0 ? held.Max(r => r.Cells.Where(c => Inside(c.Column)).Max(c => c.Column)) : left;
+        int left = range?.Left ?? (held.Count > 0 ? held.Min(r => r.Columns.Where(Inside).Min()) : 1);
+        int right = range is { Right: < int.MaxValue } ? range.Right : held.Count > 0 ? held.Max(r => r.Columns.Where(Inside).Max()) : left;
         int bottom = range is { Bottom: < int.MaxValue } ? range.Bottom : held.Count > 0 ? held[^1].Number : top;
-        var byNumber = new Dictionary<int, Row>();
-        foreach (var row in rows) byNumber.TryAdd(row.Number, row);
+        bool Read(int row, int column) => row >= top && row <= bottom && column >= left && column <= right;
 
         // A first row that names few of the columns under it (a title over the table, `物理実験 第3回` in A1) is no line of names:
         // read so, the table would quietly be of other columns. Where a row names at least half of them, the table may start.
@@ -481,12 +505,12 @@ public static partial class Sheets
         if (range == null && right > left)
         {
             int width = right - left + 1;
-            int Filled(Row row) => row.Cells.Count(c => c.Column >= left && c.Column <= right);
-            if (byNumber.TryGetValue(top, out var first) && Filled(first) * 2 < width)
+            int Filled(Row row) => row.Columns.Count(c => c >= left && c <= right);
+            if (held.Count > 0 && held[0].Number == top && Filled(held[0]) * 2 < width)
                 foreach (var row in held)
                     if (row.Number > top && Filled(row) * 2 >= width)
                     {
-                        title = Cell(row.Number, row.Cells.Where(c => c.Column >= left).Min(c => c.Column));
+                        title = Cell(row.Number, row.Columns.Where(c => c >= left).Min());
                         break;
                     }
             if (held.LastOrDefault(r => Filled(r) * 2 >= width) is { } full && full.Number > top && full.Number < bottom)
@@ -497,17 +521,30 @@ public static partial class Sheets
         string[] names = [];
         bool broken = false;
         int line = 0;
+        var formulas = new StringBuilder();
+        using (var cellsIn = new BinaryReader(new FileStream(aside, FileMode.Open, FileAccess.Read, FileShare.None, 1 << 20, FileOptions.SequentialScan), Encoding.UTF8))
         using (var stream = new FileStream(csv, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 20))
         using (var writer = new StreamWriter(stream, new UTF8Encoding(true), 1 << 16) { NewLine = "\n" })
         {
             var texts = new string?[right - left + 1];
+            long length = cellsIn.BaseStream.Length;
+            // (The next cell put aside, read one ahead: a row is all those of its number.)
+            (byte Kind, int Row, int Column, string Text)? next = null;
+            void Ahead() => next = cellsIn.BaseStream.Position < length ? (cellsIn.ReadByte(), cellsIn.ReadInt32(), cellsIn.ReadInt32(), cellsIn.ReadString()) : null;
+            Ahead();
             for (int number = top; number <= bottom; number++)
             {
                 Array.Clear(texts);
                 bool any = false;
-                if (byNumber.TryGetValue(number, out var row))
-                    foreach (var (column, text) in row.Cells)
-                        if (column >= left && column <= right) { texts[column - left] = text; any = true; }
+                while (next is { } cell && cell.Row <= number)
+                {
+                    if (cell.Row == number && cell.Column >= left && cell.Column <= right)
+                    {
+                        if (cell.Kind == 0) { texts[cell.Column - left] = cell.Text; any = true; }
+                        else formulas.Append(CultureInfo.InvariantCulture, $"{cell.Row}\t{cell.Column}\t{OneLine(cell.Text)}\n");
+                    }
+                    Ahead();
+                }
                 // (A cell of the first line that holds nothing names its column by its letters.)
                 if (number == top)
                 {
@@ -530,19 +567,16 @@ public static partial class Sheets
                 line++;
             }
         }
-        bool Read(int row, int column) => row >= top && row <= bottom && column >= left && column <= right;
         int uncalculated = marked.Count(m => m.Kind == 'u' && Read(m.Row, m.Column)), errors = marked.Count(m => m.Kind == 'e' && Read(m.Row, m.Column));
-        // What is written beside it: how it was laid out (Laid), and the formula of each cell read that has one (FormulaAt:
-        // its row, its column, and the formula on one line).
+        // What is written beside it: how it was laid out (Laid), the names of its columns, and the formula of each cell read
+        // that has one (FormulaAt: its row, its column, and the formula on one line).
         var beside = new StringBuilder($"sheet {top} {left} {uncalculated} {errors} {title} {end}\n{(broken ? string.Join(",", starts) : "")}\n");
-        beside.Append(string.Join('\t', names.Select(OneLine))).Append('\n');
-        foreach (var (row, column, formula) in formulas)
-            if (Read(row, column))
-                beside.Append(CultureInfo.InvariantCulture, $"{row}\t{column}\t{OneLine(formula)}\n");
+        beside.Append(string.Join('\t', names.Select(OneLine))).Append('\n').Append(formulas);
         File.WriteAllText(csv + MadeFiles.Beside, beside.ToString());
 
         static string OneLine(string text) => text.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ');
     }
+
 
     static void Field(TextWriter writer, string text)
     {
