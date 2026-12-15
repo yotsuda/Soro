@@ -118,14 +118,25 @@ public static class TextReport
                 // wrote, which said nothing to the one who read it. Soro-Lab F0019.)
                 .Concat(forPivots.Where(c => !wb.Tables.Any(p => p.Decl.IsPair && p.Decl.PairLost == c.Name)).GroupBy(c => t.Decl.ForPivots.First(p => ReferenceEquals(p.Col, c.Decl)).Pivot).Select(g => $"{string.Join(", ", g.Select(c => c.Name))} (for {(wb.Tables.Any(p => p.Name == g.Key && p.Decl.IsPair) ? "pair" : "pivot")} {g.Key})")).ToList();
             // (And a table of files with many columns, by their names: three rows of twenty-three columns side by side are read by nobody.)
-            if ((maxRows == 0 || mostOfFiles != null && t.Shown.Count > MostColumnsShown && !t.Decl.IsPivot && wb.OverFile(t) != null) && t.Columns.Count > 0) { rest.AppendLine("  columns: " + string.Join(", ", t.Shown.Select(c => c.Name)) + (hidden.Count > 0 ? $" (not shown: {string.Join(", ", hidden)})" : "")); continue; }
-            if (hidden.Count > 0 && t.Columns.Count > 0) rest.AppendLine($"  not shown: {string.Join(", ", hidden)}");
+            // (Of rows of JSON whose keys hold ids, thousands of columns: 220,000 characters on this one line, an answer no AI
+            // could take in. The columns the book writes first, then the files' up to 40, and how many more. DESIGN.md §11.237.)
+            if ((maxRows == 0 || mostOfFiles != null && t.Shown.Count > MostColumnsShown && !t.Decl.IsPivot && wb.OverFile(t) != null) && t.Columns.Count > 0) { rest.AppendLine("  columns: " + SomeColumns(t.Shown) + (hidden.Count > 0 ? $" (not shown: {SomeNames(hidden)})" : "")); continue; }
+            if (hidden.Count > 0 && t.Columns.Count > 0) rest.AppendLine($"  not shown: {SomeNames(hidden)}");
             // (A pivot with `sort` or `top`: as it is listed, with the totals of those rows.)
             if (t.Columns.Count > 0)
             {
                 if (wb.Listing(t) is { } listing) Grid(rest, wb, listing, [.. Enumerable.Range(0, Math.Min(listing.RowCount, maxRows))], listing.RowCount, totals: true);
                 // (The rows of files, and those a condition keeps of them, a few: a pivot asked to twelve rows came with
                 // twelve lines of each log under it, the same exception twenty-four times. DESIGN.md §11.131.)
+                // (Of more columns than a line lists, the rows of those the book writes, else of the first few, and the
+                // names of the others: three rows of 4,000 columns were 880,000 characters. DESIGN.md §11.237.)
+                else if (t.Shown.Count > MostColumnNames && !t.Decl.IsPivot)
+                {
+                    List<Column> written = [.. t.Shown.Where(c => c.Decl != null)];
+                    var some = written.Count > 0 ? written : [.. t.Shown.Take(MostColumnsShown)];
+                    Grid(rest, wb, t, [.. listed.Take(maxRows)], listed.Count, totals: true, only: some);
+                    rest.AppendLine($"  {t.Shown.Count - some.Count:#,0} more columns: {SomeNames([.. t.Shown.Except(some).Select(c => c.Name)])}");
+                }
                 else Grid(rest, wb, t, [.. listed.Take(mostOfFiles is { } few && !t.Decl.IsPivot && wb.OverFile(t) != null ? Math.Min(maxRows, few) : maxRows)], listed.Count, totals: true);
             }
         }
@@ -400,6 +411,20 @@ public static class TextReport
 
     /// <summary>The most columns of a table of files that a written book is answered with the rows of: of more, their names.</summary>
     public const int MostColumnsShown = 12;
+
+    /// <summary>The most names of columns on the line that lists them.</summary>
+    public const int MostColumnNames = 40;
+
+    // The columns the book writes (a `col` line) first, then the others in their order, up to MostColumnNames.
+    static string SomeColumns(IReadOnlyList<Column> columns)
+    {
+        if (columns.Count <= MostColumnNames) return string.Join(", ", columns.Select(c => c.Name));
+        var named = columns.Where(c => c.Decl != null).Concat(columns.Where(c => c.Decl == null)).Take(MostColumnNames).Select(c => c.Name);
+        return $"{string.Join(", ", named)}, … and {columns.Count - MostColumnNames:#,0} more of its files (soro_inspectFile names them)";
+    }
+
+    static string SomeNames(IReadOnlyList<string> names) =>
+        names.Count <= MostColumnNames ? string.Join(", ", names) : $"{string.Join(", ", names.Take(MostColumnNames))}, … and {names.Count - MostColumnNames:#,0} more";
 
     /// <summary>The most places a cell takes in a grid of text.</summary>
     public const int MostCellWidth = 120;

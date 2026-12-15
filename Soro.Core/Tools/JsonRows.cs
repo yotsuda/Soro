@@ -43,10 +43,33 @@ public static class JsonRows
     /// <summary>The column a line that holds no object is kept in.</summary>
     public const string LineColumn = "_line";
 
-    sealed record Seen(long Length, DateTime Written, string[] Keys);
+    // An object's keys over the rows that have it: how many rows, how many keys in them all, and which (up to Named).
+    internal sealed class Shape
+    {
+        public int Seen { get; set; }
+        public long Keys { get; set; }
+        public HashSet<string> Names { get; set; } = new(StringComparer.Ordinal);
+    }
+
+    // What a file's rows have: the names of the columns in the order they first come, and the shape of each object
+    // in them, by the name it is a column of (`message_usage`).
+    sealed record Fields(string[] Keys, Dictionary<string, Shape> Objects);
+
+    sealed record Seen(long Length, DateTime Written, Fields? Fields, string? Failed = null);
 
     // The keys of each file, as it stood when they were asked for: a file read with others is asked for the keys of all.
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Seen> KeysOf = new(StringComparer.OrdinalIgnoreCase);
+
+    // The names of an object kept, at most: enough to tell a record from a dictionary.
+    const int Named = 256;
+
+    /// <summary>
+    /// An object is a dictionary, its keys data and not the names of columns, when the rows have more than this many
+    /// keys of it in all, and each row few of them (fewer than a quarter): the ids of `wireToolInputs`, a key for each
+    /// tool call, were 230,000 columns. Such an object is one column, the text of its JSON, as an array is.
+    /// DESIGN.md §11.237.
+    /// </summary>
+    public const int MostKeysOfARecord = 64;
 
     /// <summary>
     /// The rows of a file of JSON as a CSV file (UTF-8, commas, the keys as its first line). Made once for the file as
@@ -55,7 +78,8 @@ public static class JsonRows
     /// <para>
     /// <paramref name="together"/>: the files it is read with as one table (`from logs/*.log`). Then each has the
     /// columns of them all, in the same order (the keys as they first come, file after file), so that their rows
-    /// stand under the same names; a file gets the columns again when another of them has gained a key.
+    /// stand under the same names; a file gets the columns again when another of them has gained a key. Whether an
+    /// object is a dictionary is told by them all, so that it is one in each.
     /// </para>
     /// </summary>
     public static string Csv(string path, IReadOnlyList<string>? together = null)
@@ -63,46 +87,100 @@ public static class JsonRows
         path = Path.GetFullPath(path);
         var info = new FileInfo(path);
         if (!info.Exists) throw new FileNotFoundException($"No file at {path}.", path);
-        var columns = new List<string>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var all = new List<Fields>();
         foreach (var file in together is not { Count: > 1 } ? [path] : together.Select(Path.GetFullPath).Where(Is))
-            foreach (var key in Keys(file))
-                if (seen.Add(key)) columns.Add(key);
+        {
+            // (Another file that cannot be read is said when it is read itself, once: not by each of the others, who then
+            // were not read either. DESIGN.md §11.237.)
+            try { all.Add(Keys(file)); }
+            catch (InvalidDataException) when (!string.Equals(file, path, StringComparison.OrdinalIgnoreCase)) { }
+        }
+        // (Of files read together, worked out once for them all while none has changed: each of 428 files is asked.)
+        Together? made = null;
+        if (together is { Count: > 1 })
+            lock (Worked)
+                if (Worked.TryGetValue(together, out var before) && before.Of.SequenceEqual(all, ReferenceEqualityComparer.Instance)) made = before;
+        if (made == null)
+        {
+            var maps = Dictionaries(all);
+            var columns = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var key in all.SelectMany(f => f.Keys))
+            {
+                var column = maps.FirstOrDefault(m => key == m || key.StartsWith(m + "_", StringComparison.Ordinal)) ?? key;
+                if (seen.Add(column)) columns.Add(column);
+            }
+            made = new Together(all, columns, maps);
+            if (together is { Count: > 1 }) lock (Worked) Worked.AddOrUpdate(together, made);
+        }
         // (Its columns are what it is made as: read by itself and read with others, a file is made twice, each kept.)
-        return MadeFiles.Of(info, "json", string.Join("\n", columns), ".csv", csv => Write(path, csv, columns));
+        return MadeFiles.Of(info, "json", string.Join("\n", made.Columns), ".csv", csv => Write(path, csv, made.Columns, made.Maps));
+    }
+
+    sealed record Together(List<Fields> Of, List<string> Columns, HashSet<string> Maps);
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<string>, Together> Worked = new();
+
+    // The objects that are dictionaries, of the files' rows together: none inside another.
+    static HashSet<string> Dictionaries(List<Fields> files)
+    {
+        var shapes = new Dictionary<string, Shape>(StringComparer.Ordinal);
+        foreach (var (name, shape) in files.SelectMany(f => f.Objects))
+        {
+            if (!shapes.TryGetValue(name, out var all)) shapes[name] = all = new Shape();
+            all.Seen += shape.Seen;
+            all.Keys += shape.Keys;
+            foreach (var n in shape.Names) if (all.Names.Count < Named) all.Names.Add(n);
+        }
+        var maps = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (name, shape) in shapes.OrderBy(s => s.Key.Length))
+            if (shape.Names.Count > MostKeysOfARecord && shape.Seen > 0 && shape.Names.Count > 4.0 * shape.Keys / shape.Seen
+                && !maps.Any(m => name.StartsWith(m + "_", StringComparison.Ordinal)))
+                maps.Add(name);
+        return maps;
     }
 
     /// <summary>Whether what <see cref="Csv"/> made of a file is still the file as it stands on the disk.</summary>
     public static bool IsCurrent(string path, string csv) => MadeFiles.IsOf(Path.GetFullPath(path), csv);
 
-    // The keys of a file, in the order they first come: gathered once for the file as it stands (and kept, as an array
-    // of JSON: a server that starts again does not read each file of a table through for them).
-    static string[] Keys(string path)
+    // The keys of a file, in the order they first come, and the shapes of its objects: gathered once for the file as it
+    // stands (and kept, as JSON: a server that starts again does not read each file of a table through for them).
+    static Fields Keys(string path)
     {
         var info = new FileInfo(path);
-        if (KeysOf.TryGetValue(path, out var seen) && seen.Length == info.Length && seen.Written == info.LastWriteTimeUtc) return seen.Keys;
-        var kept = MadeFiles.Of(info, "keys", "", ".keys", file =>
+        if (KeysOf.TryGetValue(path, out var seen) && seen.Length == info.Length && seen.Written == info.LastWriteTimeUtc)
+            return seen.Failed is { } why ? throw new InvalidDataException(why) : seen.Fields!;
+        string kept;
+        // (What could not be read is kept too: a text among 400 files of JSON was read through again for each of them.)
+        try { kept = MadeFiles.Of(info, "fields", "", ".fields", Gather); }
+        catch (InvalidDataException e) { KeysOf[path] = new Seen(info.Length, info.LastWriteTimeUtc, null, e.Message); throw; }
+        var fields = JsonSerializer.Deserialize<Fields>(File.ReadAllBytes(kept))!;
+        KeysOf[path] = new Seen(info.Length, info.LastWriteTimeUtc, fields);
+        return fields;
+
+        void Gather(string file)
         {
             var keys = new List<string>();
             var known = new HashSet<string>(StringComparer.Ordinal);
+            var objects = new Dictionary<string, Shape>(StringComparer.Ordinal);
             int rows = 0;
-            foreach (var row in Rows(path))
+            foreach (var row in Rows(path, null, objects))
             {
                 rows++;
                 foreach (var (name, _) in row)
                     if (known.Add(name)) keys.Add(name);
             }
-            if (rows == 0 || keys.All(c => c == LineColumn))
+            // (A file with no rows at all, empty or blank or `[]`, is a file of no rows: an empty session's log among 428 was
+            // said to hold none 428 times, and the table had no rows. A text, every line of it no object, is not JSON.
+            // DESIGN.md §11.237.)
+            if (rows > 0 && keys.All(c => c == LineColumn))
                 throw new InvalidDataException($"{Path.GetFileName(path)} holds no rows of JSON: Soro reads lines that each hold one object ({{\"key\": …}}), or in a .json file one array of objects.");
-            File.WriteAllBytes(file, JsonSerializer.SerializeToUtf8Bytes(keys));
-        });
-        var all = JsonSerializer.Deserialize<string[]>(File.ReadAllBytes(kept))!;
-        KeysOf[path] = new Seen(info.Length, info.LastWriteTimeUtc, all);
-        return all;
+            File.WriteAllBytes(file, JsonSerializer.SerializeToUtf8Bytes(new Fields([.. keys], objects)));
+        }
     }
 
     // The file is gone over twice: once for the keys (the columns: see Keys), once here to write the rows.
-    static void Write(string path, string csv, List<string> columns)
+    static void Write(string path, string csv, List<string> columns, IReadOnlySet<string> maps)
     {
         var places = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int c = 0; c < columns.Count; c++) places[columns[c]] = c;
@@ -121,7 +199,7 @@ public static class JsonRows
         }
         for (int c = 0; c < cells.Length; c++) cells[c] = columns[c];
         Line();
-        foreach (var row in Rows(path))
+        foreach (var row in Rows(path, maps, null))
         {
             Array.Clear(cells);
             // (A key that was not there when the keys were gathered, in a file written on meanwhile, waits for the next reading.)
@@ -141,7 +219,9 @@ public static class JsonRows
     }
 
     // The rows of the file, each as the columns it has and what they hold. (The list is used again for every row.)
-    static IEnumerable<List<(string Name, string Value)>> Rows(string path)
+    // `maps`: the objects that are dictionaries, each a column of the text of its JSON. `objects`: the shape of each
+    // object is told there as the rows are read.
+    static IEnumerable<List<(string Name, string Value)>> Rows(string path, IReadOnlySet<string>? maps, Dictionary<string, Shape>? objects)
     {
         var row = new List<(string, string)>();
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan);
@@ -156,7 +236,7 @@ public static class JsonRows
                 try { if (!each.MoveNext()) break; }
                 catch (JsonException e) { throw Unreadable(path, e); }
                 row.Clear();
-                if (each.Current.ValueKind == JsonValueKind.Object) Flatten(each.Current, "", row);
+                if (each.Current.ValueKind == JsonValueKind.Object) Flatten(each.Current, "", row, maps, objects);
                 else row.Add((LineColumn, each.Current.GetRawText()));
                 yield return row;
             }
@@ -173,7 +253,7 @@ public static class JsonRows
                 try { read = JsonDocument.Parse(line.AsMemory(open)); }
                 catch (JsonException) { }
             if (read == null) row.Add((LineColumn, line));
-            else using (read) Flatten(read.RootElement, "", row);
+            else using (read) Flatten(read.RootElement, "", row, maps, objects);
             yield return row;
         }
     }
@@ -191,14 +271,27 @@ public static class JsonRows
         return b == '[';
     }
 
-    static void Flatten(JsonElement element, string prefix, List<(string, string)> row)
+    static void Flatten(JsonElement element, string prefix, List<(string, string)> row, IReadOnlySet<string>? maps, Dictionary<string, Shape>? objects)
     {
         foreach (var member in element.EnumerateObject())
         {
             var name = prefix + Name(member.Name);
             switch (member.Value.ValueKind)
             {
-                case JsonValueKind.Object: Flatten(member.Value, name + "_", row); break;
+                case JsonValueKind.Object when maps?.Contains(name) == true: row.Add((name, member.Value.GetRawText())); break;
+                case JsonValueKind.Object:
+                    if (objects != null)
+                    {
+                        if (!objects.TryGetValue(name, out var shape)) objects[name] = shape = new Shape();
+                        shape.Seen++;
+                        foreach (var inner in member.Value.EnumerateObject())
+                        {
+                            shape.Keys++;
+                            if (shape.Names.Count < Named) shape.Names.Add(Name(inner.Name));
+                        }
+                    }
+                    Flatten(member.Value, name + "_", row, maps, objects);
+                    break;
                 case JsonValueKind.String: row.Add((name, member.Value.GetString() ?? "")); break;
                 case JsonValueKind.Null: row.Add((name, "")); break;
                 case JsonValueKind.True: row.Add((name, "true")); break;

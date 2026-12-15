@@ -167,6 +167,54 @@ public class JsonRowsTests
         Assert.Contains("holds no rows of JSON", Inspector.Describe(Write("other.jsonl", "nothing here\n")));
     }
 
+    // (DESIGN.md §11.237: an empty session's log among 428 was said to hold no rows 428 times, and the table had none.)
+    [Fact]
+    public void An_empty_file_among_others_is_no_rows_and_one_that_is_no_JSON_is_said_once()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "a.jsonl"), "{\"type\":\"x\",\"n\":1}\n{\"type\":\"y\",\"n\":2}\n");
+        File.WriteAllText(Path.Combine(dir, "b.jsonl"), "");
+        File.WriteAllText(Path.Combine(dir, "c.jsonl"), "{\"type\":\"x\",\"n\":3}\n");
+        var wb = new Workbook("table t from *.jsonl\n", dir);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        Assert.Equal(3, wb.FindTable("t")!.RowCount);
+
+        File.WriteAllText(Path.Combine(dir, "d.jsonl"), "started\nstopped\n");
+        wb = new Workbook("table t from *.jsonl\n", dir);
+        Assert.Single(wb.Diagnostics, d => d.Code == "SR223" && d.Message.StartsWith("d.jsonl holds no rows of JSON"));
+        Assert.Equal(3, wb.FindTable("t")!.RowCount);
+
+        // Alone, an empty file has no columns either, and is said to be empty, as an empty CSV file is.
+        Assert.Contains(new Workbook("table e from b.jsonl\n", dir).Diagnostics, d => d.Code == "SR223" && d.Message.Contains("'b.jsonl' is empty"));
+    }
+
+    // (DESIGN.md §11.237: the ids of the tool calls in Claude Code's logs were 230,000 columns, 200 GB of CSV.)
+    [Fact]
+    public void An_object_whose_keys_are_ids_is_one_column_and_a_wide_record_is_not()
+    {
+        var dir = TestDirs.New();
+        // Spread over two files, each with fewer ids than a record may have: told by them together.
+        for (int f = 0; f < 2; f++)
+            File.WriteAllLines(Path.Combine(dir, $"s{f}.jsonl"), Enumerable.Range(0, 40).Select(i =>
+            {
+                int id = f * 40 + i;
+                var wide = string.Join(",", Enumerable.Range(0, 100).Select(k => $"\"m{k}\":{k + i}"));
+                return $"{{\"n\":{id},\"inputs\":{{\"toolu_{id:D4}\":{{\"file\":\"a{id}.cs\"}}}},\"metrics\":{{{wide}}}}}";
+            }));
+        var wb = new Workbook("table t from s*.jsonl\n  col total = sum(n)\n", dir);
+        Assert.Empty(wb.Diagnostics.Where(d => d.Severity == Severity.Error));
+        var t = wb.FindTable("t")!;
+        var names = t.Columns.Select(c => c.Name).ToList();
+        Assert.Contains("inputs", names);
+        Assert.DoesNotContain(names, n => n.StartsWith("inputs_"));
+        Assert.Contains("metrics_m99", names);
+        Assert.Equal(80, t.RowCount);
+        Assert.Equal("{\"toolu_0041\":{\"file\":\"a41.cs\"}}", wb.Format(wb.GetCell(t, 41, t.Find("inputs")!)));
+        Assert.Equal("100", wb.Format(wb.GetCell(t, 41, t.Find("metrics_m99")!)));
+        // One file of them by itself has too few ids to tell: its keys are columns.
+        Assert.Contains("inputs_toolu_0000_file", new Workbook("table t from s0.jsonl\n", dir).FindTable("t")!.Columns.Select(c => c.Name));
+    }
+
     [Fact]
     public void A_book_reads_it_as_it_reads_a_CSV_file_and_does_not_write_to_it()
     {
