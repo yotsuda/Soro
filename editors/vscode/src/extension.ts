@@ -359,8 +359,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     context.subscriptions.push(vscode.commands.registerCommand('soro.solve', async (uri?: string, name?: string) => {
         const doc = uri ? vscode.workspace.textDocuments.find(one => one.uri.toString() === uri) : vscode.window.activeTextEditor?.document;
         if (!doc || doc.languageId !== 'soro' || !client) { void vscode.window.showWarningMessage(t('Soro: there is no book in front to solve.')); return undefined; }
-        const answer = await client.sendRequest<{ ok: boolean; status: string; message: string; report: string; edits: { startLine: number; endLine: number; text: string }[] } | null>(
-            'soro/solve', { uri: doc.uri.toString(), ...(name ? { name } : {}) });
+        // (Every trial is a calculation of the book: a book that takes long to calculate takes long to solve. It can be
+        // given up from the notice; nothing is written then. DESIGN.md §11.215.)
+        const lsp = client;
+        type Solved = { ok: boolean; status: string; message: string; report: string; edits: { startLine: number; endLine: number; text: string }[] } | null;
+        let answer: Solved;
+        try {
+            answer = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: t('Soro: solving {0}…', path.basename(doc.uri.fsPath)), cancellable: true },
+                (_progress, token) => lsp.sendRequest<Solved>('soro/solve', { uri: doc.uri.toString(), ...(name ? { name } : {}) }, token));
+        } catch (e) {
+            if (e instanceof vscode.CancellationError || (e as { code?: number })?.code === -32800) {
+                void vscode.window.showInformationMessage(t('Soro: solving was stopped: nothing is written.'));
+                return undefined;
+            }
+            throw e;
+        }
         if (!answer) return undefined;
         if (answer.edits.length > 0) {
             const edit = new vscode.WorkspaceEdit();

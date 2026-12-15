@@ -187,12 +187,12 @@ public static class Solver
     }
 
     /// <summary>Solves a solve of a book on the disk, and (asked to) writes the values found into it, its line ends as they were.</summary>
-    public static (SolveResult Result, string Report) SolveFile(string path, string? name = null, bool write = true)
+    public static (SolveResult Result, string Report) SolveFile(string path, string? name = null, bool write = true, CancellationToken stop = default)
     {
         string text = File.ReadAllText(path);
         string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        if (name == null && new Workbook(text, dir).Decl.Solves is { Count: > 1 } solves) return SolveAll(path, text, dir, solves, write);
-        var result = Solve(text, dir, name);
+        if (name == null && new Workbook(text, dir, stop: stop).Decl.Solves is { Count: > 1 } solves) return SolveAll(path, text, dir, solves, write, stop);
+        var result = Solve(text, dir, name, stop: stop);
         bool written = false;
         if (result.Solved && result.Text != null && write)
         {
@@ -208,7 +208,7 @@ public static class Solver
     /// Soro-Lab F0038). Two that vary one value are not solved together: the second would undo the first. A solve
     /// whose conditions a later one has undone is said. The result is the first that was not solved, or the last.
     /// </summary>
-    static (SolveResult Result, string Report) SolveAll(string path, string text, string dir, List<SolveDecl> solves, bool write)
+    static (SolveResult Result, string Report) SolveAll(string path, string text, string dir, List<SolveDecl> solves, bool write, CancellationToken stop)
     {
         if (solves.SelectMany(s => s.Vary.Distinct().Select(v => (Value: v, Solve: s.Name))).GroupBy(p => p.Value).FirstOrDefault(g => g.Count() > 1) is { } shared)
         {
@@ -219,7 +219,7 @@ public static class Solver
         string now = text;
         foreach (var s in solves)
         {
-            var r = Solve(now, dir, s.Name);
+            var r = Solve(now, dir, s.Name, stop: stop);
             results.Add(r);
             if (r.Solved && r.Text != null) now = r.Text;
         }
@@ -240,6 +240,7 @@ public static class Solver
         // How each stands on the book as it is at the end: one solved first that a later one has undone is said.
         if (changed)
         {
+            // (Not given up: the book may be written already, and what it came to is to be said.)
             var end = new Workbook(now, dir);
             foreach (var r in results.Where(r => r.Solved))
                 if (end.Decl.Solves.FirstOrDefault(d => d.Name == r.Name) is { } d && State(end, d) is { Holds: false } after)
@@ -254,11 +255,16 @@ public static class Solver
         return (first with { Text = changed ? now : null }, sb.ToString().TrimEnd());
     }
 
-    public static SolveResult Solve(string text, string baseDir, string? name = null, BookSources? sources = null)
+    /// <summary>
+    /// <paramref name="stop"/>: solving is given up when it is asked to (OperationCanceledException), within a moment:
+    /// every trial is a calculation of the book, and a book that takes long to calculate takes long to solve (a value
+    /// found by halving is some hundred trials). Nothing is written then.
+    /// </summary>
+    public static SolveResult Solve(string text, string baseDir, string? name = null, BookSources? sources = null, CancellationToken stop = default)
     {
         sources ??= new BookSources();
         var lines = text.Replace("\r\n", "\n").Split('\n');
-        var wb = new Workbook(text, baseDir, sources);
+        var wb = new Workbook(text, baseDir, sources, stop);
         var solves = wb.Decl.Solves;
         var d = name == null ? (solves.Count == 1 ? solves[0] : null) : solves.FirstOrDefault(s => s.Name == name);
         if (d == null)
@@ -283,7 +289,7 @@ public static class Solver
         // condition's left side less its right. Null when the book cannot say (a division by nothing on the way).
         double[]? At(double[] x)
         {
-            var trial = new Workbook(With(lines, varied, x), baseDir, sources, previous: wb);
+            var trial = new Workbook(With(lines, varied, x), baseDir, sources, stop, previous: wb);
             var at = new double[m + 1];
             if (d.Objective != null) { if (trial.Evaluate(d.Objective) is NumberValue o) at[0] = (double)o.N; else return null; }
             for (int j = 0; j < m; j++)
@@ -300,13 +306,13 @@ public static class Solver
             // And the book then shows its conditions with the same numbers as with every digit: a cost held to 450万円
             // that comes to it is not shown as 4,499,999.8 円 for a digit saved in a value.
             static string Seen(SolveState state) => string.Join("|", state.Conditions.Select(c => c.Says));
-            var whole = new Workbook(With(lines, varied, x), baseDir, sources, previous: wb);
+            var whole = new Workbook(With(lines, varied, x), baseDir, sources, stop, previous: wb);
             double best = d.Objective != null && whole.Evaluate(d.Objective) is NumberValue full ? (double)full.N : 0;
             string seen = Seen(State(whole, d));
             int digits = 15;
             for (int fewer = 4; fewer < 15; fewer++)
             {
-                var trial = new Workbook(With(lines, varied, x, fewer), baseDir, sources, previous: wb);
+                var trial = new Workbook(With(lines, varied, x, fewer), baseDir, sources, stop, previous: wb);
                 var state = State(trial, d);
                 if (!state.Holds || Seen(state) != seen) continue;
                 if (d.Objective != null && !(trial.Evaluate(d.Objective) is NumberValue o && Math.Abs((double)o.N - best) <= 1e-6 * Math.Max(1, Math.Abs(best)))) continue;
@@ -314,7 +320,7 @@ public static class Solver
                 break;
             }
             string solved = With(lines, varied, x, digits);
-            var after = State(new Workbook(solved, baseDir, sources, previous: wb), d);
+            var after = State(new Workbook(solved, baseDir, sources, stop, previous: wb), d);
             var values = varied.Select((v, i) => new SolvedValue(v.Decl.Name, v.Line, v.Decl.Formula.Text.Trim(), Shown(v, x[i], digits))).ToList();
             // (What was found is said only when, written into the book, it holds there: the book is the judge.)
             if (!after.Holds) return new SolveResult(d.Name, "wrong", "the numbers found do not meet the conditions when the book is calculated with them: " + string.Join("; ", after.Conditions.Where(c => !c.Holds).Select(c => $"{c.Condition.Text} ({c.Says})")), values, null, before, after);
@@ -377,6 +383,7 @@ public static class Solver
                 while (open.Count > 0)
                 {
                     if (++parts > 4000) { proven = false; break; }
+                    stop.ThrowIfCancellationRequested();
                     var part = open.Pop();
                     var (standing, at) = Simplex.Maximize(gain, part);
                     if (standing != "optimal" || (found != null && Gain(at!) <= Gain(found) + 1e-9 * Math.Max(1, Math.Abs(Gain(found))))) continue;

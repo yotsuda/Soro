@@ -16,6 +16,9 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   --tab NAME --attach-charts`) writes the charts' pictures as before, but the page links none: it keeps the line that
   names each chart over its numbers, and the answer gives each chart's PNG by that name, to attach to the message. The
   guide (`tasks`, "Presenting what you found") says how to post a page and its charts to Slack.
+- `[book]` **A solve can be stopped**: from the notice VS Code shows while it solves, by cancelling the MCP request,
+  or with Ctrl+C. Nothing is written then. Every trial of a solve calculates the book again, and one found by halving
+  is some hundred trials: a book that took long to calculate could not be stopped from solving.
 - `[book]` A pivot by a column that points to a table, over a source of no rows, kept its groups after a row was
   taken out of that table, and the next calculation failed.
 - `[mcp]` The guide fits in one answer: `soro_readGuide` `write` leaves what only logs need (a log written as

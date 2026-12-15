@@ -312,7 +312,7 @@ public static class BookTools
     {
         if (!File.Exists(path)) return $"No book at {path}.";
         if (write) BookCache.Forget(path);
-        return Solver.SolveFile(path, name, write).Report;
+        return Solver.SolveFile(path, name, write, cancel).Report;
     });
 
     [McpServerTool(Name = "soro_export", Destructive = true)]

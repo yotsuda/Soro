@@ -866,14 +866,15 @@ public sealed partial class Server
     /// lines from `startLine` (from 0) up to `endLine`, not with it, replaced by `text`. `report`: what it came to, in words.
     /// </summary>
     [JsonRpcMethod("soro/solve")]
-    public async Task<object?> Solve(JsonElement p)
+    public async Task<object?> Solve(JsonElement p, CancellationToken cancel)
     {
         if (Find(p) is not { } doc) return null;
         string? name = p.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
         // (Of the text as it stands now, in books of its own, away from where the messages are read: a solve has no
-        // limit of time, and every message waited for it. DESIGN.md §11.181.)
+        // limit of time, and every message waited for it. DESIGN.md §11.181. The editor may give it up ($/cancelRequest):
+        // nothing is written then. §11.215.)
         string text = doc.Text, dir = doc.Dir;
-        var result = await Task.Run(() => Solver.Solve(text, dir, name));
+        var result = await Task.Run(() => Solver.Solve(text, dir, name, stop: cancel), CancellationToken.None);
         // (Typed in meanwhile: the lines the values would be written on may be other lines now. Nothing is written.)
         if (doc.Text != text)
         {

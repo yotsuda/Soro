@@ -45,6 +45,54 @@ public class GiveUpTests
         Assert.Equal("4", kept.Format(kept.GetCell(kept.FindTable("t")!, 1, kept.FindTable("t")!.Find("b")!)));
     }
 
+    // A solve every trial of which calculates the large table again (its column is of the value varied), and that is not
+    // linear: the value is found by halving, some hundred trials. (A solve had no limit of time and could not be stopped:
+    // DESIGN.md §11.215.)
+    static string HeavySolve(string dir) =>
+        Heavy(dir, 200_000).Replace("col twice = amount * 2 + id", "col twice = amount * k + id")
+        + "value k = 1\nvalue t = sum(big.twice) * k\n\nsolve s\n  vary k\n  subject to\n    t = 123456789012\n";
+
+    [Fact]
+    public void A_solve_that_is_told_to_stop_stops_within_a_moment_and_writes_nothing()
+    {
+        var dir = TestDirs.New();
+        var book = HeavySolve(dir);
+        Assert.ThrowsAny<OperationCanceledException>(() => Solver.Solve(book, dir, stop: new CancellationToken(true)));
+        var once = System.Diagnostics.Stopwatch.StartNew();
+        Assert.DoesNotContain(new Workbook(book, dir).Diagnostics, d => d.Severity == Severity.Error);
+        once.Stop();
+        // Told while it goes on: given up within a moment, long before the hundred trials.
+        var path = Path.Combine(dir, "book.soro");
+        File.WriteAllText(path, book, new UTF8Encoding(false));
+        using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(Math.Max(once.ElapsedMilliseconds * 3, 50)));
+        var cut = System.Diagnostics.Stopwatch.StartNew();
+        Assert.ThrowsAny<OperationCanceledException>(() => Solver.SolveFile(path, stop: soon.Token));
+        Assert.True(cut.ElapsedMilliseconds < once.ElapsedMilliseconds * 20 + 1000, $"given up after {cut.ElapsedMilliseconds} ms; one calculation is {once.ElapsedMilliseconds} ms");
+        Assert.Equal(book, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task A_solve_asked_of_the_server_is_given_up_when_the_editor_says_so()
+    {
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new Client(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+        var dir = TestDirs.New();
+        string uri = UriOf(Path.Combine(dir, "book.soro"));
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text = HeavySolve(dir) } });
+        using var soon = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        var cut = System.Diagnostics.Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/solve", new { uri }, soon.Token));
+        // (The answer is the server's: it gave the solve up, and said so. Not waited out to its end.)
+        Assert.True(cut.ElapsedMilliseconds < 15_000, $"answered after {cut.ElapsedMilliseconds} ms");
+        // And the server goes on: what is asked next is answered.
+        var lenses = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } }).WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.Equal(JsonValueKind.Array, lenses.ValueKind);
+    }
+
     [Fact]
     public void A_pivot_over_a_large_table_tells_how_far_it_has_got()
     {
