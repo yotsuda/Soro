@@ -8,6 +8,13 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[book]` `[mcp]` **Logs read as they were sent, packed**: a zip is a folder in a path (`from "case.zip/logs/*.log"`,
+  `from "*.zip/**/*.log"`), and a `.gz` is the file it holds (`from "app*.log*"` reads `app.log` and `app.1.log.gz`
+  as one table). What is read is unpacked once, beside the files Soro makes, and again only when the archive changes; a
+  row is named by its place in the archive (`case.zip/logs/Robot.log:120`, `app.1.log.gz:2`), as `file()` and `path()`
+  say. `soro_inspectFile` takes a zip as a folder and a `.gz` as its file. What is read out of an archive is not
+  written into: `soro_editRows` and the preview refuse.
+
 - `[book]` `[mcp]` `[vscode]` **What cannot be read is said by what it is**: SR110 is of the words of a line, as before;
   a formula that cannot be read is **SR111**, and a text (```` ```md ````) **SR112**. A formula is said at the place its
   reading stopped: the editor underlines that place, a finding reads `error SR111 line 3 col 13: …`, and the JSON of

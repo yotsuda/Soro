@@ -336,6 +336,33 @@ public static class Inspector
     // `…/Logs/*_Execution.log`: the files a pattern finds, as a table's `from` finds them, looked at together: whether
     // one table reads them all, and by what (the start of the largest, with the pattern in its place); or which are read
     // otherwise. (Eleven files of a day each were asked one by one, and a pattern was answered "No file". DESIGN.md §11.126.)
+    // A zip, or a folder in one: as a folder; a file in one, or a .gz: as the file. Said of the unpacked copy, and then
+    // with the names the archive gives (`case.zip/logs/Robot.log`, `app.1.log.gz`), so that the book it starts reads the
+    // archive. DESIGN.md §11.224.
+    static string Unpacked(string path, FileInfo archive, string[] inside)
+    {
+        try
+        {
+            if (Packed.IsGz(archive.Name))
+            {
+                var held = Packed.Gz(archive);
+                return Said(Describe(held.FullName), held.FullName, archive.FullName).Replace(held.Name, archive.Name);
+            }
+            if (inside.Length > 0 && Packed.Files(archive, inside) is [var one]) return Said(Describe(one.FullName), one.FullName, Packed.Shown(one.FullName));
+            using (var zip = System.IO.Compression.ZipFile.OpenRead(archive.FullName))
+                if (zip.Entries.Count > MostFolderFiles) return $"{path} holds more than {MostFolderFiles:#,0} files: ask of one of its folders, or of a pattern of files ({path.TrimEnd('/', '\\').Replace('\\', '/')}/**/*.log).";
+            var files = Packed.Files(archive, [.. inside, "**"]);
+            if (files.Length == 0) return inside.Length == 0 ? $"{path} holds no file." : $"No file at {path}.";
+            var folder = Path.Combine([Packed.Unpacked(archive), .. inside]);
+            return Said(Folder(folder, inside.Length > 0 ? inside[^1] : Path.GetFileNameWithoutExtension(archive.Name)), folder, Path.Combine([archive.FullName, .. inside]));
+        }
+        catch (InvalidDataException e) { return e.Message; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Cannot read {path}: {e.Message}"; }
+
+        static string Said(string text, string copy, string shown) =>
+            text.Replace(copy, shown).Replace(copy.Replace('\\', '/'), shown.Replace('\\', '/'));
+    }
+
     static string? Several(string path)
     {
         if (path.IndexOfAny(['*', '?']) < 0) return null;
@@ -356,7 +383,7 @@ public static class Inspector
             kind.OrderByDescending(d => StartOf(d.Said, d.File.Name).Length).ThenByDescending(d => d.File.Length).First();
         string Names(IEnumerable<FileInfo> of, int most = 6)
         {
-            var names = of.Select(f => Path.GetRelativePath(folder.Length > 0 ? folder : ".", f.FullName).Replace('\\', '/')).ToList();
+            var names = of.Select(f => Path.GetRelativePath(folder.Length > 0 ? folder : ".", Packed.Shown(f.FullName)).Replace('\\', '/')).ToList();
             return string.Join(", ", names.Take(most)) + (names.Count > most ? $", … ({names.Count - most:#,0} more)" : "");
         }
         var sb = new StringBuilder();
@@ -387,7 +414,7 @@ public static class Inspector
     // A folder: the files under it by their kinds, and a book to start from that reads them all, a table for each kind,
     // one table of them all by time, and what begins and ends as a pair. Each session asked of each kind of file in
     // turn (eight times, of six kinds) and put the same book together by hand. DESIGN.md §11.147.
-    static string Folder(string path)
+    static string Folder(string path, string? named = null)
     {
         var root = new DirectoryInfo(Path.GetFullPath(path));
         List<FileInfo> all;
@@ -591,7 +618,7 @@ public static class Inspector
         var book = new StringBuilder();
         book.AppendLine($"folder \"{root.FullName.Replace('\\', '/')}\"");
         // (The starts of two folders put in one book had one `folder` too many, and every path was written whole. §11.166.)
-        book.AppendLine($"// in a book that reads another folder too, each has a name: folder {FolderName(root.Name)} \"{root.FullName.Replace('\\', '/')}\", and its tables say it, table NAME from {FolderName(root.Name)} \"FILES\"");
+        book.AppendLine($"// in a book that reads another folder too, each has a name: folder {FolderName(named ?? root.Name)} \"{root.FullName.Replace('\\', '/')}\", and its tables say it, table NAME from {FolderName(named ?? root.Name)} \"FILES\"");
         book.AppendLine();
         var timed = new List<(string Name, string Time, string? Level, string? Message, bool Levels)>();
         for (int i = 0; i < kinds.Count; i++)
@@ -749,6 +776,7 @@ public static class Inspector
     public static string Describe(string path)
     {
         if (Directory.Exists(path)) return Folder(path);
+        if (path.IndexOfAny(['*', '?']) < 0 && Packed.Into(Path.GetFullPath(path)) is { } packed) return Unpacked(path, packed.Archive, packed.Inside);
         if (!File.Exists(path) && Several(path) is { } several) return several;
         if (!File.Exists(path)) return $"No file at {path}.{TwoPaths(path)}";
         var name = Path.GetFileName(path);

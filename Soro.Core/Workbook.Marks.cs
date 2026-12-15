@@ -195,7 +195,8 @@ public sealed partial class Workbook
 
     string FileName(string file, IReadOnlyList<string> files)
     {
-        var parts = Path.GetRelativePath(FilesDir, file).Replace('\\', '/').Split('/');
+        // (Of a file unpacked from an archive, its path in the archive: `case.zip/logs/Robot.log`. DESIGN.md §11.224.)
+        var parts = Path.GetRelativePath(FilesDir, Packed.Shown(file)).Replace('\\', '/').Split('/');
         // (Of a file outside the book's folder, no end that climbs out of it: `../x.log` names no file, as Names reads it.)
         for (int k = parts.Length - 1, from = Array.LastIndexOf(parts, "..") + 1; k >= from; k--)
         {
@@ -223,7 +224,7 @@ public sealed partial class Workbook
     }
 
     // A file's whole path, with `/` between its folders: asked of the same few files again and again, so kept.
-    string FullPath(string file) => _fullPaths.GetOrAdd(file, static f => Path.GetFullPath(f).Replace('\\', '/'));
+    string FullPath(string file) => _fullPaths.GetOrAdd(file, static f => Path.GetFullPath(Packed.Shown(f)).Replace('\\', '/'));
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _fullPaths = new(StringComparer.Ordinal);
 
     /// <summary>

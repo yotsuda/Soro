@@ -69,6 +69,10 @@ went wrong for others", after the two sections on logs.
 
 - **Start small.** Many files or a large one: look at one small file first, write the book for one
   folder (`from Orch4/*.log`), check the format and the columns, then widen it (`from **/*.log`).
+- **Logs sent packed are read as they came**: do not unpack them. A zip is a folder in a path
+  (`from "case.zip/Logs/*.log"`; `soro_inspectFile` on the zip answers as on a folder and its start
+  reads the zip), and a rotated `app.1.log.gz` is the log it holds (`from "app*.log*"`). Places,
+  `file()` and `around` name the archive: `case.zip/Logs/Robot.log:120`.
 - A book need not stand beside its data: name the files by a path in quotes
   (`from "C:/Data/Logs/**/*.log"`), or `folder "…"` once at the margin. A book of two folders or
   more names each, and a table says which: `folder inf "C:/Windows/INF"`,

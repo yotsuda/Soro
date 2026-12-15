@@ -1207,21 +1207,23 @@ public sealed partial class Workbook
         if (!of.TryGetValue((name, up), out var v)) of[(name, up)] = v = Said(file, name, up);
         return v;
 
-        static Value Said(string file, string name, int up) => name switch
+        // (Of a file unpacked from an archive, where it is in the archive, `case.zip/logs/Robot.log`; its stem, its series and
+        // its ending, of what it holds: `app.1.log.gz` is a log of app. DESIGN.md §11.224.)
+        static Value Said(string read, string name, int up) => Packed.Shown(read) is var file ? name switch
         {
             "file" => new TextValue(Path.GetFileName(file)),
-            "stem" => new TextValue(Path.GetFileNameWithoutExtension(file)),
+            "stem" => new TextValue(Path.GetFileNameWithoutExtension(read)),
             // (The log a file is one of: its name without the day or the number a log written in turn has in it,
             // `setupapi.dev.20260911_102534.log` and `setupapi.dev.log` are setupapi.dev, `Robot0.log` is Robot,
             // `2026-12-01_Execution.log` is Execution. One writer, where stem() is as many as there are files. §11.156.)
-            "series" => new TextValue(SeriesOf(Path.GetFileNameWithoutExtension(file))),
-            "ext" => new TextValue(Path.GetExtension(file).TrimStart('.')),
+            "series" => new TextValue(SeriesOf(Path.GetFileNameWithoutExtension(read))),
+            "ext" => new TextValue(Path.GetExtension(read).TrimStart('.')),
             "path" => new TextValue(file),
             "folderPath" => new TextValue(Up(file, up)),
             "folder" => new TextValue(Up(file, up) is { Length: > 0 } folder ? Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } named ? named : folder : ""),
             // The day the name of the file says (2025-11-30_Orch1.log, 20251130.log), or else the name of a folder it is in.
             _ => DayOf(file) is { } day ? new DateValue(day) : EmptyValue.Instance,
-        };
+        } : EmptyValue.Instance;
 
         static string Up(string path, int levels) { for (int i = 0; i < levels && path.Length > 0; i++) path = Path.GetDirectoryName(path) ?? ""; return path; }
     }

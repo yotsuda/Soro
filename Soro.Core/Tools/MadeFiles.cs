@@ -121,6 +121,14 @@ public static class MadeFiles
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>A folder of unpacked files (<see cref="Packed"/>) is used: said as of a made file, by the file in it that says what it holds.</summary>
+    internal static void UsedFolder(string folder)
+    {
+        var mark = Packed.Mark(folder);
+        if (Seen.TryGetValue(mark, out var seen) && DateTime.UtcNow - seen < TimeSpan.FromDays(1)) return;
+        Used(mark);
+    }
+
     // The made files this process has seen, each with the time it was last said to be used then.
     static readonly ConcurrentDictionary<string, DateTime> Seen = new(StringComparer.OrdinalIgnoreCase);
 
@@ -152,20 +160,45 @@ public static class MadeFiles
                     if (!File.Exists(file.FullName[..^Beside.Length]) && now - file.LastWriteTimeUtc > TimeSpan.FromHours(1)) Delete(file.FullName);
                     continue;
                 }
+                // (What says what a folder of unpacked files holds goes with the folder, below; left without one, it goes.)
+                if (Packed.IsFolder(file.Name) && Packed.Mark("") is var mark && file.Name.EndsWith(mark, StringComparison.Ordinal))
+                {
+                    if (!Directory.Exists(file.FullName[..^mark.Length]) && now - file.LastWriteTimeUtc > TimeSpan.FromHours(1)) Delete(file.FullName);
+                    continue;
+                }
                 bool half = file.Name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
                 if (half ? now - file.LastWriteTimeUtc > TimeSpan.FromHours(1) : now - file.LastAccessTimeUtc > Unused) { if (Gone(file)) deleted++; }
                 else if (!half) kept.Add(file);
             }
-            long bytes = kept.Sum(f => f.Length);
-            foreach (var file in kept.OrderBy(f => f.LastAccessTimeUtc))
+            // The folders of unpacked files (Packed): used when the file in each that says what it holds was; as large as all
+            // their files. (One left without it, half made an hour ago, goes.)
+            var folders = new List<(DirectoryInfo Folder, DateTime Used, long Length)>();
+            foreach (var folder in new DirectoryInfo(Root).EnumerateDirectories())
+            {
+                if (!Packed.IsFolder(folder.Name)) continue;
+                var mark = new FileInfo(Packed.Mark(folder.FullName));
+                var used = mark.Exists ? mark.LastAccessTimeUtc : folder.LastWriteTimeUtc;
+                if (now - used > (mark.Exists ? Unused : TimeSpan.FromHours(1))) { if (GoneFolder(folder)) deleted++; continue; }
+                folders.Add((folder, used, folder.EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length)));
+            }
+            long bytes = kept.Sum(f => f.Length) + folders.Sum(f => f.Length);
+            var all = kept.Select(f => (Used: f.LastAccessTimeUtc, f.Length, Go: (Func<bool>)(() => Gone(f))))
+                .Concat(folders.Select(f => (f.Used, f.Length, Go: (Func<bool>)(() => GoneFolder(f.Folder)))));
+            foreach (var one in all.OrderBy(f => f.Used))
             {
                 if (bytes <= MostBytes) break;
-                bytes -= file.Length;
-                if (Gone(file)) deleted++;
+                bytes -= one.Length;
+                if (one.Go()) deleted++;
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return deleted;
+
+        static bool GoneFolder(DirectoryInfo folder)
+        {
+            try { Seen.TryRemove(Packed.Mark(folder.FullName), out _); folder.Delete(recursive: true); Delete(Packed.Mark(folder.FullName)); return true; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        }
 
         static bool Gone(FileInfo file)
         {

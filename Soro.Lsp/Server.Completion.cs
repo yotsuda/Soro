@@ -370,7 +370,10 @@ public sealed partial class Server
                 {
                     // (From the book's `folder` when it says one: the files of `from` are found there.)
                     var folder = Path.GetFullPath(Path.Combine(book?.FilesDir ?? doc.Dir, into));
-                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".csv" or ".tsv" or ".tab" or ".jsonl" or ".ndjson" or ".log" or ".txt" or ".dat" or ".prn").Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i)));
+                    // (A .gz, as what it holds; a zip, as a folder: `case.zip/` and the files in it. DESIGN.md §11.224.)
+                    static bool Read(string name) => Path.GetExtension(name).ToLowerInvariant() is ".csv" or ".tsv" or ".tab" or ".jsonl" or ".ndjson" or ".log" or ".txt" or ".dat" or ".prn";
+                    items.AddRange(Directory.EnumerateFiles(folder).Where(f => Read(f) || Packed.IsGz(f) && Read(f[..^3])).Order().Select((f, i) => Item(Path.GetFileName(f), 17 /* file */, order: i)));
+                    items.AddRange(Directory.EnumerateFiles(folder, "*.zip").Order().Select((f, i) => Item(Path.GetFileName(f) + "/", 19 /* folder */, "a zip: read as a folder, `" + Path.GetFileName(f) + "/**/*.log`", order: 200 + i)));
                     // The folders in it, to go into (not the hidden ones), and the one above it, last: a book mostly reads what lies beside it or under it.
                     items.AddRange(Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>().Where(d => !d.StartsWith('.') && d is not ("node_modules" or "bin" or "obj")).Order()
                         .Select((d, i) => Item(d + "/", 19 /* folder */, "a folder: the files in it", again: true, order: 300 + i)));

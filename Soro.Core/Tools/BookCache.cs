@@ -30,6 +30,13 @@ public sealed class BookInputs
     /// <summary>Whether every file the book read is as it was, and its patterns find the same files.</summary>
     public bool Unchanged()
     {
+        // (An archive that cannot be read now, which could before: changed.)
+        try { return Same(); }
+        catch (InvalidDataException) { return false; }
+    }
+
+    bool Same()
+    {
         foreach (var read in _tables)
         {
             foreach (var (file, length, written) in read.Files)

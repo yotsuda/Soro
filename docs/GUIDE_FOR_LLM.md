@@ -141,6 +141,7 @@ Under `table`:
 | a CSV file without a line of names | `names A, B, C` under it: the first line is then a row |
 | a CSV file whose names a formula cannot write (`長さ(cm)`, `unit price`) | `col 長さ from "長さ(cm)" : cm` under it, a line for each such column (not `names`: the first line stays the names) |
 | several with the same header | `from runs/*.csv`, or a list (`from A.csv, B.csv`: in that order) |
+| files in a zip, or packed with gzip | a zip is a folder: `from "case.zip/logs/*.log"`, `from "*.zip/**/*.log"` (each zip of the folder); a `.gz` is the file it holds: `from "app*.log*"` reads `app.log` and `app.1.log.gz` as one. Read only. Rows are named by their place in the archive (`case.zip/logs/Robot.log:120`) |
 | all the files a pattern finds but for some | `from "*.txt" except "cef_log*", "runprocess_log.txt"`: one table of the many files of a folder that are written alike (`col 元 = stem()` says which) |
 | rows of JSON (`.jsonl`, `.ndjson`, `.log`: an object on each line; `.json`: an array of objects) | `table NAME from FILE.log`: each object a row, its keys the columns, a key inside an object `outer_inner`; what stands before the `{` of a line is left out. Read only |
 | columns at fixed places | `table NAME from FILE.txt` with `widths 8, 22, 6` under it. Read only |

@@ -207,6 +207,11 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   `soro inspect` tells such a file and gives a pattern to start from; of a pattern of files
   (`soro inspect "Logs/*_Execution.log"`) it says whether one table reads them all. In a `format`, a
   name is one column (written twice, it is said), and `{_}` is what is read and not kept. A format that reads none of the lines is said as that, with the first line, and the book is not written so.
+- **Logs read as they were sent, packed**: a zip is a folder in a path (`from "case.zip/logs/*.log"`, `from
+  "*.zip/**/*.log"`), a `.gz` is the file it holds (`from "app*.log*"` reads `app.log` and `app.1.log.gz` as one).
+  Nothing is unpacked by hand: what a book reads is unpacked once beside the files Soro makes, and again only when the
+  archive changes. Rows are named by their place in the archive (`case.zip/logs/Robot.log:120`). `soro inspect
+  case.zip` answers as of a folder. Read only.
 - **Text in a formula**: `text`, `number`, `date`, `datetime` (with a format), `len`, `trim`, `lower`,
   `upper`, `left`, `right`, `mid`, `replace`, `match` (a regular expression). A time is written
   `2027-01-05 10:00:00` as well as with a `T`.

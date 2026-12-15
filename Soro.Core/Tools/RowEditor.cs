@@ -94,6 +94,9 @@ public static class RowEditor
 
         // (The files are where the book's `from` says, which may be anywhere: the one who calls says where not.)
         if (refused != null && changes.Keys.Select(refused).FirstOrDefault(why => why != null) is { } elsewhere) return (false, elsewhere);
+        // (A file read out of an archive is a copy: written, it would be lost, and the archive stays as it was. §11.224.)
+        if (changes.Keys.FirstOrDefault(Packed.IsUnpacked) is { } packed)
+            return (false, $"Nothing was written: {Packed.Shown(packed)} is read out of an archive, which is not written into. Unpack it, and read the file from there.");
 
         // Each file as it was, read just before it is opened; put back only where this call wrote it: a save refused because
         // another program wrote the file since (CsvStore.Save) leaves that program's writing as it is.

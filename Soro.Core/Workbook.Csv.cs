@@ -251,7 +251,7 @@ public sealed partial class Workbook
     // The day of the times of a file `day` gives (null: none, or the name of the file and its folder say no day).
     static PatternRows.Dated? DatedOf(TableData t, FileInfo file) =>
         t.Decl.Day is not { } day || t.Decl.Clocks.Length == 0 ? null
-        : (day == "fileDate()" ? DayOf(file.FullName) : DateOnly.ParseExact(day, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) is { } on ? new PatternRows.Dated(on, t.Decl.Clocks) : null;
+        : (day == "fileDate()" ? DayOf(Packed.Shown(file.FullName)) : DateOnly.ParseExact(day, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)) is { } on ? new PatternRows.Dated(on, t.Decl.Clocks) : null;
 
     /// <summary>
     /// The files a pattern names: `*` and `?` within a name, `**` for any folders below (`Logs/**/*.log`: the logs in
@@ -260,14 +260,20 @@ public sealed partial class Workbook
     internal static string[] Glob(string full) => [.. GlobFiles(full).Select(f => f.FullName)];
 
     // The folder a pattern lists, and the folders under it (the part before the first `*` or `?`); null: not a pattern.
+    // (A path into an archive, `case.zip/logs/Robot.log` or `app.1.log.gz`, is listed as a pattern is: the folder is the
+    // archive's, where it is written again. DESIGN.md §11.224.)
     internal static string? FolderOf(string full)
     {
         var parts = full.Replace('\\', '/').Split('/');
         int first = Array.FindIndex(parts, p => p.Contains('*') || p.Contains('?'));
-        if (first < 0) return null;
+        if (first < 0) return Packed.Into(full) is { } packed ? packed.Archive.DirectoryName : null;
         var root = string.Join(Path.DirectorySeparatorChar, parts[..first]);
+        if (Packed.Into(root) is { } into) return into.Archive.DirectoryName;
         return root.Length == 0 || root.EndsWith(':') ? root + Path.DirectorySeparatorChar : root;
     }
+
+    /// <summary>Whether a path is read as a pattern is: it has `*` or `?`, or it goes into an archive.</summary>
+    internal static bool ReadAsPattern(string full) => full.Contains('*') || full.Contains('?') || Packed.Into(full) != null;
 
     // The files a pattern names, as the folders list them: with their sizes, which the listing gives without asking each
     // file (the largest of a table's files is read first).
@@ -275,8 +281,12 @@ public sealed partial class Workbook
     {
         var parts = full.Replace('\\', '/').Split('/');
         int first = Array.FindIndex(parts, p => p.Contains('*') || p.Contains('?'));
+        // (Into an archive before any pattern: what it holds, as the rest of the path names it.)
+        if (Packed.Into(first < 0 ? full : string.Join(Path.DirectorySeparatorChar, parts[..first])) is { } into)
+            return Packed.Files(into.Archive, [.. into.Inside, .. first < 0 ? [] : parts[first..]]);
         if (first < 0) return File.Exists(full) ? [new FileInfo(full)] : [];
-        var root = FolderOf(full)!;
+        var root = string.Join(Path.DirectorySeparatorChar, parts[..first]);
+        if (root.Length == 0 || root.EndsWith(':')) root += Path.DirectorySeparatorChar;
         var found = new List<FileInfo>();
         // Each folder is listed once, its files and its folders together (a book asks at every version: 57 folders, each
         // asked whether it is there, for its files, and for its folders, was half of a version that changed nothing). A
@@ -285,7 +295,7 @@ public sealed partial class Workbook
         {
             try
             {
-                if (parts[i] == "**" && i == parts.Length - 1) { found.AddRange(dir.GetFiles("*", SearchOption.AllDirectories)); return; }
+                if (parts[i] == "**" && i == parts.Length - 1) { foreach (var f in dir.GetFiles("*", SearchOption.AllDirectories)) Add(f); return; }
                 Take(dir.GetFileSystemInfos(), i);
             }
             catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }
@@ -297,7 +307,7 @@ public sealed partial class Workbook
             if (part == "**")
             {
                 // (Any folders below: none, so the next part is said of this folder; or one more.)
-                if (last) { foreach (var e in listed) if (e is FileInfo f) found.Add(f); else if (e is DirectoryInfo sub) Walk(sub, i); return; }
+                if (last) { foreach (var e in listed) if (e is FileInfo f) Add(f); else if (e is DirectoryInfo sub) Walk(sub, i); return; }
                 Take(listed, i + 1);
                 foreach (var e in listed) if (e is DirectoryInfo sub) Walk(sub, i);
                 return;
@@ -306,10 +316,14 @@ public sealed partial class Workbook
             foreach (var e in listed)
             {
                 if (!FileSystemName.MatchesWin32Expression(expression, e.Name, ignoreCase: !OperatingSystem.IsLinux())) continue;
-                if (last) { if (e is FileInfo f) found.Add(f); }
+                if (last) { if (e is FileInfo f) Add(f); }
                 else if (e is DirectoryInfo sub) Walk(sub, i + 1);
+                // (A zip the pattern goes on into, `logs/*.zip/**/*.log`: as a folder.)
+                else if (e is FileInfo zip && Packed.IsZip(zip.Name)) found.AddRange(Packed.Files(zip, parts[(i + 1)..]));
             }
         }
+        // (A .gz is what it holds: `*.log*` finds `app.1.log.gz`, and reads `app.1.log`.)
+        void Add(FileInfo f) => found.Add(Packed.IsGz(f.Name) ? Packed.Gz(f) : f);
         Walk(new DirectoryInfo(root), first);
         return [.. found.DistinctBy(f => f.FullName, PathComparer)];
     }
@@ -389,21 +403,31 @@ public sealed partial class Workbook
         {
             var full = Path.GetFullPath(Path.Combine(FilesDir, part));
             string[] of;
-            if (part.Contains('*') || part.Contains('?'))
+            if (ReadAsPattern(full))
             {
                 var folder = FolderOf(full)!;
                 lock (_listedFolders) _listedFolders.Add(folder);
-                var infos = _sources.Found(full, folder, () => GlobFiles(full));
+                FileInfo[] infos;
+                try { infos = _sources.Found(full, folder, () => GlobFiles(full)); }
+                catch (InvalidDataException e)
+                {
+                    // (An archive that cannot be read: said, as a file that cannot be. It is listed again when it changes.)
+                    Error("SR223", e.Message, t.Decl.At, t.Name);
+                    return;
+                }
                 foreach (var f in infos) listed[f.FullName] = f;
                 of = [.. infos.Select(f => f.FullName)];
-                // (But those the table leaves out, `except "cef_log*"`: by their names.)
+                // (But those the table leaves out, `except "cef_log*"`: by their names, as they are known: in the archive.)
                 if (t.Decl.Except.Count > 0)
                 {
                     var left = t.Decl.Except.Select(e => new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(e.Replace('\\', '/')).Replace(@"\*", ".*").Replace(@"\?", ".") + "$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)).ToList();
-                    of = [.. of.Where(f => !left.Any(rx => rx.IsMatch(Path.GetFileName(f)) || rx.IsMatch(Path.GetRelativePath(folder, f).Replace('\\', '/'))))];
+                    of = [.. of.Where(f => Packed.Shown(f) is var shown && !left.Any(rx => rx.IsMatch(Path.GetFileName(shown)) || rx.IsMatch(Path.GetRelativePath(folder, shown).Replace('\\', '/'))))];
                 }
                 Array.Sort(of, StringComparer.Ordinal);
                 listings.Add((full, of));
+                // (Read in the order of the names they are known by: of several zips, the folder each is unpacked into is
+                // named by a hash.)
+                if (of.Any(Packed.IsUnpacked)) of = [.. of.OrderBy(Packed.Shown, StringComparer.Ordinal)];
                 // (The files of a log by the times they begin, when each writes its day: a log written in turn, `Robot.log`,
                 // `Robot0.log`, `Robot1.log`, by its names was 12-08, 12-01, then the latest, and `first()` of it said
                 // 12-08 and `last()` 12-01. DESIGN.md §11.110.)
@@ -443,7 +467,7 @@ public sealed partial class Workbook
         // pattern is: not a long ../../, DESIGN.md §11.101.)
         t.Origin = parts.Any(p => p.Contains('*') || p.Contains('?')) || files.Length > 3
             ? $"{string.Join(", ", parts)} ({files.Length:#,0} files)"
-            : string.Join(", ", files.Select(f => Path.GetRelativePath(FilesDir, f) is var near && !near.StartsWith("..") && !Path.IsPathRooted(near) ? near.Replace('\\', '/') : f.Replace('\\', '/')));
+            : string.Join(", ", files.Select(Packed.Shown).Select(f => Path.GetRelativePath(FilesDir, f) is var near && !near.StartsWith("..") && !Path.IsPathRooted(near) ? near.Replace('\\', '/') : f.Replace('\\', '/')));
         var told = Progress.Value;
         t.Files.AddRange(files);
 
