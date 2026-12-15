@@ -46,6 +46,13 @@ public sealed record Chart(string Name, Statement At, string Source, string? Not
     /// </summary>
     public double[]? Edges { get; init; }
     public List<string>? EdgeNames { get; init; }
+    /// <summary>
+    /// `error`: of each series in the order of <see cref="Series"/>, how far each of its values may be off (null: of a
+    /// series without), drawn as a bar through the value. `xlog`, `ylog`: the axis in powers of ten. DESIGN.md §11.243.
+    /// </summary>
+    public List<double?[]?>? Errors { get; init; }
+    public bool XLog { get; init; }
+    public bool YLog { get; init; }
     /// <summary>Of a scatter: the series drawn as a line through the points of the others.</summary>
     public List<string> Lined { get; init; } = [];
     /// <summary>
@@ -264,6 +271,42 @@ public sealed partial class Workbook
             return null;
         }
 
+        // `error`: a column of how far each value may be off, for each of `y` (DESIGN.md §11.243).
+        var errorColumns = d.Errors.Select(e => ColumnOf(t, e, d.At)).ToList();
+        if (errorColumns.Contains(null)) return null;
+        bool erring = false;
+        if (d.Errors.Count > 0)
+        {
+            int wanted = by != null ? 1 : d.Values.Count;
+            if (d.Kind is not ("bar" or "line" or "scatter"))
+                Error("SR233", $"`error` is of a `kind bar`, `line` or `scatter` (a bar through each value, as far as it may be off): the chart '{d.Name}' is `kind {d.Kind}`", d.At, t.Name);
+            else if (d.Errors.Count != wanted)
+                Error("SR233", $"`error` names {d.Errors.Count} and the chart '{d.Name}' draws {(d.Values.Count == 0 ? "the columns it finds (name them, `y COLUMN, …`)" : $"{wanted} of `y` ({(by != null ? d.Values[0] : string.Join(", ", d.Values))})")}: a column of how far each may be off, for each of `y`, in its order", d.At, t.Name);
+            else
+            {
+                erring = true;
+                var listed = Listed(t);
+                string UnitOf(NumberValue n) => n.Percent ? "%" : n.Unit.IsAny ? "" : n.Unit.ToString();
+                for (int k = 0; k < errorColumns.Count && erring; k++)
+                {
+                    var value = listed.Select(r => GetCell(t, r, values[k]!)).OfType<NumberValue>().FirstOrDefault();
+                    var error = listed.Select(r => GetCell(t, r, errorColumns[k]!)).OfType<NumberValue>().FirstOrDefault();
+                    if (value != null && error != null && UnitOf(value) != UnitOf(error))
+                    {
+                        Error("SR233", $"the error '{errorColumns[k]!.Name}' is in {(UnitOf(error) is { Length: > 0 } eu ? eu : "numbers")} and '{values[k]!.Name}' in {(UnitOf(value) is { Length: > 0 } vu ? vu : "numbers")}: an error is in what its value is (`x in UNIT` makes it so)", d.At, t.Name);
+                        erring = false;
+                    }
+                }
+            }
+        }
+        if (!erring) errorColumns = [];
+        var errors = new List<double?[]?>();
+        // `xlog`, `ylog`: of lines and points (bars and areas stand on 0, which a side in powers of ten has not).
+        if ((d.XLog || d.YLog) && d.Kind is not ("line" or "scatter"))
+            Error("SR233", $"`{(d.YLog ? "ylog" : "xlog")}` is of a `kind line` or `scatter`: {(d.Kind == "hist" ? "a histogram's bins are of one width" : "bars and areas stand on 0, which an axis in powers of ten has not")}", d.At, t.Name);
+        if (d.YLog && d.YMin is <= 0) Error("SR233", $"`ymin {d.YMin}` on a side in powers of ten (`ylog`): it begins above 0, `ymin 0.1`", d.At, t.Name);
+        if (d.XLog && d.XMin is <= 0) Error("SR233", $"`xmin {d.XMin}` on a bottom in powers of ten (`xlog`): it begins above 0, `xmin 0.1`", d.At, t.Name);
+
         if (d.Kind == "hist") return Histogram(d, t, values!, by);
         if (d.Bins != null)
             Error("SR233", $"`bins` is of a `kind hist` (how wide each bin of it is): the chart '{d.Name}' is `kind {d.Kind}`", d.At, t.Name);
@@ -305,6 +348,7 @@ public sealed partial class Workbook
             foreach (int r in drawn) categories.Add(LabelDrawn(r));
             if (places != null) foreach (int r in drawn) { places.Add(Place(GetCell(t, r, along[0]))); numbers?.Add((GetCell(t, r, along[0]) as NumberValue)?.N); }
             foreach (var c in values) series.Add(new ChartSeries(c!.Name, [.. drawn.Select(r => Number(GetCell(t, r, c)))]));
+            foreach (var e in errorColumns) errors.Add([.. drawn.Select(r => Number(GetCell(t, r, e!)) is { } n ? Math.Abs(n) : (double?)null)]);
             if (rows.Count > drawn.Count)
             {
                 // (What is left out, by its largest number and where that is: a chart cut before its one high day
@@ -337,17 +381,23 @@ public sealed partial class Workbook
             categories.AddRange(names.Take(MostCategories));
             var each = Distinct(t, by);
             var lines = each.ToDictionary(e => e.Key, _ => new double?[categories.Count]);
+            var offs = errorColumns.Count > 0 ? each.ToDictionary(e => e.Key, _ => new double?[categories.Count]) : null;
             double inside = 0, outside = 0;
             string where = "";
             foreach (int r in rows)
             {
                 int at = place[Label(r)];
                 double n = Math.Abs(Number(GetCell(t, r, values[0]!)) ?? 0);
-                if (at < categories.Count) { lines[KeyText(GetCell(t, r, by))][at] = Number(GetCell(t, r, values[0]!)); inside = Math.Max(inside, n); }
+                if (at < categories.Count)
+                {
+                    lines[KeyText(GetCell(t, r, by))][at] = Number(GetCell(t, r, values[0]!));
+                    if (offs != null) offs[KeyText(GetCell(t, r, by))][at] = Number(GetCell(t, r, errorColumns[0]!)) is { } off ? Math.Abs(off) : null;
+                    inside = Math.Max(inside, n);
+                }
                 else if (n > outside || where.Length == 0) (outside, where) = (n, names[at]);
             }
             if (place.Count > MostCategories) TooMany(d, place.Count, categories[0], categories[^1], inside, outside, where);
-            foreach (var (key, value) in each) series.Add(new ChartSeries(Shown(t, value, by), lines[key]));
+            foreach (var (key, value) in each) { series.Add(new ChartSeries(Shown(t, value, by), lines[key])); if (offs != null) errors.Add(offs[key]); }
         }
 
         // Along a column of numbers, the unit is said once, by the axis (`L / m`), not at every mark (`0.2 m`, `0.3 m`, …):
@@ -420,12 +470,19 @@ public sealed partial class Workbook
                 series = [.. series.Select((s, i) => s with { Name = d.Legend[i] })];
             }
         }
+        if (d.XLog && numbers == null && d.Kind is "line" or "scatter")
+            Error("SR233", $"`xlog` is of a chart along a column of numbers (`x` a column of numbers): along '{string.Join(" / ", along.Select(c => c.Name))}' {(time != null ? "each is drawn where it is in time" : "each is drawn beside the next")}", d.At, t.Name);
+        bool xLog = d.XLog && numbers != null && d.Kind is "line" or "scatter", yLog = d.YLog && d.Kind is "line" or "scatter";
+        // (What a side in powers of ten cannot show, 0 and less, is not drawn: said, with how many.)
+        int below = yLog ? series.Where(s => !straight.Contains(s.Name)).Sum(s => s.Values.Count(v => v <= 0)) : 0, left = xLog ? places!.Count(p => p <= 0) : 0;
+        if (below + left > 0)
+            Say(new Diagnostic("SR233", Severity.Warning, $"the chart '{d.Name}' is in powers of ten ({(yLog && below > 0 ? "ylog" : "xlog")}), where 0 and less are not: {(below > 0 ? $"{below} value{(below == 1 ? "" : "s")} of {string.Join(", ", values.Select(c => c!.Name))}" : "")}{(below > 0 && left > 0 ? " and " : "")}{(left > 0 ? $"{left} row{(left == 1 ? "" : "s")} along '{along[0].Name}'" : "")} not drawn", 0, t.Name), d.At);
         if (d.XMin != null && numbers == null)
             Error("SR233", $"`xmin` is of a chart along a column of numbers (a line, an area or a scatter, `x` a column of numbers): along '{string.Join(" / ", along.Select(c => c.Name))}' {(time != null ? "each is drawn where it is in time, from the first to the last" : "each is drawn beside the next")}", d.At, t.Name);
         return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
         {
             Colors = d.Colors ?? Decl.Colors ?? ChartLooks.Standard, Style = d.Style ?? Decl.Style ?? ChartLooks.Standard,
-            Places = places?.ToArray(), Time = time, Lined = lined, Straight = straight, Title = d.Title, XLabel = xLabel, YLabel = d.YLabel,
+            Places = places?.ToArray(), Time = time, Errors = errors.Count > 0 ? errors : null, XLog = xLog, YLog = yLog, Lined = lined, Straight = straight, Title = d.Title, XLabel = xLabel, YLabel = d.YLabel,
             XMin = numbers != null && d.XMin is { } xMin ? (double)xMin : null, YMin = d.YMin is { } yMin ? (double)yMin : null,
         };
     }

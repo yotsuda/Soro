@@ -1798,6 +1798,33 @@
         return pieces;
     }
 
+    // The marks of an axis in powers of ten (`xlog`, `ylog`): each power (1, 10, 100), every second or more where they
+    // are many; within one power, 1, 2 and 5 times it, or every whole one where those are fewer than four. As
+    // ChartPicture.LogTicks: the two are kept alike. DESIGN.md §11.243.
+    function logTicks(low, high) {
+        if (!(low > 0)) low = high > 0 ? high / 10 : 1;
+        if (high < low) high = low;
+        let from = Math.floor(Math.log10(low) + 1e-9), to = Math.ceil(Math.log10(high) - 1e-9);
+        if (to === from) to++;
+        if (to - from >= 2) {
+            const step = Math.ceil((to - from) / 8);
+            from = Math.floor(from / step) * step;
+            const powers = [];
+            for (let p = from; ; p += step) { powers.push(Number(`1e${p}`)); if (p >= to) break; }
+            return powers;
+        }
+        for (const times of [[1, 2, 5], [1, 2, 3, 4, 5, 6, 7, 8, 9]]) {
+            const marks = [];
+            for (let p = from; p <= to; p++) for (const m of times) marks.push(Number(`${m}e${p}`));
+            // (From the mark at or under the least to the one at or over the most.)
+            let first = -1, last = -1;
+            marks.forEach((v, i) => { if (v <= low * (1 + 1e-9)) first = i; if (last < 0 && v >= high * (1 - 1e-9)) last = i; });
+            const kept = marks.slice(Math.max(first, 0), (last < 0 ? marks.length - 1 : last) + 1);
+            if (kept.length >= 4 || times.length === 9) return kept;
+        }
+        return [low, high];
+    }
+
     // Steps of 1, 2 or 5 times a power of ten that cover the numbers, about five of them.
     // (`whole`: of counts, no step under 1: a histogram of a few rows was marked 0.5, 1.5. As ChartPicture.TicksOver.)
     function ticksOver(low, high, whole) {
@@ -1954,9 +1981,14 @@
         const lined = c.kind === 'line' || c.kind === 'area' || c.kind === 'scatter', stacked = c.kind === 'stack', scatter = c.kind === 'scatter';
         // Lines and points over a column of numbers: each place where its number is (the server's Chart.Places). A row
         // without one has no place, and is not drawn. (As Soro.Charts/ChartPicture.cs draws it: the two are kept alike.)
-        const places = lined && Array.isArray(c.places) && c.places.length === n ? c.places : null;
+        // (In powers of ten 0 and less have no place, and are not drawn: the book says how many. DESIGN.md §11.243.)
+        const given = lined && Array.isArray(c.places) && c.places.length === n ? c.places : null;
+        const places = given && c.xLog ? given.map(p => p > 0 ? p : null) : given;
         const none = v => v === null || v === undefined;
-        const series = c.series.slice(0, most).map(s => places ? { name: s.name, values: s.values.map((v, i) => none(places[i]) ? null : v) } : s);
+        const series = c.series.slice(0, most).map(s => places ? { name: s.name, values: s.values.map((v, i) => none(places[i]) ? null : v) } : s)
+            .map(s => c.yLog ? { name: s.name, values: s.values.map(v => v > 0 ? v : null) } : s);
+        // How far a value may be off (`error`): a bar through it, from value − error to value + error.
+        const offBy = (k, i) => { const e = Array.isArray(c.errors) && c.errors[k] ? c.errors[k][i] : null; return e > 0 ? e : null; };
         // (Of a scatter, which of its series is a line and which its points: the mark beside its name says it.)
         const asLine = name => scatter ? (c.lined || []).includes(name) : lined;
 
@@ -2027,7 +2059,8 @@
         if (width < 120 || height < 80 || n === 0) return;
         if (c.kind === 'pie') { drawPie(c, svg, width, height); return; }
 
-        const all = series.flatMap(s => s.values).filter(v => v !== null && v !== undefined);
+        const all = series.flatMap((s, k) => s.values.flatMap((v, i) => none(v) ? [] : offBy(k, i) ? [v - offBy(k, i), v + offBy(k, i)] : [v]))
+            .filter(v => !c.yLog || v > 0);
         let low = Math.min(0, ...all), high = Math.max(0, ...all);
         // Bars stand on zero. Lines need not: when they are all far from it, the axis starts near them.
         // (An area is how much: it stands on zero as bars do. Bars stacked reach as high as their parts come to.)
@@ -2038,7 +2071,9 @@
         }
         // (`ymin 0`: the side begins there at most. As the picture draws it: Soro.Charts/ChartPicture.cs.)
         if (c.yMin !== null && c.yMin !== undefined) low = Math.min(low, c.yMin);
-        const ticks = ticksOver(low, high, c.kind === 'hist');
+        // (`ylog`: in powers of ten, from the least above 0.)
+        if (c.yLog) [low, high] = [Math.min(all.length ? Math.min(...all) : 1, c.yMin > 0 ? c.yMin : Infinity), all.length ? Math.max(...all) : 10];
+        const ticks = c.yLog ? logTicks(low, high) : ticksOver(low, high, c.kind === 'hist');
         [low, high] = [ticks[0], ticks[ticks.length - 1]];
         const compact = Math.max(Math.abs(low), Math.abs(high)) >= 10000;
         const tick = v => compact ? v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString(undefined, { maximumFractionDigits: 4 });
@@ -2063,13 +2098,16 @@
         const hasXMin = c.xMin !== null && c.xMin !== undefined;
         // (Along time: from the first to the last, marked in steps of time. DESIGN.md §11.241.)
         const times = c.time && there.length > 12 ? timeTicks(there[0], there[there.length - 1], c.time) : null;
-        const steps = !c.time && (there.length > 12 || hasXMin && there.length > 0) ? ticksOver(Math.min(hasXMin ? c.xMin : there[0], there[0]), there[there.length - 1]) : null;
+        const steps = c.xLog && there.length > 0 ? logTicks(Math.min(c.xMin > 0 ? c.xMin : there[0], there[0]), there[there.length - 1])
+            : !c.time && (there.length > 12 || hasXMin && there.length > 0) ? ticksOver(Math.min(hasXMin ? c.xMin : there[0], there[0]), there[there.length - 1]) : null;
         const xLow = steps ? steps[0] : (there[0] || 0), xHigh = steps ? steps[steps.length - 1] : (there.length ? there[there.length - 1] : 0);
         const xCompact = Math.max(Math.abs(xLow), Math.abs(xHigh)) >= 10000;
         const xTick = v => xCompact ? v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString(undefined, { maximumFractionDigits: 4 });
         let right = 16;
         const plotH = height - topGap - bottom;
-        const y = v => topGap + plotH - (v - low) / (high - low) * plotH;
+        // (On an axis in powers of ten, the place is of the number's logarithm. As ChartPicture's Sy and Sx.)
+        const sy = v => c.yLog ? Math.log10(Math.max(v, 1e-300)) : v, sx = v => c.xLog ? Math.log10(Math.max(v, 1e-300)) : v;
+        const y = v => topGap + plotH - (sy(v) - sy(low)) / (sy(high) - sy(low)) * plotH;
         // Wider than the frame (Ctrl and the wheel): the rows spread across, slid as the reader slid them (DESIGN.md §11.67).
         const wider = scaled() && scaled().name === c.name ? scaled() : null;
         // (The names at the ends of the lines stand past the plot: wider than the frame, the ends are not in sight.)
@@ -2083,7 +2121,21 @@
         const plotW = width - left - right, inner = plotW * (wider ? wider.k : 1);
         const off = wider ? Math.min(Math.max(wider.off, 0), inner - plotW) : 0, band = inner / n;
         // Bars stand in the middle of their share of the width; the points of a line go from edge to edge.
-        const along = v => left - off + 12 + (xHigh === xLow ? (inner - 24) / 2 : (inner - 24) * (v - xLow) / (xHigh - xLow));
+        const along = v => left - off + 12 + (xHigh === xLow ? (inner - 24) / 2 : (inner - 24) * (sx(v) - sx(xLow)) / (sx(xHigh) - sx(xLow)));
+        // A straight line of the numbers (a fit's) from one place to another: on an axis in powers of ten it is not
+        // straight, so it is drawn in short steps; where it goes to 0 or under on a side in powers of ten, it stops.
+        const straight = (x1, y1, x2, y2) => {
+            if (!c.xLog && !c.yLog) return `M${along(x1).toFixed(1)},${y(y1).toFixed(1)}L${along(x2).toFixed(1)},${y(y2).toFixed(1)}`;
+            let d = '', down = false;
+            for (let k = 0; k <= 48; k++) {
+                const px = c.xLog ? Math.pow(10, sx(x1) + (sx(x2) - sx(x1)) * k / 48) : x1 + (x2 - x1) * k / 48;
+                const py = x2 === x1 ? y1 : y1 + (y2 - y1) * (px - x1) / (x2 - x1);
+                if (c.yLog && py <= 0) { down = false; continue; }
+                d += `${down ? 'L' : 'M'}${along(px).toFixed(1)},${y(py).toFixed(1)}`;
+                down = true;
+            }
+            return d;
+        };
         const x = places ? i => along(places[i] === null || places[i] === undefined ? xLow : places[i])
             : lined ? i => left - off + 12 + (n === 1 ? (inner - 24) / 2 : (inner - 24) * i / (n - 1)) : i => left - off + band * (i + 0.5);
 
@@ -2138,6 +2190,15 @@
 
         const hover = svg('rect', { class: 'hover', x: 0, y: topGap, width: 0, height: plotH, visibility: 'hidden' });
         root.append(hover);
+        // The bars of how far each value may be off, with a short stroke across each end (as ChartPicture's Offs).
+        const offsOf = (k, xAt, cls, cap = 4, style = 'stroke-width: 1.4') => {
+            series[k].values.forEach((v, i) => {
+                const e = offBy(k, i);
+                if (none(v) || !e) return;
+                const top = y(v + e), foot = y(c.yLog && v - e <= 0 ? low : v - e), at = xAt(i);
+                root.append(svg('path', { d: `M${at.toFixed(1)},${top.toFixed(1)}L${at.toFixed(1)},${foot.toFixed(1)}M${(at - cap).toFixed(1)},${top.toFixed(1)}L${(at + cap).toFixed(1)},${top.toFixed(1)}M${(at - cap).toFixed(1)},${foot.toFixed(1)}L${(at + cap).toFixed(1)},${foot.toFixed(1)}`, class: cls, style }));
+            });
+        };
         if (lined) {
             // (Of a scatter the lines first: the points stand on them.)
             series.map((s, k) => k).sort((a, b) => (scatter && !asLine(series[a].name) ? 1 : 0) - (scatter && !asLine(series[b].name) ? 1 : 0)).forEach(k => {
@@ -2148,17 +2209,24 @@
                     let drawn = s.values.map((_, i) => i).filter(i => !none(s.values[i]));
                     if ((c.lined || []).includes(s.name)) {
                         if (places) drawn = drawn.sort((a, b) => places[a] - places[b]);
-                        const d = drawn.map((i, at) => `${at === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(s.values[i]).toFixed(1)}`).join('');
+                        // (A fit's line on an axis in powers of ten: from its first point to its last, in short steps.)
+                        const fitted = places && (c.straight || []).includes(s.name);
+                        const d = fitted && (c.xLog || c.yLog) && drawn.length > 1
+                            ? straight(places[drawn[0]], s.values[drawn[0]], places[drawn[drawn.length - 1]], s.values[drawn[drawn.length - 1]])
+                            : drawn.map((i, at) => `${at === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(s.values[i]).toFixed(1)}`).join('');
                         if (d) root.append(svg('path', { d, class: 'line s' + (k + 1), style: `stroke-width: ${shape.line}` }));
                         // The line of a fit, past its points to the ends of the bottom, dashed (DESIGN.md §11.206; as the
                         // picture draws it: ChartPicture.Beyond).
-                        if (places && (c.straight || []).includes(s.name))
-                            for (const [x1, y1, x2, y2] of beyond(drawn.map(i => [places[i], s.values[i]]), xLow, xHigh, low, high))
-                                root.append(svg('path', { d: `M${along(x1).toFixed(1)},${y(y1).toFixed(1)}L${along(x2).toFixed(1)},${y(y2).toFixed(1)}`, class: 'line s' + (k + 1), style: `stroke-width: ${shape.line}; stroke-dasharray: 6 4; stroke-linecap: butt` }));
-                    } else for (const i of drawn) {
-                        root.append(shape.dots === 'square'
-                            ? svg('rect', { x: x(i) - 3.6, y: y(s.values[i]) - 3.6, width: 7.2, height: 7.2, class: 'dot s' + (k + 1) })
-                            : svg('circle', { cx: x(i), cy: y(s.values[i]), r: 4, class: 'dot s' + (k + 1) }));
+                        if (fitted)
+                            for (const [x1, y1, x2, y2] of beyond(drawn.map(i => [places[i], s.values[i]]), xLow, xHigh, c.yLog ? -Number.MAX_VALUE : low, high))
+                                root.append(svg('path', { d: straight(x1, y1, x2, y2), class: 'line s' + (k + 1), style: `stroke-width: ${shape.line}; stroke-dasharray: 6 4; stroke-linecap: butt` }));
+                    } else {
+                        offsOf(k, x, 'line s' + (k + 1));
+                        for (const i of drawn) {
+                            root.append(shape.dots === 'square'
+                                ? svg('rect', { x: x(i) - 3.6, y: y(s.values[i]) - 3.6, width: 7.2, height: 7.2, class: 'dot s' + (k + 1) })
+                                : svg('circle', { cx: x(i), cy: y(s.values[i]), r: 4, class: 'dot s' + (k + 1) }));
+                        }
                     }
                     return;
                 }
@@ -2189,6 +2257,7 @@
                     fill();
                 }
                 root.append(svg('path', { d, class: 'line s' + (k + 1), style: `stroke-width: ${shape.line}` }));
+                offsOf(k, x, 'line s' + (k + 1));
                 // The points: round, square, the last alone, or none (as the style has them).
                 const lastThere = s.values.reduce((last, v, i) => v === null || v === undefined ? last : i, -1);
                 if (n <= 40 && shape.dots !== 'none') s.values.forEach((v, i) => {
@@ -2234,9 +2303,12 @@
                     ? `M${x0},${y0 + h}V${y0 + r}Q${x0},${y0} ${x0 + r},${y0}H${x0 + each - r}Q${x0 + each},${y0} ${x0 + each},${y0 + r}V${y0 + h}Z`
                     : `M${x0},${y0}V${y0 + h - r}Q${x0},${y0 + h} ${x0 + r},${y0 + h}H${x0 + each - r}Q${x0 + each},${y0 + h} ${x0 + each},${y0 + h - r}V${y0}Z`;
                 root.append(svg('path', { d, class: 'bar s' + (k + 1) }));
+                // (How far it may be off: a bar through its end, in the color of the words, over the bar. As ChartPicture.)
+                const e = offBy(k, i), mid = x0 + each / 2, cap = Math.min(each / 2 - 1, 5);
+                if (e) root.append(svg('path', { d: `M${mid},${y(v + e)}L${mid},${y(v - e)}M${mid - cap},${y(v + e)}L${mid + cap},${y(v + e)}M${mid - cap},${y(v - e)}L${mid + cap},${y(v - e)}`, style: 'fill: none; stroke: currentColor; stroke-width: 1.4' }));
                 // One set of bars, and few of them: the number on each. More than that is read off the axis and the table.
                 if (count === 1 && n <= 12 && band >= wide(tick(v)) + 6)
-                    root.append(svg('text', { x: x(i), y: v > 0 ? y0 - 5 : y0 + h + 13, class: 'label', 'text-anchor': 'middle' }, tick(v)));
+                    root.append(svg('text', { x: x(i), y: v > 0 ? (e ? y(v + e) : y0) - 5 : (e ? y(v - e) : y0 + h) + 13, class: 'label', 'text-anchor': 'middle' }, tick(v)));
             }));
         }
         const cross = svg('line', { class: 'cross', y1: topGap, y2: topGap + plotH, visibility: 'hidden' });
@@ -2256,7 +2328,7 @@
             series.forEach((s, k) => {
                 const row = el('div', 'row');
                 const v = s.values[i];
-                row.append(el('i', 's' + (k + 1) + (asLine(s.name) ? ' line' : scatter ? ' point' : '')), el('span', 'name', s.name), el('span', 'value', v === null || v === undefined ? '—' : full(v)));
+                row.append(el('i', 's' + (k + 1) + (asLine(s.name) ? ' line' : scatter ? ' point' : '')), el('span', 'name', s.name), el('span', 'value', v === null || v === undefined ? '—' : full(v) + (offBy(k, i) ? ' ± ' + offBy(k, i).toLocaleString(undefined, { maximumFractionDigits: 4 }) : '')));
                 chartTip.append(row);
             });
             if (stacked && series.length > 1) {

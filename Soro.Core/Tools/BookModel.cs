@@ -99,7 +99,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             var rows = v.Rows.Take(maxRows).Select(r => new RowModel(string.Join(", ", r.Take(v.KeyColumns)), [.. r.Select(text => new CellModel(text, null))], null, null, null)).ToList();
             tables.Add(new TableModel(v.Name, false, v.Source, wb.LineShown(v.At), v.Note, [], columns, rows, v.Rows.Count, null, widths, View: true, Stripes: v.Stripes, Texts: TextsOf(wb, wb.Decl.Views.FirstOrDefault(d => d.Name == v.Name)?.Texts)));
         }
-        var charts = wb.Charts.Select(c => new ChartModel(c.Name, wb.LineShown(c.At), c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts)) { Colors = c.Colors, Style = c.Style, Places = c.Places, Time = c.Time, Edges = c.Edges, EdgeNames = c.EdgeNames, Lined = c.Lined, Straight = c.Straight, Title = c.Title, XLabel = c.XLabel, YLabel = c.YLabel, XMin = c.XMin, YMin = c.YMin }).ToList();
+        var charts = wb.Charts.Select(c => new ChartModel(c.Name, wb.LineShown(c.At), c.Source, c.Note, c.Kind, c.X, c.Categories, c.Series, c.Unit, TextsOf(wb, wb.Decl.Charts.FirstOrDefault(d => d.Name == c.Name)?.Texts)) { Colors = c.Colors, Style = c.Style, Places = c.Places, Time = c.Time, Edges = c.Edges, EdgeNames = c.EdgeNames, Errors = c.Errors, XLog = c.XLog, YLog = c.YLog, Lined = c.Lined, Straight = c.Straight, Title = c.Title, XLabel = c.XLabel, YLabel = c.YLabel, XMin = c.XMin, YMin = c.YMin }).ToList();
         var texts = TextsOf(wb, wb.Decl.Texts);
         List<PageModel>? pages = wb.Decl.Pages.Count == 0 ? null : [.. wb.Decl.Pages.Select(p => new PageModel(p.Name, wb.LineShown(p.At), p.Note, TextsOf(wb, p.Texts) ?? []))];
         // (The findings last: what the texts quote is worked out as they are put together, and what is to be said of it,
@@ -164,6 +164,9 @@ public sealed record ChartModel(string Name, int Line, string Source, string? No
     public string? Time { get; init; }
     public double[]? Edges { get; init; }
     public List<string>? EdgeNames { get; init; }
+    public List<double?[]?>? Errors { get; init; }
+    public bool XLog { get; init; }
+    public bool YLog { get; init; }
     public List<string> Lined { get; init; } = [];
     public List<string> Straight { get; init; } = [];
     public string? Title { get; init; }

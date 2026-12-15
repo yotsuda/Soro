@@ -680,6 +680,17 @@ public static partial class BookParser
                             if (keyword == "xmin") chart.XMin = least; else chart.YMin = least;
                             break;
                         }
+                        // (How far each value may be off, drawn as a bar through it. DESIGN.md §11.243.)
+                        case "error":
+                            if (rest.Trim().Length == 0) throw new SyntaxException("write: error COLUMN, … (how far each value of `y` may be off, a column for each, in the order of `y`)");
+                            if (chart.Errors.Count > 0) throw new SyntaxException("write `error` once, a column for each of `y`, in its order");
+                            chart.Errors.AddRange(Names(rest));
+                            break;
+                        // (An axis in powers of ten. DESIGN.md §11.243.)
+                        case "xlog" or "ylog":
+                            if (rest.Trim().Length > 0) throw new SyntaxException($"`{keyword}` is said alone: the axis is in powers of ten (1, 10, 100 as far apart)");
+                            if (keyword == "xlog") chart.XLog = true; else chart.YLog = true;
+                            break;
                         // (How wide each bin of a histogram is: a number, and its unit when it has one. DESIGN.md §11.242.)
                         case "bins":
                         {
@@ -708,7 +719,7 @@ public static partial class BookParser
                         // (`line タイムアウト`: a kind and what it draws on one line. Said as two, written out: DESIGN.md §11.110.)
                         default: throw new SyntaxException(ChartDecl.Kinds.Contains(keyword)
                             ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : " (and `y COLUMN, …` under it, or without it every column of numbers is drawn)")}"
-                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, bins, title, xlabel, ylabel, xmin, ymin, legend, colors, style, note)");
+                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, error, bins, title, xlabel, ylabel, xmin, ymin, xlog, ylog, legend, colors, style, note)");
                     }
                 }
                 else if (_current is FitDecl fit)

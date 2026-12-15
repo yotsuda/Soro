@@ -736,6 +736,9 @@ result with its error, and what does not fit said.
    What leaving a measurement out changes: a `scenario` with the switch the other way, and in the page
    `{{ g in 外れ値も入れた場合 }}`. A number in the page is quoted, not typed (SR268, SR270, SR272); one
    that is none of the data, `{{ "20 倍" }}`.
+   Each point with how far it may be off: `error 周期の誤差` under the chart, a column for each of `y` in
+   its order, in the unit of its values (a bar through each point; a bar of a `kind bar` too). What spans
+   powers of ten (a dilution series, 1 to 1000): `xlog` or `ylog`; 0 and less are not drawn there.
    How repeated measurements of one thing spread: a `kind hist` of the column, `bins 0.01 s` (each bin
    that wide, in the column's unit or another of time; left out, a width is found).
 7. The report to hand in: `soro_export` with `tab` (the page) and an `output` that ends in `.pdf`:

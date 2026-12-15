@@ -750,9 +750,9 @@ view 月別 from 月次          chart 累計の推移 from 月次          char
   where each is in time (a day with no row is a gap); bars, and names, stand one beside the next. `kind scatter` draws points; `line COLUMN, …` under it draws
   those columns as a line through them; `fit NAME` under it draws the line of a fit (6.1). What the
   chart says of itself: `title "検量線"` (in place of its name), `xlabel "濃度 / mg/L"`,
-  `ylabel "吸光度"`; `xmin 0` and `ymin 0`, where an axis begins at most (a line through the origin
-  shown so: the line of a fit goes on past its points to the ends of the bottom, dashed); `legend "測定値", "最小二乗直線"`, what each thing drawn is called, in the order of `y`,
-  then `line`, then `fit`.
+  `ylabel "吸光度"`; `xmin 0` and `ymin 0`, where an axis begins at most (a fit's line goes on to the
+  ends, dashed); `legend "測定値", "最小二乗直線"`, what each thing drawn is called, in the order of `y`,
+  then `line`, then `fit`; `error 誤差` (± bars, one for each of `y`); `xlog`, `ylog`.
 
   ```
   chart 検量線の図 from 検量線

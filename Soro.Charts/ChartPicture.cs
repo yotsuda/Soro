@@ -276,6 +276,41 @@ public static class ChartPicture
         static DateTime Whole(double day) => new((long)Math.Round(day * TimeSpan.TicksPerDay));
     }
 
+    /// <summary>
+    /// The marks of an axis in powers of ten (`xlog`, `ylog`) that cover the numbers: each power (1, 10, 100), every
+    /// second or more where they are many; within one power, 1, 2 and 5 times it, or every whole one where those are
+    /// fewer than four. As grid.js's logTicks. DESIGN.md §11.243.
+    /// </summary>
+    public static List<double> LogTicks(double low, double high)
+    {
+        if (low <= 0 || double.IsNaN(low)) low = high > 0 ? high / 10 : 1;
+        if (high < low) high = low;
+        int from = (int)Math.Floor(Math.Log10(low) + 1e-9), to = (int)Math.Ceiling(Math.Log10(high) - 1e-9);
+        if (to == from) to++;
+        double Power(int p) => double.Parse($"1e{p}", CultureInfo.InvariantCulture);
+        if (to - from >= 2)
+        {
+            int step = (int)Math.Ceiling((to - from) / 8.0);
+            from = (int)Math.Floor(from / (double)step) * step;
+            var powers = new List<double>();
+            for (int p = from; ; p += step) { powers.Add(Power(p)); if (p >= to) break; }
+            return powers;
+        }
+        foreach (var times in new[] { new[] { 1, 2, 5 }, new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9 } })
+        {
+            var marks = new List<double>();
+            for (int p = from; p <= to; p++)
+                foreach (int m in times)
+                    marks.Add(double.Parse($"{m}e{p}", CultureInfo.InvariantCulture));
+            // (From the mark at or under the least to the one at or over the most.)
+            int first = Math.Max(marks.FindLastIndex(v => v <= low * (1 + 1e-9)), 0), last = marks.FindIndex(v => v >= high * (1 - 1e-9));
+            if (last < 0) last = marks.Count - 1;
+            var kept = marks.GetRange(first, last - first + 1);
+            if (kept.Count >= 4 || times.Length == 9) return kept;
+        }
+        return [low, high];
+    }
+
     // Steps of 1, 2 or 5 times a power of ten that cover the numbers, about five of them.
     // (`whole`: of counts, no step under 1: a histogram of a few rows was marked 0.5, 1.5.)
     static List<double> TicksOver(double low, double high, bool whole = false)
@@ -425,8 +460,14 @@ public static class ChartPicture
         // Lines and points over a column of numbers: each place where its number is (see Chart.Places). A row without
         // one has no place, and is not drawn.
         var places = lined && c.Places is { Length: var has } && has == n ? c.Places : null;
+        // (In powers of ten 0 and less have no place, and are not drawn: the book says how many. DESIGN.md §11.243.)
+        if (c.XLog && places != null) places = [.. places.Select(p => p > 0 ? p : null)];
         if (places != null) series = [.. series.Select(s => new ChartSeries(s.Name, [.. s.Values.Select((v, i) => places[i] == null ? null : v)]))];
-        var all = series.SelectMany(s => s.Values).Where(v => v != null).Select(v => v!.Value).ToList();
+        if (c.YLog) series = [.. series.Select(s => new ChartSeries(s.Name, [.. s.Values.Select(v => v > 0 ? v : null)]))];
+        // How far a value may be off (`error`): a bar through it, from value − error to value + error.
+        double? Off(int k, int i) => c.Errors is { } offs && k < offs.Count && offs[k] is { } e && i < e.Length && e[i] is { } d && d > 0 ? d : null;
+        var all = series.SelectMany((s, k) => s.Values.SelectMany((v, i) => v is not { } x ? [] : Off(k, i) is { } e ? new[] { x - e, x + e } : new[] { x })).ToList();
+        if (c.YLog) all = [.. all.Where(v => v > 0)];
         double low = Math.Min(0, all.DefaultIfEmpty(0).Min()), high = Math.Max(0, all.DefaultIfEmpty(0).Max());
         // Bars stand on zero. Lines need not: when they are all far from it, the axis starts near them.
         if (c.Kind is "line" or "scatter" && all.Count > 0 && all.Min() > 0 && all.Min() > all.Max() * 0.6) low = all.Min();
@@ -438,7 +479,9 @@ public static class ChartPicture
         }
         // (`ymin 0`: the side begins there at most. As the preview draws it: grid.js.)
         if (c.YMin is { } yMin) low = Math.Min(low, yMin);
-        var ticks = TicksOver(low, high, whole: c.Kind == "hist");
+        // (`ylog`: in powers of ten, from the least above 0.)
+        if (c.YLog) (low, high) = (Math.Min(all.Count > 0 ? all.Min() : 1, c.YMin is > 0 and var least ? least : double.MaxValue), all.Count > 0 ? all.Max() : 10);
+        var ticks = c.YLog ? LogTicks(low, high) : TicksOver(low, high, whole: c.Kind == "hist");
         (low, high) = (ticks[0], ticks[^1]);
         bool compact = Math.Max(Math.Abs(low), Math.Abs(high)) >= 10000;
         // A name at the end of each line, when the lines are few and end apart: read without looking to the legend.
@@ -452,11 +495,15 @@ public static class ChartPicture
         // (`xmin 0`: the bottom begins there at most, in steps, where 0 is marked too.)
         // (Along time: from the first to the last, marked in steps of time. DESIGN.md §11.241.)
         var times = c.Time != null && there.Count > 12 ? TimeTicks(there[0], there[^1], c.Time) : null;
-        var steps = c.Time == null && (there.Count > 12 || c.XMin != null && there.Count > 0) ? TicksOver(Math.Min(c.XMin ?? there[0], there[0]), there[^1]) : null;
+        var steps = c.XLog && there.Count > 0 ? LogTicks(Math.Min(c.XMin is > 0 and var from ? from : there[0], there[0]), there[^1])
+            : c.Time == null && (there.Count > 12 || c.XMin != null && there.Count > 0) ? TicksOver(Math.Min(c.XMin ?? there[0], there[0]), there[^1]) : null;
         double xLow = steps?[0] ?? there.FirstOrDefault(), xHigh = steps?[^1] ?? there.LastOrDefault();
         bool xCompact = Math.Max(Math.Abs(xLow), Math.Abs(xHigh)) >= 10000;
         float plotH = height - topGap - bottom;
-        float Y(double v) => (float)(topGap + plotH - (v - low) / (high - low) * plotH);
+        // (On an axis in powers of ten, the place is of the number's logarithm.)
+        double Sy(double v) => c.YLog ? Math.Log10(Math.Max(v, 1e-300)) : v;
+        double Sx(double v) => c.XLog ? Math.Log10(Math.Max(v, 1e-300)) : v;
+        float Y(double v) => (float)(topGap + plotH - (Sy(v) - Sy(low)) / (Sy(high) - Sy(low)) * plotH);
         // (Along time, the last row is to be the last in time: its end is then at the right.)
         bool labelEnds = ends.Count > 0 && ends.All(e => e == n - 1) && (places == null || places[n - 1] == there[^1]);
         if (labelEnds)
@@ -467,7 +514,35 @@ public static class ChartPicture
         if (labelEnds) right = series.Max(s => Wide(s.Name)) + 18;
         float plotW = width - left - right, band = plotW / n;
         // Bars stand in the middle of their share of the width; the points of a line go from edge to edge.
-        float Along(double v) => left + 12 + (xHigh == xLow ? (plotW - 24) / 2 : (float)((plotW - 24) * (v - xLow) / (xHigh - xLow)));
+        float Along(double v) => left + 12 + (xHigh == xLow ? (plotW - 24) / 2 : (float)((plotW - 24) * (Sx(v) - Sx(xLow)) / (Sx(xHigh) - Sx(xLow))));
+        // A straight line of the numbers (a fit's) from one place to another: on an axis in powers of ten it is not
+        // straight, so it is drawn in short steps; where it goes to 0 or under on a side in powers of ten, it stops.
+        string Straight(double x1, double y1, double x2, double y2)
+        {
+            if (!c.XLog && !c.YLog) return $"M{F(Along(x1))},{F(Y(y1))}L{F(Along(x2))},{F(Y(y2))}";
+            var path = new StringBuilder();
+            bool down = false;
+            for (int k = 0; k <= 48; k++)
+            {
+                double x = c.XLog ? Math.Pow(10, Sx(x1) + (Sx(x2) - Sx(x1)) * k / 48) : x1 + (x2 - x1) * k / 48;
+                double y = x2 == x1 ? y1 : y1 + (y2 - y1) * (x - x1) / (x2 - x1);
+                if (c.YLog && y <= 0) { down = false; continue; }
+                path.Append($"{(down ? "L" : "M")}{F(Along(x))},{F(Y(y))}");
+                down = true;
+            }
+            return path.ToString();
+        }
+        // The bars of how far each value may be off, with a short stroke across each end.
+        void Offs(Pen pen, int k, Func<int, float> xAt, SKColor color, float cap)
+        {
+            for (int i = 0; i < n; i++)
+            {
+                if (series[k].Values[i] is not { } v || Off(k, i) is not { } e) continue;
+                double top = v + e, foot = c.YLog && v - e <= 0 ? low : v - e;
+                float x = xAt(i);
+                pen.Stroke($"M{F(x)},{F(Y(top))}L{F(x)},{F(Y(foot))}M{F(x - cap)},{F(Y(top))}L{F(x + cap)},{F(Y(top))}M{F(x - cap)},{F(Y(foot))}L{F(x + cap)},{F(Y(foot))}", color, 1.4f);
+            }
+        }
         float X(int i) => places != null ? Along(places[i] ?? xLow)
             : lined ? left + 12 + (n == 1 ? (plotW - 24) / 2 : (plotW - 24) * i / (n - 1)) : left + band * (i + 0.5f);
 
@@ -540,19 +615,26 @@ public static class ChartPicture
                         var drawn = Enumerable.Range(0, n).Where(i => s.Values[i] != null);
                         if (c.Lined.Contains(s.Name))
                         {
-                            var path = string.Concat((places != null ? drawn.OrderBy(i => places[i]) : drawn).Select((i, at) => $"{(at == 0 ? "M" : "L")}{F(X(i))},{F(Y(s.Values[i]!.Value))}"));
+                            var ordered = (places != null ? drawn.OrderBy(i => places[i]) : drawn).ToList();
+                            // (A fit's line on an axis in powers of ten: from its first point to its last, in short steps.)
+                            var path = places != null && c.Straight.Contains(s.Name) && (c.XLog || c.YLog) && ordered.Count > 1
+                                ? Straight(places[ordered[0]]!.Value, s.Values[ordered[0]]!.Value, places[ordered[^1]]!.Value, s.Values[ordered[^1]]!.Value)
+                                : string.Concat(ordered.Select((i, at) => $"{(at == 0 ? "M" : "L")}{F(X(i))},{F(Y(s.Values[i]!.Value))}"));
                             if (path.Length > 0) pen.Stroke(path, color, shape.Line);
                             // The line of a fit, past its points to the ends of the bottom, dashed (DESIGN.md §11.206).
                             if (places != null && c.Straight.Contains(s.Name))
-                                foreach (var (x1, y1, x2, y2) in Beyond(drawn.Select(i => (places[i]!.Value, s.Values[i]!.Value)).ToList(), xLow, xHigh, low, high))
-                                    pen.Stroke($"M{F(Along(x1))},{F(Y(y1))}L{F(Along(x2))},{F(Y(y2))}", color, shape.Line, dashed: true);
+                                foreach (var (x1, y1, x2, y2) in Beyond(drawn.Select(i => (places[i]!.Value, s.Values[i]!.Value)).ToList(), xLow, xHigh, c.YLog ? double.MinValue : low, high))
+                                    pen.Stroke(Straight(x1, y1, x2, y2), color, shape.Line, dashed: true);
                         }
                         else
+                        {
+                            Offs(pen, k, X, color, 4);
                             foreach (int i in drawn)
                             {
                                 if (shape.Dots == "square") pen.Rect(X(i) - 3.6f, Y(s.Values[i]!.Value) - 3.6f, 7.2f, 7.2f, color, edge: look.Ground, edgeWidth: 1.5f);
                                 else pen.Circle(X(i), Y(s.Values[i]!.Value), 4, color, look.Ground, 1.5f);
                             }
+                        }
                         continue;
                     }
                     // A line through the numbers that are there; where one is missing, the line stops and starts again.
@@ -587,6 +669,7 @@ public static class ChartPicture
                         Filled();
                     }
                     if (d.Length > 0) pen.Stroke(d.ToString(), color, shape.Line);
+                    Offs(pen, k, X, color, 4);
                     // The points: round, square, the last alone, or none (as the style has them).
                     int lastThere = Array.FindLastIndex(s.Values, v => v != null);
                     if (n <= 40 && shape.Dots != "none")
@@ -637,9 +720,15 @@ public static class ChartPicture
                         float x0 = X(i) - group / 2 + k * (each + gap), y0 = Y(Math.Max(v, 0)), h = Math.Abs(Y(v) - Y(0)), r = hist ? 0 : Math.Min(Math.Min(shape.Round, each / 2), h);
                         // Square where it stands on the baseline, round where it ends.
                         pen.Fill(BarUp(x0, y0, each, h, r, v > 0), look.Series[k]);
+                        // (How far it may be off: a bar through its end, in the color of the words, over the bar.)
+                        if (Off(k, i) is { } off)
+                        {
+                            float mid = x0 + each / 2, cap = Math.Min(each / 2 - 1, 5);
+                            pen.Stroke($"M{F(mid)},{F(Y(v + off))}L{F(mid)},{F(Y(v - off))}M{F(mid - cap)},{F(Y(v + off))}L{F(mid + cap)},{F(Y(v + off))}M{F(mid - cap)},{F(Y(v - off))}L{F(mid + cap)},{F(Y(v - off))}", look.Ink, 1.4f);
+                        }
                         // One set of bars, and few of them: the number on each. More than that is read off the axis and the table.
                         if (count == 1 && n <= 12 && band >= Wide(Tick(v, compact)) + 6)
-                            pen.Text(Tick(v, compact), X(i), v > 0 ? y0 - 5 : y0 + h + 13, look.Ink, anchor: "middle");
+                            pen.Text(Tick(v, compact), X(i), v > 0 ? (Off(k, i) is { } over ? Y(v + over) : y0) - 5 : (Off(k, i) is { } under ? Y(v - under) : y0 + h) + 13, look.Ink, anchor: "middle");
                     }
             }
         }

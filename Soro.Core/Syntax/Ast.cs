@@ -725,4 +725,9 @@ public sealed class ChartDecl(string name, string source, Statement at)
     /// <summary>`bins 0.05 s` under a `kind hist`: how wide each bin is, and in what (empty: as the values are). Null: a width found from the values. DESIGN.md §11.242.</summary>
     public decimal? Bins { get; set; }
     public string BinsUnit { get; set; } = "";
+    /// <summary>`error 周期の誤差`: the columns of how far each value of `y` may be off, one for each, in that order; drawn as a bar through the point, from value − error to value + error. DESIGN.md §11.243.</summary>
+    public List<string> Errors { get; } = [];
+    /// <summary>`xlog`, `ylog`: the axis in powers of ten (1, 10, 100 as far apart). DESIGN.md §11.243.</summary>
+    public bool XLog { get; set; }
+    public bool YLog { get; set; }
 }

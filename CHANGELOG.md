@@ -15,6 +15,10 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   (a width in another unit of time is turned to the values'; left out, a width is found). Numbers and lengths of time;
   several columns or `by` a set of bars each; `xmin` begins the bins there. The bars touch, the edges of the bins
   are named between them, and the counts up the side are whole.
+- `[charts]` **Error bars and axes in powers of ten**: `error COLUMN, …` under a bar, line or scatter draws a bar
+  through each value as far as it may be off, a column for each of `y`, in the unit of its values. `xlog` and
+  `ylog` put an axis in powers of ten (lines and scatters); what is 0 or less is not drawn there, and the book says
+  how many. The line of a fit is drawn as the curve it is on such an axis.
 - `[mcp]` **A record of what reached the AI**: with `SORO_MCP_RECORD` set to a folder, the MCP server writes
   each call of a tool there, a line of JSON in a file of its day: what was asked, the answer word for word as the AI
   got it, and the tables of the books it calculated, with their rows and files. An answer that cannot be recorded is
