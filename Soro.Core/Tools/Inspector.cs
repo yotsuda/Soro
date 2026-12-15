@@ -348,7 +348,10 @@ public static class Inspector
                 var held = Packed.Gz(archive);
                 return Said(Describe(held.FullName), held.FullName, archive.FullName).Replace(held.Name, archive.Name);
             }
-            if (inside.Length > 0 && Packed.Files(archive, inside) is [var one]) return Said(Describe(one.FullName), one.FullName, Packed.Shown(one.FullName));
+            // (Its start reads it from the zip: `from "case.zip/logs/app.log"`, a book beside the zip.)
+            if (inside.Length > 0 && Packed.Files(archive, inside) is [var one])
+                return Regex.Replace(Said(Describe(one.FullName), one.FullName, Packed.Shown(one.FullName)),
+                    $@"(?<= from ){Regex.Escape(one.Name)}(?=\r?$)", $"\"{string.Join('/', [archive.Name, .. inside])}\"", RegexOptions.Multiline);
             using (var zip = System.IO.Compression.ZipFile.OpenRead(archive.FullName))
                 if (zip.Entries.Count > MostFolderFiles) return $"{path} holds more than {MostFolderFiles:#,0} files: ask of one of its folders, or of a pattern of files ({path.TrimEnd('/', '\\').Replace('\\', '/')}/**/*.log).";
             var files = Packed.Files(archive, [.. inside, "**"]);

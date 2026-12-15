@@ -157,6 +157,7 @@ public class PackedTests
 
         var one = Inspector.Describe(Path.Combine(dir, "case.zip", "data", "runs.csv"));
         Assert.StartsWith("runs.csv: 2 rows", one);
+        Assert.Contains("from \"case.zip/data/runs.csv\"", one);
 
         Gz(Path.Combine(dir, "app.1.log.gz"), log);
         var gz = Inspector.Describe(Path.Combine(dir, "app.1.log.gz"));

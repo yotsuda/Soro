@@ -76,7 +76,7 @@ if (given.Count < least || given.Count > most)
     return 2;
 }
 string file = given[0];
-if (!File.Exists(file) && !(args[0] == "inspect" && (file.IndexOfAny(['*', '?']) >= 0 || Directory.Exists(file))))
+if (!File.Exists(file) && !(args[0] == "inspect" && (file.IndexOfAny(['*', '?']) >= 0 || Directory.Exists(file) || Packed.Into(Path.GetFullPath(file)) != null)))
 {
     Console.Error.WriteLine($"no such file: {file}");
     return 2;
