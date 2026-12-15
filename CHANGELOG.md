@@ -8,6 +8,11 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[book]` **Time in slots of any length**: `floor(時刻, 5min)` is the start of the time's slot (counted from its
+  midnight: a step a day is a whole number of, 1min to 1d), and a pivot runs its rows by it with none left out:
+  `rows 区間 = floor(時刻, 5min) every 5min`, a slot nothing was written in a row of 0. `floor` cuts a length
+  (`floor(所要, 100ms)`, and `every 100ms` for a spread of how long things took) and a number (`floor(長さ, 10cm)`,
+  `floor(x)`) to their steps too. Written to Excel as formulas.
 - `[book]` `[mcp]` **Logs read as they were sent, packed**: a zip is a folder in a path (`from "case.zip/logs/*.log"`,
   `from "*.zip/**/*.log"`), and a `.gz` is the file it holds (`from "app*.log*"` reads `app.log` and `app.1.log.gz`
   as one table). What is read is unpacked once, beside the files Soro makes, and again only when the archive changes; a

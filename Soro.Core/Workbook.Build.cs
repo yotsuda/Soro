@@ -2138,7 +2138,18 @@ public sealed partial class Workbook
             }
             // (`every day` of what is no day runs nothing: said, with what it is of.)
             for (int k = 0; k < keys.Length; k++)
-                if (d.PivotEvery.GetValueOrDefault(d.PivotRows[k]) is { } step && groups.Sets[k].Values.FirstOrDefault(v => v is not (EmptyValue or ErrorValue) && (step == "day" ? v is not DateValue : step == "week" ? v is not DateValue { D.DayOfWeek: DayOfWeek.Monday } : v is not MonthValue)) is { } other)
+                // (`every 5min`: of times cut to it, `rows 区間 = floor(時刻, 5min) every 5min`; or of lengths. Each on the
+                // steps from the first: a time between two of them would have no row to be counted in. §11.225.)
+                if (d.PivotEvery.GetValueOrDefault(d.PivotRows[k]) is { } length && TrySpan(length, out var by))
+                {
+                    var values = groups.Sets[k].Values.Where(v => v is not (EmptyValue or ErrorValue)).ToList();
+                    var first = values.Select(v => v is DateTimeValue t ? t.T.Ticks : v is SpanValue sp ? sp.S.Ticks : (long?)null).Where(t => t != null).DefaultIfEmpty().Min();
+                    if (values.FirstOrDefault(v => v is not (DateTimeValue or SpanValue) || ((v is DateTimeValue t ? t.T.Ticks : ((SpanValue)v).S.Ticks) - first!.Value) % by.Ticks != 0) is { } off)
+                        Error("SR241", off is DateTimeValue or SpanValue
+                            ? $"`every {length}` runs the rows of '{d.PivotRows[k]}' {length} after another, but {Format(off)} is not on those steps: cut the times to them, `rows {d.PivotRows[k]} = floor(時刻, {length}) every {length}`"
+                            : $"`every {length}` runs the rows of '{d.PivotRows[k]}' {length} after another, but it holds {Kind(off)}: of times cut to it, `rows {d.PivotRows[k]} = floor(時刻, {length}) every {length}`", d.At, t.Name);
+                }
+                else if (d.PivotEvery.GetValueOrDefault(d.PivotRows[k]) is { } step && groups.Sets[k].Values.FirstOrDefault(v => v is not (EmptyValue or ErrorValue) && (step == "day" ? v is not DateValue : step == "week" ? v is not DateValue { D.DayOfWeek: DayOfWeek.Monday } : v is not MonthValue)) is { } other)
                     Error("SR241", $"`every {step}` runs the rows of '{d.PivotRows[k]}' a {step} after another, but it holds {(step == "week" && other is DateValue ? "days that begin no week" : Kind(other))}: of {(step == "day" ? "a date, `rows 日 = 時刻.date every day`" : step == "week" ? "the Monday of a week, `rows 週 = 時刻.week every week`" : "a month, `rows 月 = 時刻.yearMonth every month`")}", d.At, t.Name);
             long count = 1;
             foreach (var set in groups.Sets) count = Math.Min(count * set.Values.Count, MaxPivotRows + 1L);

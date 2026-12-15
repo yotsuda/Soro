@@ -215,6 +215,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
 - **Text in a formula**: `text`, `number`, `date`, `datetime` (with a format), `len`, `trim`, `lower`,
   `upper`, `left`, `right`, `mid`, `replace`, `match` (a regular expression). A time is written
   `2027-01-05 10:00:00` as well as with a `T`.
+- **Time in slots**: `floor(時刻, 5min)` is the start of a time's slot, and `rows 区間 = floor(時刻, 5min) every 5min`
+  in a pivot gives every slot from the first to the last, one nothing was written in a row of 0 (`every 1h`, and of
+  lengths, `floor(所要, 100ms) every 100ms`). `floor(長さ, 10cm)` cuts a number to its step.
 - **Lines that took long**: `250ms` is a length of time (a column of `1200ms` is read as such), `span`
   reads one from a text, `percentile(c, 95%)` gives p95, and `next(c)` the row after (`next(時刻 by
   スレッド)`: the time until the same thread's next line). A row whose cell is empty is not chosen by

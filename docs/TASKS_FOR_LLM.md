@@ -282,7 +282,10 @@ table 全体 from studio, robot, oidc, 実行
   years fall into one April (the answer says so). By the week: `by 週 = 時刻.week` (the Monday it
   begins with, a date); in a pivot with no week left out, `rows 週 = 時刻.week every week`. So a
   day (`rows 日 = 時刻.date every day`) and a month (`rows 月 = 時刻.yearMonth every month`): a day
-  on which nothing happened is a row of 0, not a row left out.
+  on which nothing happened is a row of 0, not a row left out. An incident is read by the minute:
+  `rows 区間 = floor(時刻, 5min) every 5min` (or `1min`, `15min`, `1h`), each slot from the first row's to
+  the last row's, a quiet one a row of 0; narrow the source with `where` to the hours around it first.
+  In a question, `by 区間 = floor(時刻, 5min)` (only slots that have rows).
 - `shape(内容)`: the same message but for its ids, times and counts (digits made 9, GUIDs `<guid>`;
   a code such as `NU1801` or `CS0246` stays).
 - `has`: the text anywhere, case ignored. `has word "429"`: a number or a word of its own. `starts`,

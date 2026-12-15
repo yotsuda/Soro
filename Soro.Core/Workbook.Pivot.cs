@@ -268,10 +268,32 @@ public sealed partial class Workbook
                 for (var d = days.Min(); d <= days.Max() && filled.Count <= MaxPivotRows; d = d.AddDays(7)) filled.Add(new DateValue(d));
             else if (step == "month" && months.Count > 0)
                 for (int m = months.Min(); m <= months.Max() && filled.Count <= MaxPivotRows; m++) filled.Add(new MonthValue(m / 12, m % 12 + 1));
+            // (`every 5min`: the slots between the first and the last, a slot nothing was written in a row of 0; so of
+            // lengths too, `floor(所要, 100ms) every 100ms`. DESIGN.md §11.225.)
+            else if (TrySpan(step, out var by) && by > TimeSpan.Zero && set.Values.OfType<DateTimeValue>().Select(v => v.T).ToList() is { Count: > 0 } times)
+            {
+                for (var t = times.Min(); t <= times.Max() && filled.Count <= MaxPivotRows; t += by) filled.Add(new DateTimeValue(t));
+                filled.AddRange(set.Values.Where(v => v is not DateTimeValue));
+                return Indexed(filled, set.Values);
+            }
+            else if (TrySpan(step, out by) && by > TimeSpan.Zero && set.Values.OfType<SpanValue>().Select(v => v.S).ToList() is { Count: > 0 } lengths)
+            {
+                for (var l = lengths.Min(); l <= lengths.Max() && filled.Count <= MaxPivotRows; l += by) filled.Add(new SpanValue(l));
+                filled.AddRange(set.Values.Where(v => v is not SpanValue));
+                return Indexed(filled, set.Values);
+            }
             else return set;
             filled.AddRange(set.Values.Where(v => v is not (DateValue or MonthValue)));
+            return Indexed(filled, set.Values);
+        }
+
+        // (And any value of the column that is not on the steps, after them: said (SR241), and counted where it is.)
+        static (List<Value> Values, Dictionary<Value, int> Index) Indexed(List<Value> filled, List<Value> had)
+        {
             var index = new Dictionary<Value, int>(filled.Count);
             for (int i = 0; i < filled.Count; i++) index[GroupKey(filled[i])] = i;
+            foreach (var v in had)
+                if (!index.ContainsKey(GroupKey(v))) { index[GroupKey(v)] = filled.Count; filled.Add(v); }
             return (filled, index);
         }
 

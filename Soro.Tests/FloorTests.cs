@@ -1,0 +1,91 @@
+namespace Soro.Tests;
+
+/// <summary>
+/// `floor(時刻, 5min)`: a time cut to the start of its slot, a length or a number to the multiple of its step; and the rows
+/// of a pivot by such slots, a slot nothing was written in a row of 0 (`every 5min`). DESIGN.md §11.225.
+/// </summary>
+public class FloorTests
+{
+    static string Asked(Workbook wb, string question) => wb.Query(question).Replace("\r\n", "\n").Split('\n')[^1].Trim();
+
+    static Workbook Log(string book)
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "log.csv"),
+            "時刻,重さ,所要\n2026-12-01 10:01:30,Error,120ms\n2026-12-01 10:04:59,Info,340ms\n2026-12-01 10:05:00,Error,90ms\n2026-12-01 10:21:10,Error,1200ms\n2026-12-02 00:00:01,Info,10ms\n");
+        return new Workbook("table log from log.csv\n  col 時刻 : datetime\n  col 所要 : timespan\n" + book, dir);
+    }
+
+    static void NoErrors(Workbook wb) => Assert.True(wb.Diagnostics.All(d => d.Severity != Severity.Error), string.Join("\n", wb.Diagnostics.Select(d => d.ToString())));
+
+    [Fact]
+    public void A_time_is_cut_to_the_start_of_its_slot_counted_from_its_midnight()
+    {
+        var wb = Log("");
+        NoErrors(wb);
+        Assert.Equal("=> 2026-12-01 10:05:00", Asked(wb, "floor(2026-12-01T10:07:42, 5min)"));
+        Assert.Equal("=> 2026-12-01 10:00:00", Asked(wb, "floor(2026-12-01T10:59:59, 1h)"));
+        Assert.Equal("=> 2026-12-01 06:00:00", Asked(wb, "floor(2026-12-01T10:07:42, 6h)"));
+        // A step in seconds is a length (§11.187).
+        Assert.Equal("=> 2026-12-01 10:05:00", Asked(wb, "floor(2026-12-01T10:07:42, 300s)"));
+        // A length that a day is no whole number of has no slots that start at each midnight: said, with what to write.
+        Assert.Contains("a length that a day is a whole number of", wb.Query("floor(2026-12-01T10:07:42, 7min)"));
+        Assert.Contains(".date, .week, .yearMonth", wb.Query("floor(2026-12-01T10:07:42, 2d)"));
+    }
+
+    [Fact]
+    public void A_length_and_a_number_are_cut_to_a_multiple_of_the_step()
+    {
+        var wb = Log("table m\n  key k\n  col 長さ : cm\n  - a, 37\n");
+        NoErrors(wb);
+        Assert.Equal("=> 0:00:01", Asked(wb, "floor(max(log.所要), 500ms)"));
+        Assert.Equal("=> 0.2", Asked(wb, "floor(0.3, 0.1) - 0.1"));
+        Assert.Equal("=> -3", Asked(wb, "floor(-2.5)"));
+        Assert.Equal("=> 30 cm", Asked(wb, "floor(m[\"a\"].長さ, 10cm)"));
+        // A step of the kind in another unit: as so many of the number's.
+        Assert.Equal("=> 0 cm", Asked(wb, "floor(m[\"a\"].長さ, 1m)"));
+        Assert.Contains("SR302", wb.Query("floor(m[\"a\"].長さ, 1kg)"));
+    }
+
+    [Fact]
+    public void A_pivot_runs_its_rows_by_slots_of_a_length_a_slot_with_no_row_a_row_of_0()
+    {
+        var wb = Log("pivot 五分 from log\n  rows 区間 = floor(時刻, 5min) every 5min\n  col 件数 = count()\n  col 誤り = count(where 重さ = \"Error\")\n");
+        NoErrors(wb);
+        var p = wb.FindTable("五分")!;
+        var slots = Enumerable.Range(0, p.RowCount).Select(r => wb.Shown(p, r, p.Find("区間")!)).ToList();
+        // From 10:00 on the first day to midnight past it: every slot, 10:10 and 10:15 with nothing in them too.
+        Assert.Equal("2026-12-01 10:00:00", slots[0]);
+        Assert.Equal("2026-12-01 10:10:00", slots[2]);
+        Assert.Equal("2026-12-02 00:00:00", slots[^1]);
+        Assert.Equal(1 + (24 * 60 - 10 * 60) / 5, slots.Count);
+        var counts = Enumerable.Range(0, 5).Select(r => wb.Shown(p, r, p.Find("件数")!)).ToList();
+        Assert.Equal(["2", "1", "0", "0", "1"], counts);
+        Assert.Equal("1", wb.Shown(p, 1, p.Find("誤り")!));
+        // A question groups by it as well: the slots that have rows.
+        var asked = wb.Query("log show count() by 区間 = floor(時刻, 5min) sort 区間");
+        Assert.Contains("2026-12-01 10:05:00", asked);
+        Assert.DoesNotContain("2026-12-01 10:10:00", asked);
+    }
+
+    [Fact]
+    public void Lengths_run_by_their_step_too()
+    {
+        var wb = Log("pivot 分布 from log\n  rows 幅 = floor(所要, 100ms) every 100ms\n  col 件数 = count()\n");
+        NoErrors(wb);
+        var p = wb.FindTable("分布")!;
+        Assert.Equal(13, p.RowCount); // 0ms to 1200ms, by 100ms
+        Assert.Equal("1", wb.Shown(p, 3, p.Find("件数")!)); // 300ms: 340ms
+        Assert.Equal("0", wb.Shown(p, 5, p.Find("件数")!));
+    }
+
+    [Fact]
+    public void Times_not_cut_to_the_step_are_said_with_how_to_cut_them()
+    {
+        var wb = Log("pivot 五分 from log\n  rows 区間 = 時刻 every 5min\n  col 件数 = count()\n");
+        var said = Assert.Single(wb.Diagnostics, d => d.Code == "SR241");
+        Assert.Contains("rows 区間 = floor(時刻, 5min) every 5min", said.Message);
+        var days = Log("pivot 日 from log\n  rows 区間 = 時刻.date every 5min\n  col 件数 = count()\n");
+        Assert.Contains("floor(時刻, 5min)", Assert.Single(days.Diagnostics, d => d.Code == "SR241").Message);
+    }
+}

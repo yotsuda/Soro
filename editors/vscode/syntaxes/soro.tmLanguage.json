@@ -80,7 +80,7 @@
     },
     { "name": "keyword.operator.word.soro", "match": "\\b(where|by|sort|and|or|not|in|has|starts|ends)\\b" },
     { "name": "constant.language.soro", "match": "\\b(true|false|empty)\\b" },
-    { "name": "support.function.soro", "match": "\\b(sum|count|countDistinct|avg|min|max|median|only|percentile|cumsum|prev|next|product|countn|stdev|stdevp|var|varp|timespan|if|round|abs|mod|sqrt|pi|exp|ln|log10|secret|file|stem|ext|path|folder|folderPath|fileDate|line|lineCount|source|asof|first|last|text|number|date|datetime|len|trim|lower|upper|left|right|mid|replace|match|matchAll|matchCount|find|leftOf|rightOf|leftOfLast|rightOfLast|bracket|rowOf|above|hex|series|shape|level|exception|firstLine|body)(?=\\()" },
+    { "name": "support.function.soro", "match": "\\b(sum|count|countDistinct|avg|min|max|median|only|percentile|cumsum|prev|next|product|countn|stdev|stdevp|var|varp|timespan|if|round|floor|abs|mod|sqrt|pi|exp|ln|log10|secret|file|stem|ext|path|folder|folderPath|fileDate|line|lineCount|source|asof|first|last|text|number|date|datetime|len|trim|lower|upper|left|right|mid|replace|match|matchAll|matchCount|find|leftOf|rightOf|leftOfLast|rightOfLast|bracket|rowOf|above|hex|series|shape|level|exception|firstLine|body)(?=\\()" },
     { "name": "keyword.operator.soro", "match": "\\?\\?|!=|<=|>=|[-+*/=<>]" }
   ],
   "repository": {
