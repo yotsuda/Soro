@@ -230,8 +230,9 @@ public class ExportTests
     public void What_has_no_plain_formula_is_written_as_values_and_named()
     {
         var (result, parts) = Export("budget/budget.soro");
-        var note = Assert.Single(result.Notes, n => n.Contains("written as values"));
-        Assert.Contains("'月次.累計' is written as values", note);
+        Assert.Equal(2, result.Notes.Count(n => n.Contains("written as values")));
+        Assert.Contains(result.Notes, n => n.Contains("'月次.累計' is written as values"));
+        Assert.Contains(result.Notes, n => n.Contains("'月次.三か月平均' is written as values") && n.Contains("last N"));
         var sheet = Sheet(parts, "月次");
         Assert.DoesNotContain("F2", Formulas(sheet).Keys);                                        // 累計
         Assert.Equal("540000", sheet.Descendants(Main + "c").Single(c => c.Attribute("r")!.Value == "F2").Element(Main + "v")!.Value);

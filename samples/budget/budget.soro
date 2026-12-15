@@ -12,6 +12,7 @@ table 月次 from budget.csv
   col 実績 = sum(取引.金額 by 月, 科目)
   col 差 = 実績 - 予算
   col 累計 = cumsum(実績 by 科目 sort 月)
+  col 三か月平均 = avg(実績 by 科目 sort 月 last 3)
   total 予算, 実績, 差
   warn 実績 <= 予算 * 110%
 

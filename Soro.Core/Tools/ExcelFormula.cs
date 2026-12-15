@@ -674,9 +674,37 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         return false;
     }
 
+    // `rank(by 部門 sort 金額 desc)`: one more than how many of the rows of its group that count hold a larger value (of
+    // `desc`; else a smaller one), as Soro has it (DESIGN.md §11.244): RANK.EQ, with the conditions. Of numbers, dates,
+    // times and lengths alone: Excel puts texts in an order of its own.
+    string Rank(CallExpr c, Scope s)
+    {
+        if (s.Array) throw No("rank asked for all rows at once");
+        var table = s.Table ?? throw No("'rank' has no table here");
+        var by = table.Find(c.Sort!) ?? throw No($"'{table.Name}' has no column '{c.Sort}' to rank by");
+        // (A column typed so; or of a formula, whose type is what its cells came to: each a number, a date, a time or a length.)
+        bool ordered = by.Type?.Kind is TypeKind.Int or TypeKind.Number or TypeKind.Percent or TypeKind.Unit or TypeKind.Date or TypeKind.DateTime or TypeKind.TimeSpan
+            || by.Type?.Kind is null or TypeKind.Infer && Enumerable.Range(0, table.RowCount).All(r => wb.GetCell(table, r, by) is NumberValue or DateValue or DateTimeValue or SpanValue or EmptyValue);
+        if (!ordered)
+            throw No($"rank by '{c.Sort}', which is not of numbers, dates, times or lengths of time: Excel puts texts in an order of its own");
+        string range = Whole(table, by.Name), mine = Path(new PathExpr([new NameSeg(by.Name)], 0, 0), s);
+        var conditions = new List<string>();
+        foreach (var name in c.By)
+        {
+            if (table.Find(name) == null) throw No($"'{table.Name}' has no column '{name}' to match by");
+            conditions.Add($"({Whole(table, name)}={Path(new PathExpr([new NameSeg(name)], 0, 0), s)})");
+        }
+        if (c.Where != null) conditions.Add($"({Expr(c.Where, new Scope(table, true, s))})");
+        conditions.Add($"({range}<>\"\")");
+        conditions.Add($"({range}{(c.Desc ? ">" : "<")}{mine})");
+        return $"IF({mine}=\"\",\"\",SUMPRODUCT({string.Join("*", conditions)}*1)+1)";
+    }
+
     string Aggregate(CallExpr c, Scope s)
     {
         if (c.Name is "cumsum" or "prev" or "next") throw No($"'{c.Name}' follows the order of the rows, which a plain Excel formula does not");
+        if (c.Last != null) throw No($"'{c.Name}(… last N)' follows the order of the rows, which a plain Excel formula does not");
+        if (c.Name == "rank") return Rank(c, s);
 
         // The rows it runs over, as conditions on the columns of the table that holds them.
         var conditions = new List<string>();

@@ -894,7 +894,7 @@ public sealed partial class Workbook
             case UnaryExpr u: return OfAll(t, u.Operand, on, ref adds);
             case MemberExpr m: return OfAll(t, m.Of, on, ref adds);
             case BinaryExpr b: return OfAll(t, b.Left, on, ref adds) && OfAll(t, b.Right, on, ref adds);
-            case CallExpr { IsAggregate: true, Name: "cumsum" or "prev" or "next" }: return false;
+            case CallExpr { IsWindow: true }: return false;
             case CallExpr { IsAggregate: true } c:
                 if (c.By.Count > 0) return false;
                 // (Of a table named: of its rows whatever row asks, unless it reads this table's row among them.)

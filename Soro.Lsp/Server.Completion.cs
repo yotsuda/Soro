@@ -192,6 +192,7 @@ public sealed partial class Server
         ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),
         ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(時刻 by スレッド): of the same thread)"),
         ("next", "next(column): the row after (the time until the next line: next(時刻) - 時刻)"),
+        ("rank", "rank(by 部門 sort 金額 desc): where this row stands, 1 the largest of its 部門 (the same value, the same place)"),
         ("percentile", "percentile(column, 95%): the value 95% of them are at or under (p95 of a latency)"),
     ];
 

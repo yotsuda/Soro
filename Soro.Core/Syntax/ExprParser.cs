@@ -9,7 +9,9 @@ namespace Soro.Syntax;
 /// </summary>
 public sealed class ExprParser
 {
-    public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countn", "countDistinct", "stdev", "stdevp", "var", "varp", "only", "cumsum", "prev", "next"];
+    public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countn", "countDistinct", "stdev", "stdevp", "var", "varp", "only", "cumsum", "prev", "next", "rank"];
+    /// <summary>The aggregates that may be of the last rows up to this one: `avg(売上 sort 月 last 3)` (DESIGN.md §11.244).</summary>
+    public static readonly string[] OfTheLast = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countn", "countDistinct", "stdev", "stdevp", "var", "varp"];
     static readonly string[] Reserved = ["where", "by", "sort", "and", "or", "not", "has"];
     /// <summary>The aggregates that, given two values or more, are of those values of the row: avg(a, b, c).</summary>
     public static readonly string[] AcrossTheRow = ["sum", "avg", "min", "max", "median", "stdev", "stdevp", "var", "varp", "product", "countn"];
@@ -512,14 +514,38 @@ public sealed class ExprParser
                 sort = ExpectName();
                 if (IsWord("desc") || IsWord("asc"))
                 {
-                    if (name.Text is not ("first" or "last")) throw new SyntaxException($"`{Cur.Text}` is said of first(…) and last(…): the first, or the last, by a column ({name.Text}(… sort {sort}) goes by {sort} as it is)");
+                    if (name.Text is not ("first" or "last" or "rank")) throw new SyntaxException($"`{Cur.Text}` is said of first(…), last(…) and rank(…): the first, or the last, by a column ({name.Text}(… sort {sort}) goes by {sort} as it is)");
                     turnedAround = Take().Text == "desc";
                 }
             }
+            // `avg(売上 by 科目 sort 月 last 3)`: of this row and the rows before it in the order, three in all (a moving
+            // average); empty where there are fewer before it. DESIGN.md §11.244.
+            Expr? lastRows = null;
+            if (IsWord("last") && !(_pos + 1 < _tokens.Count && _tokens[_pos + 1] is { Kind: Tok.Sym, Text: "(" }))
+            {
+                _pos++;
+                if (IsSym(")")) throw new SyntaxException($"after `last`, how many rows: {name.Text}(… sort 月 last 3), this row and the two before it");
+                if (!OfTheLast.Contains(name.Text)) throw new SyntaxException(name.Text is "cumsum" or "prev" or "next" or "rank" or "only" or "first" or "last"
+                    ? $"`last N` is of an aggregate over rows (sum, avg, min, max, …): {name.Text}(…) has no window of so many rows"
+                    : $"`last N` is said of the aggregates over rows ({string.Join(", ", OfTheLast)})");
+                lastRows = Coalesce();
+            }
             // One order, so the same thing is always written the same way; say so instead of "expected ')'".
-            if (IsWord("where") || IsWord("by")) throw new SyntaxException(name.Text is "first" or "last"
+            if (IsWord("where") || IsWord("by") || IsWord("sort")) throw new SyntaxException(name.Text is "first" or "last"
                 ? $"in {name.Text}(…) the conditions come first (where …, after …, before …, within … after its `after`), then by, then sort: {name.Text}(TABLE where … after … by … sort …)"
-                : $"in {name.Text}(…) the clauses go in this order: where, by, sort");
+                : $"in {name.Text}(…) the clauses go in this order: where, by, sort, last");
+            if (name.Text == "rank")
+            {
+                // (Where a row stands by a column: what it is ranked by is the order, so it is written as the order is.)
+                if (arg != null) throw new SyntaxException($"rank goes by an order: rank(by … sort {(arg is PathExpr { Segs: [NameSeg one] } ? one.Name : "COLUMN")} desc), 1 the largest (without desc, 1 the smallest)");
+                if (sort == null) throw new SyntaxException("rank needs the order it ranks by: rank(sort 金額 desc), 1 the largest; rank(by 部門 sort 金額 desc), within each 部門");
+            }
+            if (lastRows != null)
+            {
+                int closedAt = Cur.End;
+                Expect(")");
+                return new CallExpr(name.Text, true, args, arg, where, by, sort, name.Start, closedAt) { Last = lastRows };
+            }
         }
         else if (!IsSym(")"))
         {
@@ -584,6 +610,7 @@ public sealed class ExprParser
             if (++_operators > MostOperators) throw new SyntaxException($"the formula is too long (more than {MostOperators} operators): calculate it in parts, as columns or values");
             return new BinaryExpr(every != null ? "=" : ">", count, new NumberLit(0, Unit.None, false, end, end), name.Start, end) { Grouped = true };
         }
+        if (name.Text == "rank") return new CallExpr("rank", true, args, null, where, by, sort, name.Start, end) { Desc = turnedAround };
         return new CallExpr(turnedAround ? name.Text == "first" ? "last" : "first" : name.Text, aggregate, args, arg, where, by, sort, name.Start, end);
     }
 

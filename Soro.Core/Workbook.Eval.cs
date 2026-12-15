@@ -1275,10 +1275,10 @@ public sealed partial class Workbook
         "if", "round", "floor", "abs", "mod", "sqrt", "pi", "exp", "ln", "log10", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
         "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "secret", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "lineCount", "source", "formula", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
-        "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next",
+        "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next", "rank",
     ];
 
-    internal const string Functions = "if, round, floor, abs, mod, sqrt, pi, exp, ln, log10, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    internal const string Functions = "if, round, floor, abs, mod, sqrt, pi, exp, ln, log10, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next, rank";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -2619,7 +2619,7 @@ public sealed partial class Workbook
         if (known != null)
         {
             Recall(known);
-            return known.Made is ErrorValue failed ? failed with { Propagated = true } : (Value)known.Made!;
+            return (Value)known.Made!;
         }
         return c.Where == null || OfItsRows(t, c.Where, ctx) ? RowOnce(c, ctx, t) : FirstOrLast(c, ctx, t);
     }
@@ -2643,7 +2643,7 @@ public sealed partial class Workbook
         if (known != null)
         {
             Recall(known);
-            return known.Made is ErrorValue failed ? failed with { Propagated = true } : (Value)known.Made!;
+            return (Value)known.Made!;
         }
         var group = rows;
         known = Remember(() => FirstOrLast(c, ctx, t, group));
@@ -2784,7 +2784,7 @@ public sealed partial class Workbook
     // "this table" is those rows, for the windows and for an aggregate without a table's name: DESIGN.md §11.124.
     Value Aggregate(CallExpr call, Ctx ctx)
     {
-        bool window = call.Name is "cumsum" or "prev" or "next";
+        bool window = call.IsWindow;
         // `count(全体 where …)`, `count(終わらないジョブ)`: the rows of a table, named by itself (DESIGN.md §11.105).
         TableData? counted = null;
         if (CountedTable(call, ctx) is { } named) (counted, call) = (named, call with { Arg = null });
@@ -2821,8 +2821,8 @@ public sealed partial class Workbook
 
         // (Which rows the table has is read: an aggregate over them is of them all, not of the row asking.)
         Note(source.Rows);
-        if (call.Arg == null && call.Name != "count") return Err("SR216", $"'{call.Name}' needs something to work on: {call.Name}(COLUMN)");
-        if (call.Sort != null && !window && call.Name is not ("first" or "last")) return Err("SR214", "'sort' belongs to cumsum, prev, next, first and last, where the order of the rows matters");
+        if (call.Arg == null && call.Name is not ("count" or "rank")) return Err("SR216", $"'{call.Name}' needs something to work on: {call.Name}(COLUMN)");
+        if (call.Sort != null && !window && call.Name is not ("first" or "last")) return Err("SR214", "'sort' belongs to cumsum, prev, next, rank, first and last, and to an aggregate of the `last` rows, where the order of the rows matters");
 
         // A plain column (金額, or 取引.金額 of the table being read) is read straight from its cells;
         // anything more is calculated on each row.
@@ -3257,6 +3257,16 @@ public sealed partial class Workbook
     {
         if (ByHere(call, ctx, source, out var here) is { } bad) return bad;
         string group = GroupText(here);
+        if (call.Name == "rank") return Rank(call, ctx, source, here, group, among);
+        int? last = null;
+        if (call.Last != null)
+        {
+            var n = Eval(call.Last, ctx.Quiet());
+            if (n is ErrorValue) return n;
+            if (n is not NumberValue { Percent: false } count || !(count.Unit.IsNone || count.Unit.IsAny) || count.N < 1 || count.N != decimal.Truncate(count.N) || count.N > int.MaxValue)
+                return Err("SR303", $"`last` needs how many rows, a whole number of 1 or more: '{ctx.Formula.Slice(call.Last)}' is {Kind(n)}");
+            last = (int)count.N;
+        }
         var (w, wrong) = Window(call, ctx, source, here, group, among);
         if (w == null) return wrong!;
         int at = w.At(ctx.Row);
@@ -3269,12 +3279,93 @@ public sealed partial class Workbook
         // the next answer after a request).
         if (call.Name == "next") return after >= w.Counting.Length ? EmptyValue.NoRow : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]]));
         int upTo = found >= 0 ? found + 1 : ~found;
+        // Of the last so many rows that count, up to this one (this one among them when it counts): empty where there
+        // are fewer, as a moving average of three is none on the first two rows. DESIGN.md §11.244.
+        if (last is int many)
+        {
+            if (upTo < many) return EmptyValue.NoRow;
+            var lastRows = new int[many];
+            for (int i = 0; i < many; i++) lastRows[i] = w.Order[w.Counting[upTo - many + i]];
+            rows = lastRows;
+            return null;
+        }
         if (Cumsum(call, ctx, source, w, group, direct, upTo, among) is { } summed) return summed;
         rows = [.. w.Counting.Take(upTo).Select(p => w.Order[p])];
         return null;
     }
 
+    // `rank(by 部門 sort 金額 desc)`: where this row stands in the order of a column among the rows of its group (`by`) that
+    // count (`where`): one more than how many of them come before it, so rows of the same value stand at the same place
+    // (1, 1, 3), as Excel's RANK.EQ has it; `desc`, the largest first. A row whose value is empty has none, and is not
+    // counted. The values of the rows that count are put in order once a group, not once a row. DESIGN.md §11.244.
+    sealed record RankRows(Value[] Keys);
+    readonly Dictionary<(CallExpr Call, TableData Table, string Group), Calc> _ranks = new();
+
+    Value Rank(CallExpr call, Ctx ctx, TableData source, Value[] here, string group, RowSet? among)
+    {
+        var col = source.Find(call.Sort!);
+        if (col == null) return Err("SR213", $"'{source.Name}' has no column '{call.Sort}' to rank by (columns: {ColumnNames(source)})");
+        Calc? known;
+        if (among != null) known = among.Kept<Calc>(call, group, 'r');
+        else lock (_ranks) _ranks.TryGetValue((call, source, group), out known);
+        if (known == null)
+        {
+            known = Remember(() =>
+            {
+                IReadOnlyList<int> rows = among?.Rows ?? new AllRows(source.RowCount);
+                if (among == null) { if (GroupRows(call, source, here, ref rows) is { } unmatched) return unmatched; }
+                else
+                    for (int b = 0; b < here.Length; b++)
+                        if (MatchedOn(call.By[b], here[b], source, ref rows) is { } unmatched) return unmatched;
+                var keys = new List<Value>(rows.Count);
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    int r = rows[i];
+                    if (call.Where != null)
+                    {
+                        var w = Chooses(Eval(call.Where, ctx.Inner(source, r)));
+                        if (w is ErrorValue failed) return failed;
+                        if (w is not BoolValue b) return Err("SR303", $"'where' needs true/false, but '{ctx.Formula.Slice(call.Where)}' is {Kind(w)}");
+                        if (!b.B) continue;
+                    }
+                    var key = Read(source, r, col);
+                    if (key is ErrorValue) return key;
+                    if (key is EmptyValue) continue;
+                    // (Values that cannot all be put in one order: said, not sorted with a comparison that cannot say.)
+                    if (keys.Count > 0 && Order(keys[0], key) == null) return Unranked(call, keys[0], key);
+                    keys.Add(key);
+                }
+                keys.Sort((a, b) => Order(a, b) ?? 0);
+                return new RankRows([.. keys]);
+            });
+            if (among != null) among.Keep(call, group, 'r', known);
+            else lock (_ranks) _ranks[(call, source, group)] = known;
+        }
+        else Recall(known);
+        if (known.Made is not RankRows made) return (Value)known.Made!;
+        var mine = Read(source, ctx.Row, col);
+        if (mine is ErrorValue or EmptyValue) return mine;
+        var all = made.Keys;
+        if (all.Length > 0 && Order(all[0], mine) == null) return Unranked(call, all[0], mine);
+        // How many come before it: of the smallest first, those less than it; of the largest first, those more.
+        int lo = 0, hi = all.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >> 1;
+            int o = Order(all[mid], mine)!.Value;
+            if (call.Desc ? o <= 0 : o < 0) lo = mid + 1; else hi = mid;
+        }
+        return new NumberValue((call.Desc ? all.Length - lo : lo) + 1, Unit.None);
+    }
+
+    ErrorValue Unranked(CallExpr call, Value a, Value b) =>
+        Err("SR303", $"cannot rank by '{call.Sort}': its values must be of one kind to be put in order (numbers of one unit, dates and times, months, lengths of time or texts), and it holds {Kind(a)} and {Kind(b)}");
+
     // What a whole column comes to, worked out once for whatever row asks.
+    // (What failed is said on every row that asks, as it is where it is worked out on each row: of what was read from
+    // another cell, as that cell's, which says it itself. Said as told by the row that asked first, the finding named
+    // whichever row the calculation came to first: another one in a book made from the one before than in one opened
+    // anew. And of `first(TABLE …)`, of a group's row and of `rank`, alike. DESIGN.md §11.245.)
     Value OfWholeColumn(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
     {
         Calc? known;
@@ -3282,7 +3373,7 @@ public sealed partial class Workbook
         if (known != null)
         {
             Recall(known);
-            return known.Made is ErrorValue failed ? failed with { Propagated = true } : (Value)known.Made!;
+            return (Value)known.Made!;
         }
         var memo = Remember(() => AggregateOver(call, ctx, source, rows, direct));
         lock (_wholeColumns) _wholeColumns[(call, source)] = memo;

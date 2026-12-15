@@ -36,6 +36,7 @@ table 受注 from orders.csv
   col 家具 = 商品.分類 = "家具"
   col 目標額 = 目標[月, 担当].目標額
   col 机との比 = 単価 / 商品表["机"].定価 : %
+  col 担当内順位 = rank(by 担当 sort 金額 desc)
   total 数量, 小計, 金額
   check 数量 > 0
   check 金額 <= 小計
@@ -55,6 +56,7 @@ pivot 担当別 from 受注
   col 値引の件数 = count(値引)
   col 一月の最大 = max(金額 where 月 = 2027-01)
   col 割合 = 金額 / sum(受注.金額) : %
+  col 順位 = rank(sort 金額 desc)
   total 件数, 金額
 
 // 月を縦、担当を横に。行の合計と、目標との比。

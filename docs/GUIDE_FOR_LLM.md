@@ -316,6 +316,11 @@ own order kept, and `first`, `last`, `after`, `prev`, `next` go by that order: n
 Files named one by one (`from a.log, b.log`) are read in the order written, as the book says; where
 that is not the order of time, SR261 says so, and what to write.
 
+What `shape(内容)` takes out (3.8): a path in quotes is `'<path>'` (not an address, `'https://…'`); each run of
+digits is made 9 (but a short one straight after a letter, part of a name: `Win32`, `x64`, `v1`; and a code,
+capitals then at most five digits: `NU1801`, `CS0246`), each GUID `<guid>`, a number in hex (`0x80004005`, a
+trace's id) `<hex>`, what a URL asks after `?` `?…`. `shape(内容, "Status:\d+")` keeps what the pattern finds as it is.
+
 | finding | what it says |
 |---|---|
 | SR256 | the format reads none of the lines: refused, with the first line to hold against it |
@@ -556,12 +561,6 @@ Of a few marks or moments, the rows of each come under it.
 | `next(c)`, `prev(c)` | the row after this one, and before (`next(時刻 by スレッド)`: of the same thread; empty at the end) |
 | `timespan(t)`, `250ms` | a length of time from a text (`"4100ms"`, `"2.5s"`); milliseconds as a length of time |
 
-- **`shape`**: a path in quotes is `'<path>'` (not an address, `'https://…'`); each run of digits is made 9 (but a short one straight after a letter, part of a
-  name: `Win32`, `x64`, `v1`; and a code, capitals then at most five digits: `NU1801`, `CS0246`),
-  each GUID `<guid>`, a number in hex (`0x80004005`, a trace's id) `<hex>`, what a URL asks after
-  `?` `?…`. `shape(内容, "Status:\d+")` keeps what the pattern finds as it is.
-- **`match`**: `^` and `$` are the start and end of each line of a cell, so `(\d+)ms$` finds the
-  end of a log line with a stack trace under it.
 - An empty cell gives an empty one. An empty cell `= ""`.
 - A time in a formula: `2027-01-05 10:00:00` or `2027-01-05T10:00:00`.
 - **Empty cells**: a row whose cell is empty is not chosen by `where` or `mark` (no error). `max`,
@@ -654,7 +653,9 @@ without a type takes the narrowest one all its cells fit.
   With `where`, the rows that count, the row asking need not be one: `next(時刻 where 種別 = "RES" by
   スレッド)` is the time of the first answer after this line on its thread (a request and its answer
   on two lines with no id to join them); `prev(x where …)` the last before; `cumsum(1 where …)` how
-  many up to here. The clauses go `where`, `by`, `sort`.
+  many up to here. The clauses go `where`, `by`, `sort`, `last`. `rank(by 部門 sort 金額 desc)`: where the
+  row stands, 1 the largest (no `desc`: the smallest), the same value the same place (1, 1, 3), an empty value
+  none. `avg(売上 by 科目 sort 月 last 3)`: of this row and the two before it (a moving average), empty on the first two.
   Within an aggregate of a pivot, or of a question grouped by `by`, a window is of the rows of the
   group, as in a table of those rows alone: `col 最長 = max(next(時刻) - 時刻)` under `rows 発信` is
   each writer's longest silence (the lines of the other writers between its own are not there). In

@@ -52,6 +52,8 @@ public class ScalingProbeTests
         ("prev next cumsum by gid (many groups)", "  col a = prev(price by gid)\n  col b = next(at by gid)\n  col c = cumsum(qty by gid)\n", ""),
         ("cumsum by kind sort price", "  col c = cumsum(qty by kind sort price)\n", ""),
         ("prev sort price", "  col c = prev(id sort price)\n", ""),
+        ("rank", "  col a = rank(sort price desc)\n  col b = rank(by gid sort qty)\n  col c = rank(where kind = \"a\" by kind sort at)\n", ""),
+        ("last N", "  col a = avg(price last 3)\n  col b = max(qty by gid sort at last 5)\n  col c = sum(qty where kind = \"a\" by kind last 10)\n", ""),
         ("next where", "  col a = next(at where kind = \"a\")\n  col b = prev(price where qty > 4)\n", ""),
         ("next where by who", "  col a = next(at where kind = \"a\" by who)\n", ""),
         ("next minus own", "  col a = next(at) - at\n  col b = at - prev(at by who)\n", ""),

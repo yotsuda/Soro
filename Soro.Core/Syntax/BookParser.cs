@@ -1800,14 +1800,14 @@ public static partial class BookParser
 
     // A formula whose windows (`prev`, `next`, `cumsum`, `runs`) count only the rows a condition holds of: ` where (…)` put
     // in each that has no `where` of its own, before its `by` or `sort`, as it is written.
-    static readonly string[] Windows = ["prev", "next", "cumsum", "runs"];
+    static readonly string[] Windows = ["prev", "next", "cumsum", "runs", "rank"];
     internal static string WindowsOver(string formula, string condition)
     {
         var tokens = Lexer.Tokenize(formula);
         var put = new List<int>();
         for (int i = 0; i + 1 < tokens.Count; i++)
         {
-            if (tokens[i].Kind != Tok.Name || !Windows.Contains(tokens[i].Text) || tokens[i + 1] is not { Kind: Tok.Sym, Text: "(" }) continue;
+            if (!WindowAt(tokens, i)) continue;
             int depth = 0, at = -1, j = i + 1;
             bool own = false;
             for (; j < tokens.Count; j++)
@@ -1816,7 +1816,7 @@ public static partial class BookParser
                 if (t.Kind == Tok.Sym && t.Text is "(" or "[") depth++;
                 else if (t.Kind == Tok.Sym && t.Text is ")" or "]") { if (--depth == 0) break; }
                 else if (depth == 1 && t.Kind == Tok.Name && t.Text == "where") own = true;
-                else if (depth == 1 && t.Kind == Tok.Name && t.Text is "by" or "sort" && at < 0) at = t.Start;
+                else if (depth == 1 && t.Kind == Tok.Name && (t.Text is "by" or "sort" || LastAt(tokens, j)) && at < 0) at = t.Start;
             }
             if (!own && j < tokens.Count) put.Add(at >= 0 ? at : tokens[j].Start);
         }
@@ -1835,7 +1835,7 @@ public static partial class BookParser
         var put = new List<int>();
         for (int i = 0; i + 1 < tokens.Count; i++)
         {
-            if (tokens[i].Kind != Tok.Name || !Windows.Contains(tokens[i].Text) || tokens[i + 1] is not { Kind: Tok.Sym, Text: "(" }) continue;
+            if (!WindowAt(tokens, i)) continue;
             int depth = 0, at = -1, j = i + 1;
             bool own = false;
             for (; j < tokens.Count; j++)
@@ -1844,7 +1844,7 @@ public static partial class BookParser
                 if (t.Kind == Tok.Sym && t.Text is "(" or "[") depth++;
                 else if (t.Kind == Tok.Sym && t.Text is ")" or "]") { if (--depth == 0) break; }
                 else if (depth == 1 && t.Kind == Tok.Name && t.Text == "by") own = true;
-                else if (depth == 1 && t.Kind == Tok.Name && t.Text == "sort" && at < 0) at = t.Start;
+                else if (depth == 1 && t.Kind == Tok.Name && (t.Text == "sort" || LastAt(tokens, j)) && at < 0) at = t.Start;
             }
             if (!own && j < tokens.Count) put.Add(at >= 0 ? at : tokens[j].Start);
         }
@@ -1853,14 +1853,36 @@ public static partial class BookParser
         return text;
     }
 
-    // Whether a formula has a window (`prev`, `next`, `cumsum`, `runs`) in it.
+    // Whether a formula has a window (`prev`, `next`, `cumsum`, `runs`, `rank`, an aggregate of the `last` rows) in it.
     internal static bool HasWindow(string formula)
     {
         var tokens = Lexer.Tokenize(formula);
         for (int i = 0; i + 1 < tokens.Count; i++)
-            if (tokens[i].Kind == Tok.Name && Windows.Contains(tokens[i].Text) && tokens[i + 1] is { Kind: Tok.Sym, Text: "(" }) return true;
+            if (WindowAt(tokens, i)) return true;
         return false;
     }
+
+    // Whether a call that goes by the order of the rows begins at a token: one of the windows, or an aggregate with `last
+    // N` in its own brackets (`avg(売上 sort 月 last 3)`, DESIGN.md §11.244).
+    static bool WindowAt(List<Token> tokens, int i)
+    {
+        if (tokens[i].Kind != Tok.Name || i + 1 >= tokens.Count || tokens[i + 1] is not { Kind: Tok.Sym, Text: "(" }) return false;
+        if (Windows.Contains(tokens[i].Text)) return true;
+        if (!ExprParser.OfTheLast.Contains(tokens[i].Text)) return false;
+        int depth = 0;
+        for (int j = i + 1; j < tokens.Count; j++)
+        {
+            var t = tokens[j];
+            if (t.Kind == Tok.Sym && t.Text is "(" or "[") depth++;
+            else if (t.Kind == Tok.Sym && t.Text is ")" or "]") { if (--depth == 0) return false; }
+            else if (depth == 1 && LastAt(tokens, j)) return true;
+        }
+        return false;
+    }
+
+    // Whether the `last` of `… last 3)` stands at a token, not a call of `last(…)`.
+    static bool LastAt(List<Token> tokens, int j) =>
+        tokens[j] is { Kind: Tok.Name, Text: "last" } && !(j + 1 < tokens.Count && tokens[j + 1] is { Kind: Tok.Sym, Text: "(" });
 
     // The parts of a text between a sign, where the sign stands outside quotes, parentheses and brackets.
     internal static List<string> SplitOutside(string text, char sign)

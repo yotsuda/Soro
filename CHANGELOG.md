@@ -8,6 +8,14 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[books]` **`rank`**: `rank(by 部門 sort 金額 desc)` is where a row stands among the rows of its group, 1 the
+  largest (without `desc`, the smallest); the same value at the same place (1, 1, 3), an empty value at none. In a
+  pivot, of its rows. To Excel as a formula (RANK.EQ with conditions) of numbers, dates, times and lengths.
+- `[books]` **The last rows**: `avg(売上 by 科目 sort 月 last 3)` is of this row and the two before it, a moving
+  average; empty where there are fewer. Of any aggregate over rows; to Excel as values, as `cumsum` is.
+- `[books]` An aggregate of a whole column (and `first(TABLE …)`, and the row of a group) that fails is said on
+  every row that asks, `[N rows, first …]`: it named one row, whichever the calculation came to first, so a book
+  edited and the same book opened anew named different rows.
 - `[charts]` A line, an area or a scatter over days, times or months is drawn where each is in time: a day with no
   row is a gap as wide as it is (it was drawn as the next day), and the bottom is marked in steps of time (hours,
   days, weeks, months, years) when there are more than 12. Bars stay one beside the next.

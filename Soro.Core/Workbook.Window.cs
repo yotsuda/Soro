@@ -458,7 +458,7 @@ public sealed partial class Workbook
         BinaryExpr b => Free(t, b.Left, seen) && Free(t, b.Right, seen),
         PathExpr { Segs: [NameSeg name] } => t.Find(name.Name) is { } c && Free(t, c, seen),
         CallExpr call => call.Args.All(a => Free(t, a, seen)) && (call.Arg == null || Free(t, call.Arg, seen)) && (call.Where == null || Free(t, call.Where, seen))
-            && call.By.Concat(call.Sort == null ? [] : [call.Sort]).All(name => t.Find(name) is { } c && Free(t, c, seen)),
+            && (call.Last == null || Free(t, call.Last, seen)) && call.By.Concat(call.Sort == null ? [] : [call.Sort]).All(name => t.Find(name) is { } c && Free(t, c, seen)),
         _ => false,
     };
 

@@ -1535,7 +1535,7 @@ public sealed partial class Workbook
         UnaryExpr u => Names(u.Operand),
         MemberExpr m => Names(m.Of),
         BinaryExpr b => Names(b.Left).Concat(Names(b.Right)),
-        CallExpr c => c.Args.SelectMany(Names).Concat(c.Arg == null ? [] : Names(c.Arg)).Concat(c.Where == null ? [] : Names(c.Where)).Concat(c.By).Concat(c.Sort == null ? [] : [c.Sort]),
+        CallExpr c => c.Args.SelectMany(Names).Concat(c.Arg == null ? [] : Names(c.Arg)).Concat(c.Where == null ? [] : Names(c.Where)).Concat(c.By).Concat(c.Sort == null ? [] : [c.Sort]).Concat(c.Last == null ? [] : Names(c.Last)),
         _ => [],
     };
 

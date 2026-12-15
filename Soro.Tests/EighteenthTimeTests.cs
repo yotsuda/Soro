@@ -119,7 +119,7 @@ public class EighteenthTimeTests
         Assert.Contains("=> 3", Asked(some, "l"));
         Assert.Contains("=> empty", Asked(some, "none"));
         // What they are not written with.
-        Assert.Contains("'sort' belongs to cumsum, prev, next, first and last", Asked(some, "only(t.v sort n)"));
+        Assert.Contains("'sort' belongs to cumsum, prev, next, rank, first and last", Asked(some, "only(t.v sort n)"));
         Assert.Contains("first(TABLE where CONDITION) is the first row of a table", Asked(some, "first()"));
         Assert.Contains("first(COLUMN) is the first value of the rows", Asked(some, "first()"));
         // A question: of the rows of each group, and of those `where` keeps.

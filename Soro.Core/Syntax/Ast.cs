@@ -41,7 +41,17 @@ public sealed record IndexSeg(IReadOnlyList<Expr> Keys) : PathSeg;
 public sealed record CallExpr(
     string Name, bool IsAggregate, IReadOnlyList<Expr> Args,
     Expr? Arg, Expr? Where, IReadOnlyList<string> By, string? Sort,
-    int Start, int End) : Expr(Start, End);
+    int Start, int End) : Expr(Start, End)
+{
+    /// <summary>`rank(… sort 金額 desc)`: the order turned around, the largest first (DESIGN.md §11.244).</summary>
+    public bool Desc { get; init; }
+
+    /// <summary>`avg(売上 sort 月 last 3)`: of this row and the rows before it, so many in all (DESIGN.md §11.244).</summary>
+    public Expr? Last { get; init; }
+
+    /// <summary>Whether it goes by the order of the rows, up to the row asking: cumsum, prev, next, rank, and any aggregate of `last N`.</summary>
+    public bool IsWindow => IsAggregate && (Name is "cumsum" or "prev" or "next" or "rank" || Last != null);
+}
 
 public sealed record Formula(Expr Root, string Text)
 {
