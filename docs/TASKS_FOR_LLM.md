@@ -702,11 +702,13 @@ result with its error, and what does not fit said.
 2. What is measured several times on one row: `avg(一回目, 二回目, 三回目)`, which leaves out what is
    empty (a measurement not made); `countn(一回目, 二回目, 三回目)` says how many there were. Say in the
    report what was missing.
-3. A measurement that is wrong (counted 9 for 10): find it with a column (`col 数え間違い = abs(二回目 -
-   median(一回目, 二回目, 三回目)) > 1s`), make it empty (`col 使う二回目 = if(数え間違い, empty, 二回目)`)
-   and average what is left, or leave its row out of the fit (`where not 数え間違い`); say so in the
-   report. Ask the user before you leave out a measurement on your own judgment. `soro_inspectFile`
-   says a value far from the others of its row, and the lines of empty cells.
+3. A measurement that is wrong (counted 9 for 10; `soro_inspectFile` says a value far from the others
+   of its row, and the lines of empty cells): ask the user, then leave it out with why, under its
+   table: `exclude 二回目 where 長さ = 70cm "ほかの 2 回より 1.61 s 短い。数え間違い"`. The cell reads as
+   empty in every calculation (an average of the row or of the column leaves it out), is shown
+   struck through with its value, and the reason is said (SR273). `scenario 除かない場合` with
+   `exclude none` under it lays out what the result would be with it, and the page can quote that
+   (`{{ g in 除かない場合 }}`). Do not change the CSV file, and do not write a switch value for it.
 4. `fit NAME from TABLE` with `y` and `x` (section 6.1 of `write`): `.slope`, `.intercept`, `.r`, their
    errors, `.at(x)`, `.xAt(y)`. Not sums written by hand. A result of the slope as a `value` with
    its error (`value g = 4 * pi() ^ 2 / 直線.slope`, `value gの誤差 = g * 直線.slopeError / 直線.slope`),

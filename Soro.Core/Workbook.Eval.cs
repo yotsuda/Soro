@@ -103,6 +103,8 @@ public sealed partial class Workbook
     /// <summary>The value of a cell, calculated the first time it is asked for.</summary>
     public Value GetCell(TableData t, int row, Column c)
     {
+        // A cell of the file its table leaves out (`exclude`): empty, wherever it is read. DESIGN.md §11.201.
+        if (c.Kind == ColumnKind.Data && t.Decl.Excludes.Count > 0 && LeftOut(t, row, c)) return EmptyValue.Instance;
         // A column of a large file that the book does not speak of: read when asked for, kept nowhere, checked by nobody.
         if (IsAside(t, c)) return CutAt(ParseData(c.Raw![row], c), t, row);
         if (IsThrough(c)) return Through(t, row, c);
@@ -3506,6 +3508,8 @@ public sealed partial class Workbook
             var v = direct != null ? Read(source, r, direct) : Eval(call.Arg!, ctx.Inner(source, r));
             if (v is ErrorValue) return v;
             if (v is not EmptyValue) { values.Add(v); continue; }
+            // (A cell left out, `exclude`: not there, as the user said, and no empty cell to be said. DESIGN.md §11.201.)
+            if (direct != null && IsExcluded(source, r, direct)) continue;
             if (empties++ == 0) firstEmpty = r;
         }
         if (call.Name == "count") return new NumberValue(values.Count, Unit.None);

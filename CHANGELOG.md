@@ -46,6 +46,9 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[book]` Rows listed with `show` take a heading of any words in quotes: `{{ 振り子 show "糸の長さ L / m" = text(L, "0.00") }}`.
 - `[book]` Under a chart, `xmin 0` and `ymin 0` (where an axis begins at most) and `legend "…", "…"` (what each
   thing drawn is called), in the preview and in the pictures alike.
+- `[book]` **`exclude COLUMN where CONDITION "WHY"`** under a table: those cells of the file are left out of every
+  calculation (an aggregate of the column leaves them out), shown struck through with their value, and said with why
+  (SR273); the file is not changed. A scenario with `exclude none` uses them again. To Excel, written empty, with a note.
 - `[mcp]` `soro_query` answers several expressions with commas between them (`傾き, g`). The claims of the texts
   are counted when an answer showed only the lines that changed.
 - `[mcp]` **`soro_editRows` took out the next row too** when the same row was deleted twice in a call (and more

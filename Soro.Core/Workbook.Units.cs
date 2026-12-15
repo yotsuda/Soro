@@ -702,7 +702,9 @@ public sealed partial class Workbook
     T OfChunk<T>(TableData t, Segment s, object what, Func<T> make)
     {
         if (t.Key == null || t.Rows == null) { if (t_beside != null) Alone($"working out what is known of a chunk of {t.Name}"); return make(); }
-        var key = new ChunkKey(t.Key, what, s.Cells);
+        // (Of a table that leaves cells out, `exclude`: what it leaves out is of what is known, and a chunk known before
+        // under other lines is not taken. Its conditions read their own row only: DESIGN.md §11.201.)
+        var key = new ChunkKey(t.Key, t.Decl.Excludes.Count == 0 ? what : (what, string.Join("\u001f", t.Decl.Excludes.Select(e => $"{string.Join(",", e.Columns)} where {e.Condition.Text}"))), s.Cells);
         // (The columns it read before, made again now, worked out first: outside the lock of the units, so side by side.)
         if (!Monitor.IsEntered(_units)) SettledFor(key.Kind);
         // (Beside others whose thread holds the lock: not waited for. See ChunksBesides.)
@@ -742,7 +744,9 @@ public sealed partial class Workbook
         lock (_units)
             foreach (var s in t.Segments)
             {
-                var key = new ChunkKey(t.Key, what, s.Cells);
+                // (Of a table that leaves cells out, `exclude`: what it leaves out is of what is known, and a chunk known before
+        // under other lines is not taken. Its conditions read their own row only: DESIGN.md §11.201.)
+        var key = new ChunkKey(t.Key, t.Decl.Excludes.Count == 0 ? what : (what, string.Join("\u001f", t.Decl.Excludes.Select(e => $"{string.Join(",", e.Columns)} where {e.Condition.Text}"))), s.Cells);
                 if (!_units.ContainsKey(key) && ChunkNow(key) == null && KeptChunk(key) == null) wanted.Add((s, key));
             }
         if (wanted.Count < 2) return;

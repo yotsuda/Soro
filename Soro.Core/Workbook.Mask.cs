@@ -189,7 +189,7 @@ public sealed partial class Workbook
     bool Masks(TableData t, Column c) => MaskOf(t).Columns is { Count: > 0 } columns && (columns.Contains(c.Name) || c.OfName != null && columns.Contains(c.OfName));
 
     /// <summary>A cell as it is shown: as <see cref="Format"/> writes it, with what the table masks hidden.</summary>
-    public string Shown(TableData t, int row, Column c) => Shown(t, GetCell(t, row, c), c);
+    public string Shown(TableData t, int row, Column c) => !Masks(t, c) && ShownExcluded(t, row, c) is { } struck ? struck : Shown(t, GetCell(t, row, c), c);
 
     /// <summary>The same of a value of a column of a table (a cell of one laid out otherwise: a view, a pivot's outline).</summary>
     public string Shown(TableData t, Value v, Column c)

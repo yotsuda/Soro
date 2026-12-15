@@ -81,7 +81,7 @@ public static partial class BookParser
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "spans", "readonly", "mask", "colors", "style"];
-    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
+    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
 
     internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
@@ -546,7 +546,10 @@ public static partial class BookParser
                 }
                 else if (_current is ScenarioDecl scenario)
                 {
-                    Given(s, body, scenario.Sets, scenario.Rows, "scenario");
+                    // (`exclude none`: the book as if no cell were left out, beside it. Soro-Lab F0028.)
+                    if (body.Trim() == "exclude none") scenario.KeepExcluded = true;
+                    else if (keyword == "exclude") throw new SyntaxException("under a scenario, `exclude none`: the book with every cell its tables leave out used again");
+                    else Given(s, body, scenario.Sets, scenario.Rows, "scenario");
                 }
                 else if (_current is TestDecl test)
                 {
@@ -1100,6 +1103,23 @@ public static partial class BookParser
                     table.Stripes = rest.Trim();
                     return null;
 
+                // `exclude 記録2 where 長さ = 70 "数え間違い"`: cells of the file left out of every calculation, with why: the
+                // data stays as it is, and the book says what it does not use. (A measurement to leave out was a switch
+                // and a column `if(…, empty, …)` in two places, or the CSV was written over. Soro-Lab F0028.)
+                case "exclude":
+                {
+                    if (table.IsPivot) throw new SyntaxException("a pivot's cells are made: leave out cells of the table it is made from");
+                    var reason = System.Text.RegularExpressions.Regex.Match(rest, @"\s""((?:[^""]|"""")*)""\s*$");
+                    var whereSaid = System.Text.RegularExpressions.Regex.Match(rest, @"\swhere\s"); int whereAt = whereSaid.Success ? whereSaid.Index : -1;
+                    if (!reason.Success || reason.Groups[1].Value.Trim().Length == 0 || whereAt <= 0 || whereAt > reason.Index)
+                        throw new SyntaxException("write: exclude COLUMN, … where CONDITION \"WHY\" (the cells of those columns, in the rows the condition holds of, are left out of every calculation, and why is said: exclude 記録2 where 長さ = 70 \"数え間違い\")");
+                    var columns = rest[..whereAt].Split(',').Select(c => RequireColumn(c.Trim())).ToList();
+                    string conditionText = rest[(whereAt + whereSaid.Length)..reason.Index].Trim();
+                    var condition = s.Read("condition", () => ExprParser.Parse(conditionText));
+                    table.Excludes.Add(new ExcludeDecl(columns, condition, reason.Groups[1].Value.Replace("\"\"", "\""), s));
+                    return null;
+                }
+
                 case "mark":
                     if (table.IsPivot) throw new SyntaxException("a pivot's rows stand for many: mark rows of the table it is made from");
                     table.Marks.Add(s.Read("mark", () => Mark(rest, s)));
@@ -1325,7 +1345,7 @@ public static partial class BookParser
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "around" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "around" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "exclude" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };

@@ -2758,7 +2758,11 @@
                 // In an outline the outer names are said once, on the row that stands over: not again on every row under it.
                 if (levels && !node && c < levels.length - 1) text = '';
                 if (text.includes('\n')) text = text.replace(/\r?\n/g, '⏎');
-                const cell = el('div', 'cell k-' + (kinds[c] || 'data') + (numbers[c] ? ' num' : ''), text);
+                // (A cell the book leaves out, `exclude`: the server says it `~~15.13 s~~`; shown struck through, as it is
+                // written in the file and not used. DESIGN.md §11.201.)
+                const struck = text.length > 4 && text.startsWith('~~') && text.endsWith('~~');
+                if (struck) text = text.slice(2, -2);
+                const cell = el('div', 'cell k-' + (kinds[c] || 'data') + (numbers[c] ? ' num' : '') + (struck ? ' excluded' : ''), text);
                 cell.style.width = widths[c] + 'px';
                 cell.dataset.r = r;
                 cell.dataset.c = c;

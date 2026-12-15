@@ -20,6 +20,7 @@ public sealed partial class Server
         ("full join", "as left join, and the rows of TABLE that no row took are added"),
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
         ("readonly", "the cells of the table are not changed from the preview of the book"),
+        ("exclude", "cells of the file left out of every calculation, with why: exclude 二回目 where 長さ = 70cm \"数え間違い\" (shown struck through; a scenario with `exclude none` uses them again)"),
         ("mark", "rows that are bookmarked: by a condition (mark 内容 has \"timeout\"), or by a key (mark at \"設計\"); the preview shows them alone or with the rows about them"),
         ("top", "of a table made from another: only the first so many rows, after sort (top 20)"),
         ("mask", "kept out of what is shown (report, answers, preview): mask secrets (what looks like a token or a password in any cell), or mask COLUMN (that column whole)"),

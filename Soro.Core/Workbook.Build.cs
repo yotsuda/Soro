@@ -704,6 +704,7 @@ public sealed partial class Workbook
             }
 
         CheckMarks();
+        SayExcluded();
         CountSecrets();
         CountCut();
         SayCutSearches();

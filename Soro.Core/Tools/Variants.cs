@@ -51,9 +51,12 @@ public static class Variants
     static string Field(string text, char between) =>
         text.Contains(between) || text.Contains('"') || text.Contains('\n') || text.Contains('\r') ? "\"" + text.Replace("\"", "\"\"") + "\"" : text;
 
-    static (Workbook? Book, string? Wrong) With(Workbook wb, IReadOnlyList<ValueSet> sets, IReadOnlyList<RowsSet>? tables = null)
+    static (Workbook? Book, string? Wrong) With(Workbook wb, IReadOnlyList<ValueSet> sets, IReadOnlyList<RowsSet>? tables = null, bool keepExcluded = false)
     {
         var lines = wb.Text.Replace("\r\n", "\n").Split('\n');
+        // (`exclude none`: the lines that leave cells out, taken away; every other line as it is.)
+        if (keepExcluded)
+            foreach (var exclude in wb.Decl.Tables.SelectMany(t => t.Excludes)) { int at = wb.LineOf(exclude.At) - 1; lines[at] = lines[at][..(lines[at].Length - lines[at].TrimStart().Length)] + "// " + lines[at].TrimStart(); }
         // The rows a table is given: it has these and no others. Of a table that reads a CSV file, the file is taken to
         // hold them (the file on the disk is not touched); of one written in the book, its `- ` lines are.
         var files = new Dictionary<string, CsvTree>(StringComparer.OrdinalIgnoreCase);
@@ -106,8 +109,8 @@ public static class Variants
         var of = Kept.GetOrCreateValue(wb);
         return of.Scenarios ??= [.. wb.Decl.Scenarios.Select(d =>
         {
-            if (d.Sets.Count == 0 && d.Rows.Count == 0) return new ScenarioState(d, null, "it gives no value: write VALUE = NUMBER under it");
-            var (book, wrong) = With(wb, d.Sets, d.Rows);
+            if (d.Sets.Count == 0 && d.Rows.Count == 0 && !d.KeepExcluded) return new ScenarioState(d, null, "it gives no value: write VALUE = NUMBER under it (or `exclude none`: every cell left out used again)");
+            var (book, wrong) = With(wb, d.Sets, d.Rows, d.KeepExcluded);
             return new ScenarioState(d, book, wrong);
         })];
     }

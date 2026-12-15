@@ -129,6 +129,12 @@ public static partial class XlsxExport
                     return Cell.Of(wb, value, formats[c], columnFormulas[c]);
                 }));
             }
+            // (Cells the book leaves out, `exclude`: written empty, so that what Excel calculates is what Soro does; said
+            // with what they held and why. DESIGN.md §11.201.)
+            foreach (var e in t.Decl.Excludes)
+                foreach (var name in e.Columns)
+                    if (t.Find(name) is { Raw: { } raw } column && Enumerable.Range(0, t.RowCount).Where(r => wb.IsExcluded(t, r, column)).ToList() is { Count: > 0 } left)
+                        notes.Add($"'{t.Name}.{name}': {(left.Count == 1 ? "1 cell is" : $"{left.Count} cells are")} written empty, as the book leaves {(left.Count == 1 ? "it" : "them")} out ({string.Join(", ", left.Take(5).Select(r => raw[r]))}{(left.Count > 5 ? ", …" : "")}): {e.Reason}.");
             for (int c = 0; c < t.Columns.Count; c++)
                 if (rounded[c] is { } one)
                     notes.Add($"'{t.Name}.{t.Columns[c].Name}' has numbers of more than 15 digits ({one}): Excel keeps 15, and shows them rounded. If they are ids, `col {t.Columns[c].Name} : text` in the book writes them as they are.");

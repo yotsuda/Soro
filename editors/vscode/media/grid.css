@@ -855,3 +855,6 @@ body.vscode-dark .mark-ruler .tick { background: #f2c94c; }
 body.vscode-dark .mark-ruler .tick.named { background: #6cb6ff; }
 .tools .marks .count { margin-left: 4px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .tools .marks input { width: 3.6em; font: inherit; color: inherit; background: var(--vscode-input-background); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; }
+/* A cell the book leaves out (`exclude`): its value as written, struck through, not used. */
+.cell.excluded { text-decoration: line-through; color: var(--soft); }
+

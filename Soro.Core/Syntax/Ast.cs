@@ -230,6 +230,8 @@ public sealed class TableDecl(string name, Statement at)
     /// </summary>
     public List<PartDecl> Parts { get; } = [];
     public List<MarkDecl> Marks { get; } = [];
+    /// <summary>`exclude COLUMN, … where CONDITION "WHY"`: cells of the file left out of every calculation. DESIGN.md §11.201.</summary>
+    public List<ExcludeDecl> Excludes { get; } = [];
 
     /// <summary>A `pivot`: its rows are the values of <see cref="PivotRows"/>, its columns those of <see cref="PivotCols"/>.</summary>
     public bool IsPivot { get; set; }
@@ -445,7 +447,12 @@ public sealed class ScenarioDecl(string name, Statement at)
     public Statement At => at;
     public List<ValueSet> Sets { get; } = [];
     public List<RowsSet> Rows { get; } = [];
+    /// <summary>`exclude none`: every cell the tables leave out (`exclude`) used again.</summary>
+    public bool KeepExcluded { get; set; }
 }
+
+/// <summary>`exclude COLUMN, … where CONDITION "WHY"` under a table.</summary>
+public sealed record ExcludeDecl(List<string> Columns, Formula Condition, string Reason, Statement At);
 
 /// <summary>
 /// `test WORDS`: what the book must come to when its values are these. Where a `check` is about the data (it holds
@@ -552,6 +559,8 @@ public sealed class BookDecl
     /// them (a row of a file is the same row whichever table shows it). A mark by a condition stands under its table.
     /// </summary>
     public List<MarkDecl> Marks { get; } = [];
+    /// <summary>`exclude COLUMN, … where CONDITION "WHY"`: cells of the file left out of every calculation. DESIGN.md §11.201.</summary>
+    public List<ExcludeDecl> Excludes { get; } = [];
     /// <summary>`times "MM-dd HH:mm:ss"` at the margin: how a time is written where a text quotes one alone. Null: as everywhere.</summary>
     public string? Times { get; set; }
     /// <summary>`spans "d日h時間m分s秒"` at the margin: the words a length of time is said with where a text quotes one (days, hours, minutes, seconds), its two largest parts as ever. Null: d, h, min, s.</summary>
