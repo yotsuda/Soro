@@ -131,7 +131,7 @@ public sealed partial class Server
     // What a formula calls: each with what it is given, and what it gives.
     static readonly (string Name, string For)[] Scalars =
     [
-        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits)"), ("floor", "floor(time, length): the start of its slot, floor(時刻, 5min); floor(number, step)"), ("abs", "abs(number): without its sign"), ("mod", "mod(number, by): what is left of the number divided by the other, mod(17, 5) is 2"),
+        ("if", "if(condition, then, else): more ways, a condition and its value each, the last what is left: if(c1, a, c2, b, else)"), ("round", "round(number, digits or step): to so many digits, or the nearest multiple of a step with a unit or a length, round(金額, 100円), round(時刻, 5min)"), ("floor", "floor(time, length): the start of its slot, floor(時刻, 5min); floor(number, step)"), ("ceil", "ceil(number, step): up to a multiple, ceil(数量, 12個); ceil(time, length): the end of its slot"), ("abs", "abs(number): without its sign"), ("mod", "mod(number, by): what is left of the number divided by the other, mod(17, 5) is 2"),
         ("sqrt", "sqrt(number): the square root, its unit halved (the root of m2 is m)"), ("pi", "pi(): 3.14159…"), ("exp", "exp(number): e raised to it"), ("ln", "ln(number): the natural logarithm"), ("log10", "log10(number): the logarithm to base 10"),
         ("text", "text(value) or text(value, \"format\"): as a text (text(時刻, \"yyyy-MM-dd HH\"))"), ("number", "number(text): the number a text writes (\"1,200\" → 1200)"),
         ("timespan", "timespan(text): the length of time a text writes (\"4100ms\", \"2.5s\", \"0:01:30\")"),

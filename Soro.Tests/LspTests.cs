@@ -1723,7 +1723,7 @@ public class LspTests
 
         // After `=` in a table: its columns first (a formula is of the row), then what is called, the values, the other tables.
         var table = await At("  col more = ");
-        Assert.StartsWith("id price note twice if round floor abs mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception secret firstLine body sum count avg", Labels(table));
+        Assert.StartsWith("id price note twice if round floor ceil abs mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception secret firstLine body sum count avg", Labels(table));
         Assert.EndsWith("limit byNote", Labels(table));
         // What is called is put in with its bracket, and the list opens again inside it; a table with its point.
         Assert.Contains(("round", "round(", true), table);
@@ -1746,7 +1746,7 @@ public class LspTests
         Assert.StartsWith("円 int number % date datetime datetime unixms datetime unix timespan yearMonth text bool", Labels(await At("  col more = price : ")));
 
         // At the margin: a check and a value are formulas too (of no table: what is called, the values, the tables).
-        Assert.StartsWith("if round floor abs mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception secret firstLine body sum", Labels(await At("check ")));
+        Assert.StartsWith("if round floor ceil abs mod sqrt pi exp ln log10 text number timespan date datetime len trim lower upper left right mid replace match matchAll matchCount find leftOf rightOf leftOfLast rightOfLast bracket rowOf above hex shape level exception secret firstLine body sum", Labels(await At("check ")));
         Assert.EndsWith("limit items byNote", Labels(await At("check ")));
         Assert.Equal(Labels(await At("check ")), Labels(await At("warn ")));
         Assert.StartsWith("if round", Labels(await At("value x = ")));
@@ -1849,8 +1849,8 @@ public class LspTests
         // Inside the brackets of what is called: what it is given, the one being written marked.
         int at = Array.IndexOf(lines, "  col r = round(price, ");
         var help = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/signatureHelp", new { textDocument = new { uri }, position = new { line = at, character = lines[at].Length } });
-        Assert.Equal(("round(number, digits)", 1), (help.GetProperty("signatures")[0].GetProperty("label").GetString(), help.GetProperty("activeParameter").GetInt32()));
-        Assert.Equal("digits", help.GetProperty("signatures")[0].GetProperty("parameters")[1].GetProperty("label").GetString());
+        Assert.Equal(("round(number, digits or step)", 1), (help.GetProperty("signatures")[0].GetProperty("label").GetString(), help.GetProperty("activeParameter").GetInt32()));
+        Assert.Equal("digits or step", help.GetProperty("signatures")[0].GetProperty("parameters")[1].GetProperty("label").GetString());
         // Outside them: nothing.
         var none = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/signatureHelp", new { textDocument = new { uri }, position = new { line = at, character = 10 } });
         Assert.Equal(JsonValueKind.Null, none.ValueKind);

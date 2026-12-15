@@ -88,4 +88,33 @@ public class FloorTests
         var days = Log("pivot 日 from log\n  rows 区間 = 時刻.date every 5min\n  col 件数 = count()\n");
         Assert.Contains("floor(時刻, 5min)", Assert.Single(days.Diagnostics, d => d.Code == "SR241").Message);
     }
+
+    // `ceil` up to a step, `round` to the nearest of a step (a step of a unit or a length; a plain number is the digits,
+    // as before). DESIGN.md §11.246.
+    [Fact]
+    public void Ceil_goes_up_to_a_step_and_round_to_the_nearest_of_one()
+    {
+        var wb = Log("table m\n  key k\n  col 金額 : 円\n  col 数量 : 個\n  col 長さ : cm\n  - a, 1250, 25, 37\n  - b, -1250, 24, 35\n");
+        NoErrors(wb);
+        Assert.Equal("=> 1,300 円", Asked(wb, "round(m[\"a\"].金額, 100円)"));      // halves away from zero
+        Assert.Equal("=> -1,300 円", Asked(wb, "round(m[\"b\"].金額, 100円)"));
+        Assert.Equal("=> 1,500 円", Asked(wb, "round(m[\"a\"].金額, 500円)"));      // 2.5 steps: away from zero
+        Assert.Equal("=> 36 個", Asked(wb, "ceil(m[\"a\"].数量, 12個)"));          // boxes of twelve
+        Assert.Equal("=> 24 個", Asked(wb, "ceil(m[\"b\"].数量, 12個)"));          // a multiple stays
+        Assert.Equal("=> -1,200 円", Asked(wb, "ceil(m[\"b\"].金額, 100円)"));
+        Assert.Equal("=> 100 cm", Asked(wb, "ceil(m[\"a\"].長さ, 1m)"));           // a step of another unit of the kind
+        Assert.Equal("=> 40 cm", Asked(wb, "round(m[\"b\"].長さ, 10cm)"));
+        Assert.Equal("=> 3", Asked(wb, "ceil(2.1)"));
+        Assert.Equal("=> -2", Asked(wb, "ceil(-2.5)"));
+        // Times and lengths: to the end of the slot, to the nearest slot.
+        Assert.Equal("=> 2026-12-01 10:10:00", Asked(wb, "ceil(2026-12-01T10:07:42, 5min)"));
+        Assert.Equal("=> 2026-12-01 10:05:00", Asked(wb, "ceil(2026-12-01T10:05:00, 5min)"));
+        Assert.Equal("=> 2026-12-01 10:10:00", Asked(wb, "round(2026-12-01T10:07:30, 5min)"));
+        Assert.Equal("=> 2026-12-01 10:05:00", Asked(wb, "round(2026-12-01T10:07:29, 5min)"));
+        Assert.Equal("=> 0:00:00.400", Asked(wb, "round(350ms, 100ms)"));
+        // A plain number is the digits, as before; the digits of Excel's hundreds are said as the step.
+        Assert.Equal("=> 1.24", Asked(wb, "round(1.235, 2)"));
+        Assert.Contains("round(m[\"a\"].金額, 100円)", wb.Query("round(m[\"a\"].金額, -2)"));
+        Assert.Contains("SR302", wb.Query("ceil(m[\"a\"].金額, 1kg)"));
+    }
 }

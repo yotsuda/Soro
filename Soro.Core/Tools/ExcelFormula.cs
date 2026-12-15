@@ -186,7 +186,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                         return l.Kind == Time.Plain ? l : (Time.United, 0);
                 }
             }
-            case CallExpr c when !c.IsAggregate && c.Name is "abs" or "round" or "floor" && c.Args.Count >= 1: return TimeOf(c.Args[0], s);
+            case CallExpr c when !c.IsAggregate && c.Name is "abs" or "round" or "floor" or "ceil" && c.Args.Count >= 1: return TimeOf(c.Args[0], s);
             case CallExpr { Name: "if" } c when c.Args.Count >= 3 && c.Args.Count % 2 == 1:
             {
                 var ways = Enumerable.Range(0, c.Args.Count / 2).Select(i => TimeOf(c.Args[2 * i + 1], s)).Append(TimeOf(c.Args[^1], s)).Distinct().ToList();
@@ -495,20 +495,25 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             }
             // `floor(時刻, 5min)`: a time and a length are days in Excel; cut in seconds, rounded first so that 10:05:00, which
             // is no exact fraction of a day, is not cut to 10:00:00. A number by its multiples, rounded so too (0.3 by 0.1).
-            case CallExpr { Name: "floor", Args: [var cut, var step] }:
+            // (`ceil` the same, up: -INT(-x); `round(x, 100円)` to the nearest, halves away from zero as ROUND has them.
+            // A plain number after `round` is its digits, below. DESIGN.md §11.246.)
+            case CallExpr { Name: "floor" or "ceil" or "round", Args: [var cut, var step] } stepped
+                when stepped.Name != "round" || TimeOf(step, s).Kind == Time.Span || UnitOf(step, s) is { IsNone: false, IsAny: false }:
             {
                 var (kind, _) = TimeOf(cut, s);
                 string value = Expr(cut, s), by = Expr(step, s);
+                // (Rounded first, so that 10:05:00, which is no exact fraction of a day, is not cut to 10:00:00.)
+                string To(string q, int digits) => stepped.Name switch { "floor" => $"INT(ROUND({q},{digits}))", "ceil" => $"-INT(-ROUND({q},{digits}))", _ => $"ROUND(ROUND({q},{digits}),0)" };
                 if (kind is Time.Moment or Time.Span)
                 {
                     if (TimeOf(step, s).Kind != Time.Span) throw No("the step is not known to be a length of time as it is written");
                     string seconds = $"(({by})*86400)";
                     return kind == Time.Moment
-                        ? $"(INT({value})+INT(ROUND(MOD({value},1)*86400/{seconds},6))*{seconds}/86400)"
-                        : $"(INT(ROUND(({value})*86400/{seconds},6))*{seconds}/86400)";
+                        ? $"(INT({value})+{To($"MOD({value},1)*86400/{seconds}", 6)}*{seconds}/86400)"
+                        : $"({To($"({value})*86400/{seconds}", 6)}*{seconds}/86400)";
                 }
                 if (UnitOf(step, s) is { IsNone: false } stepUnit && !stepUnit.Equals(UnitOf(cut, s))) throw No("the step is in another unit than the number");
-                return $"(INT(ROUND(({value})/({by}),9))*({by}))";
+                return $"({To($"({value})/({by})", 9)}*({by}))";
             }
             case CallExpr { Name: ".xAtError" }:
                 throw No("the error of an x read off a fit has no plain formula of Excel's");
@@ -526,6 +531,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                     ("exp", 1) => $"EXP({args[0]})", ("ln", 1) => $"LN({args[0]})", ("log10", 1) => $"LOG10({args[0]})",
                     ("round", 1) => $"ROUND({args[0]},0)",
                     ("floor", 1) => $"INT({args[0]})",
+                    ("ceil", 1) => $"-INT(-({args[0]}))",
                     ("round", 2) => $"ROUND({args[0]},{args[1]})",
                 ("len", 1) => $"LEN({args[0]})", ("trim", 1) => $"TRIM({args[0]})",
                 ("lower", 1) => $"LOWER({args[0]})", ("upper", 1) => $"UPPER({args[0]})",

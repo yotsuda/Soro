@@ -329,7 +329,7 @@ public sealed partial class Workbook
                 if (!(n.Unit.IsNone || n.Unit.IsAny)) return Err("SR302", $"'{name}' is declared {c.Type}, but its formula gives {Kind(n)}");
                 // (`: int` says a whole number, of a formula as of a column a file holds: 合計 / 3 is no count of people.)
                 if (c.Type.Kind == TypeKind.Int && n.N != decimal.Truncate(n.N))
-                    return Err("SR320", $"'{name}' is declared int, but its formula gives {n.N.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}, which is not a whole number: write round(…), floor(…) or ceiling(…), or declare it a number");
+                    return Err("SR320", $"'{name}' is declared int, but its formula gives {n.N.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}, which is not a whole number: write round(…), floor(…) or ceil(…), or declare it a number");
                 return n with { Unit = Unit.None };
             default:
                 return n;
@@ -1272,13 +1272,13 @@ public sealed partial class Workbook
     /// </summary>
     internal static readonly string[] FunctionNames =
     [
-        "if", "round", "floor", "abs", "mod", "sqrt", "pi", "exp", "ln", "log10", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
+        "if", "round", "floor", "ceil", "abs", "mod", "sqrt", "pi", "exp", "ln", "log10", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
         "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "secret", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "lineCount", "source", "formula", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next", "rank",
     ];
 
-    internal const string Functions = "if, round, floor, abs, mod, sqrt, pi, exp, ln, log10, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next, rank";
+    internal const string Functions = "if, round, floor, ceil, abs, mod, sqrt, pi, exp, ln, log10, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next, rank";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -2322,6 +2322,48 @@ public sealed partial class Workbook
     static bool FindingTime => t_findingTime is { Count: > 0 };
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<TableData, Tuple<Column?>> _timeOf = new();
 
+    static decimal Pow10(int n) { decimal p = 1; for (int i = 0; i < n; i++) p *= 10; return p; }
+
+    // A value to a multiple of a step: down (floor), up (ceil) or the nearest, halves away from zero (round). Of a time,
+    // a slot counted from its midnight (a length a day is a whole number of); of a length, of a number, a multiple of
+    // the step, a step of another unit of the number's kind as so many of the number's (1m of a number in cm).
+    // DESIGN.md §11.225, §11.246.
+    Value ToStep(CallExpr c, Ctx ctx, string how, Value v, Value by)
+    {
+        string Text(int i) => ctx.Formula.Slice(c.Args[i]);
+        decimal To(decimal q) => how switch { "floor" => Math.Floor(q), "ceil" => Math.Ceiling(q), _ => Math.Round(q, MidpointRounding.AwayFromZero) };
+        string doing = how switch { "floor" => "cut down", "ceil" => "cut up", _ => "rounded" };
+        // (A step in seconds is a length: 300s is 5min, §11.187.)
+        TimeSpan? step = by is SpanValue sp ? sp.S : by is NumberValue { Unit: var u } bn && SecondsPer(u) is { } per ? TimeSpan.FromTicks((long)(bn.N * per * TimeSpan.TicksPerSecond)) : null;
+        switch (v)
+        {
+            case DateTimeValue t:
+                if (step is not { } s) return Err("SR303", $"a time is {doing} by a length of time, but '{Text(1)}' is {Kind(by)}: {how}({Text(0)}, 5min)");
+                if (s <= TimeSpan.Zero || s > TimeSpan.FromDays(1) || TimeSpan.TicksPerDay % s.Ticks != 0)
+                    return Err("SR303", $"a time is {doing} by a length that a day is a whole number of ({Text(1)} is not): 1min, 5min, 15min, 1h, 6h, 1d. Longer: {Text(0)}.date, .week, .yearMonth");
+                var midnight = t.T.Date;
+                return new DateTimeValue(midnight.AddTicks((long)To((decimal)(t.T - midnight).Ticks / s.Ticks) * s.Ticks));
+            case SpanValue length:
+                if (step is not { } ls || ls <= TimeSpan.Zero) return Err("SR303", $"a length is {doing} by a length greater than nothing, but '{Text(1)}' is {(step == null ? Kind(by) : "not")}");
+                return new SpanValue(TimeSpan.FromTicks((long)To((decimal)length.S.Ticks / ls.Ticks) * ls.Ticks));
+            case NumberValue n:
+            {
+                if (by is SpanValue span) by = Seconds(span);
+                if (by is not NumberValue d) return Err("SR303", $"a number is {doing} by a number, but '{Text(1)}' is {Kind(by)}");
+                if (d.N <= 0) return Err("SR303", $"{how} goes by a step greater than nothing, but '{Text(1)}' is {Plain(d.N)}");
+                if (!d.Unit.IsNone && !d.Unit.IsAny && d.Unit != n.Unit)
+                {
+                    // (A step of another unit of the kind, 1m of a number in cm: as so many of the number's.)
+                    if (n.Unit.IsNone || Factor(d.Unit, n.Unit) is not { } times) return Err("SR302", $"'{Text(0)}' is {Kind(v)} and the step '{Text(1)}' is {Kind(by)}: a step of the number's kind");
+                    d = new NumberValue(d.N * times, n.Unit);
+                }
+                return n with { N = To(n.N / d.N) * d.N };
+            }
+            default:
+                return Err("SR303", $"{how} takes a time, a length or a number, but '{Text(0)}' is {Kind(v)}");
+        }
+    }
+
     Value Scalar(CallExpr c, Ctx ctx)
     {
         string Text(int i) => ctx.Formula.Slice(c.Args[i]);
@@ -2386,67 +2428,48 @@ public sealed partial class Workbook
                 if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(c.Args[0], ctx);
                 return v is NumberValue n ? n with { N = Math.Abs(n.N) } : Err("SR303", $"abs needs a number, but '{Text(0)}' is {Kind(v)}");
             }
+            // `round(n, 2)`: to so many digits. `round(金額, 100円)`, `round(時刻, 5min)`: to the nearest multiple of a step, as
+            // floor and ceil take it: a step of a unit or a length of time (a plain number is digits, as in Excel's ROUND).
+            // Halves go away from zero, as on paper and in Excel. DESIGN.md §11.246.
             case "round":
             {
-                if (c.Args.Count is not (1 or 2)) return Count("round(NUMBER) or round(NUMBER, DIGITS)");
+                if (c.Args.Count is not (1 or 2)) return Count("round(NUMBER), round(NUMBER, DIGITS), round(NUMBER, STEP) (round(金額, 100円))");
                 var v = Eval(c.Args[0], ctx);
                 if (v is ErrorValue) return v;
                 if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(c.Args[0], ctx);
-                if (v is not NumberValue n) return Err("SR303", $"round needs a number, but '{Text(0)}' is {Kind(v)}");
                 int digits = 0;
                 if (c.Args.Count == 2)
                 {
                     var d = Eval(c.Args[1], ctx);
                     if (d is ErrorValue) return d;
-                    if (d is not NumberValue { N: >= 0 and <= 20 } dn || dn.N != decimal.Truncate(dn.N)) return Err("SR303", "round takes a whole number of digits from 0 to 20");
+                    if (d is EmptyValue) return d == EmptyValue.NoStep ? d : EmptyOperand(c.Args[1], ctx);
+                    if (d is SpanValue || d is NumberValue { Unit: var du } && !du.IsNone && !du.IsAny) return ToStep(c, ctx, "round", v, d);
+                    if (v is not NumberValue) return Err("SR303", $"round needs a number, but '{Text(0)}' is {Kind(v)}: of a time or a length, say the step, round({Text(0)}, 5min)");
+                    // (`round(金額, -2)`, as Excel writes the hundreds: a step says it, of its unit.)
+                    if (d is NumberValue { N: < 0 } back && back.N == decimal.Truncate(back.N) && back.N >= -20)
+                        return Err("SR303", $"round takes the digits after the point, 0 to 20; to hundreds, say the step: round({Text(0)}, {Plain(Pow10(-(int)back.N))}{(v is NumberValue { Unit: { IsNone: false, IsAny: false } vu } ? vu.ToString() : "")})");
+                    if (d is not NumberValue { N: >= 0 and <= 20 } dn || dn.N != decimal.Truncate(dn.N)) return Err("SR303", "round takes a whole number of digits from 0 to 20 (to a step, give it a unit: round(金額, 100円), round(時刻, 5min))");
                     digits = (int)dn.N;
                 }
-                // Halves go away from zero, as on paper and in Excel.
+                if (v is not NumberValue n) return Err("SR303", $"round needs a number, but '{Text(0)}' is {Kind(v)}: of a time or a length, say the step, round({Text(0)}, 5min)");
                 return n with { N = Math.Round(n.N, digits, MidpointRounding.AwayFromZero) };
             }
             // The value cut down to a step: of a time, the start of its slot (`floor(時刻, 5min)`: 10:07:42 is 10:05:00, the
             // slots counted from the day's midnight); of a length, of a number, the multiple of the step at or below it
             // (`floor(所要, 100ms)`, `floor(長さ, 10cm)`). What the rows of a pivot run by, `every 5min` (DESIGN.md §11.225).
-            case "floor":
+            // `ceil` the same, up: the multiple at or above it (`ceil(数量, 12個)`, how many in boxes of twelve; §11.246).
+            case "floor" or "ceil":
             {
-                if (c.Args.Count is not (1 or 2)) return Count("floor(TIME, LENGTH): the start of its slot (floor(時刻, 5min)); floor(NUMBER, STEP), floor(NUMBER)");
+                if (c.Args.Count is not (1 or 2)) return Count($"{c.Name}(TIME, LENGTH): the {(c.Name == "floor" ? "start" : "end")} of its slot ({c.Name}(時刻, 5min)); {c.Name}(NUMBER, STEP), {c.Name}(NUMBER)");
                 var v = Eval(c.Args[0], ctx);
                 if (v is ErrorValue) return v;
                 if (v is EmptyValue) return v == EmptyValue.NoStep ? v : EmptyOperand(c.Args[0], ctx);
                 if (c.Args.Count == 1)
-                    return v is NumberValue whole ? whole with { N = Math.Floor(whole.N) } : Err("SR303", $"floor needs a number, but '{Text(0)}' is {Kind(v)}: of a time or a length, say the step, floor({Text(0)}, 5min)");
+                    return v is NumberValue whole ? whole with { N = c.Name == "floor" ? Math.Floor(whole.N) : Math.Ceiling(whole.N) } : Err("SR303", $"{c.Name} needs a number, but '{Text(0)}' is {Kind(v)}: of a time or a length, say the step, {c.Name}({Text(0)}, 5min)");
                 var by = Eval(c.Args[1], ctx);
                 if (by is ErrorValue) return by;
                 if (by is EmptyValue) return by == EmptyValue.NoStep ? by : EmptyOperand(c.Args[1], ctx);
-                // (A step in seconds is a length: 300s is 5min, §11.187.)
-                TimeSpan? step = by is SpanValue sp ? sp.S : by is NumberValue { Unit: var u } bn && SecondsPer(u) is { } per ? TimeSpan.FromTicks((long)(bn.N * per * TimeSpan.TicksPerSecond)) : null;
-                switch (v)
-                {
-                    case DateTimeValue t:
-                        if (step is not { } s) return Err("SR303", $"a time is cut by a length of time, but '{Text(1)}' is {Kind(by)}: floor({Text(0)}, 5min)");
-                        if (s <= TimeSpan.Zero || s > TimeSpan.FromDays(1) || TimeSpan.TicksPerDay % s.Ticks != 0)
-                            return Err("SR303", $"a time is cut by a length that a day is a whole number of ({Text(1)} is not): 1min, 5min, 15min, 1h, 6h, 1d. Longer: {Text(0)}.date, .week, .yearMonth");
-                        var midnight = t.T.Date;
-                        return new DateTimeValue(midnight.AddTicks((t.T - midnight).Ticks / s.Ticks * s.Ticks));
-                    case SpanValue length:
-                        if (step is not { } ls || ls <= TimeSpan.Zero) return Err("SR303", $"a length is cut by a length greater than nothing, but '{Text(1)}' is {(step == null ? Kind(by) : "not")}");
-                        return new SpanValue(TimeSpan.FromTicks((long)Math.Floor((decimal)length.S.Ticks / ls.Ticks) * ls.Ticks));
-                    case NumberValue n:
-                    {
-                        if (by is SpanValue span) by = Seconds(span);
-                        if (by is not NumberValue d) return Err("SR303", $"a number is cut by a number, but '{Text(1)}' is {Kind(by)}");
-                        if (d.N <= 0) return Err("SR303", $"floor cuts by a step greater than nothing, but '{Text(1)}' is {Plain(d.N)}");
-                        if (!d.Unit.IsNone && !d.Unit.IsAny && d.Unit != n.Unit)
-                        {
-                            // (A step of another unit of the kind, 1m of a number in cm: as so many of the number's.)
-                            if (n.Unit.IsNone || Factor(d.Unit, n.Unit) is not { } times) return Err("SR302", $"'{Text(0)}' is {Kind(v)} and the step '{Text(1)}' is {Kind(by)}: a step of the number's kind");
-                            d = new NumberValue(d.N * times, n.Unit);
-                        }
-                        return n with { N = Math.Floor(n.N / d.N) * d.N };
-                    }
-                    default:
-                        return Err("SR303", $"floor cuts a time, a length or a number, but '{Text(0)}' is {Kind(v)}");
-                }
+                return ToStep(c, ctx, c.Name, v, by);
             }
             // What is left of a number divided by another: mod(17, 5) is 2. Of the sign of what it is divided by, as
             // Excel's MOD: mod(-1, 7) is 6 (a day of the week counted back stays a day of the week). DESIGN.md §11.165.
