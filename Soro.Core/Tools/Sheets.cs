@@ -21,7 +21,7 @@ namespace Soro;
 /// `true` and `false`, an error as Excel writes it (`#DIV/0!`). A formula is its value as Excel last calculated it; a
 /// formula no program calculated is written as itself (`=SUM(B2:B9)`), so that it is no number.
 /// </summary>
-public static class Sheets
+public static partial class Sheets
 {
     /// <summary>Whether a file is a workbook of Excel, read as a folder of its sheets.</summary>
     public static bool Is(string name) =>
@@ -177,6 +177,18 @@ public static class Sheets
         /// </summary>
         public string? Titled(string sheet) => TableAt == null ? null
             : $"row {Top} of {sheet} names fewer than half of the columns under it: it looks like a title over the table, not its line of names. Say where the table is, its line of names first: `range {Suggested}` under the table (or `range {Cell(Top, Left)}`, to read the sheet from that row)";
+        /// <summary>The names of its columns, as its first line has them (a cell that held nothing: the letters of its column).</summary>
+        public string[] Names { get; init; } = [];
+
+        internal Lazy<Dictionary<(int, int), string>>? Formulas { get; init; }
+
+        /// <summary>
+        /// The formula of a cell (without its `=`) of a row of the sheet, in a column of the CSV (from 0: its first is the
+        /// column <see cref="Left"/> of the sheet); null: the cell holds no formula, what is in it was typed (or nothing is).
+        /// </summary>
+        public string? FormulaAt(int row, int field) =>
+            Formulas?.Value.TryGetValue((row, Left + field), out var formula) == true ? formula : null;
+
         /// <summary>The row of the sheet a record that starts on a line of the CSV (from 0) is; -1: no record starts there.</summary>
         public int Row(int line)
         {
@@ -210,7 +222,18 @@ public static class Sheets
                 if (head is not ["sheet", var top, var left, var uncalculated, var errors, var title, var end]) return null;
                 int[]? starts = lines.Length > 1 && lines[1].Length > 0 ? [.. lines[1].Split(',').Select(s => int.Parse(s, CultureInfo.InvariantCulture))] : null;
                 return new Layout(int.Parse(top, CultureInfo.InvariantCulture), int.Parse(left, CultureInfo.InvariantCulture), starts,
-                    int.Parse(uncalculated, CultureInfo.InvariantCulture), int.Parse(errors, CultureInfo.InvariantCulture), title == "-" ? null : title, end == "-" ? null : end);
+                    int.Parse(uncalculated, CultureInfo.InvariantCulture), int.Parse(errors, CultureInfo.InvariantCulture), title == "-" ? null : title, end == "-" ? null : end)
+                {
+                    Names = lines.Length > 2 ? lines[2].Split('\t') : [],
+                    Formulas = new Lazy<Dictionary<(int, int), string>>(() =>
+                    {
+                        var all = new Dictionary<(int, int), string>();
+                        foreach (var line in lines.Skip(3))
+                            if (line.Split('\t', 3) is [var r, var c, var f] && int.TryParse(r, CultureInfo.InvariantCulture, out int row) && int.TryParse(c, CultureInfo.InvariantCulture, out int column))
+                                all[(row, column)] = f;
+                        return all;
+                    }),
+                };
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { return null; }
         });
@@ -403,8 +426,11 @@ public static class Sheets
 
     static void Write(FileInfo workbook, Book book, string part, Range? range, string csv)
     {
-        int uncalculated = 0, errors = 0;
         var rows = new List<Row>();
+        // (The formulas of its cells, and which cells are errors or formulas no program calculated: counted of the cells read.)
+        var formulas = new List<(int Row, int Column, string Formula)>();
+        var marked = new List<(int Row, int Column, char Kind)>();
+        var shared = new Dictionary<string, (int, int, string)>(StringComparer.Ordinal);
         try
         {
             using var zip = ZipFile.OpenRead(workbook.FullName);
@@ -426,9 +452,11 @@ public static class Sheets
                 else if (reader.LocalName == "c" && cells != null)
                 {
                     column = reader.GetAttribute("r") is { } at && ReadCell(at) is var (_, c) ? c : column + 1;
-                    var (text, kind) = CellText(reader, book);
-                    if (kind == 'u') uncalculated++;
-                    if (kind == 'e') errors++;
+                    var (text, kind, formula) = CellText(reader, book, rowNumber, column, shared);
+                    if (kind is 'u' or 'e') marked.Add((rowNumber, column, kind));
+                    if (formula != null) formulas.Add((rowNumber, column, formula));
+                    // (A break of a line inside a cell is one \n: a line of the CSV, which the rows' places count.)
+                    if (text.Contains('\r')) text = text.Replace("\r\n", "\n").Replace('\r', '\n');
                     if (text.Length > 0) cells.Add((column, text));
                 }
             }
@@ -466,6 +494,7 @@ public static class Sheets
         }
 
         var starts = new List<int>();
+        string[] names = [];
         bool broken = false;
         int line = 0;
         using (var stream = new FileStream(csv, FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete, 1 << 20))
@@ -481,8 +510,11 @@ public static class Sheets
                         if (column >= left && column <= right) { texts[column - left] = text; any = true; }
                 // (A cell of the first line that holds nothing names its column by its letters.)
                 if (number == top)
+                {
                     for (int c = 0; c < texts.Length; c++)
                         if (string.IsNullOrEmpty(texts[c])) { texts[c] = Letters(left + c); any = true; }
+                    names = [.. texts.Select(t => t!)];
+                }
                 starts.Add(line);
                 if (any)
                     for (int c = 0; c < texts.Length; c++)
@@ -498,8 +530,18 @@ public static class Sheets
                 line++;
             }
         }
-        File.WriteAllText(csv + MadeFiles.Beside,
-            $"sheet {top} {left} {uncalculated} {errors} {title} {end}\n{(broken ? string.Join(",", starts) : "")}\n");
+        bool Read(int row, int column) => row >= top && row <= bottom && column >= left && column <= right;
+        int uncalculated = marked.Count(m => m.Kind == 'u' && Read(m.Row, m.Column)), errors = marked.Count(m => m.Kind == 'e' && Read(m.Row, m.Column));
+        // What is written beside it: how it was laid out (Laid), and the formula of each cell read that has one (FormulaAt:
+        // its row, its column, and the formula on one line).
+        var beside = new StringBuilder($"sheet {top} {left} {uncalculated} {errors} {title} {end}\n{(broken ? string.Join(",", starts) : "")}\n");
+        beside.Append(string.Join('\t', names.Select(OneLine))).Append('\n');
+        foreach (var (row, column, formula) in formulas)
+            if (Read(row, column))
+                beside.Append(CultureInfo.InvariantCulture, $"{row}\t{column}\t{OneLine(formula)}\n");
+        File.WriteAllText(csv + MadeFiles.Beside, beside.ToString());
+
+        static string OneLine(string text) => text.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ');
     }
 
     static void Field(TextWriter writer, string text)
@@ -512,13 +554,15 @@ public static class Sheets
         writer.Write('"');
     }
 
-    // What a cell shows, and its kind ('e' an error, 'u' a formula no program calculated). The reader stands on the cell,
-    // and is left inside it, or after it.
-    static (string Text, char Kind) CellText(XmlReader reader, Book book)
+    // What a cell shows, and its kind ('e' an error, 'u' a formula no program calculated), and its formula (without its `=`;
+    // null: none). The reader stands on the cell, and is left inside it, or after it. A formula Excel keeps once for many
+    // cells (filled down: `<f t="shared" si="0" ref="D4:D9">D3*2</f>`, then `<f t="shared" si="0"/>`) is the first cell's,
+    // its references moved as far as the cell is from it (`D4*2` in the next row).
+    static (string Text, char Kind, string? Formula) CellText(XmlReader reader, Book book, int row, int column, Dictionary<string, (int Row, int Column, string Formula)> shared)
     {
         var type = reader.GetAttribute("t") ?? "n";
         int style = int.TryParse(reader.GetAttribute("s"), CultureInfo.InvariantCulture, out int s) ? s : 0;
-        if (reader.IsEmptyElement) return ("", ' ');
+        if (reader.IsEmptyElement) return ("", ' ', null);
         string? value = null, formula = null, inline = null;
         int depth = reader.Depth;
         reader.Read();
@@ -529,12 +573,29 @@ public static class Sheets
                 switch (reader.LocalName)
                 {
                     case "v": value = reader.ReadElementContentAsString(); continue;
-                    case "f": formula = reader.ReadElementContentAsString(); continue;
+                    case "f":
+                    {
+                        string? kind = reader.GetAttribute("t"), si = reader.GetAttribute("si");
+                        formula = reader.ReadElementContentAsString();
+                        if (kind == "shared" && si != null)
+                        {
+                            if (formula.Length > 0) shared[si] = (row, column, formula);
+                            else if (shared.TryGetValue(si, out var first)) formula = Moved(first.Formula, row - first.Row, column - first.Column);
+                        }
+                        continue;
+                    }
                     case "is": inline = Text(reader); continue;
                 }
             }
             reader.Read();
         }
+        if (formula is { Length: 0 }) formula = null;
+        var (text, said) = Showing(type, value, inline, formula, style, book);
+        return (text, said, formula);
+    }
+
+    static (string Text, char Kind) Showing(string type, string? value, string? inline, string? formula, int style, Book book)
+    {
         if (type == "inlineStr") return (inline ?? "", ' ');
         if (value == null)
             return formula != null ? ("=" + formula, 'u') : ("", ' ');
@@ -549,6 +610,44 @@ public static class Sheets
         if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)) return (value, ' ');
         return (Number(number, style < book.Styles.Length ? book.Styles[style] : Shown.Plain, book.Date1904), ' ');
     }
+
+    /// <summary>
+    /// A formula with its references moved so many rows and columns, as Excel moves them when it fills a formula down or
+    /// across: `D3*2` one row down is `D4*2`; what is fixed by `$` stays (`$D$3`). Not in a text in quotes, not a name of a
+    /// function (`LOG10(`), not a part of a longer name.
+    /// </summary>
+    internal static string Moved(string formula, int rows, int columns)
+    {
+        if (rows == 0 && columns == 0) return formula;
+        var moved = new StringBuilder(formula.Length + 8);
+        int at = 0;
+        while (at < formula.Length)
+        {
+            int quote = formula.IndexOf('"', at);
+            int end = quote < 0 ? formula.Length : quote;
+            moved.Append(Reference().Replace(formula[at..end], m =>
+            {
+                int column = 0;
+                foreach (char c in m.Groups[2].Value.ToUpperInvariant()) column = column * 26 + (c - 'A' + 1);
+                int row = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
+                if (m.Groups[1].Value.Length == 0) column += columns;
+                if (m.Groups[3].Value.Length == 0) row += rows;
+                // (Moved off the sheet: Excel writes #REF!.)
+                if (column < 1 || row < 1) return "#REF!";
+                return m.Groups[1].Value + Letters(column) + m.Groups[3].Value + row.ToString(CultureInfo.InvariantCulture);
+            }));
+            if (quote < 0) break;
+            int close = formula.IndexOf('"', quote + 1);
+            while (close >= 0 && close + 1 < formula.Length && formula[close + 1] == '"') close = formula.IndexOf('"', close + 2);
+            end = close < 0 ? formula.Length : close + 1;
+            moved.Append(formula, quote, end - quote);
+            at = end;
+        }
+        return moved.ToString();
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<![A-Za-z0-9_.$])(\$?)([A-Za-z]{1,3})(\$?)([0-9]{1,7})(?![A-Za-z0-9_(])")]
+    private static partial System.Text.RegularExpressions.Regex Reference();
 
     // A number as its format shows it: a date, a time, a length of time, a percentage, or the number to 15 digits.
     static string Number(double number, Shown shown, bool date1904)

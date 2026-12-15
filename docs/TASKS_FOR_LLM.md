@@ -751,7 +751,9 @@ The sample `samples/measure` is such a book.
    against the rows: `table 合計行 from "集計.xlsx/2026年度"` with `range C9:D9` and `names 項目, 値`
    under it, `value 表の合計 = only(合計行.値)`, `check sum(明細.金額) = 表の合計`. A check that fails names the row of the sheet
    (`2026年度:14`). Many students' workbooks alike: `from "提出/*/成績.xlsx/課題1"`, `col 学生 = folder(2)`.
-   An `#DIV/0!` or a formula no program calculated is no number, and is said.
+   An `#DIV/0!` or a formula no program calculated is no number, and is said. Whether a number
+   was calculated or typed: `col 手書き = formula(小計) = empty` and `check not 手書き` (a number
+   typed over a column of formulas is a common slip in a workbook that was handed on).
 
 ## An estimate, what-if, and finding values
 

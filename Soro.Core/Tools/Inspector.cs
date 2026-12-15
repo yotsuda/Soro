@@ -943,6 +943,13 @@ public static class Inspector
             // A column is of a kind when nearly all of it is; the rest are the cells to look at.
             bool mostly = kinds.Count > 1 && main != "text" && kinds[0].Count() >= filled.Count * 0.9;
             if (kinds.Count > 1 && !mostly) main = "text";
+            // (Days and moments together, as a sheet of Excel writes a column of days where some have a time: moments, said
+            // so by a line, which reads the days as their midnights. Lengths of time, `1:30:00`, `1d 12:00:00`: said so too.
+            // Without the line the column is text, as before. DESIGN.md §11.228.)
+            // (Days with some moments among them are no times a log's rows are at: the table keeps its key.)
+            bool days = main == "text" && kinds.Count == 2 && kinds.All(k => k.Key is "date" or "datetime");
+            if (days) main = "datetime";
+            else if (main == "text" && filled.Count > 0 && filled.All(x => Workbook.TrySpan(x.Text, out _))) main = "timespan";
 
             sb.AppendLine();
             sb.Append($"{header[c]}: {main}");
@@ -1016,12 +1023,12 @@ public static class Inspector
             foreach (var spaced in filled.Where(x => AnySpace.Holds(x.Text)).GroupBy(x => x.Text[AnySpace.First(x.Text)]).OrderByDescending(g => g.Count()))
                 sb.AppendLine(LogShapes.SpacesSaid(spaced.Key, spaced.Count(), spaced.Count() == 1 ? "cell" : "cells", $"line {spaced.First().Line}", LogShapes.SpaceShown(spaced.First().Text, AnySpace.First(spaced.First().Text))));
 
-            if (main == "datetime" || unix != null) timed = true;
+            if (main == "datetime" && !days || unix != null) timed = true;
             if (unix != null) counted ??= header[c];
             // (For what its rows begin and end: see Paired.)
             if (Lexer.IsName(header[c]))
             {
-                if ((main == "datetime" || unix != null) && empty == 0) timeColumn ??= c;
+                if ((main == "datetime" && !days || unix != null) && empty == 0) timeColumn ??= c;
                 if (empty > 0 && filled.Count > 0) partly.Add(c);
                 else if (empty == 0 && main == "text" && distinct.Count > 1 && distinct.Count < filled.Count) repeated.Add(c);
             }
@@ -1031,7 +1038,7 @@ public static class Inspector
             {
                 if (unix != null) skeleton.Add($"  col {header[c]} : datetime {unix}");
                 else if (main == "number") skeleton.Add($"  col {header[c]} : <unit, or int / number>");
-                else if (main is "date" or "yearMonth" or "datetime") skeleton.Add($"  col {header[c]} : {main}");
+                else if (main is "date" or "yearMonth" or "datetime" or "timespan") skeleton.Add($"  col {header[c]} : {main}");
             }
             else if (header[c].Length > 0)
             {
@@ -1039,7 +1046,7 @@ public static class Inspector
                 string from = $"  col {spoken[c]} from \"{header[c].Replace("\"", "\"\"")}\"";
                 skeleton.Add(unix != null ? $"{from} : datetime {unix}"
                     : main == "number" ? $"{from} : {unitOf[c] ?? "<unit, or int / number>"}"
-                    : main is "date" or "yearMonth" or "datetime" ? $"{from} : {main}" : from);
+                    : main is "date" or "yearMonth" or "datetime" or "timespan" ? $"{from} : {main}" : from);
             }
         }
 

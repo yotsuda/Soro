@@ -176,6 +176,10 @@ Under `table`:
   `folder()` and `folderPath()` (`folder(2)`: one up), `line()`, `lineCount()` (its line and those
   under it: `sum(lineCount())` of a group is how much of a log it takes), `source()` (in a table of
   several sources).
+- **How a cell of a sheet of Excel was made**: `formula(列)` is the formula of the row's cell in
+  that column (`=B4*2+$B$2`; a formula filled down is as it stands in that cell), empty where the
+  cell was typed. `col 手書き = formula(二倍) = empty` and `check not 手書き` under the table name
+  the rows where a number was typed over a column of formulas. Written to Excel as values.
 - **The day a file is of**: `fileDate()` is the day its name says (`2025-11-30_Orch1.log`,
   `20251130.log`, or a folder's name); `datetime(fileDate(), 時刻)` a time of day on that day.
   `asof()`: when the files the book reads were last written (`{{ asof() }}` on a page).

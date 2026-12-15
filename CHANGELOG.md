@@ -16,6 +16,11 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   number), dates, times, lengths of time and percentages by the cell's format, numbers to Excel's 15 digits, errors as
   Excel writes them. Rows are named by their row of the sheet (`課題1:7`, `line()`). Read only. `soro_inspectFile` on
   a workbook describes each sheet and writes the `range` that leaves a title and a row of totals out.
+- `[book]` **`formula(COLUMN)`**: of a row read from a sheet, the formula of its cell in that column as the cell holds
+  it (a formula filled down, which Excel keeps once, is moved to each cell: `=B4*2+$B$2`), empty where the cell was
+  typed: `check not 手書き` names the rows where a number was typed over a column of formulas.
+- `[inspect]` A column of days where some have a time is offered as `: datetime`, and a column of lengths of time
+  (`1:30:00`) as `: timespan`, in the start of a table (the column itself is read as before).
 - `[export]` **A page printed to PDF fetches nothing**: a picture written in a page's text as `![](https://…)` was
   fetched by the browser that printed the PDF. The HTML of a page now carries a Content-Security-Policy that lets it
   load nothing from outside it (its charts are drawn in it), for the browser that prints it and for whoever opens it,

@@ -1188,6 +1188,29 @@ public sealed partial class Workbook
         return OfFile(file, c.Name, up);
     }
 
+    // formula(COLUMN): of a row read from a sheet of Excel, the formula of its cell in that column, as the sheet holds it
+    // (`=D4*2`, a formula filled down as it stands in that cell); empty: what is in the cell was typed (DESIGN.md §11.229).
+    Value FormulaOf(CallExpr c, Ctx ctx)
+    {
+        const string how = "write formula(COLUMN), a column read from a sheet of Excel: the formula of the row's cell in it (`=D4*2`), empty where what is in the cell was typed";
+        if (c.Args is not [PathExpr { Segs: [NameSeg { Name: var name }] }]) return Err("SR216", how);
+        var at = ctx;
+        while (at != null && at.Table == null) at = at.Outer;
+        if (at?.Table == null) return Err("SR217", "formula() is of a row of a table that reads a sheet of Excel: write it in a `col` of such a table");
+        var (table, row, _) = Under(at.Table, at.Row);
+        if (table == null || RowPlace(table, row) is not var (file, line)) return EmptyValue.Instance;
+        if (Sheets.Laid(table.Made.GetValueOrDefault(file) ?? file) is not { } sheet)
+            return Err("SR217", $"formula() is of a row read from a sheet of Excel (from \"BOOK.xlsx/SHEET\"): '{table.Name}' reads {Path.GetFileName(Packed.Shown(file))}");
+        // (Which column of the sheet: by the name its first line gives it, or by its place among those `names` says.)
+        if (table.Find(name) is not { Kind: ColumnKind.Data } column)
+            return Err("SR217", $"formula({name}): '{name}' is no column '{table.Name}' reads from its sheet");
+        string written = column.Decl?.Written ?? column.Name;
+        int field = table.Decl.ColumnNames is { } names ? names.IndexOf(column.Name) : Array.IndexOf(sheet.Names, written);
+        if (field < 0) field = Array.FindIndex(sheet.Names, n => n.Trim() == written.Trim());
+        if (field < 0) return Err("SR217", $"formula({name}): the sheet has no column named '{written}'");
+        return sheet.FormulaAt(PlaceLine(table, file, line), field) is { } formula ? new TextValue("=" + formula) : EmptyValue.Instance;
+    }
+
     // What a function of the place says of a file is the same for every row of it, and the rows of a file stand together:
     // what it said of the last file is kept, on each thread, and so made once for each file, not once for each row (a log
     // of a million rows made a million copies of its name).
@@ -1217,7 +1240,8 @@ public sealed partial class Workbook
             // `setupapi.dev.20260911_102534.log` and `setupapi.dev.log` are setupapi.dev, `Robot0.log` is Robot,
             // `2026-12-01_Execution.log` is Execution. One writer, where stem() is as many as there are files. §11.156.)
             "series" => new TextValue(SeriesOf(Path.GetFileNameWithoutExtension(read))),
-            "ext" => new TextValue(Path.GetExtension(read).TrimStart('.')),
+            // (A sheet of a workbook has no ending of its own: what it was set out as is no file a person knows.)
+            "ext" => new TextValue(Sheets.Is(Path.GetDirectoryName(file) ?? "") ? "" : Path.GetExtension(read).TrimStart('.')),
             "path" => new TextValue(file),
             "folderPath" => new TextValue(Up(file, up)),
             "folder" => new TextValue(Up(file, up) is { Length: > 0 } folder ? Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar)) is { Length: > 0 } named ? named : folder : ""),
@@ -1250,11 +1274,11 @@ public sealed partial class Workbook
     [
         "if", "round", "floor", "abs", "mod", "sqrt", "pi", "exp", "ln", "log10", "text", "number", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
         "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "secret", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
-        "fileDate", "line", "lineCount", "source", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
+        "fileDate", "line", "lineCount", "source", "formula", "asof", "first", "last", "sum", "count", "avg", "min", "max", "median", "product", "countn",
         "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next",
     ];
 
-    internal const string Functions = "if, round, floor, abs, mod, sqrt, pi, exp, ln, log10, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
+    internal const string Functions = "if, round, floor, abs, mod, sqrt, pi, exp, ln, log10, text, number, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, first and last (a row: first(TABLE where …).COLUMN, .at), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countn, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -2304,6 +2328,7 @@ public sealed partial class Workbook
         ErrorValue Count(string usage) => Err("SR216", $"write {usage}");
 
         if (PlaceFunctions.Contains(c.Name)) return Place(c, ctx);
+        if (c.Name == "formula") return FormulaOf(c, ctx);
         if (c.Name is "after" or "before" && c.Args.Count is 1 or 2 || c.Name == "around" && c.Args.Count == 2) return AfterOrBefore(c, ctx);
         if (c.Name == "during" && (c.Args.Count == 1 || c.Args is [_, TextLit { Value: "next" }])) return During(c, ctx);
         if (c.Name is ".at" or ".xAt" or ".xAtError" or ".inRange") return FitAt(c, ctx);

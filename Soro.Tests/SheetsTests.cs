@@ -191,6 +191,43 @@ public class SheetsTests
         Assert.Equal("3", Value(last, "total"));
     }
 
+    [Theory]
+    [InlineData("D3*2", 1, 0, "D4*2")]
+    [InlineData("$D$3*D3+D$3+$D3", 2, 1, "$D$3*E5+E$3+$D5")]
+    [InlineData("SUM(B2:B9)&\"A1\"", 1, 0, "SUM(B3:B10)&\"A1\"")]
+    [InlineData("LOG10(A1)+'シート 2'!B2", 0, 1, "LOG10(B1)+'シート 2'!C2")]
+    [InlineData("A1", -1, 0, "#REF!")]
+    public void A_formula_filled_down_or_across_has_its_references_moved(string formula, int rows, int columns, string moved) =>
+        Assert.Equal(moved, Sheets.Moved(formula, rows, columns));
+
+    [Fact]
+    public void Formula_says_which_cells_were_calculated_and_how_filled_down_ones_too()
+    {
+        var dir = TestDirs.New();
+        var path = Path.Combine(dir, "b.xlsx");
+        Xlsx(path, ("s", [("A1", "x"), ("B1", "y"), ("A2", "1"), ("B2", "=A2*2|2"), ("A3", "2"), ("B3", "4"), ("A4", "3"), ("B4", "=A4*2|6")]));
+        // (The third row's formula as Excel keeps one filled down: shared, written once.)
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var entry = zip.GetEntry("xl/worksheets/sheet1.xml")!;
+            string xml;
+            using (var read = new StreamReader(entry.Open())) xml = read.ReadToEnd();
+            xml = xml.Replace("<c r=\"B2\"><f>A2*2</f>", "<c r=\"B2\"><f t=\"shared\" ref=\"B2:B4\" si=\"0\">A2*2</f>")
+                .Replace("<c r=\"B4\"><f>A4*2</f>", "<c r=\"B4\"><f t=\"shared\" si=\"0\"/>");
+            entry.Delete();
+            using var write = new StreamWriter(zip.CreateEntry("xl/worksheets/sheet1.xml").Open());
+            write.Write(xml);
+        }
+        var wb = new Workbook("table t from b.xlsx\n  col f = formula(y)\n  col typed = formula(y) = empty\nvalue typedCount = count(t where typed)\n", dir);
+        Assert.Equal("", Errors(wb));
+        Assert.Equal(["=A2*2", "", "=A4*2"], Column(wb, "t", "f"));
+        Assert.Equal("1", Value(wb, "typedCount"));
+        // Of a table that reads no sheet, it is said.
+        File.WriteAllText(Path.Combine(dir, "c.csv"), "y\n1\n");
+        var csv = new Workbook("table t from c.csv\n  col f = formula(y)\n", dir);
+        Assert.Contains(csv.Diagnostics, d => d.Message.Contains("sheet of Excel"));
+    }
+
     [Fact]
     public void A_sheet_is_not_written_to()
     {
