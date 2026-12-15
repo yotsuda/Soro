@@ -559,6 +559,23 @@ public sealed partial class CsvFile
         return _starts[Math.Min(from + 1 + Math.Max(count, 0), RecordCount)] - _starts[Math.Min(from + 1, RecordCount)];
     }
 
+    Encoding? _strict;
+
+    /// <summary>
+    /// Whether some records hold bytes that are no character of the file's encoding (see HasBrokenBytes): written anew
+    /// as text, those bytes would be lost. 2nd code review, M10; DESIGN.md §11.209.
+    /// </summary>
+    internal bool Broken(int fromRecord, int toRecord)
+    {
+        long start = _starts[fromRecord];
+        var bytes = new byte[checked((int)(_starts[toRecord] - start))];
+        if (bytes.Length == 0) return false;
+        ReadAt(start, bytes);
+        _strict ??= Encoding.GetEncoding(_encoding.CodePage, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback);
+        try { _strict.GetCharCount(bytes); return false; }
+        catch (DecoderFallbackException) { return true; }
+    }
+
     internal string Text(int fromRecord, int toRecord)
     {
         long start = _starts[fromRecord];

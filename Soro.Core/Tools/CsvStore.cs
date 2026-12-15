@@ -471,6 +471,22 @@ public sealed partial class CsvStore
         }
     }
 
+    // Whether some records, as the file holds them, have bytes that are no character of its encoding (what was typed or
+    // pasted has none). DESIGN.md §11.209.
+    bool Broken(int from, int count)
+    {
+        int to = Math.Min(from + count, RecordCount);
+        if (to <= from) return false;
+        for (int p = PieceOf(from); p < _pieces.Count && _recordsBefore[p] < to; p++)
+        {
+            var piece = _pieces[p];
+            if (piece.Added != null) continue;
+            int a = Math.Max(from - _recordsBefore[p], 0), b = Math.Min(to - _recordsBefore[p], piece.Count);
+            if (_file.Broken(piece.From + a, piece.From + b)) return true;
+        }
+        return false;
+    }
+
     /// <summary>The line (from 0) a record starts on.</summary>
     int LineOf(int record)
     {
@@ -519,14 +535,50 @@ public sealed partial class CsvStore
         var after = sheet.Apply(change.Edits);
         var records = after.From(1).Select(r => r.Text).ToArray();
         _addedColumns = Math.Max(_addedColumns, after.MaxFieldCount);
+
+        // Only the records that changed are written anew (as text): the others stay the bytes they are, and a record that
+        // changes may not have bytes that are no character (a log may hold a few), which would be lost. The rows came and
+        // went: all of them are written anew. 2nd code review, M10; DESIGN.md §11.209.
+        string Refused(int row) => $"Row {row + 1} holds bytes that are no character in {EncodingName}: changed, it is written anew, and they would be lost. Nothing was changed.";
+        if (records.Length == count)
+        {
+            var before = sheet.Tree.From(1).Select(r => r.Text).ToArray();
+            var runs = new List<(int At, int Count)>();
+            for (int i = 0; i < count; i++)
+            {
+                if (before[i] == records[i]) continue;
+                if (runs.Count > 0 && runs[^1].At + runs[^1].Count == i) runs[^1] = (runs[^1].At, runs[^1].Count + 1);
+                else runs.Add((i, 1));
+            }
+            foreach (var (at, n) in runs)
+                if (Broken(from + 1 + at, n))
+                    for (int i = at; i < at + n; i++)
+                        if (Broken(from + 1 + i, 1)) return SheetChange.Refuse(Refused(from + i));
+            if (runs.Count == 0) return new SheetChange(true, change.Message, []);
+            var cuts = runs.Select(run => (Start: from + 1 + run.At, Remove: run.Count, Insert: new List<Piece> { Written(records[run.At..(run.At + run.Count)]) })).ToList();
+            if (_deferred != null) { _deferred.AddRange(cuts); return new SheetChange(true, change.Message, []); }
+            // (From the end, so that each start is where it was: the counts do not change.)
+            var made = cuts.AsEnumerable().Reverse().Select(c => new Step(c.Start, c.Remove, Splice(c.Start, c.Remove, c.Insert))).ToList();
+            if (_group != null) _group.AddRange(made); else Done(made);
+            return new SheetChange(true, change.Message, []);
+        }
+        if (Broken(from + 1, count))
+            for (int i = 0; i < count; i++)
+                if (Broken(from + 1 + i, 1)) return SheetChange.Refuse(Refused(from + i));
+        return Replace(from, count, records, change.Message);
+    }
+
+    // Some rows given in place of others (their count may be another).
+    SheetChange Replace(int from, int count, string[] records, string message)
+    {
         List<Piece> made = records.Length > 0 ? [Written(records)] : [];
         // (Made with others in one pass, at the end: see Batched.)
-        if (_deferred != null) { _deferred.Add((from + 1, count, made)); return new SheetChange(true, change.Message, []); }
+        if (_deferred != null) { _deferred.Add((from + 1, count, made)); return new SheetChange(true, message, []); }
         var step = new Step(from + 1, records.Length, Splice(from + 1, count, made));
         if (_group != null) _group.Add(step); else Done([step]);
         // Rows came or went: which rows the filter shows is found again.
         if (records.Length != count && _view != null) _view = View(_filters);
-        return new SheetChange(true, change.Message, []);
+        return new SheetChange(true, message, []);
     }
 
     void Done(List<Step> steps)

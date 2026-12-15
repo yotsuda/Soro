@@ -187,6 +187,33 @@ public class CsvStoreTests
         Assert.True(CsvStore.Open(clean).InsertColumn(2, "メモ").Ok);
     }
 
+    [Fact]
+    public void Rows_with_bytes_that_are_no_characters_keep_them_when_others_beside_them_change()
+    {
+        // A cell typed, a block pasted, a word replaced everywhere: the rows that change are written anew, and only those.
+        // Row 3 holds a byte that is no character: it stays that byte, and is not changed itself. (2nd code review, M10.)
+        var path = Path.Combine(TestDirs.New(), "log.csv");
+        byte[] broken = [.. "3,"u8, 0xFF, .. "失敗\n"u8];
+        File.WriteAllBytes(path, [.. "時刻,内容\n1,起動しました\n2,設定を読みました\n"u8, .. broken, .. "4,終了しました\n"u8]);
+        var store = CsvStore.Open(path);
+        Assert.True(store.SetCell(0, 1, "開始").Ok);
+        Assert.True(store.Paste(1, 0, "2\t設定\n").Ok);
+        var (replaced, cells) = store.ReplaceAll("しました", "した");
+        Assert.True(replaced.Ok);
+        Assert.Equal(1, cells);
+        var refused = store.SetCell(2, 1, "直した");
+        Assert.False(refused.Ok);
+        Assert.Contains("Row 3 holds bytes that are no character", refused.Message);
+        store.Save();
+        var bytes = File.ReadAllBytes(path);
+        Assert.True(bytes.AsSpan().IndexOf(broken) >= 0);
+        Assert.Equal("時刻,内容\n1,開始\n2,設定\n3,�失敗\n4,終了した\n", new UTF8Encoding(false).GetString(bytes));
+        // Taken back, all of it, as it was.
+        while (store.CanUndo) store.Undo();
+        store.Save();
+        Assert.Equal([.. "時刻,内容\n1,起動しました\n2,設定を読みました\n"u8, .. broken, .. "4,終了しました\n"u8], File.ReadAllBytes(path));
+    }
+
 
     [Fact]
     public void A_save_after_much_of_the_file_was_taken_out_keeps_the_last_changes_to_take_back_and_lets_the_rest_go()

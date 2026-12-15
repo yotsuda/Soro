@@ -19,6 +19,9 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   it passes through the origin is seen).
 - `[export]` A column of lengths of time beside numbers in s (an untyped `a + (b ?? 0s)`) is written as numbers in s,
   and formulas over it read it so: the lengths were written as days, and a formula read every row as the first one was.
+- `[csv]` A change of cells writes anew only the rows that change: a byte of the file that is no character (a log may
+  hold a few) stayed only when nothing near it was changed; it now stays when its own row is not. Its own row, changed,
+  is refused, with its number.
 - `[export]` A workbook is written a sheet at a time, straight into the file, not made whole in memory first: a table
   of a million rows takes some 700 MB less to export.
 - `[export]` A formula the book could not calculate (an empty cell in it, SR301) is said in the notes, column by column:
