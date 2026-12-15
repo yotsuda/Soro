@@ -16,6 +16,11 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   --tab NAME --attach-charts`) writes the charts' pictures as before, but the page links none: it keeps the line that
   names each chart over its numbers, and the answer gives each chart's PNG by that name, to attach to the message. The
   guide (`tasks`, "Presenting what you found") says how to post a page and its charts to Slack.
+- `[mcp]` A call that did not do what it was asked (no book there, a question that cannot be read, a book not
+  written, a page not exported, a change of rows refused, a path outside the client's folders, an exception) says why
+  as before, and is marked `isError` too.
+- `[vscode]` A large CSV file whose reading in the background stopped on anything but a file that could not be read
+  stayed "reading" for good, showing its start alone: the grid now says what stopped it.
 - `[book]` A cell typed in the preview into a line of a CSV file with a quote inside a field (`5",6",x`, inches), or
   into a file of semicolons or tabs, was written past the end of its line, not into the cell: the line was split by
   other rules than the file is read by, and by commas. A row written in the book with a quote inside a field

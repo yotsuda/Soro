@@ -240,6 +240,29 @@ public class ToolTests
         Assert.Null(BookTools.Outside(@"C:\anywhere\book.xlsx", []));                                                     // no roots named: anywhere
     }
 
+    [Fact]
+    public async Task A_call_that_did_not_do_what_it_was_asked_is_marked_an_error_and_says_why()
+    {
+        var dir = Folder(("book.soro", ItemsBook), ("items.csv", ItemsCsv));
+        string book = Path.Combine(dir, "book.soro");
+        Task<string> Now(Func<string> call) => Task.FromResult(call());
+
+        // An answer is no error, even one that finds nothing.
+        var (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Query(book, "count(items)")));
+        Assert.False(failed);
+        Assert.Contains("2", said);
+        Assert.False((await BookTools.Marked(() => Now(() => BookTools.Query(book, "items where price > 1000000")))).Failed);
+
+        // No book there, a question that cannot be read, a page that is not there, a folder it may not write in:
+        // the reason, and the call marked.
+        (said, failed) = await BookTools.Marked(() => Now(() => BookTools.Query(Path.Combine(dir, "none.soro"), "count(items)")));
+        Assert.True(failed);
+        Assert.StartsWith("No book at", said);
+        Assert.True((await BookTools.Marked(() => Now(() => BookTools.Query(book, "count(items")))).Failed);
+        Assert.True((await BookTools.Marked(() => Now(() => BookTools.ExportTab(book, "nothing", null, false)))).Failed);
+        Assert.True((await BookTools.Marked(() => Now(() => BookTools.Outside(Path.Combine(dir, "..", "x.xlsx"), [dir])!))).Failed);
+    }
+
 
     // ---- changing rows ----
 

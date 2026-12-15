@@ -1,5 +1,6 @@
 using ModelContextProtocol;
 using System.ComponentModel;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
 namespace Soro.Mcp;
@@ -45,8 +46,41 @@ public static class BookTools
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Console.Error.WriteLine($"{tool}: {e}");
-            return $"{tool} did not get through: {e.Message} ({e.GetType().Name})";
+            return Failed($"{tool} did not get through: {e.Message} ({e.GetType().Name})");
         }
+    }
+
+    // A call that did what it was asked for answers as it is; one that did not (nothing written, nothing exported, no
+    // book there, an exception) says why in the same text, and is marked an error too (`isError`), so that a client
+    // and the AI can tell it from an answer without reading it (the review of 0.2.0). Marked by the call, on a box the
+    // filter round each call hands down to it.
+    static readonly AsyncLocal<System.Runtime.CompilerServices.StrongBox<bool>?> Failing = new();
+
+    /// <summary>What a call that did not do what it was asked answers: the reason, and the call marked as an error.</summary>
+    static string Failed(string why)
+    {
+        if (Failing.Value is { } box) box.Value = true;
+        return why;
+    }
+
+    /// <summary>The filter round every call of a tool: a call that said <see cref="Failed"/> answers with `isError`.</summary>
+    public static McpRequestHandler<CallToolRequestParams, CallToolResult> MarkFailures(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
+        async (request, cancel) =>
+        {
+            var box = new System.Runtime.CompilerServices.StrongBox<bool>();
+            Failing.Value = box;
+            var result = await next(request, cancel);
+            if (box.Value) result.IsError = true;
+            return result;
+        };
+
+    /// <summary>Whether a call of a tool would be marked an error (for the tests, which call the tools without the filter).</summary>
+    public static async Task<(string Answer, bool Failed)> Marked(Func<Task<string>> call)
+    {
+        var box = new System.Runtime.CompilerServices.StrongBox<bool>();
+        Failing.Value = box;
+        var answer = await call();
+        return (answer, box.Value);
     }
 
     // Where the client works (its roots: folders, as file URIs), when it says: a file written outside them is refused, so
@@ -80,7 +114,7 @@ public static class BookTools
         bool Under(string folder) => string.Equals(full, folder, StringComparison.OrdinalIgnoreCase)
             || full.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         return folders.Any(Under) ? null
-            : $"Not written: {full} is outside the folders this client works in ({string.Join(", ", folders)}). Write it in one of them, or ask the user to open its folder there.";
+            : Failed($"Not written: {full} is outside the folders this client works in ({string.Join(", ", folders)}). Write it in one of them, or ask the user to open its folder there.");
     }
 
     /// <summary>The tasks the guide tells (`tasks:NAME`), each with the words its sections are headed by.</summary>
@@ -201,7 +235,7 @@ public static class BookTools
         IProgress<ProgressNotificationValue>? progress = null)
         => Reported("soro_readBook", () =>
     {
-        if (!File.Exists(path)) return $"No book at {path}.";
+        if (!File.Exists(path)) return Failed($"No book at {path}.");
         Tell(progress);
         var text = File.ReadAllText(path);
         return Asked(path, book => TextReport.Render(book, Math.Max(rows, 0))) + "\n\n## Source\n\n```soro\n" + text + (text.EndsWith('\n') ? "" : "\n") + "```\n";
@@ -250,11 +284,12 @@ public static class BookTools
         => await OutsideRoots(server, path, cancel) ?? Reported("soro_proposeBook", () =>
     {
         Tell(progress);
-        if (show is not ("all" or "findings")) return $"`show` is `all` or `findings`, not '{show}'. Nothing was written.";
+        if (show is not ("all" or "findings")) return Failed($"`show` is `all` or `findings`, not '{show}'. Nothing was written.");
         bool created = !File.Exists(path);
         var (written, message) = BookWriter.Propose(path, text, edits?.Select(e => new TextEdit(e.Old ?? "", e.New, e.All, e.Block)).ToList(), Math.Max(rows, 0), brief: show == "findings", replace: replace);
         // (A book made now is opened in VS Code, where its preview is: once, as the guide asked the writer to. §11.141.)
-        if (written && created && Open(path)) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), " Opened in VS Code: do not open it yourself.", message.AsSpan(at)) : message + " Opened in VS Code: do not open it yourself.";
+        if (!written) return Failed(message);
+        if (created && Open(path)) message = message.IndexOf('\n') is >= 0 and var at ? string.Concat(message.AsSpan(0, at), " Opened in VS Code: do not open it yourself.", message.AsSpan(at)) : message + " Opened in VS Code: do not open it yourself.";
         return message;
     });
 
@@ -267,13 +302,13 @@ public static class BookTools
         IProgress<ProgressNotificationValue>? progress = null)
         => Reported("soro_explain", () =>
     {
-        if (!File.Exists(path)) return $"No book at {path}.";
+        if (!File.Exists(path)) return Failed($"No book at {path}.");
         Tell(progress);
         return Asked(path, book =>
         {
             if (@in is null) return book.Explain(cell);
             var (other, wrong) = Variants.BookOf(book, @in);
-            return other == null ? wrong! : other.Explain(cell);
+            return other == null ? Failed(wrong!) : other.Explain(cell);
         });
     });
 
@@ -288,15 +323,15 @@ public static class BookTools
         IProgress<ProgressNotificationValue>? progress = null)
         => Reported("soro_query", () =>
     {
-        if (!File.Exists(path)) return $"No book at {path}.";
+        if (!File.Exists(path)) return Failed($"No book at {path}.");
         // (How the question is written, and the names it uses where the book alone says them: before any file is read.)
-        if ((Workbook.Unreadable(query) ?? Workbook.UnknownNames(File.ReadAllText(path), query)) is { } early) return early;
+        if ((Workbook.Unreadable(query) ?? Workbook.UnknownNames(File.ReadAllText(path), query)) is { } early) return Failed(early);
         Tell(progress);
         return Asked(path, book =>
         {
             if (@in is null) return book.Query(query, Math.Max(rows, 1), places);
             var (other, wrong) = Variants.BookOf(book, @in);
-            return other == null ? wrong! : other.Query(query, Math.Max(rows, 1), places);
+            return other == null ? Failed(wrong!) : other.Query(query, Math.Max(rows, 1), places);
         });
     });
 
@@ -310,7 +345,7 @@ public static class BookTools
         // (It writes the book, as soro_proposeBook does: where that one may not write, neither may this.)
         => (write ? await OutsideRoots(server, path, cancel) : null) ?? Reported("soro_solve", () =>
     {
-        if (!File.Exists(path)) return $"No book at {path}.";
+        if (!File.Exists(path)) return Failed($"No book at {path}.");
         if (write) BookCache.Forget(path);
         return Solver.SolveFile(path, name, write, cancel).Report;
     });
@@ -326,15 +361,15 @@ public static class BookTools
         CancellationToken cancel = default)
         => await OutsideRoots(server, output ?? Path.ChangeExtension(path, ".xlsx"), cancel) ?? Reported("soro_export", () =>
     {
-        if (!File.Exists(path)) return $"No book at {path}.";
+        if (!File.Exists(path)) return Failed($"No book at {path}.");
         // (What is written is a workbook, and only a workbook is written over: not a file of another kind by mistake.)
         if (tab != null || attachCharts || TabExport.PageKinds.Any(k => output?.EndsWith(k, StringComparison.OrdinalIgnoreCase) == true)) return ExportTab(path, tab, output, overwrite, attachCharts);
         var target = Path.GetFullPath(output ?? Path.ChangeExtension(path, ".xlsx"));
-        if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) return $"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)} (one tab alone, a page as .md, .html or .pdf, or a table as .csv: say which with `tab`).";
-        if (!overwrite && !Exported.MayWrite(target)) return $"Not exported: {Exported.NotOurs(target)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.";
+        if (!target.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) return Failed($"Not exported: the output must be an .xlsx file, not {Path.GetFileName(target)} (one tab alone, a page as .md, .html or .pdf, or a table as .csv: say which with `tab`).");
+        if (!overwrite && !Exported.MayWrite(target)) return Failed($"Not exported: {Exported.NotOurs(target)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.");
         var book = Workbook.Load(path);
         var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
-        if (blocking.Count > 0) return $"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}";
+        if (blocking.Count > 0) return Failed($"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}");
         try
         {
             var result = XlsxExport.Write(book, target);
@@ -342,9 +377,9 @@ public static class BookTools
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            return $"Not exported: {e.Message}";
+            return Failed($"Not exported: {e.Message}");
         }
-        catch (OutOfMemoryException) { return $"Not exported: {XlsxExport.TooLarge}"; }
+        catch (OutOfMemoryException) { return Failed($"Not exported: {XlsxExport.TooLarge}"); }
     });
 
     // One tab written alone: a page as Markdown, with the Markdown in the answer (it is what is sent on); a table or a
@@ -353,21 +388,21 @@ public static class BookTools
     {
         var book = Workbook.Load(path);
         var blocking = book.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
-        if (blocking.Count > 0) return $"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}";
+        if (blocking.Count > 0) return Failed($"Not exported: the book cannot be read as it stands.\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}");
         var pages = TabExport.Pages(book);
         if (tab == null)
         {
-            if (pages.Length != 1) return pages.Length == 0 ? "Not exported: an .md file is a page of the book, and the book has no page." : $"Not exported: say which page with `tab` (the book has {string.Join(", ", pages)}).";
+            if (pages.Length != 1) return Failed(pages.Length == 0 ? "Not exported: an .md file is a page of the book, and the book has no page." : $"Not exported: say which page with `tab` (the book has {string.Join(", ", pages)}).");
             tab = pages[0];
         }
-        if (!TabExport.Tabs(book).Contains(tab)) return $"Not exported: the book has no table, view or page '{tab}'. It has: {string.Join(", ", TabExport.Tabs(book))}.";
+        if (!TabExport.Tabs(book).Contains(tab)) return Failed($"Not exported: the book has no table, view or page '{tab}'. It has: {string.Join(", ", TabExport.Tabs(book))}.");
         bool page = pages.Contains(tab);
         var target = Path.GetFullPath(output ?? TabExport.PathOf(book, path, tab));
         if (!(page ? TabExport.PageKinds : [".csv"]).Any(k => target.EndsWith(k, StringComparison.OrdinalIgnoreCase)))
-            return $"Not exported: '{tab}' is a {(page ? "page: the output must be an .md file (Markdown), .html (one HTML file) or .pdf" : "table, written as its values: the output must be a .csv file")}, not {Path.GetFileName(target)}.";
+            return Failed($"Not exported: '{tab}' is a {(page ? "page: the output must be an .md file (Markdown), .html (one HTML file) or .pdf" : "table, written as its values: the output must be a .csv file")}, not {Path.GetFileName(target)}.");
         var written = TabExport.Write(book, path, tab, target, overwrite, painter: Soro.Charts.ChartPicture.Paint, attachCharts: attachCharts);
-        if (written.Exists != null) return $"Not exported: {Exported.NotOurs(written.Exists)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.";
-        if (written.Path == null) return $"Not exported: {written.Error}";
+        if (written.Exists != null) return Failed($"Not exported: {Exported.NotOurs(written.Exists)} Ask the user whether to write over it (then call again with overwrite: true), or give another output.");
+        if (written.Path == null) return Failed($"Not exported: {written.Error}");
         if (!written.Page) return $"Written: {written.Path} ({written.Rows:N0} rows of '{tab}', as values)";
         string kind = Path.GetExtension(target).ToLowerInvariant() switch { ".pdf" => "PDF", ".html" or ".htm" => "one HTML file, its charts drawn in it", _ => "Markdown" };
         var said = new System.Text.StringBuilder($"Written: {written.Path} (the page '{tab}' as {kind}, what it quotes put in)");
@@ -396,10 +431,10 @@ public static class BookTools
         var folders = await Roots(server, cancel);
         return Reported("soro_editRows", () =>
         {
-            if (!File.Exists(path)) return $"No book at {path}.";
-            var (_, message) = RowEditor.Apply(path, table, [.. changes.Select(c => new RowOp(c.Op, c.Row, c.Column, c.Value, c.Values))],
+            if (!File.Exists(path)) return Failed($"No book at {path}.");
+            var (done, message) = RowEditor.Apply(path, table, [.. changes.Select(c => new RowOp(c.Op, c.Row, c.Column, c.Value, c.Values))],
                 folders == null ? null : file => Outside(file, folders));
-            return message;
+            return done ? message : Failed(message);
         });
     }
 }

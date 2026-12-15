@@ -10,7 +10,9 @@ builder.Logging.AddConsole(o => o.LogToStandardErrorThreshold = LogLevel.Trace);
 builder.Services
     .AddMcpServer(o => o.ServerInstructions = Soro.Mcp.BookTools.Instructions)
     .WithStdioServerTransport()
-    .WithToolsFromAssembly();
+    .WithToolsFromAssembly()
+    // (A call that did not do what it was asked answers with `isError`: see BookTools.Failed.)
+    .WithRequestFilters(f => f.AddCallToolFilter(Soro.Mcp.BookTools.MarkFailures));
 // What is kept of the files books read, not used for long (see MadeFiles).
 _ = Task.Run(Soro.MadeFiles.Sweep);
 await builder.Build().RunAsync();

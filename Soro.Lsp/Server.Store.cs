@@ -45,7 +45,9 @@ public sealed partial class Server
                 _ = rpc.NotifyWithParameterObjectAsync("soro/store/reading", new { uri, read = at, length = reading.Length, rows = reading.Head.RowCount });
             });
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { error = e.Message; }
+        // Whatever stops it is said to the editor (a reading that threw anything else was never taken off `_reading`,
+        // and the grid said "reading" for good: the review of 0.2.0).
+        catch (Exception e) { error = e.Message; }
 
         // (Closed meanwhile: nobody waits for it.)
         if (!_reading.TryRemove(new KeyValuePair<string, Reading>(uri, reading))) { store?.Close(); return; }
