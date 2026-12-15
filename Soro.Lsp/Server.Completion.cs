@@ -40,6 +40,7 @@ public sealed partial class Server
         ("pattern", "of a table from a text file (a log written as text): the regular expression each line is read by, its named groups the columns (pattern \"^(?<時刻>\\S+ \\S+) \\[(?<重さ>\\w+)\\] (?<内容>.*)$\")"),
         ("widths", "of a table from a file of columns at fixed places: how wide each column is (widths 8, 12, 20; a kanji takes two places)"),
         ("names", "of a table from a file whose first line is not the names of its columns: the names (names id, name, amount); the first line is then a row"),
+        ("range", "of a table from a sheet of Excel (from \"成績.xlsx/課題1\"): the cells read, the first row naming the columns (range B3:F40; range B3, to the last that holds anything)"),
         ("note", "what the table is"),
     ];
     static readonly (string Word, string For)[] PairWords =

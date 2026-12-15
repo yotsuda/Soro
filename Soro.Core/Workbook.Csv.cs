@@ -215,9 +215,12 @@ public sealed partial class Workbook
         return made;
     }
 
-    // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern); null: none.
+    // The CSV made of a text file the table reads in a way of its own (columns at fixed places, a pattern, the cells of a
+    // sheet `range` says); null: none.
     static string? TextRows(TableData t, FileInfo file, Action<long, long>? along = null, CancellationToken stop = default) =>
         Database(file) is { } kind ? throw new InvalidDataException($"{file.Name} is a {kind} database, which Soro does not read: export its tables to CSV (sqlite3 {file.Name} -csv -header \"select * from TABLE\" > TABLE.csv) and read those")
+        : t.Decl.Range is { } range ? Sheets.Csv(file.FullName, range)
+        : t.Decl.ColumnNames == null && Sheets.Laid(file.FullName)?.Titled(Packed.Shown(file.FullName) is var shown ? $"{Path.GetFileName(Path.GetDirectoryName(shown))}/{Path.GetFileName(shown)}" : "") is { } titled ? throw new InvalidDataException(titled)
         : t.Decl.Widths is { } widths ? FixedRows.Csv(file, widths, t.Decl.ColumnNames) : t.Decl.Pattern is { } pattern ? PatternRows.Csv(file, pattern, t.Decl.Lines, along, stop, t.Decl.Rest, DatedOf(t, file), [.. t.Decl.Levels, .. t.Decl.Stamps, .. t.Decl.Sections]) : null;
 
     // A file of a database (SQLite: its first bytes say so), which no reader of rows makes sense of: read as CSV, it
@@ -319,11 +322,17 @@ public sealed partial class Workbook
                 if (last) { if (e is FileInfo f) Add(f); }
                 else if (e is DirectoryInfo sub) Walk(sub, i + 1);
                 // (A zip the pattern goes on into, `logs/*.zip/**/*.log`: as a folder.)
-                else if (e is FileInfo zip && Packed.IsZip(zip.Name)) found.AddRange(Packed.Files(zip, parts[(i + 1)..]));
+                // (A workbook too, as a folder of its sheets: `提出/*/成績.xlsx/課題1`.)
+                else if (e is FileInfo zip && (Packed.IsZip(zip.Name) || Sheets.Is(zip.Name) && !Sheets.IsOwner(zip.Name))) found.AddRange(Packed.Files(zip, parts[(i + 1)..]));
             }
         }
-        // (A .gz is what it holds: `*.log*` finds `app.1.log.gz`, and reads `app.1.log`.)
-        void Add(FileInfo f) => found.Add(Packed.IsGz(f.Name) ? Packed.Gz(f) : f);
+        // (A .gz is what it holds: `*.log*` finds `app.1.log.gz`, and reads `app.1.log`. A workbook is its one sheet.)
+        void Add(FileInfo f)
+        {
+            // (Not what Excel writes beside a workbook it has open, `~$成績.xlsx`: no workbook.)
+            if (Sheets.Is(f.Name)) { if (!Sheets.IsOwner(f.Name)) found.AddRange(Packed.Files(f, [])); }
+            else found.Add(Packed.IsGz(f.Name) ? Packed.Gz(f) : f);
+        }
         Walk(new DirectoryInfo(root), first);
         return [.. found.DistinctBy(f => f.FullName, PathComparer)];
     }

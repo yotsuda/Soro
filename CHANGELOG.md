@@ -8,6 +8,14 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[book]` **Workbooks of Excel are read**: a workbook is a folder of its sheets, `from "成績.xlsx/課題1"`, or
+  `from "提出/*/成績.xlsx/課題1"` for one sheet of many workbooks (a workbook of one sheet: `from 成績.xlsx`). A sheet
+  is read from its first row that holds anything; `range B3:F40` under the table says which cells, and a sheet whose
+  first row looks like a title over the table is refused with the `range` to write. A cell is what Excel shows: a
+  formula its value as Excel last calculated it (one no program calculated is read as its formula, so that it is no
+  number), dates, times, lengths of time and percentages by the cell's format, numbers to Excel's 15 digits, errors as
+  Excel writes them. Rows are named by their row of the sheet (`課題1:7`, `line()`). Read only. `soro_inspectFile` on
+  a workbook describes each sheet and writes the `range` that leaves a title and a row of totals out.
 - `[export]` **A page printed to PDF fetches nothing**: a picture written in a page's text as `![](https://…)` was
   fetched by the browser that printed the PDF. The HTML of a page now carries a Content-Security-Policy that lets it
   load nothing from outside it (its charts are drawn in it), for the browser that prints it and for whoever opens it,

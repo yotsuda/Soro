@@ -904,7 +904,8 @@ public static partial class GridEditor
         if (!wb.DataFiles.Contains(file, StringComparer.OrdinalIgnoreCase)) return GridChange.Refuse($"The book does not read {Path.GetFileName(file)}.");
         // (A name under a table is taken out too: every table's lines are looked through.)
         // (Rows of JSON: the first row is the first line of the file, though its grid counts a line of names over it.)
-        string name = $"{wb.FileName(file)}:{(JsonRows.Is(file) ? line - 1 : line)}";
+        // (Of a sheet of Excel, its row of the sheet.)
+        string name = $"{wb.FileName(file)}:{Workbook.PlaceOfGridLine(file, line)}";
         return Named(wb, bookPath, bookText, null, [], name);
     }
 

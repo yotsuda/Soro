@@ -81,7 +81,7 @@ public static partial class BookParser
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
     internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "spans", "readonly", "places", "sig", "mask", "colors", "style"];
-    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
+    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "range", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
     internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note"];
 
     internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
@@ -1055,6 +1055,15 @@ public static partial class BookParser
                     return null;
                 }
 
+                case "range":
+                {
+                    // range B3:F40: the cells of a sheet of Excel that are read (B3 alone: from there to the last that holds anything).
+                    if (table.SourceFile == null) throw new SyntaxException("`range` says which cells of a sheet of Excel are read: it stands under `table NAME from \"BOOK.xlsx/SHEET\"`");
+                    if (table.Range != null) throw new SyntaxException("`range` is said once for a table");
+                    table.Range = Sheets.ReadRange(rest) ?? throw new SyntaxException("write: range B3:F40 (the cells of the sheet, the first row naming the columns), or range B3 (from there to the last row and column that hold anything)");
+                    return null;
+                }
+
                 case "names":
                     if (table.SourceFile == null) throw new SyntaxException("`names` names the columns of a file whose first line does not: it stands under `table NAME from FILE`");
                     if (table.ColumnNames != null) throw new SyntaxException("`names` is said once for a table");
@@ -1405,7 +1414,7 @@ public static partial class BookParser
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "across" or "key" or "widths" or "names" or "join" or "left" or "full" or "where" or "around" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "exclude" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "range" or "names" or "join" or "left" or "full" or "where" or "around" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "day" or "exclude" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };
@@ -1490,8 +1499,10 @@ public static partial class BookParser
         // under the table: see FixedRows). Anything else names a table.
         // Several files, with commas between (`from A.csv, B.csv`): read as one table, one after another.
         // (A database, .db or .sqlite, is a file too: that it is no rows is said where it is read, with what to do.)
-        string[] endings = [.. new[] { ".csv", ".tsv", ".tab", ".txt", ".dat", ".prn", ".db", ".sqlite", ".sqlite3" }.Concat(JsonRows.Endings)];
-        bool IsFile(string name) => endings.Any(end => name.EndsWith(end, StringComparison.OrdinalIgnoreCase));
+        // (A workbook of Excel, .xlsx or .xlsm, and a sheet of one, `成績.xlsx/課題1`: see Sheets.)
+        string[] endings = [.. new[] { ".csv", ".tsv", ".tab", ".txt", ".dat", ".prn", ".db", ".sqlite", ".sqlite3", ".xlsx", ".xlsm" }.Concat(JsonRows.Endings)];
+        bool IsFile(string name) => endings.Any(end => name.EndsWith(end, StringComparison.OrdinalIgnoreCase))
+            || name.Contains(".xlsx/", StringComparison.OrdinalIgnoreCase) || name.Contains(".xlsm/", StringComparison.OrdinalIgnoreCase);
         // Several sources of different shapes, each with a name (`from web.log as web, db.csv as db`): put one
         // under another, with the columns the table says for each (`col 時刻 = web.timestamp, db.日時`).
         // A table of the book is named by its own name when it says none (`from studio, uia, exec`, DESIGN.md §11.102); a

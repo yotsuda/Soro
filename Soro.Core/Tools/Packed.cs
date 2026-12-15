@@ -20,7 +20,7 @@ namespace Soro;
 public static class Packed
 {
     /// <summary>Of the folders: one more, whenever how a file is unpacked into them changes.</summary>
-    const int Version = 1;
+    const int Version = 2;      // (2: the sheets of a workbook, with what is written beside each: §11.228)
 
     const string Prefix = "unpacked-";
 
@@ -55,6 +55,8 @@ public static class Packed
         if (Source(folder) is not { } archive) return path;
         // (A .gz in a zip: the zip's, followed up.)
         archive = Shown(archive);
+        // (A sheet of a workbook: by the sheet's name, `成績.xlsx/課題1`. DESIGN.md §11.228.)
+        if (Sheets.Is(archive)) return Path.Combine(archive, Sheets.Unescape(rest[(cut + 1)..]));
         return IsGz(archive) ? archive : Path.Combine(archive, rest[(cut + 1)..]);
     }
 
@@ -83,7 +85,8 @@ public static class Packed
         var parts = full.Replace('\\', '/').Split('/');
         for (int i = parts.Length; i >= 1; i--)
         {
-            if (!IsZip(parts[i - 1]) && !(i == parts.Length && IsGz(parts[i - 1]))) continue;
+            // (A workbook of Excel is a folder of its sheets; named alone, it is its one sheet.)
+            if (!IsZip(parts[i - 1]) && !Sheets.Is(parts[i - 1]) && !(i == parts.Length && IsGz(parts[i - 1]))) continue;
             var path = string.Join(Path.DirectorySeparatorChar, parts[..i]);
             if (path.EndsWith(':')) continue;
             // (No `*` in the archive's own name: a pattern lists the zips, and goes into each.)
@@ -102,6 +105,7 @@ public static class Packed
     public static FileInfo[] Files(FileInfo archive, string[] rest)
     {
         if (IsGz(archive.Name)) return rest.Length == 0 ? [Gz(archive)] : [];
+        if (Sheets.Is(archive.Name)) return Sheets.Files(archive, rest, Unpacked(archive));
         if (rest.Length == 0) return [];
         var folder = Unpacked(archive);
         var found = new List<FileInfo>();
@@ -143,8 +147,9 @@ public static class Packed
     }
 
     // A file unpacked to its place, when it is not there whole yet (of a known length: that length): written under a name of
-    // its own and moved there, so that two who unpack it at once (two threads, two servers) each find a whole one.
-    static void Unpack(string target, long length, Action<string> write)
+    // its own and moved there, so that two who unpack it at once (two threads, two servers) each find a whole one. (What the
+    // writer wrote beside it, at its name with MadeFiles.Beside after it, is moved first: where the file is, that is too.)
+    internal static void Unpack(string target, long length, Action<string> write)
     {
         lock (Making.GetOrAdd(target, _ => new object()))
         {
@@ -154,10 +159,11 @@ public static class Packed
             try
             {
                 write(temp);
+                if (File.Exists(temp + MadeFiles.Beside)) File.Move(temp + MadeFiles.Beside, target + MadeFiles.Beside, overwrite: true);
                 File.Move(temp, target, overwrite: true);
             }
-            catch (IOException) when (File.Exists(target)) { Delete(temp); }
-            catch { Delete(temp); throw; }
+            catch (IOException) when (File.Exists(target)) { Delete(temp); Delete(temp + MadeFiles.Beside); }
+            catch { Delete(temp); Delete(temp + MadeFiles.Beside); throw; }
         }
     }
 

@@ -212,6 +212,11 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   Nothing is unpacked by hand: what a book reads is unpacked once beside the files Soro makes, and again only when the
   archive changes. Rows are named by their place in the archive (`case.zip/logs/Robot.log:120`). `soro inspect
   case.zip` answers as of a folder. Read only.
+- **Sheets of Excel workbooks** (`.xlsx`, `.xlsm`): a workbook is a folder of its sheets (`from "成績.xlsx/課題1"`,
+  `from "提出/*/成績.xlsx/課題1"`), each sheet a table from its first row that holds anything, or the cells
+  `range B3:F40` says. A cell is what Excel shows (a formula's value, dates and times and `%` by the format, numbers to
+  15 digits, `#DIV/0!` as written); a title over the table is refused with the `range` to write; rows are named by
+  their row of the sheet (`課題1:7`). `soro inspect 成績.xlsx` describes each sheet. Read only.
 - **Text in a formula**: `text`, `number`, `date`, `datetime` (with a format), `len`, `trim`, `lower`,
   `upper`, `left`, `right`, `mid`, `replace`, `match` (a regular expression). A time is written
   `2027-01-05 10:00:00` as well as with a `T`.

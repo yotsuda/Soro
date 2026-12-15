@@ -33,8 +33,8 @@ public sealed partial class Workbook
             foreach (var file in table.Files)
             {
                 if (!Names(said, file)) continue;
-                bool headless = Headless(table, file);
-                int row = RowAtLine(table, file, headless ? n : n - 1);
+                int line = LineOfPlace(table, file, n);
+                int row = line < 0 ? -1 : RowAtLine(table, file, line);
                 if (row >= 0) rows.Add(row);
             }
         }
@@ -135,7 +135,7 @@ public sealed partial class Workbook
         for (int r = 0; r < table.RowCount; r++)
         {
             var (under, at, _) = Under(table, r);
-            if (under == null || RowPlace(under, at) is not var (path, line) || (Headless(under, path) ? line : line + 1) != n || !Names(file, path)) continue;
+            if (under == null || RowPlace(under, at) is not var (path, line) || PlaceLine(under, path, line) != n || !Names(file, path)) continue;
             found.Add((r, path));
         }
         return found.Select(f => f.File).Distinct(StringComparer.OrdinalIgnoreCase).Count() switch
@@ -167,7 +167,7 @@ public sealed partial class Workbook
     {
         var (table, at, _) = Under(t, row);
         if (table == null || RowPlace(table, at) is not var (file, line)) return null;
-        return $"{FileName(file)}:{(Headless(table, file) ? line : line + 1)}";
+        return $"{FileName(file)}:{PlaceLine(table, file, line)}";
     }
 
     /// <summary>
@@ -176,6 +176,27 @@ public sealed partial class Workbook
     /// line under it is.
     /// </summary>
     internal static bool Headless(TableData table, string file) => table.Decl.Pattern != null || JsonRows.Is(file) || table.Decl.Widths != null && table.Decl.ColumnNames != null;
+
+    /// <summary>
+    /// The line a place names (`db.csv:3`, `成績.xlsx/課題1:7`) of a row that starts on a line of the file read (from 0): of a CSV
+    /// file, that line from 1 (the line of names is 1); of a text whose first line is a row (<see cref="Headless"/>), the
+    /// line from 0 (so that the first row is 1); of a sheet of Excel, its row of the sheet (DESIGN.md §11.228).
+    /// </summary>
+    internal static int PlaceLine(TableData table, string file, int line) =>
+        Sheets.Laid(table.Made.GetValueOrDefault(file) ?? file) is { } sheet ? sheet.Row(line) : Headless(table, file) ? line : line + 1;
+
+    /// <summary>The line (from 0) of the file read that a place's line names (<see cref="PlaceLine"/> the other way); -1: none.</summary>
+    internal static int LineOfPlace(TableData table, string file, int n) =>
+        Sheets.Laid(table.Made.GetValueOrDefault(file) ?? file) is { } sheet ? sheet.Line(n) : Headless(table, file) ? n : n - 1;
+
+    /// <summary>
+    /// The line of a file's own grid (from 1, its line of names 1) that a place's line names, of a file read by itself: of rows
+    /// of JSON, one more; of a sheet of Excel, the line its row is set out on. -1: none.
+    /// </summary>
+    public static int GridLine(string file, int n) => Sheets.Laid(file) is { } sheet ? sheet.Line(n) is >= 0 and var line ? line + 1 : -1 : JsonRows.Is(file) ? n + 1 : n;
+
+    /// <summary>The line a place names of a line of a file's own grid (from 1): <see cref="GridLine"/> the other way.</summary>
+    public static int PlaceOfGridLine(string file, int line) => Sheets.Laid(file) is { } sheet ? sheet.Row(line - 1) : JsonRows.Is(file) ? line - 1 : line;
 
     /// <summary>
     /// A file the book reads, as a `mark at` line names it: by its name alone, or, when the book reads another of that
@@ -242,7 +263,7 @@ public sealed partial class Workbook
             string said = place[..colon].Replace('\\', '/');
             foreach (var file in DataFiles)
                 if (Names(said, file))
-                    yield return (file, JsonRows.Is(file) ? n + 1 : n, name);
+                    if (GridLine(file, n) is >= 0 and var line) yield return (file, line, name);
         }
     }
 

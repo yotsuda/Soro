@@ -343,6 +343,7 @@ public static class Inspector
     {
         try
         {
+            if (Sheets.Is(archive.Name)) return OfWorkbook(archive, inside);
             if (Packed.IsGz(archive.Name))
             {
                 var held = Packed.Gz(archive);
@@ -364,6 +365,40 @@ public static class Inspector
 
         static string Said(string text, string copy, string shown) =>
             text.Replace(copy, shown).Replace(copy.Replace('\\', '/'), shown.Replace('\\', '/'));
+    }
+
+    // A workbook of Excel: its sheets, each as the table a book reads of it (DESIGN.md §11.228). Of each, what is read: the
+    // cells `range` says when a title stands over the table or rows of totals under it (so that the start written reads
+    // the table alone), how many formulas no program calculated, and how many cells are errors.
+    static string OfWorkbook(FileInfo workbook, string[] inside)
+    {
+        var sheets = Packed.Files(workbook, inside.Length == 0 ? ["*"] : inside);
+        if (sheets.Length == 0) return $"No sheet of {workbook.Name} is named {string.Join('/', inside)}.";
+        var sb = new StringBuilder();
+        if (inside.Length == 0 || sheets.Length > 1)
+        {
+            sb.AppendLine($"{workbook.Name}: a workbook of Excel, {sheets.Length} {(sheets.Length == 1 ? "sheet" : "sheets")} ({string.Join(", ", sheets.Select(s => Sheets.Unescape(s.Name)))}). Each is a table of its own: `table <name> from \"{workbook.Name}/SHEET\"`. Read only.");
+            sb.AppendLine();
+        }
+        foreach (var sheet in sheets.Take(MostCompared))
+        {
+            var name = $"{workbook.Name}/{Sheets.Unescape(sheet.Name)}";
+            var laid = Sheets.Laid(sheet.FullName);
+            var range = laid?.Suggested;
+            var csv = range != null ? Sheets.Csv(sheet.FullName, Sheets.ReadRange(range)!) : sheet.FullName;
+            var said = Describe(csv).Replace(csv, name).Replace(csv.Replace('\\', '/'), name).Replace(Path.GetFileName(csv), name);
+            // (The lines the description counts are those of the CSV made of the sheet, not its rows: a book names a row by its row of the sheet.)
+            said = Regex.Replace(said, @" \(lines? [^)]*\)", "");
+            said = Regex.Replace(said, @"^(table <name> from )(.*)$", m => $"{m.Groups[1].Value}\"{name}\"" + (range != null ? $"\n  range {range}" : ""), RegexOptions.Multiline);
+            if (range != null && laid != null)
+                sb.AppendLine($"! read as `range {range}`: {(laid.TableAt != null ? $"row {laid.Top} names fewer than half of the columns under it (a title over the table)" : "")}{(laid.TableAt != null && laid.TableEnd != null ? ", and " : "")}{(laid.TableEnd != null ? $"the rows under row {Sheets.ReadCell(laid.TableEnd)!.Value.Row} do (a row of totals, a note): they are left out" : "")}. Without `range`, the sheet is read from row {laid.Top}.");
+            if (laid is { Uncalculated: > 0 }) sb.AppendLine($"! {(laid.Uncalculated == 1 ? "1 formula holds" : $"{laid.Uncalculated} formulas hold")} no value: no program calculated it since it was written (open the workbook in Excel and save it). It is read as its formula, `=SUM(B2:B9)`, which is no number.");
+            if (laid is { Errors: > 0 }) sb.AppendLine($"! {(laid.Errors == 1 ? "1 cell is an error" : $"{laid.Errors} cells are errors")} of Excel (#DIV/0!, #N/A, …): read as written, no number.");
+            sb.AppendLine(said.TrimEnd());
+            sb.AppendLine();
+        }
+        if (sheets.Length > MostCompared) sb.AppendLine($"The other {sheets.Length - MostCompared} sheets were not looked at: name one, {workbook.Name}/SHEET.");
+        return sb.ToString().TrimEnd();
     }
 
     static string? Several(string path)
