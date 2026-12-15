@@ -18,6 +18,10 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[mcp]` `soro_query` marks every question it could not answer an error (`isError`): a column or table that is not
   there, a condition it cannot read, a way of writing it refuses, an expression that comes to an error of the book
   (SR1xx, SR2xx); the reason is the answer as before. A row condition that comes to an error of the data is an answer.
+  `soro_explain` likewise, of a cell it could not explain (a table, row, column or value not there), and a table not
+  there is said as `unknown table` there too.
+- `[cli]` `soro query` and `soro explain` end with 1 when what was asked could not be answered, the reason on standard
+  error (they ended with 0, the reason on standard output, as if it were the answer).
 - `[cli]` `[vscode]` **A book of a folder, with no AI**: `soro new FOLDER` writes the book to start from beside the
   folder (never in it, never over a book), its paths named from there, calculates it and shows its overview; of one
   file, a book of the table that reads it. In VS Code, right-click a folder: New Soro Book of This Folder. `soro inspect`

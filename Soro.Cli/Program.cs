@@ -13,7 +13,8 @@ const string usage = """
     soro explain BOOK.soro CELL         how one cell got its value: 明細["設計"].金額
     soro query BOOK.soro QUERY          rows (明細 where 金額 > 100万円) or an expression (sum(明細.金額))
                                         (both with --in NAME: in the book as a scenario or a test has it;
-                                        query with --places: each row with where it is written, db.csv:3)
+                                        query with --places: each row with where it is written, db.csv:3;
+                                        one not answered says why on the errors and ends with 1)
     soro inspect FILE.csv              what each column of a CSV file holds (or "FOLDER/*.log": the files a pattern finds, together;
                                         or a FOLDER: its files by their kinds, and a book to start from that reads them all)
     soro new FOLDER [BOOK.soro]         write that book to start from, beside the folder (FOLDER.soro), then calculate it
@@ -202,8 +203,14 @@ try
             if (other == null) { Console.Error.WriteLine(wrong); return 1; }
             asked = other;
         }
-        Console.WriteLine(args[0] == "explain" ? asked.Explain(given[1]) : asked.Query(given[1], places: said.ContainsKey("--places")));
-        return 0;
+        // (One not answered says why on the errors, and ends with 1, as soro_query marks it an error: a script or CI that
+        // asks a question tells it from an answer. §11.236.)
+        var unanswered = new System.Runtime.CompilerServices.StrongBox<bool>();
+        Workbook.NotAnswered.Value = unanswered;
+        string answer = args[0] == "explain" ? asked.Explain(given[1]) : asked.Query(given[1], places: said.ContainsKey("--places"));
+        Workbook.NotAnswered.Value = null;
+        (unanswered.Value ? Console.Error : Console.Out).WriteLine(answer);
+        return unanswered.Value ? 1 : 0;
     }
 
     return 2;
