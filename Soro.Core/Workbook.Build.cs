@@ -2221,6 +2221,9 @@ public sealed partial class Workbook
             : null;
         if (master != null)
         {
+            // (Every row of the table pointed to, read so: noted, as nothing else may read it. A source of no rows read no
+            // cell that points there, and the groups of a pivot made before kept a row taken out of that table since.)
+            Note(master.Rows);
             var all = Enumerable.Range(0, master.RowCount).Select(i => (Value)new RowValue(master.Name, i)).ToList();
             all.AddRange(values.Where(v => v is not RowValue));
             values = all;
