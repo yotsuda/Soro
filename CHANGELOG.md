@@ -49,6 +49,9 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[book]` **`exclude COLUMN where CONDITION "WHY"`** under a table: those cells of the file are left out of every
   calculation (an aggregate of the column leaves them out), shown struck through with their value, and said with why
   (SR273); the file is not changed. A scenario with `exclude none` uses them again. To Excel, written empty, with a note.
+- `[book]` **`places NAME N`, `sig NAME N`**: a column (under its table) or a value (at the margin) shown with so many
+  places or significant figures, `9.00`, `0.0350`; calculated as it is, and to Excel as its number format. In a page,
+  **`{{ g ± gの誤差 }}`**: `9.794 ± 0.035 m/s²`, the uncertainty to two significant figures and the number to its place.
 - `[mcp]` `soro_query` answers several expressions with commas between them (`傾き, g`). The claims of the texts
   are counted when an answer showed only the lines that changed.
 - `[mcp]` **`soro_editRows` took out the next row too** when the same row was deleted twice in a call (and more

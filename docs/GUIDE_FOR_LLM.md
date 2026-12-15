@@ -104,6 +104,7 @@ At the left edge:
 | `zone +09:00` | the zone the times are told in: those written without one are of it, those written with another are moved to it: 3.3 |
 | `times "MM-dd HH:mm:ss"`, `spans "d日h時間m分s秒"` | how a quote says a time, and a length of time: 3.5 |
 | `readonly` | no cell is changed from the preview (under a table: that table's) |
+| `places NAME N`, `sig NAME N` | a value shown with N places after the point, or N significant figures (`sig g 4`: 9.794 m/s²). Under a table or a pivot, of its columns (`places T 3`: 0.900 s; `sig 濃度 3`: 52.1, 5.21, 0.0350). Shown so, calculated as it is; to Excel as its number format |
 | `solve NAME` | values to be found, by soro_solve: section 7 |
 | `scenario NAME`, `test WORDS` | the book with other values; what it must come to: section 8 |
 
@@ -412,6 +413,7 @@ number, a time or a length copied from a table.
 | the rows of a table | `{{ 明細 }}`, `{{ 明細 where 金額 > 100万円 }}` |
 | some of its columns, in this order | `{{ 明細 show 品目, 金額 where 金額 > 100万円 }}` |
 | a formula as a column, named or not | `{{ 明細 show 時刻, left(内容, 200), n = len(内容) }}` |
+| a number with its uncertainty | `{{ g ± gの誤差 }}`: `9.794 ± 0.035 m/s²`, the uncertainty to two significant figures, the number to its place, the unit once |
 | a heading of any words, of rows listed | `{{ 振り子 show "糸の長さ L / m" = text(L, "0.00"), "T² / s²" = T2 }}` |
 | what adds the rows up, alone: one row | `{{ 明細 show 件数 = count(), 合計 = sum(金額) where 金額 > 100万円 }}` |
 | the largest, the first few | `sort 金額 desc` and `top 5` after it, as under a table |

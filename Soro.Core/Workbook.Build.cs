@@ -705,6 +705,7 @@ public sealed partial class Workbook
 
         CheckMarks();
         SayExcluded();
+        SayDigits();
         CountSecrets();
         CountCut();
         SayCutSearches();

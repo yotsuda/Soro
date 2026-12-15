@@ -232,6 +232,8 @@ public sealed class TableDecl(string name, Statement at)
     public List<MarkDecl> Marks { get; } = [];
     /// <summary>`exclude COLUMN, … where CONDITION "WHY"`: cells of the file left out of every calculation. DESIGN.md §11.201.</summary>
     public List<ExcludeDecl> Excludes { get; } = [];
+    /// <summary>`places 平均 2`, `sig 元濃度 3`: how many digits its columns are shown with, by name.</summary>
+    public Dictionary<string, DigitsDecl> Digits { get; } = [];
 
     /// <summary>A `pivot`: its rows are the values of <see cref="PivotRows"/>, its columns those of <see cref="PivotCols"/>.</summary>
     public bool IsPivot { get; set; }
@@ -451,6 +453,13 @@ public sealed class ScenarioDecl(string name, Statement at)
     public bool KeepExcluded { get; set; }
 }
 
+/// <summary>
+/// `places NAME N` (so many places after the point) or `sig NAME N` (so many significant figures): how a column or a
+/// value is shown, `9.00` and `0.0350`. How it is shown, not what it is: what it calculates with is the number as it is.
+/// DESIGN.md §11.202.
+/// </summary>
+public sealed record DigitsDecl(int N, bool Sig, Statement At);
+
 /// <summary>`exclude COLUMN, … where CONDITION "WHY"` under a table.</summary>
 public sealed record ExcludeDecl(List<string> Columns, Formula Condition, string Reason, Statement At);
 
@@ -548,6 +557,9 @@ public static class ChartLooks
 
 public sealed class BookDecl
 {
+    /// <summary>`places g 2`, `sig g 3` at the margin: how many digits its values are shown with, by name. DESIGN.md §11.202.</summary>
+    public Dictionary<string, DigitsDecl> Digits { get; } = [];
+
     /// <summary>
     /// The columns whose `col` line could not be read, by table: what speaks of one is not said again (`'タイムアウト' has
     /// no column '区間'` beside the finding of the line itself: one mistake, one finding. DESIGN.md §11.111).
@@ -559,8 +571,6 @@ public sealed class BookDecl
     /// them (a row of a file is the same row whichever table shows it). A mark by a condition stands under its table.
     /// </summary>
     public List<MarkDecl> Marks { get; } = [];
-    /// <summary>`exclude COLUMN, … where CONDITION "WHY"`: cells of the file left out of every calculation. DESIGN.md §11.201.</summary>
-    public List<ExcludeDecl> Excludes { get; } = [];
     /// <summary>`times "MM-dd HH:mm:ss"` at the margin: how a time is written where a text quotes one alone. Null: as everywhere.</summary>
     public string? Times { get; set; }
     /// <summary>`spans "d日h時間m分s秒"` at the margin: the words a length of time is said with where a text quotes one (days, hours, minutes, seconds), its two largest parts as ever. Null: d, h, min, s.</summary>

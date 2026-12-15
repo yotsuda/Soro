@@ -80,9 +80,9 @@ public static partial class BookParser
     // The words a line starts with, at the margin, under a table and under a pivot: what a finding about another word
     // lists (the editor offers the same, each with what it is for; a test holds the two together. DESIGN.md §11.120).
     internal static readonly string[] FitWords = ["y", "x", "where", "weight", "through origin", "by", "note"];
-    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "spans", "readonly", "mask", "colors", "style"];
-    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
-    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mask", "note"];
+    internal static readonly string[] MarginWords = ["book", "table", "pivot", "pair", "fit", "view", "chart", "page", "value", "check", "warn", "mark", "solve", "scenario", "test", "folder", "zone", "times", "spans", "readonly", "places", "sig", "mask", "colors", "style"];
+    internal static readonly string[] TableWords = ["key", "col", "where", "sort", "top", "join", "left join", "full join", "show", "hide", "total", "check", "warn", "mark", "exclude", "places", "sig", "mask", "readonly", "stripes", "note", "names", "widths", "format", "pattern", "lines", "rest", "day", "zone", "time", "around", "begin", "find", "end", "level"];
+    internal static readonly string[] PivotWords = ["rows", "across", "cell", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "places", "sig", "mask", "note"];
 
     internal static readonly string[] PairWords = ["by", "start", "end", "gap", "time", "col", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note"];
 
@@ -685,6 +685,9 @@ public static partial class BookParser
                     if (rest.Length > 0) throw new SyntaxException("`readonly` stands alone: at the margin for every table of the book, under a table for that one");
                     book.ReadOnly = true;
                     return null;
+                case "places" or "sig":
+                    Digits(keyword, rest, s, book.Digits);
+                    return null;
                 case "mask":
                     // `mask secrets`, of the whole book. (A column is one of a table's: it is masked there. DESIGN.md §11.121.)
                     if (rest != "secrets") throw new SyntaxException("at the margin only `mask secrets` is written (what looks like a secret is hidden in the whole book); a column is masked under its table: mask COLUMN");
@@ -1044,6 +1047,10 @@ public static partial class BookParser
                     return col;
                 }
 
+                case "places" or "sig":
+                    Digits(keyword, rest, s, table.Digits);
+                    return null;
+
                 case "total":
                     foreach (var total in Names(rest))
                     {
@@ -1349,6 +1356,19 @@ public static partial class BookParser
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };
+
+    // `places 平均 2, T 3`, `sig 元濃度 3`: how many digits each is shown with (DESIGN.md §11.202). Said once for a name.
+    static void Digits(string keyword, string rest, Statement s, Dictionary<string, DigitsDecl> into)
+    {
+        bool sig = keyword == "sig";
+        string how = sig ? "write: sig NAME N, … (shown with N significant figures: sig 元濃度 3 shows 52.1 and 5.21)" : "write: places NAME N, … (shown with N places after the point: places T 3 shows 1.674 and 0.900)";
+        foreach (var part in rest.Split(',').Select(p => p.Trim()))
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(part, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+(\d+)$");
+            if (!m.Success || !int.TryParse(m.Groups[2].Value, out int n) || n > 15 || sig && n == 0) throw new SyntaxException(how + (m.Success ? " (N from " + (sig ? "1" : "0") + " to 15)" : ""));
+            if (!into.TryAdd(m.Groups[1].Value, new DigitsDecl(n, sig, s))) throw new SyntaxException($"how '{m.Groups[1].Value}' is shown is said once: `places` or `sig`, on one line");
+        }
+    }
 
     // The words of a line: its keyword (`-` for a row) and what follows it.
     static (string Keyword, string After) Words(string raw)

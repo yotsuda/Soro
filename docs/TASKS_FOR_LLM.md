@@ -716,7 +716,9 @@ result with its error, and what does not fit said.
 5. Read off a line beyond its points, the number comes with SR309: say in the report that it is
    extrapolated, or ask for a measurement further out.
 6. A `kind scatter` with `fit NAME` under it, `xlabel` and `ylabel` with the units, and a `page` that
-   quotes the line (`{{ 直線 }}`), the result (`{{ g }} ± {{ gの誤差 }}`) and the chart. A table quoted
+   quotes the line (`{{ 直線 }}`), the result (`{{ g ± gの誤差 }}`: 9.794 ± 0.035 m/s², its digits from the
+   uncertainty) and the chart. Digits of a column or a value: `places T 3` (0.900 s), `sig 濃度 3` (52.1, 0.0350);
+   not `text(…, "0.000")`, which makes a text of it and drops its unit. A table quoted
    is headed as the report wants it, `{{ 振り子 show "糸の長さ L / m" = text(L, "0.00"), "T² / s²" = T2 }}`.
    What leaving a measurement out changes: a `scenario` with the switch the other way, and in the page
    `{{ g in 外れ値も入れた場合 }}`. A number in the page is quoted, not typed (SR268, SR270, SR272); one

@@ -21,6 +21,8 @@ public sealed partial class Server
         ("stripes", "the shade of every other row: gray, blue, green, orange, violet or off"),
         ("readonly", "the cells of the table are not changed from the preview of the book"),
         ("exclude", "cells of the file left out of every calculation, with why: exclude 二回目 where 長さ = 70cm \"数え間違い\" (shown struck through; a scenario with `exclude none` uses them again)"),
+        ("places", "how many places after the point a column is shown with: places T 3 (0.900 s, 1.674 s)"),
+        ("sig", "how many significant figures a column is shown with: sig 濃度 3 (52.1, 5.21, 0.0350)"),
         ("mark", "rows that are bookmarked: by a condition (mark 内容 has \"timeout\"), or by a key (mark at \"設計\"); the preview shows them alone or with the rows about them"),
         ("top", "of a table made from another: only the first so many rows, after sort (top 20)"),
         ("mask", "kept out of what is shown (report, answers, preview): mask secrets (what looks like a token or a password in any cell), or mask COLUMN (that column whole)"),
@@ -60,6 +62,7 @@ public sealed partial class Server
         ("total", "columns to add up in a row at the bottom"), ("where", "only the rows of the table this holds for"),
         ("sort", "the order its rows are listed in (sort n desc); it is then shown flat, not as an outline"), ("top", "only the first so many rows are listed, after sort (top 20)"),
         ("mask", "kept out of what is shown: mask secrets, or mask COLUMN"),
+        ("places", "how many places after the point a column is shown with: places 平均 2"), ("sig", "how many significant figures a column is shown with: sig 平均 3"),
         ("check", "what must hold for every row"), ("warn", "what should hold for every row: a warning when it does not"), ("show", "the columns shown, in this order"), ("hide", "columns not shown"), ("note", "what the pivot is"),
     ];
     static readonly (string Word, string For)[] FitWords =
@@ -113,6 +116,7 @@ public sealed partial class Server
         ("colors", "colors NAME: what the charts of the book are drawn in (standard, or a set of Kakiwari's: paper, ocean, night…)"),
         ("style", "style NAME: the shapes the charts of the book are drawn with (standard, soft, sharp, fine)"),
         ("readonly", "no table of the book is changed from its preview (under a table: that one)"),
+        ("places", "how many places after the point a value is shown with: places g 3"), ("sig", "how many significant figures a value is shown with: sig g 3"),
         ("folder", "folder \"C:/logs\": the folder the files a table names (from …) are found in, when their path is not whole"),
         ("zone", "zone +09:00: the zone of the book's times that are written without one (each table may say its own)"),
         ("spans", "spans \"d日h時間m分s秒\": the words a length of time is said with where a text quotes one (5分24秒 for 5min 24s)"),

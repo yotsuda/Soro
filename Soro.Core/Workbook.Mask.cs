@@ -194,7 +194,8 @@ public sealed partial class Workbook
     /// <summary>The same of a value of a column of a table (a cell of one laid out otherwise: a view, a pivot's outline).</summary>
     public string Shown(TableData t, Value v, Column c)
     {
-        var text = Format(v);
+        // (So many digits, when the table says: `places T 3`. DESIGN.md §11.202.)
+        var text = DigitsOf(t, c) is { } digits && WithDigits(v, digits) is { } with ? with : Format(v);
         if (text.Length > 0 && v is not ErrorValue && (Masks(t, c) || v is TextValue && GivesMasked(t, c))) return Masked;
         return MaskOf(t).Secrets ? WithoutSecrets(text) : text;
     }
@@ -238,7 +239,8 @@ public sealed partial class Workbook
     {
         // (A row is named by its key, which may be masked: `first(log)` of a table keyed by `pin`. 2nd code review, H.)
         if (v is RowValue row && Of(row) is { } rows && MaskOf(rows).Columns.Count > 0) return LabelShown(rows, row.Row);
-        var text = Format(v);
+        // (A value the book says the digits of, `sig g 3`, by its name. DESIGN.md §11.202.)
+        var text = of != null && Decl.Digits.Count > 0 && Decl.Digits.GetValueOrDefault(of.Trim()) is { } digits && WithDigits(v, digits) is { } with ? with : Format(v);
         return text.Length > 0 && v is not ErrorValue && of != null && ReadsMasked(of, v, t) ? Masked : Hidden(text);
     }
 

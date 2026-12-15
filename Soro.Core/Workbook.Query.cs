@@ -1392,6 +1392,19 @@ public sealed partial class Workbook
             return code ? $"⚠ {{{{ {question.Replace('`', '\'')} }}}}: {Plain(why)}" : $"⚠ `{{{{ {question.Replace('`', '\'')} }}}}`: {Plain(why)}";
         }
         if (question.Length == 0) return Failed("nothing is asked: write a table, a table with its columns (`TABLE show A, B`) or with `where`, or an expression");
+        // `{{ g ± gの誤差 }}`: a number with its uncertainty, each to the digits the uncertainty tells (DESIGN.md §11.202).
+        // (Two `text(…, "0.000")` and the unit typed after them: the digits chosen by hand twice, and not again when the
+        // uncertainty changed. Soro-Lab F0029.)
+        if (TopLevel(written, "±") is > 0 and var pm && !Regex.IsMatch(written, @"^check\s"))
+        {
+            Formula valueSaid, errorSaid;
+            try { (valueSaid, errorSaid) = (ExprParser.Parse(written[..pm]), ExprParser.Parse(written[(pm + 1)..])); }
+            catch (SyntaxException ex) { return Failed(ex.Message); }
+            var (measured, spread) = (Eval(valueSaid.Root, new Ctx(null, 0, null, valueSaid, null)), Eval(errorSaid.Root, new Ctx(null, 0, null, errorSaid, null)));
+            if ((measured as ErrorValue ?? spread as ErrorValue) is { } bad) return Failed($"error {bad.Code}: {bad.Message}");
+            var (both, notBoth) = PlusMinus(measured, spread);
+            return both != null ? (code ? both : Regex.Replace(both, @"[\\`*_\[\]<|]", @"\$0")) : Failed(notBoth!);
+        }
         // `{{ g in 外れ値も入れた場合 }}`: what it is in a scenario of the book, as a question asks with `in` (a page could
         // not say "without leaving it out, g is 9.87", and gave the number to no reader. Soro-Lab F0033). By the name of
         // a scenario; `長さ in m`, of a unit, is not one.

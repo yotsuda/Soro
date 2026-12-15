@@ -126,7 +126,9 @@ public static partial class XlsxExport
                     var value = wb.GetCell(t, r, column);
                     if (columnFormulas[c] != null) formulaCount++;
                     if (rounded[c] == null && value is NumberValue n && Workbook.PastExcelDigits(n.N)) rounded[c] = n.N.ToString(CultureInfo.InvariantCulture);
-                    return Cell.Of(wb, value, formats[c], columnFormulas[c]);
+                    // (Of significant figures: the places depend on the number, so each cell its own format. §11.202.)
+                    int style = Workbook.DigitsOf(t, column) is { Sig: true } sig && value is NumberValue sn ? styles.For(DigitsFormat(sn, sig)) : formats[c];
+                    return Cell.Of(wb, value, style, columnFormulas[c]);
                 }));
             }
             // (Cells the book leaves out, `exclude`: written empty, so that what Excel calculates is what Soro does; said
@@ -261,8 +263,22 @@ public static partial class XlsxExport
     // ---- how a column's cells are shown ----
 
     // The number format of a column, from its first value: a unit after the number, a percentage, a date.
+    // The number format of so many digits (`places T 3`: 0.000; `sig 濃度 3` of 0.03495: 0.0350), with the unit after it.
+    static string DigitsFormat(NumberValue n, Syntax.DigitsDecl d)
+    {
+        string digits = Workbook.WithDigits(n with { Unit = Unit.None, Percent = false, N = n.Percent ? n.N * 100 : n.N }, d)!;
+        int point = digits.IndexOf('.');
+        int places = point < 0 ? 0 : digits.Length - point - 1;
+        string pattern = "#,##0" + (places > 0 ? "." + new string('0', places) : "");
+        return n.Percent ? pattern + "%" : n.Unit.IsNone || n.Unit.IsAny ? pattern : pattern + $"\" {n.Unit.ToString().Replace("\"", "")}\"";
+    }
+
     static string? Format(Workbook wb, TableData t, Column c)
     {
+        // (So many places after the point, when the table says: as Soro shows it. DESIGN.md §11.202.)
+        if (Workbook.DigitsOf(t, c) is { Sig: false } places)
+            for (int r = 0; r < Math.Min(t.RowCount, 200); r++)
+                if (wb.GetCell(t, r, c) is NumberValue n) return DigitsFormat(n, places);
         Value? first = null;
         bool whole = true;
         for (int r = 0; r < Math.Min(t.RowCount, 200); r++)
