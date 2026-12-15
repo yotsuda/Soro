@@ -485,12 +485,29 @@ public static partial class BookParser
                             if (keyword == "title") chart.Title = said; else if (keyword == "xlabel") chart.XLabel = said; else chart.YLabel = said;
                             break;
                         }
+                        // (Where an axis begins: a line through the origin is shown to pass through it. Soro-Lab F0044.)
+                        case "xmin" or "ymin":
+                        {
+                            if (!decimal.TryParse(rest.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var least))
+                                throw new SyntaxException($"write: {keyword} NUMBER (where the axis begins, as a number of what it shows without its unit: {keyword} 0)");
+                            if (keyword == "xmin") chart.XMin = least; else chart.YMin = least;
+                            break;
+                        }
+                        // (What each thing drawn is called: its column's name, `T二乗`, was the legend. Soro-Lab F0044.)
+                        case "legend":
+                        {
+                            var said = SplitOutside(rest, ',').Select(p => p.Trim()).ToList();
+                            if (said.Count == 0 || said.Any(p => p.Length < 2 || p[0] != '"' || p[^1] != '"'))
+                                throw new SyntaxException("write: legend \"NAME\", \"NAME\" (what each thing drawn is called, in the order of `y`, then `line`, then `fit`)");
+                            chart.Legend.AddRange(said.Select(p => p[1..^1].Replace("\"\"", "\"")));
+                            break;
+                        }
                         case "colors": chart.Colors = ChartLooks.Named("colors", rest); break;
                         case "style": chart.Style = ChartLooks.Named("style", rest); break;
                         // (`line タイムアウト`: a kind and what it draws on one line. Said as two, written out: DESIGN.md §11.110.)
                         default: throw new SyntaxException(ChartDecl.Kinds.Contains(keyword)
                             ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : " (and `y COLUMN, …` under it, or without it every column of numbers is drawn)")}"
-                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, title, xlabel, ylabel, colors, style, note)");
+                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, title, xlabel, ylabel, xmin, ymin, legend, colors, style, note)");
                     }
                 }
                 else if (_current is FitDecl fit)

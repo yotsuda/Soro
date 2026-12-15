@@ -681,4 +681,9 @@ public sealed class ChartDecl(string name, string source, Statement at)
     public string? Title { get; set; }
     public string? XLabel { get; set; }
     public string? YLabel { get; set; }
+    /// <summary>`xmin 0`, `ymin 0`: where the axis begins at most (it runs further when the numbers do). DESIGN.md §11.200.</summary>
+    public decimal? XMin { get; set; }
+    public decimal? YMin { get; set; }
+    /// <summary>`legend "測定値", "最小二乗直線"`: what each of the things drawn is called, in the order they are drawn.</summary>
+    public List<string> Legend { get; } = [];
 }

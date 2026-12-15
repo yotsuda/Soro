@@ -75,6 +75,55 @@ public class ChartPictureTests
                 }
     }
 
+    const string Pendulum = """
+        table 振り子
+          key L
+          col L : m
+          col T2 : s2
+          - 0.2, 0.81
+          - 0.4, 1.62
+          - 0.6, 2.43
+          - 0.8, 3.24
+
+        fit 直線 from 振り子
+          y T2
+          x L
+
+        chart 図 from 振り子
+          kind scatter
+          x L
+          y T2
+          fit 直線
+        """;
+
+    [Fact]
+    public void Xmin_ymin_and_legend_begin_the_axes_and_name_what_is_drawn()
+    {
+        var wb = new Workbook(Pendulum + "\n  xmin 0\n  ymin 0\n  legend \"測定値\", \"最小二乗直線\"\n", TestDirs.New());
+        Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
+        var c = Assert.Single(wb.Charts);
+        Assert.Equal(["測定値", "最小二乗直線"], c.Series.Select(s => s.Name));
+        Assert.Equal(["最小二乗直線"], c.Lined);
+        Assert.Equal((0.0, 0.0), (c.XMin, c.YMin));
+        var made = ChartPicture.Draw(c);
+        foreach (var said in new[] { "測定値", "最小二乗直線" }) Assert.Contains(said, made.Svg);
+        Assert.DoesNotContain(">直線<", made.Svg);
+        // (Along the bottom, 0 is marked: without `xmin`, the marks are the lengths there are, from 0.2.)
+        var plain = ChartPicture.Draw(Assert.Single(new Workbook(Pendulum, TestDirs.New()).Charts));
+        Assert.Contains("text-anchor=\"middle\">0<", made.Svg);
+        Assert.DoesNotContain("text-anchor=\"middle\">0<", plain.Svg);
+    }
+
+    [Theory]
+    [InlineData("  legend \"one\"\n", "`legend` names 1 and the chart '図' draws 2")]
+    [InlineData("  legend one, two\n", "write: legend \"NAME\"")]
+    [InlineData("  xmin zero\n", "write: xmin NUMBER")]
+    public void A_legend_or_an_axis_written_otherwise_is_said(string line, string says)
+    {
+        var wb = new Workbook(Pendulum + "\n" + line, TestDirs.New());
+        Assert.Contains(wb.Diagnostics, d => d.Severity == Severity.Error && d.Message.Contains(says));
+    }
+
     [Fact]
     public void Many_rows_and_none_and_numbers_of_millions_are_drawn_too()
     {

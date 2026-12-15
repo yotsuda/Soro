@@ -354,6 +354,8 @@ public static class ChartPicture
             low = Math.Min(0, Enumerable.Range(0, n).Min(i => Sum(i, -1)));
             high = Math.Max(0, Enumerable.Range(0, n).Max(i => Sum(i, 1)));
         }
+        // (`ymin 0`: the side begins there at most. As the preview draws it: grid.js.)
+        if (c.YMin is { } yMin) low = Math.Min(low, yMin);
         var ticks = TicksOver(low, high);
         (low, high) = (ticks[0], ticks[^1]);
         bool compact = Math.Max(Math.Abs(low), Math.Abs(high)) >= 10000;
@@ -365,7 +367,8 @@ public static class ChartPicture
         if (yLabel != null) left = Math.Max(left, 14);
         // Along a column of numbers: from its least to its most. Few of them: each named where it is. Many: steps, as up the side.
         var there = places?.Where(p => p != null).Select(p => p!.Value).Distinct().Order().ToList() ?? [];
-        var steps = there.Count > 12 ? TicksOver(there[0], there[^1]) : null;
+        // (`xmin 0`: the bottom begins there at most, in steps, where 0 is marked too.)
+        var steps = there.Count > 12 || c.XMin != null && there.Count > 0 ? TicksOver(Math.Min(c.XMin ?? there[0], there[0]), there[^1]) : null;
         double xLow = steps?[0] ?? there.FirstOrDefault(), xHigh = steps?[^1] ?? there.LastOrDefault();
         bool xCompact = Math.Max(Math.Abs(xLow), Math.Abs(xHigh)) >= 10000;
         float plotH = height - topGap - bottom;

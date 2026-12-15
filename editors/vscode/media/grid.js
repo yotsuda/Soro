@@ -1934,6 +1934,8 @@
             const sums = sign => c.categories.map((_, i) => series.reduce((sum, s) => sum + (sign * (s.values[i] || 0) > 0 ? s.values[i] : 0), 0));
             [low, high] = [Math.min(0, ...sums(-1)), Math.max(0, ...sums(1))];
         }
+        // (`ymin 0`: the side begins there at most. As the picture draws it: Soro.Charts/ChartPicture.cs.)
+        if (c.yMin !== null && c.yMin !== undefined) low = Math.min(low, c.yMin);
         const ticks = ticksOver(low, high);
         [low, high] = [ticks[0], ticks[ticks.length - 1]];
         const compact = Math.max(Math.abs(low), Math.abs(high)) >= 10000;
@@ -1955,7 +1957,9 @@
         const left = Math.max(...ticks.map(v => wide(tick(v)))) + 14, bottom = 26 + (xLabel ? 18 : 0), topGap = 14 + (yLabel ? 18 : 0);
         // Along a column of numbers: from its least to its most. Few of them: each named where it is. Many: steps, as up the side.
         const there = places ? [...new Set(places.filter(p => p !== null && p !== undefined))].sort((a, b) => a - b) : [];
-        const steps = there.length > 12 ? ticksOver(there[0], there[there.length - 1]) : null;
+        // (`xmin 0`: the bottom begins there at most, in steps, where 0 is marked too.)
+        const hasXMin = c.xMin !== null && c.xMin !== undefined;
+        const steps = there.length > 12 || hasXMin && there.length > 0 ? ticksOver(Math.min(hasXMin ? c.xMin : there[0], there[0]), there[there.length - 1]) : null;
         const xLow = steps ? steps[0] : (there[0] || 0), xHigh = steps ? steps[steps.length - 1] : (there.length ? there[there.length - 1] : 0);
         const xCompact = Math.max(Math.abs(xLow), Math.abs(xHigh)) >= 10000;
         const xTick = v => xCompact ? v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString(undefined, { maximumFractionDigits: 4 });

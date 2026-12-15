@@ -39,6 +39,9 @@ public sealed record Chart(string Name, Statement At, string Source, string? Not
     public string? Title { get; init; }
     public string? XLabel { get; init; }
     public string? YLabel { get; init; }
+    /// <summary>`xmin`, `ymin`: where an axis begins at most (null: where the numbers take it). XMin only along a column of numbers.</summary>
+    public double? XMin { get; init; }
+    public double? YMin { get; init; }
 }
 
 // What a book shows besides its tables: views and charts. Both are read off tables that are
@@ -89,7 +92,7 @@ public sealed partial class Workbook
             if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t
                 // (All it says under it: a title changed, or the column a line is drawn of, left the chart of the version before.)
                 && Made(new LeafKey("chart", d.Name, t.Key), new Green(d.At, d.Kind, d.Colors ?? Decl.Colors, d.Style ?? Decl.Style, string.Join("\u001f", d.Values), d.By, d.X, d.Note, Hiding,
-                        string.Join("\u001f", d.Lines), string.Join("\u001f", d.Fits), d.Title, d.XLabel, d.YLabel),
+                        string.Join("\u001f", d.Lines), string.Join("\u001f", d.Fits), d.Title, d.XLabel, d.YLabel, d.XMin, d.YMin, string.Join("\u001f", d.Legend)),
                     () => { Note(t.Rows); Listed(FactKey.Columns, t); Listed(FactKey.Keys, t); foreach (var c in t.Columns) Note(t, c); return Draw(d, t); }) is { } chart)
             {
                 Charts.Add(chart);
@@ -361,10 +364,25 @@ public sealed partial class Workbook
                     lined.Add(said);
                 }
         }
+        // `legend`: each thing drawn called so, in the order drawn. More names than things, or fewer, is said: the
+        // names would stand by the wrong lines. (Soro-Lab F0044.)
+        if (d.Legend.Count > 0)
+        {
+            if (d.Legend.Count != series.Count)
+                Error("SR233", $"`legend` names {d.Legend.Count} and the chart '{d.Name}' draws {series.Count} ({string.Join(", ", series.Select(s => s.Name))}): one name for each, in that order", d.At, t.Name);
+            else
+            {
+                lined = [.. lined.Select(l => d.Legend[series.FindIndex(s => s.Name == l)])];
+                series = [.. series.Select((s, i) => s with { Name = d.Legend[i] })];
+            }
+        }
+        if (d.XMin != null && places == null)
+            Error("SR233", $"`xmin` is of a chart along a column of numbers (a line, an area or a scatter, `x` a column of numbers): along '{string.Join(" / ", along.Select(c => c.Name))}' each is drawn beside the next", d.At, t.Name);
         return new Chart(d.Name, d.At, t.Name, d.Note, d.Kind, string.Join(" / ", along.Select(c => c.Name)), categories, series, unit)
         {
             Colors = d.Colors ?? Decl.Colors ?? ChartLooks.Standard, Style = d.Style ?? Decl.Style ?? ChartLooks.Standard,
             Places = places?.ToArray(), Lined = lined, Title = d.Title, XLabel = xLabel, YLabel = d.YLabel,
+            XMin = places != null && d.XMin is { } xMin ? (double)xMin : null, YMin = d.YMin is { } yMin ? (double)yMin : null,
         };
     }
 
