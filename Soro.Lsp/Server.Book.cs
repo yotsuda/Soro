@@ -306,6 +306,28 @@ public sealed partial class Server
     /// For a file a book is to be made for: whether it looks like one of columns at fixed places (no commas or tabs
     /// between its fields), its first lines, and the widths Soro would choose, for the reader to say where the columns are.
     /// </summary>
+    /// <summary>
+    /// A book to start from for a folder (New Book on a folder): the text to write at `book`, what it reads named from
+    /// there, and what was said of the folder. `text` is null when nothing in it can be read as a table. Away from where
+    /// the messages are read: a folder of many logs is read for a while. Soro-Lab roadmap E4. DESIGN.md §11.233.
+    /// </summary>
+    [JsonRpcMethod("soro/folderBook")]
+    public async Task<object?> FolderBook(JsonElement p)
+    {
+        string folder, book;
+        try { (folder, book) = (Path.GetFullPath(PathOf(p.GetProperty("uri").GetString()!)), Path.GetFullPath(p.GetProperty("book").GetString()!)); }
+        catch (Exception e) when (e is UriFormatException or ArgumentException or KeyNotFoundException or InvalidOperationException) { return null; }
+        return await Task.Run<object?>(() =>
+        {
+            try
+            {
+                var (text, said) = Inspector.NewBook(folder, book);
+                return new { text, said };
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { return new { text = (string?)null, said = e.Message }; }
+        });
+    }
+
     [JsonRpcMethod("soro/columnsAt")]
     public object? ColumnsAt(JsonElement p)
     {

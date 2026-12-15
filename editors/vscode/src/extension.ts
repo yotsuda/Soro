@@ -637,6 +637,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
                 filters: { [t('CSV files, logs and text in columns')]: ['csv', 'tsv', 'tab', 'jsonl', 'ndjson', 'json', 'log', 'txt', 'dat', 'prn'], [t('All files')]: ['*'] },
             }))?.[0];
             if (!picked || !client) return undefined;
+            // A folder (of logs, as a customer sent them): the book to start from that reads all its files, beside the folder,
+            // never in it, the same as `soro new` writes. With no AI. Soro-Lab roadmap E4, DESIGN.md §11.233.
+            if (fs.statSync(picked.fsPath, { throwIfNoEntry: false })?.isDirectory()) {
+                const folder = picked.fsPath.replace(/[\\/]+$/, '');
+                const dir = path.dirname(folder), base = path.basename(folder) || 'book';
+                let target = path.join(dir, base + '.soro');
+                for (let n = 2; fs.existsSync(target); n++) target = path.join(dir, `${base}-${n}.soro`);
+                const made = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: t('Soro: reading {0}', base) },
+                    () => client!.sendRequest<{ text: string | null; said: string } | null>('soro/folderBook', { uri: picked.toString(), book: target }).then(a => a, () => null));
+                if (!made) return undefined;
+                if (!made.text) {
+                    void vscode.window.showWarningMessage(t('Soro: nothing in {0} was read as a table.', base), { modal: true, detail: made.said });
+                    return { message: made.said, bad: true };
+                }
+                fs.writeFileSync(target, made.text, 'utf8');
+                await placeBook(vscode.Uri.file(target));
+                return { message: made.said, bad: false };
+            }
             // A file with no commas or tabs between its fields: its columns stand at fixed places, and the reader says where
             // (as a spreadsheet asks when it opens such a text). The book says the widths, and reads the file by them.
             if (!/\.(jsonl|ndjson|json)$/i.test(picked.fsPath)) {
@@ -667,6 +685,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             void vscode.window.showWarningMessage('Soro: ' + said.message);
             return said;
         }),
+        // On a folder in the explorer: its book (the same as New Book given the folder).
+        vscode.commands.registerCommand('soro.newFolderBook', (given?: unknown) =>
+            given instanceof vscode.Uri ? vscode.commands.executeCommand('soro.newBook', given) : undefined),
         // The button that opens rows of JSON in the grid is shown on a file that holds them: not on every log.
         vscode.window.onDidChangeActiveTextEditor(editor => {
             void vscode.commands.executeCommand('setContext', 'soro.rowsInView', !!editor && holdsRows(editor.document));

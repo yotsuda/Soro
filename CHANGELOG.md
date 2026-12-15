@@ -8,6 +8,11 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[cli]` `[vscode]` **A book of a folder, with no AI**: `soro new FOLDER` writes the book to start from beside the
+  folder (never in it, never over a book), its paths named from there, calculates it and shows its overview; of one
+  file, a book of the table that reads it. In VS Code, right-click a folder: New Soro Book of This Folder. `soro inspect`
+  speaks of `soro` commands, not of the AI's tools. A folder's workbooks and zips are said as they are read, not as "no
+  text"; its gzipped logs are read with their kind (`app.log.1.gz` with `app.log`).
 - `[book]` **A book uses another**: `use "../common/uipath.soro"` at the margin reads the other book's tables,
   values, checks and marks as if written where the line stands (not its pages, scenarios, tests or solves). Its files
   are found from where it is; a folder by a name (`folder logs "Logs"`), `zone`, `times`, `spans`, `colors` and `style`

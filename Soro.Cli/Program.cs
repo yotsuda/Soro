@@ -14,7 +14,11 @@ const string usage = """
     soro query BOOK.soro QUERY          rows (明細 where 金額 > 100万円) or an expression (sum(明細.金額))
                                         (both with --in NAME: in the book as a scenario or a test has it;
                                         query with --places: each row with where it is written, db.csv:3)
-    soro inspect FILE.csv              what each column of a CSV file holds (or "FOLDER/*.log": the files a pattern finds, together)
+    soro inspect FILE.csv              what each column of a CSV file holds (or "FOLDER/*.log": the files a pattern finds, together;
+                                        or a FOLDER: its files by their kinds, and a book to start from that reads them all)
+    soro new FOLDER [BOOK.soro]         write that book to start from, beside the folder (FOLDER.soro), then calculate it
+                                        and show its overview: what each log is, who wrote when, how grave (or FILE.csv,
+                                        a log, a pattern: a book of the table that reads it). A book there is never written over.
     soro export BOOK.soro [OUT.xlsx]    an Excel workbook that calculates the same: formulas, not results
                                         (--force: write over a file there that Soro did not write as it is)
     soro export BOOK.soro [OUT] --tab NAME   one tab alone: a page as Markdown (.md), what it quotes put in;
@@ -50,6 +54,7 @@ if (args is ["--version"])
     "explain" => (2, 2, [("--in", true)]),
     "query" => (2, 2, [("--in", true), ("--places", false)]),
     "inspect" => (1, 1, []),
+    "new" => (1, 2, []),
     "export" => (1, 2, [("--force", false), ("--tab", true), ("--attach-charts", false), ("--sources", false), ("--evidence", false)]),
     "solve" => (1, 2, [("--dry", false)]),
     _ => null,
@@ -86,7 +91,7 @@ if (given.Count < least || given.Count > most)
 }
 if (args[0] == "check") return Check(given, said);
 string file = given[0];
-if (!File.Exists(file) && !(args[0] == "inspect" && (file.IndexOfAny(['*', '?']) >= 0 || Directory.Exists(file) || Packed.Into(Path.GetFullPath(file)) != null)))
+if (!File.Exists(file) && !(args[0] is "inspect" or "new" && (file.IndexOfAny(['*', '?']) >= 0 || Directory.Exists(file) || Packed.Into(Path.GetFullPath(file)) != null)))
 {
     Console.Error.WriteLine($"no such file: {file}");
     return 2;
@@ -97,8 +102,52 @@ try
 {
     if (args[0] == "inspect")
     {
-        Console.WriteLine(Inspector.Describe(file));
+        Console.WriteLine(Inspector.Describe(file, byCommand: true));
         return 0;
+    }
+
+    // `soro new`: the book to start from written, calculated and looked at, with no AI: a folder of logs to an overview in
+    // one command. Beside the folder or the file, never in a folder of data and never over a book. Soro-Lab roadmap E4.
+    // DESIGN.md §11.233.
+    if (args[0] == "new")
+    {
+        var full = Path.GetFullPath(file).TrimEnd('\\', '/');
+        bool folder = Directory.Exists(full);
+        string target;
+        if (given.Count > 1)
+        {
+            target = Path.GetFullPath(given[1]);
+            if (!target.EndsWith(".soro", StringComparison.OrdinalIgnoreCase)) { Console.Error.WriteLine($"Not written: a book is a .soro file, not {Path.GetFileName(target)}."); return 2; }
+            if (File.Exists(target)) { Console.Error.WriteLine($"Not written: {target} is there, and a book is never written over. Name another."); return 1; }
+        }
+        else
+        {
+            // (A pattern, `logs/*.log`: by the folder it looks in.)
+            string named = folder ? full : full.IndexOfAny(['*', '?']) >= 0 ? Path.GetDirectoryName(full[..full.IndexOfAny(['*', '?'])])! : full;
+            string dir = Path.GetDirectoryName(named) ?? named, stem = folder || named != full ? Path.GetFileName(named) : Path.GetFileNameWithoutExtension(named);
+            if (stem.Length == 0) stem = "book";
+            target = Path.Combine(dir, stem + ".soro");
+            for (int n = 2; File.Exists(target); n++) target = Path.Combine(dir, $"{stem}-{n}.soro");
+        }
+        var (text, of) = Inspector.NewBook(full, target);
+        if (text == null) { Console.WriteLine(of); Console.Error.WriteLine("No book written: nothing in it was read as a table."); return 1; }
+        File.WriteAllText(target, text, new UTF8Encoding(false));
+        var made = Workbook.Load(target);
+        Console.WriteLine($"{target}: {made.Tables.Count} {(made.Tables.Count == 1 ? "table" : "tables")}. Change the names in it as you like; soro check \"{target}\" calculates it again.");
+        Console.WriteLine();
+        if (folder) Console.Write(TextReport.Findings(made));
+        // (A folder: what its logs are, by the table of them all. One file: its table, a few rows.)
+        var whole = text.Contains("\ntable 全体 from ", StringComparison.Ordinal)
+            ? System.Text.RegularExpressions.Regex.Match(text, @"^table (全体) from ", System.Text.RegularExpressions.RegexOptions.Multiline)
+            : System.Text.RegularExpressions.Regex.Match(text, @"^table (\S+) from ", System.Text.RegularExpressions.RegexOptions.Multiline);
+        if (folder && whole.Success)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"> {whole.Groups[1].Value} overview");
+            Console.WriteLine(made.Query(whole.Groups[1].Value + " overview"));
+        }
+        else if (!folder) Console.Write(TextReport.Render(made, 10));
+        return Variants.All(made).Any(d => d.Severity == Severity.Error) ? 1 : 0;
     }
 
     if (args[0] == "solve")

@@ -339,7 +339,7 @@ public static class Inspector
     // A zip, or a folder in one: as a folder; a file in one, or a .gz: as the file. Said of the unpacked copy, and then
     // with the names the archive gives (`case.zip/logs/Robot.log`, `app.1.log.gz`), so that the book it starts reads the
     // archive. DESIGN.md §11.224.
-    static string Unpacked(string path, FileInfo archive, string[] inside)
+    static string Unpacked(string path, FileInfo archive, string[] inside, bool byCommand = false)
     {
         try
         {
@@ -358,7 +358,7 @@ public static class Inspector
             var files = Packed.Files(archive, [.. inside, "**"]);
             if (files.Length == 0) return inside.Length == 0 ? $"{path} holds no file." : $"No file at {path}.";
             var folder = Path.Combine([Packed.Unpacked(archive), .. inside]);
-            return Said(Folder(folder, inside.Length > 0 ? inside[^1] : Path.GetFileNameWithoutExtension(archive.Name)), folder, Path.Combine([archive.FullName, .. inside]));
+            return Said(Folder(folder, inside.Length > 0 ? inside[^1] : Path.GetFileNameWithoutExtension(archive.Name), byCommand, out _), folder, Path.Combine([archive.FullName, .. inside]));
         }
         catch (InvalidDataException e) { return e.Message; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Cannot read {path}: {e.Message}"; }
@@ -452,9 +452,15 @@ public static class Inspector
     // A folder: the files under it by their kinds, and a book to start from that reads them all, a table for each kind,
     // one table of them all by time, and what begins and ends as a pair. Each session asked of each kind of file in
     // turn (eight times, of six kinds) and put the same book together by hand. DESIGN.md §11.147.
-    static string Folder(string path, string? named = null)
+    static string Folder(string path, string? named = null) => Folder(path, named, false, out _);
+
+    // (byCommand: said to one at a command line, not to an AI: `soro inspect`, `soro new`, not the tools of the MCP server.
+    // The draft is given apart, to be written as a book. Soro-Lab roadmap E4. DESIGN.md §11.233.)
+    static string Folder(string path, string? named, bool byCommand, out string? draftOut)
     {
+        draftOut = null;
         var root = new DirectoryInfo(Path.GetFullPath(path));
+        string Asked(string what) => byCommand ? $"soro inspect \"{Path.Combine(root.FullName, what).Replace('\\', '/')}\"" : $"soro_inspectFile on {what}";
         List<FileInfo> all;
         try { all = [.. root.EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).Take(MostFolderFiles + 1)]; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Cannot list {path}: {e.Message}"; }
@@ -477,13 +483,21 @@ public static class Inspector
         int filesFound = all.Count;
         long bytesFound = all.Sum(f => f.Length);
         all = [.. all.Except(denied.Select(d => d.File))];
+        // A workbook of Excel and a zip are read, each as a folder of its own (§11.228, §11.224), and are no table of this
+        // folder's: a workbook beside logs is mostly a report written of them, and its sheets are no kind of the logs.
+        // Named with how they are read. (They were "no text", which Soro has read since.) A file packed by gzip is the
+        // file it holds, of its kind (`app.log.1.gz` with `app.log`).
+        var workbooks = all.Where(f => Sheets.Is(f.Name) && !Sheets.IsOwner(f.Name) && f.Length > 0).ToList();
+        var zips = all.Where(f => Packed.IsZip(f.Name) && f.Length > 0).ToList();
+        all = [.. all.Except(workbooks).Except(zips)];
+        static string Inner(FileInfo f) => Packed.IsGz(f.Name) ? f.Name[..^3] : f.Name;
         // What is no text is named and left out.
-        var unread = all.Where(f => f.Length == 0 || Workbook.Database(f) != null || Binary(f.FullName)).ToList();
+        var unread = all.Where(f => f.Length == 0 || Workbook.Database(f) != null || !Packed.IsGz(f.Name) && Binary(f.FullName)).ToList();
         // (And what is named as no data and no log: the settings and sources beside them, `.inf`, `.xml`, `.ini`. A
         // folder of 1,598 files, eight of them logs, was 736 kinds of table. By the ending: a table's, a log's
         // (`.log`, and what is written after it, `.log.1`, `.log.bak`; `.out`, `.err`, `.trace`), or none.)
-        static bool Looked(FileInfo f) => f.Extension.ToLowerInvariant() is "" or ".csv" or ".tsv" or ".tab" or ".txt" or ".dat" or ".prn" or ".log" or ".out" or ".err" or ".trace" or ".json" or ".jsonl" or ".ndjson"
-            || f.Name.Contains(".log.", StringComparison.OrdinalIgnoreCase) || f.Name.Contains(".log-", StringComparison.OrdinalIgnoreCase);
+        static bool Looked(FileInfo f) => Path.GetExtension(Inner(f)).ToLowerInvariant() is "" or ".csv" or ".tsv" or ".tab" or ".txt" or ".dat" or ".prn" or ".log" or ".out" or ".err" or ".trace" or ".json" or ".jsonl" or ".ndjson"
+            || Inner(f).Contains(".log.", StringComparison.OrdinalIgnoreCase) || Inner(f).Contains(".log-", StringComparison.OrdinalIgnoreCase);
         var others = all.Except(unread).Where(f => !Looked(f)).ToList();
         var files = all.Except(unread).Except(others).ToList();
 
@@ -780,7 +794,7 @@ public static class Inspector
             // kind, a value apart. Said of a file asked of alone, and not of the folder it is in. Soro-Lab F0036.)
             var warned = kinds[i].Said.Split('\n').Select(l => l.TrimEnd()).Where(l => l.TrimStart().StartsWith("! ", StringComparison.Ordinal)).ToList();
             foreach (var w in warned.Take(4)) sb.AppendLine($"    {w.Trim()}");
-            if (warned.Count > 4) sb.AppendLine($"    … {warned.Count - 4} more: soro_inspectFile on {(kinds[i].Dir.Length > 0 ? kinds[i].Dir + "/" : "")}{kinds[i].Pattern}");
+            if (warned.Count > 4) sb.AppendLine($"    … {warned.Count - 4} more: {Asked((kinds[i].Dir.Length > 0 ? kinds[i].Dir + "/" : "") + kinds[i].Pattern)}");
         }
         if (denied.Count > 0)
             sb.AppendLine($"Could not be opened ({denied.Count:#,0}): {string.Join(", ", denied.Take(8).Select(d => $"{Rel(d.File)} ({d.Why})"))}{(denied.Count > 8 ? ", …" : "")}. They are in no table below{(denied.Any(d => d.Why == "access denied") ? "; to read them, run as one who may (an administrator), or copy them out" : "")}.");
@@ -788,16 +802,24 @@ public static class Inspector
             sb.AppendLine($"{copy} holds lines of {of} over again (every line looked at, its first and its last, is in {of} too): it is left out of the book, where its rows would be counted twice.");
         if (unread.Count > 0)
             sb.AppendLine($"Not read ({unread.Count:#,0}): {string.Join(", ", unread.Take(6).Select(f => $"{Rel(f)} ({(f.Length == 0 ? "empty" : Workbook.Database(f) is { } db ? db + " database" : "no text")})"))}{(unread.Count > 6 ? ", …" : "")}.");
+        if (workbooks.Count > 0)
+            sb.AppendLine($"Workbooks of Excel, in no table below ({workbooks.Count:#,0}): {string.Join(", ", workbooks.Take(6).Select(Rel))}{(workbooks.Count > 6 ? ", …" : "")}. Each sheet is a table of its own, `table NAME from \"{Rel(workbooks[0])}/SHEET\"`: {Asked(Rel(workbooks[0]))} says its sheets.");
+        if (zips.Count > 0)
+            sb.AppendLine($"Zip archives, in no table below ({zips.Count:#,0}): {string.Join(", ", zips.Take(6).Select(Rel))}{(zips.Count > 6 ? ", …" : "")}. Each is read as a folder, its files as they are: {Asked(Rel(zips[0]))} looks through it.");
         if (others.Count > 0)
-            sb.AppendLine($"Not looked at ({others.Count:#,0}), by their endings no data and no log: {string.Join(", ", others.GroupBy(f => f.Extension.ToLowerInvariant()).OrderByDescending(g => g.Count()).Take(6).Select(g => $"{g.Key} ×{g.Count():#,0}"))}. soro_inspectFile on one of them looks at it all the same.");
+            sb.AppendLine($"Not looked at ({others.Count:#,0}), by their endings no data and no log: {string.Join(", ", others.GroupBy(f => f.Extension.ToLowerInvariant()).OrderByDescending(g => g.Count()).Take(6).Select(g => $"{g.Key} ×{g.Count():#,0}"))}. {(byCommand ? "soro inspect" : "soro_inspectFile")} on one of them looks at it all the same.");
         if (apart.Count > 0)
             sb.AppendLine($"Files of one name read in more ways than one, or in none this tells: ask of each ({string.Join(", ", apart.Take(6))}).");
         if (unknown.Count > 0)
-            sb.AppendLine($"Texts whose lines begin with no time Soro knows, left out of the book ({unknown.Count:#,0}): {string.Join(", ", unknown.Take(8))}{(unknown.Count > 8 ? ", …" : "")}. soro_inspectFile on one shows its lines: a `pattern` reads them (a regular expression, its named groups the columns).");
+            sb.AppendLine($"Texts whose lines begin with no time Soro knows, left out of the book ({unknown.Count:#,0}): {string.Join(", ", unknown.Take(8))}{(unknown.Count > 8 ? ", …" : "")}. {(byCommand ? "soro inspect" : "soro_inspectFile")} on one shows its lines: a `pattern` reads them (a regular expression, its named groups the columns).");
         if (kinds.Count == 0) return sb.ToString().TrimEnd();
+        draftOut = draft;
+        string firstTable = timed.Count > 1 ? "全体" : names.Count > 0 ? names[0] : "TABLE";
         sb.AppendLine();
-        sb.AppendLine("A book to start from (soro_proposeBook with it as `text`; change the names). " + checkedSaid);
-        sb.AppendLine($"Then `{(timed.Count > 1 ? "全体" : names.Count > 0 ? names[0] : "TABLE")} overview`. What a file's own description says more (its first lines, the kinds of its lines, what looks like a secret): soro_inspectFile on the file or its pattern.");
+        sb.AppendLine((byCommand ? root.FullName.StartsWith(MadeFiles.Root, Workbook.PathComparison) ? "A book to start from (written to a .soro file beside the archive; change the names). " : $"A book to start from (soro new \"{root.FullName.Replace('\\', '/')}\" writes it beside the folder; change the names). " : "A book to start from (soro_proposeBook with it as `text`; change the names). ") + checkedSaid);
+        sb.AppendLine(byCommand
+            ? $"Then soro query BOOK.soro \"{firstTable} overview\". What a file's own description says more (its first lines, the kinds of its lines, what looks like a secret): soro inspect on the file or its pattern."
+            : $"Then `{firstTable} overview`. What a file's own description says more (its first lines, the kinds of its lines, what looks like a secret): soro_inspectFile on the file or its pattern.");
         sb.AppendLine();
         sb.AppendLine("```soro");
         sb.Append(draft);
@@ -811,10 +833,53 @@ public static class Inspector
         Regex.Match(path, @"(?<=^[A-Za-z]:[\\/].*?)[A-Za-z]:[\\/]") is { Success: true } second
             ? $" It names a drive twice: two paths written as one? Ask of each: {path[..second.Index]} and {path[second.Index..]}" : "";
 
-    public static string Describe(string path)
+    /// <summary>A book to start from for a folder (its draft, the same as `soro_inspectFile` gives) or for one file (the
+    /// start its description gives), to be written at <paramref name="bookPath"/>: what it reads named from there. Null
+    /// when nothing in it can be read as a table, with what was said of it. For one without an AI: `soro new`, and New
+    /// Book in VS Code on a folder. Soro-Lab roadmap E4. DESIGN.md §11.233.</summary>
+    public static (string? Text, string Said) NewBook(string path, string bookPath)
     {
-        if (Directory.Exists(path)) return Folder(path);
-        if (path.IndexOfAny(['*', '?']) < 0 && Packed.Into(Path.GetFullPath(path)) is { } packed) return Unpacked(path, packed.Archive, packed.Inside);
+        string bookDir = Path.GetDirectoryName(Path.GetFullPath(bookPath))!;
+        string Rel(string full) => Path.GetRelativePath(bookDir, full).Replace('\\', '/');
+        string title = Path.GetFileNameWithoutExtension(bookPath);
+        if (Directory.Exists(path))
+        {
+            var full = Path.GetFullPath(path).TrimEnd('\\', '/');
+            string said = Folder(full, null, true, out var draft);
+            if (draft == null) return (null, said);
+            draft = draft.Replace($"\"{full.Replace('\\', '/')}\"", $"\"{Rel(full)}\"");
+            return ($"book {title}\n\n{draft}".ReplaceLineEndings("\n"), said);
+        }
+        string of = Describe(path, true).Replace("\r\n", "\n");
+        var lines = of.Split('\n');
+        int at = Array.FindIndex(lines, l => l.StartsWith("table <name> from ", StringComparison.Ordinal));
+        if (at < 0) return (null, of);
+        var text = new StringBuilder($"book {title}\n\n");
+        // (A name of the words of the file's name, as a folder's tables have.)
+        var words = Regex.Matches(Path.GetFileNameWithoutExtension(Path.GetFileName(path).Replace("*", " ")), @"\p{L}[\p{L}\p{Nd}]*").Select(m => m.Value.ToLowerInvariant()).Where(w => w is not ("log" or "logs" or "txt")).Take(2).ToList();
+        string name = words.Count > 0 ? string.Join("_", words) : "t";
+        if (BookParser.MarginWords.Contains(name) || name is "empty" or "true" or "false") name += "s";
+        text.AppendLine($"table {name} from \"{Rel(Path.GetFullPath(path))}\"");
+        foreach (var l in lines.Skip(at + 1).TakeWhile(l => l.Trim().Length > 0).Where(l => !Regex.IsMatch(l, @"<[^<>]+>") && !l.TrimStart().StartsWith("// read so", StringComparison.Ordinal)))
+            text.AppendLine(l.TrimEnd());
+        int pair = Array.FindIndex(lines, l => l.StartsWith("pair <begun> from <name>", StringComparison.Ordinal));
+        if (pair >= 0)
+        {
+            text.AppendLine();
+            text.AppendLine($"pair {name}_pair from {name}");
+            foreach (var l in lines.Skip(pair + 1).TakeWhile(l => l.StartsWith("  ", StringComparison.Ordinal) && !l.TrimStart().StartsWith("//", StringComparison.Ordinal))) text.AppendLine(l.TrimEnd());
+        }
+        return (text.ToString().ReplaceLineEndings("\n"), of);
+    }
+
+    public static string Describe(string path) => Describe(path, false);
+
+    /// <summary>What a file, a folder or a pattern of files holds. byCommand: said to one at a command line, its next
+    /// steps the commands of `soro`, not the tools of the MCP server.</summary>
+    public static string Describe(string path, bool byCommand)
+    {
+        if (Directory.Exists(path)) return Folder(path, null, byCommand, out _);
+        if (path.IndexOfAny(['*', '?']) < 0 && Packed.Into(Path.GetFullPath(path)) is { } packed) return Unpacked(path, packed.Archive, packed.Inside, byCommand);
         if (!File.Exists(path) && Several(path) is { } several) return several;
         if (!File.Exists(path)) return $"No file at {path}.{TwoPaths(path)}";
         var name = Path.GetFileName(path);

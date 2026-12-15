@@ -1384,6 +1384,28 @@ async function run(clipboardWorks) {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     });
 
+    await step('A folder of logs, right-clicked in the explorer, is a book beside it that reads them all (DESIGN.md §11.233)', async () => {
+        const manifest = vscode.extensions.getExtension('yotsuda.soro').packageJSON;
+        assert.ok(manifest.contributes.menus['explorer/context'].some(m => m.command === 'soro.newFolderBook' && m.when === 'explorerResourceIsFolder'));
+        const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-folder-'));
+        const logs = path.join(place, 'case-1');
+        fs.mkdirSync(logs);
+        fs.writeFileSync(path.join(logs, 'app.log'), '2027-03-14 09:58:02.114 [INFO] [t1] start\n2027-03-14 09:58:03.020 [WARN] [t2] slow\n2027-03-14 09:58:04.100 [ERROR] [t1] failed\n');
+        fs.writeFileSync(path.join(logs, 'db.csv'), 'at,took\n2027-03-14 09:58:03.100,3.7s\n');
+        const said = await vscode.commands.executeCommand('soro.newFolderBook', vscode.Uri.file(logs));
+        assert.ok(said && !said.bad, JSON.stringify(said));
+        const made = path.join(place, 'case-1.soro');
+        await until('the new book beside the folder', () => fs.existsSync(made));
+        const text = fs.readFileSync(made, 'utf8');
+        assert.match(text, /^book case-1\n\nfolder "case-1"\n/);
+        assert.match(text, /\ntable 全体 from app, db\n/);
+        assert.deepStrictEqual(fs.readdirSync(logs).sort(), ['app.log', 'db.csv'], 'nothing is written in the folder');
+        assert.strictEqual(vscode.window.activeTextEditor.document.uri.fsPath.toLowerCase(), made.toLowerCase());
+        const shown = await until('the preview of the folder\'s book', () => api.preview(vscode.Uri.file(made).toString()));
+        await until('the rows of all the logs', async () => { const answer = await shown.rows(0, 10, '全体'); return answer && answer.rows.length === 4 ? answer.rows : null; });
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    });
+
     await step('F2 on a column renames it in the book, wherever it is named, and in the first line of its CSV file, unsaved', async () => {
         const place = fs.mkdtempSync(path.join(scratch, 'soro-e2e-rename-'));
         const sample = path.join(__dirname, '..', '..', '..', '..', 'samples', 'outline');

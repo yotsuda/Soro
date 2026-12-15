@@ -188,6 +188,8 @@
   "The rows as a plain CSV file, the keys as its first line.": "行をふつうの CSV ファイルにします。1 行目はキーの名前です。",
   "Soro: the file the new book reads": "Soro: 新しい本が読むファイル",
   "Make the Book": "本を作る",
+  "Soro: reading {0}": "Soro: {0} を読んでいます",
+  "Soro: nothing in {0} was read as a table.": "Soro: {0} の中に、表として読めるものがありませんでした。",
   "CSV files, logs and text in columns": "CSV・ログ・列のそろった文字のファイル",
   "Soro: the columns of {0}": "Soro: {0} の列",
   "Click where a column starts. Click a line again to take it away.": "列の始まる所をクリックすると線が入ります。線をもう一度クリックすると消えます。",
