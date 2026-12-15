@@ -1041,6 +1041,32 @@ public sealed partial class Workbook
         return _forReaders.GetOrAdd(markdown, m => EmbedNow(m, marks: false).Item1);
     }
 
+    /// <summary>
+    /// <see cref="EmbedForReaders(string)"/> with a footnote to each quote that was answered: <paramref name="note"/> is
+    /// given the question and gives the mark that stands after what it came to (`[^2]`), or null for none. A table quoted
+    /// has it after the name of its first column. Not in code. (A page written out with its sources: DESIGN.md §11.230.)
+    /// </summary>
+    public string EmbedForReaders(string markdown, Func<string, string?> note)
+    {
+        if (!markdown.Contains("{{", StringComparison.Ordinal)) return markdown;
+        Embedded(markdown);
+        return EmbedNow(markdown, marks: false, note).Item1;
+    }
+
+    // What a quote came to with its footnote's mark: after a value; a table, in its line of names after the first; else
+    // after the last line that says anything.
+    static string Noted(string said, string mark)
+    {
+        if (!said.Contains('\n')) return said + mark;
+        var lines = said.Split('\n');
+        int table = Array.FindIndex(lines, l => l.StartsWith("| ", StringComparison.Ordinal));
+        if (table >= 0 && lines[table].IndexOf(" |", 1, StringComparison.Ordinal) is > 0 and var cell)
+            lines[table] = lines[table].Insert(cell, mark);
+        else if (Array.FindLastIndex(lines, l => l.Trim().Length > 0) is >= 0 and var last)
+            lines[last] = lines[last].TrimEnd() + mark;
+        return string.Join('\n', lines);
+    }
+
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _forReaders = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -1063,7 +1089,7 @@ public sealed partial class Workbook
 
     (string, int[]?) EmbedNow(string markdown) => EmbedNow(markdown, marks: true);
 
-    (string, int[]?) EmbedNow(string markdown, bool marks)
+    (string, int[]?) EmbedNow(string markdown, bool marks, Func<string, string?>? note = null)
     {
         // Each line is made apart (`result`), and taken, line by line, with the line it is made of (`of`).
         var shown = new List<(string Line, int Of)>();
@@ -1073,7 +1099,7 @@ public sealed partial class Workbook
         int claims = 0, held = 0;
         // What a quote comes to; and what is to be said of it with its line: that it was not answered, or that it searched
         // a text that is cut (as a question says before its answer: a page said `0` of a search, and nothing more).
-        string Put(string question, bool code)
+        string Put(string question, bool code, bool alone = false)
         {
             var answer = Quoted(question, code);
             // (What the text claims, counted: said with the checks of the book. §11.153.)
@@ -1084,9 +1110,13 @@ public sealed partial class Workbook
                     : (of, "SR257", Severity.Warning, $"a text asks what is not answered: {{{{ {question} }}}}: {why}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
             // (For a reader: a claim that holds without its ✓, and the space before it with it.)
-            if (!marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && answer.Text.EndsWith('✓'))
-                return answer.Text[..^1].TrimEnd();
-            return answer.Text;
+            string said = !marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && answer.Text.EndsWith('✓')
+                ? answer.Text[..^1].TrimEnd() : answer.Text;
+            // (Its footnote, for a reader: of what was answered, and of a claim that does not hold. Not of a claim that holds
+            // on a line of its own, which is nothing.)
+            if (note != null && !code && !(alone && said.Length == 0) && (answer.Unanswered == null || answer.Unanswered == NotSo) && note(question) is { } mark)
+                said = Noted(said, mark);
+            return said;
         }
         void Take()
         {
@@ -1131,9 +1161,9 @@ public sealed partial class Workbook
                 }
                 else if (line[i] == '{' && i + 1 < line.Length && line[i + 1] == '{' && line.IndexOf("}}", i + 2, StringComparison.Ordinal) is >= 0 and var closing)
                 {
-                    var said = Put(line[(i + 2)..closing].Trim(), code: false);
+                    var said = Put(line[(i + 2)..closing].Trim(), code: false, alone: line[..i].Trim().Length == 0 && line[(closing + 2)..].Trim().Length == 0);
                     // (A claim written out as nothing, for a reader: one blank of the two around it.)
-                    if (said.Length == 0 && result.Length > 0 && result[^1] == ' ' && (closing + 2 >= line.Length || line[closing + 2] is ' ' or '.' or ',' or ';' or ':' or ')' or '。' or '、'))
+                    if ((said.Length == 0 || note != null && Regex.IsMatch(said, @"^\[\^\d+\]$")) && result.Length > 0 && result[^1] == ' ' && (closing + 2 >= line.Length || line[closing + 2] is ' ' or '.' or ',' or ';' or ':' or ')' or '。' or '、'))
                         result.Length--;
                     // (A value of part of the files: marked where it stands, as the line above the text says.)
                     result.Append(Sampled.Count > 0 && !said.Contains('\n') ? "≈" + said : said);

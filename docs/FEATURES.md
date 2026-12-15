@@ -300,8 +300,9 @@ check sum(明細.金額) * (1 + 税率) <= 予算
   an Excel workbook of formulas, or one table as a CSV file of its values (the table shown in the preview). A table
   read from a log, from rows of JSON or from a text of columns at fixed places becomes a plain CSV file this way, a
   calculated column what it came to. A page shown in the preview is written as Markdown, as a PDF to hand in
-  (printed by Edge or Chrome of the machine, its charts drawn in it) or as one HTML file. The grid of a log or other
-  rows of JSON has the same button: Excel or CSV.
+  (printed by Edge or Chrome of the machine, its charts drawn in it) or as one HTML file; with the setting
+  `soro.export.pageSources`, each number it quotes has a footnote of what it was worked out from, down to the files.
+  The grid of a log or other rows of JSON has the same button: Excel or CSV.
 - **Export to Excel** from a CSV file's grid too: the file as one sheet beside it, numbers and dates
   as such. After an export, the notice offers to open the workbook or to show it in its folder.
 - **A grid and a preview are editors like any other**: Split Editor makes a second pane on the same

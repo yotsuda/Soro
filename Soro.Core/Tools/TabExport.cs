@@ -60,14 +60,17 @@ public static class TabExport
     /// <paramref name="attachCharts"/>: the pictures are written the same, but the page keeps the line that says each chart
     /// (`**chart: NAME** (bar, 円)`) and links no picture: for where the pictures go beside the text, as files attached to
     /// a message (a chat shows a link to a picture on this machine as its path). Of a page as Markdown only.
+    /// <paramref name="sources"/>: of a page, each number it quotes has a footnote that says what it was worked out from
+    /// (DESIGN.md §11.230).
     /// </summary>
-    public static Written Write(Workbook book, string bookPath, string tab, string? output = null, bool overwrite = false, bool guardFormulas = false, Painter? painter = null, bool attachCharts = false)
+    public static Written Write(Workbook book, string bookPath, string tab, string? output = null, bool overwrite = false, bool guardFormulas = false, Painter? painter = null, bool attachCharts = false, bool sources = false)
     {
         var table = book.FindTable(tab);
         var view = table == null ? Variants.Views(book).FirstOrDefault(v => v.Name == tab) : null;
         var page = table == null && view == null ? book.Decl.Pages.FirstOrDefault(g => g.Name == tab) : null;
         if (table == null && view == null && page == null) return new Written(null, Error: $"The book has no table, view or page '{tab}'.");
         var path = Path.GetFullPath(output is { Length: > 0 } ? output : PathOf(book, bookPath, tab));
+        if (sources && page == null) return new Written(null, Error: $"'{tab}' is a {(table != null ? "table" : "view")}, written as CSV: footnotes of sources are of a page.");
         if (attachCharts && (page == null || AsHtml(path) != null))
             return new Written(null, Error: page == null ? $"'{tab}' is a {(table != null ? "table" : "view")}, written as CSV: it has no charts to attach." : "Charts are attached to a page written as Markdown (.md): HTML and PDF draw them in the page.");
         try
@@ -87,7 +90,7 @@ public static class TabExport
             // output is named. (Soro-Lab F0031, DESIGN.md §11.204.)
             if (page != null && AsHtml(path) is { } made)
             {
-                string markdown = CsvExport.Page(book, page);
+                string markdown = CsvExport.Page(book, page, sources);
                 string html = PageHtml.Of(book, page.Name, markdown, painter, ChartLine);
                 if (made == ".pdf")
                 {
@@ -101,7 +104,7 @@ public static class TabExport
             }
             if (page != null)
             {
-                string markdown = CsvExport.Page(book, page);
+                string markdown = CsvExport.Page(book, page, sources);
                 var pictures = new List<string>();
                 var charts = new List<(string, string)>();
                 if (painter != null)

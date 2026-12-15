@@ -62,10 +62,31 @@ public static class CsvExport
     /// <summary>
     /// A page of the book as Markdown: its texts, what each quotes (`{{ … }}`) put in as the preview shows it, an empty
     /// line between them. A text that quotes nothing is as it is written. For its reader: a claim that holds is the
-    /// sentence alone, without its ✓ (<see cref="Workbook.EmbedForReaders"/>).
+    /// sentence alone, without its ✓ (<see cref="Workbook.EmbedForReaders(string)"/>).
     /// </summary>
-    public static string Page(Workbook wb, Syntax.PageDecl page) =>
-        string.Join("\n\n", page.Texts.Select(t => wb.EmbedForReaders(t.Text).Trim('\n'))) + "\n";
+    /// <param name="sources">
+    /// Each quote that was answered is given a footnote that says what it was worked out from (<see cref="Workbook.SourcesOf"/>),
+    /// numbered in the order they stand, the same question the same footnote; the footnotes after the texts. For a reader
+    /// who has not the book to put the cursor on a number in (DESIGN.md §11.230).
+    /// </param>
+    public static string Page(Workbook wb, Syntax.PageDecl page, bool sources = false)
+    {
+        if (!sources) return string.Join("\n\n", page.Texts.Select(t => wb.EmbedForReaders(t.Text).Trim('\n'))) + "\n";
+        var marks = new Dictionary<string, int>(StringComparer.Ordinal);
+        var notes = new List<string>();
+        var told = new Dictionary<string, int>(StringComparer.Ordinal);
+        string? Note(string question)
+        {
+            if (!marks.TryGetValue(question, out int n))
+            {
+                marks[question] = n = marks.Count + 1;
+                notes.Add($"[^{n}]: {wb.SourcesOf(question, told, n)}");
+            }
+            return $"[^{n}]";
+        }
+        string body = string.Join("\n\n", page.Texts.Select(t => wb.EmbedForReaders(t.Text, Note).Trim('\n')));
+        return notes.Count == 0 ? body + "\n" : $"{body}\n\n{string.Join("\n", notes)}\n";
+    }
 
     // A value as a cell of a CSV file: as a book reads it back. (A ratio as a number, 0.25: `25%` is how it is shown.)
     static string Text(Workbook wb, Value v) => v switch

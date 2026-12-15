@@ -169,7 +169,8 @@ export async function exportAs(given?: unknown, as?: 'xlsx' | 'csv' | 'md' | 'ht
             if (!name) return undefined;
         }
         const guardFormulas = vscode.workspace.getConfiguration('soro').get<boolean>('export.csvGuardFormulas', false);
-        const answer = await exporting(overwrite => host.client().sendRequest<{ path?: string; rows?: number; error?: string; exists?: string }>('soro/exportTab', { uri: shown.uri, tab: name, overwrite, guardFormulas, as: made }));
+        const sources = vscode.workspace.getConfiguration('soro').get<boolean>('export.pageSources', false);
+        const answer = await exporting(overwrite => host.client().sendRequest<{ path?: string; rows?: number; error?: string; exists?: string }>('soro/exportTab', { uri: shown.uri, tab: name, overwrite, guardFormulas, sources, as: made }));
         if (!answer) return undefined;
         if (!answer.path) { void vscode.window.showErrorMessage(t('Soro: the file was not written. {0}', answer.error ?? '')); return undefined; }
         return said(answer.path, answer.rows);

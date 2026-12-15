@@ -463,8 +463,10 @@ public sealed partial class Server
         if (to == null && p.TryGetProperty("as", out var made) && made.GetString() is "html" or "pdf" && TabExport.Pages(book).Contains(asked))
             to = Path.ChangeExtension(TabExport.PathOf(book, doc.Path, asked), "." + made.GetString());
         bool over = Overwrite(p);
+        // (`sources`: of a page, a footnote to each quote of what it was worked out from. A table is written as ever. §11.230.)
+        bool sources = p.TryGetProperty("sources", out var s) && s.ValueKind == JsonValueKind.True && TabExport.Pages(book).Contains(asked);
         // (A table of many rows as CSV, a page with its charts drawn: away from where the messages are read. See Long.)
-        var written = await Long(doc, () => TabExport.Write(book, doc.Path, asked, to, over, guard, Soro.Charts.ChartPicture.Paint));
+        var written = await Long(doc, () => TabExport.Write(book, doc.Path, asked, to, over, guard, Soro.Charts.ChartPicture.Paint, sources: sources));
         if (written.Error != null) return new { error = written.Error };
         if (written.Exists != null) return new { exists = written.Exists };
         return written.Page ? new { path = written.Path, pictures = written.Pictures } : (object)new { path = written.Path, rows = written.Rows };

@@ -8,6 +8,11 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[export]` **A page with its sources**: `soro_export` with `sources: true` (`soro export --tab NAME --sources`, the
+  setting `soro.export.pageSources` in VS Code) gives each number, table and claim a page quotes a footnote of what it
+  was worked out from: the formula as the book writes it, the values, columns, fits and checks it names, and the tables
+  down to the files they read, with their rows; what an earlier footnote said is pointed to (`see note 1`). Markdown,
+  HTML and PDF. For a reader who has not the book to put the cursor on a number in.
 - `[book]` **Workbooks of Excel are read**: a workbook is a folder of its sheets, `from "成績.xlsx/課題1"`, or
   `from "提出/*/成績.xlsx/課題1"` for one sheet of many workbooks (a workbook of one sheet: `from 成績.xlsx`). A sheet
   is read from its first row that holds anything; `range B3:F40` under the table says which cells, and a sheet whose

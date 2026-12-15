@@ -31,5 +31,6 @@
   "config.serverGc.server": "Faster on large books; more memory (the heaps grow only under load).",
   "config.serverGc.workstation": "Less memory; large books take longer.",
   "config.previewOpenOnOpen": "Open the preview beside a book (`.soro`) when it is opened. Not when its tab comes to the front again, not in a diff, and not again while the book stays open after its preview was closed.",
-  "config.exportCsvGuardFormulas": "When a tab is exported as a CSV file: write a text that starts with `=`, `+`, `-` or `@` (and is no number), or with a tab or a carriage return, with a `'` before it, so that Excel shows it as text and does not run it as a formula (`=HYPERLINK(…)` from a log). Off: the file holds what the table holds."
+  "config.exportCsvGuardFormulas": "When a tab is exported as a CSV file: write a text that starts with `=`, `+`, `-` or `@` (and is no number), or with a tab or a carriage return, with a `'` before it, so that Excel shows it as text and does not run it as a formula (`=HYPERLINK(…)` from a log). Off: the file holds what the table holds.",
+  "config.exportPageSources": "When a page is exported (Markdown, HTML or PDF): each number, table and claim it quotes gets a footnote that says what it was worked out from: the formula as the book writes it, the values, columns and fits it names, and the tables to the files they read, with their rows. For a reader who has not the book to put the cursor on a number in."
 }
