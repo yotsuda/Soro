@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { t } from './l10n';
+import { SHAPES, shaped } from './pageMessages';
 
 /** A block of cells: rows and columns from 0, both ends included. */
 export interface Block {
@@ -173,6 +174,16 @@ type FromPage =
     | ({ type: 'detail'; row: number; table?: string } & DetailLook)
     | { type: 'detailValues'; id: number; row: number; column: number; filters: ColumnFilter[]; table?: string };
 
+// Every kind of message the page sends has its shape in SHAPES, and no other kind does (checked here, by the types).
+const _sameKinds: [Exclude<FromPage['type'], keyof typeof SHAPES>, Exclude<keyof typeof SHAPES, FromPage['type']>] extends [never, never] ? true : never = true;
+void _sameKinds;
+
+/** The message as the page sent it, when it is one of its kinds (see pageMessages.ts); else undefined. */
+function fromPage(m: unknown): FromPage | undefined {
+    return shaped(m) as FromPage | undefined;
+}
+
+
 /**
  * The grid beside the editor: a CSV file on its own, or the tables of a book, one page for both.
  * The text is the file; the grid is a way to see it and to work on blocks of it. Only the rows in
@@ -223,7 +234,11 @@ export class GridPanel {
 </body>
 </html>`;
 
-        view.onDidReceiveMessage((message: FromPage) => void this.receive(message));
+        view.onDidReceiveMessage((message: unknown) => {
+            const known = fromPage(message);
+            if (known) void this.receive(known);
+            else console.warn('Soro: a message of the grid that is none of its kinds was dropped', message);
+        });
         GridPanel.open.add(this);
         this.panel.onDidChangeViewState(change => { if (change.webviewPanel.active) handlers.front?.(); GridPanel.tellZoomed(); });
         this.panel.onDidDispose(() => { GridPanel.open.delete(this); handlers.closed(); });

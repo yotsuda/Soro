@@ -1130,6 +1130,39 @@
     // part of plain Markdown (a script, a frame, a form, a picture from elsewhere, a handler on an element) is taken out.
     const TEXT_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'STRONG', 'EM', 'B', 'I', 'CODE', 'PRE', 'BLOCKQUOTE',
         'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'A', 'HR', 'BR', 'DEL', 'S', 'SPAN', 'DIV', 'INPUT', 'SUP', 'SUB']);
+    // What a score's style may say (Lily# says its music font, by a class and on a glyph): how its glyphs and lines are
+    // drawn, and nothing that places a thing, hides it or fetches one (`url(…)`). A score's <style> is the page's, and
+    // its rules reached the whole preview: a text could have hidden the checks, or laid a false one over them (the
+    // review of 0.2.0). Each rule is kept within the score (`.lys-fence` before its selector), @font-face as it is.
+    const DRAWING = new Set(['font-family', 'font-size', 'font-style', 'font-weight', 'fill', 'fill-opacity', 'stroke', 'stroke-width',
+        'stroke-opacity', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'opacity', 'text-anchor', 'dominant-baseline', 'letter-spacing']);
+    function drawingOnly(declarations) {
+        const probe = document.createElement('span');
+        probe.setAttribute('style', declarations);
+        return drawn(probe.style);
+    }
+    function drawn(style) {
+        const kept = [];
+        for (let i = 0; i < style.length; i++) {
+            const name = style[i], value = style.getPropertyValue(name);
+            if (DRAWING.has(name) && !/url\s*\(|expression\s*\(|image-set|@import/i.test(value)) kept.push(`${name}: ${value}`);
+        }
+        return kept.join('; ');
+    }
+    function scoreStyle(text) {
+        let sheet;
+        try { sheet = new CSSStyleSheet(); sheet.replaceSync(text); } catch { return ''; }
+        const kept = [];
+        for (const rule of sheet.cssRules) {
+            if (rule instanceof CSSFontFaceRule) kept.push(rule.cssText);
+            else if (rule instanceof CSSStyleRule) {
+                const said = drawn(rule.style);
+                if (said) kept.push(`${rule.selectorText.split(',').map(s => '.lys-fence ' + s.trim()).join(', ')} { ${said} }`);
+            }
+        }
+        return kept.join('\n');
+    }
+
     function cleaned(html) {
         const holder = document.createElement('template');
         holder.innerHTML = html;
@@ -1140,9 +1173,15 @@
                 const tag = child.tagName.toUpperCase();
                 if (score && child.namespaceURI === 'http://www.w3.org/2000/svg') {
                     if (['SCRIPT', 'FOREIGNOBJECT', 'IMAGE', 'IFRAME', 'ANIMATE', 'SET'].includes(tag)) { child.remove(); continue; }
+                    // (Its style sets the score alone, by how glyphs and lines are drawn: see scoreStyle.)
+                    if (tag === 'STYLE') { child.textContent = scoreStyle(child.textContent); continue; }
                     for (const attribute of [...child.attributes]) {
                         const name = attribute.name.toLowerCase();
                         if (name.startsWith('on') || (name === 'href' || name === 'xlink:href') && !attribute.value.startsWith('#')) child.removeAttribute(attribute.name);
+                        else if (name === 'style') {
+                            const kept = drawingOnly(attribute.value);
+                            if (kept) child.setAttribute('style', kept); else child.removeAttribute('style');
+                        }
                     }
                     walk(child, true);
                     continue;

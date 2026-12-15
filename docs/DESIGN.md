@@ -8548,3 +8548,18 @@ CSV のファイルは `CsvTree`（と大きなファイルの `CsvFile`）が�
 テスト: e2e（`tools/Test-Extension.ps1`）は全部通った。3 つとも、通る道を足していない（サーバーが起きない・エディターが断る・閉じた後の監視は、e2e のハーネスから作りにくい）。型と組み立て（`npm run build`、`tsc --noEmit`）は通った。
 
 
+### 11.220 楽譜の SVG の style は楽譜の中だけ、ページからの知らせは形を確かめて受ける（レビューの残り「webview の多層防御」。2026-12-15）
+
+- **楽譜の `<style>`・`style` 属性**: 文章の ` ```lily# ` は Lily# が SVG で描き、プレビューはそれを残す（§3.23）。SVG の中の `<style>` と `style` 属性は消していなかった。SVG の `<style>` はページ全体に効くので、文章が楽譜の形で、プレビューの検算や表を隠す・偽の ✓ を上に重ねる（`position: fixed`）ことができた（CSP はスクリプトを止めるが CSS は止めない）。いまは:
+  - `<style>` の規則は、ブラウザに読ませて（`CSSStyleSheet.replaceSync`）組み直す。`@font-face` はそのまま（字形は CSP の `font-src` が拡張の置き場所の中に限る）。ほかの規則は、セレクタの頭に `.lys-fence ` を付けて楽譜の中に閉じ込め、性質は描き方のもの（`DRAWING`: 字の族・大きさ・太さ・傾き、塗り・線とその太さ・端・つなぎ・点線、不透明度、`text-anchor`、`dominant-baseline`、字間）だけを残す。置く（`position`・`inset`・`display`・`transform`…）、隠す、取ってくる（`url(…)`）ものは落とす。
+  - `style` 属性も同じ一覧で絞る。
+  - Lily# の SVG が書くのは `@font-face` と `.music { font-family }`、glyph の `style="font-family: …"` だけ（Lily# の `SvgDocumentContext`・`SvgDrawingContext` を読んで確かめた）。どれも残る。
+  - 試験台（`test/book-harness.html`）の作り物の楽譜に、ページの表とタブを消す規則・`position: fixed` を足した。Chrome で開いて、五線の線の色は効き、ほかは消え、楽譜は描かれることを見た。
+- **postMessage の実行時の検証**: 拡張はグリッドの知らせ（`FromPage`）を型の注釈だけで受けていた。いまは種類ごとに欄の型の表（`SHAPES`、`src/pageMessages.ts`: VS Code を使わないので単体テストで確かめられる）で確かめ（`shaped`）、知らない種類・型の違う欄（有限でない数を含む）は捨てて、開発者のコンソールに言う。ページはこの拡張のスクリプトで、CSP が文章のスクリプトを止めているので、これは念のための守り。**落とし穴**: CSV だけのグリッドは `table` を送らない（`send` が `table === null` のとき欄を付けない）、ピボットの段の行の問いは `table: null` を送る。グリッドのページの `send` を通る種類の `table` は、どれも「無くても null でもよい」（`'sz?'`）。表を変えたら、`grid.js` の送り方（`send('…'`、`vscode.postMessage({ type:`）と突き合わせる。
+
+テスト: **e2e では足りない**: e2e がページから本当に送らせるのは `ready`・`rows`・`tab` くらいで、ほかの項目はハンドラを直に呼ぶ（`api.handlers()`）。そこで:
+- 単体テスト `test/unit/pageMessages.test.ts`（`npm run unit`、CI でも回る）: `grid.js` の書き方（`send('…'`、`postMessage({ type: '…'`）から送る種類を拾い、どれにも形があり、どの形も送られる種類であること。CSV のグリッドの `table` なし・`table: null`・`around: null` を受け、型の違うもの（文字の数、`NaN`・`Infinity`、`null` の URL、配列でない filters、`toString` のような種類）を捨てること。
+- 種類の一覧が `FromPage` と同じであることは、grid.ts が型で確かめる（`_sameKinds`）。
+- 試験台を Chrome で実際に操作し（セルの選択、コピー、ドラッグで選んで Delete、ダブルクリック、Ctrl+End・Ctrl+↑、列のメニューで並べ替え、タブ、ピボットの行を開く）、送られた 11 種類の知らせ（ready・rows・copy・clear・jump・edge・tab・values・sort・fields・detail）を `shaped` に通して、捨てたものが無いことを見た。e2e も全部通った。
+
+
