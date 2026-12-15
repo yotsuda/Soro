@@ -128,7 +128,8 @@ public class ScalingProbeTests
         ("min max after", "  col a = max(price after at)\n  col b = min(price before at)\n", ""),
         ("big asks big: sum over", "", "table other from big2.csv\n  col least = price\n  col s = sum(t.qty where price > least)\n  col m = max(t.qty where price <= least)\n"),
         ("pair: sum during", "", "pair jobs from t\n  by who\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col s = sum(t.price during jobs to next)\n"),
-        ("value over the table", "", "value a = sum(t.price where kind = \"a\")\nvalue b = count(t.id where price > floor)\nvalue c = max(t.at) - min(t.at)\nvalue d = countDistinct(t.who)\n"),
+        ("first after, a table not in time order", "", "table u from t\n  sort price\n  col a = first(u where kind = \"b\" after at).id\n  col b = last(u before at).id\n"),
+        ("value over the table","", "value a = sum(t.price where kind = \"a\")\nvalue b = count(t.id where price > floor)\nvalue c = max(t.at) - min(t.at)\nvalue d = countDistinct(t.who)\n"),
     ];
 
     static readonly string[] Asked = ["t overview", "t show who, count(), median(price) by who", "t show gid, n = count() by gid having n > 9", "t show id, msg around 2027-01-01 03:00:00 within 5min", "t show id, price where msg has \"failed\" sort price desc top 20", "t show count() by shape(msg)", "t show day = at.date, count() by day", "t marked 3"];
@@ -157,7 +158,10 @@ public class ScalingProbeTests
     {
         string log = Environment.GetEnvironmentVariable("SORO_PROBE_LOG") ?? "";
         if (log.Length == 0) return;
-        int[] sizes = [4000, 16000];
+        // (SORO_PROBE_ROWS=16000,64000: other sizes; SORO_PROBE_ONLY=first after;date parts: the ways whose names hold
+        // one of those, to look again at what came out far from four times, where small times leave the ratio loose.)
+        int[] sizes = Environment.GetEnvironmentVariable("SORO_PROBE_ROWS") is { Length: > 0 } rows ? [.. rows.Split(',').Select(int.Parse)] : [4000, 16000];
+        string[] only = Environment.GetEnvironmentVariable("SORO_PROBE_ONLY") is { Length: > 0 } names ? names.Split(';') : [];
         var dirs = sizes.Select(n =>
         {
             var dir = TestDirs.New();
@@ -168,10 +172,12 @@ public class ScalingProbeTests
         Timed(Head + Cases[1].Under, dirs[0]);      // (warm)
         foreach (var (name, under, after) in Cases)
         {
+            if (only.Length > 0 && !only.Any(o => name.Contains(o, StringComparison.Ordinal))) continue;
             string book = Head + under + "\n" + after;
             var small = Timed(book, dirs[0]);
             small = Timed(book, dirs[0]) is var again && again.Ms >= 0 && (small.Ms < 0 || again.Ms < small.Ms) ? again : small;
             var large = small.Ms < 0 || small.Ms > 8000 ? (-1, "not run") : Timed(book, dirs[1]);
+            large = large.Item1 > 0 && Timed(book, dirs[1]) is var twice && twice.Ms > 0 && twice.Ms < large.Item1 ? twice : large;
             string ratio = small.Ms > 0 && large.Item1 > 0 ? (large.Item1 / small.Ms).ToString("F1") : "?";
             File.AppendAllText(log, $"{ratio,6}x  {small.Ms,9:F0} ms  {large.Item1,9:F0} ms  {name}{(small.Wrong.Length > 0 ? "   !! " + small.Wrong : "")}{(large.Item2.Length > 0 && large.Item2 != small.Wrong ? "   !! " + large.Item2 : "")}\n");
         }
