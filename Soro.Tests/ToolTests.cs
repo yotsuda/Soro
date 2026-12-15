@@ -238,6 +238,40 @@ public class ToolTests
         Assert.Contains("outside the folders", BookTools.Outside(Path.Combine(root + "-other", "book.xlsx"), [root]));     // (not a folder whose name starts so)
         Assert.Contains("outside the folders", BookTools.Outside(Path.Combine(root, "..", "elsewhere.xlsx"), [root]));
         Assert.Null(BookTools.Outside(@"C:\anywhere\book.xlsx", []));                                                     // no roots named: anywhere
+        // (A folder named in other letters is the same folder where the file system says so, and another one on Linux:
+        // `/work` does not hold `/WORK/book.xlsx` there. §11.221.)
+        var other = BookTools.Outside(Path.Combine(root.ToUpperInvariant(), "book.xlsx"), [root]);
+        if (OperatingSystem.IsLinux()) Assert.Contains("outside the folders", other); else Assert.Null(other);
+    }
+
+    [Fact]
+    public void A_file_written_again_with_the_same_length_and_time_just_after_it_was_read_is_read_again()
+    {
+        // (As a tool that writes a file twice in the same tick of the clock, or a file system that keeps times to 2
+        // seconds: the length and the time say nothing changed. DESIGN.md §11.221.)
+        // (A reader of its own, with the window of a reader outside the tests: theirs have none, TestDirs.)
+        var dir = Folder(("book.soro", ItemsBook), ("items.csv", ItemsCsv));
+        string csv = Path.Combine(dir, "items.csv");
+        var sources = new BookSources { Racy = TimeSpan.FromSeconds(2) };
+        var before = sources.Tree(csv);
+        var time = File.GetLastWriteTimeUtc(csv);
+        File.WriteAllText(csv, ItemsCsv.Replace("a,100,", "a,900,"));
+        File.SetLastWriteTimeUtc(csv, time);
+        Assert.Equal(ItemsCsv.Length, new FileInfo(csv).Length);
+        var after = sources.Tree(csv);
+        Assert.NotSame(before, after);
+        Assert.Contains("a,900,", after.Text);
+
+        // Written long before it was read, the file is taken by its length and time, and not read to tell.
+        File.SetLastWriteTimeUtc(csv, DateTime.UtcNow.AddMinutes(-5));
+        var old = sources.Tree(csv);
+        Assert.Same(old, sources.Tree(csv));
+
+        // What a book read is not taken as it was either, written so close to when it was known.
+        var now = DateTime.UtcNow;
+        Assert.True(BookSources.TooLate(now.AddSeconds(-1), now, TimeSpan.FromSeconds(2)));
+        Assert.False(BookSources.TooLate(now.AddSeconds(-3), now, TimeSpan.FromSeconds(2)));
+        Assert.False(BookSources.TooLate(now, now, TimeSpan.Zero));
     }
 
     [Fact]

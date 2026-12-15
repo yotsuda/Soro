@@ -19,6 +19,10 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[mcp]` A call that did not do what it was asked (no book there, a question that cannot be read, a book not
   written, a page not exported, a change of rows refused, a path outside the client's folders, an exception) says why
   as before, and is marked `isError` too.
+- `[book]` `[mcp]` A file written again just after it was read, with the same length and the same time of writing (in
+  the same tick of the clock, or on a file system that keeps times to 2 seconds), was taken as it was: one written so
+  close to its reading is read again. On Linux, paths are told apart by the case of their letters, as its files are; the
+  MCP server's guard took `/WORK/x` to be inside `/work` there.
 - `[vscode]` The style of a Lily# score in a text of a book reached the whole preview: a text could have hidden the
   checks, or laid something over them. It is kept to the score, and to how glyphs and lines are drawn. What the
   preview's page sends the extension is checked against what each kind of message holds.

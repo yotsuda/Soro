@@ -3,12 +3,17 @@ namespace Soro;
 /// <summary>
 /// What a book read, as it was when it was read: each file's size and time of writing, and which files its patterns
 /// found. <see cref="Unchanged"/>: whether all of it is as it was (a log added to the folder, or one written to, is a
-/// change), so that a book need not be calculated again when nothing it reads has changed.
+/// change), so that a book need not be calculated again when nothing it reads has changed. A file is not read to tell:
+/// one put back with the same length and an old time of writing (a copy that keeps the time) is not seen (DESIGN.md §11.221).
 /// </summary>
 public sealed class BookInputs
 {
     readonly Workbook.ReadFiles[] _tables;
     readonly string[] _foundNothing;
+
+    // When it was known (as late as the book was read, or later): a file written so close to it is not taken as unchanged
+    // by its length and time (see BookSources.Racy).
+    readonly DateTime _at = DateTime.UtcNow;
 
     BookInputs(Workbook.ReadFiles[] tables, string[] foundNothing) => (_tables, _foundNothing) = (tables, foundNothing);
 
@@ -28,7 +33,7 @@ public sealed class BookInputs
         foreach (var read in _tables)
         {
             foreach (var (file, length, written) in read.Files)
-                if (new FileInfo(file) is not { Exists: true } info || info.Length != length || info.LastWriteTimeUtc != written) return false;
+                if (new FileInfo(file) is not { Exists: true } info || info.Length != length || info.LastWriteTimeUtc != written || BookSources.TooLate(written, _at, BookSources.RacyAll)) return false;
             foreach (var (pattern, found) in read.Listings)
                 if (!Workbook.Glob(pattern).Order(StringComparer.Ordinal).SequenceEqual(found)) return false;
         }
@@ -71,14 +76,14 @@ public static class BookCache
     {
         var full = System.IO.Path.GetFullPath(path);
         var text = File.ReadAllText(full);
-        string key = full.ToUpperInvariant() + "\u0000" + text;
+        string key = (Workbook.PathComparison == StringComparison.Ordinal ? full : full.ToUpperInvariant()) + "\u0000" + text;
         Lazy<Kept> making;
         lock (Gate)
         {
             Books.RemoveAll(b => DateTime.UtcNow - b.Used > Idle);
             // (The book of the path as it was: the same, when neither its text nor what it read changed; else the version
             // the new one is made from, which takes what of it still holds.)
-            var kept = Books.FirstOrDefault(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase));
+            var kept = Books.FirstOrDefault(b => string.Equals(b.Path, full, Workbook.PathComparison));
             if (kept != null && kept.Text == text)
             {
                 if (kept.Inputs.Unchanged()) { kept.Used = DateTime.UtcNow; return (kept.Book, kept.Made); }
@@ -94,7 +99,7 @@ public static class BookCache
             {
                 if (!Books.Contains(made))
                 {
-                    Books.RemoveAll(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase));
+                    Books.RemoveAll(b => string.Equals(b.Path, full, Workbook.PathComparison));
                     Books.Add(made);
                     while (Books.Count > Most) Books.Remove(Books.MinBy(b => b.Used)!);
                 }
@@ -112,7 +117,7 @@ public static class BookCache
     public static Workbook? KeptOf(string path)
     {
         var full = System.IO.Path.GetFullPath(path);
-        lock (Gate) return Books.FirstOrDefault(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase))?.Book;
+        lock (Gate) return Books.FirstOrDefault(b => string.Equals(b.Path, full, Workbook.PathComparison))?.Book;
     }
 
     /// <summary>
@@ -126,7 +131,7 @@ public static class BookCache
         var kept = new Kept(full, File.ReadAllText(full), book, BookInputs.Of(book), DateTime.UtcNow);
         lock (Gate)
         {
-            Books.RemoveAll(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase));
+            Books.RemoveAll(b => string.Equals(b.Path, full, Workbook.PathComparison));
             Books.Add(kept);
             while (Books.Count > Most) Books.Remove(Books.MinBy(b => b.Used)!);
         }
@@ -136,7 +141,7 @@ public static class BookCache
     public static void Forget(string path)
     {
         var full = System.IO.Path.GetFullPath(path);
-        lock (Gate) Books.RemoveAll(b => string.Equals(b.Path, full, StringComparison.OrdinalIgnoreCase));
+        lock (Gate) Books.RemoveAll(b => string.Equals(b.Path, full, Workbook.PathComparison));
     }
 
     static Kept Make(string full, string text, Workbook? previous)

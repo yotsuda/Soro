@@ -23,6 +23,10 @@ static class TestDirs
         MadeFiles.Root = New();
         // (And the note of what was exported: not the user's own, Exported.Record.)
         Exported.Record = Path.Combine(New(), "exported.tsv");
+        // (A file written just before it is read is read again the next time, in case it was written again in the same
+        // tick: the tests write their files and read them in the same millisecond, and look at what is not read again.
+        // The window has its tests, with readers of their own: SourcesTests, §11.221.)
+        BookSources.RacyAll = TimeSpan.Zero;
     }
 
     /// <summary>A new empty folder.</summary>

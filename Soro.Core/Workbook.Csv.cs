@@ -14,14 +14,28 @@ namespace Soro;
 /// </summary>
 public sealed class BookSources(Func<string, CsvTree?>? open = null)
 {
-    readonly Dictionary<string, (DateTime Written, long Length, CsvTree Tree)> _disk = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, (DateTime Written, long Length, CsvTree Tree, DateTime ReadAt)> _disk = new(Workbook.PathComparer);
+
+    /// <summary>
+    /// How close to when a file was read a time of writing is too close to tell by (as git's "racy" files): a file written
+    /// so late may have been written again in the same tick of the file system's clock, with the same length, after it
+    /// was read (FAT keeps times to 2 seconds). Read again the next time, whatever its size and time say (DESIGN.md §11.221).
+    /// </summary>
+    /// <remarks>Of every reader made from now on. (The tests, which write a file and read it in the same millisecond, set none.)</remarks>
+    public static TimeSpan RacyAll { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The window of <see cref="RacyAll"/>, of this reader.</summary>
+    public TimeSpan Racy { get; init; } = RacyAll;
+
+    /// <summary>Whether a file written at that time may have changed since it was read then, though its length and time say not.</summary>
+    public static bool TooLate(DateTime written, DateTime readAt, TimeSpan racy) => racy > TimeSpan.Zero && written >= readAt - racy;
 
     /// <summary>A file over this many bytes, read from the disk by itself, is read in outline: its columns one by one, as asked for.</summary>
     public long OutlineOver { get; init; } = 16L << 20;
 
     readonly System.Runtime.CompilerServices.ConditionalWeakTable<CsvTree, CsvFile> _outlines = [];
     // For a file of rows of JSON: the CSV made of them that its tree was read from.
-    readonly Dictionary<string, string> _rows = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, string> _rows = new(Workbook.PathComparer);
 
     /// <summary>The file a tree is the outline of, when it is one: what its fields hold is asked of the file.</summary>
     public CsvFile? OutlineOf(CsvTree tree) => _outlines.TryGetValue(tree, out var file) ? file : null;
@@ -45,12 +59,13 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         var info = data != null ? null : new FileInfo(path);
         outline = outline && (data != null ? new FileInfo(data).Length : info!.Length) > OutlineOver;
         // (Asked for the files of a table side by side: what is known is looked at and kept under a lock, read outside it.)
-        (DateTime Written, long Length, CsvTree Tree) kept;
+        (DateTime Written, long Length, CsvTree Tree, DateTime ReadAt) kept;
         lock (_disk)
         {
             if (_disk.TryGetValue(path, out kept) && _rows.GetValueOrDefault(path) == data && (OutlineOf(kept.Tree) != null) == outline
-                && (data != null || kept.Written == info!.LastWriteTimeUtc && kept.Length == info.Length)) return kept.Tree;
+                && (data != null || kept.Written == info!.LastWriteTimeUtc && kept.Length == info.Length && !TooLate(kept.Written, kept.ReadAt, Racy))) return kept.Tree;
         }
+        var readAt = DateTime.UtcNow;
         // As the grid reads it: its encoding and the sign between its fields are found from the file.
         CsvTree read;
         if (outline)
@@ -63,7 +78,7 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
         else read = CsvFile.ReadTree(data ?? path);
         lock (_disk)
         {
-            _disk[path] = (info?.LastWriteTimeUtc ?? default, info?.Length ?? -1, read);
+            _disk[path] = (info?.LastWriteTimeUtc ?? default, info?.Length ?? -1, read, readAt);
             if (data != null) _rows[path] = data; else _rows.Remove(path);
         }
         return read;
@@ -88,7 +103,7 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
     /// </summary>
     public bool Told { get; init; }
 
-    readonly Dictionary<string, (string Folder, FileInfo[] Files)> _found = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, (string Folder, FileInfo[] Files)> _found = new(Workbook.PathComparer);
     // (Counted up at each change told: a listing that was going on while one was told is not kept.)
     long _changes;
 
@@ -129,7 +144,7 @@ public sealed class BookSources(Func<string, CsvTree?>? open = null)
 
     // Whether a path is a folder or that folder, or is in it or under it.
     static bool Within(string path, string folder) =>
-        path.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+        path.StartsWith(folder, Workbook.PathComparison)
         && (path.Length == folder.Length || folder[^1] is '\\' or '/' || path[folder.Length] is '\\' or '/');
 }
 
@@ -216,10 +231,22 @@ public sealed partial class Workbook
         using (var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1)) stream.ReadAtLeast(head, 64, throwOnEndOfStream: false);
         // (LiteDB writes its name into its first page: a `.db` of it was read as a text of columns at fixed places.)
         var kind = head[..16].SequenceEqual("SQLite format 3\0"u8) ? "SQLite" : head.IndexOf("** This is a LiteDB file **"u8) >= 0 ? "LiteDB" : null;
+        // (Kept for as long as the process runs, which may be long, and over every file looked at: a few at a time.)
+        if (_databases.Count >= MostDatabasesKnown) _databases.Clear();
         _databases[file.FullName] = (file.Length, file.LastWriteTimeUtc, kind);
         return kind;
     }
-    static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string? Kind)> _databases = new(StringComparer.OrdinalIgnoreCase);
+    const int MostDatabasesKnown = 10_000;
+    static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string? Kind)> _databases = new(PathComparer);
+
+    /// <summary>
+    /// How the paths of files are told apart: as the file system of the machine does. Windows and macOS find a file by its
+    /// name whatever the case of its letters; Linux has `Data.csv` and `data.csv` side by side, two files (DESIGN.md §11.221).
+    /// </summary>
+    public static StringComparer PathComparer => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    /// <inheritdoc cref="PathComparer"/>
+    public static StringComparison PathComparison => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     // The day of the times of a file `day` gives (null: none, or the name of the file and its folder say no day).
     static PatternRows.Dated? DatedOf(TableData t, FileInfo file) =>
@@ -284,7 +311,7 @@ public sealed partial class Workbook
             }
         }
         Walk(new DirectoryInfo(root), first);
-        return [.. found.DistinctBy(f => f.FullName, StringComparer.OrdinalIgnoreCase)];
+        return [.. found.DistinctBy(f => f.FullName, PathComparer)];
     }
 
     /// <summary>
@@ -305,7 +332,7 @@ public sealed partial class Workbook
     /// <summary>Of a book made with <see cref="SampleFiles"/>: the tables that read fewer files than they name (`raw: 3 of 609 files`); empty when none.</summary>
     public List<string> Sampled { get; } = [];
 
-    readonly HashSet<string> _listedFolders = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> _listedFolders = new(PathComparer);
 
     /// <summary>
     /// The folders the book's patterns list, with the folders under them: what is to be watched for the book to be told
@@ -323,7 +350,7 @@ public sealed partial class Workbook
 
     // The patterns and the names of files (full paths) that found no file: the tables of them have no rows, and a file that
     // comes there later is a change.
-    readonly HashSet<string> _foundNothing = new(StringComparer.OrdinalIgnoreCase);
+    readonly HashSet<string> _foundNothing = new(PathComparer);
 
     /// <summary>What the book read, as it was when it was read: of each table that reads files, and the patterns that found none.</summary>
     internal (IEnumerable<ReadFiles> Tables, IReadOnlyCollection<string> FoundNothing) WhatWasRead
@@ -352,10 +379,10 @@ public sealed partial class Workbook
         // named twice is read once. (A file whose own name has a comma in it is found as it is written.)
         var parts = File.Exists(Path.GetFullPath(Path.Combine(FilesDir, pattern))) ? [pattern] : pattern.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
         var found = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(PathComparer);
         // (The files a pattern found, as the folder listed them, with their sizes and times: the largest are read first, and
         // what a file is made into is named by its size and time without asking each file again.)
-        var listed = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
+        var listed = new Dictionary<string, FileInfo>(PathComparer);
         FileInfo Listed(string file) => listed.TryGetValue(file, out var info) ? info : new FileInfo(file);
         var listings = new List<(string Pattern, string[] Found)>();
         foreach (var part in parts)
@@ -608,7 +635,7 @@ public sealed partial class Workbook
         if (within < 0 || within >= records.Length) return (segment.File, row, 0);
         if (!FirstRows.TryGetValue(t, out var firsts))
         {
-            firsts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            firsts = new Dictionary<string, int>(PathComparer);
             foreach (var s in segments) firsts.TryAdd(s.File, s.FirstRow);
             FirstRows.AddOrUpdate(t, firsts);
         }

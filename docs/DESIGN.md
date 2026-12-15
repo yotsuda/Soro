@@ -8563,3 +8563,17 @@ CSV のファイルは `CsvTree`（と大きなファイルの `CsvFile`）が�
 - 試験台を Chrome で実際に操作し（セルの選択、コピー、ドラッグで選んで Delete、ダブルクリック、Ctrl+End・Ctrl+↑、列のメニューで並べ替え、タブ、ピボットの行を開く）、送られた 11 種類の知らせ（ready・rows・copy・clear・jump・edge・tab・values・sort・fields・detail）を `shaped` に通して、捨てたものが無いことを見た。e2e も全部通った。
 
 
+### 11.221 ファイルの同一性: 際どい時刻は読み直す。パスの比べ方は OS に合わせる（レビューの残り「5.」。2026-12-15）
+
+本と MCP・CLI は、ディスクのファイルを長さと書かれた時刻で「前と同じ」と見る（`BookSources.Tree` の `_disk`、`BookInputs.Unchanged`）。レビュー: 同じ長さ・同じ時刻で中身だけ違う置き換え（時刻の刻みの粗いファイルシステム、同じ刻みの中での 2 度の書き込み、時刻を残す写し）で古い木・古い本が使われる。MCP・CLI の `BookCache` は、これだけが頼り。
+
+- **ハッシュは取らない**: 問いのたびに、本が読む全部のファイル（ログで数百 MB〜GB）を読み直すことになる。熱い道の借金。
+- **際どい時刻は読み直す**（git の racy-git と同じ考え）: 読み始めた時刻（`ReadAt`）を覚え、ファイルの書かれた時刻がその `Racy`（2 秒: FAT の刻み）前より後なら、長さと時刻が同じでも次は読み直す（`BookSources.TooLate`）。`BookInputs` も、本を覚えた時刻からの同じ基準で「変わったかもしれない」と答える。読み直しが起きるのは、書かれてから 2 秒のうちに読んだファイルだけ（読み直した時刻が書かれた時刻の 2 秒より後になれば、もう起きない）。
+  - 窓は `BookSources.RacyAll`（既定 2 秒）と、読み手ごとの `Racy`（`init`）。**テストは 0**（`TestDirs` の module initializer）: テストはファイルを書いて同じミリ秒に読み、「何も読み直さない」ことを見るものが 13 件ある。窓のテストは自分の読み手（`Racy = 2 秒`）で走る: `ToolTests.A_file_written_again_with_the_same_length_and_time_just_after_it_was_read_is_read_again`。
+- **残る限界**: 時刻を古い値に戻し、長さも同じ置き換え（`cp -p`、時刻を保つ展開）は見分けない。`BookInputs` の説明に書いた。
+- **パスの比べ方**（レビュー「5.」の後半）: パスを鍵にする所は大文字小文字を区別しない形に固定されていた。Linux では `Data.csv` と `data.csv` は別のファイルで、取り違えうる。**MCP の「client のフォルダの外には書かない」も、Linux では `/WORK/x` を `/work` の中と見ていた**。`Workbook.PathComparer`・`PathComparison`（Windows と macOS は区別しない、ほかは区別する）にし、`BookSources`、`Workbook.Csv` の表、`BookCache`、`BookWriter` の覚え、`BookTools.Outside` に当てた。ほかの `OrdinalIgnoreCase`（拡張子、列の名前、言語の語）はパスではないので、そのまま。**パスを鍵にする所を足すときは `PathComparer` を使う**。部分クラスの静的フィールドは初期化の順が決まらないので、プロパティにした。
+- **`_databases` の上限**: `.db` の見分けの覚えはプロセスが生きている間ずっと増えた。10,000 件で空にする。
+
+テスト: 上の窓のテスト、`ToolTests.A_file_is_written_only_in_the_folders…`（大文字にしたフォルダは、Linux では外、ほかでは中。CI が 3 つの OS で回す）。全テスト。
+
+

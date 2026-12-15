@@ -111,8 +111,8 @@ public static class BookTools
     {
         if (folders.Count == 0) return null;
         var full = Path.GetFullPath(path);
-        bool Under(string folder) => string.Equals(full, folder, StringComparison.OrdinalIgnoreCase)
-            || full.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        bool Under(string folder) => string.Equals(full, folder, Workbook.PathComparison)
+            || full.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, Workbook.PathComparison);
         return folders.Any(Under) ? null
             : Failed($"Not written: {full} is outside the folders this client works in ({string.Join(", ", folders)}). Write it in one of them, or ask the user to open its folder there.");
     }

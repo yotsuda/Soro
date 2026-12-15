@@ -44,13 +44,13 @@ public static partial class BookWriter
 
     // The books whose last whole text proposed was refused: what was in it is not in the file. Edits made after it to that
     // text find nothing there, and are told why (DESIGN.md §11.112).
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Refused = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Refused = new(Workbook.PathComparer);
 
     // The books as this process last read or wrote them: how long each was, and when it was written. A whole text put in
     // the place of a book that is other than that, one this process never read or one changed since, is not written
     // unless it is said to be meant (`replace`): a session told to leave the books of before alone wrote its own at the
     // path of one of them, and the answer was "Written" as of a new book. DESIGN.md §11.169.
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime Written)> Seen = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime Written)> Seen = new(Workbook.PathComparer);
 
     /// <summary>Said when a book is read for the one who may write it next (soro_readBook, a question asked of it): it is known as it stands.</summary>
     public static void Saw(string path)
@@ -60,7 +60,7 @@ public static partial class BookWriter
     }
 
     // What was said of the folder of a book, by its path: said once, not at every edit of the book (see OneFolder).
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> FolderSaid = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> FolderSaid = new(Workbook.PathComparer);
 
     static bool SeenAsItStands(FileInfo info) => Seen.TryGetValue(info.FullName, out var seen) && seen == (info.Length, info.LastWriteTimeUtc);
 
@@ -243,7 +243,7 @@ public static partial class BookWriter
     }
 
     // The findings of each book as this process last wrote it, with its text: an edit of that text says what is other.
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Text, HashSet<string> Findings)> Told = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Text, HashSet<string> Findings)> Told = new(Workbook.PathComparer);
 
     // The tables whose lines differ between the two texts of a book (a table, a pivot: its line and the lines under it),
     // and those made from them, in the book's order. A line changed that every table may read (a `zone`, a `folder`, the
