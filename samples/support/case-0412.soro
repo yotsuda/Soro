@@ -1,0 +1,17 @@
+page Findings
+  ```md
+  ## Case 0412: payments failed on 12 April
+
+  Of {{ count(requests) }} requests, {{ count(requests where how != "answered") }} did not end well. From
+  {{ first(failed).began }} each payment waited up to {{ max(app.took) }} and failed with E42,
+  *{{ codes["E42"].meaning }}*; the last one had not ended when the log does.
+
+  {{ requests show request, began, how }}
+  ```
+
+// How the logs are read is the common book's: this case names its logs, and what it found.
+use "reading.soro"
+folder logs "case-0412"
+
+table failed from requests
+  where how != "answered" and how != "did not end"

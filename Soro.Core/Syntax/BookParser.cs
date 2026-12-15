@@ -332,7 +332,9 @@ public static partial class BookParser
                             file = path;
                         }
                     }
-                    return home == null ? file : Placed(home, file);
+                    if (home == null) return file;
+                    t.Written ??= file;
+                    return Placed(home, file);
                 }
                 t.SourceFile = Within(t.SourceFile);
                 for (int i = 0; i < t.Parts.Count; i++)
@@ -350,7 +352,7 @@ public static partial class BookParser
                     (t.SourceFile, t.Pattern, t.Lines) = (null, null, null);
                     continue;
                 }
-                t.SourceFile = of.SourceFile;
+                (t.SourceFile, t.Written, t.Home) = (of.SourceFile, of.Written, t.Home ?? of.Home);
                 t.Except.AddRange(of.Except);
                 t.Pattern ??= "^(?<内容>.*)$";
                 var own = PatternRows.Names(t.Pattern, t.Rest).Concat(t.Cols.Select(c => c.Name)).ToHashSet();

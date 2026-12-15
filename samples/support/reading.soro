@@ -1,0 +1,26 @@
+book How the logs of our payment service are read
+  note Kept for every case: a case's book is `use "reading.soro"`, `folder logs "THE CASE'S LOGS"` and a page.
+
+// The logs of a case are by a name: this book reads its own sample of them, a case's book names its own folder.
+folder logs "sample"
+zone +09:00
+
+table app from logs "app*.log"
+  format "{time:datetime} [{level}] [{thread}] {message}"
+  col request = match(message, "req=(\w+)")
+  col took = timespan(match(message, "(\d+ms)"))
+  col code = match(message, "code=(\w+)")
+  col meaning = if(code = empty, empty, codes[code].meaning)
+  mark level = "ERROR"
+
+// What the codes the service writes mean: one list beside this book, for every case.
+table codes from codes.csv
+  key code
+
+pair requests from app
+  start began = message has " start "
+  end ended = message has " end " or level = "ERROR"
+  by request
+  col how = if(ended = empty, "did not end", if(end.level = "ERROR", end.meaning, "answered"))
+
+warn "every request ended" count(requests where ended = empty) = 0

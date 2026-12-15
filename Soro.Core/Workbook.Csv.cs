@@ -474,7 +474,9 @@ public sealed partial class Workbook
                 // (A file named whole that is not there, as a pattern that finds none: once it is there, what the book read
                 // has changed. A server that keeps the book went on saying "no file matches" of a file written since.)
                 lock (_foundNothing) _foundNothing.Add(full);
-                Error("SR222", $"no file matches '{part}' (looked in {FilesDir})", t.Decl.At, t.Name);
+                // (Of a book used: as it writes it, and where its path led.)
+                Error("SR222", t.Decl.Written is { } written ? $"no file matches '{written}' of {Path.GetFileName(t.Decl.Home)} (looked for {full.Replace('\\', '/')})"
+                    : $"no file matches '{part}' (looked in {FilesDir})", t.Decl.At, t.Name);
                 return;
             }
             foreach (var file in of) if (seen.Add(file)) found.Add(file);
@@ -499,7 +501,10 @@ public sealed partial class Workbook
         }
         // (Files named by a pattern: the pattern, and how many. A file outside the book's folder by its whole path, as a
         // pattern is: not a long ../../, DESIGN.md §11.101.)
-        t.Origin = parts.Any(p => p.Contains('*') || p.Contains('?')) || files.Length > 3
+        // (Of a book used, its files as that book writes them, and whose: `prices.csv (of shop.soro)`. DESIGN.md §11.232.)
+        t.Origin = t.Decl.Written is { } asWritten && t.Decl.Home is { } home
+            ? (parts.Any(p => p.Contains('*') || p.Contains('?')) || files.Length > 3 ? $"{asWritten} ({files.Length:#,0} files, of {Path.GetFileName(home)})" : $"{asWritten} (of {Path.GetFileName(home)})")
+            : parts.Any(p => p.Contains('*') || p.Contains('?')) || files.Length > 3
             ? $"{string.Join(", ", parts)} ({files.Length:#,0} files)"
             : string.Join(", ", files.Select(Packed.Shown).Select(f => Path.GetRelativePath(FilesDir, f) is var near && !near.StartsWith("..") && !Path.IsPathRooted(near) ? near.Replace('\\', '/') : f.Replace('\\', '/')));
         var told = Progress.Value;

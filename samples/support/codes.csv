@@ -1,0 +1,4 @@
+code,meaning
+E17,the card was declined
+E42,the bank did not answer in time
+E51,the order was paid already

@@ -226,6 +226,11 @@ public sealed class TableDecl(string name, Statement at)
     /// files were made whole from there when it was read (DESIGN.md §11.232).
     /// </summary>
     public string? Home { get; set; }
+    /// <summary>
+    /// Of a table whose files were made whole from where a book used is: its files as that book writes them (`sample/orders.csv`),
+    /// for where it is said what the table reads (a path of this machine is long, and says nothing of whose it is).
+    /// </summary>
+    public string? Written { get; set; }
     public string? SourceTable { get; set; }
     /// <summary>`from "*.txt" except "cef_log*"`: the files its pattern finds that it does not read, by their names or patterns.</summary>
     public List<string> Except { get; } = [];

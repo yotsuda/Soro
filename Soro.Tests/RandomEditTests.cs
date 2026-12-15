@@ -224,6 +224,13 @@ public class RandomEditTests
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.WriteAllText(target, text);
             }
+            // (The books beside it, which it may use: `use "reading.soro"`, DESIGN.md §11.232. They are not edited.)
+            foreach (var used in Directory.GetFiles(Dir, "*.soro", SearchOption.AllDirectories).Where(f => !string.Equals(f, BookPath, StringComparison.OrdinalIgnoreCase)))
+            {
+                var target = Path.Combine(dir, Path.GetRelativePath(Dir, used));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(used, target, overwrite: true);
+            }
             var (book, threw) = Try(() => new Workbook(Book, dir, Sources()));
             return (book, threw, dir);
         }

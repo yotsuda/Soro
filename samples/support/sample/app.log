@@ -1,0 +1,4 @@
+2027-03-01 10:00:01.100 [INFO] [t1] req=s1 start POST /api/pay
+2027-03-01 10:00:01.340 [INFO] [t1] req=s1 end 240ms
+2027-03-01 10:00:02.010 [INFO] [t2] req=s2 start POST /api/pay
+2027-03-01 10:00:02.200 [ERROR] [t2] req=s2 payment refused code=E17

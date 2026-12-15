@@ -1,0 +1,9 @@
+2027-04-12 14:20:00.500 [INFO] [t1] req=c1 start POST /api/pay
+2027-04-12 14:20:00.810 [INFO] [t1] req=c1 end 310ms
+2027-04-12 14:20:03.000 [INFO] [t2] req=c2 start POST /api/pay
+2027-04-12 14:20:08.020 [ERROR] [t2] req=c2 payment failed after 5020ms code=E42
+2027-04-12 14:20:09.100 [INFO] [t3] req=c3 start POST /api/pay
+2027-04-12 14:20:14.130 [ERROR] [t3] req=c3 payment failed after 5030ms code=E42
+2027-04-12 14:20:15.000 [INFO] [t1] req=c4 start GET /api/orders
+2027-04-12 14:20:15.120 [INFO] [t1] req=c4 end 120ms
+2027-04-12 14:20:20.400 [INFO] [t2] req=c5 start POST /api/pay

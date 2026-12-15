@@ -55,6 +55,9 @@ public class UseTests
         Assert.Equal("", Errors(beside));
         Assert.Equal("200", Value(beside, "twice"));
         Assert.Equal(["prices", "orders"], beside.Tables.Select(t => t.Name));
+        // (Its files as it writes them, and whose.)
+        Assert.Equal("prices.csv (of shop.soro)", beside.FindTable("prices")!.Origin);
+        Assert.Equal("sample/orders.csv (of shop.soro)", beside.FindTable("orders")!.Origin);
         // (Its page, its title are its own.)
         Assert.Empty(beside.Decl.Pages);
         Assert.Null(beside.Decl.Title);
@@ -69,6 +72,11 @@ public class UseTests
         // (The case's orders, priced from the list beside the shared book.)
         Assert.Equal("650", Value(wb, "total"));
         Assert.Equal(2, wb.FindTable("orders")!.RowCount);
+        // (This book's folder: its own file, as any of its tables says one.)
+        Assert.Equal("orders.csv", wb.FindTable("orders")!.Origin);
+        // (Not there: as the book used writes it, and where it looked.)
+        var lost = new Workbook("use \"../../common/shop.soro\"\nfolder orders \"none\"\n", @case);
+        Assert.Contains("no file matches 'none/orders.csv' (looked in", string.Join("\n", lost.Diagnostics.Select(d => d.Message)));
     }
 
     [Fact]
