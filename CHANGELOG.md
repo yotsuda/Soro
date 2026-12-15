@@ -8,6 +8,10 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[mcp]` **A record of what reached the AI**: with `SORO_MCP_RECORD` set to a folder, the MCP server writes
+  each call of a tool there, a line of JSON in a file of its day: what was asked, the answer word for word as the AI
+  got it, and the tables it was drawn from with their rows and files. An answer that cannot be recorded is not
+  given. Nothing is recorded without the variable. See docs/SECURITY-REVIEW.md.
 - `[cli]` `[vscode]` **A book of a folder, with no AI**: `soro new FOLDER` writes the book to start from beside the
   folder (never in it, never over a book), its paths named from there, calculates it and shows its overview; of one
   file, a book of the table that reads it. In VS Code, right-click a folder: New Soro Book of This Folder. `soro inspect`

@@ -113,6 +113,12 @@ public sealed partial class Workbook
         public Calc? Calc;
     }
 
+    /// <summary>
+    /// Told of each book calculated in this flow, and of one an answer is given from (for the record of what a call of the
+    /// MCP server read: DESIGN.md §11.234). Null: nobody asks.
+    /// </summary>
+    public static readonly AsyncLocal<Action<Workbook>?> Calculated = new();
+
     public static Workbook Load(string path)
     {
         var full = Path.GetFullPath(path);
@@ -208,6 +214,7 @@ public sealed partial class Workbook
         if (_before != null) HoldQuotes(_before);
         _replaced = NotTaken(_replaced, _units);
         lock (_kinds) _kindsReplaced = NotTaken(_kindsReplaced, _kinds);
+        Calculated.Value?.Invoke(this);
     }
 
     // The quotes, the marked rows and the looks of the version before, and what they read (and that read) that this

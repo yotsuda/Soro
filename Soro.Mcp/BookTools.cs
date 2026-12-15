@@ -215,6 +215,8 @@ public static class BookTools
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var (book, since) = BookCache.Get(path);
+        // (Kept from a call before, it was not calculated now: what it read is what this answer is drawn from all the same.)
+        Workbook.Calculated.Value?.Invoke(book);
         // (The book is known to this session as it stands: a whole text may be put in its place.)
         BookWriter.Saw(path);
         var got = clock.Elapsed;

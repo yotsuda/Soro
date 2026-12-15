@@ -293,7 +293,8 @@ queries, edit rows, solve a `solve` block, and export.
 Soro sends nothing anywhere: no telemetry, no account, no network. The MCP server talks only to
 the AI client on your machine that starts it. Used with an AI, what Soro's tools answer (a few rows,
 totals, findings) is part of the conversation, and reaches the AI's provider as the rest of it does:
-`mask` keeps a column or what looks like a secret out of every answer. For a security review, what
+`mask` keeps a column or what looks like a secret out of every answer, and `SORO_MCP_RECORD` keeps a
+record of every answer, word for word, for an audit. For a security review, what
 Soro reads, writes and runs, and how the network was checked:
 [docs/SECURITY-REVIEW.md](docs/SECURITY-REVIEW.md).
 

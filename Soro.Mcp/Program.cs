@@ -12,7 +12,8 @@ builder.Services
     .WithStdioServerTransport()
     .WithToolsFromAssembly()
     // (A call that did not do what it was asked answers with `isError`: see BookTools.Failed.)
-    .WithRequestFilters(f => f.AddCallToolFilter(Soro.Mcp.BookTools.MarkFailures));
+    // (Each call is recorded, when SORO_MCP_RECORD says where, as it was answered: an error too. See CallRecord.)
+    .WithRequestFilters(f => f.AddCallToolFilter(next => Soro.Mcp.CallRecord.Calls(Soro.Mcp.BookTools.MarkFailures(next))));
 // What is kept of the files books read, not used for long (see MadeFiles).
 _ = Task.Run(Soro.MadeFiles.Sweep);
 await builder.Build().RunAsync();

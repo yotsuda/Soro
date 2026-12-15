@@ -85,6 +85,7 @@ and updates the extension) and the AI client are programs of their own, with the
 | Exports (`.xlsx`, `.md`, `.html`, `.pdf`, `.csv`, a chart's `.png` and `.svg`) | where asked, or beside the book | when asked. A file there that Soro did not write is not written over unless the user says so (`--force`, `overwrite`) |
 | A cache of what is made of files (logs read as tables, archives unpacked) | `%LOCALAPPDATA%\Soro\made` (`~/.local/share/Soro/made`, macOS: `~/Library/Application Support/Soro/made`) | when a book reads such a file. Swept after 30 days unused, and past 4 GB in all |
 | The MCP server's copy | `%LOCALAPPDATA%\Soro\mcp` | when the user agrees to add it to Claude Code. Removed when the extension is uninstalled |
+| The record of what the MCP server returned to an AI (`soro-mcp-YYYY-MM-DD.jsonl`) | the folder `SORO_MCP_RECORD` names | only when that variable is set: each call of a tool, a line ([below](#a-record-of-what-reached-an-ai)). Never removed by Soro |
 | Temporary files: changes not yet saved (`soro-restored-*`), a page printed to PDF (`soro-pdf-*`), a sample of a file inspected (`soro-sample-*`) | the system's temporary folder | while they are used, then removed. Copies of unsaved changes left by a process that ended are swept by the next |
 
 The MCP server writes a book or an export only inside the folders its client declares as the user's
@@ -118,7 +119,30 @@ AWS key, is shown as `‹secret›`). Masked is what is shown: the report, every
 the preview. What is calculated and **what is exported to a file** read the data as it is, so an
 exported workbook or page holds the values (it is written to a file, not returned to the AI).
 
-Soro does not yet keep a record of what its tools returned to an AI.
+### A record of what reached an AI
+
+When the environment of the MCP server sets `SORO_MCP_RECORD` to a folder, every call of a tool is
+written there as one line of JSON, in a file of its day (`soro-mcp-2026-12-15.jsonl`), before the
+answer is returned:
+
+- `time`, `ms`, `tool`, `client` (the name and version the AI client gave), `server` and `process`
+  (to tell apart servers writing the same day), and `arguments`: what the AI asked, as it asked it.
+- `answer`: the answer **word for word, as the AI received it** (after `mask`), with `chars` and
+  `sha256`; `error` when the call did not do what it was asked. (`soro_readGuide` returns Soro's own
+  guide, which holds no data: only its `chars` and `sha256` are kept.)
+- `read`: each table the answer was drawn from, with its rows and the files it read (a file in a
+  zip or a sheet of a workbook named as such: `case.zip/logs/app.log`). `soro_inspectFile` reads
+  the file or folder its `path` argument names.
+
+An answer that cannot be written to the record (a folder that cannot be made, a disk that is full)
+is **not returned**: the call answers with an error that says so. Several servers may write to one
+folder at once; each line is written whole. Soro never removes or rotates the record.
+
+For example, in Claude Code: `claude mcp add --scope user soro -e SORO_MCP_RECORD=D:\records -- "…\soro-mcp.exe"`;
+or set the variable for the user or the machine, so that every client's server writes there.
+
+The record holds what the AI's provider received, so it is as sensitive as those conversations:
+keep it where they would be kept. Without the variable, nothing is recorded (the default).
 
 ## Not checked
 
