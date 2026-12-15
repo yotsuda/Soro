@@ -8,6 +8,13 @@ to the GitHub Release as it is.
 
 What a review of the code of 0.2.0 found, and the first findings of a trial on a customer's logs.
 
+- `[book]` `[mcp]` `[vscode]` **What cannot be read is said by what it is**: SR110 is of the words of a line, as before;
+  a formula that cannot be read is **SR111**, and a text (```` ```md ````) **SR112**. A formula is said at the place its
+  reading stopped: the editor underlines that place, a finding reads `error SR111 line 3 col 13: …`, and the JSON of
+  `soro check --json` gives `col` and `endCol`. Who sorted findings by SR110 takes formulas by SR111 and texts by SR112.
+- `[book]` A line that cannot be read is no part of the book: a `sort`, `mask`, `hide`, `show`, a pivot's `rows`, a
+  `vary`, `places` or `sig` wrong in its second name kept the first.
+
 - `[book]` **A page as a PDF, or as one HTML file**: an output that ends in `.pdf` or `.html` (`soro_export` with `tab`,
   `soro export --tab`, and PDF and HTML in the preview's Export). The HTML holds the page's charts drawn in it and a
   style to print it by; the PDF is that HTML printed by Edge, Chrome or Chromium of the machine (`SORO_BROWSER` names

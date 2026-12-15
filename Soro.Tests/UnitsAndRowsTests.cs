@@ -107,7 +107,7 @@ public class UnitsAndRowsTests
 
     [Theory]
     [InlineData("value v = avg(1m, 2s)", "SR302", "avg cannot mix a number in m and a number in s")]
-    [InlineData("value v = avg(1, 2 where true)", "SR110", "no `where` after them")]
+    [InlineData("value v = avg(1, 2 where true)", "SR111", "no `where` after them")]
     public void What_an_aggregate_of_the_row_cannot_take_is_said(string line, string code, string says)
     {
         var wb = Book(line + "\n");

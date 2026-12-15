@@ -335,7 +335,7 @@ public static partial class BookParser
             }
             catch (SyntaxException ex)
             {
-                Say(startAt, "SR110", ex.Message);
+                Say(startAt, ex);
                 pair.Where = ExprParser.Parse("false");
             }
             pair.WhereLines.Insert(0, startAt);
@@ -349,6 +349,25 @@ public static partial class BookParser
         }
 
         void Say(Statement s, string code, string message, int inner = 0) => Said.Add((s, inner, new Diagnostic(code, Severity.Error, message, 0)));
+
+        // What could not be read, by what it is (DESIGN.md §11.223): a formula (SR111), at the place on the line where its
+        // reading stopped when that is one place; else the words of the line (SR110). A text says its own (SR112).
+        void Say(Statement s, SyntaxException wrong, string? code = null)
+        {
+            var (from, to) = Place(s.Text, wrong);
+            Said.Add((s, wrong.Inner, new Diagnostic(code ?? (wrong.Formula != null ? "SR111" : "SR110"), Severity.Error, wrong.Message, 0) { From = from, To = to }));
+        }
+
+        // Where on the line the formula a reading stopped in stands: the last place it is written (a formula ends its line
+        // more often than it begins it: `col a = a`). None when it is not written there as it was read (made of the line).
+        static (int From, int To) Place(string text, SyntaxException wrong)
+        {
+            if (wrong.Formula is not { Length: > 0 } formula || wrong.From < 0) return (-1, -1);
+            var lines = text.Split('\n');
+            if (wrong.Inner >= lines.Length) return (-1, -1);
+            int at = lines[wrong.Inner].LastIndexOf(formula, StringComparison.Ordinal);
+            return at < 0 ? (-1, -1) : (at + wrong.From, at + Math.Min(wrong.To, formula.Length));
+        }
 
         public void Read(Statement s)
         {
@@ -368,12 +387,12 @@ public static partial class BookParser
                     // (A text of the book is written at the margin, one way: indented under `book` it was the book's too, and a
                     // line put between them, `colors ocean`, made it a text under nothing.)
                     // (Each with its fix: its lines moved to the margin. DESIGN.md §3.44.)
-                    else if (_current is BookDecl) Said.Add((s, 0, new Diagnostic("SR110", Severity.Error, "a text of the book is written at the margin, not under `book`: take away the two spaces before its lines", 0) { Fixes = [QuickFixes.ToMargin(s.Text, fence)] }));
-                    else if (_current != Unread) Said.Add((s, 0, new Diagnostic("SR110", Severity.Error, "this text is indented, but the line above takes nothing under it: write it at the margin for the book, or under a table, a pivot, a view, a chart or a page", 0) { Fixes = [QuickFixes.ToMargin(s.Text, fence)] }));
+                    else if (_current is BookDecl) Said.Add((s, 0, new Diagnostic("SR112", Severity.Error, "a text of the book is written at the margin, not under `book`: take away the two spaces before its lines", 0) { Fixes = [QuickFixes.ToMargin(s.Text, fence)] }));
+                    else if (_current != Unread) Said.Add((s, 0, new Diagnostic("SR112", Severity.Error, "this text is indented, but the line above takes nothing under it: write it at the margin for the book, or under a table, a pivot, a view, a chart or a page", 0) { Fixes = [QuickFixes.ToMargin(s.Text, fence)] }));
                 }
                 catch (SyntaxException ex)
                 {
-                    Say(s, "SR110", ex.Message, ex.Inner);
+                    Say(s, ex, "SR112");
                 }
                 return;
             }
@@ -475,7 +494,7 @@ public static partial class BookParser
                         // (Under a scatter: the line of a fit through its points. DESIGN.md §11.188.)
                         case "fit":
                             if (rest.Trim().Length == 0) throw new SyntaxException("write: fit NAME (the fit whose line a scatter draws through its points: `fit NAME from TABLE` at the margin, with `y` and `x` under it)");
-                            chart.Fits.AddRange(rest.Split(',').Select(n => RequireName(n.Trim())));
+                            chart.Fits.AddRange(rest.Split(',').Select(n => RequireName(n.Trim())).ToList());
                             break;
                         case "title" or "xlabel" or "ylabel":
                         {
@@ -574,15 +593,21 @@ public static partial class BookParser
                         {
                             case "vary":
                                 // (`NAME : int`: a value that is a whole number.)
+                            {
+                                var vary = new List<(string Name, bool Whole)>();
                                 foreach (var part in rest.Split(','))
                                 {
                                     var said = part.Split(':');
                                     if (said.Length > 2 || (said.Length == 2 && said[1].Trim() != "int")) throw new SyntaxException($"after a value that is varied, only `: int` may stand (a whole number): {part.Trim()}");
-                                    string varied = RequireColumn(said[0].Trim());
+                                    vary.Add((RequireColumn(said[0].Trim()), said.Length == 2));
+                                }
+                                foreach (var (varied, whole) in vary)
+                                {
                                     solve.Vary.Add(varied);
-                                    if (said.Length == 2) solve.Whole.Add(varied);
+                                    if (whole) solve.Whole.Add(varied);
                                 }
                                 break;
+                            }
                             case "maximize" or "minimize":
                                 if (solve.Sense != null) throw new SyntaxException("one thing is made as large or as small as it can be: write `maximize` or `minimize` once");
                                 if (rest.Length == 0) throw new SyntaxException($"write what is to be {(keyword == "maximize" ? "as large" : "as small")} as it can be: {keyword} FORMULA");
@@ -605,7 +630,7 @@ public static partial class BookParser
             }
             catch (SyntaxException ex)
             {
-                Say(s, "SR110", ex.Message);
+                Say(s, ex);
                 // (A `format` or a `pattern` that cannot be read: its file is not read as fields instead.)
                 if (indent > 0 && _current is TableDecl unread && keyword is "format" or "pattern") unread.Unread = true;
             }
@@ -864,11 +889,9 @@ public static partial class BookParser
                     throw new SyntaxException($"'{unknown}' is no source of '{table.Name}' (sources: {string.Join(", ", table.Parts.Select(p => p.Alias))})");
                 if (_bySourceAt != among.At) { _bySourceAt = among.At; _bySource.Clear(); }
                 var formula = s.Read("formula", () => ExprParser.Parse(several.Groups[2].Value.Trim()));
-                foreach (var n in names)
-                {
-                    if (_bySource.Any(b => b.Source == n)) throw new SyntaxException($"what '{among.Name}' is in '{n}' is said once");
-                    _bySource.Add((n, formula, s));
-                }
+                if (names.FirstOrDefault(n => _bySource.Any(b => b.Source == n)) is { } again || (again = names.GroupBy(n => n).FirstOrDefault(g => g.Count() > 1)?.Key) != null)
+                    throw new SyntaxException($"what '{among.Name}' is in '{again}' is said once");
+                foreach (var n in names) _bySource.Add((n, formula, s));
                 table.Cols[table.Cols.FindLastIndex(c => c.At == among.At)] = BySource(table, among);
                 return among;
             }
@@ -960,21 +983,30 @@ public static partial class BookParser
                 case "rows":
                     // A name, or a name with a formula (`rows 日 = 時刻.date`, as a question groups `by`): that is a column
                     // calculated in the source, put there when the whole book has been read (see Finish).
+                {
+                    // (The whole line is read before the pivot takes any of it: a line that cannot be read is no part of
+                    // the book, not its names up to the one that is wrong. DESIGN.md §11.222.)
+                    var rows = new List<(string Name, ColDecl? Made, string? Every)>();
                     foreach (var written in SplitOutside(rest, ',').Select(p => p.Trim()))
                     {
                         // (`every day` after it: no day left out, DESIGN.md §11.109.)
                         var every = EveryStep().Match(written);
                         var one = every.Success ? written[..every.Index].TrimEnd() : written;
-                        if (every.Success) table.PivotEvery[one.Split('=')[0].Trim()] = every.Groups[1].Value;
                         if (one.Contains('=') && !one.Contains("==") && !one.Contains("!="))
                         {
                             var made = s.Read("rows " + one, () => Sourced(table, Col(one, s)));
-                            table.PivotRows.Add(made.Name);
-                            table.PivotRowsMade.Add(made);
+                            rows.Add((made.Name, made, every.Success ? every.Groups[1].Value : null));
                         }
-                        else table.PivotRows.Add(RequireColumn(one));
+                        else rows.Add((RequireColumn(one), null, every.Success ? every.Groups[1].Value : null));
+                    }
+                    foreach (var (name, made, every) in rows)
+                    {
+                        if (every != null) table.PivotEvery[name] = every;
+                        table.PivotRows.Add(name);
+                        if (made != null) table.PivotRowsMade.Add(made);
                     }
                     return null;
+                }
 
                 case "across":
                     if (table.PivotCols != null) throw new SyntaxException("a pivot spreads one column: write `across` once, with one name");
@@ -1078,25 +1110,35 @@ public static partial class BookParser
                 }
 
                 case "sort":
+                {
+                    var sort = new List<(string, bool)>();
                     foreach (var part in rest.Split(',').Select(p => p.Trim()))
                     {
                         var words = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                         if (words.Length is 0 or > 2 || words.Length == 2 && words[1] is not ("asc" or "desc"))
                             throw new SyntaxException($"write: sort COLUMN, COLUMN desc ('{part}' is not a column, with `desc` for the largest first)");
-                        table.Sort.Add((RequireColumn(words[0]), words.Length == 2 && words[1] == "desc"));
+                        sort.Add((RequireColumn(words[0]), words.Length == 2 && words[1] == "desc"));
                     }
+                    table.Sort.AddRange(sort);
                     table.SortAt = s;
                     return null;
+                }
 
                 case "mask":
+                {
                     // `mask secrets`, `mask token, password`: kept out of what is shown (the report, the answers, the preview).
+                    bool secrets = false;
+                    var masked = new List<string>();
                     foreach (var part in rest.Split(',').Select(p => p.Trim()))
                     {
                         if (part.Length == 0) throw new SyntaxException("write: mask secrets (what looks like a secret in any cell), or mask COLUMN, COLUMN (those columns whole)");
-                        if (part == "secrets") table.MaskSecrets = true;
-                        else table.Masked.Add(RequireColumn(part));
+                        if (part == "secrets") secrets = true;
+                        else masked.Add(RequireColumn(part));
                     }
+                    if (secrets) table.MaskSecrets = true;
+                    table.Masked.AddRange(masked);
                     return null;
+                }
 
                 case "top":
                     if (!int.TryParse(rest.Trim(), out var top) || top < 1) throw new SyntaxException($"write: top N, how many rows to keep (`top 20`); '{rest.Trim()}' is not a number of rows");
@@ -1306,13 +1348,13 @@ public static partial class BookParser
                     return null;
 
                 case "hide":
-                    table.Hide.AddRange(rest.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireColumn(n)));
+                    table.Hide.AddRange(NamesOrPatterns(rest));
                     table.HideAt = s;
                     return null;
 
                 case "show":
                     // A name, or a pattern: * stands for any letters (金*: every column whose name starts with 金; * alone: all the others).
-                    table.Show.AddRange(rest.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireColumn(n)));
+                    table.Show.AddRange(NamesOrPatterns(rest));
                     table.ShowAt = s;
                     return null;
 
@@ -1362,12 +1404,16 @@ public static partial class BookParser
     {
         bool sig = keyword == "sig";
         string how = sig ? "write: sig NAME N, … (shown with N significant figures: sig 元濃度 3 shows 52.1 and 5.21)" : "write: places NAME N, … (shown with N places after the point: places T 3 shows 1.674 and 0.900)";
+        var said = new List<(string Name, int N)>();
         foreach (var part in rest.Split(',').Select(p => p.Trim()))
         {
             var m = System.Text.RegularExpressions.Regex.Match(part, @"^([\p{L}_][\p{L}\p{Nd}_]*)\s+(\d+)$");
             if (!m.Success || !int.TryParse(m.Groups[2].Value, out int n) || n > 15 || sig && n == 0) throw new SyntaxException(how + (m.Success ? " (N from " + (sig ? "1" : "0") + " to 15)" : ""));
-            if (!into.TryAdd(m.Groups[1].Value, new DigitsDecl(n, sig, s))) throw new SyntaxException($"how '{m.Groups[1].Value}' is shown is said once: `places` or `sig`, on one line");
+            string name = m.Groups[1].Value;
+            if (into.ContainsKey(name) || said.Any(d => d.Name == name)) throw new SyntaxException($"how '{name}' is shown is said once: `places` or `sig`, on one line");
+            said.Add((name, n));
         }
+        foreach (var (name, n) in said) into.Add(name, new DigitsDecl(n, sig, s));
     }
 
     // The words of a line: its keyword (`-` for a row) and what follows it.
@@ -1797,6 +1843,9 @@ public static partial class BookParser
     }
 
     static List<string> Names(string text) => [.. text.Split(',').Select(n => RequireColumn(n.Trim()))];
+
+    // `show 金*, 数量`: names, or patterns where * stands for any letters. (A list, read whole before a table takes it.)
+    static List<string> NamesOrPatterns(string text) => [.. text.Split(',').Select(n => n.Trim()).Select(n => n.Contains('*') && !n.Any(char.IsWhiteSpace) ? n : RequireColumn(n))];
 
     // The name of a column: a name, or of a joined table's column whose name was taken, the table's name and its own (顧客.名前).
     static string RequireColumn(string name)

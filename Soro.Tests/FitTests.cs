@@ -186,7 +186,7 @@ public class FitTests
     [InlineData("value v = 線.xAt(5m)\n", "SR302", "線.xAt(…) takes a number in s (the fit's y, y)")]
     [InlineData("value v = 線.gradient\n", "SR209", "a fit has .slope, .intercept, .r, .r2, .n, .skipped, .slopeError, .interceptError, .xMin, .xMax, and .at(X)")]
     [InlineData("value v = 線[\"a\"].slope\n", "SR209", "'線' is one line, of all its rows")]
-    [InlineData("value v = 線.slope(2)\n", "SR110", "'.slope(…)' is not something a name calculates")]
+    [InlineData("value v = 線.slope(2)\n", "SR111", "'.slope(…)' is not something a name calculates")]
     [InlineData("value v = 線 + 1\n", "SR303", "the fit '線'")]
     public void What_is_no_line_is_said(string lines, string code, string says)
     {
@@ -211,7 +211,7 @@ public class FitTests
         Assert.IsType<EmptyValue>(V(Book(Points.Replace("  x x\n", "  x x\n  where x <= 2m\n") + Values("線.xAtError(3s)")), "v0"));
         // (How many measurements is a whole number from 1; what is not is said.)
         Assert.Contains(Book(Points + Values("線.xAtError(3s, 0.5)")).Diagnostics, d => d.Code == "SR303" && d.Message.Contains("a whole number from 1"));
-        Assert.Contains(Book(Points + Values("線.xAtError(3s, 2, 1)")).Diagnostics, d => d.Code == "SR110" && d.Message.Contains("NAME.xAtError(Y, M)"));
+        Assert.Contains(Book(Points + Values("線.xAtError(3s, 2, 1)")).Diagnostics, d => d.Code == "SR111" && d.Message.Contains("NAME.xAtError(Y, M)"));
     }
 
     // A column of cm declared m: not changed into m (a type checks a unit), but what to write is said, where the units are

@@ -100,7 +100,7 @@ public class TextTests
     public void A_text_that_is_not_written_so_is_said_with_how_it_is_written(string book, string says)
     {
         var wb = Calc(book);
-        Assert.Contains(wb.Diagnostics, d => d.Code == "SR110" && d.Message.Contains(says));
+        Assert.Contains(wb.Diagnostics, d => d.Code == "SR112" && d.Message.Contains(says));
     }
 
     const string Report = """

@@ -129,11 +129,11 @@ public class QuickFixTests
     [InlineData("value a = 1\n  ```md\n  text\n  ```\n", "value a = 1\n```md\ntext\n```\n")]
     public void A_text_indented_under_what_takes_it_not_is_offered_the_margin(string book, string moved)
     {
-        var said = Assert.Single(new Workbook(book, Dir()).Diagnostics, d => d.Code == "SR110");
+        var said = Assert.Single(new Workbook(book, Dir()).Diagnostics, d => d.Code == "SR112");
         var fix = Assert.Single(said.Fixes);
         Assert.Equal("Write the text at the margin", fix.Title);
         Assert.Equal(moved, Applied(book, said, fix));
-        Assert.DoesNotContain(new Workbook(moved, Dir()).Diagnostics, d => d.Code == "SR110");
+        Assert.DoesNotContain(new Workbook(moved, Dir()).Diagnostics, d => d.Code == "SR112");
     }
 
     [Fact]

@@ -408,7 +408,7 @@ public class ToolTests
         BookWriter.Saw(book);
         var (written, message) = BookWriter.Propose(book, ItemsBook + "\n  col more = prise * 2\n  col x = (\n", null);
         Assert.False(written);
-        Assert.Contains("SR110", message);
+        Assert.Contains("SR111", message);
         Assert.Equal(ItemsBook, File.ReadAllText(book));
     }
 

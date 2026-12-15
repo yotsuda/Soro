@@ -1092,7 +1092,7 @@ public class LogReadingTests
     {
         var wb = new Workbook("table t\n  key k\n  col n : number\n  col 区間 = if(n < 1, \"a\" \"b\")\n  col m = 区間\n  - x, 1\npivot p from t\n  rows 区間\n  col c = count()\ncheck sum(t.区間) = 0\n", TestDirs.New());
         var errors = wb.Diagnostics.Where(d => d.Severity == Severity.Error).ToList();
-        Assert.Equal("SR110", Assert.Single(errors).Code);
+        Assert.Equal("SR111", Assert.Single(errors).Code);
     }
 
     [Fact]
@@ -1106,7 +1106,7 @@ public class LogReadingTests
         Assert.Equal(["1", "1", "1", "2", "2"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(t, r, t.Find("塊")!)).Trim()));
         Assert.Equal(["1", "1", "1", "2", "2"], Enumerable.Range(0, 5).Select(r => wb.Format(wb.GetCell(t, r, t.Find("各")!)).Trim()));
         Assert.Equal(2, wb.FindTable("稼働")!.RowCount);
-        Assert.Contains("write runs(時刻 gap 5min)", new Workbook("table t from a.log\n  format \"{時刻:datetime} {発信} {内容}\"\n  col 塊 = runs(時刻)\n", dir).Diagnostics.First(d => d.Code == "SR110").Message);
+        Assert.Contains("write runs(時刻 gap 5min)", new Workbook("table t from a.log\n  format \"{時刻:datetime} {発信} {内容}\"\n  col 塊 = runs(時刻)\n", dir).Diagnostics.First(d => d.Code == "SR111").Message);
     }
 
     [Fact]

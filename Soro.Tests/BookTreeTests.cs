@@ -111,7 +111,7 @@ public class BookTreeTests
     {
         var tree = BookTree.Parse("value x = 1\n\ntable t from data.csv\n  ```md\n  fine\n fewer\n  ```\n");
         var said = Assert.Single(tree.Diagnostics);
-        Assert.Equal((6, "SR110"), (said.Line, said.Code));
+        Assert.Equal((6, "SR112"), (said.Line, said.Code));
         Assert.Contains("starts left of its fence", said.Message);
     }
 

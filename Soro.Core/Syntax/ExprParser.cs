@@ -44,7 +44,7 @@ public sealed class ExprParser
 
     public static Formula Parse(string text)
     {
-        if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing");
+        if (text.Trim().Length == 0) throw new SyntaxException("an expression is missing") { Formula = text };
         try
         {
             try
@@ -57,14 +57,17 @@ public sealed class ExprParser
                 Expr? read = parser.AtInTime(alone: true) ? null : parser.Coalesce();
                 while (parser.AtInTime(alone: read == null)) read = parser.InTime(read);
                 var root = read!;
-                if (parser.Cur.Kind != Tok.End) throw new SyntaxException($"unexpected '{parser.Cur.Text}'");
+                if (parser.Cur.Kind != Tok.End) throw parser.Here($"unexpected '{parser.Cur.Text}'");
                 return new Formula(root, text);
             }
             catch (OverflowException) { throw new SyntaxException(Lexer.TooLarge); }
         }
         // What another language writes otherwise, told how Soro writes it: only when the formula cannot be read, so a column
         // named `like` is no matter (DESIGN.md §11.95).
-        catch (SyntaxException e) when (Elsewhere(text) is { } how) { throw new SyntaxException($"{e.Message}: {how}"); }
+        // (Each is said of a formula, SR111, at the place the reading stopped when there is one: of this one, or of one
+        // read inside it that said so already. DESIGN.md §11.223.)
+        catch (SyntaxException e) when (Elsewhere(text) is { } how) { throw new SyntaxException($"{e.Message}: {how}", e.Inner) { Formula = e.Formula ?? text, From = e.From, To = e.To }; }
+        catch (SyntaxException e) when (e.Formula == null) { throw new SyntaxException(e.Message, e.Inner) { Formula = text, From = e.From, To = e.To }; }
     }
 
     // The ways of other languages (SQL, C#, KQL, JavaScript) an AI writes from habit, and how Soro writes each.
@@ -110,15 +113,20 @@ public sealed class ExprParser
 
     void Expect(string sym)
     {
-        if (!IsSym(sym)) throw new SyntaxException($"expected '{sym}' but found '{(Cur.Kind == Tok.End ? "the end of the line" : Cur.Text)}'");
+        if (!IsSym(sym)) throw Here($"expected '{sym}' but found '{(Cur.Kind == Tok.End ? "the end of the line" : Cur.Text)}'");
         _pos++;
     }
 
     string ExpectName()
     {
-        if (Cur.Kind != Tok.Name || Reserved.Contains(Cur.Text)) throw new SyntaxException($"expected a name but found '{Cur.Text}'");
+        if (Cur.Kind != Tok.Name || Reserved.Contains(Cur.Text)) throw Here($"expected a name but found '{Cur.Text}'");
         return Take().Text;
     }
+
+    // Wrong at the token the reading stopped at: its place in the formula (at its end, the last letter of it). §11.223.
+    SyntaxException Here(string message) => Cur.Kind == Tok.End
+        ? SyntaxException.At(message, Math.Max(0, Cur.Start - 1), Cur.Start)
+        : SyntaxException.At(message, Cur.Start, Cur.End);
 
     Expr Coalesce() => Deeper(CoalesceIn);
 
@@ -312,7 +320,7 @@ public sealed class ExprParser
                 // (`7D67始動失敗.時刻`, a name that starts with a digit: read as the number 7 and a unit, and then
                 // "expected ')' but found '.'" said nothing of the name. DESIGN.md §11.166.)
                 if (IsSym(".") && t.Text.Any(char.IsLetter) && _pos + 1 < _tokens.Count && _tokens[_pos + 1].Kind == Tok.Name)
-                    throw new SyntaxException($"'{t.Text}' is not a name: a name does not start with a digit (it is read as a number and its unit, which has no '.{_tokens[_pos + 1].Text}'). Give the value, mark or column a name that starts with a letter or _");
+                    throw SyntaxException.At($"'{t.Text}' is not a name: a name does not start with a digit (it is read as a number and its unit, which has no '.{_tokens[_pos + 1].Text}'). Give the value, mark or column a name that starts with a letter or _", t.Start, _tokens[_pos + 1].End);
                 return new NumberLit(t.Number, t.Unit!, t.Percent, t.Start, t.End);
             case Tok.String:
                 _pos++;
@@ -343,7 +351,7 @@ public sealed class ExprParser
                 if (t.Text == "empty") return new EmptyLit(t.Start, t.End);
                 return IsSym("(") ? Members(Call(t), t.Start) : Path(t);
             default:
-                throw new SyntaxException(t.Kind == Tok.End ? "the expression ends too early" : $"unexpected '{t.Text}'");
+                throw Here(t.Kind == Tok.End ? "the expression ends too early" : $"unexpected '{t.Text}'");
         }
     }
 

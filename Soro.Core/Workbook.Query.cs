@@ -735,7 +735,7 @@ public sealed partial class Workbook
     {
         Formula formula;
         try { formula = ExprParser.Parse(text); }
-        catch (SyntaxException ex) { return new ErrorValue("SR110", $"cannot read '{text}': {ex.Message}"); }
+        catch (SyntaxException ex) { return new ErrorValue(ex.Formula != null ? "SR111" : "SR110", $"cannot read '{text}': {ex.Message}"); }
         return Eval(formula.Root, new Ctx(null, 0, null, formula, null));
     }
 

@@ -70,7 +70,7 @@ public sealed class Statement(string text)
         {
             if (_read != null)
                 foreach (var (s, made, wrong) in _read)
-                    if (s == setting) return wrong != null ? throw new SyntaxException(wrong.Message, wrong.Inner) : (T)made!;
+                    if (s == setting) return wrong != null ? throw wrong.Again() : (T)made!;
             T value;
             try { value = read(); }
             catch (SyntaxException e) { (_read ??= []).Add((setting, null, e)); throw; }

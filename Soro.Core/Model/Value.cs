@@ -74,10 +74,18 @@ public sealed record Diagnostic(string Code, Severity Severity, string Message, 
     /// </summary>
     public IReadOnlyList<Fix> Fixes { get; init; } = [];
 
+    /// <summary>
+    /// Where on its line, from 0, as the characters of the line count (UTF-16, as an editor's does): <see cref="From"/>
+    /// to <see cref="To"/>, -1 when the finding is of the whole line. A formula that cannot be read is said at the place
+    /// the reading stopped (DESIGN.md §11.223).
+    /// </summary>
+    public int From { get; init; } = -1;
+    public int To { get; init; } = -1;
+
     public override string ToString()
     {
         var where = Table == null ? "" : Column == null ? $" ({Table})" : $" ({Table}.{Column})";
         var kind = Severity switch { Severity.Error => "error", Severity.Warning => "warning", _ => "info" };
-        return $"{kind} {Code} line {Line}{where}: {Message}";
+        return $"{kind} {Code} line {Line}{(From >= 0 ? $" col {From + 1}" : "")}{where}: {Message}";
     }
 }

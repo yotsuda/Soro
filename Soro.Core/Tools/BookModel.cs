@@ -105,7 +105,8 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
         // (The findings last: what the texts quote is worked out as they are put together, and what is to be said of it,
         // a quote not answered, is among them.)
         var findings = Variants.All(wb).Select(d => new FindingModel(
-            d.Severity switch { Severity.Error => "error", Severity.Warning => "warning", _ => "info" }, d.Code, d.Message, d.Line, d.Table, d.Column)).ToList();
+            d.Severity switch { Severity.Error => "error", Severity.Warning => "warning", _ => "info" }, d.Code, d.Message, d.Line, d.Table, d.Column,
+            d.From >= 0 ? d.From + 1 : null, d.From >= 0 ? d.To + 1 : null)).ToList();
         return new BookModel(wb.Decl.Title, values, tables, checks, findings, charts, texts, pages)
         {
             // The solves, as the book stands: whether each one's conditions hold with the values written, and what its objective comes to.
@@ -189,4 +190,5 @@ public sealed record RowModel(string Id, List<CellModel> Cells, string? State, i
 public sealed record CellModel(string Text, string? Error);
 
 public sealed record CheckModel(int Line, string Text, string? Table, bool Warn, int Rows, int Failed, int NotEvaluated, string? Label = null);
-public sealed record FindingModel(string Severity, string Code, string Message, int Line, string? Table, string? Column);
+/// <paramref name="Col"/> to <paramref name="EndCol"/> (from 1, the end not in it): the place on the line the finding names, none when it is of the whole line (DESIGN.md §11.223).
+public sealed record FindingModel(string Severity, string Code, string Message, int Line, string? Table, string? Column, int? Col = null, int? EndCol = null);

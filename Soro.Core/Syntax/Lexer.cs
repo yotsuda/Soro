@@ -8,10 +8,23 @@ public enum Tok { Number, String, Date, Month, Name, Sym, End, DateTime, Span, U
 public readonly record struct Token(
     Tok Kind, string Text, int Start, int End, decimal Number = 0, Unit? Unit = null, bool Percent = false);
 
-/// <summary>What cannot be read. <see cref="Inner"/>: of a statement of several lines (a text), the line of it that is wrong, from its first.</summary>
+/// <summary>
+/// What cannot be read. <see cref="Inner"/>: of a statement of several lines (a text), the line of it that is wrong, from its first.
+/// <see cref="Formula"/>: the formula it is of, when a formula could not be read (SR111); <see cref="From"/> and
+/// <see cref="To"/>: where in that formula the reading stopped, -1 when it is not one place (DESIGN.md §11.223).
+/// </summary>
 public sealed class SyntaxException(string message, int inner = 0) : Exception(message)
 {
     public int Inner => inner;
+    public string? Formula { get; init; }
+    public int From { get; init; } = -1;
+    public int To { get; init; } = -1;
+
+    /// <summary>At a place of the text being read: the formula is said when the whole of it is known (<see cref="ExprParser.Parse"/>).</summary>
+    public static SyntaxException At(string message, int from, int to) => new(message) { From = from, To = Math.Max(to, from) };
+
+    /// <summary>The same, said again (a statement read before), or with another message.</summary>
+    public SyntaxException Again(string? message = null) => new(message ?? Message, Inner) { Formula = Formula, From = From, To = To };
 }
 
 public static partial class Lexer
@@ -70,7 +83,8 @@ public static partial class Lexer
                 // (`\"` anywhere before: the text ended there, and what is not closed is the one that the next quote opened,
                 // `"([^\"]+)"`. Said of the whole formula, not of the text left open alone.)
                 if (close >= s.Length)
-                    throw new SyntaxException("a string is not closed with \"" + (s.Contains("\\\"") ? ": " + NotBackslash : ""));
+                    throw s.Contains("\\\"") ? new SyntaxException("a string is not closed with \": " + NotBackslash)
+                        : SyntaxException.At("a string is not closed with \"", i, s.Length);
                 tokens.Add(new Token(Tok.String, text.ToString(), i, close + 1));
                 i = close + 1;
                 continue;
@@ -113,7 +127,7 @@ public static partial class Lexer
             if (OneChar.Contains(c)) { tokens.Add(new Token(Tok.Sym, c.ToString(), i, i + 1)); i++; continue; }
 
             // (`"(\"key\"[\s\S]*)"`: the text ended at the first `\"`, and the `\` of the second stands outside any.)
-            throw new SyntaxException($"unexpected character '{c}'" + (s.Contains("\\\"") ? ": " + NotBackslash : ""));
+            throw SyntaxException.At($"unexpected character '{c}'" + (s.Contains("\\\"") ? ": " + NotBackslash : ""), i, i + 1);
         }
         tokens.Add(new Token(Tok.End, "", n, n));
         return tokens;
@@ -136,7 +150,7 @@ public static partial class Lexer
         {
             // (Written as a day, it is one: 2027-02-30 is not 2027 - 2 - 30.)
             if (!DateOnly.TryParseExact(m.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-                throw new SyntaxException($"'{m.Value}' is no day of the calendar");
+                throw SyntaxException.At($"'{m.Value}' is no day of the calendar", i, i + m.Length);
             tokens.Add(new Token(Tok.Date, m.Value, i, i + m.Length));
             return i + m.Length;
         }
@@ -145,7 +159,7 @@ public static partial class Lexer
         {
             // (Written as a month, it is one, as a day is: `2027-13` was 2027 - 13, 2014, and a `value 締め = 2027-13`
             // went on as that number.)
-            if (int.Parse(m.Groups[2].Value) is not (>= 1 and <= 12)) throw new SyntaxException($"'{m.Value}' is no month of the calendar");
+            if (int.Parse(m.Groups[2].Value) is not (>= 1 and <= 12)) throw SyntaxException.At($"'{m.Value}' is no month of the calendar", i, i + m.Length);
             tokens.Add(new Token(Tok.Month, m.Value, i, i + m.Length));
             return i + m.Length;
         }
@@ -155,7 +169,7 @@ public static partial class Lexer
         {
             int h = i + 2;
             while (h < n && Uri.IsHexDigit(s[h])) h++;
-            if (h - i - 2 > 16 || h < n && IsNameChar(s[h])) throw new SyntaxException($"'{s[i..Math.Min(n, h + 1)]}' is no number in hex: 0x and up to sixteen of 0-9 and a-f");
+            if (h - i - 2 > 16 || h < n && IsNameChar(s[h])) throw SyntaxException.At($"'{s[i..Math.Min(n, h + 1)]}' is no number in hex: 0x and up to sixteen of 0-9 and a-f", i, Math.Min(n, h + 1));
             tokens.Add(new Token(Tok.Number, s[i..h], i, h, (decimal)ulong.Parse(s[(i + 2)..h], NumberStyles.HexNumber, CultureInfo.InvariantCulture), Unit.None, false));
             return h;
         }

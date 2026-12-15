@@ -150,7 +150,7 @@ public sealed partial class Server
             {
                 var diagnostics = Variants.All(book).Select(d => new
                 {
-                    range = LineRange(lines, d.Line),
+                    range = LineRange(lines, d.Line, d.From, d.To),
                     severity = d.Severity switch { Severity.Error => 1, Severity.Warning => 2, _ => 3 },
                     code = d.Code,
                     source = "Soro",
@@ -216,11 +216,14 @@ public sealed partial class Server
         catch (Exception) { }   // the editor gone, or one that cannot show buttons: the finding on the first line still says it
     }
 
-    // A finding belongs to a line of the book: the range is that line, from its first word to its end.
-    static object LineRange(string[] lines, int line)
+    // A finding belongs to a line of the book: the range is that line, from its first word to its end; or the place on it
+    // the finding names (a formula's, where its reading stopped: DESIGN.md §11.223).
+    static object LineRange(string[] lines, int line, int from = -1, int to = -1)
     {
         int index = Math.Clamp(line - 1, 0, Math.Max(lines.Length - 1, 0));
         var text = lines.Length == 0 ? "" : lines[index];
+        if (from >= 0 && to > from && to <= text.Length)
+            return new { start = new { line = index, character = from }, end = new { line = index, character = to } };
         int start = text.Length - text.TrimStart().Length;
         return new { start = new { line = index, character = start }, end = new { line = index, character = Math.Max(text.TrimEnd().Length, start) } };
     }

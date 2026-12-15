@@ -114,7 +114,7 @@ public class WorkbookTests
               col c = a * 2
               - 100
             """);
-        Assert.Equal(["SR110"], Codes(wb));
+        Assert.Equal(["SR111"], Codes(wb));
         Assert.Equal(200, Number(wb, "t", 0, "c"));
     }
 
