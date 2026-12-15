@@ -49,10 +49,14 @@ public sealed partial class Server
                     // How the reading goes is sent to the editor (a bar while a book of many files opens), at most a few times
                     // a second; and each step gives the book its time again.
                     long sent = 0, began = Environment.TickCount64;
+                    bool behind = false;
+                    var from = doc.Unfinished ?? (doc.Afresh ? null : doc.Book);
+                    var sources = doc.Sources;
                     var calculating = Task.Run(() =>
                     {
                         Workbook.Progress.Value = (done, of, what) =>
                         {
+                            if (Volatile.Read(ref behind)) return;
                             if (!patient) try { limit.CancelAfter(CalculationLimit); } catch (ObjectDisposedException) { }
                             long now = Environment.TickCount64;
                             // (A book calculated in a moment, as one is after a letter typed, shows no bar: it came and went at
@@ -62,15 +66,41 @@ public sealed partial class Server
                             Interlocked.Exchange(ref sent, now);
                             _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, done, of, what });
                         };
-                        try { return new Workbook(text, doc.Dir, doc.Sources, limit.Token, doc.Unfinished ?? doc.Book, b => begun = b); }
+                        try
+                        {
+                            BeforeCalculating?.Invoke(text);
+                            return new Workbook(text, doc.Dir, sources, limit.Token, from, b => begun = b);
+                        }
                         finally
                         {
                             Workbook.Progress.Value = null;
-                            if (Interlocked.Read(ref sent) != 0) _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, end = true });
+                            if (Interlocked.Read(ref sent) != 0 && !Volatile.Read(ref behind)) _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, end = true });
                         }
                     });
                     // (Not waited out here: the next message is heard while it goes on, a letter typed meanwhile too, which
                     // gives this calculation up. What the editor asks of the book waits for it instead: see Settled.)
+                    if (await LeftBehind(calculating, limit.Token))
+                    {
+                        // Given up, and it did not stop: the other books go on without it. What it was made from is its
+                        // alone from here (the book before, what it had read): the next calculation of this book is made
+                        // from nothing of it. And nothing more is told of it. DESIGN.md §11.216.
+                        Volatile.Write(ref behind, true);
+                        lock (doc)
+                        {
+                            doc.Unfinished = null;
+                            doc.Afresh = true;
+                            doc.Sources = new BookSources(OpenTree) { Told = _told };
+                        }
+                        if (Interlocked.Read(ref sent) != 0) _ = rpc.NotifyWithParameterObjectAsync("soro/progress", new { uri = doc.Uri, end = true });
+                        if (mine.Stop.IsCancellationRequested) return;
+                        string behindSaid = $"Calculating this book was given up after {CalculationLimit.TotalSeconds:N0} seconds, and it did not stop: it goes on by itself, away from the other books, and uses a processor until it ends (if the machine is slow, reload the window to end it: Developer: Reload Window). This is a fault of Soro. The next calculation of this book begins from the start. Take the last change back, or make it smaller.";
+                        await rpc.NotifyWithParameterObjectAsync("textDocument/publishDiagnostics", new
+                        {
+                            uri = doc.Uri, version = asOf,
+                            diagnostics = new[] { new { range = LineRange(text.Replace("\r\n", "\n").Split('\n'), 1), severity = 1, code = "SR190", source = "Soro", message = behindSaid } },
+                        });
+                        return;
+                    }
                     book = await calculating;
                 }
                 catch (OperationCanceledException)
@@ -107,6 +137,7 @@ public sealed partial class Server
             doc.Rewritten(doc.Book, book);
             doc.Book = book;
             doc.Unfinished = null;
+            doc.Afresh = false;
             doc.BookText = text;
             // (What it read, as its tables' units keep it: the disk is asked only when the editor asks whether it changed.)
             doc.Inputs = BookInputs.Of(book);
@@ -143,6 +174,25 @@ public sealed partial class Server
             mine.Settle();
             _gate.Release();
         }
+    }
+
+    // Whether a calculation was given up and did not stop within LeaveBehindAfter: then it is left to end by itself (what
+    // it throws then is let go), and true. Waited out to its end when it stops, or when MostLeftBehind are going on.
+    // (One that does not look at being given up held the gate for as long as it went on, and no other book was
+    // calculated: a review of 0.2.0. DESIGN.md §11.216.)
+    async Task<bool> LeftBehind(Task calculating, CancellationToken stop)
+    {
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using (stop.Register(() => told.TrySetResult()))
+            if (await Task.WhenAny(calculating, told.Task) == calculating) return false;
+        if (await Task.WhenAny(calculating, Task.Delay(LeaveBehindAfter)) == calculating) return false;
+        if (Interlocked.Increment(ref _leftBehind) > MostLeftBehind)
+        {
+            Interlocked.Decrement(ref _leftBehind);
+            return false;
+        }
+        _ = calculating.ContinueWith(t => { _ = t.Exception; Interlocked.Decrement(ref _leftBehind); }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        return true;
     }
 
     // The preview of a book as it is now.

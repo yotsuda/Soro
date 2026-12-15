@@ -94,6 +94,56 @@ public class GiveUpTests
     }
 
     [Fact]
+    public async Task A_calculation_that_does_not_stop_when_given_up_is_left_behind_and_the_other_books_go_on()
+    {
+        var (limit, after) = (Server.CalculationLimit, Server.LeaveBehindAfter);
+        using var release = new ManualResetEventSlim();
+        try
+        {
+            Server.CalculationLimit = TimeSpan.FromMilliseconds(30);
+            Server.LeaveBehindAfter = TimeSpan.FromMilliseconds(300);
+            // (A calculation that does not look at being given up: a fault of Soro, made here.)
+            Server.BeforeCalculating = text => { if (text.Contains("stuck")) release.Wait(); };
+            var (a, b) = FullDuplexStream.CreatePair();
+            Server.Listen(a, a);
+            var client = new Client();
+            var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+            rpc.AddLocalRpcTarget(client, new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+            rpc.StartListening();
+            await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+            var dir = TestDirs.New();
+            string stuck = UriOf(Path.Combine(dir, "stuck.soro")), other = UriOf(Path.Combine(dir, "other.soro"));
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = stuck, languageId = "soro", version = 1, text = "// stuck\ntable t\n  col a\n  - 1\n" } });
+
+            // Said on the book's first line: it did not stop.
+            Assert.True(client.Diagnostics.TryTake(out var found, TimeSpan.FromSeconds(30)), "nothing was said of the book that did not stop");
+            Assert.Equal(stuck, found.GetProperty("uri").GetString());
+            Assert.Equal("SR190", found.GetProperty("diagnostics")[0].GetProperty("code").GetString());
+            Assert.Contains("did not stop", found.GetProperty("diagnostics")[0].GetProperty("message").GetString());
+
+            // Another book is calculated while it goes on.
+            Server.CalculationLimit = limit;
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri = other, languageId = "soro", version = 1, text = "table t\n  col a\n  - 2\n" } });
+            Assert.True(client.Previews.TryTake(out var preview, TimeSpan.FromSeconds(20)), "the other book waited for the one that did not stop");
+            Assert.Equal(other, preview.GetProperty("uri").GetString());
+
+            // The book changed: calculated from the start, and shown.
+            await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri = stuck, version = 2 }, contentChanges = new[] { new { text = "table t\n  col a\n  - 3\n" } } });
+            Assert.True(client.Previews.TryTake(out var again, TimeSpan.FromSeconds(20)), "the book was not calculated again");
+            Assert.Equal(stuck, again.GetProperty("uri").GetString());
+            // (And what was said of it is taken back.)
+            var said = client.Diagnostics.ToList();
+            Assert.Contains(said, d => d.GetProperty("uri").GetString() == stuck && d.GetProperty("diagnostics").GetArrayLength() == 0);
+        }
+        finally
+        {
+            Server.BeforeCalculating = null;
+            release.Set();
+            (Server.CalculationLimit, Server.LeaveBehindAfter) = (limit, after);
+        }
+    }
+
+    [Fact]
     public void A_pivot_over_a_large_table_tells_how_far_it_has_got()
     {
         // (Without it a pivot of a log of a million rows said nothing for a minute, and was given up as if it stood still.)

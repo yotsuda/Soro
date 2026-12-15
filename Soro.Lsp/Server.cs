@@ -59,8 +59,16 @@ public sealed partial class Server(JsonRpc rpc)
         public string? BookText { get; set; }
         public BookInputs? Inputs { get; set; }
 
-        /// <summary>Where the book reads its CSV files, kept from calculation to calculation: an unchanged file is read once.</summary>
-        public required BookSources Sources { get; init; }
+        /// <summary>Where the book reads its CSV files, kept from calculation to calculation: an unchanged file is read once.
+        /// Replaced when a calculation that did not stop is left behind (see Update): it keeps the one it had.</summary>
+        public required BookSources Sources { get; set; }
+
+        /// <summary>
+        /// A calculation of the book was left behind, still going (it did not stop when it was given up): the next is made
+        /// from nothing of what that one was made from, <see cref="Book"/> neither (the two would take the same parts of it
+        /// at once). DESIGN.md §11.216.
+        /// </summary>
+        public bool Afresh { get; set; }
 
         /// <summary>The calculation of the book that is going on or was last asked for: given up when the book is to be calculated anew.</summary>
         public Calculation? Calculating { get; set; }
@@ -272,6 +280,20 @@ public sealed partial class Server(JsonRpc rpc)
     /// while it does: each step starts the time again.
     /// </summary>
     public static TimeSpan CalculationLimit = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long a calculation that was given up (too long, or a letter typed on) is waited for to stop. One that goes on
+    /// after it (it does not look at being given up: a fault of Soro) is left behind to end by itself, and the books
+    /// calculated one at a time go on without it. DESIGN.md §11.216.
+    /// </summary>
+    public static TimeSpan LeaveBehindAfter = TimeSpan.FromSeconds(10);
+
+    /// <summary>At most this many calculations are left behind at once; past them one is waited for, as all were before.</summary>
+    public const int MostLeftBehind = 2;
+    int _leftBehind;
+
+    /// <summary>For a test: run at the start of every calculation of a book, where it can hold it up and not look at being given up.</summary>
+    public static Action<string>? BeforeCalculating;
 
     /// <summary>How long the next message of the editor waits for a book that is being calculated (see Update).</summary>
     public static TimeSpan Patience = TimeSpan.FromSeconds(1);

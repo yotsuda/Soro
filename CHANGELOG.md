@@ -16,6 +16,10 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
   --tab NAME --attach-charts`) writes the charts' pictures as before, but the page links none: it keeps the line that
   names each chart over its numbers, and the answer gives each chart's PNG by that name, to attach to the message. The
   guide (`tasks`, "Presenting what you found") says how to post a page and its charts to Slack.
+- `[vscode]` A calculation of a book that did not stop when it was given up held up every other book and the previews
+  for as long as it went on (a fault of Soro: one that does not look at being given up). Waited for ten seconds, it is
+  left to end by itself, the other books go on, the book says so on its first line, and its next calculation begins
+  from the start.
 - `[book]` **A solve can be stopped**: from the notice VS Code shows while it solves, by cancelling the MCP request,
   or with Ctrl+C. Nothing is written then. Every trial of a solve calculates the book again, and one found by halving
   is some hundred trials: a book that took long to calculate could not be stopped from solving.
