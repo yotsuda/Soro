@@ -334,5 +334,8 @@
   "Σ Sum it up, chart it, check it: make a book of this file": "Σ 集計・グラフ・検算をする → このファイルの本を作る",
   "A book (.soro) is made beside the file and reads it: a pivot chosen from its columns, which you change as you like; charts, calculated columns and checks are written in it too. The file itself is not changed.": "ファイルの横に本（.soro）を作り、このファイルを読みます。列の中身から選んだピボットが入っていて、自由に書き換えられます。グラフ、計算する列、検算も本に書けます。ファイル自身は変わりません。",
   "Sum up by {0} (make a book with a pivot)": "{0} ごとに集計する（ピボットの本を作る）",
-  "Add up {0} (make a book with a pivot)": "{0} を合計する（ピボットの本を作る）"
+  "Add up {0} (make a book with a pivot)": "{0} を合計する（ピボットの本を作る）",
+  "{0} changed all the same: Ctrl+Z there takes it back.": "{0} は変わりました。そちらで Ctrl+Z を押すと戻ります。",
+  "The editor did not make the change in {0}.": "エディターが {0} を変えませんでした。",
+  "Soro: the language server did not start: {0}": "Soro: 言語サーバーが起動しませんでした: {0}"
 }

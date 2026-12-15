@@ -752,8 +752,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
             latest.delete(closed);
             forgetTexts();
             if (foldersOf.delete(closed)) watchOutside();
+            // (The folders its patterns list too: they were watched, whole, for as long as the window was open.)
+            if (listedOf.delete(closed)) watchListed();
         }),
-        { dispose: () => { foldersOf.clear(); watchOutside(); } },
+        { dispose: () => { foldersOf.clear(); watchOutside(); listedOf.clear(); watchListed(); } },
         vscode.window.onDidChangeWindowState(state => { if (state.focused) recalculate(true); }),
         watcher, watcher.onDidChange(changedAt), watcher.onDidCreate(changedAt), watcher.onDidDelete(changedAt),
         { dispose: () => { for (const watch of listing.values()) watch.dispose(); listing.clear(); } },
@@ -767,14 +769,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api | 
     const ours = (document: vscode.TextDocument): boolean => document.languageId === 'soro' || isCsv(document);
     const shown = (): boolean => vscode.workspace.textDocuments.some(ours) || vscode.window.tabGroups.all.some(group => group.tabs.some(tab =>
         tab.input instanceof vscode.TabInputCustom && tab.input.viewType.startsWith('soro.') || tab.input instanceof vscode.TabInputWebview && tab.input.viewType.includes('soro')));
-    if (shown()) await client.start();
+    // A server that does not start (a build that is broken, a runtime missing) is said, and the extension stays up: the
+    // grid, the commands and the question about Claude Code are still there. (Thrown out of `activate`, it took all of
+    // them with it: the review of 0.2.0.)
+    const begin = (): Promise<void> => client!.start().catch((e: unknown) => {
+        void vscode.window.showErrorMessage(t('Soro: the language server did not start: {0}', e instanceof Error ? e.message : String(e)));
+    });
+    if (shown()) await begin();
     else {
         let started = false;
         const start = (): void => {
             if (started) return;
             started = true;
             opened.dispose();
-            void client!.start();
+            void begin();
         };
         const opened = vscode.workspace.onDidOpenTextDocument(document => { if (ours(document)) start(); });
         context.subscriptions.push(opened);
@@ -1320,16 +1328,26 @@ async function change(method: string, params: { uri: string } & Record<string, u
     if (!answer) return undefined;
     if (answer.ok) {
         // A CSV file is changed in its own grid (opened beside, when it is not open): see SheetEditor.table.
+        // (What was changed before a part that could not be is said, not taken back from here: each is a step of its
+        // own file's Undo, which a take-back from here would leave behind.)
+        const made: string[] = [];
+        const partly = (why: string): Said => ({
+            bad: true,
+            message: made.length === 0 ? why : why + ' ' + t('{0} changed all the same: Ctrl+Z there takes it back.', made.join(', ')),
+        });
         for (const store of answer.stores ?? []) {
             const said = await sheetEditor?.table(vscode.Uri.parse(store.uri), store.ops, beside);
-            if (said?.bad) return said;
+            if (said?.bad) return partly(said.message);
+            made.push(path.basename(vscode.Uri.parse(store.uri).fsPath));
         }
         const edit = new vscode.WorkspaceEdit();
         for (const file of answer.files ?? [{ uri: params.uri, edits: answer.edits ?? [] }]) {
             const target = vscode.Uri.parse(file.uri);
             for (const e of file.edits) edit.replace(target, new vscode.Range(e.startLine, e.startCharacter, e.endLine, e.endCharacter), e.text);
         }
-        if (edit.size > 0) await vscode.workspace.applyEdit(edit);
+        // (The editor may refuse it: a file read-only, or changed meanwhile. The change was said to be made all the same.)
+        if (edit.size > 0 && !await vscode.workspace.applyEdit(edit))
+            return partly(t('The editor did not make the change in {0}.', [...new Set(edit.entries().map(([u]) => path.basename(u.fsPath)))].join(', ')));
     }
     return answer.message ? { message: answer.message, bad: !answer.ok } : undefined;
 }

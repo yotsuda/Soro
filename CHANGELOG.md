@@ -19,6 +19,10 @@ What a review of the code of 0.2.0 found, and the first findings of a trial on a
 - `[mcp]` A call that did not do what it was asked (no book there, a question that cannot be read, a book not
   written, a page not exported, a change of rows refused, a path outside the client's folders, an exception) says why
   as before, and is marked `isError` too.
+- `[vscode]` A language server that did not start took the whole extension with it (the grid, the commands); it is
+  said, and the rest stays. A change from the preview that the editor refused to make in the book was said to be made;
+  it is said not to be, with the CSV files changed before it (Ctrl+Z there). The folders a closed book's patterns list
+  were watched until the window was closed.
 - `[vscode]` A large CSV file whose reading in the background stopped on anything but a file that could not be read
   stayed "reading" for good, showing its start alone: the grid now says what stopped it.
 - `[book]` A cell typed in the preview into a line of a CSV file with a quote inside a field (`5",6",x`, inches), or
